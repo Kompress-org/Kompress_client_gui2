@@ -28,8 +28,9 @@ export type FormTableScript = {
 };
 
 // Mirrors From<StoredTableScript> client_evaluable check.
-export function formScriptsFromResponse(scripts: any[]): FormTableScript[] {
-  const list: any[] = Array.isArray(scripts) ? scripts : (scripts?.scripts ?? scripts?.table_scripts ?? []);
+export function formScriptsFromResponse(scripts: unknown): FormTableScript[] {
+  const response = scripts as any;
+  const list: any[] = Array.isArray(response) ? response : (response?.scripts ?? response?.table_scripts ?? []);
   return (list as any[]).map((value: any): FormTableScript => {
     const deps: FormScriptDependency[] = (value.dependencies ?? []).map((dep: any) => {
       const dependency_type: string = dep.dependency_type ?? dep.dependencyType ?? "";

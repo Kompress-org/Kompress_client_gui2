@@ -96,7 +96,7 @@ pub async fn delete_record(state: State<'_, AppState>, profile_name: String, tab
 }
 
 #[tauri::command]
-pub async fn archive_record(state: State<'_, AppState>, profile_name: String, table_name: String, record_id: i64) -> Result<serde_json::Value, String> {
+pub async fn archive_record(state: State<'_, AppState>, profile_name: String, table_name: String, record_id: i64, expected_revision: i64) -> Result<serde_json::Value, String> {
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
     let c = g.as_ref().ok_or("not connected")?;
@@ -104,7 +104,7 @@ pub async fn archive_record(state: State<'_, AppState>, profile_name: String, ta
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
   client.auth_token = token;
-  let req = common::proto::komp_ac::tables_data::ArchiveTableDataRequest { profile_name, table_name, record_id };
+  let req = common::proto::komp_ac::tables_data::ArchiveTableDataRequest { profile_name, table_name, id: record_id, expected_revision };
   let resp = client.archive_table_data(req).await.map_err(|e| format!("{e:#}"))?;
   serde_json::to_value(resp).map_err(|e| e.to_string())
 }
@@ -122,16 +122,17 @@ pub async fn get_record_version(state: State<'_, AppState>, profile_name: String
   serde_json::to_value(resp).map_err(|e| e.to_string())
 }
 
-fn json_to_value_map(v: serde_json::Value) -> Result<std::collections::HashMap<String, prost_types::Value>, String> {
+fn json_to_value_map(v: serde_json::Value) -> Result<std::collections::HashMap<String, common::proto::google::protobuf::Value>, String> {
+  use common::proto::google::protobuf::{Value, value::Kind};
   let obj = v.as_object().ok_or("data must be object")?;
   let mut out = std::collections::HashMap::new();
   for (k, val) in obj {
     let pv = match val {
-      serde_json::Value::String(s) => prost_types::Value { kind: Some(prost_types::value::Kind::StringValue(s.clone())) },
-      serde_json::Value::Number(n) => prost_types::Value { kind: Some(prost_types::value::Kind::StringValue(n.to_string())) },
-      serde_json::Value::Bool(b) => prost_types::Value { kind: Some(prost_types::value::Kind::BoolValue(*b)) },
-      serde_json::Value::Null => prost_types::Value { kind: Some(prost_types::value::Kind::NullValue(0)) },
-      _ => prost_types::Value { kind: Some(prost_types::value::Kind::StringValue(val.to_string())) },
+      serde_json::Value::String(s) => Value { kind: Some(Kind::StringValue(s.clone())) },
+      serde_json::Value::Number(n) => Value { kind: Some(Kind::StringValue(n.to_string())) },
+      serde_json::Value::Bool(b) => Value { kind: Some(Kind::BoolValue(*b)) },
+      serde_json::Value::Null => Value { kind: Some(Kind::NullValue(0)) },
+      _ => Value { kind: Some(Kind::StringValue(val.to_string())) },
     };
     out.insert(k.clone(), pv);
   }

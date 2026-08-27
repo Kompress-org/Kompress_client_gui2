@@ -92,8 +92,6 @@ export function createEmptyFormState(
     referenceDisplayFields: new Set(),
     childReferenceFields: new Set(),
     ...opts,
-    // ensure sets survive spread when opts doesn't provide them
-    quantityLedgerFields: opts?.isGlobal !== undefined ? new Set() : new Set(),
   } as FormStateShape;
 }
 

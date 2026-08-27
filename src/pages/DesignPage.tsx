@@ -168,13 +168,13 @@ export default function DesignPage() {
       const filtered = typeList.filter((t: any) => t.declarable !== false && !t.creation_only && !t.creationOnly).map((t: any) => t.name ?? t);
       setColumnTypes(filtered.length ? filtered : ["text", "integer", "decimal", "date", "boolean", "money", "link"]);
       // eligible_link_target: not self, not ledger_accounts, and for global tables only global/system targets
-      const targets = (catalog.tables ?? [])
+      const targets: string[] = (catalog.tables ?? [])
         .filter((t: any) => t.name !== table && t.name !== "ledger_accounts")
         .filter((t: any) => {
           if (detail.global && !(t.global || t.table_kind === "system" || t.tableKind === "system")) return false;
           return true;
         })
-        .map((t: any) => t.name);
+        .map((t: any) => String(t.name));
       setLinkTargets(Array.from(new Set(targets)).sort());
     } catch (e: any) {
       setError(String(e));

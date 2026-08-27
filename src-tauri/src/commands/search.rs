@@ -1,5 +1,4 @@
 use crate::state::AppState;
-use serde::Serialize;
 use tauri::State;
 
 #[tauri::command]

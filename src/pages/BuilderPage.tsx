@@ -57,7 +57,7 @@ export default function BuilderPage() {
     if (!p && !ws.selectedProfile) return;
     const targetProfile = p || ws.selectedProfile || undefined;
     api.getTableCatalog(targetProfile).then((catalog: any) => {
-      const targets = (catalog.tables ?? []).filter((t: any) => t.name !== "ledger_accounts").map((t: any) => t.name);
+      const targets: string[] = (catalog.tables ?? []).filter((t: any) => t.name !== "ledger_accounts").map((t: any) => String(t.name));
       setLinkTargets(Array.from(new Set(targets)).sort());
     }).catch(() => {});
   }, [profile, global, newProfile, ws.selectedProfile]);
@@ -80,7 +80,7 @@ export default function BuilderPage() {
       const profs: string[] = (tree.profiles ?? []).map((p: any) => p.name).sort();
       setProfiles(profs);
       if (!profile && profs[0]) setProfile(profs[0]);
-      const targets = (catalog.tables ?? []).filter((t: any) => t.name !== "ledger_accounts").map((t: any) => t.name);
+      const targets: string[] = (catalog.tables ?? []).filter((t: any) => t.name !== "ledger_accounts").map((t: any) => String(t.name));
       setLinkTargets(Array.from(new Set(targets)).sort());
       const srcs: string[] = (sources.sources ?? []).map((s: any) => s.id ?? s).sort();
       setRateSources(srcs);

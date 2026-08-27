@@ -1,5 +1,4 @@
 use crate::{grpc::GrpcClient, state::AppState};
-use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -25,17 +24,12 @@ pub async fn login(state: State<'_, AppState>, username: String, password: Strin
   let role = resp.role.clone();
   let perms = resp.authorization.as_ref().map(|a| a.permissions.len()).unwrap_or(0);
 
-  // hydrate shared grpc client with token
+  // Build the authenticated service clients before taking the state lock. A
+  // std::sync::MutexGuard must never survive across an async suspension point.
+  let mut grpc = GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  grpc.auth_token = Some(token.clone());
   *state.auth_token.lock().unwrap() = Some(token.clone());
-  if let Ok(mut g) = state.grpc.lock() {
-    if g.is_none() {
-      if let Ok(client) = GrpcClient::connect(&endpoint).await {
-        let mut c = client; c.auth_token = Some(token.clone()); *g = Some(c);
-      } else if let Ok(c) = GrpcClient::from_channel(channel) {
-        let mut c = c; c.auth_token = Some(token.clone()); *g = Some(c);
-      }
-    } else if let Some(c) = g.as_mut() { c.auth_token = Some(token.clone()); }
-  }
+  *state.grpc.lock().unwrap() = Some(grpc);
   let _ = persist_auth_full(&resp, &token);
   Ok(AuthResponse { token, role, username: resp.username.clone(), permissions_len: perms })
 }
@@ -58,16 +52,15 @@ pub async fn register(
 pub async fn logout(state: State<'_, AppState>) -> Result<(), String> {
   let token = state.auth_token.lock().unwrap().clone();
   if let Some(t) = token {
-    if let Ok(ch) = state.grpc.lock().unwrap().as_ref().map(|c| c.channel.clone()).context("not connected") {
+    let channel = { state.grpc.lock().unwrap().as_ref().map(|client| client.channel.clone()) };
+    if let Some(ch) = channel {
       if let Ok(mut a) = crate::auth_client::AuthClient::with_channel(ch).await {
         let _ = a.logout(&t).await;
       }
     }
   }
   *state.auth_token.lock().unwrap() = None;
-  if let Ok(mut g) = state.grpc.lock().unwrap().as_mut() {
-    if let Some(c) = g.as_mut() { c.auth_token = None; }
-  }
+  if let Some(client) = state.grpc.lock().unwrap().as_mut() { client.auth_token = None; }
   let _ = std::fs::remove_file(crate::storage::token_file().map_err(|e| e.to_string())?);
   Ok(())
 }
@@ -89,7 +82,6 @@ pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthRe
   let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
   let token = v.get("access_token").and_then(|x| x.as_str()).unwrap_or("").to_string();
   let username = v.get("username").and_then(|x| x.as_str()).unwrap_or("").to_string();
-  let role = v.get("role").and_then(|x| x.as_str()).unwrap_or("accountant").to_string();
   if token.is_empty() { return Ok(None); }
   // validate token still good, refresh authorization
   let endpoint = state.endpoint.lock().unwrap().clone();
@@ -97,11 +89,9 @@ pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthRe
   let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(|e| e.to_string())?;
   let snap = auth.get_authorization(&token).await.map_err(|_| "session expired".to_string())?;
   *state.auth_token.lock().unwrap() = Some(token.clone());
-  if let Ok(c) = GrpcClient::from_channel(channel) {
-    let mut c = c; c.auth_token = Some(token.clone()); *state.grpc.lock().unwrap() = Some(c);
-  } else if let Ok(c) = GrpcClient::connect(&endpoint).await {
-    let mut c = c; c.auth_token = Some(token.clone()); *state.grpc.lock().unwrap() = Some(c);
-  }
+  let mut grpc = GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  grpc.auth_token = Some(token.clone());
+  *state.grpc.lock().unwrap() = Some(grpc);
   Ok(Some(AuthResponse { token, role: snap.role.clone(), username, permissions_len: snap.permissions.len() }))
 }
 

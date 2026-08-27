@@ -8,7 +8,7 @@ use common::proto::komp_ac::{
   document_data::document_data_service_client::DocumentDataServiceClient,
   ecb::ecb_service_client::EcbServiceClient,
   exchange_rates::exchange_rate_service_client::ExchangeRateServiceClient,
-  search::search_service_client::SearchServiceClient,
+  search::searcher_client::SearcherClient,
   table_definition::table_definition_client::TableDefinitionClient,
   table_script::table_script_client::TableScriptClient,
   table_structure::table_structure_service_client::TableStructureServiceClient,
@@ -26,7 +26,7 @@ pub struct GrpcClient {
   pub table_script: TableScriptClient<Channel>,
   pub tables_data: TablesDataClient<Channel>,
   pub document_data: DocumentDataServiceClient<Channel>,
-  pub search: SearchServiceClient<Channel>,
+  pub search: SearcherClient<Channel>,
   pub table_validation: TableValidationServiceClient<Channel>,
   pub accounting: AccountingClient<Channel>,
   pub exchange_rate: ExchangeRateServiceClient<Channel>,
@@ -55,7 +55,7 @@ impl GrpcClient {
       table_script: TableScriptClient::new(channel.clone()),
       tables_data: TablesDataClient::new(channel.clone()),
       document_data: DocumentDataServiceClient::new(channel.clone()),
-      search: SearchServiceClient::new(channel.clone()),
+      search: SearcherClient::new(channel.clone()),
       table_validation: TableValidationServiceClient::new(channel.clone()),
       accounting: AccountingClient::new(channel.clone()),
       exchange_rate: ExchangeRateServiceClient::new(channel.clone()),
@@ -188,12 +188,12 @@ impl GrpcClient {
     let req = self.authenticated_request(common::proto::komp_ac::tables_data::GetAdjacentTableDataRequest{ profile_name, table_name, anchor_id, direction: direction as i32 })?;
     Ok(self.tables_data.get_adjacent_table_data(req).await.context("GetAdjacentTableData failed")?.into_inner())
   }
-  pub async fn post_table_data(&mut self, profile_name: String, table_name: String, data: std::collections::HashMap<String, prost_types::Value>, op: PostOperation) -> Result<common::proto::komp_ac::tables_data::PostTableDataResponse> {
+  pub async fn post_table_data(&mut self, profile_name: String, table_name: String, data: std::collections::HashMap<String, common::proto::google::protobuf::Value>, op: PostOperation) -> Result<common::proto::komp_ac::tables_data::PostTableDataResponse> {
     let mut req = self.authenticated_request(common::proto::komp_ac::tables_data::PostTableDataRequest{ profile_name, table_name, data })?;
     op.add_metadata(&mut req)?;
     Ok(self.tables_data.post_table_data(req).await.context("PostTableData failed")?.into_inner())
   }
-  pub async fn put_table_data(&mut self, profile_name: String, table_name: String, id: i64, data: std::collections::HashMap<String, prost_types::Value>, expected_revision: i64) -> Result<common::proto::komp_ac::tables_data::PutTableDataResponse> {
+  pub async fn put_table_data(&mut self, profile_name: String, table_name: String, id: i64, data: std::collections::HashMap<String, common::proto::google::protobuf::Value>, expected_revision: i64) -> Result<common::proto::komp_ac::tables_data::PutTableDataResponse> {
     let req = self.authenticated_request(common::proto::komp_ac::tables_data::PutTableDataRequest{ profile_name, table_name, id, data, expected_revision })?;
     Ok(self.tables_data.put_table_data(req).await.context("PutTableData failed")?.into_inner())
   }

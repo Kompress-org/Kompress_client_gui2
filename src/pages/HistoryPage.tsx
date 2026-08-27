@@ -37,7 +37,7 @@ export default function HistoryPage() {
         id: h.id,
         version: h.version ?? h.row_version ?? h.rowVersion ?? 0,
         row_version: h.version ?? h.row_version ?? 0,
-        label: h.label ?? (h.row_display_values ?? h.rowDisplayValues ?? []).join(" · ") || `Row #${h.id}`,
+        label: h.label ?? ((h.row_display_values ?? h.rowDisplayValues ?? []).join(" · ") || `Row #${h.id}`),
         archived_at: h.archived_at ?? h.archivedAt ?? h.created_at ?? "",
         table_name: h.table_name ?? table,
         profile_name: h.profile_name ?? profile,

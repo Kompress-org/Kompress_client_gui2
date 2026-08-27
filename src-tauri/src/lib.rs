@@ -1,4 +1,3 @@
-use tauri::Manager;
 
 mod auth_client;
 mod authz;

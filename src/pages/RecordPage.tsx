@@ -186,62 +186,6 @@ export default function RecordPage() {
   const [autocompleteSuggestions, setAutocompleteSuggestions] = useState<any[]>([]);
   const [autocompleteLoading, setAutocompleteLoading] = useState(false);
 
-  useEffect(() => {
-    if (!form || !editing || !activeView?.def.isLink || !activeView.def.linkTargetTable) {
-      setAutocompleteSuggestions([]);
-      return;
-    }
-    const target = activeView.def.linkTargetTable;
-    const query = activeView.value.trim();
-    let cancelled = false;
-    setAutocompleteLoading(true);
-    const t = setTimeout(async () => {
-      try {
-        const res: any = await api.search(profile, target, query, 8, 0);
-        if (cancelled) return;
-        const hits: any[] = res.hits ?? res.results ?? [];
-        setAutocompleteSuggestions(
-          hits.map((h: any) => ({
-            id: String(h.id),
-            label: (h.row_display_values ?? h.rowDisplayValues ?? []).join(" · ") || String(h.id),
-          })),
-        );
-      } catch {
-        if (!cancelled) setAutocompleteSuggestions([]);
-      } finally {
-        if (!cancelled) setAutocompleteLoading(false);
-      }
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [form, editing, activeView?.def.isLink, activeView?.def.linkTargetTable, activeView?.value, profile]);
-
-  // Keyboard navigation for the ALL FIELDS list — ArrowUp/Down moves active field (view mode)
-  useEffect(() => {
-    if (editing) return;
-    const handler = (e: KeyboardEvent) => {
-      if (!form || fieldViews.length === 0) return;
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setActive((prev) => Math.min(prev + 1, fieldViews.length - 1));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setActive((prev) => Math.max(prev - 1, 0));
-      } else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
-        // Enter on a field row is already handled by click; allow Enter to enter edit mode
-        if (fieldViews[active] && !fieldViews[active].def.isComputed && !fieldViews[active].filterLocked) {
-          setEditing(true);
-        }
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [editing, form, fieldViews, active]);
-
   async function hydrateLinks(next: FormStateShape) {
     const pendings = pendingLinkHydrations(next);
     for (const p of pendings) {
@@ -429,6 +373,56 @@ export default function RecordPage() {
   }, [form, tableScripts, fieldValidations]);
 
   const activeView = fieldViews[active];
+
+  useEffect(() => {
+    if (!form || !editing || !activeView?.def.isLink || !activeView.def.linkTargetTable) {
+      setAutocompleteSuggestions([]);
+      return;
+    }
+    const target = activeView.def.linkTargetTable;
+    const query = activeView.value.trim();
+    let cancelled = false;
+    setAutocompleteLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res: any = await api.search(profile, target, query, 8, 0);
+        if (cancelled) return;
+        const hits: any[] = res.hits ?? res.results ?? [];
+        setAutocompleteSuggestions(hits.map((hit: any) => ({
+          id: String(hit.id),
+          label: (hit.row_display_values ?? hit.rowDisplayValues ?? []).join(" · ") || String(hit.id),
+        })));
+      } catch {
+        if (!cancelled) setAutocompleteSuggestions([]);
+      } finally {
+        if (!cancelled) setAutocompleteLoading(false);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [form, editing, activeView?.def.isLink, activeView?.def.linkTargetTable, activeView?.value, profile]);
+
+  useEffect(() => {
+    if (editing) return;
+    const handler = (event: KeyboardEvent) => {
+      if (!form || fieldViews.length === 0) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setActive((previous) => Math.min(previous + 1, fieldViews.length - 1));
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setActive((previous) => Math.max(previous - 1, 0));
+      } else if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
+        if (fieldViews[active] && !fieldViews[active].def.isComputed && !fieldViews[active].filterLocked) setEditing(true);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [editing, form, fieldViews, active]);
 
   function updateField(dataKey: string, value: string) {
     if (!form) return;
@@ -689,7 +683,7 @@ export default function RecordPage() {
     if (!recordId) return;
     setBusy(true);
     try {
-      await api.archiveRecord(profile, table, Number(recordId));
+      await api.archiveRecord(profile, table, Number(recordId), form?.rowRevision ?? 0);
       setConfirmArchive(false);
       setViewingArchived(true);
       ui.setStatus("Archived");

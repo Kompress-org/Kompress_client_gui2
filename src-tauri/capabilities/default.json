@@ -1,40 +1,12 @@
 {
-  "build": {
-    "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm build",
-    "devUrl": "http://localhost:1420",
-    "frontendDist": "../dist"
-  },
-  "bundle": {
-    "active": true,
-    "category": "DeveloperTool",
-    "targets": "all",
-    "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.png"
-    ]
-  },
-  "$schema": "https://schema.tauri.app/config/2",
-  "productName": "komp_ac",
-  "version": "0.8.48",
-  "identifier": "com.kompac.client",
-  "plugins": {},
-  "app": {
-    "windows": [
-      {
-        "title": "komp_ac",
-        "width": 1180,
-        "height": 760,
-        "minWidth": 940,
-        "minHeight": 620,
-        "resizable": true,
-        "fullscreen": false
-      }
-    ],
-    "security": {
-      "csp": null
-    }
-  }
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default permissions for the main application window",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "fs:allow-write-text-file"
+  ]
 }

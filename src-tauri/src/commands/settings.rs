@@ -1,5 +1,3 @@
-use crate::state::AppState;
-use tauri::State;
 
 #[tauri::command]
 pub fn get_settings() -> Result<serde_json::Value, String> {

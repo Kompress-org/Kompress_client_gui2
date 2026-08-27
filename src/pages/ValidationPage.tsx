@@ -15,13 +15,13 @@ export default function ValidationPage() {
   const ws = useWorkspace();
   const [tab, setTab] = useState("field");
   const [tables, setTables] = useState<string[]>([]);
-  const [rules, setRules] = useState<string[]>([]);
+  const [rules, setRuleOptions] = useState<string[]>([]);
   const [sets, setSets] = useState<string[]>([]);
   const [selectedTable, setSelectedTable] = useState(ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "");
   const [dataKey, setDataKey] = useState("");
   const [applySetName, setApplySetName] = useState("");
   const [ruleName, setRuleName] = useState("");
-  const [description, setDescription] = useState("");
+  const [description, setRuleDescription] = useState("");
   const [setName, setSetName] = useState("");
   const [setDescription, setSetDescription] = useState("");
   const [setRules, setSetRules] = useState("");
@@ -77,7 +77,7 @@ export default function ValidationPage() {
       tableList.sort();
       setTables(Array.from(new Set(tableList)));
       if (!selectedTable && tableList[0]) setSelectedTable(tableList[0]);
-      setRules(ruleNames);
+      setRuleOptions(ruleNames);
       setSets(setNames);
     } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
   }
@@ -246,7 +246,7 @@ export default function ValidationPage() {
             <CardContent className="pt-4 space-y-3">
               <div className="flex flex-wrap gap-2">
                 <Input value={ruleName} onChange={(e) => setRuleName(e.target.value)} placeholder="Rule name" className="flex-1" />
-                <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" className="flex-1" />
+                <Input value={description} onChange={(e) => setRuleDescription(e.target.value)} placeholder="Description" className="flex-1" />
               </div>
               <ValidationFields
                 minimum={minimum} setMinimum={setMinimum} maximum={maximum} setMaximum={setMaximum} warnAt={warnAt} setWarnAt={setWarnAt}

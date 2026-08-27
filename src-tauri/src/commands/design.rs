@@ -80,7 +80,13 @@ pub async fn get_column_history(state: State<'_, AppState>, profile_name: String
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
   client.auth_token = token;
-  let req = common::proto::komp_ac::table_definition::GetColumnAliasRenameHistoryRequest { profile_name, table_name };
+  let table_definition_id = if let Some(table_name) = table_name {
+    let catalog = client.get_table_catalog(Some(profile_name.clone())).await.map_err(|e| format!("{e:#}"))?;
+    Some(catalog.tables.into_iter().find(|table| table.name == table_name).ok_or("table not found")?.id)
+  } else {
+    None
+  };
+  let req = common::proto::komp_ac::table_definition::GetColumnAliasRenameHistoryRequest { profile_name, table_definition_id };
   let resp = client.get_column_alias_rename_history(req).await.map_err(|e| format!("{e:#}"))?;
   serde_json::to_value(resp).map_err(|e| e.to_string())
 }

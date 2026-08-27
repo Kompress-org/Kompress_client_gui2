@@ -1,3 +1,7 @@
 {
-  "capabilities": ["default"]
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Main window capability",
+  "windows": ["main"],
+  "permissions": ["core:default"]
 }

@@ -32,7 +32,7 @@ export const api = {
     invoke<any>("update_record", { profileName, tableName, id, data, expectedRevision }),
   deleteRecord: (profileName: string, tableName: string, recordId: number, expectedRevision: number) =>
     invoke<any>("delete_record", { profileName, tableName, recordId, expectedRevision }),
-  archiveRecord: (profileName: string, tableName: string, recordId: number) => invoke<any>("archive_record", { profileName, tableName, recordId }),
+  archiveRecord: (profileName: string, tableName: string, recordId: number, expectedRevision: number) => invoke<any>("archive_record", { profileName, tableName, recordId, expectedRevision }),
   getRecordVersion: (profileName: string, tableName: string, id: number, version: number) =>
     invoke<any>("get_record_version", { profileName, tableName, id, version }),
 

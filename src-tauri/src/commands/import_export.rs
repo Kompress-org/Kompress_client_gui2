@@ -2,7 +2,7 @@ use crate::state::AppState;
 use anyhow::{Context, Result, anyhow, bail};
 use common::proto::komp_ac::tables_data::TableDataImportRow;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
-use prost_types::{NullValue, Value, value::Kind};
+use common::proto::google::protobuf::{NullValue, Value, value::Kind};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
