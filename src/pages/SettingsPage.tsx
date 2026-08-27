@@ -14,6 +14,9 @@ import { applyTheme, themeFor } from "@/lib/theme";
 import { CURATED_THEMES } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 
+const settingsTabClassName =
+  "px-4 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground";
+
 export default function SettingsPage() {
   const auth = useAuth();
   const conn = useConnection();
@@ -129,11 +132,11 @@ export default function SettingsPage() {
       {status && <Alert><AlertDescription>{status}</AlertDescription></Alert>}
 
       <Tabs defaultValue="appearance" className="w-full">
-        <TabsList>
-          <TabsTrigger value="appearance">Appearance</TabsTrigger>
-          <TabsTrigger value="connection">Connection</TabsTrigger>
-          <TabsTrigger value="language">Language</TabsTrigger>
-          <TabsTrigger value="account">Account</TabsTrigger>
+        <TabsList className="border border-border bg-muted/70">
+          <TabsTrigger value="appearance" className={settingsTabClassName}>Appearance</TabsTrigger>
+          <TabsTrigger value="connection" className={settingsTabClassName}>Connection</TabsTrigger>
+          <TabsTrigger value="language" className={settingsTabClassName}>Language</TabsTrigger>
+          <TabsTrigger value="account" className={settingsTabClassName}>Account</TabsTrigger>
         </TabsList>
 
         <TabsContent value="appearance" className="space-y-4">
