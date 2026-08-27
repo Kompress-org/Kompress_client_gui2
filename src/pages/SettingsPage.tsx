@@ -17,6 +17,7 @@ import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 const settingsTabClassName =
   "px-4 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground";
 const unsavedToastId = "settings-unsaved";
+const sessionDraftKey = "settings:session-draft";
 
 type SettingsDraft = {
   theme: string;
@@ -76,6 +77,62 @@ function applyThemeId(theme: string) {
   document.documentElement.classList.toggle("dark", isDarkTheme(theme));
 }
 
+function readSessionDraft(fallback: SettingsDraft): SettingsDraft {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(sessionDraftKey) ?? "null");
+    if (!stored || typeof stored !== "object") return fallback;
+    return {
+      theme: typeof stored.theme === "string" ? stored.theme : fallback.theme,
+      language: typeof stored.language === "string" ? stored.language : fallback.language,
+      fontFamily: typeof stored.fontFamily === "string" ? stored.fontFamily : fallback.fontFamily,
+      fontSize: typeof stored.fontSize === "number" ? stored.fontSize : fallback.fontSize,
+      gpu: typeof stored.gpu === "boolean" ? stored.gpu : fallback.gpu,
+      endpoint: typeof stored.endpoint === "string" ? stored.endpoint : fallback.endpoint,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function storeSessionDraft(draft: SettingsDraft | null) {
+  try {
+    if (draft) sessionStorage.setItem(sessionDraftKey, JSON.stringify(draft));
+    else sessionStorage.removeItem(sessionDraftKey);
+  } catch {}
+}
+
+async function writeSettings(candidate: SettingsDraft) {
+  const endpoint = candidate.endpoint.trim();
+  try {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("Unsupported protocol");
+  } catch {
+    throw new Error("Enter a valid HTTP or HTTPS gRPC endpoint.");
+  }
+
+  const snapshot = { ...candidate, endpoint };
+  const connection = useConnection.getState();
+  const previousEndpoint = connection.endpoint;
+  if (snapshot.endpoint !== previousEndpoint) await api.setEndpoint(snapshot.endpoint);
+  try {
+    await api.saveSettings({
+      "colors.theme": snapshot.theme,
+      "gui.font_family": snapshot.fontFamily,
+      "gui.font_size": snapshot.fontSize,
+      "gui.gpu_renderer": snapshot.gpu,
+      "i18n.language": snapshot.language,
+      "connection.grpc_endpoint": snapshot.endpoint,
+    });
+  } catch (error) {
+    if (snapshot.endpoint !== previousEndpoint) await api.setEndpoint(previousEndpoint).catch(() => {});
+    throw error;
+  }
+
+  try { localStorage.setItem("app:theme", snapshot.theme); } catch {}
+  connection.setEndpoint(snapshot.endpoint);
+  return snapshot;
+}
+
 export default function SettingsPage() {
   const auth = useAuth();
   const conn = useConnection();
@@ -101,6 +158,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     useUi.getState().setStatus("");
+    toast.dismiss(unsavedToastId);
     let cancelled = false;
     Promise.all([
       api.getSettings().catch(() => ({})),
@@ -108,13 +166,16 @@ export default function SettingsPage() {
       api.listThemes().catch(() => ["ayu_dark", "ayu_light", "catppuccin_mocha"]),
     ]).then(([settings, runtimeEndpoint, availableThemes]) => {
       if (cancelled) return;
-      const next = hydrateSettings(settings, runtimeEndpoint);
+      const configured = hydrateSettings(settings, runtimeEndpoint);
+      const next = readSessionDraft(configured);
       setDraft(next);
-      setSaved(next);
-      savedRef.current = next;
+      setSaved(configured);
+      draftRef.current = next;
+      savedRef.current = configured;
       loadedRef.current = true;
       setThemes(availableThemes);
       setLoaded(true);
+      if (!sameSettings(next, configured)) applyThemeId(next.theme);
     });
     return () => { cancelled = true; };
   }, []);
@@ -128,8 +189,23 @@ export default function SettingsPage() {
   }, [draft]);
 
   useEffect(() => () => {
-    toast.dismiss(unsavedToastId);
-    if (loadedRef.current) applyThemeId(savedRef.current.theme);
+    if (!loadedRef.current || sameSettings(draftRef.current, savedRef.current)) return;
+    const sessionDraft = { ...draftRef.current };
+    toast("Settings are not saved to disk", {
+      id: unsavedToastId,
+      description: "Your draft is kept for this session. Save it to config.toml to make it permanent.",
+      duration: Infinity,
+      action: {
+        label: "Save",
+        onClick: () => void writeSettings(sessionDraft)
+          .then(() => {
+            storeSessionDraft(null);
+            toast.success("Settings saved", { description: "Your changes were written to config.toml." });
+          })
+          .catch((error: any) => toast.error("Settings were not saved", { description: String(error?.message ?? error) })),
+      },
+      cancel: { label: "Dismiss", onClick: () => {} },
+    });
   }, []);
 
   const isDirty = loaded && !sameSettings(draft, saved);
@@ -147,6 +223,11 @@ export default function SettingsPage() {
     return extraThemes.filter((theme) => theme.toLowerCase().includes(query));
   }, [themeSearch, extraThemes]);
 
+  useEffect(() => {
+    if (!loaded) return;
+    storeSessionDraft(isDirty ? draft : null);
+  }, [draft, isDirty, loaded]);
+
   function updateDraft(patch: Partial<SettingsDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
   }
@@ -158,40 +239,16 @@ export default function SettingsPage() {
 
   async function persistSettings(candidate: SettingsDraft = draft) {
     if (saving || !loaded) return;
-    const endpoint = candidate.endpoint.trim();
-    try {
-      const parsed = new URL(endpoint);
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("Unsupported protocol");
-    } catch {
-      toast.error("Settings were not saved", { description: "Enter a valid HTTP or HTTPS gRPC endpoint." });
-      return;
-    }
-
-    const snapshot = { ...candidate, endpoint };
-    const previousEndpoint = conn.endpoint;
     setSaving(true);
     try {
-      if (snapshot.endpoint !== previousEndpoint) await api.setEndpoint(snapshot.endpoint);
-      try {
-        await api.saveSettings({
-          "colors.theme": snapshot.theme,
-          "gui.font_family": snapshot.fontFamily,
-          "gui.font_size": snapshot.fontSize,
-          "gui.gpu_renderer": snapshot.gpu,
-          "i18n.language": snapshot.language,
-          "connection.grpc_endpoint": snapshot.endpoint,
-        });
-      } catch (error) {
-        if (snapshot.endpoint !== previousEndpoint) await api.setEndpoint(previousEndpoint).catch(() => {});
-        throw error;
-      }
-
-      try { localStorage.setItem("app:theme", snapshot.theme); } catch {}
-      conn.setEndpoint(snapshot.endpoint);
+      const snapshot = await writeSettings(candidate);
       savedRef.current = snapshot;
       setSaved(snapshot);
-      if (sameSettings(draftRef.current, candidate)) setDraft(snapshot);
-      toast.dismiss(unsavedToastId);
+      if (sameSettings(draftRef.current, candidate)) {
+        draftRef.current = snapshot;
+        setDraft(snapshot);
+        storeSessionDraft(null);
+      }
       toast.success("Settings saved", { description: "Your changes were written to config.toml." });
     } catch (error: any) {
       toast.error("Settings were not saved", { description: String(error?.message ?? error) });
@@ -201,27 +258,14 @@ export default function SettingsPage() {
   }
 
   function discardSettings() {
+    draftRef.current = saved;
     setDraft(saved);
     applyThemeId(saved.theme);
     setConnectionResult("");
     setConnectionError("");
-    toast.dismiss(unsavedToastId);
+    storeSessionDraft(null);
     toast.info("Changes discarded");
   }
-
-  useEffect(() => {
-    if (!isDirty) {
-      toast.dismiss(unsavedToastId);
-      return;
-    }
-    toast("You have unsaved settings", {
-      id: unsavedToastId,
-      description: "Save them to config.toml or dismiss this reminder and continue editing.",
-      duration: Infinity,
-      action: { label: "Save", onClick: () => void persistSettings(draft) },
-      cancel: { label: "Dismiss", onClick: () => {} },
-    });
-  }, [draft, isDirty]);
 
   async function testConnection() {
     setTestingConnection(true);
