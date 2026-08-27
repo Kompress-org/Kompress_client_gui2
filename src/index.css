@@ -116,7 +116,12 @@
 
   body {
     @apply bg-background text-foreground antialiased;
+    font-family: var(--app-font-family, var(--font-sans));
     font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  html {
+    font-size: var(--app-font-scale, 100%);
   }
 }
 

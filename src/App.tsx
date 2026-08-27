@@ -8,6 +8,7 @@ import { CommandPalette } from "@/components/CommandPalette";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
 import { applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
+import { applyTypography, typographyFromSettings } from "@/lib/typography";
 import {
   canManage,
   canOpenAdmin,
@@ -87,6 +88,7 @@ export default function App() {
       try { localStorage.setItem("app:theme", theme); } catch {}
       applyTheme(themeFor(theme));
       document.documentElement.classList.toggle("dark", isDarkTheme(theme));
+      applyTypography(typographyFromSettings(s));
     }).catch(() => {});
     api.restoreSession()
       .then((sess) => {

@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
+import { applyTypography } from "@/lib/typography";
 import { CURATED_THEMES } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 
@@ -191,7 +192,7 @@ export default function SettingsPage() {
   useEffect(() => () => {
     if (!loadedRef.current || sameSettings(draftRef.current, savedRef.current)) return;
     const sessionDraft = { ...draftRef.current };
-    toast("Settings are not saved to disk", {
+    toast.warning("Settings are not saved to disk", {
       id: unsavedToastId,
       description: "Your draft is kept for this session. Save it to config.toml to make it permanent.",
       duration: Infinity,
@@ -205,6 +206,9 @@ export default function SettingsPage() {
           .catch((error: any) => toast.error("Settings were not saved", { description: String(error?.message ?? error) })),
       },
       cancel: { label: "Dismiss", onClick: () => {} },
+      classNames: {
+        cancelButton: "bg-warning text-warning-foreground hover:bg-warning/90",
+      },
     });
   }, []);
 
@@ -227,6 +231,10 @@ export default function SettingsPage() {
     if (!loaded) return;
     storeSessionDraft(isDirty ? draft : null);
   }, [draft, isDirty, loaded]);
+
+  useEffect(() => {
+    if (loaded) applyTypography(draft);
+  }, [draft.fontFamily, draft.fontSize, loaded]);
 
   function updateDraft(patch: Partial<SettingsDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -366,7 +374,7 @@ export default function SettingsPage() {
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>Typography</CardTitle><CardDescription>Typography and renderer preferences are written when you save changes.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Typography</CardTitle><CardDescription>Choose how text is displayed throughout the application.</CardDescription></CardHeader>
             <CardContent className="max-w-md space-y-4">
               <div className="space-y-2">
                 <Label>Font family</Label>
@@ -376,6 +384,12 @@ export default function SettingsPage() {
                 </Select>
               </div>
               <div className="space-y-2"><Label>Font size: {draft.fontSize}px</Label><Input type="range" min={10} max={24} value={draft.fontSize} onChange={(event) => updateDraft({ fontSize: Number(event.target.value) })} /></div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Rendering</CardTitle><CardDescription>Configure how the application draws its interface.</CardDescription></CardHeader>
+            <CardContent className="max-w-md">
               <div className="flex items-center justify-between rounded-lg border p-3">
                 <div><div className="text-sm font-medium">GPU renderer</div><div className="text-xs text-muted-foreground">Takes effect after restart</div></div>
                 <Switch checked={draft.gpu} onCheckedChange={(gpu) => updateDraft({ gpu })} />
