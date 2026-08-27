@@ -1,0 +1,33 @@
+# client-gui-alt
+
+Tauri 2 + shadcn/ui port of `komp_ac/client-gui` (Slint).
+
+## Stack
+
+- **Backend:** Rust (`src-tauri/`) – reuses `komp_ac/common` protos, same gRPC surface as `client-gui/src/services/grpc_client.rs:1` (tonic Channel, Bearer auth, all table/validation/rates/analytics services). No Slint dependency.
+- **Frontend:** Vite + React 19 + TypeScript + Tailwind + shadcn/ui (Radix). Full shadcn catalog (Button, Card, Badge, Dialog, Table, Tabs, Command, etc.) vs `shadcn-slint` 11 components.
+- **IPC:** `tauri::command` / `invoke` – Slint `gui/app.slint:31` AppWindow callbacks become `src/api/tauri.ts` functions.
+- **State:** Zustand stores (`src/stores/app.ts`) replace `AppWindow` properties (auth, connection, workspace, UI).
+
+## Flake (codex-style)
+
+`flake.nix` mirrors `github.com/openai/codex` flake: `rust-overlay` (stable + rust-src/clippy), `nixpkgs` unstable, `flake-utils` eachDefaultSystem. Adds Tauri Linux deps (`webkitgtk_4_1`, `libsoup_3`, `gtk3`, …) plus `nodejs_20`, `pnpm`, `protobuf`, `postgresql` for service interop.
+
+```sh
+nix develop
+pnpm install
+pnpm tauri dev   # vite on :1420 + tauri
+pnpm build && pnpm tauri build
+```
+
+## Routes (1:1 with `client-gui/gui/*` + `src/gui_app/*`)
+
+login, register → `pages/LoginPage`, `RegisterPage` (shadcn Card + Input) · home (profile picker) · tables (catalog Table + inspect) · record (two-pane form, diagnostics, ledger/carry Dialog, prev/next, delete/archive Alert) · settings (Tabs: appearance/connection/icons/language/account, theme/icon/font persistence to same `config.toml`) · search (Tantivy search + picker) · import/export (CSV preview, atomic import, safe export via dialog/fs plugins) · documents/history (snapshot/version, archived search) · print (Typst template) · change-password · permissions (roles/users/grants Tabs) · design (columns + history) · builder (create-table) · logic (Steel scripts) · validation (field/rule/set Tabs) · exchange-rates (health/batches) · analytics (catalog + streaming SELECT, chart type bar/line/pie/scatter).
+
+Shell: `components/layout/Sidebar` – collapsed rail, More grouping, admin gates, `initials` avatar, Tooltip, DropdownMenu (Settings/Change password/Sign out) – port of `gui/components/sidebar.slint`.
+
+## Backend commands
+
+`src-tauri/src/commands/*` mirrors `src/gui_app/mod.rs:177` `GuiEvent` – one Tauri command per event. `grpc.rs` is a verbatim port of `services/grpc_client.rs` (PostOperation idempotency, keepalive, SearchVersionScope).
+
+No `cargo check/build/test` runs in this repo by request.

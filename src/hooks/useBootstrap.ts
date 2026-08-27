@@ -1,0 +1,31 @@
+import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/stores/app";
+import { api } from "@/api/tauri";
+import { applyTheme, themeFor } from "@/lib/theme";
+
+export function useBootstrap() {
+  const auth = useAuth();
+  const nav = useNavigate();
+
+  useEffect(() => {
+    // restore session + theme
+    api.getSettings().then((s: any) => {
+      const theme = s?.theme ?? s?.raw?.match(/theme\s*=\s*"([^"]+)"/)?.[1] ?? "ayu_dark";
+      applyTheme(themeFor(theme));
+      document.documentElement.classList.toggle("dark", theme.toLowerCase().includes("dark") || theme.toLowerCase().includes("mocha") || theme.toLowerCase().includes("night"));
+    }).catch(() => {});
+
+    api.restoreSession().then((sess) => {
+      if (sess) { auth.setAuthenticated(true); }
+    }).catch(() => {});
+
+    // unsaved guard – mirrors `gui/app.slint:581` confirm-navigation
+    const handler = (e: BeforeUnloadEvent) => {
+      const dirty = document.querySelector("[data-dirty='true']");
+      if (dirty) { e.preventDefault(); e.returnValue = ""; }
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, []);
+}

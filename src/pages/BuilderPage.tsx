@@ -1,0 +1,228 @@
+import { useEffect, useState } from "react";
+import { api } from "@/api/tauri";
+import { useWorkspace } from "@/stores/app";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { ArrowUp, ArrowDown } from "lucide-react";
+
+export default function BuilderPage() {
+  const ws = useWorkspace();
+  const [tableName, setTableName] = useState("");
+  const [profile, setProfile] = useState(ws.selectedProfile || "");
+  const [global, setGlobal] = useState(false);
+  const [newProfile, setNewProfile] = useState(false);
+  const [newProfileName, setNewProfileName] = useState("");
+  const [accountingCurrency, setAccountingCurrency] = useState("EUR");
+  const [rateSource, setRateSource] = useState("");
+  const [foreignCurrencies, setForeignCurrencies] = useState("");
+  const [rowDisplayColumns, setRowDisplayColumns] = useState("");
+  const [columns, setColumns] = useState<any[]>([]);
+  const [pendingName, setPendingName] = useState("");
+  const [pendingType, setPendingType] = useState("text");
+  const [pendingLinkTarget, setPendingLinkTarget] = useState("");
+  const [pendingCurrency, setPendingCurrency] = useState("");
+  const [pendingIndexed, setPendingIndexed] = useState(false);
+  const [pendingQuantityLedger, setPendingQuantityLedger] = useState(false);
+  const [pendingRequired, setPendingRequired] = useState(false);
+  const [pendingRounded, setPendingRounded] = useState(false);
+  const [generatedAliases, setGeneratedAliases] = useState("");
+  const [error, setError] = useState("");
+  const [ok, setOk] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [types, setTypes] = useState<string[]>([]);
+  const [typeMeta, setTypeMeta] = useState<Record<string, any>>({});
+  const [linkTargets, setLinkTargets] = useState<string[]>([]);
+  const [rateSources, setRateSources] = useState<string[]>([]);
+  const [profiles, setProfiles] = useState<string[]>([]);
+
+  useEffect(() => {
+    loadBuilder();
+  }, []);
+
+  async function loadBuilder() {
+    setBusy(true);
+    try {
+      const [typesRes, tree, catalog, sources] = await Promise.all([
+        api.listColumnTypes(),
+        api.getProfileTree(),
+        api.getTableCatalog(undefined),
+        api.listRateSources().catch(() => ({ sources: [] } as any)),
+      ]);
+      const colTypes: any[] = typesRes.column_types ?? typesRes.columnTypes ?? [];
+      const meta: Record<string, any> = {};
+      colTypes.forEach((t: any) => { meta[t.name] = t; });
+      setTypeMeta(meta);
+      const declarable = colTypes.filter((t: any) => t.declarable).map((t: any) => t.name);
+      setTypes(declarable.length ? declarable : ["text","integer","decimal","date","boolean","money","link"]);
+      const profs: string[] = (tree.profiles ?? []).map((p: any) => p.name).sort();
+      setProfiles(profs);
+      if (!profile && profs[0]) setProfile(profs[0]);
+      const targets = (catalog.tables ?? []).filter((t: any) => t.name !== "ledger_accounts").map((t: any) => t.name);
+      setLinkTargets(Array.from(new Set(targets)).sort());
+      const srcs: string[] = (sources.sources ?? []).map((s: any) => s.id ?? s).sort();
+      setRateSources(srcs);
+      if (!rateSource && srcs[0]) setRateSource(srcs[0]);
+    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+  }
+
+  function stageColumn() {
+    const t = pendingType.trim().toLowerCase();
+    const meta = typeMeta[t] ?? typeMeta[pendingType] ?? {};
+    const isCompound = !!meta.compound;
+    const name = isCompound ? t : pendingName.trim();
+    if (!name || !/^[a-z][a-z0-9_]*$/.test(name) || ["id","deleted","created_at","row_revision"].includes(name)) {
+      setError("Column names start with a lowercase letter and contain lowercase letters, digits, or underscores."); return;
+    }
+    if (columns.some((c) => c.name === name)) { setError(`Column '${name}' is already in the draft.`); return; }
+    const fieldType = t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : t;
+    if (t === "link" && (!pendingLinkTarget || pendingLinkTarget === tableName)) { setError("Choose another table as the link target."); return; }
+    const currency = pendingCurrency.trim().toUpperCase();
+    const requiresCurrency = !!meta.requires_currency || !!meta.requiresCurrency;
+    if (requiresCurrency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { setError("Money and accounting columns require a three-letter currency."); return; }
+    if (!requiresCurrency && currency) { setError("Only money and accounting columns take a currency."); return; }
+    const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
+    if (pendingQuantityLedger && !allowsQL) { setError(`${t.toUpperCase()} columns cannot post to the quantity ledger.`); return; }
+    setColumns((prev) => [...prev, {
+      name, field_type: fieldType, indexed: !isCompound && t !== "link" && pendingIndexed, quantity_ledger: pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: requiresCurrency && pendingRounded, currency,
+    }]);
+    setPendingName(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); setError(""); setOk("Column staged.");
+  }
+
+  async function create() {
+    if (!tableName.trim() || !/^[a-zA-Z0-9_-]+$/.test(tableName.trim())) { setError("Invalid or reserved table name."); return; }
+    const effProfile = global ? "" : newProfile ? newProfileName.trim() : profile.trim();
+    if (!global && (!effProfile || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { setError("Choose or enter a valid profile name."); return; }
+    if (columns.length === 0) { setError("Add at least one column."); return; }
+    const acctCurr = accountingCurrency.trim().toUpperCase();
+    if (newProfile && (acctCurr.length !== 3 || !/^[A-Z]{3}$/.test(acctCurr))) { setError("A new profile requires a three-letter accounting currency."); return; }
+    if (global && columns.some((c) => ["account","accounting","accounting_transfer"].includes((c.field_type ?? "").toLowerCase()))) { setError("Shared tables cannot contain profile-accounting column types."); return; }
+    let aliases: any[] = [];
+    if (generatedAliases.trim()) {
+      try {
+        aliases = generatedAliases.split("\n").map((s) => s.trim()).filter(Boolean).map((pair) => {
+          const idx = pair.indexOf("="); if (idx === -1) throw new Error(`Generated aliases use generated_name=Display alias: ${pair}`);
+          return { generated_name: pair.slice(0, idx).trim(), alias: pair.slice(idx + 1).trim() };
+        });
+      } catch (e: any) { setError(String(e)); return; }
+    }
+    const rowDisplay = rowDisplayColumns.split(",").map((s) => s.trim()).filter(Boolean);
+    setBusy(true);
+    try {
+      const res: any = await api.createTable({
+        table_name: tableName.trim(),
+        columns: columns.map((c) => ({ name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 : 0 })),
+        indexes: columns.filter((c) => c.indexed).map((c) => c.name),
+        profile_name: effProfile,
+        row_display_columns: rowDisplay,
+        accounting_currency: newProfile ? acctCurr : "",
+        global,
+        generated_aliases: aliases,
+        rate_source_id: newProfile ? rateSource.trim().toLowerCase() : "",
+        foreign_currencies: newProfile ? foreignCurrencies.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) : [],
+      });
+      if (res.success) { setColumns([]); setTableName(""); setGeneratedAliases(""); setOk(`Table '${tableName.trim()}' created. ${res.sql ?? ""}`); }
+      else setError(res.sql || "The backend refused the table.");
+    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Create table</h1>
+        <p className="text-sm text-muted-foreground">Port of the Slint builder – shared/global, new profile, and validated columns.</p>
+      </div>
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
+
+      <Card>
+        <CardHeader><CardTitle>Table details</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex gap-4">
+            <label className="flex items-center gap-2 text-sm"><Checkbox checked={global} onCheckedChange={(v) => { setGlobal(!!v); if (v) setNewProfile(false); setPendingLinkTarget(""); }} /> Shared globally</label>
+            <label className="flex items-center gap-2 text-sm"><Checkbox checked={newProfile} disabled={global} onCheckedChange={(v) => { setNewProfile(!!v); setPendingLinkTarget(""); }} /> Create a new profile</label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {!global && !newProfile && (
+              <Select value={profile} onValueChange={setProfile}>
+                <SelectTrigger className="w-[220px]"><SelectValue placeholder="Profile" /></SelectTrigger>
+                <SelectContent>{profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+              </Select>
+            )}
+            {!global && newProfile && <Input value={newProfileName} onChange={(e) => setNewProfileName(e.target.value)} placeholder="New profile name" className="w-[220px]" />}
+            <Input value={tableName} onChange={(e) => setTableName(e.target.value)} placeholder="Table name" className="w-[220px]" />
+            <Input value={rowDisplayColumns} onChange={(e) => setRowDisplayColumns(e.target.value)} placeholder="Row label columns, comma separated (optional)" className="flex-1 min-w-[240px]" />
+          </div>
+          {!global && newProfile && (
+            <div className="flex flex-wrap gap-2">
+              <Input value={accountingCurrency} onChange={(e) => setAccountingCurrency(e.target.value.toUpperCase())} placeholder="Accounting currency" className="w-[130px]" />
+              <Select value={rateSource} onValueChange={setRateSource}>
+                <SelectTrigger className="w-[210px]"><SelectValue placeholder="Rate source" /></SelectTrigger>
+                <SelectContent>{rateSources.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+              </Select>
+              <Input value={foreignCurrencies} onChange={(e) => setForeignCurrencies(e.target.value)} placeholder="Initial foreign currencies, comma separated" className="flex-1 min-w-[240px]" />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Stage a column</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Input value={pendingName} onChange={(e) => setPendingName(e.target.value)} placeholder="column_name" className="w-[180px]" disabled={typeMeta[pendingType]?.compound} />
+            <Select value={pendingType} onValueChange={setPendingType}>
+              <SelectTrigger className="w-[190px]"><SelectValue /></SelectTrigger>
+              <SelectContent>{types.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+            </Select>
+            {pendingType === "link" && (
+              <Select value={pendingLinkTarget} onValueChange={setPendingLinkTarget}>
+                <SelectTrigger className="w-[190px]"><SelectValue placeholder="Target table" /></SelectTrigger>
+                <SelectContent>{linkTargets.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+              </Select>
+            )}
+            {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <Input value={pendingCurrency} onChange={(e) => setPendingCurrency(e.target.value.toUpperCase())} placeholder="Currency" className="w-[110px]" />}
+          </div>
+          <div className="flex flex-wrap gap-4">
+            <label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingType === "link" || typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} /> Indexed</label>
+            <label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingQuantityLedger} onCheckedChange={(v) => setPendingQuantityLedger(!!v)} /> Quantity ledger</label>
+            <label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingRequired} disabled={!!typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingRequired(!!v)} /> Required</label>
+            {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} /> Half-up rounding</label>}
+            <Button size="sm" disabled={busy} onClick={stageColumn} className="ml-auto">Add to draft</Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Columns ({columns.length})</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {columns.length === 0 ? <p className="text-sm text-muted-foreground">Add at least one column.</p> : columns.map((col, idx) => (
+            <div key={idx} className="flex items-center gap-2 rounded-lg bg-muted p-2">
+              <span className="w-[170px] font-semibold text-sm">{col.name}</span>
+              <span className="w-[180px] text-xs text-muted-foreground">{col.field_type}</span>
+              <span className="flex-1 text-xs text-muted-foreground">{[col.required && "required", col.indexed && "indexed", col.quantity_ledger && "quantity ledger", col.currency].filter(Boolean).join(" · ")}</span>
+              <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
+              <Button size="icon" variant="ghost" disabled={idx === columns.length - 1} onClick={() => setColumns((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
+              <Button size="sm" variant="ghost" onClick={() => setColumns((p) => p.filter((_, i) => i !== idx))}>Remove</Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Generated-column aliases</CardTitle><CardDescription>Optional: one generated_name=Display alias pair per line.</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          <Textarea value={generatedAliases} onChange={(e) => setGeneratedAliases(e.target.value)} placeholder="tax_point_date=Tax point date" className="min-h-[84px]" />
+          <Button disabled={busy || columns.length === 0 || !tableName.trim()} onClick={create}>{busy ? "Creating…" : "Create table"}</Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

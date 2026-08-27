@@ -1,0 +1,312 @@
+import { useEffect, useState } from "react";
+import { api } from "@/api/tauri";
+import { useWorkspace } from "@/stores/app";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+
+export default function ValidationPage() {
+  const ws = useWorkspace();
+  const [tab, setTab] = useState("field");
+  const [tables, setTables] = useState<string[]>([]);
+  const [rules, setRules] = useState<string[]>([]);
+  const [sets, setSets] = useState<string[]>([]);
+  const [selectedTable, setSelectedTable] = useState(ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "");
+  const [dataKey, setDataKey] = useState("");
+  const [applySetName, setApplySetName] = useState("");
+  const [ruleName, setRuleName] = useState("");
+  const [description, setDescription] = useState("");
+  const [setName, setSetName] = useState("");
+  const [setDescription, setSetDescription] = useState("");
+  const [setRules, setSetRules] = useState("");
+  const [minimum, setMinimum] = useState("");
+  const [maximum, setMaximum] = useState("");
+  const [warnAt, setWarnAt] = useState("");
+  const [countMode, setCountMode] = useState("chars");
+  const [allowedValues, setAllowedValues] = useState("");
+  const [maskPattern, setMaskPattern] = useState("");
+  const [maskInputChar, setMaskInputChar] = useState("#");
+  const [maskTemplateChar, setMaskTemplateChar] = useState("");
+  const [patternRules, setPatternRules] = useState("");
+  const [patternDescription, setPatternDescription] = useState("");
+  const [required, setRequired] = useState(false);
+  const [allowEmpty, setAllowEmpty] = useState(false);
+  const [caseInsensitive, setCaseInsensitive] = useState(false);
+  const [externalValidation, setExternalValidation] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [error, setError] = useState("");
+  const [ok, setOk] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { loadBuilder(); }, []);
+
+  async function loadBuilder() {
+    setBusy(true);
+    try {
+      const [tree, rulesRes, setsRes] = await Promise.all([
+        api.getProfileTree(),
+        api.listColumnTypes().then(() => api.getTableValidation("__dummy__", "__dummy__").catch(() => ({ rules: [] } as any))).catch(() => ({ rules: [] } as any)),
+        // Use dedicated validation listing via Tauri – we added list helpers on grpc
+        api.getTableValidation("__dummy__", "__dummy__").catch(() => null),
+      ]);
+      // Real lists via validation service – try direct calls
+      let ruleNames: string[] = [];
+      let setNames: string[] = [""];
+      try {
+        const r: any = await (api as any).listValidationRules?.("") ?? { rules: [] };
+        ruleNames = (r.rules ?? []).map((x: any) => x.name ?? x).sort();
+      } catch {}
+      try {
+        const s: any = await (api as any).listValidationSets?.("") ?? { sets: [] };
+        setNames = ["", ...(s.sets ?? []).map((x: any) => x.name ?? x).sort()];
+      } catch {}
+      // Fallback: if above not wired, keep empty
+      const tableList: string[] = [];
+      for (const p of (tree.profiles ?? [])) {
+        for (const t of (p.tables ?? [])) {
+          if (t.table_kind !== "system") tableList.push(`${p.name}.${t.name}`);
+        }
+      }
+      tableList.sort();
+      setTables(Array.from(new Set(tableList)));
+      if (!selectedTable && tableList[0]) setSelectedTable(tableList[0]);
+      setRules(ruleNames);
+      setSets(setNames);
+    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+  }
+
+  function buildValidationPayload() {
+    const num = (v: string, label: string) => {
+      const t = v.trim(); if (!t) return undefined;
+      const n = Number(t); if (!Number.isInteger(n) || n < 0) throw new Error(`${label} must be a non-negative integer.`);
+      return n;
+    };
+    const min = num(minimum, "Minimum") ?? 0;
+    const max = num(maximum, "Maximum") ?? 0;
+    if (max > 0 && min > max) throw new Error("Minimum cannot exceed maximum.");
+    const warn = num(warnAt, "Warning threshold");
+    const limits = (min > 0 || max > 0 || warn != null) ? {
+      min, max, warn_at: warn,
+      count_mode: countMode === "bytes" ? 2 : countMode === "display-width" ? 3 : 1,
+    } : undefined;
+
+    const allowed = allowedValues.split(",").map((s) => s.trim()).filter(Boolean);
+    const allowed_values = allowed.length ? { values: allowed, allow_empty: allowEmpty, case_insensitive: caseInsensitive } : undefined;
+
+    const mask = maskPattern.trim() ? {
+      pattern: maskPattern.trim(),
+      input_char: maskInputChar.trim(),
+      template_char: maskTemplateChar.trim() || undefined,
+    } : undefined;
+    if (mask && mask.input_char.length !== 1) throw new Error("A display mask needs exactly one input character.");
+
+    let pattern: any = undefined;
+    if (patternRules.trim()) {
+      const rules = patternRules.split("\n").map((s) => s.trim()).filter(Boolean).map((line, idx) => {
+        const sep = line.indexOf("|"); if (sep === -1) throw new Error(`Pattern line ${idx + 1} needs 'position | constraint'.`);
+        const posRaw = line.slice(0, sep).trim();
+        const consRaw = line.slice(sep + 1).trim();
+        // position
+        let position: any;
+        if (posRaw.endsWith("+")) position = { kind: 3, start: Number(posRaw.slice(0, -1)) };
+        else if (posRaw.includes(",")) position = { kind: 4, positions: posRaw.split(",").map((x) => Number(x.trim())) };
+        else if (posRaw.includes("-")) { const [a, b] = posRaw.split("-").map((x) => Number(x.trim())); if (a > b) throw new Error("A pattern range cannot end before it starts."); position = { kind: 2, start: a, end: b }; }
+        else position = { kind: 1, single: Number(posRaw) };
+        // constraint
+        const low = consRaw.toLowerCase();
+        let constraint: any;
+        if (low === "alphabetic") constraint = { kind: 1 };
+        else if (low === "numeric") constraint = { kind: 2 };
+        else if (low === "alphanumeric") constraint = { kind: 3 };
+        else if (low.startsWith("exact=")) constraint = { kind: 4, exact: consRaw.slice(6) };
+        else if (low.startsWith("one-of=")) constraint = { kind: 5, one_of: consRaw.slice(7).split(",").map((s) => s.trim()).filter(Boolean) };
+        else if (low.startsWith("regex=")) constraint = { kind: 6, regex: consRaw.slice(6) };
+        else throw new Error(`Invalid pattern constraint '${consRaw}'.`);
+        return { position, constraint };
+      });
+      pattern = { rules, description: patternDescription.trim() || undefined };
+    }
+
+    return {
+      data_key: dataKey.trim(),
+      limits,
+      pattern,
+      allowed_values,
+      external_validation_enabled: externalValidation,
+      mask,
+      required,
+      locked,
+    };
+  }
+
+  async function saveField() {
+    const sel = selectedTable.trim();
+    const dot = sel.indexOf(".");
+    if (dot === -1) { setError("Choose a table."); return; }
+    const profile = sel.slice(0, dot);
+    const table = sel.slice(dot + 1);
+    const key = dataKey.trim();
+    if (!key) { setError("Enter a column."); return; }
+    setBusy(true); setError(""); setOk("");
+    try {
+      if (applySetName.trim()) {
+        const res: any = await api.applySet({ profile_name: profile, table_name: table, data_key: key, set_name: applySetName.trim() });
+        setOk(res.message || (res.success ? "Validation saved." : "The validation was refused."));
+      } else {
+        const validation = buildValidationPayload();
+        const res: any = await api.updateFieldValidation(profile, table, key, validation);
+        setOk(res.message || (res.success ? "Validation saved." : "The validation was refused."));
+      }
+    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+  }
+
+  async function saveRule() {
+    const name = ruleName.trim();
+    if (!name) { setError("Enter a rule name."); return; }
+    let validation: any;
+    try { validation = buildValidationPayload(); validation.data_key = ""; } catch (e: any) { setError(String(e)); return; }
+    setBusy(true); setError(""); setOk("");
+    try {
+      const res: any = await api.upsertRule({ profile_name: "", rule: { name, description: description.trim() || undefined, validation } });
+      setOk(res.message || (res.success ? "Reusable rule saved." : "Save failed.")); loadBuilder();
+    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+  }
+
+  async function saveSet() {
+    const name = setName.trim();
+    const ruleNames = setRules.split(",").map((s) => s.trim()).filter(Boolean);
+    if (!name || ruleNames.length === 0) { setError("Enter a set name and at least one reusable rule."); return; }
+    setBusy(true); setError(""); setOk("");
+    try {
+      const res: any = await api.upsertSet({
+        profile_name: "",
+        set: {
+          name,
+          description: setDescription.trim() || undefined,
+          rule_items: ruleNames.map((ruleName, position) => ({ position, name: ruleName, source: { globalRuleName: ruleName } })),
+        },
+      });
+      setOk(res.message || (res.success ? "Validation set saved." : "Save failed.")); loadBuilder();
+    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Alert><AlertDescription>Field validations, reusable rules, and sets. Choose a table as <code>profile.table</code>.</AlertDescription></Alert>
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
+
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="field">Field validation</TabsTrigger>
+          <TabsTrigger value="rule">Reusable rule</TabsTrigger>
+          <TabsTrigger value="set">Validation set</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="field" className="space-y-4">
+          <Card>
+            <CardContent className="pt-4 space-y-3">
+              <div className="flex flex-wrap gap-2">
+                <Select value={selectedTable} onValueChange={setSelectedTable}>
+                  <SelectTrigger className="flex-1 min-w-[240px]"><SelectValue placeholder="profile.table" /></SelectTrigger>
+                  <SelectContent>{tables.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+                </Select>
+                <Input value={dataKey} onChange={(e) => setDataKey(e.target.value)} placeholder="Column" className="flex-1 min-w-[160px]" />
+                <Select value={applySetName} onValueChange={setApplySetName}>
+                  <SelectTrigger className="flex-1 min-w-[200px]"><SelectValue placeholder="Apply set (optional)" /></SelectTrigger>
+                  <SelectContent>{sets.map((s) => <SelectItem key={s || "__none__"} value={s}>{s || "(no set)"}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              {applySetName && <p className="text-xs text-amber-600">Saving applies the selected set to this column; the individual fields below are ignored.</p>}
+              {!applySetName && <ValidationFields
+                minimum={minimum} setMinimum={setMinimum} maximum={maximum} setMaximum={setMaximum} warnAt={warnAt} setWarnAt={setWarnAt}
+                countMode={countMode} setCountMode={setCountMode} allowedValues={allowedValues} setAllowedValues={setAllowedValues}
+                maskPattern={maskPattern} setMaskPattern={setMaskPattern} maskInputChar={maskInputChar} setMaskInputChar={setMaskInputChar}
+                maskTemplateChar={maskTemplateChar} setMaskTemplateChar={setMaskTemplateChar} patternRules={patternRules} setPatternRules={setPatternRules}
+                patternDescription={patternDescription} setPatternDescription={setPatternDescription} required={required} setRequired={setRequired}
+                allowEmpty={allowEmpty} setAllowEmpty={setAllowEmpty} caseInsensitive={caseInsensitive} setCaseInsensitive={setCaseInsensitive}
+                externalValidation={externalValidation} setExternalValidation={setExternalValidation} locked={locked} setLocked={setLocked}
+              />}
+              <div className="flex justify-end">
+                <Button disabled={busy || !selectedTable || !dataKey.trim()} onClick={saveField}>{busy ? "Saving…" : applySetName ? "Apply set" : "Save validation"}</Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="rule" className="space-y-4">
+          <Card>
+            <CardContent className="pt-4 space-y-3">
+              <div className="flex flex-wrap gap-2">
+                <Input value={ruleName} onChange={(e) => setRuleName(e.target.value)} placeholder="Rule name" className="flex-1" />
+                <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" className="flex-1" />
+              </div>
+              <ValidationFields
+                minimum={minimum} setMinimum={setMinimum} maximum={maximum} setMaximum={setMaximum} warnAt={warnAt} setWarnAt={setWarnAt}
+                countMode={countMode} setCountMode={setCountMode} allowedValues={allowedValues} setAllowedValues={setAllowedValues}
+                maskPattern={maskPattern} setMaskPattern={setMaskPattern} maskInputChar={maskInputChar} setMaskInputChar={setMaskInputChar}
+                maskTemplateChar={maskTemplateChar} setMaskTemplateChar={setMaskTemplateChar} patternRules={patternRules} setPatternRules={setPatternRules}
+                patternDescription={patternDescription} setPatternDescription={setPatternDescription} required={required} setRequired={setRequired}
+                allowEmpty={allowEmpty} setAllowEmpty={setAllowEmpty} caseInsensitive={caseInsensitive} setCaseInsensitive={setCaseInsensitive}
+                externalValidation={externalValidation} setExternalValidation={setExternalValidation} locked={locked} setLocked={setLocked}
+              />
+              <div className="flex justify-end"><Button disabled={busy || !ruleName.trim()} onClick={saveRule}>{busy ? "Saving…" : "Save reusable rule"}</Button></div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="set" className="space-y-4">
+          <Card>
+            <CardContent className="pt-4 space-y-3">
+              <div className="flex flex-wrap gap-2">
+                <Input value={setName} onChange={(e) => setSetName(e.target.value)} placeholder="Set name" className="flex-1" />
+                <Input value={setDescription} onChange={(e) => setSetDescription(e.target.value)} placeholder="Description" className="flex-1" />
+              </div>
+              <Input value={setRules} onChange={(e) => setSetRules(e.target.value)} placeholder="Reusable rule names, comma separated and ordered" />
+              <p className="text-xs text-muted-foreground">Available: {rules.join(", ") || "—"}</p>
+              <div className="flex justify-end"><Button disabled={busy || !setName.trim() || !setRules.trim()} onClick={saveSet}>{busy ? "Saving…" : "Save set"}</Button></div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function ValidationFields(props: any) {
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <Input value={props.minimum} onChange={(e) => props.setMinimum(e.target.value)} placeholder="Minimum length" className="w-[140px]" />
+        <Input value={props.maximum} onChange={(e) => props.setMaximum(e.target.value)} placeholder="Maximum length" className="w-[140px]" />
+        <Input value={props.warnAt} onChange={(e) => props.setWarnAt(e.target.value)} placeholder="Warn at" className="w-[120px]" />
+        <Select value={props.countMode} onValueChange={props.setCountMode}>
+          <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="chars">chars</SelectItem><SelectItem value="bytes">bytes</SelectItem><SelectItem value="display-width">display-width</SelectItem></SelectContent>
+        </Select>
+      </div>
+      <Input value={props.allowedValues} onChange={(e) => props.setAllowedValues(e.target.value)} placeholder="Allowed values, comma separated" />
+      <div className="flex flex-wrap gap-2">
+        <Input value={props.maskPattern} onChange={(e) => props.setMaskPattern(e.target.value)} placeholder="Display mask, e.g. ####-##-##" className="flex-1" />
+        <Input value={props.maskInputChar} onChange={(e) => props.setMaskInputChar(e.target.value)} placeholder="Input char" className="w-[100px]" />
+        <Input value={props.maskTemplateChar} onChange={(e) => props.setMaskTemplateChar(e.target.value)} placeholder="Template char" className="w-[120px]" />
+      </div>
+      <p className="text-xs text-muted-foreground">Position rules: 0-3 | alphabetic; 4,5 | one-of=-,+; 6+ | regex=[0-9]</p>
+      <Textarea value={props.patternRules} onChange={(e) => props.setPatternRules(e.target.value)} placeholder={"0-3 | alphabetic\n4,5 | one-of=-,+"} className="min-h-[130px] font-mono text-xs" />
+      <Input value={props.patternDescription} onChange={(e) => props.setPatternDescription(e.target.value)} placeholder="Pattern description" />
+      <div className="flex flex-wrap gap-4">
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={props.required} onCheckedChange={(v) => props.setRequired(!!v)} /> Required</label>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={props.allowEmpty} onCheckedChange={(v) => props.setAllowEmpty(!!v)} /> Allow empty</label>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={props.caseInsensitive} onCheckedChange={(v) => props.setCaseInsensitive(!!v)} /> Case insensitive</label>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={props.externalValidation} onCheckedChange={(v) => props.setExternalValidation(!!v)} /> External validation</label>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={props.locked} onCheckedChange={(v) => props.setLocked(!!v)} /> Lock</label>
+      </div>
+    </div>
+  );
+}

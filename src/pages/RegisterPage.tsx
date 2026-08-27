@@ -1,0 +1,67 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api } from "@/api/tauri";
+import { useAuth } from "@/stores/app";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+export default function RegisterPage() {
+  const nav = useNavigate();
+  const auth = useAuth();
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [timezone, setTimezone] = useState("Europe/Bratislava");
+  const [phoneCountry, setPhoneCountry] = useState("SK");
+  const [error, setError] = useState("");
+
+  async function onRegister(e: React.FormEvent) {
+    e.preventDefault();
+    auth.setBusy(true); setError("");
+    try {
+      const res = await api.register({ username, email, password, confirmation, timezone, phoneCountry });
+      auth.setAuthenticated(true);
+      auth.setUser(res.username, res.role);
+      nav("/home");
+    } catch (err: any) {
+      setError(String(err));
+    } finally { auth.setBusy(false); }
+  }
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-6">
+      <Card className="w-full max-w-[640px]">
+        <CardHeader>
+          <CardTitle className="text-2xl">Create your account</CardTitle>
+          <CardDescription>Set up access for your team’s workspace.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+          <form onSubmit={onRegister} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2"><Label>Username</Label><Input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Username" /></div>
+              <div className="space-y-2"><Label>Email</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2"><Label>Password</Label><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" /></div>
+              <div className="space-y-2"><Label>Confirm password</Label><Input type="password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} placeholder="Confirm password" /></div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2"><Label>Timezone</Label><Input value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="Europe/Bratislava" /></div>
+              <div className="space-y-2"><Label>Phone country (ISO)</Label><Input value={phoneCountry} onChange={(e) => setPhoneCountry(e.target.value.toUpperCase())} placeholder="SK" /></div>
+            </div>
+            <div className="flex gap-2 pt-2">
+              <Button type="submit" disabled={auth.busy}>{auth.busy ? "Creating…" : "Create account"}</Button>
+              <Button type="button" variant="outline" disabled={auth.busy} onClick={() => nav("/login")}>Back to sign in</Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

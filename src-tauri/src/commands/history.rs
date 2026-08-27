@@ -1,0 +1,15 @@
+use crate::state::AppState;
+use tauri::State;
+
+#[tauri::command]
+pub async fn search_history(state: State<'_, AppState>, profile_name: String, table_name: String, query: String) -> Result<serde_json::Value, String> {
+  let (channel, token) = {
+    let g = state.grpc.lock().unwrap();
+    let c = g.as_ref().ok_or("not connected")?;
+    (c.channel.clone(), c.auth_token.clone())
+  };
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  client.auth_token = token;
+  let resp = client.search_versions(profile_name, Some(table_name), query, Some(50), Some(0), common::proto::komp_ac::search::SearchVersionScope::Archived).await.map_err(|e| format!("{e:#}"))?;
+  serde_json::to_value(resp).map_err(|e| e.to_string())
+}

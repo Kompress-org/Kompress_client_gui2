@@ -1,0 +1,45 @@
+import { useState } from "react";
+import { api } from "@/api/tauri";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+
+export default function ChangePasswordPage() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [ok, setOk] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (next !== confirm) { setError("Passwords do not match"); return; }
+    setBusy(true); setError(""); setOk("");
+    try { await api.changePassword(current, next, confirm); setOk("Password changed"); setCurrent(""); setNext(""); setConfirm(""); } catch(err:any){ setError(String(err)); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="max-w-lg space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Change password</h1>
+        <p className="text-sm text-muted-foreground">Update your account password.</p>
+      </div>
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
+      <Card>
+        <CardHeader><CardTitle>Password</CardTitle><CardDescription>Requires current password confirmation.</CardDescription></CardHeader>
+        <CardContent>
+          <form onSubmit={submit} className="space-y-3">
+            <div className="space-y-2"><Label>Current password</Label><Input type="password" value={current} onChange={(e)=>setCurrent(e.target.value)} /></div>
+            <div className="space-y-2"><Label>New password</Label><Input type="password" value={next} onChange={(e)=>setNext(e.target.value)} /></div>
+            <div className="space-y-2"><Label>Confirm new password</Label><Input type="password" value={confirm} onChange={(e)=>setConfirm(e.target.value)} /></div>
+            <Button type="submit" disabled={busy}>{busy?"Saving…":"Change password"}</Button>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

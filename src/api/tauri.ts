@@ -1,0 +1,106 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export const api = {
+  getEndpoint: () => invoke<string>("get_endpoint"),
+  setEndpoint: (endpoint: string) => invoke<string>("set_endpoint", { endpoint }),
+  testConnection: (endpoint: string) => invoke<string>("test_connection", { endpoint }),
+
+  login: (username: string, password: string) => invoke<{ token: string; role: string; username: string; permissions_len: number }>("login", { username, password }),
+  register: (p: { username: string; email: string; password: string; confirmation: string; timezone: string; phoneCountry: string }) =>
+    invoke<{ token: string; role: string; username: string; permissions_len: number }>("register", {
+      username: p.username, email: p.email, password: p.password, confirmation: p.confirmation, timezone: p.timezone, phoneCountry: p.phoneCountry,
+    }),
+  logout: () => invoke<void>("logout"),
+  changePassword: (current: string, replacement: string, confirmation: string) =>
+    invoke<void>("change_password", { current, replacement, confirmation }),
+  restoreSession: () => invoke<{ token: string; role: string; username: string; permissions_len: number } | null>("restore_session"),
+  getAuthorization: () => invoke<any>("get_authorization"),
+
+  listProfiles: () => invoke<string[]>("list_profiles"),
+  getProfileTree: () => invoke<any>("get_profile_tree"),
+  getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
+  getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
+  getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),
+
+  getLastRecord: (profileName: string, tableName: string) => invoke<any>("get_last_record", { profileName, tableName }),
+  getRecord: (profileName: string, tableName: string, id: number) => invoke<any>("get_record", { profileName, tableName, id }),
+  getAdjacentRecord: (profileName: string, tableName: string, anchorId: number, direction: number) =>
+    invoke<any>("get_adjacent_record", { profileName, tableName, anchorId, direction }),
+  getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
+  createRecord: (profileName: string, tableName: string, data: Record<string, any>) => invoke<any>("create_record", { profileName, tableName, data }),
+  updateRecord: (profileName: string, tableName: string, id: number, data: Record<string, any>, expectedRevision: number) =>
+    invoke<any>("update_record", { profileName, tableName, id, data, expectedRevision }),
+  deleteRecord: (profileName: string, tableName: string, recordId: number, expectedRevision: number) =>
+    invoke<any>("delete_record", { profileName, tableName, recordId, expectedRevision }),
+  archiveRecord: (profileName: string, tableName: string, recordId: number) => invoke<any>("archive_record", { profileName, tableName, recordId }),
+  getRecordVersion: (profileName: string, tableName: string, id: number, version: number) =>
+    invoke<any>("get_record_version", { profileName, tableName, id, version }),
+
+  search: (profileName: string, tableName: string | null, freeQuery: string, limit?: number, offset?: number) =>
+    invoke<any>("search", { profileName, tableName, freeQuery, limit, offset }),
+  searchVersions: (profileName: string, tableName: string | null, freeQuery: string, limit?: number, offset?: number, versionScope?: number) =>
+    invoke<any>("search_versions", { profileName, tableName, freeQuery, limit, offset, versionScope }),
+  searchJournals: (profileName: string, nameQuery: string, pageSize: number, pageToken: string) =>
+    invoke<any>("search_journals", { profileName, nameQuery, pageSize, pageToken }),
+
+  previewCsv: (path: string) => invoke<any>("preview_csv", { path }),
+  importCsv: (path: string) => invoke<any>("import_csv", { path }),
+  previewExport: (profileName: string, tableName: string, includeSystem?: boolean) => invoke<any>("preview_export", { profileName, tableName, includeSystem }),
+  exportCsv: (profileName: string, tableName: string, directory: string, filename: string, includeSystem?: boolean) => invoke<any>("export_csv", { profileName, tableName, directory, filename, includeSystem }),
+
+  listDocuments: (profileName: string, tableName: string) => invoke<any>("list_documents", { profileName, tableName }),
+  getDocument: (id: number) => invoke<any>("get_document", { id }),
+  getDocumentVersion: (id: number, version: number) => invoke<any>("get_document_version", { id, version }),
+  saveDocument: (payload: any) => invoke<any>("save_document", { payload }),
+  updateDocument: (payload: any) => invoke<any>("update_document", { payload }),
+
+  searchHistory: (profileName: string, tableName: string, query: string) => invoke<any>("search_history", { profileName, tableName, query }),
+
+  getSettings: () => invoke<any>("get_settings"),
+  saveSettings: (patch: Record<string, any>) => invoke<any>("save_settings", { patch }),
+  listThemes: () => invoke<string[]>("list_themes"),
+
+  listRoles: () => invoke<any>("list_roles"),
+  listUsers: () => invoke<any>("list_users"),
+  listGrants: (role: string) => invoke<any>("list_grants", { role }),
+  createRole: (name: string, parent: string, access: string) => invoke<any>("create_role", { name, parent, access }),
+  removeRole: (name: string) => invoke<any>("remove_role", { name }),
+  assignUserRole: (username: string, role: string) => invoke<any>("assign_user_role", { username, role }),
+  resetUserPassword: (username: string, password: string, confirmation: string) =>
+    invoke<any>("reset_user_password", { username, password, confirmation }),
+  toggleGrant: (object: string, action: string) => invoke<any>("toggle_grant", { object, action }),
+  toggleGrantForRole: (role: string, object: string, action: string) => invoke<any>("toggle_grant_for_role", { role, object, action }),
+  applyGrantShortcut: (role: string, shortcut: string) => invoke<any>("apply_grant_shortcut", { role, shortcut }),
+
+  getTableDefinition: (profileName: string, tableName: string) => invoke<any>("get_table_definition", { profileName, tableName }),
+  putTableDefinition: (payload: any) => invoke<any>("put_table_definition", { payload }),
+  addTableColumns: (payload: any) => invoke<any>("add_table_columns", { payload }),
+  deleteTable: (profileName: string, tableName: string) => invoke<any>("delete_table", { profileName, tableName }),
+  copyProfile: (payload: any) => invoke<any>("copy_profile", { payload }),
+  getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
+  createFromTemplate: (payload: any) => invoke<any>("create_from_template", { payload }),
+  setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
+  createTable: (payload: any) => invoke<any>("create_table", { payload }),
+  listColumnTypes: () => invoke<any>("list_column_types"),
+
+  getTableScripts: (profileName: string, tableName: string) => invoke<any>("get_table_scripts", { profileName, tableName }),
+  postTableScript: (payload: any) => invoke<any>("post_table_script", { payload }),
+  getTableValidation: (profileName: string, tableName: string) => invoke<any>("get_table_validation", { profileName, tableName }),
+  updateFieldValidation: (profileName: string, tableName: string, dataKey: string, validation: any) => invoke<any>("update_field_validation", { profileName, tableName, dataKey, validation }),
+  upsertRule: (payload: any) => invoke<any>("upsert_rule", { payload }),
+  upsertSet: (payload: any) => invoke<any>("upsert_set", { payload }),
+  applySet: (payload: any) => invoke<any>("apply_set", { payload }),
+  listValidationRules: (profileName: string) => invoke<any>("list_validation_rules", { profileName }),
+  listValidationSets: (profileName: string) => invoke<any>("list_validation_sets", { profileName }),
+
+  getProfileRateSettings: (profileName: string) => invoke<any>("get_profile_rate_settings", { profileName }),
+  addCurrencySource: (profileName: string, currency: string, sourceId: string, makeDefault: boolean) =>
+    invoke<any>("add_currency_source", { profileName, currency, sourceId, makeDefault }),
+  getEcbStatus: (batchLimit: number) => invoke<any>("get_ecb_status", { batchLimit }),
+  listRateSources: () => invoke<any>("list_rate_sources"),
+  previewConversion: (payload: any) => invoke<any>("preview_conversion", { payload }),
+  listEvidence: (payload: any) => invoke<any>("list_evidence", { payload }),
+  getAnalyticsCatalog: (profileName: string) => invoke<any>("get_catalog", { profileName }),
+  executeQuery: (profileName: string, sql: string, maxRows: number) => invoke<any>("execute_query", { profileName, sql, maxRows }),
+  renderTemplate: (path: string) => invoke<string>("render_template", { path }),
+};
