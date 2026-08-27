@@ -6,6 +6,16 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useUi } from "@/stores/app";
 import { applyTheme, themeFor } from "@/lib/theme";
+import {
+  canManage,
+  canOpenAdmin,
+  canOpenPermissions,
+  canReadExchangeRates,
+  canTransferAnything,
+  STRUCT_TABLE,
+  STRUCT_SCRIPT,
+  STRUCT_VALIDATION,
+} from "@/lib/authz";
 
 import LoginPage from "@/pages/LoginPage";
 import RegisterPage from "@/pages/RegisterPage";
@@ -33,6 +43,33 @@ function Protected({ children }: { children: React.ReactNode }) {
   if (!auth.authenticated) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
+function Require({ check, fallback = "/home", children }: { check: (perms: { object: string; action: string }[]) => boolean; fallback?: string; children: React.ReactNode }) {
+  const auth = useAuth();
+  if (!auth.authenticated) return <Navigate to="/login" replace />;
+  // Web gates every admin surface on permissions, not role name. Accountant
+  // seeded empty lands here as forbidden until granted.
+  if (!check(auth.permissions)) {
+    return (
+      <div className="space-y-4">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-900 dark:bg-amber-950">
+          <div className="font-semibold">You do not have access to this section</div>
+          <div className="text-muted-foreground">Ask an admin to grant your role the required permission, or sign in as a role that holds it.</div>
+          <div className="pt-2 text-xs font-mono text-muted-foreground">Role: {auth.role || "—"} · permissions: {auth.permissions.length}</div>
+        </div>
+        <div className="flex gap-2">
+          <a href="#/home" className="text-sm underline">Go to Home</a>
+          <span className="text-sm text-muted-foreground">·</span>
+          <button className="text-sm underline" onClick={() => (window.location.hash = "#/home")}>Retry</button>
+        </div>
+      </div>
+    );
+  }
+  return <>{children}</>;
+}
+// Accountant is a plain data role (Ferro: data, not structural). Admin pages,
+// permissions, design/logic/validation are web's /admin — gated on struct:*.
+// Exchange-rates is its own capability; analytics is read on data:*; import/export
+// are separate transfer grants, not implied by read.
 
 export default function App() {
   const auth = useAuth();
@@ -55,16 +92,34 @@ export default function App() {
         if (sess) {
           auth.setAuthenticated(true);
           auth.setUser(sess.username, sess.role);
+          api.getAuthorization().then((snap: any) => {
+            const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
+            auth.setPermissions(perms);
+          }).catch(() => {});
         }
       })
       .finally(() => setReady(true));
     api.testConnection("").then(() => conn.setStatus("ready")).catch((e) => conn.setStatus("error", String(e)));
+    // Hydrate effective permissions (Casbin resolved, inheritance included) so
+    // nav + route gates match web's authorization_snapshot, not just role name.
+    api.getAuthorization().then((snap: any) => {
+      const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
+      auth.setPermissions(perms);
+    }).catch(() => {});
+    // Re-hydrate on restore/login — polling is cheap, snapshot is authoritative.
+    const onFocus = () => {
+      api.getAuthorization().then((snap: any) => {
+        const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
+        auth.setPermissions(perms);
+      }).catch(() => {});
+    };
+    window.addEventListener("focus", onFocus);
     // unsaved guard – mirrors `gui/app.slint:581` confirm-navigation
     const handler = (e: BeforeUnloadEvent) => {
       if (document.querySelector("[data-dirty='true']")) { e.preventDefault(); e.returnValue = ""; }
     };
     window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
+    return () => { window.removeEventListener("beforeunload", handler); window.removeEventListener("focus", onFocus); };
   }, []);
 
   if (!ready) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">Loading…</div>;
@@ -104,19 +159,19 @@ export default function App() {
                 <Route path="/record" element={<Protected><RecordPage /></Protected>} />
                 <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
                 <Route path="/search" element={<Protected><SearchPage /></Protected>} />
-                <Route path="/import" element={<Protected><ImportPage /></Protected>} />
-                <Route path="/export" element={<Protected><ExportPage /></Protected>} />
+                <Route path="/import" element={<Require check={(p) => canTransferAnything(p, "import")}><ImportPage /></Require>} />
+                <Route path="/export" element={<Require check={(p) => canTransferAnything(p, "export")}><ExportPage /></Require>} />
                 <Route path="/documents" element={<Protected><DocumentsPage /></Protected>} />
                 <Route path="/history" element={<Protected><HistoryPage /></Protected>} />
                 <Route path="/print" element={<Protected><PrintPage /></Protected>} />
-                <Route path="/permissions" element={<Protected><PermissionsPage /></Protected>} />
-                <Route path="/admin" element={<Protected><AdminPage /></Protected>} />
-                <Route path="/design" element={<Protected><DesignPage /></Protected>} />
-                <Route path="/create-table" element={<Protected><BuilderPage /></Protected>} />
-                <Route path="/logic" element={<Protected><LogicPage /></Protected>} />
-                <Route path="/validation" element={<Protected><ValidationPage /></Protected>} />
-                <Route path="/exchange-rates" element={<Protected><RatesPage /></Protected>} />
-                <Route path="/analytics" element={<Protected><AnalyticsPage /></Protected>} />
+                <Route path="/permissions" element={<Require check={canOpenPermissions}><PermissionsPage /></Require>} />
+                <Route path="/admin" element={<Require check={canOpenAdmin}><AdminPage /></Require>} />
+                <Route path="/design" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><DesignPage /></Require>} />
+                <Route path="/create-table" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><BuilderPage /></Require>} />
+                <Route path="/logic" element={<Require check={(p) => canManage(p, STRUCT_SCRIPT)}><LogicPage /></Require>} />
+                <Route path="/validation" element={<Require check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />
+                <Route path="/exchange-rates" element={<Require check={canReadExchangeRates}><RatesPage /></Require>} />
+                <Route path="/analytics" element={<Require check={(p) => p.some((x) => x.object.startsWith("data:") && x.action === "read")}><AnalyticsPage /></Require>} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
             </div>

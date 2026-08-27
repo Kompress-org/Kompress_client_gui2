@@ -32,6 +32,11 @@ export default function RegisterPage() {
       const res = await api.register({ username: username.trim(), email: email.trim(), password, confirmation, timezone: timezone.trim(), phoneCountry: phoneCountry.trim().toUpperCase() });
       auth.setAuthenticated(true);
       auth.setUser(res.username, res.role);
+      try {
+        const snap: any = await api.getAuthorization();
+        const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
+        auth.setPermissions(perms);
+      } catch {}
       nav("/home");
     } catch (err: any) {
       setError(String(err?.message ?? err));

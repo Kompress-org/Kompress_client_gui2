@@ -28,6 +28,11 @@ export default function LoginPage() {
       const res = await api.login(username.trim(), password || "");
       auth.setAuthenticated(true);
       auth.setUser(res.username, res.role);
+      try {
+        const snap: any = await api.getAuthorization();
+        const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
+        auth.setPermissions(perms);
+      } catch {}
       nav("/home");
     } catch (err: any) {
       setError(String(err?.message ?? err));

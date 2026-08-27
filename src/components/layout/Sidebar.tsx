@@ -15,9 +15,27 @@ import {
   ShieldCheck, Palette, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined,
   Ellipsis, ChevronsDown, ChevronsUp, PanelLeftClose, PanelLeftOpen, Settings, LogOut, ChevronDown, LayoutDashboard,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import {
+  canManage,
+  canOpenAdmin,
+  canOpenPermissions,
+  canReadExchangeRates,
+  canTransferAnything,
+  STRUCT_SCRIPT,
+  STRUCT_TABLE,
+  STRUCT_VALIDATION,
+} from "@/lib/authz";
 
-type NavItem = { to: string; label: string; icon: any; needTable?: boolean; admin?: boolean; match?: string[] };
+type NavItem = {
+  to: string;
+  label: string;
+  icon: any;
+  needTable?: boolean;
+  admin?: boolean;
+  match?: string[];
+  needPerm?: (perms: { object: string; action: string }[]) => boolean;
+};
 
 const primary: NavItem[] = [
   { to: "/home", label: "Home", icon: House },
@@ -27,22 +45,25 @@ const primary: NavItem[] = [
 
 const tools: NavItem[] = [
   { to: "/search", label: "Search", icon: Search },
-  { to: "/import", label: "Import CSV", icon: FileInput },
-  { to: "/export", label: "Export CSV", icon: FileOutput },
   { to: "/documents", label: "Documents", icon: Files },
   { to: "/history", label: "History", icon: History },
   { to: "/print", label: "Print", icon: Printer },
 ];
 
+const accountantTools: NavItem[] = [
+  { to: "/import", label: "Import CSV", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
+  { to: "/export", label: "Export CSV", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
+  { to: "/analytics", label: "Analytics", icon: ChartNoAxesCombined, needPerm: (p) => p.some((x) => x.object.startsWith("data:") && x.action === "read") },
+];
+
 const admin: NavItem[] = [
-  { to: "/admin", label: "Admin", icon: LayoutDashboard, admin: true },
-  { to: "/permissions", label: "Permissions", icon: ShieldCheck, admin: true },
-  { to: "/design", label: "Design", icon: Palette, admin: true },
-  { to: "/create-table", label: "Create table", icon: TableProperties, admin: true },
-  { to: "/logic", label: "Table logic", icon: Workflow, admin: true },
-  { to: "/validation", label: "Validations", icon: ListChecks, admin: true },
-  { to: "/exchange-rates", label: "Exchange rates", icon: ArrowLeftRight, admin: true },
-  { to: "/analytics", label: "Analytics", icon: ChartNoAxesCombined, admin: true },
+  { to: "/admin", label: "Admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
+  { to: "/permissions", label: "Permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
+  { to: "/design", label: "Design", icon: Palette, needPerm: (p) => canManage(p, STRUCT_TABLE) },
+  { to: "/create-table", label: "Create table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
+  { to: "/logic", label: "Table logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
+  { to: "/validation", label: "Validations", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
+  { to: "/exchange-rates", label: "Exchange rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
 ];
 
 function NavRow({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
@@ -99,7 +120,15 @@ export function Sidebar() {
     });
   };
 
-  const isAdmin = auth.role === "admin" || auth.role === "superadmin";
+  const visibleTools = useMemo(() => tools, []);
+  const visibleAccountant = useMemo(
+    () => accountantTools.filter((i) => !i.needPerm || i.needPerm(auth.permissions)),
+    [auth.permissions],
+  );
+  const visibleAdmin = useMemo(
+    () => admin.filter((i) => !i.needPerm || i.needPerm(auth.permissions)),
+    [auth.permissions],
+  );
 
   if (collapsed) {
     return (
@@ -136,21 +165,31 @@ export function Sidebar() {
 
           <div>
             <button onClick={toggleMoreOpen} className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:text-sidebar-foreground">
-              <Ellipsis className="h-3 w-3" /> More {moreOpen ? <ChevronsUp className="ml-auto h-3 w-3" /> : <ChevronsDown className="ml-auto h-3 w-3" />}
+              <Ellipsis className="h-3 w-3" /> Workspace {moreOpen ? <ChevronsUp className="ml-auto h-3 w-3" /> : <ChevronsDown className="ml-auto h-3 w-3" />}
             </button>
             {moreOpen && (
               <nav className="mt-1 space-y-1">
-                {tools.map((i) => <NavRow key={i.to} item={i} collapsed={false} />)}
+                {visibleTools.map((i) => <NavRow key={i.to} item={i} collapsed={false} />)}
               </nav>
             )}
           </div>
 
-          {isAdmin && (
+          {visibleAccountant.length > 0 && (
+            <>
+              <Separator className="bg-white/10" />
+              <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/60">Data & Reports</div>
+              <nav className="space-y-1">
+                {visibleAccountant.map((i) => <NavRow key={i.to} item={i} collapsed={false} />)}
+              </nav>
+            </>
+          )}
+
+          {visibleAdmin.length > 0 && (
             <>
               <Separator className="bg-white/10" />
               <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/60">Management</div>
               <nav className="space-y-1">
-                {admin.map((i) => <NavRow key={i.to} item={i} collapsed={false} />)}
+                {visibleAdmin.map((i) => <NavRow key={i.to} item={i} collapsed={false} />)}
               </nav>
             </>
           )}

@@ -1,0 +1,76 @@
+export type Role = string;
+export type Permission = { object: string; action: string };
+
+export function isAdminRole(role: Role): boolean {
+  return role === "admin" || role === "superadmin";
+}
+
+function objectMatches(pattern: string, object: string): boolean {
+  const star = pattern.endsWith("*");
+  if (star) return object.startsWith(pattern.slice(0, -1));
+  return pattern === object;
+}
+
+export function permissionsPermit(perms: Permission[], object: string, action: string): boolean {
+  return perms.some((p) => p.action === action && objectMatches(p.object, object));
+}
+
+// Structural plane. Mirrors web/src/authz.rs and server/policy.rs ADMIN_AREAS.
+export const STRUCT_TABLE = "struct:table";
+export const STRUCT_SCRIPT = "struct:script";
+export const STRUCT_VALIDATION = "struct:validation";
+export const STRUCT_ROLE = "struct:role";
+export const STRUCT_USER = "struct:user";
+export const STRUCT_ACCOUNTING = "struct:accounting";
+
+export function canManage(perms: Permission[], area: string): boolean {
+  return permissionsPermit(perms, area, "manage");
+}
+
+export function canOpenAdmin(perms: Permission[]): boolean {
+  return [STRUCT_TABLE, STRUCT_SCRIPT, STRUCT_VALIDATION, STRUCT_ROLE, STRUCT_USER, STRUCT_ACCOUNTING]
+    .some((a) => canManage(perms, a));
+}
+
+export function canOpenPermissions(perms: Permission[]): boolean {
+  return canManage(perms, STRUCT_ROLE) || canManage(perms, STRUCT_USER);
+}
+
+export function canTransferAnything(perms: Permission[], action: "import" | "export"): boolean {
+  return perms.some((p) => p.action === action && p.object.startsWith("data:"));
+}
+
+export function canReadExchangeRates(perms: Permission[]): boolean {
+  return permissionsPermit(perms, "exchange-rates:*", "read");
+}
+
+export function permitsTable(perms: Permission[], profile: string, table: string, action: string): boolean {
+  return permissionsPermit(perms, `data:${profile}/${table}`, action);
+}
+
+// For accountant-leaning roles the Management section is entirely hidden unless
+// the snapshot actually permits it. Legacy fallback keeps structural roles working
+// even before permissions have hydrated.
+export function canOpenManagement(perms: Permission[], role: Role): boolean {
+  if (perms.length > 0) return canOpenAdmin(perms);
+  return isAdminRole(role);
+}
+
+export const ADMIN_ROUTES = new Set([
+  "/admin",
+  "/permissions",
+  "/design",
+  "/create-table",
+  "/logic",
+  "/validation",
+  "/exchange-rates",
+  "/analytics",
+  "/import",
+  "/export",
+]);
+
+export function isAdminRoute(path: string): boolean {
+  // match exact and prefix (e.g. /admin/workspace)
+  for (const r of ADMIN_ROUTES) if (path === r || path.startsWith(r + "/")) return true;
+  return false;
+}

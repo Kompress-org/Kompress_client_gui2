@@ -20,28 +20,36 @@ export const useConnection = create<ConnectionState>((set) => ({
   setBusy: (busy) => set({ busy }),
 }));
 
+export type Permission = { object: string; action: string };
+
 type AuthState = {
   authenticated: boolean;
   username: string;
   role: string;
+  permissions: Permission[];
   busy: boolean;
   statusMessage: string;
   setAuthenticated: (v: boolean) => void;
   setUser: (u: string, r: string) => void;
+  setPermissions: (p: Permission[]) => void;
   setBusy: (b: boolean) => void;
   setStatus: (s: string) => void;
+  clear: () => void;
 };
 
 export const useAuth = create<AuthState>((set) => ({
   authenticated: false,
   username: "",
   role: "",
+  permissions: [],
   busy: false,
   statusMessage: "Sign in to continue",
   setAuthenticated: (authenticated) => set({ authenticated }),
   setUser: (username, role) => set({ username, role }),
+  setPermissions: (permissions) => set({ permissions }),
   setBusy: (busy) => set({ busy }),
   setStatus: (statusMessage) => set({ statusMessage }),
+  clear: () => set({ authenticated: false, username: "", role: "", permissions: [] }),
 }));
 
 type WorkspaceState = {

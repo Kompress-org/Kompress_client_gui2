@@ -1,0 +1,160 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth, useWorkspace } from "@/stores/app";
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from "@/components/ui/command";
+import {
+  House,
+  Table2,
+  Database,
+  Search,
+  Files,
+  History,
+  Printer,
+  FileInput,
+  FileOutput,
+  ChartNoAxesCombined,
+  ShieldCheck,
+  LayoutDashboard,
+  Palette,
+  TableProperties,
+  Workflow,
+  ListChecks,
+  ArrowLeftRight,
+  Settings,
+} from "lucide-react";
+import {
+  canManage,
+  canOpenAdmin,
+  canOpenPermissions,
+  canReadExchangeRates,
+  canTransferAnything,
+  STRUCT_SCRIPT,
+  STRUCT_TABLE,
+  STRUCT_VALIDATION,
+} from "@/lib/authz";
+
+type Entry = { label: string; to: string; icon: any; needPerm?: (p: { object: string; action: string }[]) => boolean };
+
+export function CommandPalette() {
+  const [open, setOpen] = useState(false);
+  const nav = useNavigate();
+  const auth = useAuth();
+  const ws = useWorkspace();
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
+  }, []);
+
+  const core: Entry[] = [
+    { label: "Home", to: "/home", icon: House },
+    { label: "Tables", to: "/tables", icon: Table2 },
+    { label: "Record", to: "/record", icon: Database },
+    { label: "Search", to: "/search", icon: Search },
+    { label: "Documents", to: "/documents", icon: Files },
+    { label: "History", to: "/history", icon: History },
+    { label: "Print", to: "/print", icon: Printer },
+    { label: "Settings", to: "/settings", icon: Settings },
+  ];
+
+  const data: Entry[] = [
+    { label: "Import CSV", to: "/import", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
+    { label: "Export CSV", to: "/export", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
+    { label: "Analytics", to: "/analytics", icon: ChartNoAxesCombined, needPerm: (p) => p.some((x) => x.object.startsWith("data:") && x.action === "read") },
+  ];
+
+  const manage: Entry[] = [
+    { label: "Admin", to: "/admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
+    { label: "Permissions", to: "/permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
+    { label: "Design", to: "/design", icon: Palette, needPerm: (p) => canManage(p, STRUCT_TABLE) },
+    { label: "Create table", to: "/create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
+    { label: "Table logic", to: "/logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
+    { label: "Validations", to: "/validation", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
+    { label: "Exchange rates", to: "/exchange-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
+  ];
+
+  const filtered = (list: Entry[]) => list.filter((e) => !e.needPerm || e.needPerm(auth.permissions));
+
+  const dataVisible = useMemo(() => filtered(data), [auth.permissions]);
+  const manageVisible = useMemo(() => filtered(manage), [auth.permissions]);
+
+  const go = (to: string) => {
+    setOpen(false);
+    nav(to);
+  };
+
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className="hidden md:flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+        aria-label="Open command palette"
+      >
+        <Search className="h-3.5 w-3.5" />
+        <span>Search…</span>
+        <span className="ml-4 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">⌘K</span>
+      </button>
+      <CommandDialog open={open} onOpenChange={setOpen}>
+        <CommandInput placeholder="Go to… (tables, import, admin)" />
+        <CommandList>
+          <CommandEmpty>No results. Try “tables” or “settings”.</CommandEmpty>
+          <CommandGroup heading="Go">
+            {core.map((e) => (
+              <CommandItem key={e.to} onSelect={() => go(e.to)}>
+                <e.icon className="mr-2 h-4 w-4" />
+                {e.label}
+                {e.to === "/record" && !ws.selectedTable && <span className="ml-auto text-xs text-muted-foreground">needs table</span>}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+          {dataVisible.length > 0 && (
+            <>
+              <CommandSeparator />
+              <CommandGroup heading="Data & Reports">
+                {dataVisible.map((e) => (
+                  <CommandItem key={e.to} onSelect={() => go(e.to)}>
+                    <e.icon className="mr-2 h-4 w-4" />
+                    {e.label}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </>
+          )}
+          {manageVisible.length > 0 && (
+            <>
+              <CommandSeparator />
+              <CommandGroup heading="Management">
+                {manageVisible.map((e) => (
+                  <CommandItem key={e.to} onSelect={() => go(e.to)}>
+                    <e.icon className="mr-2 h-4 w-4" />
+                    {e.label}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </>
+          )}
+          <CommandSeparator />
+          <CommandGroup heading="Account">
+            <CommandItem onSelect={() => go("/settings")}>
+              <Settings className="mr-2 h-4 w-4" /> Settings
+            </CommandItem>
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
+    </>
+  );
+}

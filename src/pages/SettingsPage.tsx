@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection } from "@/stores/app";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +11,8 @@ import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useUi } from "@/stores/app";
 import { applyTheme, themeFor } from "@/lib/theme";
+import { CURATED_THEMES } from "@/lib/themeCatalog";
+import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 
 export default function SettingsPage() {
   const auth = useAuth();
@@ -18,6 +20,10 @@ export default function SettingsPage() {
   const ui = useUi();
   const [themes, setThemes] = useState<string[]>([]);
   const [theme, setTheme] = useState("ayu_dark");
+  const [savedTheme, setSavedTheme] = useState("ayu_dark");
+  const [previewTheme, setPreviewTheme] = useState<string | null>(null);
+  const [themeSearch, setThemeSearch] = useState("");
+  const [showAllThemes, setShowAllThemes] = useState(false);
   const [language, setLanguage] = useState("en");
   const [fontFamily, setFontFamily] = useState("");
   const [fontSize, setFontSize] = useState(14);
@@ -32,14 +38,14 @@ export default function SettingsPage() {
   const [pwBusy, setPwBusy] = useState(false);
 
   useEffect(() => {
-    api.listThemes().then(setThemes).catch(() => setThemes(["ayu_dark","ayu_light","catppuccin_mocha"]));
+    api.listThemes().then(setThemes).catch(() => setThemes(["ayu_dark", "ayu_light", "catppuccin_mocha"]));
     api.getSettings().then((s: any) => {
       const raw = s?.raw ?? "";
       const themeFromRaw = raw.match?.(/theme\s*=\s*"([^"]+)"/)?.[1];
       const langFromRaw = raw.match?.(/language\s*=\s*"([^"]+)"/)?.[1];
       const t = s?.theme ?? themeFromRaw;
       const l = s?.language ?? langFromRaw;
-      if (t) setTheme(t);
+      if (t) { setTheme(t); setSavedTheme(t); }
       if (l) setLanguage(l);
       if (s?.gui?.font_family) setFontFamily(s.gui.font_family);
       if (s?.gui?.font_size) setFontSize(Number(s.gui.font_size));
@@ -48,16 +54,53 @@ export default function SettingsPage() {
     api.getEndpoint().then(setEndpoint).catch(() => {});
   }, []);
 
+  const displayedTheme = previewTheme ?? theme;
+  const curatedIds = useMemo(() => new Set(CURATED_THEMES.map((t) => t.id)), []);
+  const extraThemes = useMemo(() => themes.filter((t) => !curatedIds.has(t)), [themes, curatedIds]);
+  const filteredCurated = useMemo(() => {
+    const q = themeSearch.trim().toLowerCase();
+    if (!q) return CURATED_THEMES;
+    return CURATED_THEMES.filter((t) => t.id.toLowerCase().includes(q) || t.label.toLowerCase().includes(q));
+  }, [themeSearch]);
+  const filteredExtra = useMemo(() => {
+    const q = themeSearch.trim().toLowerCase();
+    if (!q) return extraThemes;
+    return extraThemes.filter((t) => t.toLowerCase().includes(q));
+  }, [themeSearch, extraThemes]);
+
+  function preview(next: string) {
+    setPreviewTheme(next);
+    applyTheme(themeFor(next));
+    const n = next.toLowerCase();
+    const dark = n.includes("dark") || n.includes("mocha") || n.includes("night") || n.includes("tokyo") || n.includes("nord") || n.includes("gruvbox_dark");
+    document.documentElement.classList.toggle("dark", dark);
+  }
+
+  function commitTheme(next: string) {
+    setTheme(next);
+    setSavedTheme(next);
+    setPreviewTheme(null);
+    save("colors", "theme", next);
+  }
+
+  function cancelPreview() {
+    const revert = savedTheme;
+    setPreviewTheme(null);
+    applyTheme(themeFor(revert));
+    const n = revert.toLowerCase();
+    const dark = n.includes("dark") || n.includes("mocha") || n.includes("night") || n.includes("tokyo") || n.includes("nord") || n.includes("gruvbox_dark");
+    document.documentElement.classList.toggle("dark", dark);
+  }
+
   async function save(section: string, key: string, value: string | number | boolean) {
-    // optimistic: update UI immediately so Select reflects new value without waiting for Tauri
     if (section === "colors" && key === "theme") {
       try { localStorage.setItem("app:theme", String(value)); } catch {}
       applyTheme(themeFor(String(value)));
-      const dark = String(value).toLowerCase().includes("dark") || String(value).toLowerCase().includes("mocha") || String(value).toLowerCase().includes("night");
+      const n = String(value).toLowerCase();
+      const dark = n.includes("dark") || n.includes("mocha") || n.includes("night") || n.includes("tokyo") || n.includes("nord") || n.includes("gruvbox_dark");
       document.documentElement.classList.toggle("dark", dark);
     }
     try {
-      // fire-and-forget persist; UI already updated
       api.saveSettings({ [`${section}.${key}`]: value }).catch((e: any) => setStatus(String(e?.message ?? e)));
       setStatus(`Saved ${section}.${key} = ${String(value)}`);
       ui.setStatus(`Saved ${section}.${key}`);
@@ -73,6 +116,8 @@ export default function SettingsPage() {
     setPwBusy(true); setPwError(""); setPwOk("");
     try { await api.changePassword(pwCurrent, pwNext, pwConfirm); setPwOk("Password changed"); setPwCurrent(""); setPwNext(""); setPwConfirm(""); } catch (err: any) { setPwError(String(err?.message ?? err)); } finally { setPwBusy(false); }
   }
+
+  const hasPreview = previewTheme !== null && previewTheme !== savedTheme;
 
   return (
     <div className="space-y-4">
@@ -93,15 +138,83 @@ export default function SettingsPage() {
 
         <TabsContent value="appearance" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Theme</CardTitle><CardDescription>Projected from the client ThemeManager. Missing roles fall back to immutable defaults.</CardDescription></CardHeader>
-            <CardContent className="space-y-4 max-w-md">
-              <div className="space-y-2">
-                <Label>Theme</Label>
-                <Select value={theme} onValueChange={(v) => { setTheme(v); save("colors","theme",v); }}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>{themes.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
-                </Select>
+            <CardHeader>
+              <CardTitle>Theme</CardTitle>
+              <CardDescription>Like T3 Chat: pick a vibe, preview instantly, save only when you like it. Revert or Discard brings you back.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap gap-2 items-center">
+                <Input placeholder="Search themes…" value={themeSearch} onChange={(e) => setThemeSearch(e.target.value)} className="max-w-xs" />
+                <span className="text-xs text-muted-foreground">Showing {filteredCurated.length} featured{showAllThemes ? ` + ${filteredExtra.length} more` : ""} · saved: <span className="font-medium text-foreground">{savedTheme}</span>{hasPreview && <span> · preview: <span className="font-medium text-primary">{previewTheme}</span></span>}</span>
+                <div className="ml-auto flex gap-2">
+                  <Button variant="outline" size="sm" disabled={!hasPreview} onClick={cancelPreview}>Discard preview</Button>
+                  <Button size="sm" disabled={!hasPreview || !previewTheme} onClick={() => previewTheme && commitTheme(previewTheme)}>Save preview</Button>
+                </div>
               </div>
+
+              {hasPreview && (
+                <Alert>
+                  <AlertDescription>Previewing <span className="font-medium">{previewTheme}</span> — not saved yet. Click <span className="font-medium">Save preview</span> to keep it, or <span className="font-medium">Discard</span> to revert to <span className="font-medium">{savedTheme}</span>. Reload also reverts.</AlertDescription>
+                </Alert>
+              )}
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {filteredCurated.map((t) => (
+                  <ThemePreviewCard
+                    key={t.id}
+                    id={t.id}
+                    label={t.label}
+                    blurb={t.blurb}
+                    swatches={t.swatches}
+                    selected={savedTheme === t.id}
+                    active={displayedTheme === t.id}
+                    onSelect={() => {
+                      if (previewTheme === t.id) commitTheme(t.id);
+                      else preview(t.id);
+                    }}
+                  />
+                ))}
+              </div>
+              {filteredCurated.length === 0 && <p className="text-sm text-muted-foreground">No featured themes match “{themeSearch}”.</p>}
+
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((v) => !v)}>
+                  {showAllThemes ? "Hide all themes" : `Show all themes (${extraThemes.length})`}
+                </Button>
+                <span className="text-xs text-muted-foreground">Helix themes from XDG_CONFIG_HOME included — searchable, not dumped as a 100-item dropdown.</span>
+              </div>
+
+              {showAllThemes && (
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">All themes — click to preview, click again to save</div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-[320px] overflow-auto p-1">
+                    {filteredExtra.map((id) => (
+                      <button
+                        key={id}
+                        onClick={() => (previewTheme === id ? commitTheme(id) : preview(id))}
+                        className={`text-left rounded-md border px-2 py-1.5 text-xs font-mono hover:bg-accent truncate ${savedTheme === id ? "border-primary ring-1 ring-primary" : ""} ${displayedTheme === id && savedTheme !== id ? "bg-accent" : ""}`}
+                        title={`Preview ${id} — click again to save`}
+                      >
+                        {id}
+                      </button>
+                    ))}
+                    {filteredExtra.length === 0 && <span className="text-xs text-muted-foreground col-span-full">No themes match.</span>}
+                  </div>
+                </div>
+              )}
+
+              <div className="rounded-lg border bg-muted/20 p-3 flex items-center gap-3">
+                <div className="h-10 flex-1 rounded" style={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }} />
+                <div className="h-10 flex-1 rounded" style={{ background: "hsl(var(--primary))" }} />
+                <div className="h-10 flex-1 rounded" style={{ background: "hsl(var(--muted))" }} />
+                <span className="text-xs text-muted-foreground">Live preview — background · primary · muted</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Typography</CardTitle><CardDescription>Font choices are local-only and never block saving the theme.</CardDescription></CardHeader>
+            <CardContent className="space-y-4 max-w-md">
               <div className="space-y-2">
                 <Label>Font family</Label>
                 <Select value={fontFamily || "default"} onValueChange={(v) => { const f = v==="default"?"":v; setFontFamily(f); save("gui","font_family",f); }}>
