@@ -540,7 +540,52 @@ export default function RecordPage() {
   }
 
   async function handlePrevNext(dir: -1 | 1) {
-    if (!form || !profile || !table || !form.id) return;
+    if (!form || !profile || !table) return;
+    if (form.hasUnsavedChanges) { setError("Unsaved changes — save or discard first."); return; }
+    // New entry (id==0) sits at currentPosition == totalCount+1; Prev must go back to last saved row
+    if (!form.id) {
+      if (dir < 0 && form.currentPosition > 1) {
+        setBusy(true);
+        setError("");
+        try {
+          const last: any = await api.getLastRecord(profile, table);
+          const row = last.row ?? last.data ?? last;
+          const data: Record<string, string> = row?.data ?? row ?? {};
+          if (!data || Object.keys(data).length === 0) return;
+          const idRaw = data.id ?? row?.id ?? last.last_id ?? last.lastId ?? "";
+          const idNum = Number(idRaw);
+          if (!Number.isFinite(idNum) || idNum <= 0) return;
+          const next: FormStateShape = {
+            ...form,
+            values: form.fields.map((f) => (f.dataKey.startsWith("__") ? "" : data[f.dataKey] != null ? String(data[f.dataKey]) : "")),
+            baselineValues: [...form.baselineValues],
+            stickyValues: { ...form.stickyValues },
+            lastRowValues: { ...form.lastRowValues },
+            linkDisplayMap: {},
+            carryRules: { ...form.carryRules },
+            quantityLedgerFields: new Set(form.quantityLedgerFields),
+            serverOwnedFields: new Set(form.serverOwnedFields),
+            referenceDisplayFields: new Set(form.referenceDisplayFields),
+            childReferenceFields: new Set(form.childReferenceFields),
+            id: idNum,
+            rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
+            totalCount: form.totalCount,
+            currentPosition: form.totalCount > 0 ? form.totalCount : 1,
+          };
+          syncBaseline(next);
+          await hydrateLinks(next);
+          recomputeUnsavedChanges(next);
+          setForm(next);
+          setActive(0);
+          setEditing(false);
+        } catch (e: any) {
+          setError(String(e?.message ?? e));
+        } finally {
+          setBusy(false);
+        }
+      }
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -700,8 +745,8 @@ export default function RecordPage() {
 
       {/* compact toolbar — prev/next + edit flow; richness stays behind focus/hotkeys */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button variant="outline" size="sm" className="h-7" disabled={busy || !form.id} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
-        <Button variant="outline" size="sm" className="h-7" disabled={busy || !form.id} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
+        <Button variant="outline" size="sm" className="h-7" disabled={busy || (form.hasUnsavedChanges ? true : form.id ? false : form.currentPosition <= 1)} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
+        <Button variant="outline" size="sm" className="h-7" disabled={busy || (form.hasUnsavedChanges ? true : !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
         <Button variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
         <div className="ml-auto flex items-center gap-1.5">
           {!editing ? (
