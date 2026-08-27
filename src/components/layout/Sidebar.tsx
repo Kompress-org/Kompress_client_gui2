@@ -175,7 +175,6 @@ export function Sidebar() {
             <DropdownMenuLabel>Signed in as {auth.username}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => nav("/settings")}><Settings className="mr-2 h-4 w-4" />Settings</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => nav("/change-password")}><ShieldCheck className="mr-2 h-4 w-4" />Change password</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={async () => { await api.logout(); auth.setAuthenticated(false); nav("/login"); }}>
               <LogOut className="mr-2 h-4 w-4" />Sign out

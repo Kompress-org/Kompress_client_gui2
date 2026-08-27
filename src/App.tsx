@@ -19,7 +19,6 @@ import ExportPage from "@/pages/ExportPage";
 import DocumentsPage from "@/pages/DocumentsPage";
 import HistoryPage from "@/pages/HistoryPage";
 import PrintPage from "@/pages/PrintPage";
-import ChangePasswordPage from "@/pages/ChangePasswordPage";
 import PermissionsPage from "@/pages/PermissionsPage";
 import AdminPage from "@/pages/AdminPage";
 import DesignPage from "@/pages/DesignPage";
@@ -109,7 +108,6 @@ export default function App() {
                 <Route path="/documents" element={<Protected><DocumentsPage /></Protected>} />
                 <Route path="/history" element={<Protected><HistoryPage /></Protected>} />
                 <Route path="/print" element={<Protected><PrintPage /></Protected>} />
-                <Route path="/change-password" element={<Protected><ChangePasswordPage /></Protected>} />
                 <Route path="/permissions" element={<Protected><PermissionsPage /></Protected>} />
                 <Route path="/admin" element={<Protected><AdminPage /></Protected>} />
                 <Route path="/design" element={<Protected><DesignPage /></Protected>} />

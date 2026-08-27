@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useUi } from "@/stores/app";
@@ -19,12 +18,17 @@ export default function SettingsPage() {
   const [themes, setThemes] = useState<string[]>([]);
   const [theme, setTheme] = useState("ayu_dark");
   const [language, setLanguage] = useState("en");
-  const [iconStyle, setIconStyle] = useState("symbols");
   const [fontFamily, setFontFamily] = useState("");
   const [fontSize, setFontSize] = useState(14);
   const [endpoint, setEndpoint] = useState(conn.endpoint);
   const [gpu, setGpu] = useState(true);
   const [status, setStatus] = useState("");
+  const [pwCurrent, setPwCurrent] = useState("");
+  const [pwNext, setPwNext] = useState("");
+  const [pwConfirm, setPwConfirm] = useState("");
+  const [pwError, setPwError] = useState("");
+  const [pwOk, setPwOk] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
 
   useEffect(() => {
     api.listThemes().then(setThemes).catch(() => setThemes(["ayu_dark","ayu_light","catppuccin_mocha"]));
@@ -38,7 +42,6 @@ export default function SettingsPage() {
       if (l) setLanguage(l);
       if (s?.gui?.font_family) setFontFamily(s.gui.font_family);
       if (s?.gui?.font_size) setFontSize(Number(s.gui.font_size));
-      if (s?.gui?.icon_style) setIconStyle(s.gui.icon_style);
       if (typeof s?.gui?.gpu_renderer === "boolean") setGpu(s.gui.gpu_renderer);
     }).catch(() => {});
     api.getEndpoint().then(setEndpoint).catch(() => {});
@@ -58,6 +61,16 @@ export default function SettingsPage() {
     } catch (e: any) { setStatus(String(e?.message ?? e)); }
   }
 
+  async function submitPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pwCurrent.trim()) { setPwError("Current password is required"); return; }
+    if (pwNext.length < 8) { setPwError("New password must be at least 8 characters"); return; }
+    if (pwNext !== pwConfirm) { setPwError("Passwords do not match"); return; }
+    if (pwNext === pwCurrent) { setPwError("New password must differ from the current password"); return; }
+    setPwBusy(true); setPwError(""); setPwOk("");
+    try { await api.changePassword(pwCurrent, pwNext, pwConfirm); setPwOk("Password changed"); setPwCurrent(""); setPwNext(""); setPwConfirm(""); } catch (err: any) { setPwError(String(err?.message ?? err)); } finally { setPwBusy(false); }
+  }
+
   return (
     <div className="space-y-4">
       <div>
@@ -71,7 +84,6 @@ export default function SettingsPage() {
         <TabsList>
           <TabsTrigger value="appearance">Appearance</TabsTrigger>
           <TabsTrigger value="connection">Connection</TabsTrigger>
-          <TabsTrigger value="icons">Icons</TabsTrigger>
           <TabsTrigger value="language">Language</TabsTrigger>
           <TabsTrigger value="account">Account</TabsTrigger>
         </TabsList>
@@ -130,22 +142,6 @@ export default function SettingsPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="icons" className="space-y-4">
-          <Card>
-            <CardHeader><CardTitle>Icons</CardTitle><CardDescription>Lucide icons via shadcn. Port of the Slint icon contract.</CardDescription></CardHeader>
-            <CardContent className="space-y-3 max-w-md">
-              <div className="space-y-2">
-                <Label>Icon style</Label>
-                <Select value={iconStyle} onValueChange={(v) => { setIconStyle(v); save("gui","icon_style",v); }}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="symbols">Symbols</SelectItem><SelectItem value="letters">Letters</SelectItem></SelectContent>
-                </Select>
-              </div>
-              <p className="text-xs text-muted-foreground">Preview uses real Lucide SVGs bundled via Tailwind. Letters mode is a fallback.</p>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
         <TabsContent value="language" className="space-y-4">
           <Card>
             <CardHeader><CardTitle>Language</CardTitle><CardDescription>Persisted locale for shell labels.</CardDescription></CardHeader>
@@ -162,10 +158,20 @@ export default function SettingsPage() {
           <Card>
             <CardHeader><CardTitle>Account</CardTitle><CardDescription>Signed in as <span className="font-medium">{auth.username}</span> · {auth.role}</CardDescription></CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={() => window.location.hash = "#/change-password"}>Change password</Button>
-                <Button variant="destructive" onClick={async () => { await api.logout(); auth.setAuthenticated(false); window.location.hash="#/login"; }}>Sign out</Button>
-              </div>
+              <Button variant="destructive" onClick={async () => { await api.logout(); auth.setAuthenticated(false); window.location.hash="#/login"; }}>Sign out</Button>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle>Change password</CardTitle><CardDescription>Requires current password confirmation.</CardDescription></CardHeader>
+            <CardContent className="space-y-3 max-w-md">
+              {pwError && <Alert variant="destructive"><AlertDescription>{pwError}</AlertDescription></Alert>}
+              {pwOk && <Alert><AlertDescription>{pwOk}</AlertDescription></Alert>}
+              <form onSubmit={submitPassword} className="space-y-3">
+                <div className="space-y-2"><Label>Current password</Label><Input type="password" value={pwCurrent} onChange={(e)=>setPwCurrent(e.target.value)} /></div>
+                <div className="space-y-2"><Label>New password</Label><Input type="password" value={pwNext} onChange={(e)=>setPwNext(e.target.value)} /></div>
+                <div className="space-y-2"><Label>Confirm new password</Label><Input type="password" value={pwConfirm} onChange={(e)=>setPwConfirm(e.target.value)} /></div>
+                <Button type="submit" disabled={pwBusy}>{pwBusy?"Saving…":"Change password"}</Button>
+              </form>
             </CardContent>
           </Card>
         </TabsContent>
