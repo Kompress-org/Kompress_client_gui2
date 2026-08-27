@@ -10,13 +10,28 @@ pub struct AppState {
 
 impl AppState {
   pub fn new() -> Self {
-    let endpoint = std::env::var("GRPC_ENDPOINT").unwrap_or_else(|_| "http://[::1]:50051".into());
+    let endpoint = std::env::var("GRPC_ENDPOINT")
+      .ok()
+      .or_else(configured_endpoint)
+      .unwrap_or_else(|| "http://[::1]:50051".into());
     Self {
       grpc: Arc::new(Mutex::new(None)),
       endpoint: Arc::new(Mutex::new(endpoint)),
       auth_token: Arc::new(Mutex::new(None)),
     }
   }
+}
+
+fn configured_endpoint() -> Option<String> {
+  let text = std::fs::read_to_string(crate::storage::config_file().ok()?).ok()?;
+  let doc: toml_edit::DocumentMut = text.parse().ok()?;
+  doc.as_table()
+    .get("connection")
+    .and_then(toml_edit::Item::as_table)
+    .and_then(|connection| connection.get("grpc_endpoint"))
+    .and_then(toml_edit::Item::as_str)
+    .or_else(|| doc.as_table().get("grpc_endpoint").and_then(toml_edit::Item::as_str))
+    .map(str::to_owned)
 }
 
 impl Default for AppState {

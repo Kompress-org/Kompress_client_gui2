@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { api } from "@/api/tauri";
-import { useAuth, useConnection } from "@/stores/app";
+import { useAuth, useConnection, useUi } from "@/stores/app";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,127 +10,273 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { useUi } from "@/stores/app";
-import { applyTheme, themeFor } from "@/lib/theme";
+import { applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
 import { CURATED_THEMES } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 
 const settingsTabClassName =
   "px-4 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground";
+const unsavedToastId = "settings-unsaved";
+
+type SettingsDraft = {
+  theme: string;
+  language: string;
+  fontFamily: string;
+  fontSize: number;
+  gpu: boolean;
+  endpoint: string;
+};
+
+const defaultSettings: SettingsDraft = {
+  theme: "ayu_dark",
+  language: "en",
+  fontFamily: "",
+  fontSize: 14,
+  gpu: true,
+  endpoint: "http://[::1]:50051",
+};
+
+function rawString(raw: string, key: string, fallback: string) {
+  return raw.match(new RegExp(`^\\s*${key}\\s*=\\s*"([^"]*)"`, "m"))?.[1] ?? fallback;
+}
+
+function rawNumber(raw: string, key: string, fallback: number) {
+  const value = raw.match(new RegExp(`^\\s*${key}\\s*=\\s*(\\d+)`, "m"))?.[1];
+  return value === undefined ? fallback : Number(value);
+}
+
+function rawBoolean(raw: string, key: string, fallback: boolean) {
+  const value = raw.match(new RegExp(`^\\s*${key}\\s*=\\s*(true|false)`, "m"))?.[1];
+  return value === undefined ? fallback : value === "true";
+}
+
+function hydrateSettings(response: any, runtimeEndpoint: string): SettingsDraft {
+  const raw = response?.raw ?? "";
+  return {
+    theme: response?.colors?.theme ?? response?.theme ?? rawString(raw, "theme", defaultSettings.theme),
+    language: response?.i18n?.language ?? response?.language ?? rawString(raw, "language", defaultSettings.language),
+    fontFamily: response?.gui?.font_family ?? response?.font_family ?? rawString(raw, "font_family", defaultSettings.fontFamily),
+    fontSize: Number(response?.gui?.font_size ?? response?.font_size ?? rawNumber(raw, "font_size", defaultSettings.fontSize)),
+    gpu: response?.gui?.gpu_renderer ?? response?.gpu_renderer ?? rawBoolean(raw, "gpu_renderer", defaultSettings.gpu),
+    endpoint: runtimeEndpoint || response?.connection?.grpc_endpoint || response?.grpc_endpoint || rawString(raw, "grpc_endpoint", defaultSettings.endpoint),
+  };
+}
+
+function sameSettings(left: SettingsDraft, right: SettingsDraft) {
+  return left.theme === right.theme
+    && left.language === right.language
+    && left.fontFamily === right.fontFamily
+    && left.fontSize === right.fontSize
+    && left.gpu === right.gpu
+    && left.endpoint === right.endpoint;
+}
+
+function applyThemeId(theme: string) {
+  applyTheme(themeFor(theme));
+  document.documentElement.classList.toggle("dark", isDarkTheme(theme));
+}
 
 export default function SettingsPage() {
   const auth = useAuth();
   const conn = useConnection();
-  const ui = useUi();
   const [themes, setThemes] = useState<string[]>([]);
-  const [theme, setTheme] = useState("ayu_dark");
-  const [savedTheme, setSavedTheme] = useState("ayu_dark");
-  const [previewTheme, setPreviewTheme] = useState<string | null>(null);
+  const [draft, setDraft] = useState<SettingsDraft>({ ...defaultSettings, endpoint: conn.endpoint });
+  const [saved, setSaved] = useState<SettingsDraft>({ ...defaultSettings, endpoint: conn.endpoint });
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [themeSearch, setThemeSearch] = useState("");
   const [showAllThemes, setShowAllThemes] = useState(false);
-  const [language, setLanguage] = useState("en");
-  const [fontFamily, setFontFamily] = useState("");
-  const [fontSize, setFontSize] = useState(14);
-  const [endpoint, setEndpoint] = useState(conn.endpoint);
-  const [gpu, setGpu] = useState(true);
-  const [status, setStatus] = useState("");
+  const [testingConnection, setTestingConnection] = useState(false);
+  const [connectionResult, setConnectionResult] = useState("");
+  const [connectionError, setConnectionError] = useState("");
   const [pwCurrent, setPwCurrent] = useState("");
   const [pwNext, setPwNext] = useState("");
   const [pwConfirm, setPwConfirm] = useState("");
   const [pwError, setPwError] = useState("");
   const [pwOk, setPwOk] = useState("");
   const [pwBusy, setPwBusy] = useState(false);
+  const savedRef = useRef(saved);
+  const draftRef = useRef(draft);
+  const loadedRef = useRef(false);
 
   useEffect(() => {
-    api.listThemes().then(setThemes).catch(() => setThemes(["ayu_dark", "ayu_light", "catppuccin_mocha"]));
-    api.getSettings().then((s: any) => {
-      const raw = s?.raw ?? "";
-      const themeFromRaw = raw.match?.(/theme\s*=\s*"([^"]+)"/)?.[1];
-      const langFromRaw = raw.match?.(/language\s*=\s*"([^"]+)"/)?.[1];
-      const t = s?.theme ?? themeFromRaw;
-      const l = s?.language ?? langFromRaw;
-      if (t) { setTheme(t); setSavedTheme(t); }
-      if (l) setLanguage(l);
-      if (s?.gui?.font_family) setFontFamily(s.gui.font_family);
-      if (s?.gui?.font_size) setFontSize(Number(s.gui.font_size));
-      if (typeof s?.gui?.gpu_renderer === "boolean") setGpu(s.gui.gpu_renderer);
-    }).catch(() => {});
-    api.getEndpoint().then(setEndpoint).catch(() => {});
+    useUi.getState().setStatus("");
+    let cancelled = false;
+    Promise.all([
+      api.getSettings().catch(() => ({})),
+      api.getEndpoint().catch(() => conn.endpoint),
+      api.listThemes().catch(() => ["ayu_dark", "ayu_light", "catppuccin_mocha"]),
+    ]).then(([settings, runtimeEndpoint, availableThemes]) => {
+      if (cancelled) return;
+      const next = hydrateSettings(settings, runtimeEndpoint);
+      setDraft(next);
+      setSaved(next);
+      savedRef.current = next;
+      loadedRef.current = true;
+      setThemes(availableThemes);
+      setLoaded(true);
+    });
+    return () => { cancelled = true; };
   }, []);
 
-  const displayedTheme = previewTheme ?? theme;
-  const curatedIds = useMemo(() => new Set(CURATED_THEMES.map((t) => t.id)), []);
-  const extraThemes = useMemo(() => themes.filter((t) => !curatedIds.has(t)), [themes, curatedIds]);
+  useEffect(() => {
+    savedRef.current = saved;
+  }, [saved]);
+
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  useEffect(() => () => {
+    toast.dismiss(unsavedToastId);
+    if (loadedRef.current) applyThemeId(savedRef.current.theme);
+  }, []);
+
+  const isDirty = loaded && !sameSettings(draft, saved);
+  const themeChanged = loaded && draft.theme !== saved.theme;
+  const curatedIds = useMemo(() => new Set(CURATED_THEMES.map((theme) => theme.id)), []);
+  const extraThemes = useMemo(() => themes.filter((theme) => !curatedIds.has(theme)), [themes, curatedIds]);
   const filteredCurated = useMemo(() => {
-    const q = themeSearch.trim().toLowerCase();
-    if (!q) return CURATED_THEMES;
-    return CURATED_THEMES.filter((t) => t.id.toLowerCase().includes(q) || t.label.toLowerCase().includes(q));
+    const query = themeSearch.trim().toLowerCase();
+    if (!query) return CURATED_THEMES;
+    return CURATED_THEMES.filter((theme) => theme.id.toLowerCase().includes(query) || theme.label.toLowerCase().includes(query));
   }, [themeSearch]);
   const filteredExtra = useMemo(() => {
-    const q = themeSearch.trim().toLowerCase();
-    if (!q) return extraThemes;
-    return extraThemes.filter((t) => t.toLowerCase().includes(q));
+    const query = themeSearch.trim().toLowerCase();
+    if (!query) return extraThemes;
+    return extraThemes.filter((theme) => theme.toLowerCase().includes(query));
   }, [themeSearch, extraThemes]);
 
-  function preview(next: string) {
-    setPreviewTheme(next);
-    applyTheme(themeFor(next));
-    const n = next.toLowerCase();
-    const dark = n.includes("dark") || n.includes("mocha") || n.includes("night") || n.includes("tokyo") || n.includes("nord") || n.includes("gruvbox_dark");
-    document.documentElement.classList.toggle("dark", dark);
+  function updateDraft(patch: Partial<SettingsDraft>) {
+    setDraft((current) => ({ ...current, ...patch }));
   }
 
-  function commitTheme(next: string) {
-    setTheme(next);
-    setSavedTheme(next);
-    setPreviewTheme(null);
-    save("colors", "theme", next);
+  function previewTheme(theme: string) {
+    updateDraft({ theme });
+    applyThemeId(theme);
   }
 
-  function cancelPreview() {
-    const revert = savedTheme;
-    setPreviewTheme(null);
-    applyTheme(themeFor(revert));
-    const n = revert.toLowerCase();
-    const dark = n.includes("dark") || n.includes("mocha") || n.includes("night") || n.includes("tokyo") || n.includes("nord") || n.includes("gruvbox_dark");
-    document.documentElement.classList.toggle("dark", dark);
-  }
-
-  async function save(section: string, key: string, value: string | number | boolean) {
-    if (section === "colors" && key === "theme") {
-      try { localStorage.setItem("app:theme", String(value)); } catch {}
-      applyTheme(themeFor(String(value)));
-      const n = String(value).toLowerCase();
-      const dark = n.includes("dark") || n.includes("mocha") || n.includes("night") || n.includes("tokyo") || n.includes("nord") || n.includes("gruvbox_dark");
-      document.documentElement.classList.toggle("dark", dark);
-    }
+  async function persistSettings(candidate: SettingsDraft = draft) {
+    if (saving || !loaded) return;
+    const endpoint = candidate.endpoint.trim();
     try {
-      api.saveSettings({ [`${section}.${key}`]: value }).catch((e: any) => setStatus(String(e?.message ?? e)));
-      setStatus(`Saved ${section}.${key} = ${String(value)}`);
-      ui.setStatus(`Saved ${section}.${key}`);
-    } catch (e: any) { setStatus(String(e?.message ?? e)); }
+      const parsed = new URL(endpoint);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("Unsupported protocol");
+    } catch {
+      toast.error("Settings were not saved", { description: "Enter a valid HTTP or HTTPS gRPC endpoint." });
+      return;
+    }
+
+    const snapshot = { ...candidate, endpoint };
+    const previousEndpoint = conn.endpoint;
+    setSaving(true);
+    try {
+      if (snapshot.endpoint !== previousEndpoint) await api.setEndpoint(snapshot.endpoint);
+      try {
+        await api.saveSettings({
+          "colors.theme": snapshot.theme,
+          "gui.font_family": snapshot.fontFamily,
+          "gui.font_size": snapshot.fontSize,
+          "gui.gpu_renderer": snapshot.gpu,
+          "i18n.language": snapshot.language,
+          "connection.grpc_endpoint": snapshot.endpoint,
+        });
+      } catch (error) {
+        if (snapshot.endpoint !== previousEndpoint) await api.setEndpoint(previousEndpoint).catch(() => {});
+        throw error;
+      }
+
+      try { localStorage.setItem("app:theme", snapshot.theme); } catch {}
+      conn.setEndpoint(snapshot.endpoint);
+      savedRef.current = snapshot;
+      setSaved(snapshot);
+      if (sameSettings(draftRef.current, candidate)) setDraft(snapshot);
+      toast.dismiss(unsavedToastId);
+      toast.success("Settings saved", { description: "Your changes were written to config.toml." });
+    } catch (error: any) {
+      toast.error("Settings were not saved", { description: String(error?.message ?? error) });
+    } finally {
+      setSaving(false);
+    }
   }
 
-  async function submitPassword(e: React.FormEvent) {
-    e.preventDefault();
+  function discardSettings() {
+    setDraft(saved);
+    applyThemeId(saved.theme);
+    setConnectionResult("");
+    setConnectionError("");
+    toast.dismiss(unsavedToastId);
+    toast.info("Changes discarded");
+  }
+
+  useEffect(() => {
+    if (!isDirty) {
+      toast.dismiss(unsavedToastId);
+      return;
+    }
+    toast("You have unsaved settings", {
+      id: unsavedToastId,
+      description: "Save them to config.toml or dismiss this reminder and continue editing.",
+      duration: Infinity,
+      action: { label: "Save", onClick: () => void persistSettings(draft) },
+      cancel: { label: "Dismiss", onClick: () => {} },
+    });
+  }, [draft, isDirty]);
+
+  async function testConnection() {
+    setTestingConnection(true);
+    setConnectionResult("");
+    setConnectionError("");
+    try {
+      const result = await api.testConnection(draft.endpoint.trim());
+      setConnectionResult(result);
+      toast.success("Connection successful", { description: draft.endpoint.trim() });
+    } catch (error: any) {
+      const message = String(error?.message ?? error);
+      setConnectionError(message);
+      toast.error("Connection failed", { description: message });
+    } finally {
+      setTestingConnection(false);
+    }
+  }
+
+  async function submitPassword(event: FormEvent) {
+    event.preventDefault();
     if (!pwCurrent.trim()) { setPwError("Current password is required"); return; }
     if (pwNext.length < 8) { setPwError("New password must be at least 8 characters"); return; }
     if (pwNext !== pwConfirm) { setPwError("Passwords do not match"); return; }
     if (pwNext === pwCurrent) { setPwError("New password must differ from the current password"); return; }
-    setPwBusy(true); setPwError(""); setPwOk("");
-    try { await api.changePassword(pwCurrent, pwNext, pwConfirm); setPwOk("Password changed"); setPwCurrent(""); setPwNext(""); setPwConfirm(""); } catch (err: any) { setPwError(String(err?.message ?? err)); } finally { setPwBusy(false); }
+    setPwBusy(true);
+    setPwError("");
+    setPwOk("");
+    try {
+      await api.changePassword(pwCurrent, pwNext, pwConfirm);
+      setPwOk("Password changed");
+      setPwCurrent("");
+      setPwNext("");
+      setPwConfirm("");
+    } catch (error: any) {
+      setPwError(String(error?.message ?? error));
+    } finally {
+      setPwBusy(false);
+    }
   }
 
-  const hasPreview = previewTheme !== null && previewTheme !== savedTheme;
-
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">Appearance, connection, and account preferences. Stored in the same config file as the Slint client.</p>
+    <div className="space-y-4" data-dirty={isDirty ? "true" : undefined}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+          <p className="text-sm text-muted-foreground">Adjust preferences locally, then save them together to config.toml.</p>
+          <p className={`mt-1 text-xs ${isDirty ? "font-medium text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
+            {!loaded ? "Loading configuration…" : isDirty ? "Unsaved changes — your current edits have not been written to disk." : "All configuration changes are saved."}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="outline" disabled={!isDirty || saving} onClick={discardSettings}>Discard</Button>
+          <Button disabled={!isDirty || saving} onClick={() => void persistSettings()}>{saving ? "Saving…" : "Save changes"}</Button>
+        </div>
       </div>
-
-      {status && <Alert><AlertDescription>{status}</AlertDescription></Alert>}
 
       <Tabs defaultValue="appearance" className="w-full">
         <TabsList className="gap-1 border border-border bg-muted/70">
@@ -141,105 +288,53 @@ export default function SettingsPage() {
 
         <TabsContent value="appearance" className="space-y-4">
           <Card>
-            <CardHeader>
-              <CardTitle>Theme</CardTitle>
-              <CardDescription>Like T3 Chat: pick a vibe, preview instantly, save only when you like it. Revert or Discard brings you back.</CardDescription>
-            </CardHeader>
+            <CardHeader><CardTitle>Theme</CardTitle><CardDescription>Select a theme to preview it immediately. It is only persisted when you save the settings page.</CardDescription></CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex flex-wrap gap-2 items-center">
-                <Input placeholder="Search themes…" value={themeSearch} onChange={(e) => setThemeSearch(e.target.value)} className="max-w-xs" />
-                <span className="text-xs text-muted-foreground">Showing {filteredCurated.length} featured{showAllThemes ? ` + ${filteredExtra.length} more` : ""} · saved: <span className="font-medium text-foreground">{savedTheme}</span>{hasPreview && <span> · preview: <span className="font-medium text-primary">{previewTheme}</span></span>}</span>
-                <div className="ml-auto flex gap-2">
-                  <Button variant="outline" size="sm" disabled={!hasPreview} onClick={cancelPreview}>Discard preview</Button>
-                  <Button size="sm" disabled={!hasPreview || !previewTheme} onClick={() => previewTheme && commitTheme(previewTheme)}>Save preview</Button>
-                </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input placeholder="Search themes…" value={themeSearch} onChange={(event) => setThemeSearch(event.target.value)} className="max-w-xs" />
+                <span className="text-xs text-muted-foreground">Showing {filteredCurated.length} featured{showAllThemes ? ` + ${filteredExtra.length} more` : ""} · saved: <span className="font-medium text-foreground">{saved.theme}</span></span>
               </div>
-
-              {hasPreview && (
-                <Alert>
-                  <AlertDescription>Previewing <span className="font-medium">{previewTheme}</span> — not saved yet. Click <span className="font-medium">Save preview</span> to keep it, or <span className="font-medium">Discard</span> to revert to <span className="font-medium">{savedTheme}</span>. Reload also reverts.</AlertDescription>
-                </Alert>
-              )}
-
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {filteredCurated.map((t) => (
-                  <ThemePreviewCard
-                    key={t.id}
-                    id={t.id}
-                    label={t.label}
-                    blurb={t.blurb}
-                    swatches={t.swatches}
-                    selected={savedTheme === t.id}
-                    active={displayedTheme === t.id}
-                    onSelect={() => {
-                      if (previewTheme === t.id) commitTheme(t.id);
-                      else preview(t.id);
-                    }}
-                  />
-                ))}
+              {themeChanged && <Alert><AlertDescription>Previewing <span className="font-medium">{draft.theme}</span>. Save changes to keep it, or discard to return to <span className="font-medium">{saved.theme}</span>.</AlertDescription></Alert>}
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {filteredCurated.map((theme) => <ThemePreviewCard key={theme.id} id={theme.id} label={theme.label} blurb={theme.blurb} swatches={theme.swatches} selected={saved.theme === theme.id} active={draft.theme === theme.id} onSelect={() => previewTheme(theme.id)} />)}
               </div>
               {filteredCurated.length === 0 && <p className="text-sm text-muted-foreground">No featured themes match “{themeSearch}”.</p>}
-
               <div className="flex items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((v) => !v)}>
-                  {showAllThemes ? "Hide all themes" : `Show all themes (${extraThemes.length})`}
-                </Button>
-                <span className="text-xs text-muted-foreground">Helix themes from XDG_CONFIG_HOME included — searchable, not dumped as a 100-item dropdown.</span>
+                <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>{showAllThemes ? "Hide all themes" : `Show all themes (${extraThemes.length})`}</Button>
+                <span className="text-xs text-muted-foreground">Additional themes from your local theme directory.</span>
               </div>
-
               {showAllThemes && (
                 <div className="space-y-2">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">All themes — click to preview, click again to save</div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-[320px] overflow-auto p-1">
-                    {filteredExtra.map((id) => (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        key={id}
-                        onClick={() => (previewTheme === id ? commitTheme(id) : preview(id))}
-                        className={`h-auto justify-start px-2 py-1.5 font-mono truncate ${savedTheme === id ? "border-primary ring-1 ring-primary" : ""} ${displayedTheme === id && savedTheme !== id ? "bg-accent" : ""}`}
-                        title={`Preview ${id} — click again to save`}
-                      >
-                        {id}
-                      </Button>
-                    ))}
-                    {filteredExtra.length === 0 && <span className="text-xs text-muted-foreground col-span-full">No themes match.</span>}
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">All themes</div>
+                  <div className="grid max-h-[320px] grid-cols-2 gap-2 overflow-auto p-1 md:grid-cols-4">
+                    {filteredExtra.map((id) => <Button type="button" variant="outline" size="xs" key={id} onClick={() => previewTheme(id)} className={`h-auto justify-start truncate px-2 py-1.5 font-mono ${saved.theme === id ? "border-primary" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-primary" : ""}`} title={`Preview ${id}`}>{id}</Button>)}
+                    {filteredExtra.length === 0 && <span className="col-span-full text-xs text-muted-foreground">No themes match.</span>}
                   </div>
                 </div>
               )}
-
-              <div className="rounded-lg border bg-muted/20 p-3 flex items-center gap-3">
+              <div className="flex items-center gap-3 rounded-lg border bg-muted/20 p-3">
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--background)", border: "1px solid var(--border)" }} />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--primary)" }} />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--muted)" }} />
-                <span className="text-xs text-muted-foreground">Live preview — background · primary · muted</span>
+                <span className="text-xs text-muted-foreground">Live preview</span>
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>Typography</CardTitle><CardDescription>Font choices are local-only and never block saving the theme.</CardDescription></CardHeader>
-            <CardContent className="space-y-4 max-w-md">
+            <CardHeader><CardTitle>Typography</CardTitle><CardDescription>Typography and renderer preferences are written when you save changes.</CardDescription></CardHeader>
+            <CardContent className="max-w-md space-y-4">
               <div className="space-y-2">
                 <Label>Font family</Label>
-                <Select value={fontFamily || "default"} onValueChange={(v) => { const f = v==="default"?"":v; setFontFamily(f); save("gui","font_family",f); }}>
+                <Select value={draft.fontFamily || "default"} onValueChange={(value) => updateDraft({ fontFamily: value === "default" ? "" : value })}>
                   <SelectTrigger><SelectValue placeholder="Default" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="default">Default</SelectItem>
-                    <SelectItem value="sans-serif">Sans-serif</SelectItem>
-                    <SelectItem value="serif">Serif</SelectItem>
-                    <SelectItem value="monospace">Monospace</SelectItem>
-                  </SelectContent>
+                  <SelectContent><SelectItem value="default">Default</SelectItem><SelectItem value="sans-serif">Sans-serif</SelectItem><SelectItem value="serif">Serif</SelectItem><SelectItem value="monospace">Monospace</SelectItem></SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2">
-                <Label>Font size: {fontSize}px</Label>
-                <Input type="range" min={10} max={24} value={fontSize} onChange={(e) => { const n=Number(e.target.value); setFontSize(n); }} onMouseUp={() => save("gui","font_size",fontSize)} />
-              </div>
+              <div className="space-y-2"><Label>Font size: {draft.fontSize}px</Label><Input type="range" min={10} max={24} value={draft.fontSize} onChange={(event) => updateDraft({ fontSize: Number(event.target.value) })} /></div>
               <div className="flex items-center justify-between rounded-lg border p-3">
-                <div><div className="text-sm font-medium">GPU renderer</div><div className="text-xs text-muted-foreground">Requires restart</div></div>
-                <Switch checked={gpu} onCheckedChange={(v) => { setGpu(v); save("gui","gpu_renderer",v); }} />
+                <div><div className="text-sm font-medium">GPU renderer</div><div className="text-xs text-muted-foreground">Takes effect after restart</div></div>
+                <Switch checked={draft.gpu} onCheckedChange={(gpu) => updateDraft({ gpu })} />
               </div>
             </CardContent>
           </Card>
@@ -247,28 +342,24 @@ export default function SettingsPage() {
 
         <TabsContent value="connection" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Backend connection</CardTitle><CardDescription>gRPC endpoint for the komp_ac server.</CardDescription></CardHeader>
-            <CardContent className="space-y-3 max-w-lg">
-              <div className="space-y-2">
-                <Label>gRPC endpoint</Label>
-                <Input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="http://[::1]:50051" />
+            <CardHeader><CardTitle>Backend connection</CardTitle><CardDescription>Change the gRPC endpoint, test the draft, then save it with the rest of your settings.</CardDescription></CardHeader>
+            <CardContent className="max-w-lg space-y-3">
+              <div className="space-y-2"><Label>gRPC endpoint</Label><Input value={draft.endpoint} onChange={(event) => { updateDraft({ endpoint: event.target.value }); setConnectionResult(""); setConnectionError(""); }} placeholder="http://[::1]:50051" /></div>
+              <div className="flex items-center gap-3">
+                <Button variant="outline" disabled={testingConnection || !draft.endpoint.trim()} onClick={() => void testConnection()}>{testingConnection ? "Testing…" : "Test connection"}</Button>
+                {connectionResult && <span className="text-xs text-emerald-600">Connection ready</span>}
+                {connectionError && <span className="truncate text-xs text-destructive">{connectionError}</span>}
               </div>
-              <div className="flex gap-2">
-                <Button onClick={async () => {
-                  try { await api.setEndpoint(endpoint); conn.setEndpoint(endpoint); const s=await api.testConnection(endpoint); conn.setStatus("ready"); setStatus(`Connected: ${s}`);} catch(e:any){ conn.setStatus("error",String(e)); setStatus(String(e)); }
-                }}>Save & test</Button>
-                <Button variant="outline" onClick={async () => { try{ const s=await api.testConnection(endpoint); conn.setStatus("ready"); setStatus(`Ready: ${s}`);} catch(e:any){ setStatus(String(e)); }}}>Test</Button>
-              </div>
-              <div className="text-xs text-muted-foreground">Status: <span className={conn.status==="ready"?"text-emerald-600":"text-amber-600"}>{conn.status}</span> {conn.error}</div>
+              <div className="text-xs text-muted-foreground">Active endpoint: <span className="font-mono">{conn.endpoint}</span></div>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="language" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Language</CardTitle><CardDescription>Persisted locale for shell labels.</CardDescription></CardHeader>
-            <CardContent className="space-y-3 max-w-md">
-              <Select value={language} onValueChange={(v) => { setLanguage(v); save("i18n","language",v); }}>
+            <CardHeader><CardTitle>Language</CardTitle><CardDescription>Choose the locale to use after settings are saved.</CardDescription></CardHeader>
+            <CardContent className="max-w-md space-y-3">
+              <Select value={draft.language} onValueChange={(language) => updateDraft({ language })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="en">English</SelectItem><SelectItem value="sk">Slovenčina</SelectItem><SelectItem value="cs">Čeština</SelectItem></SelectContent>
               </Select>
@@ -279,20 +370,18 @@ export default function SettingsPage() {
         <TabsContent value="account" className="space-y-4">
           <Card>
             <CardHeader><CardTitle>Account</CardTitle><CardDescription>Signed in as <span className="font-medium">{auth.username}</span> · {auth.role}</CardDescription></CardHeader>
-            <CardContent className="space-y-3">
-              <Button variant="destructive" onClick={async () => { await api.logout(); auth.setAuthenticated(false); window.location.hash="#/login"; }}>Sign out</Button>
-            </CardContent>
+            <CardContent className="space-y-3"><Button variant="destructive" onClick={async () => { await api.logout(); auth.setAuthenticated(false); window.location.hash = "#/login"; }}>Sign out</Button></CardContent>
           </Card>
           <Card>
             <CardHeader><CardTitle>Change password</CardTitle><CardDescription>Requires current password confirmation.</CardDescription></CardHeader>
-            <CardContent className="space-y-3 max-w-md">
+            <CardContent className="max-w-md space-y-3">
               {pwError && <Alert variant="destructive"><AlertDescription>{pwError}</AlertDescription></Alert>}
               {pwOk && <Alert><AlertDescription>{pwOk}</AlertDescription></Alert>}
               <form onSubmit={submitPassword} className="space-y-3">
-                <div className="space-y-2"><Label>Current password</Label><Input type="password" value={pwCurrent} onChange={(e)=>setPwCurrent(e.target.value)} /></div>
-                <div className="space-y-2"><Label>New password</Label><Input type="password" value={pwNext} onChange={(e)=>setPwNext(e.target.value)} /></div>
-                <div className="space-y-2"><Label>Confirm new password</Label><Input type="password" value={pwConfirm} onChange={(e)=>setPwConfirm(e.target.value)} /></div>
-                <Button type="submit" disabled={pwBusy}>{pwBusy?"Saving…":"Change password"}</Button>
+                <div className="space-y-2"><Label>Current password</Label><Input type="password" value={pwCurrent} onChange={(event) => setPwCurrent(event.target.value)} /></div>
+                <div className="space-y-2"><Label>New password</Label><Input type="password" value={pwNext} onChange={(event) => setPwNext(event.target.value)} /></div>
+                <div className="space-y-2"><Label>Confirm new password</Label><Input type="password" value={pwConfirm} onChange={(event) => setPwConfirm(event.target.value)} /></div>
+                <Button type="submit" disabled={pwBusy}>{pwBusy ? "Saving…" : "Change password"}</Button>
               </form>
             </CardContent>
           </Card>
