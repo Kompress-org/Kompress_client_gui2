@@ -4,7 +4,7 @@ import { api } from "@/api/tauri";
 import { useWorkspace, useUi } from "@/stores/app";
 import { LinkPicker, WorkspacePicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,16 +12,8 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, Focus } from "lucide-react";
 
-import {
-  type FieldBehaviour,
-  resolveNewRowValues,
-  todayDateString,
-  midnightDateTime,
-  todayForField,
-} from "@/lib/forms/behaviour";
 import { diagnosticsFor, semanticKindFor, dataFactsFor, parseDecimalExact } from "@/lib/forms/semantics";
 import {
   type FieldDefinition,
@@ -51,8 +43,6 @@ type FieldView = {
   facts: Array<[string, string]>;
   modified: boolean;
   isBoolean: boolean;
-  carryRule: FieldBehaviour | "";
-  carryWritable: boolean;
   linkDisplay?: string;
   filterLocked: boolean;
   isComputedScript: boolean;
@@ -161,8 +151,7 @@ export default function RecordPage() {
   const [error, setError] = useState("");
   const [filterQ, setFilterQ] = useState("");
   const [filtered, setFiltered] = useState(false);
-  const [showPreview, setShowPreview] = useState<null | "ledger" | "carry">(null);
-  const [carryPreviewRows, setCarryPreviewRows] = useState<Array<[string, string]>>([]);
+  const [showPreview, setShowPreview] = useState<null | "ledger">(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -266,12 +255,13 @@ export default function RecordPage() {
         next.isGlobal = true;
         next.ownerProfile = tableDetail.profile_name ?? tableDetail.profileName ?? profile;
       }
+      // carry is configured on Tables → Settings only — just load; no inline editing here
       try {
         const key = `form_nav:${next.ownerProfile}/${table}`;
         const raw = localStorage.getItem(key);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === "object") next.carryRules = parsed as Record<string, FieldBehaviour>;
+          if (parsed && typeof parsed === "object") next.carryRules = parsed as Record<string, import("@/lib/forms/behaviour").FieldBehaviour>;
         }
       } catch {}
 
@@ -344,14 +334,6 @@ export default function RecordPage() {
       const facts = dataFactsFor(kind, value);
       const modified = !form.referenceDisplayFields.has(idx) && !form.childReferenceFields.has(idx) && value !== (form.baselineValues[idx] ?? "");
       const isBoolean = def.dataType.toLowerCase().includes("bool");
-      const carryRule = (form.carryRules[def.dataKey] ?? "") as FieldBehaviour | "";
-      const carryWritable =
-        !def.isComputed &&
-        !isFilterLockedField(form, idx) &&
-        !form.referenceDisplayFields.has(idx) &&
-        !form.childReferenceFields.has(idx) &&
-        !form.serverOwnedFields.has(idx) &&
-        !form.quantityLedgerFields.has(idx);
       return {
         index: idx,
         def,
@@ -363,8 +345,6 @@ export default function RecordPage() {
         facts,
         modified,
         isBoolean,
-        carryRule,
-        carryWritable,
         linkDisplay: form.linkDisplayMap[idx],
         filterLocked: isFilterLockedField(form, idx),
         isComputedScript: computedSet.has(def.dataKey),
@@ -447,53 +427,6 @@ export default function RecordPage() {
     // Re-derive dirty after clearing dependents (cleared values are not dirty)
     recomputeUnsavedChanges(next);
     setForm(next);
-  }
-
-  function handleCarryPreview() {
-    if (!form) return;
-    const todayDate = todayDateString(form.userTimezone);
-    const todayDT = midnightDateTime(todayDate);
-    const fields = form.fields.map((f, idx) => ({
-      dataKey: f.dataKey,
-      current: (() => {
-        if (isFilterLockedField(form, idx)) return form.activeFilter!.lockedValues[f.dataKey] ?? "";
-        if (form.quantityLedgerFields.has(idx)) return "0";
-        if (form.childReferenceFields.has(idx)) return "empty";
-        return "";
-      })(),
-      writable:
-        !f.isComputed &&
-        !isFilterLockedField(form, idx) &&
-        !form.referenceDisplayFields.has(idx) &&
-        !form.childReferenceFields.has(idx) &&
-        !form.serverOwnedFields.has(idx) &&
-        !form.quantityLedgerFields.has(idx),
-    }));
-    const sources = {
-      lastRow: (() => {
-        if (form.id > 0) {
-          const m: Record<string, string> = {};
-          form.fields.forEach((f, i) => (m[f.dataKey] = form.values[i] ?? ""));
-          return m;
-        }
-        return form.lastRowValues;
-      })(),
-      sticky: form.stickyValues,
-      today: todayDate,
-    };
-    const resolved = resolveNewRowValues(fields, form.carryRules, sources);
-    const rows: Array<[string, string]> = [];
-    resolved.forEach((v, idx) => {
-      if (v === null) return;
-      let val = v;
-      const rule = form.carryRules[form.fields[idx].dataKey];
-      if (rule === "today") {
-        val = todayForField({ fieldType: form.fields[idx].dataType, todayDate, todayDateTime: todayDT });
-      }
-      rows.push([form.fields[idx].originalDisplayName, val === "" ? "(empty)" : val]);
-    });
-    setCarryPreviewRows(rows);
-    setShowPreview("carry");
   }
 
   async function handleSave(opts?: { andNext?: boolean }) {
@@ -725,282 +658,228 @@ export default function RecordPage() {
     return <div className="p-6 text-sm text-muted-foreground">{busy ? "Loading form…" : "Loading…"}</div>;
   }
 
+  // TUI parity: `render_form_page` — title left, position right, canvas below
+  const positionText = (() => {
+    if (!form) return "";
+    const total = form.totalCount;
+    const pos = form.currentPosition;
+    if (!form.activeFilter) {
+      if (form.id > 0) return `Record #${form.id}`;
+      return "New Entry";
+    }
+    if (total === 0 && pos === 1) return "New Entry";
+    if (pos > total && total > 0) return `New Entry (${pos})`;
+    if (total === 0 && pos > 1) return `New Entry (${pos})`;
+    return `${pos}/${total}`;
+  })();
+  const titleText = form?.activeFilter ? `${table} [filtered]` : (table ?? "");
+
   return (
-    <div className="space-y-3">
+    <div className="mx-auto max-w-3xl space-y-4">
+      {/* breadcrumb — keep minimal */}
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Button variant="ghost" size="sm" onClick={() => nav("/tables")}><ArrowLeft className="h-4 w-4" /> Tables</Button>
-        <span>/</span><span className="truncate">{table}</span>
-        <span className="truncate text-muted-foreground/70">· {profile}</span>
-        <div className="ml-auto flex gap-2">
-          {filtered && <Badge variant="secondary">FILTERED</Badge>}
-          {dirty && <Badge variant="secondary" className="bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/30">UNSAVED DRAFT</Badge>}
-          {busy && <Badge>Working…</Badge>}
+        <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => nav("/tables")}><ArrowLeft className="h-4 w-4" /> Tables</Button>
+        <span className="opacity-40">/</span>
+        <span className="truncate font-medium text-foreground">{table}</span>
+        <span className="truncate opacity-60">· {profile}</span>
+        <div className="ml-auto flex items-center gap-2">
+          {filtered && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">FILTERED</span>}
+          {dirty && <span className="text-[11px] text-amber-600">• Unsaved</span>}
+          {busy && <span className="text-[11px]">Working…</span>}
         </div>
       </div>
 
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-start justify-between">
-            <div>
-              <CardTitle className="text-xl">{table}</CardTitle>
-              <p className="text-xs text-muted-foreground">{editing ? "Editing record" : "Record details"}{form.isGlobal ? " · global" : ""}{tableScripts.length ? ` · ${tableScripts.length} script(s)` : ""}</p>
-            </div>
-            <div className="text-right">
-              <div className="text-sm font-semibold">{recordId ? `Record #${recordId}` : "New entry"} <span className="font-normal text-muted-foreground">· {form.currentPosition} of {form.totalCount || "—"}</span></div>
-              <div className="text-xs text-muted-foreground">{form.totalCount === 0 ? "No saved rows" : `${form.totalCount} rows`}</div>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2 pt-2">
-            <Button variant="outline" size="sm" disabled={busy || !form.id} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-4 w-4" /> Previous</Button>
-            <Button variant="outline" size="sm" disabled={busy || !form.id} onClick={() => handlePrevNext(1)}>Next <ArrowRight className="h-4 w-4" /></Button>
-            <Button variant="ghost" size="sm" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide actions" : "More actions…"}</Button>
-            <div className="ml-auto flex gap-2">
-              {!editing ? (
-                <>
-                  <Button size="sm" disabled={busy} onClick={() => setEditing(true)}>Edit record</Button>
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => {
-                    const next: FormStateShape = {
-                      ...form,
-                      values: [...form.values],
-                      baselineValues: [...form.baselineValues],
-                      stickyValues: { ...form.stickyValues },
-                      lastRowValues: { ...form.lastRowValues },
-                      linkDisplayMap: { ...form.linkDisplayMap },
-                      carryRules: { ...form.carryRules },
-                      quantityLedgerFields: new Set(form.quantityLedgerFields),
-                      serverOwnedFields: new Set(form.serverOwnedFields),
-                      referenceDisplayFields: new Set(form.referenceDisplayFields),
-                      childReferenceFields: new Set(form.childReferenceFields),
-                    };
-                    beginNewRow(next);
-                    setForm(next);
-                    setActive(0);
-                    setEditing(true);
-                  }}>New record</Button>
-                </>
-              ) : (
-                <>
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => { setEditing(false); if (dirty) loadLast(); }}>{dirty ? "Discard changes" : "Cancel"}</Button>
-                  <Button size="sm" disabled={busy || !dirty} onClick={() => handleSave()}>Save</Button>
-                  <Button size="sm" variant="secondary" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>Save & next</Button>
-                </>
-              )}
-            </div>
-          </div>
-          {toolsOpen && (
-            <div className="rounded-lg border bg-muted/30 p-3 space-y-3 mt-3">
-              <div className="flex gap-2">
-                <Input value={filterQ} onChange={(e) => setFilterQ(e.target.value)} placeholder="Filter records in this table" className="flex-1" onKeyDown={(e) => e.key === "Enter" && setFiltered(!!filterQ)} />
-                <Button size="sm" disabled={!filterQ || busy} onClick={() => setFiltered(true)}>Filter</Button>
-                {filtered && <Button size="sm" variant="ghost" onClick={() => { setFiltered(false); setFilterQ(""); }}>Clear filter</Button>}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => setShowPreview("ledger")}>Ledger preview</Button>
-                <Button size="sm" variant="outline" onClick={handleCarryPreview}>New-row carry preview</Button>
-                <Button size="sm" variant="outline" onClick={() => setWorkspacePickerOpen(true)}>Browse rows…</Button>
-                <Button size="sm" variant="outline" onClick={() => setWorkspacePickerOpen(true)}>Workspace search…</Button>
-                <div className="ml-auto flex gap-2">
-                  <Button size="sm" variant="outline" disabled={busy || !recordId || confirmArchive} onClick={() => setConfirmArchive(true)}>Archive version</Button>
-                  <Button size="sm" variant="destructive" disabled={busy || !recordId || confirmDelete} onClick={() => setConfirmDelete(true)}>Delete record</Button>
-                </div>
-              </div>
-            </div>
-          )}
-        </CardHeader>
-      </Card>
+      {/* title + number — exactly what `ui.rs:15` renders */}
+      <div className="flex items-baseline justify-between gap-4 border-b pb-3">
+        <h1 className="truncate text-xl font-semibold tracking-tight">{titleText}</h1>
+        <span className="shrink-0 text-right font-mono text-sm text-muted-foreground tabular-nums">
+          {positionText}
+          <span className="ml-2 hidden text-xs font-sans sm:inline">{form.totalCount === 0 ? "· no rows" : `· ${form.totalCount} rows`}</span>
+        </span>
+      </div>
 
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap break-words">{error}</AlertDescription></Alert>}
+      {/* compact toolbar — prev/next + edit flow; richness stays behind focus/hotkeys */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button variant="outline" size="sm" className="h-7" disabled={busy || !form.id} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
+        <Button variant="outline" size="sm" className="h-7" disabled={busy || !form.id} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
+        <Button variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
+        <div className="ml-auto flex items-center gap-1.5">
+          {!editing ? (
+            <>
+              <Button size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
+              <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => {
+                const next: FormStateShape = {
+                  ...form,
+                  values: [...form.values],
+                  baselineValues: [...form.baselineValues],
+                  stickyValues: { ...form.stickyValues },
+                  lastRowValues: { ...form.lastRowValues },
+                  linkDisplayMap: { ...form.linkDisplayMap },
+                  carryRules: { ...form.carryRules },
+                  quantityLedgerFields: new Set(form.quantityLedgerFields),
+                  serverOwnedFields: new Set(form.serverOwnedFields),
+                  referenceDisplayFields: new Set(form.referenceDisplayFields),
+                  childReferenceFields: new Set(form.childReferenceFields),
+                };
+                beginNewRow(next);
+                setForm(next);
+                setActive(0);
+                setEditing(true);
+              }}>New</Button>
+            </>
+          ) : (
+            <>
+              <Button size="sm" variant="ghost" className="h-7" disabled={busy} onClick={() => { setEditing(false); if (dirty) loadLast(); }}>{dirty ? "Discard" : "Cancel"}</Button>
+              <Button size="sm" className="h-7" disabled={busy || !dirty} onClick={() => handleSave()}>Save</Button>
+              <Button size="sm" variant="secondary" className="h-7" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>Save & next</Button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {toolsOpen && (
+        <div className="rounded-lg border bg-muted/30 p-2 flex flex-wrap gap-1.5">
+          <div className="flex flex-1 min-w-[180px] gap-1.5">
+            <Input value={filterQ} onChange={(e) => setFilterQ(e.target.value)} placeholder="Filter…" className="h-7 flex-1" onKeyDown={(e) => e.key === "Enter" && setFiltered(!!filterQ)} />
+            <Button size="sm" className="h-7" disabled={!filterQ || busy} onClick={() => setFiltered(true)}>Filter</Button>
+            {filtered && <Button size="sm" variant="ghost" className="h-7" onClick={() => { setFiltered(false); setFilterQ(""); }}>Clear</Button>}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <Button size="sm" variant="outline" className="h-7" onClick={() => setShowPreview("ledger")}>Ledger</Button>
+            <Button size="sm" variant="outline" className="h-7" onClick={() => setWorkspacePickerOpen(true)}>Search</Button>
+          </div>
+          <div className="ml-auto flex gap-1.5">
+            <Button size="sm" variant="outline" className="h-7" disabled={busy || !recordId || confirmArchive} onClick={() => setConfirmArchive(true)}>Archive</Button>
+            <Button size="sm" variant="destructive" className="h-7" disabled={busy || !recordId || confirmDelete} onClick={() => setConfirmDelete(true)}>Delete</Button>
+          </div>
+        </div>
+      )}
+
+      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap break-words text-xs">{error}</AlertDescription></Alert>}
 
       {confirmDelete && (
-        <Alert variant="destructive" className="flex items-center justify-between">
-          <div><AlertTitle>Delete record #{recordId} permanently?</AlertTitle><AlertDescription>This cannot be undone.</AlertDescription></div>
-          <div className="flex gap-2"><Button variant="outline" size="sm" onClick={() => setConfirmDelete(false)}>Keep record</Button><Button variant="destructive" size="sm" disabled={busy} onClick={handleDelete}>Delete permanently</Button></div>
+        <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <div className="text-xs"><AlertTitle className="text-xs">Delete record #{recordId} permanently?</AlertTitle><AlertDescription className="text-xs">This cannot be undone.</AlertDescription></div>
+          <div className="flex gap-1.5"><Button variant="outline" size="sm" className="h-7" onClick={() => setConfirmDelete(false)}>Keep</Button><Button variant="destructive" size="sm" className="h-7" disabled={busy} onClick={handleDelete}>Delete</Button></div>
         </Alert>
       )}
       {confirmArchive && (
-        <Alert className="flex items-center justify-between border-amber-500/30 bg-amber-500/10">
-          <div><AlertTitle>Archive the current version of record #{recordId}?</AlertTitle><AlertDescription className="text-amber-900 dark:text-amber-200">Existing references keep this archived version. New references use the next version.</AlertDescription></div>
-          <div className="flex gap-2"><Button variant="outline" size="sm" onClick={() => setConfirmArchive(false)}>Cancel</Button><Button size="sm" disabled={busy} onClick={handleArchive}>Archive version</Button></div>
+        <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
+          <div className="text-xs"><AlertTitle className="text-xs">Archive version #{recordId}?</AlertTitle><AlertDescription className="text-xs text-amber-900 dark:text-amber-200">Existing refs keep this version.</AlertDescription></div>
+          <div className="flex gap-1.5"><Button variant="outline" size="sm" className="h-7" onClick={() => setConfirmArchive(false)}>Cancel</Button><Button size="sm" className="h-7" disabled={busy} onClick={handleArchive}>Archive</Button></div>
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_1.85fr] gap-3">
-        <Card className="h-fit">
-          <CardHeader className="py-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold tracking-wider text-muted-foreground">FORM FIELDS</span>
-              <span className="text-xs text-muted-foreground">{fieldViews.length} fields</span>
-            </div>
-          </CardHeader>
-          <Separator />
-          {fieldViews.length === 0 ? <CardContent className="py-10 text-center text-sm text-muted-foreground">{busy ? "Loading record…" : "No fields to display"}</CardContent> : (
-            <CardContent className="p-3 space-y-3">
-              {activeView && (
-                <div className="rounded-lg border bg-muted/20 p-3 space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Badge variant={editing ? "default" : "secondary"}>{editing ? "EDIT" : "VIEW"}</Badge>
-                    <span className="font-semibold text-sm">{activeView.def.originalDisplayName}</span>
-                    <span className="text-xs text-muted-foreground">{activeView.def.dataType}</span>
-                    {activeView.isComputedScript && <Badge variant="outline" className="text-[10px]">computed</Badge>}
-                    {activeView.modified && <Badge variant="secondary" className="ml-auto bg-amber-500/15 text-amber-900 dark:text-amber-200">MODIFIED</Badge>}
-                    {activeView.filterLocked && <Badge variant="outline" className="ml-auto">FILTER-LOCKED</Badge>}
-                  </div>
-                  {activeView.linkDisplay && <div className="text-xs text-muted-foreground">→ {activeView.linkDisplay}</div>}
-                  {activeView.isComputedScript && !editing && <p className="text-xs text-muted-foreground">Computed by Steel script — server derives this value on save.</p>}
-                  {editing && !activeView.def.isComputed && !activeView.filterLocked && !activeView.isBoolean ? (
-                    <div className="space-y-2">
-                      {activeView.def.dataType.toLowerCase().includes("text") && activeView.def.originalDisplayName.length > 20 ? (
-                        <Textarea value={activeView.value} onChange={(e) => updateField(activeView.def.dataKey, e.target.value)} placeholder={`Enter ${activeView.def.originalDisplayName}`} />
-                      ) : (
-                        <Input value={activeView.value} onChange={(e) => updateField(activeView.def.dataKey, e.target.value)} placeholder={`Enter ${activeView.def.originalDisplayName}`} type={activeView.def.dataType.toLowerCase().includes("decimal") || activeView.def.dataType.toLowerCase().includes("numeric") ? "text" : activeView.def.dataType.toLowerCase().includes("password") ? "password" : "text"} />
-                      )}
-                      {activeView.def.isLink && activeView.def.linkTargetTable && (autocompleteSuggestions.length > 0 || autocompleteLoading) && (
-                        <div className="rounded-md border bg-card shadow-sm overflow-hidden">
-                          {autocompleteLoading && autocompleteSuggestions.length === 0 ? (
-                            <div className="px-3 py-2 text-xs text-muted-foreground">Searching…</div>
+      {/* data — single canvas-like list; canvas is feature-rich but surface is just fields */}
+      <Card className="overflow-hidden">
+        <CardContent className="p-0">
+          {fieldViews.length === 0 ? (
+            <div className="py-10 text-center text-sm text-muted-foreground">{busy ? "Loading…" : "No fields"}</div>
+          ) : (
+            <div className="divide-y">
+              {fieldViews.map((f) => {
+                const isActive = f.index === active;
+                return (
+                  <div
+                    key={f.def.dataKey}
+                    onClick={() => setActive(f.index)}
+                    className={`group flex cursor-pointer flex-col gap-1.5 px-3 py-2.5 text-left sm:flex-row sm:items-start sm:gap-3 ${isActive ? "bg-accent/60" : "hover:bg-muted/40"} ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
+                  >
+                    <div className="flex w-full shrink-0 items-center gap-2 sm:w-[168px]">
+                      {isActive ? <Focus className="h-3 w-3 shrink-0 text-primary" /> : <span className="w-3 shrink-0" />}
+                      <div className="min-w-0 flex-1">
+                        <div className={`truncate text-xs font-medium leading-tight ${isActive ? "text-primary" : ""}`}>
+                          {f.def.originalDisplayName}
+                          {f.isComputedScript && <span className="ml-1 font-normal text-muted-foreground">[auto]</span>}
+                        </div>
+                        <div className="truncate text-[10px] leading-tight text-muted-foreground">{f.def.dataType}{f.filterLocked ? " · locked" : ""}</div>
+                      </div>
+                      <div className="ml-auto flex shrink-0 items-center gap-1">
+                        {f.modified && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title="Modified" />}
+                        {f.diagnostic && (f.diagnosticLevel === "warning" ? <TriangleAlert className="h-3 w-3 text-amber-500" /> : <CircleAlert className="h-3 w-3 text-destructive" />)}
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 flex-1 space-y-1.5 sm:pl-0 pl-5">
+                      {isActive && editing && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
+                        <div className="space-y-1.5">
+                          {f.def.dataType.toLowerCase().includes("text") && f.def.originalDisplayName.length > 20 ? (
+                            <Textarea value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="min-h-[56px] text-sm" autoFocus={isActive} />
                           ) : (
-                            autocompleteSuggestions.map((s) => (
-                              <button key={s.id} onClick={() => updateField(activeView.def.dataKey, s.id)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent">
-                                <span className="flex-1 truncate">{s.label}</span>
-                                <Badge variant="outline" className="shrink-0 text-[10px]">#{s.id}</Badge>
-                              </button>
-                            ))
+                            <Input value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="h-8 text-sm" type={f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric") ? "text" : f.def.dataType.toLowerCase().includes("password") ? "password" : "text"} autoFocus={isActive} />
+                          )}
+                          {f.def.isLink && f.def.linkTargetTable && (autocompleteSuggestions.length > 0 || autocompleteLoading) && (
+                            <div className="rounded-md border bg-card shadow-sm overflow-hidden">
+                              {autocompleteLoading && autocompleteSuggestions.length === 0 ? (
+                                <div className="px-3 py-2 text-xs text-muted-foreground">Searching…</div>
+                              ) : (
+                                autocompleteSuggestions.map((s) => (
+                                  <button key={s.id} onClick={() => updateField(f.def.dataKey, s.id)} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent">
+                                    <span className="flex-1 truncate">{s.label}</span>
+                                    <Badge variant="outline" className="shrink-0 text-[10px]">#{s.id}</Badge>
+                                  </button>
+                                ))
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ) : isActive && editing && f.isBoolean ? (
+                        <div className="flex gap-1.5">
+                          <Button size="sm" className="h-7" variant={f.value === "true" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "true")}>Yes</Button>
+                          <Button size="sm" className="h-7" variant={f.value === "false" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "false")}>No</Button>
+                          <Button size="sm" variant="ghost" className="h-7" onClick={() => updateField(f.def.dataKey, "")}>Clear</Button>
+                        </div>
+                      ) : (
+                        <div className={`break-words text-sm ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`}>{f.linkDisplay ?? f.displayValue}</div>
+                      )}
+
+                      {/* expanded detail only for focused field — keeps surface minimal; related pick stays, carry is Tables → Settings */}
+                      {isActive && (
+                        <div className="space-y-1.5">
+                          {f.linkDisplay && <div className="text-xs text-muted-foreground">→ {f.linkDisplay}</div>}
+                          {f.isComputedScript && !editing && <p className="text-xs text-muted-foreground">Computed — server derives on save.</p>}
+                          {f.diagnostic && (
+                            <div className={`flex gap-1.5 text-xs ${f.diagnosticLevel === "warning" ? "text-amber-600" : "text-destructive"}`}>
+                              {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-3 w-3 shrink-0 mt-0.5" /> : <CircleAlert className="h-3 w-3 shrink-0 mt-0.5" />} <span>{f.diagnostic}</span>
+                            </div>
+                          )}
+                          {f.facts.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {f.facts.map(([k, v]) => (
+                                <span key={k} className="rounded border bg-muted px-1.5 py-0.5 text-[10px]"><span className="text-muted-foreground">{k}:</span> <span className="font-medium">{v}</span></span>
+                              ))}
+                            </div>
+                          )}
+                          {(f.def.isLink) && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              {f.def.linkTargetTable && (
+                                <Button variant="outline" size="sm" className="h-6 text-xs" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>Pick…</Button>
+                              )}
+                              <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => {
+                                if (!f.value) { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable ?? ""); setLinkPickerOpen(true); return; }
+                                handleGoToDefinition(f);
+                              }}>{f.value ? "Open" : "New"}</Button>
+                            </div>
                           )}
                         </div>
                       )}
                     </div>
-                  ) : editing && activeView.isBoolean ? (
-                    <div className="flex gap-2">
-                      <Button size="sm" variant={activeView.value === "true" ? "default" : "outline"} onClick={() => updateField(activeView.def.dataKey, "true")}>Yes</Button>
-                      <Button size="sm" variant={activeView.value === "false" ? "default" : "outline"} onClick={() => updateField(activeView.def.dataKey, "false")}>No</Button>
-                      <Button size="sm" variant="ghost" onClick={() => updateField(activeView.def.dataKey, "")}>Not set</Button>
-                    </div>
-                  ) : (
-                    <div className="text-sm break-words">{activeView.displayValue || "—"}</div>
-                  )}
-                  {activeView.diagnostic && (
-                    <div className={`flex gap-2 text-xs ${activeView.diagnosticLevel === "warning" ? "text-amber-600" : "text-destructive"}`}>
-                      {activeView.diagnosticLevel === "warning" ? <TriangleAlert className="h-4 w-4 shrink-0" /> : <CircleAlert className="h-4 w-4 shrink-0" />} <span>{activeView.diagnostic}</span>
-                    </div>
-                  )}
-                  {activeView.details && <div className="text-xs text-muted-foreground">{activeView.details}</div>}
-                  {activeView.facts.length > 0 && (
-                    <div className="rounded border bg-card p-2 space-y-1">
-                      {activeView.facts.map(([k, v]) => (
-                        <div key={k} className="flex justify-between text-xs"><span className="text-muted-foreground">{k}</span><span className="font-medium">{v}</span></div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    {activeView.carryWritable && (
-                      <label className="flex items-center gap-1.5 text-xs">
-                        <span className="text-muted-foreground">Carry:</span>
-                        <select
-                          value={activeView.carryRule || "unset"}
-                          onChange={(e) => {
-                            const v = e.target.value as FieldBehaviour | "unset";
-                            if (!form) return;
-                            const next: FormStateShape = {
-                              ...form,
-                              values: [...form.values],
-                              baselineValues: [...form.baselineValues],
-                              stickyValues: { ...form.stickyValues },
-                              lastRowValues: { ...form.lastRowValues },
-                              linkDisplayMap: { ...form.linkDisplayMap },
-                              carryRules: { ...form.carryRules },
-                              quantityLedgerFields: new Set(form.quantityLedgerFields),
-                              serverOwnedFields: new Set(form.serverOwnedFields),
-                              referenceDisplayFields: new Set(form.referenceDisplayFields),
-                              childReferenceFields: new Set(form.childReferenceFields),
-                            };
-                            if (v === "unset") delete (next.carryRules as any)[activeView.def.dataKey];
-                            else (next.carryRules as any)[activeView.def.dataKey] = v as FieldBehaviour;
-                            setForm(next);
-                            try {
-                              const key = `form_nav:${next.ownerProfile}/${next.tableName}`;
-                              localStorage.setItem(key, JSON.stringify(next.carryRules));
-                            } catch {}
-                          }}
-                          className="h-7 rounded-md border bg-background px-2 text-xs"
-                          title="What this field carries into a new row — mirrors TUI :carry (copy/sticky/+1/today/clear/unset)"
-                        >
-                          <option value="unset">unset</option>
-                          <option value="copy">copy (last row)</option>
-                          <option value="sticky">sticky (last typed)</option>
-                          <option value="+1">+1 (increment)</option>
-                          <option value="today">today</option>
-                          <option value="clear">clear</option>
-                        </select>
-                      </label>
-                    )}
-                    {activeView.def.isLink && activeView.def.linkTargetTable && (
-                      <Button variant="outline" size="sm" onClick={() => { setLinkPickerField(activeView.def.dataKey); setLinkPickerTarget(activeView.def.linkTargetTable!); setLinkPickerOpen(true); }}>Choose related…</Button>
-                    )}
-                    {activeView.def.isLink && (
-                      <Button variant="outline" size="sm" onClick={async () => {
-                        if (!activeView.value) { setLinkPickerField(activeView.def.dataKey); setLinkPickerTarget(activeView.def.linkTargetTable ?? ""); setLinkPickerOpen(true); return; }
-                        handleGoToDefinition(activeView);
-                      }}>{activeView.value ? "Open related" : "New related"}</Button>
-                    )}
                   </div>
-                </div>
-              )}
-            </CardContent>
+                );
+              })}
+            </div>
           )}
-        </Card>
+        </CardContent>
+      </Card>
+      <p className="text-center text-xs text-muted-foreground">↑↓ focus · Enter edit · Tab next field — validation, scripts, and Steel computed stay active underneath. Carry is configured on Tables → Settings.</p>
 
-        <Card className="min-h-[320px]">
-          <CardHeader className="py-3 bg-muted/30">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold tracking-wider text-muted-foreground">ALL FIELDS</span>
-              <span className="text-xs text-muted-foreground">Click a row to edit</span>
-            </div>
-          </CardHeader>
-          <Separator />
-          <ScrollArea className="h-[420px]">
-            <div className="divide-y">
-              {fieldViews.map((f) => (
-                <button key={f.def.dataKey} onClick={() => setActive(f.index)} className={`flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-accent ${f.index === active ? "bg-accent" : f.index % 2 === 0 ? "bg-card" : "bg-muted/20"}`}>
-                  {f.index === active ? <Focus className="h-4 w-4 text-primary shrink-0" /> : <span className="w-4 shrink-0" />}
-                  <div className="w-[190px] shrink-0">
-                    <div className={`text-xs font-semibold truncate ${f.index === active ? "text-primary" : ""}`}>{f.def.originalDisplayName} {f.isComputedScript && <span className="font-normal text-muted-foreground">[auto]</span>}</div>
-                    <div className="text-[10px] text-muted-foreground truncate">{f.def.dataType}{f.filterLocked ? " · locked" : ""}{f.isComputedScript ? " · computed" : ""}</div>
-                  </div>
-                  <div className="flex-1 truncate text-sm">{f.linkDisplay ?? f.displayValue}</div>
-                  {f.modified && <Badge variant="secondary" className="shrink-0 bg-amber-500/15 text-amber-900 dark:text-amber-200">MODIFIED</Badge>}
-                  {f.diagnostic && (f.diagnosticLevel === "warning" ? <TriangleAlert className="h-3 w-3 text-amber-500 shrink-0" /> : <CircleAlert className="h-3 w-3 text-destructive shrink-0" />)}
-                  {f.index === active && <div className="h-full w-1 self-stretch bg-primary rounded-full" />}
-                </button>
-              ))}
-            </div>
-          </ScrollArea>
-        </Card>
-      </div>
-
-      <Dialog open={!!showPreview} onOpenChange={(o) => !o && setShowPreview(null)}>
+      <Dialog open={showPreview === "ledger"} onOpenChange={(o) => !o && setShowPreview(null)}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle>{showPreview === "ledger" ? "Ledger preview" : "New-row carry preview"}</DialogTitle>
-            <DialogDescription>{showPreview === "ledger" ? "How this record posts to the ledger." : "What the next new row will carry over (from sticky/last-row/today rules)."}</DialogDescription>
+            <DialogTitle>Ledger preview</DialogTitle>
+            <DialogDescription>How this record posts to the ledger.</DialogDescription>
           </DialogHeader>
-          {showPreview === "carry" ? (
-            carryPreviewRows.length === 0 ? (
-              <div className="rounded-lg border p-4 text-sm text-muted-foreground">No carry rules configured for {table}. Set them per-field (copy/sticky/+1/today/clear) — next row will be blank.</div>
-            ) : (
-              <div className="rounded-lg border overflow-hidden">
-                <Table>
-                  <TableHeader><TableRow><TableHead>Field</TableHead><TableHead>Carried value</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {carryPreviewRows.map(([k, v]) => (
-                      <TableRow key={k}><TableCell className="font-medium">{k}</TableCell><TableCell className="font-mono text-sm">{v}</TableCell></TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )
-          ) : (
-            <div className="rounded-lg border p-4 text-sm text-muted-foreground">Preview content loaded from the server for {table}.</div>
-          )}
+          <div className="rounded-lg border p-4 text-sm text-muted-foreground">Preview content loaded from the server for {table}.</div>
           <DialogFooter><Button onClick={() => setShowPreview(null)}>Close</Button></DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1013,7 +892,7 @@ export default function RecordPage() {
         }).catch((e: any) => setError(String(e)));
       }} />
 
-      {viewingArchived && <Alert className="border-amber-500/30 bg-amber-500/10"><AlertDescription>Archived version · read only</AlertDescription></Alert>}
+      {viewingArchived && <Alert className="border-amber-500/30 bg-amber-500/10"><AlertDescription className="text-xs">Archived version · read only</AlertDescription></Alert>}
     </div>
   );
 }
