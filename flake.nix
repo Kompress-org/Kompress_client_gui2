@@ -1,5 +1,5 @@
 {
-  description = "Development Nix flake for OpenAI Codex CLI";
+  description = "Development and build environment for the komp_ac Tauri app";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -19,40 +19,8 @@
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems f;
 
-      # Read the version from the workspace Cargo.toml (the single source of
-      # truth used by the release workflow).
-      cargoToml = builtins.fromTOML (builtins.readFile ./codex-rs/Cargo.toml);
-      cargoVersion = cargoToml.workspace.package.version;
-
-      # When building from a release commit the Cargo.toml already carries the
-      # real version (e.g. "0.101.0").  On the main branch it is the placeholder
-      # "0.0.0", so we fall back to a dev version derived from the flake source.
-      version =
-        if cargoVersion != "0.0.0"
-        then cargoVersion
-        else "0.0.0-dev+${self.shortRev or "dirty"}";
     in
     {
-      packages = forAllSystems (system:
-        let
-          pkgs = import nixpkgs {
-            inherit system;
-            overlays = [ rust-overlay.overlays.default ];
-          };
-          codex-rs = pkgs.callPackage ./codex-rs {
-            inherit version;
-            rustPlatform = pkgs.makeRustPlatform {
-              cargo = pkgs.rust-bin.stable.latest.minimal;
-              rustc = pkgs.rust-bin.stable.latest.minimal;
-            };
-          };
-        in
-        {
-          codex-rs = codex-rs;
-          default = codex-rs;
-        }
-      );
-
       devShells = forAllSystems (system:
         let
           pkgs = import nixpkgs {
@@ -60,28 +28,59 @@
             overlays = [ rust-overlay.overlays.default ];
           };
           rust = pkgs.rust-bin.stable.latest.default.override {
-            extensions = [ "rust-src" "rust-analyzer" ];
+            extensions = [ "rust-src" "rust-analyzer" "clippy" "rustfmt" ];
           };
+
+          tauriLibraries = [ pkgs.openssl ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (with pkgs; [
+            cairo
+            dbus
+            fontconfig
+            gdk-pixbuf
+            glib
+            glib-networking
+            gtk3
+            librsvg
+            libsoup_3
+            pango
+            webkitgtk_4_1
+            libx11
+          ]);
         in
         {
-          default = pkgs.mkShell {
-            buildInputs = [
+          default = pkgs.mkShell ({
+            packages = [
               rust
+              pkgs.nodejs_22
+              pkgs.yarn
               pkgs.pkg-config
-              pkgs.openssl
               pkgs.cmake
+              pkgs.protobuf
               pkgs.llvmPackages.clang
               pkgs.llvmPackages.libclang.lib
-            ];
-            PKG_CONFIG_PATH = "${pkgs.openssl.dev}/lib/pkgconfig";
+            ] ++ tauriLibraries;
+
+            PKG_CONFIG_PATH = pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" tauriLibraries;
             LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
-            # Use clang for BoringSSL compilation (avoids GCC 15 warnings-as-errors)
+
             shellHook = ''
               export CC=clang
               export CXX=clang++
+
+              echo "komp_ac Tauri development shell"
+              echo "Run: yarn install && yarn tauri dev"
+              echo "Build: yarn tauri build"
             '';
-          };
+          } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath tauriLibraries;
+          });
         }
+      );
+
+      formatter = forAllSystems (system:
+        let
+          pkgs = import nixpkgs { inherit system; };
+        in
+        pkgs.nixpkgs-fmt
       );
     };
 }
