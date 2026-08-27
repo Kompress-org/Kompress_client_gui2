@@ -302,11 +302,11 @@ function ValidationFields(props: any) {
       <Textarea value={props.patternRules} onChange={(e) => props.setPatternRules(e.target.value)} placeholder={"0-3 | alphabetic\n4,5 | one-of=-,+"} className="min-h-[130px] font-mono text-xs" />
       <Input value={props.patternDescription} onChange={(e) => props.setPatternDescription(e.target.value)} placeholder="Pattern description" />
       <div className="flex flex-wrap gap-4">
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={props.required} onCheckedChange={(v) => props.setRequired(!!v)} /> Required</label>
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={props.allowEmpty} onCheckedChange={(v) => props.setAllowEmpty(!!v)} /> Allow empty</label>
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={props.caseInsensitive} onCheckedChange={(v) => props.setCaseInsensitive(!!v)} /> Case insensitive</label>
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={props.externalValidation} onCheckedChange={(v) => props.setExternalValidation(!!v)} /> External validation</label>
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={props.locked} onCheckedChange={(v) => props.setLocked(!!v)} /> Lock</label>
+        <Label className="flex items-center gap-2 text-sm"><Checkbox checked={props.required} onCheckedChange={(v) => props.setRequired(!!v)} /> Required</Label>
+        <Label className="flex items-center gap-2 text-sm"><Checkbox checked={props.allowEmpty} onCheckedChange={(v) => props.setAllowEmpty(!!v)} /> Allow empty</Label>
+        <Label className="flex items-center gap-2 text-sm"><Checkbox checked={props.caseInsensitive} onCheckedChange={(v) => props.setCaseInsensitive(!!v)} /> Case insensitive</Label>
+        <Label className="flex items-center gap-2 text-sm"><Checkbox checked={props.externalValidation} onCheckedChange={(v) => props.setExternalValidation(!!v)} /> External validation</Label>
+        <Label className="flex items-center gap-2 text-sm"><Checkbox checked={props.locked} onCheckedChange={(v) => props.setLocked(!!v)} /> Lock</Label>
       </div>
     </div>
   );

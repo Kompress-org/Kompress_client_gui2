@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Toggle } from "@/components/ui/toggle";
 
 const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
 
@@ -21,14 +22,17 @@ function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
     : cell.inherited ? "bg-primary/15 text-primary border border-primary"
     : "bg-card border";
   return (
-    <button
+    <Toggle
+      variant="outline"
+      size="sm"
+      pressed={cell.direct}
       disabled={!cell.allowed || cell.inherited}
       onClick={onToggle}
-      className={`h-7 w-12 rounded-md text-xs font-medium border ${bg} disabled:cursor-not-allowed`}
+      className={`h-7 w-12 text-xs ${bg}`}
       title={cell.inherited ? "inherited – cannot toggle here" : cell.allowed ? "click to toggle" : "not grantable"}
     >
       {cell.action}
-    </button>
+    </Toggle>
   );
 }
 

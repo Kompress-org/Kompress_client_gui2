@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { BarChart3, Copy, Check, ChevronDown, Database, Search, Sparkles } from "lucide-react";
 
 // ── mirrors web/src/pages/analytics/loader.rs helpers ───────────────────────
@@ -279,26 +280,32 @@ export default function AnalyticsPage() {
             {catalog.map((table) => {
               const isOpen = !!expanded[table.name];
               return (
-                <details key={table.name} className="rounded-lg border bg-card" open={isOpen} onToggle={(e) => setExpanded((prev) => ({ ...prev, [table.name]: (e.target as HTMLDetailsElement).open }))}>
-                  <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2">
-                    <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
-                    <code className="text-sm font-semibold">{table.name}</code>
-                    <span className="text-xs text-muted-foreground">{table.columns.length} columns{table.links.length ? ` · ${table.links.length} link(s)` : ""}</span>
-                    <Button size="sm" variant="ghost" className="ml-auto h-6 text-xs" onClick={(e) => { e.preventDefault(); setSql(table.starterQuery); sqlRef.current?.focus(); }}>Use starter query</Button>
-                  </summary>
-                  <div className="border-t px-3 py-2 space-y-2">
+                <Collapsible key={table.name} className="rounded-lg border bg-card" open={isOpen} onOpenChange={(open) => setExpanded((prev) => ({ ...prev, [table.name]: open }))}>
+                  <div className="flex items-center px-1 py-1">
+                    <CollapsibleTrigger asChild>
+                      <Button type="button" variant="ghost" className="h-auto flex-1 justify-start px-2 py-1">
+                        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
+                        <code className="text-sm font-semibold">{table.name}</code>
+                        <span className="text-xs text-muted-foreground">{table.columns.length} columns{table.links.length ? ` · ${table.links.length} link(s)` : ""}</span>
+                      </Button>
+                    </CollapsibleTrigger>
+                    <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => { setSql(table.starterQuery); sqlRef.current?.focus(); }}>Use starter query</Button>
+                  </div>
+                  <CollapsibleContent className="border-t px-3 py-2 space-y-2">
                     <div className="flex flex-wrap gap-1">
                       {table.columns.map((col) => (
-                        <button
+                        <Button
+                          variant="outline"
+                          size="xs"
                           key={col.name}
                           type="button"
                           onClick={() => insertAtCursor(col.insertText)}
-                          className="rounded-md border bg-muted/30 px-2 py-1 text-xs font-mono hover:bg-accent text-left"
+                          className="h-auto bg-muted/30 px-2 py-1 text-left font-mono"
                           title={`${col.details} — click to insert ${col.insertText}`}
                         >
                           <span className="font-semibold">{col.name}</span>
                           <span className="ml-2 text-muted-foreground">{col.details}</span>
-                        </button>
+                        </Button>
                       ))}
                     </div>
                     {table.links.length > 0 && (
@@ -309,17 +316,17 @@ export default function AnalyticsPage() {
                         ))}
                       </div>
                     )}
-                  </div>
-                </details>
+                  </CollapsibleContent>
+                </Collapsible>
               );
             })}
             {llmContext && (
-              <details className="rounded-lg border bg-muted/20">
-                <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium">
+              <Collapsible className="rounded-lg border bg-muted/20">
+                <CollapsibleTrigger asChild><Button type="button" variant="ghost" className="h-auto w-full justify-start rounded-b-none px-3 py-2 text-sm font-medium">
                   <Sparkles className="h-4 w-4" /> LLM context
                   <span className="text-xs font-normal text-muted-foreground">— copy for an external model</span>
-                </summary>
-                <div className="border-t p-3 space-y-2">
+                </Button></CollapsibleTrigger>
+                <CollapsibleContent className="border-t p-3 space-y-2">
                   <p className="text-xs text-muted-foreground">Same text as the web catalog's LLM context block — profile, rules, and quoted identifiers.</p>
                   <Textarea value={llmContext} readOnly className="min-h-[180px] font-mono text-xs" />
                   <Button
@@ -333,8 +340,8 @@ export default function AnalyticsPage() {
                   >
                     {copied ? <><Check className="mr-2 h-4 w-4" /> Copied</> : <><Copy className="mr-2 h-4 w-4" /> Copy context</>}
                   </Button>
-                </div>
-              </details>
+                </CollapsibleContent>
+              </Collapsible>
             )}
           </CardContent>
         </Card>
@@ -373,7 +380,7 @@ export default function AnalyticsPage() {
             <>
               <div ref={chartRef} className="h-[360px] w-full rounded-lg border bg-card" />
               <Separator />
-              <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">Chart option JSON (ECharts)</summary><pre className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-[11px]">{JSON.stringify(chartOption, null, 2)}</pre></details>
+              <Collapsible className="text-xs"><CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">Chart option JSON (ECharts)</Button></CollapsibleTrigger><CollapsibleContent><pre className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-[11px]">{JSON.stringify(chartOption, null, 2)}</pre></CollapsibleContent></Collapsible>
               <Separator />
             </>
           )}

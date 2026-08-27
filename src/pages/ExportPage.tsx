@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileOutput, Download, Eye, ShieldCheck } from "lucide-react";
 
@@ -100,9 +101,9 @@ export default function ExportPage() {
               <p className="text-xs text-muted-foreground">Comma-separated for multi-table export — table header row is written first, like the import expects.</p>
             </div>
           </div>
-          <label className="flex items-center gap-2 text-sm">
+          <Label className="flex items-center gap-2 text-sm">
             <Checkbox checked={includeSystem} onCheckedChange={(v) => setIncludeSystem(!!v)} /> Include system columns (id, deleted, row_revision)
-          </label>
+          </Label>
           <div className="flex gap-2">
             <Button variant="secondary" disabled={busy} onClick={preview}><Eye className="mr-2 h-4 w-4" /> Preview</Button>
             {hasPreview && previewTotalRows !== null && <Badge variant="secondary" className="self-center">{previewTotalRows} total row(s)</Badge>}
@@ -146,12 +147,12 @@ export default function ExportPage() {
                 </ScrollArea>
               </div>
               {lines.length > 0 && (
-                <details className="text-xs">
-                  <summary className="cursor-pointer text-muted-foreground">Raw preview lines ({lines.length})</summary>
-                  <ScrollArea className="mt-2 max-h-[200px] rounded border bg-muted p-2">
+                <Collapsible className="text-xs">
+                  <CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">Raw preview lines ({lines.length})</Button></CollapsibleTrigger>
+                  <CollapsibleContent><ScrollArea className="mt-2 max-h-[200px] rounded border bg-muted p-2">
                     <pre className="font-mono text-[11px] whitespace-pre-wrap break-all">{lines.join("\n")}</pre>
-                  </ScrollArea>
-                </details>
+                  </ScrollArea></CollapsibleContent>
+                </Collapsible>
               )}
             </div>
           )}

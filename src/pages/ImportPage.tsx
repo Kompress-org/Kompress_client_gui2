@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileInput, Upload, Eye, CheckCircle2, AlertTriangle, FileText } from "lucide-react";
 
@@ -163,12 +164,12 @@ export default function ImportPage() {
               </div>
 
               {lines.length > 0 && (
-                <details className="text-xs">
-                  <summary className="cursor-pointer text-muted-foreground">Raw preview lines ({lines.length})</summary>
-                  <ScrollArea className="mt-2 max-h-[200px] rounded border bg-muted p-2">
+                <Collapsible className="text-xs">
+                  <CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">Raw preview lines ({lines.length})</Button></CollapsibleTrigger>
+                  <CollapsibleContent><ScrollArea className="mt-2 max-h-[200px] rounded border bg-muted p-2">
                     <pre className="font-mono text-[11px] whitespace-pre-wrap break-all">{lines.join("\n")}</pre>
-                  </ScrollArea>
-                </details>
+                  </ScrollArea></CollapsibleContent>
+                </Collapsible>
               )}
             </div>
           )}

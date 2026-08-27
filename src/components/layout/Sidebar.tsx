@@ -146,9 +146,9 @@ export function Sidebar() {
   }
 
   return (
-    <aside className={cn("flex shrink-0 flex-col border-r bg-[hsl(var(--sidebar))] text-sidebar-foreground w-[260px]")}>
+    <aside className={cn("flex w-[260px] shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground")}>
       <div className="flex h-14 items-center gap-2 border-b border-white/10 px-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white text-[hsl(var(--sidebar))] font-bold">k</div>
+        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white font-bold text-sidebar">k</div>
         <span className="text-sm font-semibold tracking-tight">komp_ac</span>
         <Button variant="ghost" size="icon" aria-label="Collapse sidebar" title="Collapse sidebar" className="ml-auto h-7 w-7 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground" onClick={() => ui.toggleSidebar()}>
           <PanelLeftClose className="h-4 w-4" />
@@ -164,9 +164,9 @@ export function Sidebar() {
           <Separator className="bg-white/10" />
 
           <div>
-            <button onClick={toggleMoreOpen} className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:text-sidebar-foreground">
+            <Button variant="ghost" size="sm" onClick={toggleMoreOpen} className="h-auto w-full justify-start px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:bg-white/10 hover:text-sidebar-foreground">
               <Ellipsis className="h-3 w-3" /> Workspace {moreOpen ? <ChevronsUp className="ml-auto h-3 w-3" /> : <ChevronsDown className="ml-auto h-3 w-3" />}
-            </button>
+            </Button>
             {moreOpen && (
               <nav className="mt-1 space-y-1">
                 {visibleTools.map((i) => <NavRow key={i.to} item={i} collapsed={false} />)}
@@ -199,7 +199,7 @@ export function Sidebar() {
       <div className="border-t border-white/10 p-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className={cn("flex w-full items-center gap-3 rounded-md px-2 py-2 hover:bg-white/10")}>
+            <Button variant="ghost" className={cn("h-auto w-full justify-start gap-3 px-2 py-2 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground")}>
               <Avatar className="h-8 w-8"><AvatarFallback className="bg-white/15 text-sidebar-foreground text-xs">{initials(auth.username)}</AvatarFallback></Avatar>
               <>
                 <div className="min-w-0 text-left">
@@ -208,7 +208,7 @@ export function Sidebar() {
                 </div>
                 <ChevronDown className="ml-auto h-4 w-4 opacity-60" />
               </>
-            </button>
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-56">
             <DropdownMenuLabel>Signed in as {auth.username}</DropdownMenuLabel>

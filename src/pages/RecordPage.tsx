@@ -871,10 +871,10 @@ export default function RecordPage() {
                                 <div className="px-3 py-2 text-xs text-muted-foreground">Searching…</div>
                               ) : (
                                 autocompleteSuggestions.map((s) => (
-                                  <button key={s.id} onClick={() => updateField(f.def.dataKey, s.id)} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent">
+                                  <Button type="button" variant="ghost" key={s.id} onClick={() => updateField(f.def.dataKey, s.id)} className="h-auto w-full justify-start rounded-none px-3 py-1.5 text-left text-sm">
                                     <span className="flex-1 truncate">{s.label}</span>
                                     <Badge variant="outline" className="shrink-0 text-[10px]">#{s.id}</Badge>
-                                  </button>
+                                  </Button>
                                 ))
                               )}
                             </div>

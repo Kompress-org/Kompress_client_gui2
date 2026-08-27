@@ -4,6 +4,7 @@ import { HashRouter } from "react-router-dom";
 import App from "./App";
 import "./index.css";
 import { applyTheme, themeFor } from "./lib/theme";
+import { Toaster } from "@/components/ui/sonner";
 
 // instant theme from localStorage before any Tauri invoke (avoids FOUC + get_settings latency)
 try {
@@ -18,6 +19,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <HashRouter>
       <App />
+      <Toaster />
     </HashRouter>
   </React.StrictMode>,
 );

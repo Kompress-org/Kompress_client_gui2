@@ -10,6 +10,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
+import { Button } from "@/components/ui/button";
 import {
   House,
   Table2,
@@ -99,15 +100,17 @@ export function CommandPalette() {
 
   return (
     <>
-      <button
+      <Button
+        variant="outline"
+        size="sm"
         onClick={() => setOpen(true)}
-        className="hidden md:flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+        className="hidden bg-muted/30 text-xs text-muted-foreground md:flex"
         aria-label="Open command palette"
       >
         <Search className="h-3.5 w-3.5" />
         <span>Search…</span>
         <span className="ml-4 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">⌘K</span>
-      </button>
+      </Button>
       <CommandDialog open={open} onOpenChange={setOpen}>
         <CommandInput placeholder="Go to… (tables, import, admin)" />
         <CommandList>

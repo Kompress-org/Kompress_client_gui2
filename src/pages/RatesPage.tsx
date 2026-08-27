@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 
 type Batch = { batch_id: string; status: string; window: string; endpoint: string; started_at: string; finished_at: string; took: string; verified_through: string; observations: string; error: string };
 type CurrencyRow = { currency: string; default_source: string; sources: string };
@@ -199,7 +200,7 @@ export default function RatesPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <CardTitle>Provider health — {headline}</CardTitle>
-            <div className="ml-auto h-3 w-3 rounded-full" style={{ background: !verifiedThrough || verifiedThrough === "—" ? "hsl(var(--muted-foreground))" : healthy ? "hsl(142 76% 36%)" : "hsl(0 84% 60%)" }} />
+            <div className="ml-auto h-3 w-3 rounded-full" style={{ background: !verifiedThrough || verifiedThrough === "—" ? "var(--muted-foreground)" : healthy ? "hsl(142 76% 36%)" : "hsl(0 84% 60%)" }} />
           </div>
           <CardDescription>{explanation}</CardDescription>
           <p className="text-xs text-muted-foreground">{verifiedThrough && verifiedThrough !== "—" ? `Rates verified through ${verifiedThrough} · ${daysBehind} day(s) behind` : "Provider status has not been loaded yet."}</p>
@@ -263,7 +264,7 @@ export default function RatesPage() {
               <SelectTrigger className="w-[200px]"><SelectValue placeholder="Provider" /></SelectTrigger>
               <SelectContent>{providerOptions.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
             </Select>
-            <label className="flex items-center gap-2 text-sm"><Checkbox checked={newMakeDefault} onCheckedChange={(v) => setNewMakeDefault(!!v)} /> Make default</label>
+            <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newMakeDefault} onCheckedChange={(v) => setNewMakeDefault(!!v)} /> Make default</Label>
             <Button disabled={busy || !profile} onClick={async () => {
               if (newCurrency.length !== 3) { setError("A currency is its three-letter ISO-4217 code."); return; }
               if (!newSource) { setError("Choose a rate provider."); return; }

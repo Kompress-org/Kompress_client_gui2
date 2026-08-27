@@ -189,14 +189,17 @@ export default function SettingsPage() {
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">All themes — click to preview, click again to save</div>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-[320px] overflow-auto p-1">
                     {filteredExtra.map((id) => (
-                      <button
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
                         key={id}
                         onClick={() => (previewTheme === id ? commitTheme(id) : preview(id))}
-                        className={`text-left rounded-md border px-2 py-1.5 text-xs font-mono hover:bg-accent truncate ${savedTheme === id ? "border-primary ring-1 ring-primary" : ""} ${displayedTheme === id && savedTheme !== id ? "bg-accent" : ""}`}
+                        className={`h-auto justify-start px-2 py-1.5 font-mono truncate ${savedTheme === id ? "border-primary ring-1 ring-primary" : ""} ${displayedTheme === id && savedTheme !== id ? "bg-accent" : ""}`}
                         title={`Preview ${id} — click again to save`}
                       >
                         {id}
-                      </button>
+                      </Button>
                     ))}
                     {filteredExtra.length === 0 && <span className="text-xs text-muted-foreground col-span-full">No themes match.</span>}
                   </div>
@@ -204,9 +207,9 @@ export default function SettingsPage() {
               )}
 
               <div className="rounded-lg border bg-muted/20 p-3 flex items-center gap-3">
-                <div className="h-10 flex-1 rounded" style={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }} />
-                <div className="h-10 flex-1 rounded" style={{ background: "hsl(var(--primary))" }} />
-                <div className="h-10 flex-1 rounded" style={{ background: "hsl(var(--muted))" }} />
+                <div className="h-10 flex-1 rounded" style={{ background: "var(--background)", border: "1px solid var(--border)" }} />
+                <div className="h-10 flex-1 rounded" style={{ background: "var(--primary)" }} />
+                <div className="h-10 flex-1 rounded" style={{ background: "var(--muted)" }} />
                 <span className="text-xs text-muted-foreground">Live preview — background · primary · muted</span>
               </div>
             </CardContent>

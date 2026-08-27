@@ -27,7 +27,7 @@ export const paletteDefaults: ThemeVars = {
 
 export function applyTheme(vars: ThemeVars) {
   const root = document.documentElement;
-  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, `hsl(${v})`);
 }
 
 // Map common theme names (ayu, catppuccin, gruvbox, etc.) to CSS var overrides.

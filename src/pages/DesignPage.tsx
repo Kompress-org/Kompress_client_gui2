@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { ArrowUp, ArrowDown, ShieldAlert, Wrench, History, Columns3 } from "lucide-react";
 
 type DetailColumn = {
@@ -416,10 +417,10 @@ export default function DesignPage() {
                 {newType === "money" && <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder="Currency" className="w-[110px]" />}
               </div>
               <div className="flex flex-wrap gap-4">
-                <label className="flex items-center gap-2 text-sm"><Checkbox checked={newRequired} onCheckedChange={(v) => setNewRequired(!!v)} /> Required</label>
-                <label className="flex items-center gap-2 text-sm"><Checkbox checked={newIndexed} disabled={newType === "link"} onCheckedChange={(v) => setNewIndexed(!!v)} /> Indexed</label>
-                <label className="flex items-center gap-2 text-sm"><Checkbox checked={newQuantityLedger} onCheckedChange={(v) => setNewQuantityLedger(!!v)} /> Quantity ledger</label>
-                {(newType === "money") && <label className="flex items-center gap-2 text-sm"><Checkbox checked={newRounded} onCheckedChange={(v) => setNewRounded(!!v)} /> Half-up rounding</label>}
+                <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newRequired} onCheckedChange={(v) => setNewRequired(!!v)} /> Required</Label>
+                <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newIndexed} disabled={newType === "link"} onCheckedChange={(v) => setNewIndexed(!!v)} /> Indexed</Label>
+                <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newQuantityLedger} onCheckedChange={(v) => setNewQuantityLedger(!!v)} /> Quantity ledger</Label>
+                {(newType === "money") && <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newRounded} onCheckedChange={(v) => setNewRounded(!!v)} /> Half-up rounding</Label>}
                 <Button size="sm" disabled={busy || !table || !tableIsWritable} onClick={stageColumn}>Stage column</Button>
               </div>
             </CardContent>
@@ -435,11 +436,11 @@ export default function DesignPage() {
                     <span className="w-[200px] font-semibold text-sm truncate">{col.name}</span>
                     <span className="flex-1 text-xs text-muted-foreground truncate">{col.field_type}{col.sql_type ? ` · ${col.sql_type}` : ""}</span>
                     <span className="hidden md:flex gap-1 flex-wrap max-w-[260px]">{flags.map((f) => <Badge key={f} variant="secondary" className="text-[10px]">{f}</Badge>)}{col.required && <Badge variant="secondary">required</Badge>}</span>
-                    <label className="flex items-center gap-2 text-xs shrink-0">
+                    <Label className="flex items-center gap-2 text-xs shrink-0">
                       <Checkbox checked={col.selected_for_removal} disabled={!col.removable || hasData || !canAdjustDefinition} onCheckedChange={() => {
                         setColumns((prev) => prev.map((c) => c.column_id === col.column_id ? { ...c, selected_for_removal: !c.selected_for_removal } : c));
                       }} /> Remove
-                    </label>
+                    </Label>
                   </div>
                 );
               })}

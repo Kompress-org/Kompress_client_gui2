@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Toaster } from "@/components/ui/toaster";
+import { Button } from "@/components/ui/button";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { CommandPalette } from "@/components/CommandPalette";
 import { api } from "@/api/tauri";
@@ -57,9 +57,9 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
           <div className="pt-2 text-xs font-mono text-muted-foreground">Role: {auth.role || "—"} · permissions: {auth.permissions.length}</div>
         </div>
         <div className="flex gap-2">
-          <a href="#/home" className="text-sm underline">Go to Home</a>
+          <Button asChild variant="link" size="sm" className="h-auto p-0"><a href="#/home">Go to Home</a></Button>
           <span className="text-sm text-muted-foreground">·</span>
-          <button className="text-sm underline" onClick={() => (window.location.hash = "#/home")}>Retry</button>
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => (window.location.hash = "#/home")}>Retry</Button>
         </div>
       </div>
     );
@@ -156,7 +156,7 @@ export default function App() {
           {(ui.statusMessage || conn.status === "error") && (
             <div role="status" aria-live="polite" className={`flex h-9 shrink-0 items-center px-5 text-xs ${conn.status === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500/15 text-amber-900 dark:text-amber-200"}`}>
               <span className="truncate">{ui.statusMessage || conn.error}</span>
-              <button className="ml-auto text-xs underline opacity-80 hover:opacity-100" onClick={() => { ui.setStatus(""); if (conn.status === "error") conn.setStatus("ready", ""); }}>Dismiss</button>
+              <Button variant="link" size="xs" className="ml-auto h-auto p-0 text-current opacity-80 hover:opacity-100" onClick={() => { ui.setStatus(""); if (conn.status === "error") conn.setStatus("ready", ""); }}>Dismiss</Button>
             </div>
           )}
           <main className="flex-1 overflow-auto bg-muted/30">
