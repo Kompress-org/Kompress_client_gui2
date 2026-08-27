@@ -1,6 +1,19 @@
 use crate::state::AppState;
 use tauri::State;
 
+pub(crate) fn search_response_json(response: common::proto::komp_ac::search::SearchResponse) -> Result<serde_json::Value, String> {
+  let mut value = serde_json::to_value(response).map_err(|e| e.to_string())?;
+  if let Some(hits) = value.get_mut("hits").and_then(serde_json::Value::as_array_mut) {
+    for hit in hits {
+      let id = hit.get("id").and_then(serde_json::Value::as_i64);
+      if let (Some(id), Some(object)) = (id, hit.as_object_mut()) {
+        object.insert("id".to_owned(), serde_json::Value::String(id.to_string()));
+      }
+    }
+  }
+  Ok(value)
+}
+
 #[tauri::command]
 pub async fn search(
   state: State<'_, AppState>,
@@ -18,7 +31,7 @@ pub async fn search(
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
   client.auth_token = token;
   let resp = client.search(profile_name, table_name, free_query, vec![], limit, offset, None).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  search_response_json(resp)
 }
 
 #[tauri::command]
@@ -44,7 +57,7 @@ pub async fn search_versions(
     _ => common::proto::komp_ac::search::SearchVersionScope::Current,
   };
   let resp = client.search_versions(profile_name, table_name, free_query, limit, offset, scope).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  search_response_json(resp)
 }
 
 #[tauri::command]

@@ -13,6 +13,7 @@ import {
   todayForField,
 } from "./behaviour";
 import { diagnosticsFor, semanticKindFor, type Diagnostic } from "./semantics";
+import { normalizeRecordId } from "./openExactRecord";
 
 export type FieldDefinition = {
   originalDisplayName: string;
@@ -32,12 +33,12 @@ export type FormFilter = {
 export type PendingLinkHydration = {
   fieldIndex: number;
   tableName: string;
-  id: number;
+  id: string;
   version: number;
 };
 
 export type FormStateShape = {
-  id: number;
+  id: string;
   rowRevision: number;
   profileName: string;
   ownerProfile: string;
@@ -70,7 +71,7 @@ export function createEmptyFormState(
 ): FormStateShape {
   const values = fields.map(() => "");
   return {
-    id: 0,
+    id: "",
     rowRevision: 0,
     profileName,
     ownerProfile: profileName,
@@ -158,14 +159,14 @@ export function applyFilterLockedValues(state: FormStateShape): void {
 // ── new row lifecycle — mirrors FormState::begin_new_row ──────────────────
 
 function rememberRowLeft(state: FormStateShape): void {
-  if (state.id === 0) return;
+  if (!state.id) return;
   const snapshot: Record<string, string> = {};
   state.fields.forEach((f, i) => (snapshot[f.dataKey] = state.values[i] ?? ""));
   state.lastRowValues = snapshot;
 }
 
 export function resetToEmpty(state: FormStateShape): void {
-  state.id = 0;
+  state.id = "";
   state.rowRevision = 0;
   state.values = state.fields.map((_, i) => {
     if (state.quantityLedgerFields.has(i)) return "0";
@@ -221,8 +222,8 @@ export function pendingLinkHydrations(state: FormStateShape): PendingLinkHydrati
     .filter(({ f, idx }) => f.isLink && !(idx in state.linkDisplayMap))
     .map(({ f, idx }) => {
       const raw = (state.values[idx] ?? "").trim();
-      const id = Number(raw);
-      if (!Number.isInteger(id) || id <= 0) return null;
+      const id = normalizeRecordId(raw);
+      if (!id) return null;
       if (!f.linkTargetTable) return null;
       // version is carried via resolved_links in Rust; browser keeps 0 unless hydrated
       return { fieldIndex: idx, tableName: f.linkTargetTable, id, version: 0 } as PendingLinkHydration;
@@ -230,8 +231,8 @@ export function pendingLinkHydrations(state: FormStateShape): PendingLinkHydrati
     .filter((x): x is PendingLinkHydration => x !== null);
 }
 
-export function applyLinkHydration(state: FormStateShape, fieldIndex: number, parts: string[], id: number): void {
-  const primary = parts[0] ?? String(id);
+export function applyLinkHydration(state: FormStateShape, fieldIndex: number, parts: string[], id: string): void {
+  const primary = parts[0] ?? id;
   state.linkDisplayMap[fieldIndex] = `${primary} (#${id})`;
 }
 
@@ -247,14 +248,14 @@ export function fieldDiagnostics(state: FormStateShape, index: number): Diagnost
 // ── go-to-definition — mirrors definition.rs::resolve ─────────────────────
 
 export type GoToDefinition =
-  | { kind: "row"; path: string; recordId: number }
+  | { kind: "row"; path: string; recordId: string }
   | { kind: "newRow"; path: string }
   | { kind: "childRow"; path: string; foreignKey: string; parentId: number };
 
 export function resolveGoToDefinition(state: FormStateShape, fieldIndex: number): GoToDefinition | null {
   // child reference
   if (state.childReferenceFields.has(fieldIndex)) {
-    if (state.id <= 0) return null;
+    if (!state.id) return null;
     // child table name is encoded in the field's dataKey or displayName; caller should map via
     // state.fields[fieldIndex].dataKey convention "__child_<table>" — fall back to dataKey
     const childTable = state.fields[fieldIndex].dataKey.replace(/^__child_/, "") || state.fields[fieldIndex].dataKey;
@@ -266,8 +267,8 @@ export function resolveGoToDefinition(state: FormStateShape, fieldIndex: number)
   const path = `${state.profileName}/${field.linkTargetTable}`;
   const raw = (state.values[fieldIndex] ?? "").trim();
   if (raw === "") return { kind: "newRow", path };
-  const recordId = Number(raw);
-  if (!Number.isInteger(recordId) || recordId <= 0) return null;
+  const recordId = normalizeRecordId(raw);
+  if (!recordId) return null;
   return { kind: "row", path, recordId };
 }
 

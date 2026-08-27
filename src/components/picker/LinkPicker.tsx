@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -87,23 +87,32 @@ export function WorkspacePicker({
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onSelect: (profile: string, table: string, id: number) => void;
+  onSelect: (profile: string, table: string, id: string) => void;
 }) {
   const ws = useWorkspace();
   const [q, setQ] = useState("");
   const [results, setResults] = useState<any[]>([]);
+  const requestSequence = useRef(0);
+  const profile = ws.selectedProfileForTable || ws.selectedProfile;
+
   useEffect(() => {
+    setResults([]);
+  }, [profile]);
+
+  useEffect(() => {
+    const requestId = ++requestSequence.current;
     if (!open || !q.trim()) { setResults([]); return; }
     const id = setTimeout(async () => {
-      const profile = ws.selectedProfileForTable || ws.selectedProfile;
       if (!profile) return;
       try {
         const res: any = await api.search(profile, null, q, 60, 0);
-        setResults(res.hits ?? []);
+        if (requestId !== requestSequence.current) return;
+        const hits: any[] = res.hits ?? [];
+        setResults(hits.map((hit) => ({ ...hit, profile_name: profile })));
       } catch {}
     }, 300);
     return () => clearTimeout(id);
-  }, [q, open]);
+  }, [q, open, profile]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -122,7 +131,7 @@ export function WorkspacePicker({
                   <TableRow key={`${h.table_name}:${h.id}`}>
                     <TableCell>{h.row_display_values?.join(" · ") || h.id}</TableCell>
                     <TableCell><Badge variant="outline">{h.table_name}</Badge></TableCell>
-                    <TableCell className="text-right"><Button size="sm" onClick={() => { onSelect(ws.selectedProfileForTable || ws.selectedProfile, h.table_name, Number(h.id)); onOpenChange(false); }}>Open</Button></TableCell>
+                    <TableCell className="text-right"><Button size="sm" onClick={() => { onSelect(h.profile_name, h.table_name, String(h.id)); onOpenChange(false); }}>Open</Button></TableCell>
                   </TableRow>
                 ))}
                 {results.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">No results.</TableCell></TableRow>}

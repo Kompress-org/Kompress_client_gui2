@@ -26,6 +26,7 @@ import {
   STRUCT_TABLE,
   STRUCT_VALIDATION,
 } from "@/lib/authz";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
 type NavItem = {
   to: string;
@@ -74,7 +75,13 @@ function NavRow({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const link = (
     <NavLink
       to={item.to}
-      onClick={(e) => disabled && e.preventDefault()}
+      onClick={(e) => {
+        if (disabled) {
+          e.preventDefault();
+          return;
+        }
+        if (item.to !== "/record" && !confirmDiscardUnsavedChanges()) e.preventDefault();
+      }}
       className={({ isActive }) =>
         cn(
           "flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors",
@@ -100,7 +107,9 @@ function NavRow({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
           className="h-8 w-8 text-sidebar-foreground/50 opacity-0 hover:bg-white/10 hover:text-sidebar-foreground group-hover:opacity-100 focus-visible:opacity-100"
           aria-label={`${item.label} settings`}
           title={`${item.label} settings`}
-          onClick={() => window.location.hash = `#${item.settingsTo}`}
+          onClick={() => {
+            if (confirmDiscardUnsavedChanges()) window.location.hash = `#${item.settingsTo}`;
+          }}
         >
           <Settings className="h-3.5 w-3.5" />
         </Button>
@@ -232,9 +241,17 @@ export function Sidebar() {
           <DropdownMenuContent side="top" align="end" className="w-56">
             <DropdownMenuLabel>Signed in as {auth.username}</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => nav("/settings")}><Settings className="mr-2 h-4 w-4" />Settings</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => confirmDiscardUnsavedChanges() && nav("/settings")}><Settings className="mr-2 h-4 w-4" />Settings</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={async () => { await api.logout(); auth.clear(); try { localStorage.removeItem("workspace:selectedProfile"); localStorage.removeItem("workspace:selectedTable"); localStorage.removeItem("workspace:selectedProfileForTable"); } catch {} nav("/login"); }}>
+            <DropdownMenuItem onClick={async () => {
+              if (!confirmDiscardUnsavedChanges()) return;
+              await api.logout();
+              auth.clear();
+              ws.setSelectedProfile("");
+              ws.setSelectedTable("", "");
+              ws.setTables([]);
+              nav("/login");
+            }}>
               <LogOut className="mr-2 h-4 w-4" />Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>

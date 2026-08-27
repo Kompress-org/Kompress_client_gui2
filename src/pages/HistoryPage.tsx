@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { History, Search, SearchX, Clock, Eye, Database, RefreshCw } from "lucide-react";
+import { normalizeRecordId } from "@/lib/forms/openExactRecord";
 
 export default function HistoryPage() {
   const ws = useWorkspace();
@@ -48,7 +49,7 @@ export default function HistoryPage() {
   }
 
   async function openVersion(hit: any) {
-    const id = Number(hit.id);
+    const id = normalizeRecordId(hit.id);
     const version = Number(hit.version ?? hit.row_version ?? 0);
     if (!id || !version) { setError("Missing id or version for this archived row."); return; }
     setBusy(true); setError("");

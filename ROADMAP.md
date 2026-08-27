@@ -1,0 +1,66 @@
+# Product roadmap
+
+This is the working product backlog for the accountant/admin client. Each
+implementation slice should stay reviewable, carry focused tests, and ship as
+its own merge request.
+
+## Accountant record workflow
+
+- [x] Open the exact row selected from workspace search, global search, or a
+  linked-record action. The handoff uses the stable database row ID and the
+  navigation-aware server response supplies the authoritative position.
+- [x] Preserve the selected record across a Tauri reload and require
+  confirmation before an exact open or in-app route change replaces an
+  unsaved draft.
+- [ ] Apply the Record filter field to the table-data request, display the
+  active filter context, and keep Prev/Next within that result set.
+- [ ] Add a conflict-resolution surface for stale row revisions with a
+  readable server/client diff before retrying a save.
+- [ ] Replace the ledger placeholder with a real, read-only posting preview
+  that shows source values, rates, journal lines, and validation failures.
+- [ ] Add recoverable local draft snapshots for crashes and explicit discard.
+
+## Optional spreadsheet workspace
+
+- [ ] Add a per-table setting for an optional spreadsheet-like view while
+  keeping the focused Record form as the default.
+- [ ] Support cell editing, Tab/Enter movement, multi-cell paste, row creation,
+  and clear validation states before bulk save.
+- [ ] Add selection, bulk validation, pinned columns, and virtualization for
+  large tables without bypassing permissions or server-owned fields.
+- [ ] Reuse the Record form's links, computed fields, carry rules, revisions,
+  and accounting safeguards in the grid rather than creating a second data
+  model.
+
+## Admin, schema, and settings
+
+- [ ] Show effective schema and settings with profile/table overrides and
+  inheritance explained inline.
+- [ ] Expose the supported `config.toml` settings with validation, safe reset,
+  and a preview of the resulting client behavior.
+- [ ] Add a permission preview that answers “why can/can't this user do this?”
+  for a selected table and action.
+- [ ] Make table layouts and density/typography preferences explicit and
+  persist them per workspace where appropriate.
+
+## Search and navigation
+
+- [ ] Add recent tables/records, saved searches, and keyboard-first navigation.
+- [ ] Show stale/archived search hits clearly and refuse to silently open a
+  different row when a selected row disappears.
+- [ ] Add picker keyboard navigation matching its on-screen ↑/↓/Enter hint.
+
+## Steel editor and quality
+
+- [ ] Add Steel syntax highlighting, completion, and diagnostics through an
+  LSP-backed editor surface while preserving server validation.
+- [ ] Add accessibility checks for keyboard focus, screen-reader labels,
+  contrast, and compact/comfortable layouts.
+- [ ] Keep a lightweight Tauri smoke matrix for login, search exact-open,
+  record navigation, save conflict, and admin permission boundaries.
+
+## Delivery rule
+
+Every checked item should be implemented as one focused change, documented
+here, covered by the smallest useful tests, and verified against the running
+Tauri/backend path when the environment permits.

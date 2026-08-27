@@ -41,6 +41,7 @@ import {
   STRUCT_TABLE,
   STRUCT_VALIDATION,
 } from "@/lib/authz";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
 type Entry = { label: string; to: string; icon: any; needPerm?: (p: { object: string; action: string }[]) => boolean };
 
@@ -94,6 +95,7 @@ export function CommandPalette() {
   const manageVisible = useMemo(() => filtered(manage), [auth.permissions]);
 
   const go = (to: string) => {
+    if (to !== "/record" && !confirmDiscardUnsavedChanges()) return;
     setOpen(false);
     nav(to);
   };

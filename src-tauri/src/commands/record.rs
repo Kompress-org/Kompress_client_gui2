@@ -9,6 +9,19 @@ fn parse_navigation_mode(value: &str) -> Result<common::proto::komp_ac::tables_d
   }
 }
 
+fn parse_record_id(value: &str) -> Result<i64, String> {
+  value.trim().parse::<i64>().map_err(|_| format!("Invalid record ID: {value}"))
+}
+
+fn json_with_string_field<T: serde::Serialize>(response: T, field: &str) -> Result<serde_json::Value, String> {
+  let mut value = serde_json::to_value(response).map_err(|e| e.to_string())?;
+  let number = value.get(field).and_then(serde_json::Value::as_i64);
+  if let (Some(number), Some(object)) = (number, value.as_object_mut()) {
+    object.insert(field.to_owned(), serde_json::Value::String(number.to_string()));
+  }
+  Ok(value)
+}
+
 #[tauri::command]
 pub async fn get_last_record(state: State<'_, AppState>, profile_name: String, table_name: String, navigation_mode: String) -> Result<serde_json::Value, String> {
   let (channel, token) = {
@@ -19,11 +32,12 @@ pub async fn get_last_record(state: State<'_, AppState>, profile_name: String, t
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
   client.auth_token = token;
   let resp = client.get_last_table_data(profile_name, table_name, parse_navigation_mode(&navigation_mode)?).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  json_with_string_field(resp, "last_id")
 }
 
 #[tauri::command]
-pub async fn get_record(state: State<'_, AppState>, profile_name: String, table_name: String, id: i64) -> Result<serde_json::Value, String> {
+pub async fn get_record(state: State<'_, AppState>, profile_name: String, table_name: String, id: String) -> Result<serde_json::Value, String> {
+  let id = parse_record_id(&id)?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
     let c = g.as_ref().ok_or("not connected")?;
@@ -36,7 +50,22 @@ pub async fn get_record(state: State<'_, AppState>, profile_name: String, table_
 }
 
 #[tauri::command]
-pub async fn get_adjacent_record(state: State<'_, AppState>, profile_name: String, table_name: String, anchor_id: i64, direction: i32, navigation_mode: String, anchor_position: u64) -> Result<serde_json::Value, String> {
+pub async fn get_record_for_navigation(state: State<'_, AppState>, profile_name: String, table_name: String, id: String, navigation_mode: String) -> Result<serde_json::Value, String> {
+  let id = parse_record_id(&id)?;
+  let (channel, token) = {
+    let g = state.grpc.lock().unwrap();
+    let c = g.as_ref().ok_or("not connected")?;
+    (c.channel.clone(), c.auth_token.clone())
+  };
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  client.auth_token = token;
+  let resp = client.get_table_data_for_navigation(profile_name, table_name, id, parse_navigation_mode(&navigation_mode)?).await.map_err(|e| format!("{e:#}"))?;
+  serde_json::to_value(resp).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_adjacent_record(state: State<'_, AppState>, profile_name: String, table_name: String, anchor_id: String, direction: i32, navigation_mode: String, anchor_position: u64) -> Result<serde_json::Value, String> {
+  let anchor_id = parse_record_id(&anchor_id)?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
     let c = g.as_ref().ok_or("not connected")?;
@@ -73,11 +102,12 @@ pub async fn create_record(state: State<'_, AppState>, profile_name: String, tab
   let map = json_to_value_map(data)?;
   let op = crate::grpc::PostOperationLike::new();
   let resp = client.post_table_data(profile_name, table_name, map, op.into()).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  json_with_string_field(resp, "inserted_id")
 }
 
 #[tauri::command]
-pub async fn update_record(state: State<'_, AppState>, profile_name: String, table_name: String, id: i64, data: serde_json::Value, expected_revision: i64) -> Result<serde_json::Value, String> {
+pub async fn update_record(state: State<'_, AppState>, profile_name: String, table_name: String, id: String, data: serde_json::Value, expected_revision: i64) -> Result<serde_json::Value, String> {
+  let id = parse_record_id(&id)?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
     let c = g.as_ref().ok_or("not connected")?;
@@ -91,7 +121,8 @@ pub async fn update_record(state: State<'_, AppState>, profile_name: String, tab
 }
 
 #[tauri::command]
-pub async fn delete_record(state: State<'_, AppState>, profile_name: String, table_name: String, record_id: i64, expected_revision: i64) -> Result<serde_json::Value, String> {
+pub async fn delete_record(state: State<'_, AppState>, profile_name: String, table_name: String, record_id: String, expected_revision: i64) -> Result<serde_json::Value, String> {
+  let record_id = parse_record_id(&record_id)?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
     let c = g.as_ref().ok_or("not connected")?;
@@ -104,7 +135,8 @@ pub async fn delete_record(state: State<'_, AppState>, profile_name: String, tab
 }
 
 #[tauri::command]
-pub async fn archive_record(state: State<'_, AppState>, profile_name: String, table_name: String, record_id: i64, expected_revision: i64) -> Result<serde_json::Value, String> {
+pub async fn archive_record(state: State<'_, AppState>, profile_name: String, table_name: String, record_id: String, expected_revision: i64) -> Result<serde_json::Value, String> {
+  let record_id = parse_record_id(&record_id)?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
     let c = g.as_ref().ok_or("not connected")?;
@@ -118,7 +150,8 @@ pub async fn archive_record(state: State<'_, AppState>, profile_name: String, ta
 }
 
 #[tauri::command]
-pub async fn get_record_version(state: State<'_, AppState>, profile_name: String, table_name: String, id: i64, version: i64) -> Result<serde_json::Value, String> {
+pub async fn get_record_version(state: State<'_, AppState>, profile_name: String, table_name: String, id: String, version: i64) -> Result<serde_json::Value, String> {
+  let id = parse_record_id(&id)?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
     let c = g.as_ref().ok_or("not connected")?;

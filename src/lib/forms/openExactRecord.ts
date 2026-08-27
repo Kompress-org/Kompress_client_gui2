@@ -1,0 +1,58 @@
+const MAX_I64 = 9223372036854775807n;
+
+export type RecordId = string;
+
+export type ExactRecordTarget = {
+  profile: string;
+  table: string;
+  id: RecordId;
+};
+
+export function normalizeRecordId(value: unknown): RecordId | null {
+  const raw = typeof value === "string"
+    ? value.trim()
+    : typeof value === "number" && Number.isSafeInteger(value)
+      ? String(value)
+      : "";
+  if (!/^[1-9]\d*$/.test(raw)) return null;
+  try {
+    const parsed = BigInt(raw);
+    return parsed <= MAX_I64 ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function exactRecordTarget(profile: string, table: string, id: unknown): ExactRecordTarget | null {
+  const normalizedId = normalizeRecordId(id);
+  if (!profile.trim() || !table.trim() || !normalizedId) return null;
+  return { profile, table, id: normalizedId };
+}
+
+export function takeExactRecordTarget(
+  pending: ExactRecordTarget | null,
+  profile: string,
+  table: string,
+): { id: RecordId | null; pending: null } {
+  const matches = pending?.profile === profile && pending.table === table;
+  return { id: matches ? pending.id : null, pending: null };
+}
+
+export function exactRecordNavigation(
+  id: RecordId,
+  mode: "id" | "position",
+  navigation: { current?: unknown; total?: unknown } | null | undefined,
+  fallbackTotal: number,
+): { current: number; total: number; positionKnown: boolean } {
+  const suppliedCurrent = Number(navigation?.current);
+  const suppliedTotal = Number(navigation?.total);
+  const total = Number.isFinite(suppliedTotal) && suppliedTotal >= 0 ? suppliedTotal : fallbackTotal;
+
+  const numericId = Number(id);
+  const currentId = Number.isSafeInteger(numericId) ? numericId : 0;
+  if (mode === "id") return { current: currentId, total: Math.max(total, currentId), positionKnown: true };
+  if (Number.isFinite(suppliedCurrent) && suppliedCurrent > 0) {
+    return { current: suppliedCurrent, total, positionKnown: true };
+  }
+  return { current: 0, total, positionKnown: false };
+}

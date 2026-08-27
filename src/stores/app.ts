@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/lib/forms/openExactRecord";
 
 type ConnectionState = {
   endpoint: string;
@@ -62,15 +63,22 @@ type WorkspaceState = {
   tables: any[];
   selectedTable: string;
   selectedProfileForTable: string;
+  pendingExactRecord: ExactRecordTarget | null;
+  lastRecord: ExactRecordTarget | null;
   setProfiles: (p: string[]) => void;
   setSelectedProfile: (p: string) => void;
   setTables: (t: any[]) => void;
   setSelectedTable: (t: string, profile: string) => void;
+  openExactRecord: (profile: string, table: string, id: unknown) => boolean;
+  consumeExactRecord: (profile: string, table: string) => RecordId | null;
+  rememberRecord: (profile: string, table: string, id: RecordId) => void;
+  clearRememberedRecord: (profile: string, table: string) => void;
 };
 
 const WS_PROFILE_KEY = "workspace:selectedProfile";
 const WS_TABLE_KEY = "workspace:selectedTable";
 const WS_TABLE_PROFILE_KEY = "workspace:selectedProfileForTable";
+const WS_RECORD_KEY = "workspace:lastRecord";
 function wsStored(key: string): string {
   try {
     return localStorage.getItem(key) ?? "";
@@ -84,6 +92,22 @@ function wsPersist(key: string, value: string) {
     else localStorage.removeItem(key);
   } catch {}
 }
+function wsStoredRecord(): ExactRecordTarget | null {
+  try {
+    const raw = localStorage.getItem(WS_RECORD_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ExactRecordTarget>;
+    return exactRecordTarget(String(parsed.profile ?? ""), String(parsed.table ?? ""), parsed.id);
+  } catch {
+    return null;
+  }
+}
+function wsPersistRecord(target: ExactRecordTarget | null) {
+  try {
+    if (target) localStorage.setItem(WS_RECORD_KEY, JSON.stringify(target));
+    else localStorage.removeItem(WS_RECORD_KEY);
+  } catch {}
+}
 
 export const useWorkspace = create<WorkspaceState>((set) => ({
   profiles: [],
@@ -91,6 +115,8 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   tables: [],
   selectedTable: wsStored(WS_TABLE_KEY),
   selectedProfileForTable: wsStored(WS_TABLE_PROFILE_KEY),
+  pendingExactRecord: wsStoredRecord(),
+  lastRecord: wsStoredRecord(),
   setProfiles: (profiles) => set({ profiles }),
   setSelectedProfile: (selectedProfile) => {
     wsPersist(WS_PROFILE_KEY, selectedProfile);
@@ -100,7 +126,38 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setSelectedTable: (selectedTable, selectedProfileForTable) => {
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
-    set({ selectedTable, selectedProfileForTable });
+    wsPersistRecord(null);
+    set({ selectedTable, selectedProfileForTable, pendingExactRecord: null, lastRecord: null });
+  },
+  openExactRecord: (selectedProfileForTable, selectedTable, id) => {
+    const pendingExactRecord = exactRecordTarget(selectedProfileForTable, selectedTable, id);
+    if (!pendingExactRecord) return false;
+    wsPersist(WS_TABLE_KEY, selectedTable);
+    wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
+    wsPersistRecord(pendingExactRecord);
+    set({ selectedTable, selectedProfileForTable, pendingExactRecord, lastRecord: pendingExactRecord });
+    return true;
+  },
+  consumeExactRecord: (profile, table) => {
+    let id: RecordId | null = null;
+    set((state) => {
+      const result = takeExactRecordTarget(state.pendingExactRecord, profile, table);
+      id = result.id;
+      return { pendingExactRecord: result.pending };
+    });
+    return id;
+  },
+  rememberRecord: (profile, table, id) => {
+    const target = exactRecordTarget(profile, table, id);
+    if (target) {
+      wsPersistRecord(target);
+      set({ lastRecord: target });
+    }
+  },
+  clearRememberedRecord: (profile, table) => {
+    const remembered = wsStoredRecord();
+    if (remembered?.profile === profile && remembered.table === table) wsPersistRecord(null);
+    set((state) => state.lastRecord?.profile === profile && state.lastRecord.table === table ? { lastRecord: null } : {});
   },
 }));
 

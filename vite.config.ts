@@ -12,6 +12,8 @@ export default defineConfig({
     },
   },
   server: {
+    // Keep the Tauri dev server reachable when IPv6 loopback is restricted.
+    host: "127.0.0.1",
     port: 1420,
     strictPort: true,
   },

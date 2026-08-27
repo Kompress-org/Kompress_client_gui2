@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 
 type AuthSession = { token: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string };
+type RecordId = string | number;
+const wireRecordId = (id: RecordId) => String(id);
 
 export const api = {
   getEndpoint: () => invoke<string>("get_endpoint"),
@@ -25,18 +27,20 @@ export const api = {
   getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),
 
   getLastRecord: (profileName: string, tableName: string, navigationMode: "id" | "position") => invoke<any>("get_last_record", { profileName, tableName, navigationMode }),
-  getRecord: (profileName: string, tableName: string, id: number) => invoke<any>("get_record", { profileName, tableName, id }),
-  getAdjacentRecord: (profileName: string, tableName: string, anchorId: number, direction: number, navigationMode: "id" | "position", anchorPosition: number) =>
-    invoke<any>("get_adjacent_record", { profileName, tableName, anchorId, direction, navigationMode, anchorPosition }),
+  getRecord: (profileName: string, tableName: string, id: RecordId) => invoke<any>("get_record", { profileName, tableName, id: wireRecordId(id) }),
+  getRecordForNavigation: (profileName: string, tableName: string, id: RecordId, navigationMode: "id" | "position") =>
+    invoke<any>("get_record_for_navigation", { profileName, tableName, id: wireRecordId(id), navigationMode }),
+  getAdjacentRecord: (profileName: string, tableName: string, anchorId: RecordId, direction: number, navigationMode: "id" | "position", anchorPosition: number) =>
+    invoke<any>("get_adjacent_record", { profileName, tableName, anchorId: wireRecordId(anchorId), direction, navigationMode, anchorPosition }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>) => invoke<any>("create_record", { profileName, tableName, data }),
-  updateRecord: (profileName: string, tableName: string, id: number, data: Record<string, any>, expectedRevision: number) =>
-    invoke<any>("update_record", { profileName, tableName, id, data, expectedRevision }),
-  deleteRecord: (profileName: string, tableName: string, recordId: number, expectedRevision: number) =>
-    invoke<any>("delete_record", { profileName, tableName, recordId, expectedRevision }),
-  archiveRecord: (profileName: string, tableName: string, recordId: number, expectedRevision: number) => invoke<any>("archive_record", { profileName, tableName, recordId, expectedRevision }),
-  getRecordVersion: (profileName: string, tableName: string, id: number, version: number) =>
-    invoke<any>("get_record_version", { profileName, tableName, id, version }),
+  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number) =>
+    invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision }),
+  deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) =>
+    invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision }),
+  archiveRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) => invoke<any>("archive_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision }),
+  getRecordVersion: (profileName: string, tableName: string, id: RecordId, version: number) =>
+    invoke<any>("get_record_version", { profileName, tableName, id: wireRecordId(id), version }),
 
   search: (profileName: string, tableName: string | null, freeQuery: string, limit?: number, offset?: number) =>
     invoke<any>("search", { profileName, tableName, freeQuery, limit, offset }),

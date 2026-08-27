@@ -35,6 +35,7 @@ pub fn run() {
       commands::catalog::get_profile_details,
       commands::record::get_last_record,
       commands::record::get_record,
+      commands::record::get_record_for_navigation,
       commands::record::get_adjacent_record,
       commands::record::get_record_count,
       commands::record::create_record,

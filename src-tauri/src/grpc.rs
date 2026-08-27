@@ -184,6 +184,16 @@ impl GrpcClient {
     let req = self.authenticated_request(common::proto::komp_ac::tables_data::GetTableDataRequest{ profile_name, table_name, id })?;
     Ok(self.tables_data.get_table_data(req).await.context("GetTableData failed")?.into_inner())
   }
+  pub async fn get_table_data_for_navigation(&mut self, profile_name: String, table_name: String, id: i64, navigation_mode: common::proto::komp_ac::tables_data::RowNavigationMode) -> Result<common::proto::komp_ac::tables_data::GetTableDataResponse> {
+    let req = self.authenticated_request(common::proto::komp_ac::tables_data::GetTableDataByPositionRequest{
+      profile_name,
+      table_name,
+      position: 0,
+      record_id: id,
+      navigation_mode: navigation_mode as i32,
+    })?;
+    Ok(self.tables_data.get_table_data_by_position(req).await.context("GetTableDataForNavigation failed")?.into_inner())
+  }
   pub async fn get_table_data_version(&mut self, profile_name: String, table_name: String, id: i64, version: i64) -> Result<common::proto::komp_ac::tables_data::GetTableDataResponse> {
     let req = self.authenticated_request(common::proto::komp_ac::tables_data::GetTableDataVersionRequest{ profile_name, table_name, id, version })?;
     Ok(self.tables_data.get_table_data_version(req).await.context("GetTableDataVersion failed")?.into_inner())

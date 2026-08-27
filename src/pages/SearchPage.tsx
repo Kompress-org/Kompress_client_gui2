@@ -157,7 +157,7 @@ export default function SearchPage() {
                           <TableCell><Badge variant="outline" className="font-mono text-xs"><Table2 className="mr-1 h-3 w-3" />{r.table_name}</Badge></TableCell>
                           <TableCell className="text-muted-foreground truncate max-w-[320px] text-xs" title={r.preview}>{r.preview || "—"}</TableCell>
                           <TableCell className="text-right">
-                            <Button size="sm" variant="secondary" onClick={() => { ws.setSelectedTable(r.table_name, r.profile_name); nav("/record"); }}>
+                            <Button size="sm" variant="secondary" onClick={() => { if (ws.openExactRecord(r.profile_name, r.table_name, r.id)) nav("/record"); }}>
                               <ExternalLink className="mr-1 h-3 w-3" /> Open
                             </Button>
                           </TableCell>

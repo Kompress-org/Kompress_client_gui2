@@ -29,6 +29,8 @@ import {
 } from "@/lib/forms/state";
 import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFields } from "@/lib/forms/scripts";
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
+import { exactRecordNavigation, exactRecordTarget, normalizeRecordId, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
 type FieldView = {
@@ -173,9 +175,12 @@ export default function RecordPage() {
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
   const [workspacePickerOpen, setWorkspacePickerOpen] = useState(false);
   const [viewingArchived, setViewingArchived] = useState(false);
+  const [exactPositionKnown, setExactPositionKnown] = useState(true);
+  const [pendingExactOpen, setPendingExactOpen] = useState<ExactRecordTarget | null>(null);
 
   const formRef = useRef<FormStateShape | null>(null);
   formRef.current = form;
+  const loadGenerationRef = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
   const dirty = !!form?.hasUnsavedChanges;
@@ -195,7 +200,7 @@ export default function RecordPage() {
         const res: any = await api.getRecord(profile, p.tableName, p.id);
         const data: Record<string, string> = res.row?.data ?? res.data ?? {};
         const parts: string[] = res.row_display_values ?? res.rowDisplayValues ?? Object.values(data).slice(0, 2).map(String);
-        applyLinkHydration(next, p.fieldIndex, parts.length ? parts : [String(p.id)], p.id);
+        applyLinkHydration(next, p.fieldIndex, parts.length ? parts : [p.id], p.id);
         for (let i = 0; i < next.fields.length; i++) {
           const dk = next.fields[i].dataKey;
           if (dk.startsWith(`__link_display_${next.fields[p.fieldIndex].dataKey}_`)) {
@@ -209,24 +214,27 @@ export default function RecordPage() {
     }
   }
 
-  async function loadLast() {
+  async function loadRecord(exactRecordId?: string) {
     if (!profile || !table) return;
+    const loadGeneration = ++loadGenerationRef.current;
     setBusy(true);
     setError("");
+    setForm(null);
     try {
-      const [last, structure, details, scriptsRes, validationRes] = await Promise.all([
-        api.getLastRecord(profile, table, navigationMode),
+      const [loaded, structure, details, scriptsRes, validationRes] = await Promise.all([
+        exactRecordId ? api.getRecordForNavigation(profile, table, exactRecordId, navigationMode) : api.getLastRecord(profile, table, navigationMode),
         api.getTableStructure(profile, table).catch(() => ({ columns: [] }) as any),
         api.getProfileDetails(profile).catch(() => null as any),
         api.getTableScripts(profile, table).catch(() => ({ scripts: [] }) as any),
         api.getTableValidation(profile, table).catch(() => ({ fields: [] }) as any),
       ]);
+      if (loadGeneration !== loadGenerationRef.current) return;
       const scripts = formScriptsFromResponse(scriptsRes);
       setTableScripts(scripts);
       // Build validation set — mirrors `UiService::load_table_view` + `build_form_validation_set`
       // Fetch raw validations first to shape defs, then build per-field map once defs are known.
       const rawValidations: FieldValidation[] = (validationRes.fields ?? validationRes.validations ?? []) as any[];
-      const row = last.row ?? last.data ?? last;
+      const row = exactRecordId ? loaded : (loaded.row ?? loaded.data ?? loaded);
       const data: Record<string, string> = row?.data ?? row ?? {};
       const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
       const defs = buildFieldDefinitions(cols, details, table, scripts);
@@ -284,32 +292,53 @@ export default function RecordPage() {
         // Computed script targets are hydrated from dependency cache server-side; keep placeholder until server recomputes
         next.values[i] = data[dk] != null ? String(data[dk]) : "";
       }
-      const idRaw = data.id ?? row?.id ?? last.last_id ?? last.lastId ?? "";
-      const idNum = Number(idRaw);
-      next.id = Number.isFinite(idNum) && idNum > 0 ? idNum : 0;
+      const idRaw = data.id ?? row?.id ?? loaded.last_id ?? loaded.lastId ?? exactRecordId ?? "";
+      const normalizedId = normalizeRecordId(idRaw);
+      const numericId = Number(normalizedId ?? 0);
+      const idNum = Number.isSafeInteger(numericId) ? numericId : 0;
+      next.id = normalizedId ?? "";
       next.rowRevision = Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0) || 0;
-      const lastIdNum = Number(last.last_id ?? last.lastId ?? idNum ?? 0);
-      const bounds = navigationBounds(last, {
+      const numericLastId = Number(loaded.last_id ?? loaded.lastId ?? idNum ?? 0);
+      const lastIdNum = Number.isSafeInteger(numericLastId) ? numericLastId : 0;
+      const bounds = navigationBounds(loaded, {
         current: Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 1,
         total: Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0,
       });
-      next.totalCount = bounds.total;
-      next.currentPosition = bounds.current;
-      if (next.id === 0) {
+      if (exactRecordId) {
+        const exactBounds = exactRecordNavigation(
+          next.id || exactRecordId,
+          navigationMode,
+          loaded.navigation ?? loaded.row?.navigation,
+          bounds.total,
+        );
+        next.totalCount = exactBounds.total;
+        next.currentPosition = exactBounds.current;
+        setExactPositionKnown(exactBounds.positionKnown);
+      } else {
+        next.totalCount = bounds.total;
+        next.currentPosition = bounds.current;
+        setExactPositionKnown(true);
+      }
+      if (!next.id) {
         beginNewRow(next);
         setEditing(true);
       } else {
         syncBaseline(next);
         await hydrateLinks(next);
+        if (loadGeneration !== loadGenerationRef.current) return;
         recomputeUnsavedChanges(next);
         setEditing(false);
       }
       setForm(next);
+      if (next.id) ws.rememberRecord(profile, table, next.id);
       setActive(0);
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      if (loadGeneration === loadGenerationRef.current) {
+        ws.clearRememberedRecord(profile, table);
+        setError(String(e?.message ?? e));
+      }
     } finally {
-      setBusy(false);
+      if (loadGeneration === loadGenerationRef.current) setBusy(false);
     }
   }
 
@@ -335,7 +364,19 @@ export default function RecordPage() {
 
   useEffect(() => {
     if (!table || navigationConfigPath !== `${profile}/${table}`) return;
-    loadLast();
+    // Capture the target from this render. React StrictMode may run this
+    // effect setup twice; both setups must load the same row, never one exact
+    // row followed by the table's last row.
+    const pending = ws.pendingExactRecord;
+    const remembered = ws.lastRecord;
+    const handoff = pending?.profile === profile && pending.table === table
+      ? pending
+      : remembered?.profile === profile && remembered.table === table
+        ? remembered
+        : null;
+    const exactRecordId = handoff?.id ?? null;
+    if (pending?.profile === profile && pending.table === table) ws.consumeExactRecord(profile, table);
+    loadRecord(exactRecordId ?? undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [table, profile, navigationMode, navigationConfigPath]);
 
@@ -526,12 +567,14 @@ export default function RecordPage() {
         data[f.dataKey] = form.values[idx] ?? "";
       });
       if (form.id) {
-        await api.updateRecord(profile, table, Number(form.id), data, form.rowRevision);
+        await api.updateRecord(profile, table, form.id, data, form.rowRevision);
       } else {
         const res: any = await api.createRecord(profile, table, data);
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
-        if (insertedId) {
-          const next: FormStateShape = { ...form, id: Number(insertedId), rowRevision: Number(res.row_revision ?? res.rowRevision ?? 0) } as any;
+        if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
+          const insertedRecordId = normalizeRecordId(insertedId);
+          if (!insertedRecordId) throw new Error("The server returned an invalid inserted row ID.");
+          const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: Number(res.row_revision ?? res.rowRevision ?? 0) } as any;
           next.quantityLedgerFields = new Set(form.quantityLedgerFields);
           next.serverOwnedFields = new Set(form.serverOwnedFields);
           next.referenceDisplayFields = new Set(form.referenceDisplayFields);
@@ -544,6 +587,7 @@ export default function RecordPage() {
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
           setForm(next);
+          ws.rememberRecord(profile, table, next.id);
         }
       }
       if (opts?.andNext) {
@@ -565,7 +609,7 @@ export default function RecordPage() {
         setActive(0);
         setEditing(true);
       } else {
-        await loadLast();
+        await loadRecord();
       }
       setEditing(false);
       ui.setStatus("Saved");
@@ -580,7 +624,11 @@ export default function RecordPage() {
   async function handlePrevNext(dir: -1 | 1) {
     if (!form || !profile || !table) return;
     if (form.hasUnsavedChanges) { setError("Unsaved changes — save or discard first."); return; }
-    // New entry (id==0) sits at currentPosition == totalCount+1; Prev must go back to last saved row
+    if (navigationMode === "position" && !exactPositionKnown) {
+      setError("This row was opened by ID, but its ordinal position is unavailable. Reopen the table normally to use position navigation.");
+      return;
+    }
+    // New entry (empty id) sits at currentPosition == totalCount+1; Prev must go back to last saved row
     if (!form.id) {
       if (dir < 0 && form.currentPosition > 1) {
         setBusy(true);
@@ -591,8 +639,8 @@ export default function RecordPage() {
           const data: Record<string, string> = row?.data ?? row ?? {};
           if (!data || Object.keys(data).length === 0) return;
           const idRaw = data.id ?? row?.id ?? last.last_id ?? last.lastId ?? "";
-          const idNum = Number(idRaw);
-          if (!Number.isFinite(idNum) || idNum <= 0) return;
+          const id = normalizeRecordId(idRaw);
+          if (!id) return;
           const next: FormStateShape = {
             ...form,
             values: form.fields.map((f) => (f.dataKey.startsWith("__") ? "" : data[f.dataKey] != null ? String(data[f.dataKey]) : "")),
@@ -605,7 +653,7 @@ export default function RecordPage() {
             serverOwnedFields: new Set(form.serverOwnedFields),
             referenceDisplayFields: new Set(form.referenceDisplayFields),
             childReferenceFields: new Set(form.childReferenceFields),
-            id: idNum,
+            id,
             rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
             totalCount: navigationBounds(last, { current: form.currentPosition, total: form.totalCount }).total,
             currentPosition: navigationBounds(last, { current: form.currentPosition, total: form.totalCount }).current,
@@ -614,6 +662,7 @@ export default function RecordPage() {
           await hydrateLinks(next);
           recomputeUnsavedChanges(next);
           setForm(next);
+          ws.rememberRecord(profile, table, next.id);
           setActive(0);
           setEditing(false);
         } catch (e: any) {
@@ -627,7 +676,7 @@ export default function RecordPage() {
     setBusy(true);
     setError("");
     try {
-      const r: any = await api.getAdjacentRecord(profile, table, Number(form.id), dir, navigationMode, form.currentPosition);
+      const r: any = await api.getAdjacentRecord(profile, table, form.id, dir, navigationMode, form.currentPosition);
       const bounds = navigationBounds(r, { current: form.currentPosition, total: form.totalCount });
       const data: Record<string, string> = r.row?.data ?? r.data ?? {};
       if (!data || Object.keys(data).length === 0) {
@@ -666,7 +715,7 @@ export default function RecordPage() {
         serverOwnedFields: new Set(form.serverOwnedFields),
         referenceDisplayFields: new Set(form.referenceDisplayFields),
         childReferenceFields: new Set(form.childReferenceFields),
-        id: Number(data.id ?? r.row?.id ?? 0) || Number(form.id) + dir,
+        id: normalizeRecordId(data.id ?? r.row?.id) ?? form.id,
         rowRevision: Number(data.row_revision ?? data.rowRevision ?? 0),
         totalCount: bounds.total,
         currentPosition: bounds.current,
@@ -675,6 +724,7 @@ export default function RecordPage() {
       await hydrateLinks(next);
       recomputeUnsavedChanges(next);
       setForm(next);
+      ws.rememberRecord(profile, table, next.id);
       setActive(0);
       setEditing(false);
     } catch (e: any) {
@@ -688,9 +738,9 @@ export default function RecordPage() {
     if (!recordId) return;
     setBusy(true);
     try {
-      await api.deleteRecord(profile, table, Number(recordId), form?.rowRevision ?? 0);
+      await api.deleteRecord(profile, table, recordId, form?.rowRevision ?? 0);
       setConfirmDelete(false);
-      await loadLast();
+      await loadRecord();
     } catch (e: any) {
       setError(String(e?.message ?? e));
     } finally {
@@ -702,7 +752,7 @@ export default function RecordPage() {
     if (!recordId) return;
     setBusy(true);
     try {
-      await api.archiveRecord(profile, table, Number(recordId), form?.rowRevision ?? 0);
+      await api.archiveRecord(profile, table, recordId, form?.rowRevision ?? 0);
       setConfirmArchive(false);
       setViewingArchived(true);
       ui.setStatus("Archived");
@@ -711,6 +761,35 @@ export default function RecordPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function openExactRecordNow(target: ExactRecordTarget) {
+    setPendingExactOpen(null);
+    if (target.profile === profile && target.table === table) {
+      void loadRecord(target.id);
+    } else {
+      // Mask the current row before changing workspace context so a slow
+      // cross-table load cannot briefly show old fields under a new title.
+      setForm(null);
+      if (!ws.openExactRecord(target.profile, target.table, target.id)) setError("Cannot open the selected record.");
+    }
+  }
+
+  function leaveRecord(path: string) {
+    if (confirmDiscardUnsavedChanges()) nav(path);
+  }
+
+  function requestExactRecord(profileName: string, tableName: string, id: unknown) {
+    const target = exactRecordTarget(profileName, tableName, id);
+    if (!target) {
+      setError("Cannot open a record without a valid profile, table, and row ID.");
+      return;
+    }
+    if (form?.hasUnsavedChanges) {
+      setPendingExactOpen(target);
+      return;
+    }
+    openExactRecordNow(target);
   }
 
   function handleGoToDefinition(view: FieldView) {
@@ -722,13 +801,10 @@ export default function RecordPage() {
     }
     if (target.kind === "row") {
       const [p, t] = target.path.split("/");
-      ws.setSelectedTable(t, p);
-      api.getRecord(p, t, target.recordId).then((r: any) => {
-        void (r.row?.data ?? r.data ?? {});
-      }).catch((e: any) => setError(String(e)));
+      requestExactRecord(p, t, target.recordId);
     } else if (target.kind === "newRow") {
       const [p, t] = target.path.split("/");
-      ws.setSelectedTable(t, p);
+      if (confirmDiscardUnsavedChanges()) ws.setSelectedTable(t, p);
     }
   }
 
@@ -741,17 +817,26 @@ export default function RecordPage() {
   }
 
   if (!form) {
-    return <div className="p-6 text-sm text-muted-foreground">{busy ? "Loading form…" : "Loading…"}</div>;
+    return (
+      <div className="space-y-3 p-6 text-sm text-muted-foreground">
+        <div>{busy ? "Loading form…" : "No record loaded."}</div>
+        {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap break-words text-xs">{error}</AlertDescription></Alert>}
+      </div>
+    );
   }
 
-  const positionText = `${form.currentPosition}/${form.totalCount}`;
+  const positionText = navigationMode === "position" && !exactPositionKnown
+    ? `#${form.id} · position unavailable`
+    : navigationMode === "id" && !Number.isSafeInteger(Number(form.id))
+      ? `#${form.id}`
+    : `${form.currentPosition}/${form.totalCount}`;
   const titleText = form?.activeFilter ? `${table} [filtered]` : (table ?? "");
 
   return (
     <div className="mx-auto max-w-6xl space-y-3">
       <div className="rounded-lg border bg-card px-3 py-2 shadow-sm">
         <div className="flex min-w-0 items-center gap-2">
-          <Button variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => nav("/tables")} aria-label="Back to tables"><ArrowLeft className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label="Back to tables"><ArrowLeft className="h-4 w-4" /></Button>
           <div className="flex min-w-0 items-baseline gap-2">
             <h1 className="truncate text-base font-semibold tracking-tight">{titleText}</h1>
             <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
@@ -762,8 +847,8 @@ export default function RecordPage() {
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2">
-          <Button variant="outline" size="sm" className="h-7" disabled={busy || (form.hasUnsavedChanges ? true : form.id ? false : form.currentPosition <= 1)} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
-          <Button variant="outline" size="sm" className="h-7" disabled={busy || (form.hasUnsavedChanges ? true : !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
+          <Button variant="outline" size="sm" className="h-7" disabled={busy || (navigationMode === "position" && !exactPositionKnown) || (form.hasUnsavedChanges ? true : form.id ? false : form.currentPosition <= 1)} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
+          <Button variant="outline" size="sm" className="h-7" disabled={busy || (navigationMode === "position" && !exactPositionKnown) || (form.hasUnsavedChanges ? true : !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
           <Button variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
           <div className="ml-auto flex items-center gap-1.5">
             <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{positionText}</span>
@@ -792,7 +877,7 @@ export default function RecordPage() {
               </>
             ) : (
               <>
-                <Button size="sm" variant="ghost" className="h-7" disabled={busy} onClick={() => { setEditing(false); if (dirty) loadLast(); }}>{dirty ? "Discard" : "Cancel"}</Button>
+                <Button size="sm" variant="ghost" className="h-7" disabled={busy} onClick={() => { setEditing(false); if (dirty) loadRecord(); }}>{dirty ? "Discard" : "Cancel"}</Button>
                 <Button size="sm" className="h-7" disabled={busy || !dirty} onClick={() => handleSave()}>Save</Button>
                 <Button size="sm" variant="secondary" className="h-7" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>Save & next</Button>
               </>
@@ -970,11 +1055,26 @@ export default function RecordPage() {
 
       <LinkPicker open={linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id) => updateField(linkPickerField, id)} />
       <WorkspacePicker open={workspacePickerOpen} onOpenChange={setWorkspacePickerOpen} onSelect={(p, t, id) => {
-        ws.setSelectedTable(t, p);
-        api.getRecord(p, t, id).then((r: any) => {
-          void (r.row?.data ?? r.data ?? {});
-        }).catch((e: any) => setError(String(e)));
+        requestExactRecord(p, t, id);
       }} />
+
+      <Dialog open={pendingExactOpen !== null} onOpenChange={(open) => !open && setPendingExactOpen(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard unsaved changes?</DialogTitle>
+            <DialogDescription>
+              Opening another record will replace the current draft. Your unsaved changes will be lost.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingExactOpen(null)}>Keep editing</Button>
+            <Button variant="destructive" onClick={() => {
+              const target = pendingExactOpen;
+              if (target) openExactRecordNow(target);
+            }}>Discard and open</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {viewingArchived && <Alert className="border-amber-500/30 bg-amber-500/10"><AlertDescription className="text-xs">Archived version · read only</AlertDescription></Alert>}
     </div>
