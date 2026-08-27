@@ -13,6 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, Focus } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { diagnosticsFor, semanticKindFor, dataFactsFor, parseDecimalExact } from "@/lib/forms/semantics";
 import {
@@ -841,7 +842,18 @@ export default function RecordPage() {
                       </div>
                       <div className="ml-auto flex shrink-0 items-center gap-1">
                         {f.modified && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title="Modified" />}
-                        {f.diagnostic && (f.diagnosticLevel === "warning" ? <TriangleAlert className="h-3 w-3 text-amber-500" /> : <CircleAlert className="h-3 w-3 text-destructive" />)}
+                        {f.diagnostic && (
+                          <Tooltip delayDuration={0}>
+                            <TooltipTrigger asChild>
+                              <span className="inline-flex h-8 w-8 -my-2 cursor-help items-center justify-center rounded hover:bg-muted">
+                                {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-4 w-4 text-amber-500" /> : <CircleAlert className="h-4 w-4 text-destructive" />}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="left" className="max-w-[320px] whitespace-pre-wrap break-words text-xs">
+                              {f.diagnostic}
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
                       </div>
                     </div>
 
@@ -883,11 +895,6 @@ export default function RecordPage() {
                         <div className="space-y-1.5">
                           {f.linkDisplay && <div className="text-xs text-muted-foreground">→ {f.linkDisplay}</div>}
                           {f.isComputedScript && !editing && <p className="text-xs text-muted-foreground">Computed — server derives on save.</p>}
-                          {f.diagnostic && (
-                            <div className={`flex gap-1.5 text-xs ${f.diagnosticLevel === "warning" ? "text-amber-600" : "text-destructive"}`}>
-                              {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-3 w-3 shrink-0 mt-0.5" /> : <CircleAlert className="h-3 w-3 shrink-0 mt-0.5" />} <span>{f.diagnostic}</span>
-                            </div>
-                          )}
                           {f.facts.length > 0 && (
                             <div className="flex flex-wrap gap-1">
                               {f.facts.map(([k, v]) => (
