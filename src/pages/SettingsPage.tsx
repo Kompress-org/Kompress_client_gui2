@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api/tauri";
-import { useAuth, useConnection, useUi } from "@/stores/app";
+import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -137,6 +138,16 @@ async function writeSettings(candidate: SettingsDraft) {
 export default function SettingsPage() {
   const auth = useAuth();
   const conn = useConnection();
+  const ws = useWorkspace();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const [activeTab, setActiveTab] = useState(requestedTab === "record" ? "record" : "appearance");
+  const recordPath = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}/${ws.selectedTable}` : "";
+  const [recordGlobalMode, setRecordGlobalMode] = useState<"id" | "position">("id");
+  const [recordTableMode, setRecordTableMode] = useState<"inherit" | "id" | "position">("inherit");
+  const [recordEffectiveMode, setRecordEffectiveMode] = useState<"id" | "position">("id");
+  const [recordSettingsBusy, setRecordSettingsBusy] = useState(false);
+  const [recordSettingsError, setRecordSettingsError] = useState("");
   const [themes, setThemes] = useState<string[]>([]);
   const [draft, setDraft] = useState<SettingsDraft>({ ...defaultSettings, endpoint: conn.endpoint });
   const [saved, setSaved] = useState<SettingsDraft>({ ...defaultSettings, endpoint: conn.endpoint });
@@ -156,6 +167,63 @@ export default function SettingsPage() {
   const savedRef = useRef(saved);
   const draftRef = useRef(draft);
   const loadedRef = useRef(false);
+
+  useEffect(() => {
+    if (requestedTab === "record") setActiveTab("record");
+  }, [requestedTab]);
+
+  useEffect(() => {
+    const lookupPath = recordPath || "__settings__/__default__";
+    let cancelled = false;
+    setRecordSettingsBusy(true);
+    setRecordSettingsError("");
+    api.getRecordNavigation(lookupPath)
+      .then((config) => {
+        if (cancelled) return;
+        setRecordGlobalMode(config.global);
+        setRecordTableMode(config.table_override ?? "inherit");
+        setRecordEffectiveMode(config.effective);
+      })
+      .catch((error: any) => !cancelled && setRecordSettingsError(String(error?.message ?? error)))
+      .finally(() => !cancelled && setRecordSettingsBusy(false));
+    return () => { cancelled = true; };
+  }, [recordPath]);
+
+  async function updateGlobalRecordMode(mode: "id" | "position") {
+    setRecordSettingsBusy(true);
+    setRecordSettingsError("");
+    try {
+      await api.setDefaultRecordNavigation(mode);
+      setRecordGlobalMode(mode);
+      const config = recordPath ? await api.getRecordNavigation(recordPath) : null;
+      if (config) {
+        setRecordTableMode(config.table_override ?? "inherit");
+        setRecordEffectiveMode(config.effective);
+      }
+      toast.success("Record navigation updated");
+    } catch (error: any) {
+      setRecordSettingsError(String(error?.message ?? error));
+    } finally {
+      setRecordSettingsBusy(false);
+    }
+  }
+
+  async function updateTableRecordMode(mode: "inherit" | "id" | "position") {
+    if (!recordPath) return;
+    setRecordSettingsBusy(true);
+    setRecordSettingsError("");
+    try {
+      const config = await api.setRecordNavigation(recordPath, mode);
+      setRecordGlobalMode(config.global);
+      setRecordTableMode(config.table_override ?? "inherit");
+      setRecordEffectiveMode(config.effective);
+      toast.success("Table navigation updated", { description: `${recordPath} now uses ${config.effective} navigation.` });
+    } catch (error: any) {
+      setRecordSettingsError(String(error?.message ?? error));
+    } finally {
+      setRecordSettingsBusy(false);
+    }
+  }
 
   useEffect(() => {
     useUi.getState().setStatus("");
@@ -330,9 +398,10 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="appearance" className="w-full">
+      <Tabs value={activeTab} onValueChange={(value) => { setActiveTab(value); setSearchParams(value === "appearance" ? {} : { tab: value }); }} className="w-full">
         <TabsList className="gap-1 border border-border bg-muted/70">
           <TabsTrigger value="appearance" className={settingsTabClassName}>Appearance</TabsTrigger>
+          <TabsTrigger value="record" className={settingsTabClassName}>Record</TabsTrigger>
           <TabsTrigger value="connection" className={settingsTabClassName}>Connection</TabsTrigger>
           <TabsTrigger value="language" className={settingsTabClassName}>Language</TabsTrigger>
           <TabsTrigger value="account" className={settingsTabClassName}>Account</TabsTrigger>
@@ -393,6 +462,39 @@ export default function SettingsPage() {
               <div className="flex items-center justify-between rounded-lg border p-3">
                 <div><div className="text-sm font-medium">GPU renderer</div><div className="text-xs text-muted-foreground">Takes effect after restart</div></div>
                 <Switch checked={draft.gpu} onCheckedChange={(gpu) => updateDraft({ gpu })} />
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="record" className="space-y-4">
+          <Card>
+            <CardHeader><CardTitle>Record navigation</CardTitle><CardDescription>Choose how the Record page numbers rows. These settings are shared with the terminal client through form_navigation.toml.</CardDescription></CardHeader>
+            <CardContent className="max-w-lg space-y-5">
+              {recordSettingsError && <Alert variant="destructive"><AlertDescription>{recordSettingsError}</AlertDescription></Alert>}
+              <div className="space-y-2">
+                <Label>Default for all tables</Label>
+                <Select value={recordGlobalMode} disabled={recordSettingsBusy} onValueChange={(value: "id" | "position") => void updateGlobalRecordMode(value)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="id">ID — stable row IDs, gaps remain</SelectItem><SelectItem value="position">Position — contiguous visible rows</SelectItem></SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2 border-t pt-4">
+                <Label>Selected table</Label>
+                {recordPath ? (
+                  <>
+                    <div className="font-mono text-xs text-muted-foreground">{recordPath}</div>
+                    <Select value={recordTableMode} disabled={recordSettingsBusy} onValueChange={(value: "inherit" | "id" | "position") => void updateTableRecordMode(value)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="inherit">Use default ({recordGlobalMode})</SelectItem>
+                        <SelectItem value="id">ID — stable row IDs</SelectItem>
+                        <SelectItem value="position">Position — contiguous visible rows</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">Effective mode: <span className="font-medium text-foreground">{recordEffectiveMode}</span>. Reopen the Record page to use the updated mode.</p>
+                  </>
+                ) : <p className="text-sm text-muted-foreground">Select a table first, then return here to set its override.</p>}
               </div>
             </CardContent>
           </Card>

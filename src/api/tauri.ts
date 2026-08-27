@@ -61,6 +61,9 @@ export const api = {
   getSettings: () => invoke<any>("get_settings"),
   saveSettings: (patch: Record<string, any>) => invoke<any>("save_settings", { patch }),
   listThemes: () => invoke<string[]>("list_themes"),
+  getRecordNavigation: (tablePath: string) => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("get_record_navigation", { tablePath }),
+  setRecordNavigation: (tablePath: string, mode: "inherit" | "id" | "position") => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("set_record_navigation", { tablePath, mode }),
+  setDefaultRecordNavigation: (mode: "id" | "position") => invoke<{ saved: boolean }>("set_default_record_navigation", { mode }),
 
   listRoles: () => invoke<any>("list_roles"),
   listUsers: () => invoke<any>("list_users"),

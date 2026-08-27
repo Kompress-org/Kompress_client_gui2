@@ -34,13 +34,14 @@ type NavItem = {
   needTable?: boolean;
   admin?: boolean;
   match?: string[];
+  settingsTo?: string;
   needPerm?: (perms: { object: string; action: string }[]) => boolean;
 };
 
 const primary: NavItem[] = [
   { to: "/home", label: "Home", icon: House },
   { to: "/tables", label: "Tables", icon: Table2 },
-  { to: "/record", label: "Record", icon: Database, needTable: true },
+  { to: "/record", label: "Record", icon: Database, needTable: true, settingsTo: "/settings?tab=record" },
 ];
 
 const tools: NavItem[] = [
@@ -87,7 +88,25 @@ function NavRow({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
       {!collapsed && <span className="truncate">{item.label}</span>}
     </NavLink>
   );
-  if (!collapsed) return link;
+  if (!collapsed) {
+    if (!item.settingsTo) return link;
+    return (
+      <div className="group flex items-center gap-0.5">
+        <div className="min-w-0 flex-1">{link}</div>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          disabled={disabled}
+          className="h-8 w-8 text-sidebar-foreground/50 opacity-0 hover:bg-white/10 hover:text-sidebar-foreground group-hover:opacity-100 focus-visible:opacity-100"
+          aria-label={`${item.label} settings`}
+          title={`${item.label} settings`}
+          onClick={() => window.location.hash = `#${item.settingsTo}`}
+        >
+          <Settings className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    );
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>{link}</TooltipTrigger>

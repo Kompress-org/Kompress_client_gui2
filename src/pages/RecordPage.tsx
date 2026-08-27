@@ -8,7 +8,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, Focus, Info } from "lucide-react";
@@ -50,14 +49,6 @@ type FieldView = {
 
 const SYSTEM_COLS = new Set(["id", "deleted", "created_at", "row_revision"]);
 type NavigationMode = "id" | "position";
-
-function storedNavigationMode(profile: string, table: string): NavigationMode {
-  try {
-    return localStorage.getItem(`record:navigation:${profile}/${table}`) === "position" ? "position" : "id";
-  } catch {
-    return "id";
-  }
-}
 
 function navigationBounds(response: any, fallback: { current: number; total: number }) {
   const navigation = response?.navigation ?? response?.row?.navigation;
@@ -156,7 +147,8 @@ export default function RecordPage() {
 
   const table = ws.selectedTable;
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
-  const [navigationMode, setNavigationMode] = useState<NavigationMode>(() => storedNavigationMode(profile, table));
+  const [navigationMode, setNavigationMode] = useState<NavigationMode>("id");
+  const [navigationConfigPath, setNavigationConfigPath] = useState("");
 
   const [form, setForm] = useState<FormStateShape | null>(null);
   const [tableScripts, setTableScripts] = useState<FormTableScript[]>([]);
@@ -323,11 +315,29 @@ export default function RecordPage() {
 
   useEffect(() => {
     if (!table) { nav("/tables"); return; }
-    const stored = storedNavigationMode(profile, table);
-    if (stored !== navigationMode) { setNavigationMode(stored); return; }
+    const path = `${profile}/${table}`;
+    let cancelled = false;
+    setNavigationConfigPath("");
+    api.getRecordNavigation(path)
+      .then((config) => {
+        if (cancelled) return;
+        setNavigationMode(config.effective);
+        setNavigationConfigPath(path);
+      })
+      .catch((error: any) => {
+        if (cancelled) return;
+        setError(String(error?.message ?? error));
+        setNavigationMode("id");
+        setNavigationConfigPath(path);
+      });
+    return () => { cancelled = true; };
+  }, [table, profile, nav]);
+
+  useEffect(() => {
+    if (!table || navigationConfigPath !== `${profile}/${table}`) return;
     loadLast();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [table, profile, navigationMode]);
+  }, [table, profile, navigationMode, navigationConfigPath]);
 
   const fieldViews: FieldView[] = useMemo(() => {
     if (!form) return [];
@@ -757,13 +767,6 @@ export default function RecordPage() {
           <Button variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
           <div className="ml-auto flex items-center gap-1.5">
             <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{positionText}</span>
-            <Select value={navigationMode} disabled={busy || editing} onValueChange={(value: NavigationMode) => {
-              try { localStorage.setItem(`record:navigation:${profile}/${table}`, value); } catch {}
-              setNavigationMode(value);
-            }}>
-              <SelectTrigger className="h-7 w-[104px] text-xs" aria-label="Record navigation mode"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="id">ID</SelectItem><SelectItem value="position">Position</SelectItem></SelectContent>
-            </Select>
             {!editing ? (
               <>
                 <Button size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
