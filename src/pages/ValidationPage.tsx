@@ -46,27 +46,28 @@ export default function ValidationPage() {
 
   useEffect(() => { loadBuilder(); }, []);
 
+  useEffect(() => {
+    if (ws.selectedTable) {
+      const cur = `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}`;
+      if (cur.includes(".") && tables.includes(cur) && cur !== selectedTable) setSelectedTable(cur);
+    }
+  }, [ws.selectedTable, ws.selectedProfileForTable, ws.selectedProfile, tables, selectedTable]);
+
   async function loadBuilder() {
     setBusy(true);
     try {
-      const [tree, rulesRes, setsRes] = await Promise.all([
-        api.getProfileTree(),
-        api.listColumnTypes().then(() => api.getTableValidation("__dummy__", "__dummy__").catch(() => ({ rules: [] } as any))).catch(() => ({ rules: [] } as any)),
-        // Use dedicated validation listing via Tauri – we added list helpers on grpc
-        api.getTableValidation("__dummy__", "__dummy__").catch(() => null),
-      ]);
-      // Real lists via validation service – try direct calls
+      const tree: any = await api.getProfileTree();
+      // Real lists via validation service — profile-scoped; empty profile lists global
       let ruleNames: string[] = [];
       let setNames: string[] = [""];
       try {
-        const r: any = await (api as any).listValidationRules?.("") ?? { rules: [] };
-        ruleNames = (r.rules ?? []).map((x: any) => x.name ?? x).sort();
+        const r: any = await api.listValidationRules("");
+        ruleNames = (r.rules ?? r ?? []).map((x: any) => x.name ?? x.rule?.name ?? x).filter(Boolean).sort();
       } catch {}
       try {
-        const s: any = await (api as any).listValidationSets?.("") ?? { sets: [] };
-        setNames = ["", ...(s.sets ?? []).map((x: any) => x.name ?? x).sort()];
+        const s: any = await api.listValidationSets("");
+        setNames = ["", ...((s.sets ?? s ?? []) as any[]).map((x: any) => x.name ?? x.set?.name ?? x).filter(Boolean).sort()];
       } catch {}
-      // Fallback: if above not wired, keep empty
       const tableList: string[] = [];
       for (const p of (tree.profiles ?? [])) {
         for (const t of (p.tables ?? [])) {

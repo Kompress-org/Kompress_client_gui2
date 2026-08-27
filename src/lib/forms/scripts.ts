@@ -1,0 +1,122 @@
+// Port of `client/src/pages/forms/scripts.rs` data shapes + dependency helpers.
+// Steel execution itself stays server-side; the browser needs only the metadata
+// to mark computed fields, clear dependents on edit, and surface script info.
+
+import type { FormStateShape } from "./state";
+
+export type FormScriptDependencyKind =
+  | { kind: "columnAccess"; column: string }
+  | { kind: "relatedAggregate"; operation: string; column?: string; viaTable: string }
+  | { kind: "quantityEffect"; operation: string; column: string }
+  | { kind: "unsupported"; dependencyType: string };
+
+export type FormScriptDependency = {
+  targetTable: string;
+  linkColumn: string; // foreign-key column that selects the related row; empty = self
+  nameInScript: string; // e.g. "invoice" in (steel_get_column "invoice" "amount")
+  kind: FormScriptDependencyKind;
+};
+
+export type FormTableScript = {
+  id: number;
+  targetColumn: string;
+  targetColumnType: string;
+  script: string;
+  description: string;
+  dependencies: FormScriptDependency[];
+  clientEvaluable: boolean;
+};
+
+// Mirrors From<StoredTableScript> client_evaluable check.
+export function formScriptsFromResponse(scripts: any[]): FormTableScript[] {
+  const list: any[] = Array.isArray(scripts) ? scripts : (scripts?.scripts ?? scripts?.table_scripts ?? []);
+  return (list as any[]).map((value: any): FormTableScript => {
+    const deps: FormScriptDependency[] = (value.dependencies ?? []).map((dep: any) => {
+      const dependency_type: string = dep.dependency_type ?? dep.dependencyType ?? "";
+      const target_table: string = dep.target_table ?? dep.targetTable ?? "";
+      const link_column: string = dep.link_column ?? dep.linkColumn ?? "";
+      const name_in_script: string = dep.name_in_script ?? dep.nameInScript ?? target_table;
+      const column: string = dep.column ?? "";
+      const operation: string = dep.operation ?? "";
+      const via_table: string = dep.via_table ?? dep.viaTable ?? "";
+      let kind: FormScriptDependencyKind;
+      if (dependency_type === "related_aggregate") {
+        kind = { kind: "relatedAggregate", operation, column: column || undefined, viaTable: via_table };
+      } else if (dependency_type === "column_access") {
+        kind = { kind: "columnAccess", column };
+      } else if (dependency_type === "quantity_effect") {
+        kind = { kind: "quantityEffect", operation, column };
+      } else {
+        kind = { kind: "unsupported", dependencyType: dependency_type };
+      }
+      return { targetTable: target_table, linkColumn: link_column, nameInScript: name_in_script, kind };
+    });
+    const clientEvaluable = deps.every((dep) =>
+      dep.kind.kind === "columnAccess" || dep.kind.kind === "relatedAggregate" || dep.kind.kind === "quantityEffect"
+    );
+    return {
+      id: Number(value.id ?? 0),
+      targetColumn: value.target_column ?? value.targetColumn ?? "",
+      targetColumnType: value.target_column_type ?? value.targetColumnType ?? "",
+      script: value.script ?? "",
+      description: value.description ?? "",
+      dependencies: deps,
+      clientEvaluable,
+    };
+  });
+}
+
+function scriptDependsOnField(script: FormTableScript, currentTable: string, changedFieldKey: string): boolean {
+  return script.dependencies.some((dep) => {
+    if (dep.kind.kind === "columnAccess" && dep.targetTable === currentTable) {
+      return dep.kind.column === changedFieldKey;
+    }
+    if ((dep.kind.kind === "columnAccess" && dep.targetTable !== currentTable) || dep.kind.kind === "quantityEffect") {
+      return dep.linkColumn === changedFieldKey;
+    }
+    return false;
+  });
+}
+
+// Mirrors `clear_dependent_script_fields` — transitively clears computed targets
+// when a dependency changes, without marking them dirty.
+export function clearDependentScriptFields(state: FormStateShape, changedFieldIndex: number, scripts: FormTableScript[]): void {
+  if (scripts.length === 0) return;
+  const changedField = state.fields[changedFieldIndex];
+  if (!changedField) return;
+  const clientScripts = scripts.filter((s) => s.clientEvaluable);
+  if (clientScripts.length === 0) return;
+  // map targetColumn -> field index for quick lookup
+  const targetIndexByKey = new Map<string, number>();
+  for (let idx = 0; idx < state.fields.length; idx++) {
+    const key = state.fields[idx].dataKey;
+    if (clientScripts.some((s) => s.targetColumn === key)) targetIndexByKey.set(key, idx);
+  }
+  const currentTable = state.tableName;
+  const queue: string[] = [changedField.dataKey];
+  const visited = new Set<string>();
+  const cleared = new Set<number>();
+  while (queue.length > 0) {
+    const changedKey = queue.shift()!;
+    if (visited.has(changedKey)) continue;
+    visited.add(changedKey);
+    for (const script of clientScripts) {
+      if (!scriptDependsOnField(script, currentTable, changedKey)) continue;
+      const targetIndex = targetIndexByKey.get(script.targetColumn);
+      if (targetIndex === undefined || cleared.has(targetIndex)) continue;
+      cleared.add(targetIndex);
+      // clear without marking unsaved — same as Rust's set_field_value_with_mode(..., false)
+      state.values[targetIndex] = "";
+      queue.push(script.targetColumn);
+    }
+  }
+}
+
+export function computedFieldIndices(state: FormStateShape, scripts: FormTableScript[]): Set<number> {
+  const targets = new Set(scripts.filter((s) => s.clientEvaluable).map((s) => s.targetColumn));
+  const out = new Set<number>();
+  state.fields.forEach((field, idx) => {
+    if (targets.has(field.dataKey)) out.add(idx);
+  });
+  return out;
+}

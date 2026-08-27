@@ -1,18 +1,72 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowUp, ArrowDown } from "lucide-react";
+import { ArrowUp, ArrowDown, ShieldAlert, Wrench, History, Columns3 } from "lucide-react";
+
+type DetailColumn = {
+  column_id: string;
+  name: string;
+  field_type: string;
+  sql_type: string;
+  currency: string;
+  quantity_ledger: boolean;
+  rounded: boolean;
+  generated: boolean;
+  read_only: boolean;
+  generated_from: string;
+  renameable: boolean;
+  required: boolean;
+  position: number;
+  removable: boolean;
+  selected_for_removal: boolean;
+  system: boolean;
+};
+
+function flagsFor(col: DetailColumn): string[] {
+  const flags: string[] = [];
+  if (col.currency) flags.push(col.currency);
+  if (col.rounded) flags.push("half-up");
+  if (col.quantity_ledger) flags.push("quantity-ledger");
+  if (col.read_only) flags.push("read only");
+  if (col.generated_from) flags.push(`generated from ${col.generated_from}`);
+  else if (col.generated) flags.push("generated");
+  if (col.system) flags.push("system");
+  return flags;
+}
+
+// Mirrors web/src/pages/admin/table_definition/state.rs::expanded_removal_ids
+function expandedRemovalIds(columns: DetailColumn[], selectedIds: number[]): number[] | null {
+  const selected = new Set(selectedIds);
+  for (const id of selected) {
+    if (!columns.some((c) => Number(c.column_id) === id)) return null;
+  }
+  const roots = new Set(selected);
+  for (const col of columns.filter((c) => selected.has(Number(c.column_id)))) {
+    const rootName = col.generated_from.split(".")[0];
+    if (!rootName) continue;
+    const root = columns.find((c) => c.name === rootName);
+    if (root) roots.add(Number(root.column_id));
+  }
+  return columns
+    .filter((col) => {
+      if (roots.has(Number(col.column_id))) return true;
+      for (const root of columns.filter((c) => roots.has(Number(c.column_id)))) {
+        if (col.generated_from === root.name) return true;
+        if (col.generated_from.startsWith(root.name + ".")) return true;
+      }
+      return false;
+    })
+    .map((c) => Number(c.column_id));
+}
 
 export default function DesignPage() {
   const ws = useWorkspace();
@@ -23,17 +77,17 @@ export default function DesignPage() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
-  const [columns, setColumns] = useState<any[]>([]);
+  const [columns, setColumns] = useState<DetailColumn[]>([]);
   const [columnTypes, setColumnTypes] = useState<string[]>([]);
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [hasData, setHasData] = useState(false);
+  const [isSystemTable, setIsSystemTable] = useState(false);
   const [rowVersion, setRowVersion] = useState(0);
   const [staged, setStaged] = useState<any[]>([]);
   const [generatedAliases, setGeneratedAliases] = useState("");
   const [newTableName, setNewTableName] = useState("");
 
-  // add-column form
   const [newName, setNewName] = useState("");
   const [newType, setNewType] = useState("text");
   const [newCurrency, setNewCurrency] = useState("");
@@ -43,7 +97,6 @@ export default function DesignPage() {
   const [newRounded, setNewRounded] = useState(false);
   const [newLinkTarget, setNewLinkTarget] = useState("");
 
-  // profile tab
   const [copyTarget, setCopyTarget] = useState("");
   const [copyTables, setCopyTables] = useState("");
   const [templateTable, setTemplateTable] = useState("");
@@ -52,9 +105,18 @@ export default function DesignPage() {
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [stagedAliases, setStagedAliases] = useState<Record<string, string>>({});
 
+  const canAdjustDefinition = useMemo(() => !isSystemTable && !hasData, [isSystemTable, hasData]);
+  const tableIsWritable = useMemo(() => !isSystemTable, [isSystemTable]);
+  const columnCountsLabel = useMemo(() => {
+    const user = columns.filter((c) => !c.system).length;
+    const system = columns.filter((c) => c.system).length;
+    return `${user} user · ${system} system`;
+  }, [columns]);
+
   async function load() {
     if (!profile || !table) return;
-    setBusy(true); setError("");
+    setBusy(true);
+    setError("");
     try {
       const [details, types, catalog] = await Promise.all([
         api.getProfileDetails(profile),
@@ -62,67 +124,155 @@ export default function DesignPage() {
         api.getTableCatalog(profile),
       ]);
       const detail = (details.tables ?? []).find((t: any) => t.name === table);
-      if (!detail) { setError(`Table '${table}' was not found in '${profile}'.`); return; }
-      setRowVersion(detail.row_version ?? detail.rowVersion ?? 0);
-      setHasData(!!detail.has_data);
+      if (!detail) {
+        setError(`Table '${table}' was not found in '${profile}'.`);
+        return;
+      }
+      setRowVersion(detail.row_version ?? detail.rowVersion ?? detail.row_version ?? detail.rowVersion ?? 0);
+      setHasData(!!(detail.has_data ?? detail.hasData));
+      setIsSystemTable((detail.table_kind ?? detail.tableKind) === "system");
       setNewTableName(detail.name ?? table);
       const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
-      const cols: any[] = (detail.columns ?? []).map((col: any, idx: number) => {
+      const rawCols: any[] = detail.columns ?? [];
+      const cols: DetailColumn[] = rawCols.map((col: any, idx: number) => {
         const b = behaviors[col.name] ?? {};
         return {
-          column_id: String(b.column_id ?? b.columnId ?? col.name),
+          column_id: String(b.column_id ?? b.columnId ?? col.column_id ?? col.columnId ?? idx + 1),
           name: col.name,
-          field_type: col.field_type ?? col.fieldType ?? "text",
-          required: !!col.required,
+          field_type: col.field_type ?? col.fieldType ?? col.type ?? "text",
+          sql_type: col.sql_type ?? col.sqlType ?? "",
+          currency: col.currency ?? "",
+          quantity_ledger: !!(col.quantity_ledger ?? col.quantityLedger ?? b.quantity_ledger),
+          rounded: !!(col.rounded ?? b.rounded),
+          generated: !!(col.generated ?? b.generated),
+          read_only: !!(col.read_only ?? col.readOnly ?? b.read_only ?? b.readOnly),
+          generated_from: String(b.generated_from ?? b.generatedFrom ?? col.generated_from ?? ""),
+          system: !!b.system,
           renameable: !!b.renameable,
+          required: !!col.required,
           position: idx,
-          removable: !b.read_only && !b.readOnly,
+          removable: !b.read_only && !b.readOnly && !b.generated && !b.system,
           selected_for_removal: false,
         };
       });
       setColumns(cols);
+      const byId = new Map<string, string>();
+      cols.forEach((c) => byId.set(c.column_id, c.name));
+      // keep alias inputs in sync with loaded names so rename diff is accurate
+      setStagedAliases((prev) => {
+        const next: Record<string, string> = {};
+        for (const c of cols) next[c.column_id] = prev[c.column_id] ?? c.name;
+        return next;
+      });
       const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
-      const filtered = typeList.filter((t: any) => t.declarable && !t.creation_only && !t.creationOnly).map((t: any) => t.name);
-      setColumnTypes(filtered.length ? filtered : ["text","integer","decimal","date","boolean","money","link"]);
-      const targets = (catalog.tables ?? []).filter((t: any) => t.name !== table && t.name !== "ledger_accounts").filter((t: any) => !detail.global || t.global).map((t: any) => t.name);
-      const uniq = Array.from(new Set(targets)).sort();
-      setLinkTargets(uniq);
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+      const filtered = typeList.filter((t: any) => t.declarable !== false && !t.creation_only && !t.creationOnly).map((t: any) => t.name ?? t);
+      setColumnTypes(filtered.length ? filtered : ["text", "integer", "decimal", "date", "boolean", "money", "link"]);
+      // eligible_link_target: not self, not ledger_accounts, and for global tables only global/system targets
+      const targets = (catalog.tables ?? [])
+        .filter((t: any) => t.name !== table && t.name !== "ledger_accounts")
+        .filter((t: any) => {
+          if (detail.global && !(t.global || t.table_kind === "system" || t.tableKind === "system")) return false;
+          return true;
+        })
+        .map((t: any) => t.name);
+      setLinkTargets(Array.from(new Set(targets)).sort());
+    } catch (e: any) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  useEffect(() => { load(); }, [profile, table]);
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, table]);
 
   function stageColumn() {
     const name = newName.trim();
-    if (!name || !/^[a-z][a-z0-9_]*$/.test(name) || ["id","deleted","created_at","row_revision"].includes(name)) {
-      setError("Column names are lowercase: letter first, then letters, digits, underscores."); return;
+    if (!name || !/^[a-z][a-z0-9_]*$/.test(name) || ["id", "deleted", "created_at", "row_revision"].includes(name)) {
+      setError("Column names are lowercase: letter first, then letters, digits, underscores.");
+      return;
     }
     const currency = newCurrency.trim().toUpperCase();
     const fieldType = newType === "link" ? (newLinkTarget ? `link(${newLinkTarget})` : "") : newType;
-    if (newType === "link" && !newLinkTarget) { setError("A link needs the name of the table it points at."); return; }
-    if (newType === "money" && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { setError("MONEY columns need a three-letter ISO-4217 currency code."); return; }
-    if (newType !== "money" && currency) { setError("Only money columns take a currency."); return; }
-    if (staged.some((c) => c.name === name)) { setError(`Column '${name}' is already staged.`); return; }
-    setStaged((prev) => [...prev, {
-      name, field_type: fieldType, indexed: newType !== "link" && newIndexed, quantity_ledger: newQuantityLedger, required: newRequired, rounded: newType === "money" && newRounded, currency,
-    }]);
-    setNewName(""); setNewLinkTarget(""); setNewCurrency(""); setNewIndexed(false); setNewQuantityLedger(false); setNewRequired(false); setNewRounded(false); setError(""); setOk("Column staged.");
+    if (newType === "link" && !newLinkTarget) {
+      setError("A link needs the name of the table it points at.");
+      return;
+    }
+    if (newType === "money" && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) {
+      setError("MONEY columns need a three-letter ISO-4217 currency code.");
+      return;
+    }
+    if (newType !== "money" && currency) {
+      setError("Only money columns take a currency.");
+      return;
+    }
+    if (staged.some((c) => c.name === name) || columns.some((c) => c.name === name)) {
+      setError(`Column '${name}' already exists or is already staged.`);
+      return;
+    }
+    setStaged((prev) => [
+      ...prev,
+      {
+        name,
+        field_type: fieldType,
+        indexed: newType !== "link" && newIndexed,
+        quantity_ledger: newQuantityLedger,
+        required: newRequired,
+        rounded: newType === "money" && newRounded,
+        currency,
+      },
+    ]);
+    setNewName("");
+    setNewLinkTarget("");
+    setNewCurrency("");
+    setNewIndexed(false);
+    setNewQuantityLedger(false);
+    setNewRequired(false);
+    setNewRounded(false);
+    setError("");
+    setOk("Column staged.");
   }
 
   async function applyDefinition() {
-    const removals = columns.filter((c) => c.selected_for_removal).map((c) => Number(c.column_id)).filter((n) => !isNaN(n));
+    const rawRemovals = columns.filter((c) => c.selected_for_removal).map((c) => Number(c.column_id)).filter((n) => !isNaN(n));
+    const expanded = rawRemovals.length ? expandedRemovalIds(columns, rawRemovals) : [];
+    if (rawRemovals.length && expanded === null) {
+      setError("Selected column for removal no longer exists — reload and try again.");
+      return;
+    }
+    const removals = expanded ?? [];
     const effectiveNewName = newTableName.trim();
-    const isRename = effectiveNewName && effectiveNewName !== table;
-    if (staged.length === 0 && removals.length === 0 && !isRename) { setError("Stage an addition, removal, or table rename first."); return; }
-    if (hasData && (removals.length > 0 || isRename)) { setError("A table containing rows is append-only."); return; }
+    const isRename = !!effectiveNewName && effectiveNewName !== table;
+    if (staged.length === 0 && removals.length === 0 && !isRename) {
+      setError("Stage an addition, removal, or table rename first.");
+      return;
+    }
+    if (!tableIsWritable) {
+      setError("System tables cannot be modified.");
+      return;
+    }
+    if (hasData && (removals.length > 0 || isRename)) {
+      setError("A table containing rows is append-only — removals and renames are not allowed.");
+      return;
+    }
     let aliases: any[] = [];
     if (generatedAliases.trim()) {
       try {
-        aliases = generatedAliases.split("\n").map((s) => s.trim()).filter(Boolean).map((pair) => {
-          const idx = pair.indexOf("="); if (idx === -1) throw new Error(`Generated aliases use generated_name=Display alias: ${pair}`);
-          return { generated_name: pair.slice(0, idx).trim(), alias: pair.slice(idx + 1).trim() };
-        });
-      } catch (e: any) { setError(String(e)); return; }
+        aliases = generatedAliases
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map((pair) => {
+            const idx = pair.indexOf("=");
+            if (idx === -1) throw new Error(`Generated aliases use generated_name=Display alias: ${pair}`);
+            return { generated_name: pair.slice(0, idx).trim(), alias: pair.slice(idx + 1).trim() };
+          });
+      } catch (e: any) {
+        setError(String(e));
+        return;
+      }
     }
     setBusy(true);
     try {
@@ -130,41 +280,99 @@ export default function DesignPage() {
       const addColumns = staged.map((c) => ({ name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 : 0 }));
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: aliases, expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : "" });
-        if (res.success) { setStaged([]); setGeneratedAliases(""); setOk(res.sql || "Structural changes applied."); load(); }
-        else setError(res.sql || res.message || "The structural change was refused.");
+        if (res.success) {
+          setStaged([]);
+          setGeneratedAliases("");
+          setOk(res.sql || "Structural changes applied.");
+          if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
+          load();
+        } else setError(res.sql || res.message || "The structural change was refused.");
       } else {
         const res: any = await api.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, indexes, generated_aliases: aliases });
-        if (res.success) { setStaged([]); setGeneratedAliases(""); setOk(res.sql || "Columns added."); load(); }
-        else setError(res.message || res.sql || "Add columns refused.");
+        if (res.success) {
+          setStaged([]);
+          setGeneratedAliases("");
+          setOk(res.sql || "Columns added.");
+          load();
+        } else setError(res.message || res.sql || "Add columns refused.");
       }
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+    } catch (e: any) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function renameColumn(id: string, alias: string) {
-    if (!alias.trim() || alias !== alias.trim()) { setError("The alias is empty, too long, or contains unsupported characters."); return; }
+    const trimmed = alias.trim();
+    if (!trimmed || trimmed !== alias.trim()) {
+      setError("The alias is empty, too long, or contains unsupported characters.");
+      return;
+    }
+    const col = columns.find((c) => c.column_id === id);
+    if (!col?.renameable) {
+      setError("This column cannot be renamed.");
+      return;
+    }
     setBusy(true);
     try {
-      const res: any = await api.setColumnPresentation({ profile_name: profile, table_name: table, columns: columns.map((c) => ({ column_id: Number(c.column_id), alias: String(c.column_id) === id ? alias.trim() : c.name })), expected_row_version: rowVersion });
-      if (res.success) { setOk("Saved."); load(); } else setError(res.message || "The rename was refused.");
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+      // AliasForm: single id+alias, handler fills rest from backend — avoids misaligned zip
+      const res: any = await api.setColumnPresentation({ profile_name: profile, table_name: table, columns: columns.map((c) => ({ column_id: Number(c.column_id), alias: String(c.column_id) === id ? trimmed : c.name })), expected_row_version: rowVersion });
+      if (res.success) {
+        setOk("Saved.");
+        load();
+      } else setError(res.message || "The rename was refused.");
+    } catch (e: any) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function moveColumn(id: string, delta: number) {
     const idx = columns.findIndex((c) => c.column_id === id);
     const target = idx + delta;
     if (idx < 0 || target < 0 || target >= columns.length) return;
-    const ordered = [...columns]; const tmp = ordered[idx]; ordered[idx] = ordered[target]; ordered[target] = tmp;
+    const ordered = [...columns];
+    const tmp = ordered[idx];
+    ordered[idx] = ordered[target];
+    ordered[target] = tmp;
+    // OrderForm: ids only, no aliases — reorder cannot rename
     setBusy(true);
     try {
       const res: any = await api.setColumnPresentation({ profile_name: profile, table_name: table, columns: ordered.map((c) => ({ column_id: Number(c.column_id), alias: c.name })), expected_row_version: rowVersion });
-      if (res.success) { setOk("Order saved."); load(); } else setError(res.message || "The reorder was refused — the table changed underneath.");
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+      if (res.success) {
+        setOk("Order saved.");
+        load();
+      } else setError(res.message || "The reorder was refused — the table changed underneath.");
+    } catch (e: any) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function doDelete() {
-    if (deleteConfirmation !== table) { setError(`Type '${table}' to confirm deletion.`); return; }
+    if (deleteConfirmation !== table) {
+      setError(`Type '${table}' to confirm deletion.`);
+      return;
+    }
+    if (!tableIsWritable) {
+      setError("System tables cannot be deleted.");
+      return;
+    }
     setBusy(true);
-    try { const res: any = await api.deleteTable(profile, table); if (res.success) { setOk(`Table '${table}' deleted.`); ws.setSelectedTable("", ""); } else setError(res.message || "The delete was refused."); } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+    try {
+      const res: any = await api.deleteTable(profile, table);
+      if (res.success) {
+        setOk(`Table '${table}' deleted.`);
+        ws.setSelectedTable("", "");
+      } else setError(res.message || "The delete was refused.");
+    } catch (e: any) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!table) return <Alert><AlertDescription>Choose a table on Tables → Open to edit its design.</AlertDescription></Alert>;
@@ -173,22 +381,25 @@ export default function DesignPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Design</h1>
-        <p className="text-sm text-muted-foreground">Designing {table} in {profile} · {hasData ? "contains rows — append-only" : "empty table"}</p>
+        <p className="text-sm text-muted-foreground">
+          Designing <span className="font-medium text-foreground">{table}</span> in <span className="font-medium text-foreground">{profile}</span> · {columnCountsLabel} · {hasData ? "contains rows — append-only" : "empty table"} {isSystemTable && "· system table (read-only)"}
+        </p>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-      {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {ok && <Alert><AlertDescription className="whitespace-pre-wrap">{ok}</AlertDescription></Alert>}
+      {!tableIsWritable && <Alert><AlertDescription className="flex gap-2"><ShieldAlert className="h-4 w-4 shrink-0" /> System table — structural writes are refused by the server.</AlertDescription></Alert>}
 
       <Tabs value={tab} onValueChange={(v) => { setTab(v); if (v === "history") loadHistory(); }}>
         <TabsList>
-          <TabsTrigger value="columns">Columns</TabsTrigger>
-          <TabsTrigger value="presentation">Presentation</TabsTrigger>
+          <TabsTrigger value="columns"><Columns3 className="mr-1 h-4 w-4" /> Columns</TabsTrigger>
+          <TabsTrigger value="presentation"><Wrench className="mr-1 h-4 w-4" /> Presentation</TabsTrigger>
           <TabsTrigger value="profile">Profile</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
+          <TabsTrigger value="history"><History className="mr-1 h-4 w-4" /> History</TabsTrigger>
         </TabsList>
 
         <TabsContent value="columns" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Add column</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Add column</CardTitle><CardDescription>Staged columns are applied together; removals expand to their generated companions.</CardDescription></CardHeader>
             <CardContent className="space-y-3">
               <div className="flex flex-wrap gap-2">
                 <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="column_name" className="w-[170px]" />
@@ -209,25 +420,29 @@ export default function DesignPage() {
                 <label className="flex items-center gap-2 text-sm"><Checkbox checked={newIndexed} disabled={newType === "link"} onCheckedChange={(v) => setNewIndexed(!!v)} /> Indexed</label>
                 <label className="flex items-center gap-2 text-sm"><Checkbox checked={newQuantityLedger} onCheckedChange={(v) => setNewQuantityLedger(!!v)} /> Quantity ledger</label>
                 {(newType === "money") && <label className="flex items-center gap-2 text-sm"><Checkbox checked={newRounded} onCheckedChange={(v) => setNewRounded(!!v)} /> Half-up rounding</label>}
-                <Button size="sm" disabled={busy || !table} onClick={stageColumn}>Stage column</Button>
+                <Button size="sm" disabled={busy || !table || !tableIsWritable} onClick={stageColumn}>Stage column</Button>
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardContent className="pt-4 space-y-2">
-              {columns.map((col) => (
-                <div key={col.column_id} className="flex items-center gap-3 rounded-lg border p-2">
-                  <span className="w-[200px] font-semibold text-sm">{col.name}</span>
-                  <span className="flex-1 text-xs text-muted-foreground">{col.field_type}</span>
-                  {col.required && <Badge variant="secondary">required</Badge>}
-                  <label className="flex items-center gap-2 text-xs">
-                    <Checkbox checked={col.selected_for_removal} disabled={!col.removable || hasData} onCheckedChange={() => {
-                      setColumns((prev) => prev.map((c) => c.column_id === col.column_id ? { ...c, selected_for_removal: !c.selected_for_removal } : c));
-                    }} /> Remove
-                  </label>
-                </div>
-              ))}
+            <CardHeader className="pb-2"><CardTitle className="text-base">Existing columns</CardTitle><CardDescription>{columnCountsLabel}</CardDescription></CardHeader>
+            <CardContent className="space-y-2">
+              {columns.map((col) => {
+                const flags = flagsFor(col);
+                return (
+                  <div key={col.column_id} className="flex items-center gap-3 rounded-lg border p-2">
+                    <span className="w-[200px] font-semibold text-sm truncate">{col.name}</span>
+                    <span className="flex-1 text-xs text-muted-foreground truncate">{col.field_type}{col.sql_type ? ` · ${col.sql_type}` : ""}</span>
+                    <span className="hidden md:flex gap-1 flex-wrap max-w-[260px]">{flags.map((f) => <Badge key={f} variant="secondary" className="text-[10px]">{f}</Badge>)}{col.required && <Badge variant="secondary">required</Badge>}</span>
+                    <label className="flex items-center gap-2 text-xs shrink-0">
+                      <Checkbox checked={col.selected_for_removal} disabled={!col.removable || hasData || !canAdjustDefinition} onCheckedChange={() => {
+                        setColumns((prev) => prev.map((c) => c.column_id === col.column_id ? { ...c, selected_for_removal: !c.selected_for_removal } : c));
+                      }} /> Remove
+                    </label>
+                  </div>
+                );
+              })}
               {columns.length === 0 && <p className="text-sm text-muted-foreground">No columns.</p>}
             </CardContent>
           </Card>
@@ -245,9 +460,9 @@ export default function DesignPage() {
                 </div>
               ))}
               <Textarea value={generatedAliases} onChange={(e) => setGeneratedAliases(e.target.value)} placeholder="Generated aliases: one generated=Display alias per line" className="min-h-[84px]" />
-              {!hasData && <Input value={newTableName} onChange={(e) => setNewTableName(e.target.value)} placeholder="New table name (optional)" />}
+              {!hasData && tableIsWritable && <Input value={newTableName} onChange={(e) => setNewTableName(e.target.value)} placeholder="New table name (optional)" />}
               {hasData && <p className="text-xs text-amber-600">This table contains rows: additions are append-only.</p>}
-              <Button disabled={busy} onClick={applyDefinition}>{busy ? "Applying…" : "Apply structural changes"}</Button>
+              <Button disabled={busy || !tableIsWritable} onClick={applyDefinition}>{busy ? "Applying…" : "Apply structural changes"}</Button>
             </CardContent>
           </Card>
         </TabsContent>
@@ -256,13 +471,13 @@ export default function DesignPage() {
           <p className="text-xs text-muted-foreground">Renaming a column and reordering columns are separate writes, so one cannot corrupt the other.</p>
           {columns.map((col, idx) => (
             <div key={col.column_id} className="flex items-center gap-2 rounded-lg border p-2">
-              <span className="w-[160px] font-semibold text-sm">{col.name}</span>
-              <span className="w-[130px] text-xs text-muted-foreground">{col.field_type}</span>
-              <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder="Alias" className="w-[180px]" disabled={!col.renameable} />
-              <Button size="sm" disabled={!col.renameable || (stagedAliases[col.column_id] ?? col.name) === col.name || !(stagedAliases[col.column_id] ?? col.name).trim()} onClick={() => renameColumn(col.column_id, stagedAliases[col.column_id] ?? col.name)}>Rename</Button>
+              <span className="w-[160px] font-semibold text-sm truncate">{col.name}</span>
+              <span className="w-[130px] text-xs text-muted-foreground truncate">{col.field_type}</span>
+              <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder="Alias" className="w-[180px]" disabled={!col.renameable || !tableIsWritable} />
+              <Button size="sm" disabled={!col.renameable || !tableIsWritable || (stagedAliases[col.column_id] ?? col.name) === col.name || !(stagedAliases[col.column_id] ?? col.name).trim()} onClick={() => renameColumn(col.column_id, stagedAliases[col.column_id] ?? col.name)}>Rename</Button>
               <div className="ml-auto flex gap-1">
-                <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => moveColumn(col.column_id, -1)}><ArrowUp className="h-4 w-4" /></Button>
-                <Button size="icon" variant="ghost" disabled={idx === columns.length - 1} onClick={() => moveColumn(col.column_id, 1)}><ArrowDown className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" disabled={idx === 0 || !tableIsWritable} onClick={() => moveColumn(col.column_id, -1)}><ArrowUp className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" disabled={idx === columns.length - 1 || !tableIsWritable} onClick={() => moveColumn(col.column_id, 1)}><ArrowDown className="h-4 w-4" /></Button>
               </div>
             </div>
           ))}
@@ -310,7 +525,7 @@ export default function DesignPage() {
             <CardHeader><CardTitle className="text-destructive">Danger zone</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={`Type ${table} to confirm`} className="w-[260px]" />
-              <Button variant="destructive" disabled={busy || deleteConfirmation !== table} onClick={doDelete}>{busy ? "Deleting…" : "Delete this table"}</Button>
+              <Button variant="destructive" disabled={busy || deleteConfirmation !== table || !tableIsWritable} onClick={doDelete}>{busy ? "Deleting…" : "Delete this table"}</Button>
             </CardContent>
           </Card>
         </TabsContent>
@@ -336,12 +551,7 @@ export default function DesignPage() {
   async function loadHistory() {
     if (!profile) return;
     try {
-      // need table_definition_id – fetch via getProfileDetails
-      const details: any = await api.getProfileDetails(profile);
-      const tbl = (details.tables ?? []).find((t: any) => t.name === table);
-      const id = tbl?.id;
-      const res: any = await api.getColumnHistory(profile, id ? undefined : table);
-      // If we have id, the Tauri handler expects table_name but we pass undefined to get all – filter client-side
+      const res: any = await api.getColumnHistory(profile, table || undefined);
       const entries: any[] = res.entries ?? res ?? [];
       setHistory(entries.filter((e: any) => !table || (e.table_name ?? e.tableName) === table));
     } catch (e: any) { setError(String(e)); }

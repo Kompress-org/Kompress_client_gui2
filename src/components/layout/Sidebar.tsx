@@ -13,7 +13,7 @@ import {
 import {
   House, Table2, Database, Search, FileInput, FileOutput, Files, History, Printer,
   ShieldCheck, Palette, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined,
-  Ellipsis, ChevronsDown, ChevronsUp, PanelLeftClose, PanelLeftOpen, Settings, LogOut, ChevronDown,
+  Ellipsis, ChevronsDown, ChevronsUp, PanelLeftClose, PanelLeftOpen, Settings, LogOut, ChevronDown, LayoutDashboard,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -35,6 +35,7 @@ const tools: NavItem[] = [
 ];
 
 const admin: NavItem[] = [
+  { to: "/admin", label: "Admin", icon: LayoutDashboard, admin: true },
   { to: "/permissions", label: "Permissions", icon: ShieldCheck, admin: true },
   { to: "/design", label: "Design", icon: Palette, admin: true },
   { to: "/create-table", label: "Create table", icon: TableProperties, admin: true },
@@ -79,8 +80,24 @@ export function Sidebar() {
   const ui = useUi();
   const ws = useWorkspace();
   const nav = useNavigate();
-  const [moreOpen, setMoreOpen] = useState(true);
+  const [moreOpen, setMoreOpenRaw] = useState(() => {
+    try {
+      const raw = localStorage.getItem("ui:sidebarMoreOpen");
+      return raw === null ? true : raw === "true";
+    } catch {
+      return true;
+    }
+  });
   const collapsed = ui.sidebarCollapsed;
+  const toggleMoreOpen = () => {
+    setMoreOpenRaw((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("ui:sidebarMoreOpen", String(next));
+      } catch {}
+      return next;
+    });
+  };
 
   const isAdmin = auth.role === "admin" || auth.role === "superadmin";
 
@@ -89,7 +106,7 @@ export function Sidebar() {
       <div className="flex h-14 items-center gap-2 border-b border-white/10 px-3">
         <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white text-[hsl(var(--sidebar))] font-bold">k</div>
         {!collapsed && <span className="text-sm font-semibold tracking-tight">komp_ac</span>}
-        <Button variant="ghost" size="icon" className="ml-auto h-7 w-7 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground" onClick={() => ui.toggleSidebar()}>
+        <Button variant="ghost" size="icon" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="ml-auto h-7 w-7 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground" onClick={() => ui.toggleSidebar()}>
           {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </Button>
       </div>
@@ -104,7 +121,7 @@ export function Sidebar() {
 
           <div>
             {!collapsed && (
-              <button onClick={() => setMoreOpen((v) => !v)} className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:text-sidebar-foreground">
+              <button onClick={toggleMoreOpen} className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:text-sidebar-foreground">
                 <Ellipsis className="h-3 w-3" /> More {moreOpen ? <ChevronsUp className="ml-auto h-3 w-3" /> : <ChevronsDown className="ml-auto h-3 w-3" />}
               </button>
             )}

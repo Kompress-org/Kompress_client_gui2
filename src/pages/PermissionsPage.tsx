@@ -9,6 +9,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
+const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
+
 type GrantCell = { action: string; allowed: boolean; direct: boolean; inherited: boolean };
 type GrantRow = { object: string; label: string; note: string; wildcard: boolean; cells: GrantCell[] };
 type GrantGroup = { title: string; global: boolean; rows: GrantRow[] };
@@ -64,13 +66,23 @@ export default function PermissionsPage() {
       const roleList: any[] = r.roles ?? r ?? [];
       const userList: any[] = u.users ?? u ?? [];
       // derive editable from outranks – use server-provided editableRoles if available via groups endpoint fallback
-      setRoles(roleList.map((role: any) => ({
-        ...role,
-        users_text: String(userList.filter((x: any) => x.role === role.name).length || "—"),
-        editable: true,
-        removable: !role.built_in,
-        reason: role.built_in ? "built-in" : "",
-      })));
+      setRoles(roleList.map((role: any) => {
+        const userCount = userList.filter((x: any) => x.role === role.name).length;
+        const builtIn = !!role.built_in;
+        const editable = true; // server outranks not exposed via Tauri list_roles; treat as editable
+        const removable = editable && !builtIn && userCount === 0;
+        let reason = "";
+        if (!editable) reason = "outranks you";
+        else if (builtIn) reason = "built-in";
+        else if (userCount > 0) reason = "still assigned";
+        return {
+          ...role,
+          users_text: userCount === 0 ? "—" : String(userCount),
+          editable,
+          removable,
+          reason,
+        };
+      }));
       setUsers(userList.map((x: any) => ({ ...x, editable: true })));
       setEditableRoles(roleList.map((x: any) => x.name));
       setEditableUsernames(userList.map((x: any) => x.username));
@@ -227,42 +239,51 @@ export default function PermissionsPage() {
             </CardContent>
           </Card>
 
-          {groups.map((group) => (
+            {groups.map((group) => (
             <Card key={group.title}>
               <CardHeader className="pb-2">
                 <div className="flex items-center gap-2">
                   <CardTitle className="text-base">{group.title}</CardTitle>
                   {group.global && <Badge variant="secondary">everything</Badge>}
-                  <div className="ml-auto flex gap-2">
-                    <Button variant="ghost" size="sm" disabled={busy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.global ? "__global__" : group.title}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Read-only</Button>
-                    <Button variant="ghost" size="sm" disabled={busy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-full|${group.global ? "__global__" : group.title}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Full access</Button>
-                    <Button variant="ghost" size="sm" disabled={busy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-clear|${group.global ? "__global__" : group.title}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Clear</Button>
+                  <div className="ml-auto flex gap-1">
+                    <Button variant="ghost" size="sm" disabled={busy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.global ? "__global__" : group.title}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Read-only</Button>
+                    <Button variant="ghost" size="sm" disabled={busy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-full|${group.global ? "__global__" : group.title}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Full access</Button>
+                    <Button variant="ghost" size="sm" disabled={busy || !group.rows.some((r) => r.cells.some((c) => c.direct))} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-clear|${group.global ? "__global__" : group.title}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Clear</Button>
                   </div>
+                </div>
+                {/* column header row like web/tests: read insert update delete export import */}
+                <div className="flex gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+                  <span className="w-[150px] shrink-0" />
+                  {ACTIONS.map((a) => <span key={a} className="w-12 text-center">{a}</span>)}
+                  <span className="ml-auto" />
                 </div>
               </CardHeader>
               <CardContent className="space-y-2">
                 {group.rows.map((row) => (
                   <div key={row.object} className="flex items-center gap-2">
                     <div className="w-[150px] shrink-0">
-                      <div className="text-sm font-medium">{row.label}</div>
+                      <div className="text-sm font-medium">{row.label}{row.wildcard && <span className="ml-1 text-xs text-muted-foreground">*</span>}</div>
                       <div className="text-xs text-muted-foreground">{row.note}</div>
                     </div>
                     <div className="flex gap-1">
-                      {row.cells.map((cell) => (
-                        <Cell key={cell.action} cell={cell} onToggle={async () => {
+                      {ACTIONS.map((action) => {
+                        const cell = row.cells.find((c) => c.action === action);
+                        if (!cell) return <span key={action} className="h-7 w-12" />;
+                        return <Cell key={cell.action} cell={cell} onToggle={async () => {
                           try { await api.toggleGrantForRole(selectedGrantsRole, row.object, cell.action); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); }
-                        }} />
-                      ))}
+                        }} />;
+                      })}
                     </div>
                     <div className="ml-auto flex gap-1">
                       <Button variant="ghost" size="sm" disabled={busy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-full|${row.object}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>All</Button>
-                      <Button variant="ghost" size="sm" disabled={busy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-clear|${row.object}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>None</Button>
+                      <Button variant="ghost" size="sm" disabled={busy || !row.cells.some((c) => c.direct)} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-clear|${row.object}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>None</Button>
                     </div>
                   </div>
                 ))}
               </CardContent>
             </Card>
           ))}
+          {groups.length === 0 && selectedGrantsRole && <Alert><AlertDescription>No grantable objects for this role. Create tables first or check your permissions.</AlertDescription></Alert>}
         </TabsContent>
       </Tabs>
     </div>

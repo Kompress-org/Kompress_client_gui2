@@ -1,0 +1,292 @@
+// Port of `client/src/pages/forms/state.rs` core + `behaviour.rs` glue.
+// Browser-friendly FormState shape that `RecordPage` can own via React state.
+// Keeps wire parity with the TUI: dirty = values vs baseline, carry = sticky/lastRow/today,
+// new-row slot = currentPosition > totalCount.
+
+import {
+  type FieldBehaviour,
+  type NewRowField,
+  type NewRowSources,
+  resolveNewRowValues,
+  todayDateString,
+  midnightDateTime,
+  todayForField,
+} from "./behaviour";
+import { diagnosticsFor, semanticKindFor, type Diagnostic } from "./semantics";
+
+export type FieldDefinition = {
+  originalDisplayName: string;
+  displayName: string;
+  dataKey: string;
+  dataType: string;
+  isLink: boolean;
+  isComputed: boolean;
+  linkTargetTable?: string;
+};
+
+export type FormFilter = {
+  freeQuery: string;
+  lockedValues: Record<string, string>; // dataKey -> value every new row must keep
+};
+
+export type PendingLinkHydration = {
+  fieldIndex: number;
+  tableName: string;
+  id: number;
+  version: number;
+};
+
+export type FormStateShape = {
+  id: number;
+  rowRevision: number;
+  profileName: string;
+  ownerProfile: string;
+  tableName: string;
+  isGlobal: boolean;
+  totalCount: number;
+  currentPosition: number; // 1-based; > totalCount = new-row slot
+  activeFilter: FormFilter | null;
+  fields: FieldDefinition[];
+  values: string[]; // parallel to fields
+  baselineValues: string[];
+  hasUnsavedChanges: boolean;
+  carryRules: Record<string, FieldBehaviour>;
+  stickyValues: Record<string, string>; // last typed per dataKey
+  lastRowValues: Record<string, string>; // last saved row left
+  linkDisplayMap: Record<number, string>; // fieldIndex -> "Display (id)"
+  // server-owned / computed bookkeeping that gates carry
+  quantityLedgerFields: Set<number>;
+  serverOwnedFields: Set<number>;
+  referenceDisplayFields: Set<number>; // indices that are read-only projections of a link
+  childReferenceFields: Set<number>;
+  userTimezone?: string;
+};
+
+export function createEmptyFormState(
+  profileName: string,
+  tableName: string,
+  fields: FieldDefinition[],
+  opts?: Partial<Pick<FormStateShape, "isGlobal" | "userTimezone" | "carryRules">>,
+): FormStateShape {
+  const values = fields.map(() => "");
+  return {
+    id: 0,
+    rowRevision: 0,
+    profileName,
+    ownerProfile: profileName,
+    tableName,
+    isGlobal: false,
+    totalCount: 0,
+    currentPosition: 1,
+    activeFilter: null,
+    fields,
+    values: [...values],
+    baselineValues: [...values],
+    hasUnsavedChanges: false,
+    carryRules: {},
+    stickyValues: {},
+    lastRowValues: {},
+    linkDisplayMap: {},
+    quantityLedgerFields: new Set(),
+    serverOwnedFields: new Set(),
+    referenceDisplayFields: new Set(),
+    childReferenceFields: new Set(),
+    ...opts,
+    // ensure sets survive spread when opts doesn't provide them
+    quantityLedgerFields: opts?.isGlobal !== undefined ? new Set() : new Set(),
+  } as FormStateShape;
+}
+
+// ── baseline / dirty ───────────────────────────────────────────────────────
+
+export function syncBaseline(state: FormStateShape): void {
+  state.baselineValues = [...state.values];
+  state.hasUnsavedChanges = false;
+}
+
+export function recomputeUnsavedChanges(state: FormStateShape): void {
+  state.hasUnsavedChanges = state.values.some((v, i) => {
+    if (state.referenceDisplayFields.has(i) || state.childReferenceFields.has(i)) return false;
+    return v !== (state.baselineValues[i] ?? "");
+  });
+}
+
+export function setFieldValue(state: FormStateShape, index: number, value: string, markUnsaved: boolean): void {
+  // filter-locked values are immutable
+  if (isFilterLockedField(state, index) && state.activeFilter?.lockedValues[state.fields[index].dataKey] !== value) {
+    return;
+  }
+  if (state.values[index] === value) return;
+  state.values[index] = value;
+  // clear link display when FK changes — mirrors clear_reference_display
+  state.linkDisplayMap[index] && delete state.linkDisplayMap[index];
+  if (markUnsaved) {
+    // remember sticky — only editor's own write path should call with markUnsaved=true
+    const key = state.fields[index]?.dataKey;
+    if (key && value !== "" && !isFilterLockedField(state, index)) {
+      state.stickyValues[key] = value;
+    }
+  }
+  recomputeUnsavedChanges(state);
+}
+
+// ── filter / carry guard helpers ──────────────────────────────────────────
+
+export function isFilterLockedField(state: FormStateShape, index: number): boolean {
+  const key = state.fields[index]?.dataKey;
+  return !!key && !!state.activeFilter?.lockedValues[key];
+}
+
+export function isCarryWritable(state: FormStateShape, index: number): boolean {
+  const f = state.fields[index];
+  if (!f || f.isComputed) return false;
+  if (isFilterLockedField(state, index)) return false;
+  if (state.referenceDisplayFields.has(index)) return false;
+  if (state.childReferenceFields.has(index)) return false;
+  if (state.serverOwnedFields.has(index)) return false;
+  if (state.quantityLedgerFields.has(index)) return false;
+  return true;
+}
+
+export function applyFilterLockedValues(state: FormStateShape): void {
+  const locked = state.activeFilter?.lockedValues;
+  if (!locked) return;
+  for (const [dataKey, value] of Object.entries(locked)) {
+    const idx = state.fields.findIndex((f) => f.dataKey === dataKey);
+    if (idx >= 0) setFieldValue(state, idx, value, true);
+  }
+}
+
+// ── new row lifecycle — mirrors FormState::begin_new_row ──────────────────
+
+function rememberRowLeft(state: FormStateShape): void {
+  if (state.id === 0) return;
+  const snapshot: Record<string, string> = {};
+  state.fields.forEach((f, i) => (snapshot[f.dataKey] = state.values[i] ?? ""));
+  state.lastRowValues = snapshot;
+}
+
+export function resetToEmpty(state: FormStateShape): void {
+  state.id = 0;
+  state.rowRevision = 0;
+  state.values = state.fields.map((_, i) => {
+    if (state.quantityLedgerFields.has(i)) return "0";
+    if (state.childReferenceFields.has(i)) return "empty";
+    return "";
+  });
+  syncBaseline(state);
+  state.currentPosition = state.totalCount > 0 ? state.totalCount + 1 : 1;
+  state.linkDisplayMap = {};
+}
+
+export function beginNewRow(state: FormStateShape): void {
+  rememberRowLeft(state);
+  resetToEmpty(state);
+  applyFilterLockedValues(state);
+  applyCarryRules(state);
+}
+
+export function applyCarryRules(state: FormStateShape): void {
+  const rules = state.carryRules;
+  if (!rules || Object.keys(rules).length === 0) return;
+  const todayDate = todayDateString(state.userTimezone);
+  const todayDT = midnightDateTime(todayDate);
+  const fields: NewRowField[] = state.fields.map((f, idx) => ({
+    dataKey: f.dataKey,
+    current: state.values[idx] ?? "",
+    writable: isCarryWritable(state, idx),
+  }));
+  const sources: NewRowSources = {
+    lastRow: state.lastRowValues,
+    sticky: state.stickyValues,
+    today: todayDate, // behaviour resolver will call todayForField per-field when rule is "today"
+  };
+  const resolved = resolveNewRowValues(fields, rules, sources);
+  resolved.forEach((value, idx) => {
+    if (value === null) return;
+    const rule = rules[state.fields[idx].dataKey];
+    let v = value;
+    if (rule === "today") {
+      v = todayForField({ fieldType: state.fields[idx].dataType, todayDate, todayDateTime: todayDT });
+      if (v === "") return;
+    }
+    if (v === "" && rule !== "clear") return;
+    setFieldValue(state, idx, v, true);
+  });
+}
+
+// ── link hydration — mirrors pending_link_hydrations ──────────────────────
+
+export function pendingLinkHydrations(state: FormStateShape): PendingLinkHydration[] {
+  return state.fields
+    .map((f, idx) => ({ f, idx }))
+    .filter(({ f, idx }) => f.isLink && !(idx in state.linkDisplayMap))
+    .map(({ f, idx }) => {
+      const raw = (state.values[idx] ?? "").trim();
+      const id = Number(raw);
+      if (!Number.isInteger(id) || id <= 0) return null;
+      if (!f.linkTargetTable) return null;
+      // version is carried via resolved_links in Rust; browser keeps 0 unless hydrated
+      return { fieldIndex: idx, tableName: f.linkTargetTable, id, version: 0 } as PendingLinkHydration;
+    })
+    .filter((x): x is PendingLinkHydration => x !== null);
+}
+
+export function applyLinkHydration(state: FormStateShape, fieldIndex: number, parts: string[], id: number): void {
+  const primary = parts[0] ?? String(id);
+  state.linkDisplayMap[fieldIndex] = `${primary} (#${id})`;
+}
+
+// ── diagnostics helper — mirrors FieldSemantic::diagnostics per field ──────
+
+export function fieldDiagnostics(state: FormStateShape, index: number): Diagnostic[] {
+  const field = state.fields[index];
+  if (!field) return [];
+  const kind = semanticKindFor(field.dataType);
+  return diagnosticsFor(kind, state.values[index] ?? "");
+}
+
+// ── go-to-definition — mirrors definition.rs::resolve ─────────────────────
+
+export type GoToDefinition =
+  | { kind: "row"; path: string; recordId: number }
+  | { kind: "newRow"; path: string }
+  | { kind: "childRow"; path: string; foreignKey: string; parentId: number };
+
+export function resolveGoToDefinition(state: FormStateShape, fieldIndex: number): GoToDefinition | null {
+  // child reference
+  if (state.childReferenceFields.has(fieldIndex)) {
+    if (state.id <= 0) return null;
+    // child table name is encoded in the field's dataKey or displayName; caller should map via
+    // state.fields[fieldIndex].dataKey convention "__child_<table>" — fall back to dataKey
+    const childTable = state.fields[fieldIndex].dataKey.replace(/^__child_/, "") || state.fields[fieldIndex].dataKey;
+    // foreign key is not stored in this shape; caller passes it when constructing child fields
+    return null; // needs child meta — handled in RecordPage where child table map is known
+  }
+  const field = state.fields[fieldIndex];
+  if (!field?.isLink || !field.linkTargetTable) return null;
+  const path = `${state.profileName}/${field.linkTargetTable}`;
+  const raw = (state.values[fieldIndex] ?? "").trim();
+  if (raw === "") return { kind: "newRow", path };
+  const recordId = Number(raw);
+  if (!Number.isInteger(recordId) || recordId <= 0) return null;
+  return { kind: "row", path, recordId };
+}
+
+// ── fingerprint — mirrors FormState::new_row_fingerprint ───────────────────
+
+export function newRowFingerprint(state: FormStateShape): string {
+  // stable JSON over sorted keys so same map hashes same
+  const sorted = (m: Record<string, string>) =>
+    Object.keys(m).sort().map((k) => `${k}=${m[k]}`).join("|");
+  const parts = [
+    String(state.id),
+    sorted(state.carryRules as unknown as Record<string, string>),
+    sorted(state.stickyValues),
+    sorted(state.lastRowValues),
+    state.activeFilter ? sorted(state.activeFilter.lockedValues) : "",
+    // include today only if any rule reads it
+    Object.values(state.carryRules).includes("today" as FieldBehaviour) ? todayDateString(state.userTimezone) : "",
+  ];
+  return parts.join("::");
+}

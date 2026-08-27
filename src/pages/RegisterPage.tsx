@@ -22,14 +22,19 @@ export default function RegisterPage() {
 
   async function onRegister(e: React.FormEvent) {
     e.preventDefault();
+    if (!username.trim() || !/^[a-zA-Z0-9_.-]{3,}$/.test(username.trim())) { setError("Username must be at least 3 characters (letters, digits, _ . -)"); return; }
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError("Enter a valid email address"); return; }
+    if (password.length < 8) { setError("Password must be at least 8 characters"); return; }
+    if (password !== confirmation) { setError("Passwords do not match"); return; }
+    if (!timezone.trim()) { setError("Timezone is required (e.g. Europe/Bratislava)"); return; }
     auth.setBusy(true); setError("");
     try {
-      const res = await api.register({ username, email, password, confirmation, timezone, phoneCountry });
+      const res = await api.register({ username: username.trim(), email: email.trim(), password, confirmation, timezone: timezone.trim(), phoneCountry: phoneCountry.trim().toUpperCase() });
       auth.setAuthenticated(true);
       auth.setUser(res.username, res.role);
       nav("/home");
     } catch (err: any) {
-      setError(String(err));
+      setError(String(err?.message ?? err));
     } finally { auth.setBusy(false); }
   }
 

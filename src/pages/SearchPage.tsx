@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -9,63 +9,170 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Search, SearchX, Table2, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
+
+const PAGE_SIZE = 50;
 
 export default function SearchPage() {
   const ws = useWorkspace();
   const nav = useNavigate();
   const [q, setQ] = useState("");
+  const [tableFilter, setTableFilter] = useState<string>("__all__");
+  const [tables, setTables] = useState<string[]>([]);
   const [results, setResults] = useState<any[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [totalHint, setTotalHint] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function search() {
-    const profile = ws.selectedProfileForTable || ws.selectedProfile;
-    if (!profile) { setError("Choose a workspace first"); return; }
-    setLoading(true); setError("");
+  const profile = ws.selectedProfileForTable || ws.selectedProfile;
+
+  useEffect(() => {
+    if (!profile) return;
+    api.getTableCatalog(profile).then((res: any) => {
+      const list: string[] = (res.tables ?? []).map((t: any) => t.name ?? t.table_name).filter(Boolean).sort();
+      setTables(list);
+    }).catch(() => {});
+  }, [profile]);
+
+  async function doSearch(nextOffset = 0, append = false) {
+    if (!profile) { setError("Choose a workspace first (Home → Workspace)."); return; }
+    if (!q.trim()) { setError("Enter a search query."); return; }
+    setLoading(true);
+    setError("");
     try {
-      const res = await api.search(profile, null, q, 50, 0);
-      setResults(res.hits ?? res.results ?? res ?? []);
-    } catch (e: any) { setError(String(e)); } finally { setLoading(false); }
+      const tableName = tableFilter === "__all__" ? null : tableFilter;
+      const res: any = await api.search(profile, tableName, q.trim(), PAGE_SIZE, nextOffset);
+      const hits: any[] = res.hits ?? res.results ?? res ?? [];
+      // Tantivy search is same engine as picker — row_display_values is the label
+      const mapped = hits.map((h: any) => ({
+        id: h.id,
+        table_name: h.table_name ?? h.tableName ?? tableName ?? "",
+        profile_name: h.profile_name ?? profile,
+        label: (h.row_display_values ?? h.rowDisplayValues ?? []).join(" · ") || h.label || String(h.id),
+        preview: h.content_json ?? h.preview ?? h.contentJson ?? "",
+        raw: h,
+      }));
+      if (append) setResults((prev) => [...prev, ...mapped]);
+      else setResults(mapped);
+      setHasMore(hits.length === PAGE_SIZE);
+      setOffset(nextOffset);
+      const total = res.total_hits ?? res.totalHits;
+      if (typeof total === "number") setTotalHint(`${total} total hit(s)`);
+      else setTotalHint(mapped.length ? `${mapped.length}${hits.length === PAGE_SIZE ? "+" : ""} hit(s)` : "");
+    } catch (e: any) {
+      setError(String(e?.message ?? e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleSearch() {
+    doSearch(0, false);
+  }
+
+  function handleLoadMore() {
+    doSearch(offset + PAGE_SIZE, true);
+  }
+
+  function handlePrevPage() {
+    const next = Math.max(0, offset - PAGE_SIZE);
+    doSearch(next, false);
   }
 
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Search</h1>
-        <p className="text-sm text-muted-foreground">Global search across the workspace. Related-record picker shares the same engine.</p>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Search className="h-6 w-6 text-primary" /> Search</h1>
+        <p className="text-sm text-muted-foreground">Global search across the workspace — same Tantivy index as the related-record picker. Supports free-text plus <code className="text-xs">%column</code>, <code className="text-xs">%data</code>, <code className="text-xs">%order_by</code> modifiers.</p>
       </div>
 
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
 
       <Card>
-        <CardHeader><CardTitle>Query</CardTitle><CardDescription>Free-text search plus column constraints on the server Tantivy index.</CardDescription></CardHeader>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Query</CardTitle>
+          <CardDescription>Free-text search plus column constraints on the server index. Filter by table to narrow the scope.</CardDescription>
+        </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex gap-2">
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search all tables…" onKeyDown={(e) => e.key==="Enter" && search()} className="flex-1" />
-            <Button onClick={search} disabled={loading}>{loading ? "Searching…" : "Search"}</Button>
+          <div className="flex flex-wrap gap-2">
+            <div className="flex-1 min-w-[240px] relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search all tables… e.g. ACME or %status:active" onKeyDown={(e) => e.key === "Enter" && handleSearch()} className="pl-9" />
+            </div>
+            <Select value={tableFilter} onValueChange={setTableFilter}>
+              <SelectTrigger className="w-[200px]"><SelectValue placeholder="All tables" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All tables</SelectItem>
+                {tables.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Button onClick={handleSearch} disabled={loading || !q.trim()}>{loading ? "Searching…" : "Search"}</Button>
           </div>
-          {!ws.selectedProfile && <p className="text-xs text-amber-600">Choose a workspace on Home first.</p>}
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>Profile: <span className="font-medium text-foreground">{profile || "—"}</span></span>
+            {profile && tables.length > 0 && <Badge variant="secondary" className="text-[10px]">{tables.length} table(s)</Badge>}
+            {totalHint && <Badge variant="outline" className="ml-auto">{totalHint}</Badge>}
+          </div>
+          {!profile && <p className="text-xs text-amber-600">Choose a workspace on Home first.</p>}
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Results</CardTitle><CardDescription>{results.length} hit(s)</CardDescription></CardHeader>
+        <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+          <div>
+            <CardTitle className="text-base">Results</CardTitle>
+            <CardDescription>{loading ? "Searching…" : results.length ? `${results.length}${hasMore ? "+" : ""} hit(s)${offset ? ` · offset ${offset}` : ""}` : "No query yet"}</CardDescription>
+          </div>
+          <div className="flex gap-1">
+            <Button variant="outline" size="sm" disabled={loading || offset === 0} onClick={handlePrevPage}><ChevronLeft className="h-4 w-4" /> Prev</Button>
+            <Button variant="outline" size="sm" disabled={loading || !hasMore} onClick={handleLoadMore}>More <ChevronRight className="h-4 w-4" /></Button>
+          </div>
+        </CardHeader>
         <CardContent>
-          {loading ? <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div> : (
-            <Table>
-              <TableHeader><TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead>Preview</TableHead><TableHead></TableHead></TableRow></TableHeader>
-              <TableBody>
-                {results.map((r: any, i: number) => (
-                  <TableRow key={r.id ?? i}>
-                    <TableCell className="font-medium">{r.label ?? r.id}</TableCell>
-                    <TableCell className="text-muted-foreground">{r.table_name ?? r.profile_name}</TableCell>
-                    <TableCell className="text-muted-foreground truncate max-w-[320px]">{r.preview ?? ""}</TableCell>
-                    <TableCell className="text-right"><Button size="sm" onClick={() => { ws.setSelectedTable(r.table_name, r.profile_name); nav("/record"); }}>Open</Button></TableCell>
-                  </TableRow>
-                ))}
-                {results.length===0 && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">No results. Try a broader query.</TableCell></TableRow>}
-              </TableBody>
-            </Table>
+          {loading ? (
+            <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
+          ) : results.length === 0 ? (
+            <div className="py-10 text-center space-y-2">
+              <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
+              <p className="text-sm font-medium">{q.trim() ? "No results" : "No results yet"}</p>
+              <p className="text-xs text-muted-foreground">{q.trim() ? "Try a broader query, or switch tables." : "Enter a query above and press Search. Use %column:value for column constraints."}</p>
+            </div>
+          ) : (
+            <>
+              <div className="rounded-md border overflow-hidden">
+                <ScrollArea className="max-h-[480px]">
+                  <Table>
+                    <TableHeader className="sticky top-0 bg-card z-10">
+                      <TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead>Preview</TableHead><TableHead className="w-[100px] text-right"></TableHead></TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {results.map((r: any, i: number) => (
+                        <TableRow key={`${r.table_name}:${r.id}:${i}`}>
+                          <TableCell className="font-medium max-w-[260px] truncate" title={r.label}>{r.label}</TableCell>
+                          <TableCell><Badge variant="outline" className="font-mono text-xs"><Table2 className="mr-1 h-3 w-3" />{r.table_name}</Badge></TableCell>
+                          <TableCell className="text-muted-foreground truncate max-w-[320px] text-xs" title={r.preview}>{r.preview || "—"}</TableCell>
+                          <TableCell className="text-right">
+                            <Button size="sm" variant="secondary" onClick={() => { ws.setSelectedTable(r.table_name, r.profile_name); nav("/record"); }}>
+                              <ExternalLink className="mr-1 h-3 w-3" /> Open
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </ScrollArea>
+              </div>
+              {hasMore && (
+                <div className="mt-3 flex justify-center">
+                  <Button variant="outline" size="sm" onClick={handleLoadMore} disabled={loading}>Load more</Button>
+                </div>
+              )}
+            </>
           )}
         </CardContent>
       </Card>

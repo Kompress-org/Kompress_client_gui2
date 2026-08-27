@@ -21,6 +21,7 @@ import HistoryPage from "@/pages/HistoryPage";
 import PrintPage from "@/pages/PrintPage";
 import ChangePasswordPage from "@/pages/ChangePasswordPage";
 import PermissionsPage from "@/pages/PermissionsPage";
+import AdminPage from "@/pages/AdminPage";
 import DesignPage from "@/pages/DesignPage";
 import BuilderPage from "@/pages/BuilderPage";
 import LogicPage from "@/pages/LogicPage";
@@ -90,9 +91,9 @@ export default function App() {
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {(ui.statusMessage || conn.status === "error") && (
-            <div className={`flex h-9 shrink-0 items-center px-5 text-xs ${conn.status === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500/15 text-amber-900 dark:text-amber-200"}`}>
+            <div role="status" aria-live="polite" className={`flex h-9 shrink-0 items-center px-5 text-xs ${conn.status === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500/15 text-amber-900 dark:text-amber-200"}`}>
               <span className="truncate">{ui.statusMessage || conn.error}</span>
-              <button className="ml-auto text-xs underline opacity-80 hover:opacity-100" onClick={() => ui.setStatus("")}>Dismiss</button>
+              <button className="ml-auto text-xs underline opacity-80 hover:opacity-100" onClick={() => { ui.setStatus(""); if (conn.status === "error") conn.setStatus("ready", ""); }}>Dismiss</button>
             </div>
           )}
           <main className="flex-1 overflow-auto bg-muted/30">
@@ -110,6 +111,7 @@ export default function App() {
                 <Route path="/print" element={<Protected><PrintPage /></Protected>} />
                 <Route path="/change-password" element={<Protected><ChangePasswordPage /></Protected>} />
                 <Route path="/permissions" element={<Protected><PermissionsPage /></Protected>} />
+                <Route path="/admin" element={<Protected><AdminPage /></Protected>} />
                 <Route path="/design" element={<Protected><DesignPage /></Protected>} />
                 <Route path="/create-table" element={<Protected><BuilderPage /></Protected>} />
                 <Route path="/logic" element={<Protected><LogicPage /></Protected>} />

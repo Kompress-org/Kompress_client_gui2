@@ -4,15 +4,62 @@ import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 
-type Batch = { batch_id: string; status: string; window: string; endpoint: string; started_at: string; completed_at: string; duration: string; verified_through: string; observations: string; error: string };
+type Batch = { batch_id: string; status: string; window: string; endpoint: string; started_at: string; finished_at: string; took: string; verified_through: string; observations: string; error: string };
 type CurrencyRow = { currency: string; default_source: string; sources: string };
+
+// ── port of web/src/pages/admin/ecb/state.rs helpers ───────────────────────
+function moment(raw: string): string {
+  if (!raw) return raw;
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return raw;
+  // "2026-08-12T17:00:04.512Z" → "2026-08-12 17:00 UTC"
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
+}
+function timeOfDay(raw: string): string {
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return raw;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+}
+function coarse(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const days = Math.floor(s / 86400);
+  const hours = Math.floor((s % 86400) / 3600);
+  const minutes = Math.floor((s % 3600) / 60);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${s % 60}s`;
+  if (s > 0) return `${s}s`;
+  return "<1s";
+}
+function elapsedBetween(from: string, to: string): string | null {
+  const a = new Date(from).getTime();
+  const b = new Date(to).getTime();
+  if (isNaN(a) || isNaN(b)) return null;
+  return coarse((b - a) / 1000);
+}
+function fromNow(raw: string): string | null {
+  const t = new Date(raw).getTime();
+  if (isNaN(t)) return null;
+  const now = Date.now();
+  if (t >= now) return `in ${coarse((t - now) / 1000)}`;
+  return `${coarse((now - t) / 1000)} ago`;
+}
+function observationsLabel(inserted?: number | null, total?: number | null): string {
+  if (inserted != null && total != null) {
+    if (inserted === total) return String(inserted);
+    return `${inserted} new of ${total}`;
+  }
+  if (total != null) return String(total);
+  return "—";
+}
 
 export default function RatesPage() {
   const ws = useWorkspace();
@@ -21,9 +68,11 @@ export default function RatesPage() {
   const [verifiedThrough, setVerifiedThrough] = useState("");
   const [daysBehind, setDaysBehind] = useState("0");
   const [importLine, setImportLine] = useState("");
+  const [nextImportAt, setNextImportAt] = useState("");
   const [importRunning, setImportRunning] = useState(false);
   const [postableThrough, setPostableThrough] = useState("");
   const [covered, setCovered] = useState("");
+  const [lastSuccess, setLastSuccess] = useState("");
   const [batches, setBatches] = useState<Batch[]>([]);
   const [providerOptions, setProviderOptions] = useState<string[]>([]);
   const [accountingCurrency, setAccountingCurrency] = useState("");
@@ -40,36 +89,70 @@ export default function RatesPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const headline = !verifiedThrough || verifiedThrough === "—"
+    ? (!verifiedThrough ? "Never ran" : "Behind")
+    : healthy ? "Current" : "Behind";
+  const explanation = healthy
+    ? "Rates are current."
+    : !verifiedThrough || verifiedThrough === "—"
+      ? "No successful import has been recorded yet."
+      : `${daysBehind} day(s) behind.`;
+  const healthClass = healthy ? "healthy" : "unhealthy";
+
   async function load() {
     if (!profile) return;
     setBusy(true);
     try {
-      // mirror `rates/mod.rs:54 load_rates` – 3 calls together
       const res: any = await api.getEcbStatus(25);
-      // The Tauri command returns GetEcbPipelineStatusResponse directly; adapt both shapes
       const status = res.status ?? res;
+      const vt = status.verified_through_date ?? status.verifiedThrough ?? status.verified_through ?? "";
       setHealthy(!!status.healthy);
-      setVerifiedThrough(status.verified_through_date ?? status.verifiedThrough ?? "—");
+      setVerifiedThrough(vt || "—");
       setDaysBehind(String(status.days_behind ?? status.daysBehind ?? 0));
-      setImportRunning(!!status.import_running);
-      setImportLine(status.import_running ? `Import running; next scheduled at ${status.next_import_at ?? ""}.` : `Import idle; next scheduled at ${status.next_import_at ?? ""}.`);
-      setPostableThrough(`transactions ${status.transactions_postable_through ?? "?"}, statements ${status.statements_postable_through ?? "?"}`);
-      setCovered((status.covered_currencies ?? []).join(", "));
+      const running = !!status.import_running;
+      setImportRunning(running);
+      const nextAt: string = status.next_import_at ?? status.nextImportAt ?? "";
+      setNextImportAt(nextAt);
+      if (nextAt) {
+        const rel = fromNow(nextAt);
+        setImportLine(running
+          ? `Import running; next scheduled at ${moment(nextAt)}${rel ? ` (${rel})` : ""}.`
+          : `Import idle; next scheduled at ${moment(nextAt)}${rel ? ` (${rel})` : ""}.`);
+      } else {
+        setImportLine(running ? "Import running." : "Import idle.");
+      }
+      setPostableThrough(`transactions ${status.transactions_postable_through ?? status.transactionsPostableThrough ?? "?"}, statements ${status.statements_postable_through ?? status.statementsPostableThrough ?? "?"}`);
+      const coveredList: string[] = [...(status.covered_currencies ?? status.coveredCurrencies ?? [])].sort();
+      setCovered(coveredList.join(", "));
+      // last success = first succeeded batch's completed_at or started_at, with relative time
       const rawBatches: any[] = status.batches ?? [];
-      setBatches(rawBatches.map((b: any) => ({
-        batch_id: String(b.batch_id ?? b.batchId ?? ""),
-        status: b.status ?? "",
-        window: b.requested_from === b.requested_through ? (b.requested_from ?? "") : `${b.requested_from ?? ""} → ${b.requested_through ?? ""}`,
-        endpoint: b.endpoint ?? "",
-        started_at: b.started_at ?? b.startedAt ?? "",
-        completed_at: b.completed_at ?? b.completedAt ?? "",
-        duration: b.duration ?? "",
-        verified_through: b.verified_through_date ?? b.verifiedThrough ?? "—",
-        observations: b.observation_count != null ? `${b.inserted_observation_count ?? 0} inserted of ${b.observation_count}` : "",
-        error: b.error_message ?? b.error ?? "",
-      })));
+      const lastSucceeded = rawBatches.find((b: any) => (b.status ?? "") === "succeeded");
+      if (lastSucceeded) {
+        const when = lastSucceeded.completed_at ?? lastSucceeded.completedAt ?? lastSucceeded.started_at ?? lastSucceeded.startedAt ?? "";
+        const rel = when ? fromNow(when) : null;
+        setLastSuccess(when ? `${moment(when)}${rel ? ` (${rel})` : ""}` : "");
+      } else setLastSuccess("");
+      setBatches(rawBatches.map((b: any) => {
+        const from = b.requested_from ?? b.requestedFrom ?? "";
+        const through = b.requested_through ?? b.requestedThrough ?? "";
+        const window = from && through ? (from === through ? from : `${from} → ${through}`) : (from || through || "");
+        const startedAt: string = b.started_at ?? b.startedAt ?? "";
+        const completedAt: string | undefined = b.completed_at ?? b.completedAt ?? undefined;
+        const took = startedAt && completedAt ? elapsedBetween(startedAt, completedAt) ?? "" : "";
+        return {
+          batch_id: String(b.batch_id ?? b.batchId ?? ""),
+          status: b.status ?? "",
+          window,
+          endpoint: b.endpoint ?? "",
+          started_at: startedAt ? moment(startedAt) : "",
+          finished_at: completedAt ? timeOfDay(completedAt) : "",
+          took,
+          verified_through: b.verified_through_date ?? b.verifiedThrough ?? "—",
+          observations: observationsLabel(b.inserted_observation_count ?? b.insertedObservationCount ?? null, b.observation_count ?? b.observationCount ?? null),
+          error: b.error_message ?? b.error ?? "",
+        };
+      }));
 
-      // provider options + accounting currency
       const providers: any = await api.listRateSources().catch(() => ({ sources: [] }));
       setProviderOptions((providers.sources ?? []).map((s: any) => s.id ?? s));
       const settings: any = await api.getProfileRateSettings(profile).catch(() => null);
@@ -92,13 +175,13 @@ export default function RatesPage() {
     } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
   }
 
-  // poll while import running – mirrors Slint Timer `import-running && !busy`
   const timerRef = useRef<number | null>(null);
   useEffect(() => {
     if (importRunning && !busy) {
       timerRef.current = window.setInterval(() => load(), 1000);
     }
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [importRunning, busy, profile]);
 
   useEffect(() => { if (profile) load(); }, [profile]);
@@ -110,16 +193,18 @@ export default function RatesPage() {
         <h1 className="text-2xl font-bold tracking-tight">Exchange rates</h1>
         <p className="text-sm text-muted-foreground">Provider health, profile currency configuration, and conversion audit trail.</p>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
 
-      <Card>
+      <Card className={healthClass === "healthy" ? "border-green-500/30" : "border-amber-500/30"}>
         <CardHeader>
           <div className="flex items-center gap-2">
-            <CardTitle>Provider health</CardTitle>
-            <div className="ml-auto h-3 w-3 rounded-full" style={{ background: !verifiedThrough ? "hsl(var(--muted-foreground))" : healthy ? "hsl(142 76% 36%)" : "hsl(0 84% 60%)" }} />
+            <CardTitle>Provider health — {headline}</CardTitle>
+            <div className="ml-auto h-3 w-3 rounded-full" style={{ background: !verifiedThrough || verifiedThrough === "—" ? "hsl(var(--muted-foreground))" : healthy ? "hsl(142 76% 36%)" : "hsl(0 84% 60%)" }} />
           </div>
-          <CardDescription>{verifiedThrough ? `Rates verified through ${verifiedThrough} · ${daysBehind} day(s) behind` : "Provider status has not been loaded yet."}</CardDescription>
+          <CardDescription>{explanation}</CardDescription>
+          <p className="text-xs text-muted-foreground">{verifiedThrough && verifiedThrough !== "—" ? `Rates verified through ${verifiedThrough} · ${daysBehind} day(s) behind` : "Provider status has not been loaded yet."}</p>
           <p className="text-xs text-muted-foreground">{importLine}</p>
+          {lastSuccess && <p className="text-xs text-muted-foreground">Last success: {lastSuccess}</p>}
           {covered && <p className="text-xs text-muted-foreground">Covered currencies: {covered}</p>}
           {postableThrough && <p className="text-xs text-muted-foreground">{postableThrough}</p>}
         </CardHeader>
@@ -130,13 +215,13 @@ export default function RatesPage() {
                 <div key={b.batch_id} className="rounded-lg border p-3 space-y-1">
                   <div className="flex gap-2 text-xs">
                     <span className="font-semibold">#{b.batch_id}</span>
-                    <Badge variant={b.status === "succeeded" ? "success" : b.status === "failed" ? "destructive" : "secondary"}>{b.status}</Badge>
-                    <span className="ml-auto text-muted-foreground">{b.started_at}</span>
+                    <Badge variant={b.status === "succeeded" ? "default" : b.status === "failed" ? "destructive" : "secondary"}>{b.status}</Badge>
+                    <span className="ml-auto text-muted-foreground">{b.started_at}{b.finished_at ? ` → ${b.finished_at}` : ""}{b.took ? ` · ${b.took}` : ""}</span>
                     <span className="text-muted-foreground">{b.observations}</span>
                   </div>
-                  <div className="text-xs text-muted-foreground">{b.window} · {b.duration} · verified {b.verified_through}</div>
+                  <div className="text-xs text-muted-foreground">{b.window} · verified {b.verified_through}</div>
                   <div className="text-xs text-muted-foreground truncate">{b.endpoint}</div>
-                  {b.error && <div className="text-xs text-destructive">{b.error}</div>}
+                  {b.error && <div className="text-xs text-destructive whitespace-pre-wrap">{b.error}</div>}
                 </div>
               ))}
             </div>

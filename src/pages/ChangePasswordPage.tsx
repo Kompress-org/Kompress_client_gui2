@@ -16,9 +16,12 @@ export default function ChangePasswordPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!current.trim()) { setError("Current password is required"); return; }
+    if (next.length < 8) { setError("New password must be at least 8 characters"); return; }
     if (next !== confirm) { setError("Passwords do not match"); return; }
+    if (next === current) { setError("New password must differ from the current password"); return; }
     setBusy(true); setError(""); setOk("");
-    try { await api.changePassword(current, next, confirm); setOk("Password changed"); setCurrent(""); setNext(""); setConfirm(""); } catch(err:any){ setError(String(err)); } finally { setBusy(false); }
+    try { await api.changePassword(current, next, confirm); setOk("Password changed"); setCurrent(""); setNext(""); setConfirm(""); } catch(err:any){ setError(String(err?.message ?? err)); } finally { setBusy(false); }
   }
 
   return (

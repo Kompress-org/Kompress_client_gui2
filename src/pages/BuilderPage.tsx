@@ -47,6 +47,21 @@ export default function BuilderPage() {
     loadBuilder();
   }, []);
 
+  useEffect(() => {
+    if (ws.selectedProfile && !profile && !global && !newProfile) setProfile(ws.selectedProfile);
+  }, [ws.selectedProfile]);
+
+  useEffect(() => {
+    if (global) return;
+    const p = newProfile ? "" : profile;
+    if (!p && !ws.selectedProfile) return;
+    const targetProfile = p || ws.selectedProfile || undefined;
+    api.getTableCatalog(targetProfile).then((catalog: any) => {
+      const targets = (catalog.tables ?? []).filter((t: any) => t.name !== "ledger_accounts").map((t: any) => t.name);
+      setLinkTargets(Array.from(new Set(targets)).sort());
+    }).catch(() => {});
+  }, [profile, global, newProfile, ws.selectedProfile]);
+
   async function loadBuilder() {
     setBusy(true);
     try {

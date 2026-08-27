@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -11,97 +11,382 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { BarChart3, Copy, Check, ChevronDown, Database, Search, Sparkles } from "lucide-react";
+
+// ── mirrors web/src/pages/analytics/loader.rs helpers ───────────────────────
+function quoteIdentifier(identifier: string): string {
+  return `"${identifier.replace(/"/g, '""')}"`;
+}
+
+type CatalogColumnView = { name: string; insertText: string; details: string };
+type CatalogLinkView = { sourceColumn: string; linkedTable: string; required: boolean };
+type CatalogTableView = { name: string; starterQuery: string; columns: CatalogColumnView[]; links: CatalogLinkView[] };
+
+function catalogViewFromResponse(res: any): { tables: CatalogTableView[]; llmContext: string; profileName: string } {
+  const profileName: string = res.profile_name ?? res.profileName ?? "";
+  const rawTables: any[] = res.tables ?? [];
+  const tables: CatalogTableView[] = rawTables.map((table: any) => {
+    const name: string = table.name ?? "";
+    const starterQuery = `SELECT *\nFROM ${quoteIdentifier(name)}\nLIMIT 100;`;
+    const columns: CatalogColumnView[] = (table.columns ?? []).map((col: any) => {
+      let details: string = col.field_type ?? col.fieldType ?? col.data_type ?? "text";
+      if (col.is_system ?? col.isSystem) details += ", system";
+      const rounding: string = col.rounding ?? "";
+      if (rounding) details += `, rounding ${rounding}`;
+      const currency: string = col.currency ?? "";
+      if (currency) details += `, currency ${currency}`;
+      return { name: col.name ?? "", insertText: quoteIdentifier(col.name ?? ""), details };
+    });
+    const links: CatalogLinkView[] = (table.links ?? []).map((link: any) => ({
+      sourceColumn: link.source_column ?? link.sourceColumn ?? "",
+      linkedTable: link.linked_table ?? link.linkedTable ?? "",
+      required: !!(link.required),
+    }));
+    return { name, starterQuery, columns, links };
+  });
+  // build_llm_context — same text as loader.rs
+  let llmContext =
+    `Write one read-only PostgreSQL SELECT query for the komp_ac analytics API.\n` +
+    `Profile: ${profileName}\n\n` +
+    `Rules:\n` +
+    `- Return only the SQL query, without Markdown fences or explanation.\n` +
+    `- Use exactly one read-only SELECT statement.\n` +
+    `- Use only the public table and column aliases listed below.\n` +
+    `- Physical database column names are not visible through this API.\n` +
+    `- Add a reasonable LIMIT unless the query is an aggregate with a naturally small result.\n` +
+    `- For a chart, put the category or x-axis column first and numeric value columns after it.\n\n` +
+    `AVAILABLE ANALYTICS SCHEMA\n`;
+  for (const table of rawTables) {
+    llmContext += `\nTABLE ${quoteIdentifier(table.name ?? "")}\n  Columns:\n`;
+    for (const col of table.columns ?? []) {
+      llmContext += `  - ${quoteIdentifier(col.name ?? "")}: ${col.field_type ?? col.fieldType ?? "text"}`;
+      if (col.is_system ?? col.isSystem) llmContext += " [system]";
+      const rounding: string = col.rounding ?? "";
+      if (rounding) llmContext += ` [rounding: ${rounding}]`;
+      const currency: string = col.currency ?? "";
+      if (currency) llmContext += ` [currency: ${currency}]`;
+      llmContext += "\n";
+    }
+    if ((table.links ?? []).length > 0) {
+      llmContext += "  Links:\n";
+      for (const link of table.links ?? []) {
+        llmContext += `  - ${quoteIdentifier(link.source_column ?? link.sourceColumn ?? "")} references ${quoteIdentifier(link.linked_table ?? link.linkedTable ?? "")} (${link.required ? "required" : "optional"})\n`;
+      }
+    }
+  }
+  return { tables, llmContext, profileName };
+}
+
+// ── mirrors web/src/pages/analytics/ui.rs::chart_option ────────────────────
+function buildChartOption(columns: string[], rows: string[][], chartType: string): { option: any; error?: string } {
+  if (chartType === "table") return { option: null };
+  if (columns.length < 2) return { option: null, error: "A chart needs at least two columns — category and value." };
+  const names = columns;
+  try {
+    if (chartType === "pie") {
+      return {
+        option: {
+          tooltip: { trigger: "item" },
+          legend: { type: "scroll", bottom: 0 },
+          series: [{ type: "pie", radius: ["25%", "68%"], data: rows.map((row) => ({ name: row[0] ?? "", value: row[1] ?? "" })) }],
+        },
+      };
+    }
+    if (chartType === "scatter") {
+      return {
+        option: {
+          tooltip: { trigger: "item" },
+          xAxis: { name: names[0], type: "value" },
+          yAxis: { name: names[1], type: "value" },
+          series: [{ name: names[1], type: "scatter", data: rows.map((row) => [row[0] ?? "", row[1] ?? ""]) }],
+        },
+      };
+    }
+    if (chartType === "bar" || chartType === "line") {
+      const series = names.slice(1).map((name, idx) => ({
+        name,
+        type: chartType,
+        smooth: chartType === "line",
+        data: rows.map((row) => row[idx + 1] ?? ""),
+      }));
+      return {
+        option: {
+          tooltip: { trigger: "axis" },
+          legend: { type: "scroll", bottom: 0 },
+          grid: { left: 55, right: 25, top: 35, bottom: 70, containLabel: true },
+          xAxis: { type: "category", data: rows.map((row) => row[0] ?? "") },
+          yAxis: { type: "value" },
+          series,
+        },
+      };
+    }
+    return { option: null, error: `Unknown chart type "${chartType}".` };
+  } catch (e: any) {
+    return { option: null, error: String(e) };
+  }
+}
 
 export default function AnalyticsPage() {
   const ws = useWorkspace();
   const [profile, setProfile] = useState(ws.selectedProfile || "");
-  const [catalog, setCatalog] = useState<any[]>([]);
-  const [sql, setSql] = useState("SELECT * FROM \"my_table\" LIMIT 100;");
+  const [catalog, setCatalog] = useState<CatalogTableView[]>([]);
+  const [llmContext, setLlmContext] = useState("");
+  const [sql, setSql] = useState('SELECT *\nFROM "my_table"\nLIMIT 100;');
   const [maxRows, setMaxRows] = useState("1000");
   const [columns, setColumns] = useState<string[]>([]);
   const [rows, setRows] = useState<string[][]>([]);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [chartError, setChartError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [catalogBusy, setCatalogBusy] = useState(false);
   const [chartType, setChartType] = useState("table");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [copied, setCopied] = useState(false);
+  const sqlRef = useRef<HTMLTextAreaElement>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
+  const chartInstanceRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (ws.selectedProfile && !profile) setProfile(ws.selectedProfile);
+  }, [ws.selectedProfile]);
+
+  useEffect(() => {
+    if (profile) loadCatalog();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile]);
 
   async function loadCatalog() {
     if (!profile) { setError("Choose a profile"); return; }
-    try { const res = await api.getAnalyticsCatalog(profile); setCatalog(res.tables ?? []); setError(""); } catch(e:any){ setError(String(e)); }
+    setCatalogBusy(true);
+    setError("");
+    try {
+      const res = await api.getAnalyticsCatalog(profile);
+      const view = catalogViewFromResponse(res);
+      setCatalog(view.tables);
+      setLlmContext(view.llmContext);
+      setError("");
+    } catch (e: any) { setError(String(e?.message ?? e)); } finally { setCatalogBusy(false); }
   }
 
   async function run() {
     if (!profile) { setError("Choose a profile"); return; }
-    setBusy(true); setError("");
+    setBusy(true);
+    setError("");
+    setChartError("");
     try {
       const res = await api.executeQuery(profile, sql, Number(maxRows));
-      const cols = (res.columns ?? []).map((c:any)=>c.name ?? c);
+      const cols = (res.columns ?? []).map((c: any) => c.name ?? c);
       setColumns(cols);
       setRows(res.rows ?? []);
-      setStatus(`${res.row_count ?? res.rows?.length ?? 0} rows · ${res.elapsed_ms ?? 0} ms${res.truncated ? " · truncated":""}`);
-    } catch(e:any){ setError(String(e)); } finally { setBusy(false); }
+      const truncated = !!res.truncated;
+      const count = res.row_count ?? res.rowCount ?? res.rows?.length ?? 0;
+      const elapsed = res.elapsed_ms ?? res.elapsedMs ?? 0;
+      setStatus(`${count} rows in ${elapsed} ms${truncated ? " (truncated)" : ""}`);
+      if (chartType !== "table" && cols.length < 2) {
+        setChartError("A chart needs at least two columns — category and value.");
+      }
+    } catch (e: any) { setError(String(e?.message ?? e)); } finally { setBusy(false); }
   }
 
-  useEffect(() => { if (profile) loadCatalog(); }, [profile]);
+  const chartOption = useMemo(() => {
+    if (chartType === "table" || rows.length === 0 || columns.length === 0) return null;
+    const { option, error } = buildChartOption(columns, rows, chartType);
+    if (error) setChartError(error);
+    return option;
+  }, [columns, rows, chartType]);
+
+  // Render ECharts when option changes — loads ECharts from CDN if not bundled
+  useEffect(() => {
+    if (!chartOption || chartType === "table" || !chartRef.current) return;
+    let cancelled = false;
+    async function render() {
+      try {
+        let echarts: any = null;
+        try {
+          echarts = await import("echarts");
+        } catch {
+          // fallback: try CDN UMD
+          if (!(window as any).echarts) {
+            await new Promise<void>((resolve, reject) => {
+              const script = document.createElement("script");
+              script.src = "https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js";
+              script.onload = () => resolve();
+              script.onerror = () => reject(new Error("Failed to load ECharts"));
+              document.head.appendChild(script);
+            });
+          }
+          echarts = (window as any).echarts;
+        }
+        if (cancelled || !echarts || !chartRef.current) return;
+        const instance = echarts.init ? echarts.init(chartRef.current) : echarts.default?.init?.(chartRef.current);
+        if (!instance) return;
+        if (chartInstanceRef.current) {
+          try { chartInstanceRef.current.dispose(); } catch {}
+        }
+        chartInstanceRef.current = instance;
+        instance.setOption(chartOption);
+        const handleResize = () => instance.resize();
+        window.addEventListener("resize", handleResize);
+        return () => window.removeEventListener("resize", handleResize);
+      } catch (e: any) {
+        setChartError(String(e?.message ?? e));
+      }
+    }
+    render();
+    return () => { cancelled = true; };
+  }, [chartOption, chartType]);
+
+  function insertAtCursor(text: string) {
+    const el = sqlRef.current;
+    if (!el) { setSql((prev) => prev + text); return; }
+    const start = el.selectionStart ?? sql.length;
+    const end = el.selectionEnd ?? sql.length;
+    const next = sql.slice(0, start) + text + sql.slice(end);
+    setSql(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + text.length;
+      el.setSelectionRange(pos, pos);
+    });
+  }
 
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
-        <p className="text-sm text-muted-foreground">Read-only analytics catalog and SELECT runner. Streaming batches, same status line as the web page.</p>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><BarChart3 className="h-6 w-6 text-primary" /> Analytics</h1>
+        <p className="text-sm text-muted-foreground">Read-only catalog and SELECT runner. Streaming batches, same status line as the web page. Charts use the same ECharts option as <code className="text-xs">web/src/pages/analytics/ui.rs</code>.</p>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Select value={profile} onValueChange={setProfile}>
           <SelectTrigger className="max-w-xs"><SelectValue placeholder="Profile" /></SelectTrigger>
-          <SelectContent>{ws.profiles.map((p)=><SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+          <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
         </Select>
-        <Button variant="outline" onClick={loadCatalog}>Load catalog</Button>
-        <span className="text-xs text-muted-foreground self-center">{catalog.length} table(s)</span>
+        <Button variant="outline" onClick={loadCatalog} disabled={catalogBusy}>{catalogBusy ? "Loading…" : "Load catalog"}</Button>
+        <span className="text-xs text-muted-foreground self-center">{catalog.length ? `${catalog.length} table(s)` : ""}</span>
       </div>
 
-      {catalog.length>0 && (
+      {catalog.length > 0 && (
         <Card>
-          <CardHeader><CardTitle>Catalog</CardTitle></CardHeader>
-          <CardContent className="space-y-2">
-            {catalog.map((t:any)=><div key={t.name} className="flex gap-2 text-sm"><span className="font-medium">{t.name}</span><span className="text-muted-foreground truncate">{(t.columns ?? []).map((c:any)=>c.name).join(", ")}</span><Button size="sm" variant="ghost" className="ml-auto h-6" onClick={()=>setSql(`SELECT * FROM "${t.name}" LIMIT 100;`)}>Use</Button></div>)}
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2"><Database className="h-4 w-4" /> Catalog</CardTitle>
+            <CardDescription>{catalog.length} table(s) available · click a column to insert its quoted identifier into the SQL box</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {catalog.map((table) => {
+              const isOpen = !!expanded[table.name];
+              return (
+                <details key={table.name} className="rounded-lg border bg-card" open={isOpen} onToggle={(e) => setExpanded((prev) => ({ ...prev, [table.name]: (e.target as HTMLDetailsElement).open }))}>
+                  <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2">
+                    <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
+                    <code className="text-sm font-semibold">{table.name}</code>
+                    <span className="text-xs text-muted-foreground">{table.columns.length} columns{table.links.length ? ` · ${table.links.length} link(s)` : ""}</span>
+                    <Button size="sm" variant="ghost" className="ml-auto h-6 text-xs" onClick={(e) => { e.preventDefault(); setSql(table.starterQuery); sqlRef.current?.focus(); }}>Use starter query</Button>
+                  </summary>
+                  <div className="border-t px-3 py-2 space-y-2">
+                    <div className="flex flex-wrap gap-1">
+                      {table.columns.map((col) => (
+                        <button
+                          key={col.name}
+                          type="button"
+                          onClick={() => insertAtCursor(col.insertText)}
+                          className="rounded-md border bg-muted/30 px-2 py-1 text-xs font-mono hover:bg-accent text-left"
+                          title={`${col.details} — click to insert ${col.insertText}`}
+                        >
+                          <span className="font-semibold">{col.name}</span>
+                          <span className="ml-2 text-muted-foreground">{col.details}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {table.links.length > 0 && (
+                      <div className="text-xs">
+                        <span className="font-medium">Links: </span>
+                        {table.links.map((link, idx) => (
+                          <span key={idx} className="mr-3"><code>{link.sourceColumn}</code> → <code>{link.linkedTable}</code> {link.required ? <Badge variant="secondary" className="ml-1 text-[10px]">required</Badge> : <Badge variant="outline" className="ml-1 text-[10px]">optional</Badge>}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </details>
+              );
+            })}
+            {llmContext && (
+              <details className="rounded-lg border bg-muted/20">
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium">
+                  <Sparkles className="h-4 w-4" /> LLM context
+                  <span className="text-xs font-normal text-muted-foreground">— copy for an external model</span>
+                </summary>
+                <div className="border-t p-3 space-y-2">
+                  <p className="text-xs text-muted-foreground">Same text as the web catalog's LLM context block — profile, rules, and quoted identifiers.</p>
+                  <Textarea value={llmContext} readOnly className="min-h-[180px] font-mono text-xs" />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(llmContext);
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    }}
+                  >
+                    {copied ? <><Check className="mr-2 h-4 w-4" /> Copied</> : <><Copy className="mr-2 h-4 w-4" /> Copy context</>}
+                  </Button>
+                </div>
+              </details>
+            )}
           </CardContent>
         </Card>
       )}
+      {catalog.length === 0 && !catalogBusy && profile && (
+        <Card className="border-dashed"><CardContent className="py-8 text-center text-sm text-muted-foreground flex flex-col items-center gap-2"><Search className="h-6 w-6" /> No tables in this profile's analytics catalog. Load the catalog or choose another profile.</CardContent></Card>
+      )}
 
       <Card>
-        <CardHeader><CardTitle>Query</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Query</CardTitle><CardDescription>Single read-only SELECT. Add a LIMIT unless the result is naturally small. For charts, put the category column first.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
-          <Textarea value={sql} onChange={(e)=>setSql(e.target.value)} placeholder="SELECT …" className="min-h-[120px] font-mono text-xs" />
-          <div className="flex gap-2">
+          <Textarea ref={sqlRef} value={sql} onChange={(e) => setSql(e.target.value)} placeholder="SELECT …" className="min-h-[120px] font-mono text-xs" />
+          <div className="flex flex-wrap gap-2">
             <div className="space-y-1">
               <Label>Max rows</Label>
-              <Input value={maxRows} onChange={(e)=>setMaxRows(e.target.value)} className="w-32" />
+              <Input value={maxRows} onChange={(e) => setMaxRows(e.target.value)} className="w-32" />
             </div>
             <div className="space-y-1">
               <Label>Chart</Label>
-              <Select value={chartType} onValueChange={setChartType}>
+              <Select value={chartType} onValueChange={(v) => { setChartType(v); setChartError(""); }}>
                 <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="table">Table</SelectItem><SelectItem value="bar">Bar</SelectItem><SelectItem value="line">Line</SelectItem><SelectItem value="pie">Pie</SelectItem><SelectItem value="scatter">Scatter</SelectItem></SelectContent>
               </Select>
             </div>
-            <Button className="self-end" onClick={run} disabled={busy}>{busy?"Running…":"Run query"}</Button>
+            <Button className="self-end" onClick={run} disabled={busy}>{busy ? "Running…" : "Run query"}</Button>
             {status && <Badge variant="secondary" className="self-end">{status}</Badge>}
           </div>
+          {chartError && <Alert variant="destructive"><AlertDescription>{chartError}</AlertDescription></Alert>}
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Results</CardTitle><CardDescription>{rows.length} row(s) · {columns.length} column(s)</CardDescription></CardHeader>
-        <CardContent>
+        <CardHeader><CardTitle>Results</CardTitle><CardDescription>{rows.length} row(s) · {columns.length} column(s){chartType !== "table" && chartOption ? ` · ${chartType} chart` : ""}</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          {chartType !== "table" && chartOption && (
+            <>
+              <div ref={chartRef} className="h-[360px] w-full rounded-lg border bg-card" />
+              <Separator />
+              <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">Chart option JSON (ECharts)</summary><pre className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-[11px]">{JSON.stringify(chartOption, null, 2)}</pre></details>
+              <Separator />
+            </>
+          )}
           <ScrollArea className="w-full overflow-auto">
             <Table>
-              <TableHeader><TableRow>{columns.map((c)=><TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
-              <TableBody>{rows.slice(0,500).map((r,i)=><TableRow key={i}>{r.map((cell,j)=><TableCell key={j} className="font-mono text-xs">{cell}</TableCell>)}</TableRow>)}
-              {rows.length===0 && <TableRow><TableCell colSpan={columns.length || 1} className="text-center text-muted-foreground">No rows. Run a query.</TableCell></TableRow>}</TableBody>
+              <TableHeader><TableRow>{columns.map((c) => <TableHead key={c} className="font-mono text-xs whitespace-nowrap">{c}</TableHead>)}</TableRow></TableHeader>
+              <TableBody>
+                {rows.slice(0, 500).map((r, i) => <TableRow key={i}>{r.map((cell, j) => <TableCell key={j} className="font-mono text-xs max-w-[260px] truncate">{cell}</TableCell>)}</TableRow>)}
+                {rows.length === 0 && <TableRow><TableCell colSpan={columns.length || 1} className="text-center text-muted-foreground py-8">No rows. Run a query.</TableCell></TableRow>}
+              </TableBody>
             </Table>
           </ScrollArea>
+          {rows.length > 500 && <p className="text-xs text-muted-foreground">Showing first 500 of {rows.length} rows.</p>}
         </CardContent>
       </Card>
     </div>

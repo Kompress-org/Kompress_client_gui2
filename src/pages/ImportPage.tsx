@@ -5,60 +5,176 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { open } from "@tauri-apps/plugin-dialog";
+import { FileInput, Upload, Eye, CheckCircle2, AlertTriangle, FileText } from "lucide-react";
 
 export default function ImportPage() {
   const [path, setPath] = useState("");
+  const [headers, setHeaders] = useState<string[]>([]);
+  const [tableHeaders, setTableHeaders] = useState<string[]>([]);
+  const [profileHeader, setProfileHeader] = useState<string[]>([]);
+  const [rows, setRows] = useState<string[][]>([]);
+  const [tables, setTables] = useState<string[]>([]);
+  const [profile, setProfile] = useState("");
   const [lines, setLines] = useState<string[]>([]);
-  const [progress, setProgress] = useState(0);
+  const [result, setResult] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [imported, setImported] = useState(false);
 
   async function pick() {
     const selected = await open({ filters: [{ name: "CSV", extensions: ["csv"] }] });
-    if (typeof selected === "string") setPath(selected);
+    if (typeof selected === "string") { setPath(selected); setImported(false); setResult(""); setError(""); }
   }
 
   async function preview() {
-    if (!path) return;
-    setBusy(true); setError("");
-    try { const res = await api.previewCsv(path); setLines(res.lines ?? []); } catch(e:any){ setError(String(e)); } finally { setBusy(false); }
+    if (!path.trim()) { setError("Choose a CSV file first."); return; }
+    setBusy(true);
+    setError("");
+    setResult("");
+    try {
+      const res: any = await api.previewCsv(path.trim());
+      setHeaders(res.headers ?? res.columns ?? []);
+      setTableHeaders(res.table_headers ?? res.tableHeaders ?? []);
+      setProfileHeader(res.profile_header ?? res.profileHeader ?? []);
+      setRows(res.rows ?? []);
+      setTables(res.tables ?? []);
+      setProfile(res.profile ?? "");
+      setLines(res.lines ?? []);
+      if ((res.rows ?? []).length === 0) setError("Preview is empty — check the CSV and its header rows.");
+    } catch (e: any) {
+      setError(String(e?.message ?? e));
+      setHeaders([]);
+      setRows([]);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function doImport() {
-    if (!path) return;
-    setBusy(true); setProgress(10);
-    try { await api.importCsv(path); setProgress(100); } catch(e:any){ setError(String(e)); } finally { setBusy(false); }
+    if (!path.trim()) { setError("Choose a CSV file first."); return; }
+    setBusy(true);
+    setError("");
+    setResult("");
+    try {
+      const res: any = await api.importCsv(path.trim());
+      const msg = res.message ?? `Imported ${res.rows_imported ?? res.inserted_rows ?? "?"} row(s) into ${res.profile ?? profile}${res.tables?.length ? ` / ${res.tables.join(", ")}` : ""}.`;
+      setResult(msg);
+      setImported(true);
+    } catch (e: any) {
+      setError(String(e?.message ?? e));
+    } finally {
+      setBusy(false);
+    }
   }
+
+  const hasPreview = headers.length > 0 || rows.length > 0;
 
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Import CSV</h1>
-        <p className="text-sm text-muted-foreground">Preview and atomically import CSV into the selected table.</p>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><FileInput className="h-6 w-6 text-primary" /> Import CSV</h1>
+        <p className="text-sm text-muted-foreground">Preview and atomically import CSV into the selected table. Either all staged rows land or none do — same staging flow as the web import (profile header → table/column headers → typed rows).</p>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {result && <Alert><AlertDescription className="whitespace-pre-wrap flex gap-2"><CheckCircle2 className="h-4 w-4 text-green-600 shrink-0 mt-0.5" /> {result}</AlertDescription></Alert>}
+      {imported && <Alert><AlertDescription>Import completed atomically. Re-preview or choose another file to import again.</AlertDescription></Alert>}
+
       <Card>
-        <CardHeader><CardTitle>Source file</CardTitle><CardDescription>Atomic import: either all rows land or none do.</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><FileText className="h-4 w-4" /> Source file</CardTitle>
+          <CardDescription>Atomic import: either all rows land or none do. The file may start with a profile row, then a table row for multi-table files, then the column header.</CardDescription>
+        </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex gap-2">
-            <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="Path to CSV…" className="flex-1" />
-            <Button variant="outline" onClick={pick}>Browse…</Button>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="secondary" disabled={!path || busy} onClick={preview}>Preview</Button>
-            <Button disabled={!path || busy} onClick={doImport}>Import</Button>
-          </div>
-          {busy && <Progress value={progress} />}
-          {lines.length>0 && (
-            <div className="rounded-lg border max-h-[320px] overflow-auto">
-              <Table>
-                <TableHeader><TableRow><TableHead>Preview (first {lines.length} lines)</TableHead></TableRow></TableHeader>
-                <TableBody>{lines.map((l,i)=><TableRow key={i}><TableCell className="font-mono text-xs whitespace-pre">{l}</TableCell></TableRow>)}</TableBody>
-              </Table>
+          <div className="space-y-2">
+            <Label>CSV path</Label>
+            <div className="flex gap-2">
+              <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="Path to CSV… e.g. /tmp/export.csv" className="flex-1 font-mono text-xs" />
+              <Button variant="outline" onClick={pick}><Upload className="mr-2 h-4 w-4" /> Browse…</Button>
             </div>
+          </div>
+
+          {(profileHeader.length > 0 || tableHeaders.length > 0 || headers.length > 0) && (
+            <div className="flex flex-wrap gap-2 text-xs">
+              {profileHeader.length > 0 && <Badge variant="secondary">Profile: {profileHeader.join(" · ")}</Badge>}
+              {tableHeaders.length > 0 && <Badge variant="outline">Tables: {tableHeaders.join(" · ")}</Badge>}
+              {tables.length > 0 && <Badge variant="outline">{tables.length} table(s) detected{profile ? ` · ${profile}` : ""}</Badge>}
+              {headers.length > 0 && <Badge variant="secondary">{headers.length} columns</Badge>}
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <Button variant="secondary" disabled={!path.trim() || busy} onClick={preview}><Eye className="mr-2 h-4 w-4" /> {busy ? "Working…" : "Preview"}</Button>
+            <Button disabled={!path.trim() || busy} onClick={doImport}><Upload className="mr-2 h-4 w-4" /> {busy ? "Importing…" : "Import atomically"}</Button>
+          </div>
+
+          {hasPreview && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-xs font-medium">
+                Preview <Badge variant="secondary">{rows.length} row(s) shown</Badge>
+                <span className="text-muted-foreground">· first {Math.min(rows.length, 10)} data rows</span>
+              </div>
+
+              {profileHeader.length > 0 && (
+                <div className="rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
+                  <span className="text-muted-foreground">Profile header:</span> {profileHeader.join(" , ")}
+                </div>
+              )}
+              {tableHeaders.length > 0 && (
+                <div className="rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
+                  <span className="text-muted-foreground">Table header:</span> {tableHeaders.join(" , ")}
+                </div>
+              )}
+
+              <div className="rounded-lg border overflow-hidden">
+                <ScrollArea className="max-h-[380px]">
+                  <Table>
+                    <TableHeader className="sticky top-0 bg-card z-10">
+                      <TableRow>
+                        {headers.map((h, idx) => {
+                          const th = tableHeaders[idx] ?? "";
+                          return (
+                            <TableHead key={idx} className="font-mono text-xs whitespace-nowrap">
+                              {th ? <><span className="text-muted-foreground">{th}.</span>{h}</> : h}
+                            </TableHead>
+                          );
+                        })}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {rows.map((row, i) => (
+                        <TableRow key={i}>
+                          {headers.map((_, j) => (
+                            <TableCell key={j} className="font-mono text-xs max-w-[180px] truncate" title={row[j] ?? ""}>
+                              {row[j] ?? ""}
+                            </TableCell>
+                          ))}
+                        </TableRow>
+                      ))}
+                      {rows.length === 0 && (
+                        <TableRow><TableCell colSpan={headers.length || 1} className="text-center text-muted-foreground py-8">No data rows in preview.</TableCell></TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </ScrollArea>
+              </div>
+
+              {lines.length > 0 && (
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-muted-foreground">Raw preview lines ({lines.length})</summary>
+                  <ScrollArea className="mt-2 max-h-[200px] rounded border bg-muted p-2">
+                    <pre className="font-mono text-[11px] whitespace-pre-wrap break-all">{lines.join("\n")}</pre>
+                  </ScrollArea>
+                </details>
+              )}
+            </div>
+          )}
+
+          {!hasPreview && !busy && path && (
+            <p className="text-xs text-muted-foreground flex gap-2"><AlertTriangle className="h-4 w-4 shrink-0" /> No preview yet — click Preview to validate headers and see the first rows before importing.</p>
           )}
         </CardContent>
       </Card>

@@ -29,12 +29,17 @@ export default function SettingsPage() {
   useEffect(() => {
     api.listThemes().then(setThemes).catch(() => setThemes(["ayu_dark","ayu_light","catppuccin_mocha"]));
     api.getSettings().then((s: any) => {
-      if (s?.raw) {
-        // parse minimal
-      } else {
-        if (s?.theme) setTheme(s.theme);
-        if (s?.language) setLanguage(s.language);
-      }
+      const raw = s?.raw ?? "";
+      const themeFromRaw = raw.match?.(/theme\s*=\s*"([^"]+)"/)?.[1];
+      const langFromRaw = raw.match?.(/language\s*=\s*"([^"]+)"/)?.[1];
+      const t = s?.theme ?? themeFromRaw;
+      const l = s?.language ?? langFromRaw;
+      if (t) setTheme(t);
+      if (l) setLanguage(l);
+      if (s?.gui?.font_family) setFontFamily(s.gui.font_family);
+      if (s?.gui?.font_size) setFontSize(Number(s.gui.font_size));
+      if (s?.gui?.icon_style) setIconStyle(s.gui.icon_style);
+      if (typeof s?.gui?.gpu_renderer === "boolean") setGpu(s.gui.gpu_renderer);
     }).catch(() => {});
     api.getEndpoint().then(setEndpoint).catch(() => {});
   }, []);
@@ -42,9 +47,15 @@ export default function SettingsPage() {
   async function save(section: string, key: string, value: string | number | boolean) {
     try {
       await api.saveSettings({ [`${section}.${key}`]: value });
-      setStatus(`Saved ${section}.${key}`);
+      setStatus(`Saved ${section}.${key} = ${String(value)}`);
       ui.setStatus(`Saved ${section}.${key}`);
-    } catch (e: any) { setStatus(String(e)); }
+      if (section === "colors" && key === "theme") {
+        const { applyTheme, themeFor } = await import("@/lib/theme");
+        applyTheme(themeFor(String(value)));
+        const dark = String(value).toLowerCase().includes("dark") || String(value).toLowerCase().includes("mocha") || String(value).toLowerCase().includes("night");
+        document.documentElement.classList.toggle("dark", dark);
+      }
+    } catch (e: any) { setStatus(String(e?.message ?? e)); }
   }
 
   return (

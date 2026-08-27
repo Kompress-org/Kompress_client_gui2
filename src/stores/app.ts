@@ -56,16 +56,40 @@ type WorkspaceState = {
   setSelectedTable: (t: string, profile: string) => void;
 };
 
+const WS_PROFILE_KEY = "workspace:selectedProfile";
+const WS_TABLE_KEY = "workspace:selectedTable";
+const WS_TABLE_PROFILE_KEY = "workspace:selectedProfileForTable";
+function wsStored(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+function wsPersist(key: string, value: string) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {}
+}
+
 export const useWorkspace = create<WorkspaceState>((set) => ({
   profiles: [],
-  selectedProfile: "",
+  selectedProfile: wsStored(WS_PROFILE_KEY),
   tables: [],
-  selectedTable: "",
-  selectedProfileForTable: "",
+  selectedTable: wsStored(WS_TABLE_KEY),
+  selectedProfileForTable: wsStored(WS_TABLE_PROFILE_KEY),
   setProfiles: (profiles) => set({ profiles }),
-  setSelectedProfile: (selectedProfile) => set({ selectedProfile }),
+  setSelectedProfile: (selectedProfile) => {
+    wsPersist(WS_PROFILE_KEY, selectedProfile);
+    set({ selectedProfile });
+  },
   setTables: (tables) => set({ tables }),
-  setSelectedTable: (selectedTable, selectedProfileForTable) => set({ selectedTable, selectedProfileForTable }),
+  setSelectedTable: (selectedTable, selectedProfileForTable) => {
+    wsPersist(WS_TABLE_KEY, selectedTable);
+    wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
+    set({ selectedTable, selectedProfileForTable });
+  },
 }));
 
 type UiState = {
@@ -79,12 +103,28 @@ type UiState = {
   setStatus: (s: string) => void;
 };
 
+const SIDEBAR_KEY = "ui:sidebarCollapsed";
+function initialSidebarCollapsed(): boolean {
+  try {
+    const raw = localStorage.getItem(SIDEBAR_KEY);
+    if (raw !== null) return raw === "true";
+  } catch {}
+  return false;
+}
+
 export const useUi = create<UiState>((set) => ({
-  sidebarCollapsed: false,
+  sidebarCollapsed: initialSidebarCollapsed(),
   route: "home",
   busy: false,
   statusMessage: "",
-  toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+  toggleSidebar: () =>
+    set((s) => {
+      const next = !s.sidebarCollapsed;
+      try {
+        localStorage.setItem(SIDEBAR_KEY, String(next));
+      } catch {}
+      return { sidebarCollapsed: next };
+    }),
   setRoute: (route) => set({ route }),
   setBusy: (busy) => set({ busy }),
   setStatus: (statusMessage) => set({ statusMessage }),

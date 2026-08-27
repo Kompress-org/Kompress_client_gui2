@@ -22,14 +22,16 @@ export default function LoginPage() {
 
   async function onLogin(e: React.FormEvent) {
     e.preventDefault();
+    if (!username.trim()) { setError("Username is required"); return; }
+    if (!password) { setError("Password is required"); return; }
     auth.setBusy(true); setError("");
     try {
-      const res = await api.login(username, password);
+      const res = await api.login(username.trim(), password);
       auth.setAuthenticated(true);
       auth.setUser(res.username, res.role);
       nav("/home");
     } catch (err: any) {
-      setError(String(err));
+      setError(String(err?.message ?? err));
     } finally { auth.setBusy(false); }
   }
 
