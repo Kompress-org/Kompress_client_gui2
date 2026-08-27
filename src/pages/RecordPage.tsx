@@ -8,11 +8,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Separator } from "@/components/ui/separator";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, Focus } from "lucide-react";
+import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, Focus, Info, X } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { diagnosticsFor, semanticKindFor, dataFactsFor, parseDecimalExact } from "@/lib/forms/semantics";
@@ -156,6 +154,7 @@ export default function RecordPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [factsOpen, setFactsOpen] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [linkPickerField, setLinkPickerField] = useState("");
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
@@ -721,63 +720,58 @@ export default function RecordPage() {
   const titleText = form?.activeFilter ? `${table} [filtered]` : (table ?? "");
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      {/* breadcrumb — keep minimal */}
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => nav("/tables")}><ArrowLeft className="h-4 w-4" /> Tables</Button>
-        <span className="opacity-40">/</span>
-        <span className="truncate font-medium text-foreground">{table}</span>
-        <span className="truncate opacity-60">· {profile}</span>
-        <div className="ml-auto flex items-center gap-2">
-          {filtered && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">FILTERED</span>}
-          {dirty && <span className="text-[11px] text-amber-600">• Unsaved</span>}
-          {busy && <span className="text-[11px]">Working…</span>}
-        </div>
-      </div>
-
-      <div className="border-b pb-3">
-        <h1 className="truncate text-xl font-semibold tracking-tight">{titleText}</h1>
-      </div>
-
-      {/* compact toolbar — prev/next + edit flow; richness stays behind focus/hotkeys */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Button variant="outline" size="sm" className="h-7" disabled={busy || (form.hasUnsavedChanges ? true : form.id ? false : form.currentPosition <= 1)} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
-        <Button variant="outline" size="sm" className="h-7" disabled={busy || (form.hasUnsavedChanges ? true : !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
-        <Button variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
-        <div className="ml-auto flex items-center gap-1.5">
-          <span className="mr-1 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-            {positionText} <span className="font-sans">{form.totalCount === 0 ? "· no rows" : `· ${form.totalCount} rows`}</span>
+    <div className="mx-auto max-w-6xl space-y-3">
+      <div className="rounded-lg border bg-card px-3 py-2 shadow-sm">
+        <div className="flex min-w-0 items-center gap-2">
+          <Button variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => nav("/tables")} aria-label="Back to tables"><ArrowLeft className="h-4 w-4" /></Button>
+          <div className="flex min-w-0 items-baseline gap-2">
+            <h1 className="truncate text-base font-semibold tracking-tight">{titleText}</h1>
+            <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
+          </div>
+          {filtered && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">FILTERED</span>}
+          {dirty && <span className="shrink-0 text-[11px] text-amber-600">• Unsaved</span>}
+          {busy && <span className="shrink-0 text-[11px] text-muted-foreground">Working…</span>}
+          <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
+            {positionText} <span className="hidden font-sans sm:inline">{form.totalCount === 0 ? "· no rows" : `· ${form.totalCount} rows`}</span>
           </span>
-          {!editing ? (
-            <>
-              <Button size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
-              <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => {
-                const next: FormStateShape = {
-                  ...form,
-                  values: [...form.values],
-                  baselineValues: [...form.baselineValues],
-                  stickyValues: { ...form.stickyValues },
-                  lastRowValues: { ...form.lastRowValues },
-                  linkDisplayMap: { ...form.linkDisplayMap },
-                  carryRules: { ...form.carryRules },
-                  quantityLedgerFields: new Set(form.quantityLedgerFields),
-                  serverOwnedFields: new Set(form.serverOwnedFields),
-                  referenceDisplayFields: new Set(form.referenceDisplayFields),
-                  childReferenceFields: new Set(form.childReferenceFields),
-                };
-                beginNewRow(next);
-                setForm(next);
-                setActive(0);
-                setEditing(true);
-              }}>New</Button>
-            </>
-          ) : (
-            <>
-              <Button size="sm" variant="ghost" className="h-7" disabled={busy} onClick={() => { setEditing(false); if (dirty) loadLast(); }}>{dirty ? "Discard" : "Cancel"}</Button>
-              <Button size="sm" className="h-7" disabled={busy || !dirty} onClick={() => handleSave()}>Save</Button>
-              <Button size="sm" variant="secondary" className="h-7" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>Save & next</Button>
-            </>
-          )}
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2">
+          <Button variant="outline" size="sm" className="h-7" disabled={busy || (form.hasUnsavedChanges ? true : form.id ? false : form.currentPosition <= 1)} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
+          <Button variant="outline" size="sm" className="h-7" disabled={busy || (form.hasUnsavedChanges ? true : !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
+          <Button variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
+          <div className="ml-auto flex items-center gap-1.5">
+            {!editing ? (
+              <>
+                <Button size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
+                <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => {
+                  const next: FormStateShape = {
+                    ...form,
+                    values: [...form.values],
+                    baselineValues: [...form.baselineValues],
+                    stickyValues: { ...form.stickyValues },
+                    lastRowValues: { ...form.lastRowValues },
+                    linkDisplayMap: { ...form.linkDisplayMap },
+                    carryRules: { ...form.carryRules },
+                    quantityLedgerFields: new Set(form.quantityLedgerFields),
+                    serverOwnedFields: new Set(form.serverOwnedFields),
+                    referenceDisplayFields: new Set(form.referenceDisplayFields),
+                    childReferenceFields: new Set(form.childReferenceFields),
+                  };
+                  beginNewRow(next);
+                  setForm(next);
+                  setActive(0);
+                  setEditing(true);
+                }}>New</Button>
+              </>
+            ) : (
+              <>
+                <Button size="sm" variant="ghost" className="h-7" disabled={busy} onClick={() => { setEditing(false); if (dirty) loadLast(); }}>{dirty ? "Discard" : "Cancel"}</Button>
+                <Button size="sm" className="h-7" disabled={busy || !dirty} onClick={() => handleSave()}>Save</Button>
+                <Button size="sm" variant="secondary" className="h-7" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>Save & next</Button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -893,13 +887,6 @@ export default function RecordPage() {
                         <div className="space-y-1.5">
                           {f.linkDisplay && <div className="text-xs text-muted-foreground">→ {f.linkDisplay}</div>}
                           {f.isComputedScript && !editing && <p className="text-xs text-muted-foreground">Computed — server derives on save.</p>}
-                          {f.facts.length > 0 && (
-                            <div className="flex flex-wrap gap-1">
-                              {f.facts.map(([k, v]) => (
-                                <span key={k} className="rounded border bg-muted px-1.5 py-0.5 text-[10px]"><span className="text-muted-foreground">{k}:</span> <span className="font-medium">{v}</span></span>
-                              ))}
-                            </div>
-                          )}
                           {(f.def.isLink) && (
                             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                               {f.def.linkTargetTable && (
@@ -922,6 +909,30 @@ export default function RecordPage() {
         </CardContent>
       </Card>
       <p className="text-center text-xs text-muted-foreground">↑↓ focus · Enter edit · Tab next field — validation, scripts, and Steel computed stay active underneath. Carry is configured on Tables → Settings.</p>
+
+      {activeView?.facts.length ? (
+        factsOpen ? (
+          <aside className="fixed bottom-4 right-4 z-30 w-64 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-xl" aria-label="Focused field information">
+            <div className="flex items-center gap-2 border-b px-3 py-2">
+              <Info className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-xs font-medium">{activeView.def.originalDisplayName}</span>
+              <Button variant="ghost" size="icon-xs" onClick={() => setFactsOpen(false)} aria-label="Close field information"><X /></Button>
+            </div>
+            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 px-3 py-2.5 text-xs">
+              {activeView.facts.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="font-medium tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </aside>
+        ) : (
+          <Button variant="outline" size="sm" className="fixed bottom-4 right-4 z-30 h-8 bg-card shadow-lg" onClick={() => setFactsOpen(true)}>
+            <Info className="h-3.5 w-3.5" /> Field info
+          </Button>
+        )
+      ) : null}
 
       <Dialog open={showPreview === "ledger"} onOpenChange={(o) => !o && setShowPreview(null)}>
         <DialogContent className="max-w-3xl">
