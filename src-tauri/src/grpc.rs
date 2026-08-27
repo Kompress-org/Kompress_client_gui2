@@ -172,8 +172,12 @@ impl GrpcClient {
     let c = self.tables_data.get_table_data_count(req).await.context("GetTableDataCount failed")?.into_inner().count;
     Ok(u64::try_from(c).unwrap_or(0))
   }
-  pub async fn get_last_table_data(&mut self, profile_name: String, table_name: String) -> Result<common::proto::komp_ac::tables_data::GetLastTableDataResponse> {
-    let req = self.authenticated_request(common::proto::komp_ac::tables_data::GetLastTableDataRequest{ profile_name, table_name })?;
+  pub async fn get_last_table_data(&mut self, profile_name: String, table_name: String, navigation_mode: common::proto::komp_ac::tables_data::RowNavigationMode) -> Result<common::proto::komp_ac::tables_data::GetLastTableDataResponse> {
+    let req = self.authenticated_request(common::proto::komp_ac::tables_data::GetLastTableDataRequest{
+      profile_name,
+      table_name,
+      navigation_mode: navigation_mode as i32,
+    })?;
     Ok(self.tables_data.get_last_table_data(req).await.context("GetLastTableData failed")?.into_inner())
   }
   pub async fn get_table_data(&mut self, profile_name: String, table_name: String, id: i64) -> Result<common::proto::komp_ac::tables_data::GetTableDataResponse> {
@@ -184,8 +188,15 @@ impl GrpcClient {
     let req = self.authenticated_request(common::proto::komp_ac::tables_data::GetTableDataVersionRequest{ profile_name, table_name, id, version })?;
     Ok(self.tables_data.get_table_data_version(req).await.context("GetTableDataVersion failed")?.into_inner())
   }
-  pub async fn get_adjacent_table_data(&mut self, profile_name: String, table_name: String, anchor_id: i64, direction: common::proto::komp_ac::tables_data::RowIdDirection) -> Result<common::proto::komp_ac::tables_data::GetAdjacentTableDataResponse> {
-    let req = self.authenticated_request(common::proto::komp_ac::tables_data::GetAdjacentTableDataRequest{ profile_name, table_name, anchor_id, direction: direction as i32 })?;
+  pub async fn get_adjacent_table_data(&mut self, profile_name: String, table_name: String, anchor_id: i64, direction: common::proto::komp_ac::tables_data::RowIdDirection, navigation_mode: common::proto::komp_ac::tables_data::RowNavigationMode, anchor_position: u64) -> Result<common::proto::komp_ac::tables_data::GetAdjacentTableDataResponse> {
+    let req = self.authenticated_request(common::proto::komp_ac::tables_data::GetAdjacentTableDataRequest{
+      profile_name,
+      table_name,
+      anchor_id,
+      direction: direction as i32,
+      navigation_mode: navigation_mode as i32,
+      anchor_position,
+    })?;
     Ok(self.tables_data.get_adjacent_table_data(req).await.context("GetAdjacentTableData failed")?.into_inner())
   }
   pub async fn post_table_data(&mut self, profile_name: String, table_name: String, data: std::collections::HashMap<String, common::proto::google::protobuf::Value>, op: PostOperation) -> Result<common::proto::komp_ac::tables_data::PostTableDataResponse> {
@@ -301,7 +312,13 @@ impl GrpcClient {
     Ok(self.table_validation.update_field_validation(req).await.context("UpdateFieldValidation failed")?.into_inner())
   }
   pub async fn get_table_data_by_position(&mut self, profile_name: String, table_name: String, position: i32) -> Result<common::proto::komp_ac::tables_data::GetTableDataResponse> {
-    let req = self.authenticated_request(common::proto::komp_ac::tables_data::GetTableDataByPositionRequest{ profile_name, table_name, position })?;
+    let req = self.authenticated_request(common::proto::komp_ac::tables_data::GetTableDataByPositionRequest{
+      profile_name,
+      table_name,
+      position,
+      record_id: 0,
+      navigation_mode: common::proto::komp_ac::tables_data::RowNavigationMode::Position as i32,
+    })?;
     Ok(self.tables_data.get_table_data_by_position(req).await.context("GetTableDataByPosition failed")?.into_inner())
   }
   pub async fn get_table_update_impact(&mut self, req: common::proto::komp_ac::tables_data::TableUpdateImpactRequest) -> Result<common::proto::komp_ac::tables_data::TableUpdateImpactResponse> {

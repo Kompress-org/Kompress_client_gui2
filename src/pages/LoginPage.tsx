@@ -27,7 +27,7 @@ export default function LoginPage() {
     try {
       const res = await api.login(username.trim(), password || "");
       auth.setAuthenticated(true);
-      auth.setUser(res.username, res.role);
+      auth.setUser(res.username, res.role, res.timezone, res.phone_country);
       try {
         const snap: any = await api.getAuthorization();
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];

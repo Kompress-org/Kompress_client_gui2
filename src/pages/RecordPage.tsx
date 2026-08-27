@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
-import { useWorkspace, useUi } from "@/stores/app";
+import { useAuth, useWorkspace, useUi } from "@/stores/app";
 import { LinkPicker, WorkspacePicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, Focus, Info, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, Focus, Info } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { diagnosticsFor, semanticKindFor, dataFactsFor, parseDecimalExact } from "@/lib/forms/semantics";
@@ -48,6 +49,25 @@ type FieldView = {
 };
 
 const SYSTEM_COLS = new Set(["id", "deleted", "created_at", "row_revision"]);
+type NavigationMode = "id" | "position";
+
+function storedNavigationMode(profile: string, table: string): NavigationMode {
+  try {
+    return localStorage.getItem(`record:navigation:${profile}/${table}`) === "position" ? "position" : "id";
+  } catch {
+    return "id";
+  }
+}
+
+function navigationBounds(response: any, fallback: { current: number; total: number }) {
+  const navigation = response?.navigation ?? response?.row?.navigation;
+  const current = Number(navigation?.current);
+  const total = Number(navigation?.total);
+  return {
+    current: Number.isFinite(current) ? current : fallback.current,
+    total: Number.isFinite(total) ? total : fallback.total,
+  };
+}
 
 function buildFieldDefinitions(columns: any[], profileDetails?: any, tableName?: string, scripts: FormTableScript[] = []): FieldDefinition[] {
   const tableDetail = (profileDetails?.tables ?? []).find((t: any) => t.name === tableName);
@@ -131,10 +151,12 @@ function buildFieldDefinitions(columns: any[], profileDetails?: any, tableName?:
 export default function RecordPage() {
   const ws = useWorkspace();
   const ui = useUi();
+  const auth = useAuth();
   const nav = useNavigate();
 
   const table = ws.selectedTable;
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
+  const [navigationMode, setNavigationMode] = useState<NavigationMode>(() => storedNavigationMode(profile, table));
 
   const [form, setForm] = useState<FormStateShape | null>(null);
   const [tableScripts, setTableScripts] = useState<FormTableScript[]>([]);
@@ -154,7 +176,6 @@ export default function RecordPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [factsOpen, setFactsOpen] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [linkPickerField, setLinkPickerField] = useState("");
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
@@ -202,7 +223,7 @@ export default function RecordPage() {
     setError("");
     try {
       const [last, structure, details, scriptsRes, validationRes] = await Promise.all([
-        api.getLastRecord(profile, table),
+        api.getLastRecord(profile, table, navigationMode),
         api.getTableStructure(profile, table).catch(() => ({ columns: [] }) as any),
         api.getProfileDetails(profile).catch(() => null as any),
         api.getTableScripts(profile, table).catch(() => ({ scripts: [] }) as any),
@@ -276,8 +297,12 @@ export default function RecordPage() {
       next.id = Number.isFinite(idNum) && idNum > 0 ? idNum : 0;
       next.rowRevision = Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0) || 0;
       const lastIdNum = Number(last.last_id ?? last.lastId ?? idNum ?? 0);
-      next.totalCount = Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : next.id > 0 ? next.id : 0;
-      next.currentPosition = next.totalCount > 0 ? Math.max(next.totalCount, next.id || 1) : 1;
+      const bounds = navigationBounds(last, {
+        current: Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 1,
+        total: Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0,
+      });
+      next.totalCount = bounds.total;
+      next.currentPosition = bounds.current;
       if (next.id === 0) {
         beginNewRow(next);
         setEditing(true);
@@ -297,10 +322,12 @@ export default function RecordPage() {
   }
 
   useEffect(() => {
-    if (table) loadLast();
-    else nav("/tables");
+    if (!table) { nav("/tables"); return; }
+    const stored = storedNavigationMode(profile, table);
+    if (stored !== navigationMode) { setNavigationMode(stored); return; }
+    loadLast();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [table, profile]);
+  }, [table, profile, navigationMode]);
 
   const fieldViews: FieldView[] = useMemo(() => {
     if (!form) return [];
@@ -331,7 +358,8 @@ export default function RecordPage() {
         diagnostic = primary.message;
         diagnosticLevel = primary.level as any;
       }
-      const facts = dataFactsFor(kind, value);
+      const semanticFacts = dataFactsFor(kind, value, { timezone: auth.timezone, phoneCountry: auth.phoneCountry });
+      const facts = diagnostic ? semanticFacts.filter(([label]) => label === "Corrected value") : semanticFacts;
       const modified = !form.referenceDisplayFields.has(idx) && !form.childReferenceFields.has(idx) && value !== (form.baselineValues[idx] ?? "");
       const isBoolean = def.dataType.toLowerCase().includes("bool");
       return {
@@ -350,7 +378,7 @@ export default function RecordPage() {
         isComputedScript: computedSet.has(def.dataKey),
       };
     });
-  }, [form, tableScripts, fieldValidations]);
+  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry]);
 
   const activeView = fieldViews[active];
 
@@ -548,7 +576,7 @@ export default function RecordPage() {
         setBusy(true);
         setError("");
         try {
-          const last: any = await api.getLastRecord(profile, table);
+          const last: any = await api.getLastRecord(profile, table, navigationMode);
           const row = last.row ?? last.data ?? last;
           const data: Record<string, string> = row?.data ?? row ?? {};
           if (!data || Object.keys(data).length === 0) return;
@@ -569,8 +597,8 @@ export default function RecordPage() {
             childReferenceFields: new Set(form.childReferenceFields),
             id: idNum,
             rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
-            totalCount: form.totalCount,
-            currentPosition: form.totalCount > 0 ? form.totalCount : 1,
+            totalCount: navigationBounds(last, { current: form.currentPosition, total: form.totalCount }).total,
+            currentPosition: navigationBounds(last, { current: form.currentPosition, total: form.totalCount }).current,
           };
           syncBaseline(next);
           await hydrateLinks(next);
@@ -589,7 +617,8 @@ export default function RecordPage() {
     setBusy(true);
     setError("");
     try {
-      const r: any = await api.getAdjacentRecord(profile, table, Number(form.id), dir);
+      const r: any = await api.getAdjacentRecord(profile, table, Number(form.id), dir, navigationMode, form.currentPosition);
+      const bounds = navigationBounds(r, { current: form.currentPosition, total: form.totalCount });
       const data: Record<string, string> = r.row?.data ?? r.data ?? {};
       if (!data || Object.keys(data).length === 0) {
         if (dir > 0) {
@@ -605,6 +634,8 @@ export default function RecordPage() {
             serverOwnedFields: new Set(form.serverOwnedFields),
             referenceDisplayFields: new Set(form.referenceDisplayFields),
             childReferenceFields: new Set(form.childReferenceFields),
+            totalCount: bounds.total,
+            currentPosition: bounds.current,
           };
           beginNewRow(next);
           setForm(next);
@@ -627,8 +658,8 @@ export default function RecordPage() {
         childReferenceFields: new Set(form.childReferenceFields),
         id: Number(data.id ?? r.row?.id ?? 0) || Number(form.id) + dir,
         rowRevision: Number(data.row_revision ?? data.rowRevision ?? 0),
-        totalCount: form.totalCount,
-        currentPosition: Number(data.id ?? 0) || form.currentPosition + dir,
+        totalCount: bounds.total,
+        currentPosition: bounds.current,
       };
       syncBaseline(next);
       await hydrateLinks(next);
@@ -703,20 +734,7 @@ export default function RecordPage() {
     return <div className="p-6 text-sm text-muted-foreground">{busy ? "Loading form…" : "Loading…"}</div>;
   }
 
-  // TUI parity: `render_form_page` — title left, position right, canvas below
-  const positionText = (() => {
-    if (!form) return "";
-    const total = form.totalCount;
-    const pos = form.currentPosition;
-    if (!form.activeFilter) {
-      if (form.id > 0) return `Record #${form.id}`;
-      return "New Entry";
-    }
-    if (total === 0 && pos === 1) return "New Entry";
-    if (pos > total && total > 0) return `New Entry (${pos})`;
-    if (total === 0 && pos > 1) return `New Entry (${pos})`;
-    return `${pos}/${total}`;
-  })();
+  const positionText = `${form.currentPosition}/${form.totalCount}`;
   const titleText = form?.activeFilter ? `${table} [filtered]` : (table ?? "");
 
   return (
@@ -731,9 +749,6 @@ export default function RecordPage() {
           {filtered && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">FILTERED</span>}
           {dirty && <span className="shrink-0 text-[11px] text-amber-600">• Unsaved</span>}
           {busy && <span className="shrink-0 text-[11px] text-muted-foreground">Working…</span>}
-          <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-            {positionText} <span className="hidden font-sans sm:inline">{form.totalCount === 0 ? "· no rows" : `· ${form.totalCount} rows`}</span>
-          </span>
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2">
@@ -741,6 +756,14 @@ export default function RecordPage() {
           <Button variant="outline" size="sm" className="h-7" disabled={busy || (form.hasUnsavedChanges ? true : !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
           <Button variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
           <div className="ml-auto flex items-center gap-1.5">
+            <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{positionText}</span>
+            <Select value={navigationMode} disabled={busy || editing} onValueChange={(value: NavigationMode) => {
+              try { localStorage.setItem(`record:navigation:${profile}/${table}`, value); } catch {}
+              setNavigationMode(value);
+            }}>
+              <SelectTrigger className="h-7 w-[104px] text-xs" aria-label="Record navigation mode"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="id">ID</SelectItem><SelectItem value="position">Position</SelectItem></SelectContent>
+            </Select>
             {!editing ? (
               <>
                 <Button size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
@@ -910,29 +933,26 @@ export default function RecordPage() {
       </Card>
       <p className="text-center text-xs text-muted-foreground">↑↓ focus · Enter edit · Tab next field — validation, scripts, and Steel computed stay active underneath. Carry is configured on Tables → Settings.</p>
 
-      {activeView?.facts.length ? (
-        factsOpen ? (
-          <aside className="fixed bottom-4 right-4 z-30 w-64 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-xl" aria-label="Focused field information">
-            <div className="flex items-center gap-2 border-b px-3 py-2">
-              <Info className="h-3.5 w-3.5 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate text-xs font-medium">{activeView.def.originalDisplayName}</span>
-              <Button variant="ghost" size="icon-xs" onClick={() => setFactsOpen(false)} aria-label="Close field information"><X /></Button>
+      {activeView && (
+        <aside className="fixed bottom-4 right-4 z-30 w-64 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-xl" aria-label="Focused field information">
+          <div className="flex items-center gap-2 border-b px-3 py-2">
+            <Info className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate text-xs font-medium">{activeView.def.originalDisplayName}</span>
+          </div>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 px-3 py-2.5 text-xs">
+            <div className="contents">
+              <dt className="text-muted-foreground">Type</dt>
+              <dd className="max-w-36 truncate text-right font-medium" title={activeView.def.dataType}>{activeView.def.dataType}</dd>
             </div>
-            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 px-3 py-2.5 text-xs">
-              {activeView.facts.map(([label, value]) => (
-                <div key={label} className="contents">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="font-medium tabular-nums">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </aside>
-        ) : (
-          <Button variant="outline" size="sm" className="fixed bottom-4 right-4 z-30 h-8 bg-card shadow-lg" onClick={() => setFactsOpen(true)}>
-            <Info className="h-3.5 w-3.5" /> Field info
-          </Button>
-        )
-      ) : null}
+            {activeView.facts.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="max-w-36 truncate text-right font-medium tabular-nums" title={value}>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </aside>
+      )}
 
       <Dialog open={showPreview === "ledger"} onOpenChange={(o) => !o && setShowPreview(null)}>
         <DialogContent className="max-w-3xl">

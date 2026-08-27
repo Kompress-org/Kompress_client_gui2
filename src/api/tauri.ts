@@ -1,19 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
 
+type AuthSession = { token: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string };
+
 export const api = {
   getEndpoint: () => invoke<string>("get_endpoint"),
   setEndpoint: (endpoint: string) => invoke<string>("set_endpoint", { endpoint }),
   testConnection: (endpoint: string) => invoke<string>("test_connection", { endpoint }),
 
-  login: (username: string, password: string) => invoke<{ token: string; role: string; username: string; permissions_len: number }>("login", { username, password }),
+  login: (username: string, password: string) => invoke<AuthSession>("login", { username, password }),
   register: (p: { username: string; email: string; password: string; confirmation: string; timezone: string; phoneCountry: string }) =>
-    invoke<{ token: string; role: string; username: string; permissions_len: number }>("register", {
+    invoke<AuthSession>("register", {
       username: p.username, email: p.email, password: p.password, confirmation: p.confirmation, timezone: p.timezone, phoneCountry: p.phoneCountry,
     }),
   logout: () => invoke<void>("logout"),
   changePassword: (current: string, replacement: string, confirmation: string) =>
     invoke<void>("change_password", { current, replacement, confirmation }),
-  restoreSession: () => invoke<{ token: string; role: string; username: string; permissions_len: number } | null>("restore_session"),
+  restoreSession: () => invoke<AuthSession | null>("restore_session"),
   getAuthorization: () => invoke<any>("get_authorization"),
 
   listProfiles: () => invoke<string[]>("list_profiles"),
@@ -22,10 +24,10 @@ export const api = {
   getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
   getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),
 
-  getLastRecord: (profileName: string, tableName: string) => invoke<any>("get_last_record", { profileName, tableName }),
+  getLastRecord: (profileName: string, tableName: string, navigationMode: "id" | "position") => invoke<any>("get_last_record", { profileName, tableName, navigationMode }),
   getRecord: (profileName: string, tableName: string, id: number) => invoke<any>("get_record", { profileName, tableName, id }),
-  getAdjacentRecord: (profileName: string, tableName: string, anchorId: number, direction: number) =>
-    invoke<any>("get_adjacent_record", { profileName, tableName, anchorId, direction }),
+  getAdjacentRecord: (profileName: string, tableName: string, anchorId: number, direction: number, navigationMode: "id" | "position", anchorPosition: number) =>
+    invoke<any>("get_adjacent_record", { profileName, tableName, anchorId, direction, navigationMode, anchorPosition }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>) => invoke<any>("create_record", { profileName, tableName, data }),
   updateRecord: (profileName: string, tableName: string, id: number, data: Record<string, any>, expectedRevision: number) =>

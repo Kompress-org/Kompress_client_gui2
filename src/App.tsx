@@ -94,7 +94,7 @@ export default function App() {
       .then((sess) => {
         if (sess) {
           auth.setAuthenticated(true);
-          auth.setUser(sess.username, sess.role);
+          auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country);
           api.getAuthorization().then((snap: any) => {
             const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
             auth.setPermissions(perms);

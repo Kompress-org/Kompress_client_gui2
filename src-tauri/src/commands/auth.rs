@@ -6,7 +6,14 @@ use tauri::State;
 pub struct LoginPayload { pub username: String, pub password: String }
 
 #[derive(Serialize, Clone)]
-pub struct AuthResponse { pub token: String, pub role: String, pub username: String, pub permissions_len: usize }
+pub struct AuthResponse {
+  pub token: String,
+  pub role: String,
+  pub username: String,
+  pub permissions_len: usize,
+  pub timezone: String,
+  pub phone_country: String,
+}
 
 fn validate_password_change(password: &str, confirmation: &str) -> Result<(), String> {
   if password != confirmation { return Err("Passwords do not match".into()); }
@@ -31,7 +38,14 @@ pub async fn login(state: State<'_, AppState>, username: String, password: Strin
   *state.auth_token.lock().unwrap() = Some(token.clone());
   *state.grpc.lock().unwrap() = Some(grpc);
   let _ = persist_auth_full(&resp, &token);
-  Ok(AuthResponse { token, role, username: resp.username.clone(), permissions_len: perms })
+  Ok(AuthResponse {
+    token,
+    role,
+    username: resp.username.clone(),
+    permissions_len: perms,
+    timezone: resp.timezone,
+    phone_country: resp.phone_country,
+  })
 }
 
 #[tauri::command]
@@ -82,6 +96,8 @@ pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthRe
   let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
   let token = v.get("access_token").and_then(|x| x.as_str()).unwrap_or("").to_string();
   let username = v.get("username").and_then(|x| x.as_str()).unwrap_or("").to_string();
+  let timezone = v.get("timezone").and_then(|x| x.as_str()).unwrap_or("").to_string();
+  let phone_country = v.get("phone_country").and_then(|x| x.as_str()).unwrap_or("").to_string();
   if token.is_empty() { return Ok(None); }
   // validate token still good, refresh authorization
   let endpoint = state.endpoint.lock().unwrap().clone();
@@ -92,7 +108,7 @@ pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthRe
   let mut grpc = GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
   grpc.auth_token = Some(token.clone());
   *state.grpc.lock().unwrap() = Some(grpc);
-  Ok(Some(AuthResponse { token, role: snap.role.clone(), username, permissions_len: snap.permissions.len() }))
+  Ok(Some(AuthResponse { token, role: snap.role.clone(), username, permissions_len: snap.permissions.len(), timezone, phone_country }))
 }
 
 fn persist_auth_full(resp: &common::proto::komp_ac::auth::LoginResponse, token: &str) -> anyhow::Result<()> {

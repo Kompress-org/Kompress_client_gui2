@@ -1,8 +1,16 @@
 use crate::state::AppState;
 use tauri::State;
 
+fn parse_navigation_mode(value: &str) -> Result<common::proto::komp_ac::tables_data::RowNavigationMode, String> {
+  match value {
+    "id" => Ok(common::proto::komp_ac::tables_data::RowNavigationMode::Id),
+    "position" => Ok(common::proto::komp_ac::tables_data::RowNavigationMode::Position),
+    _ => Err(format!("Unknown record navigation mode: {value}")),
+  }
+}
+
 #[tauri::command]
-pub async fn get_last_record(state: State<'_, AppState>, profile_name: String, table_name: String) -> Result<serde_json::Value, String> {
+pub async fn get_last_record(state: State<'_, AppState>, profile_name: String, table_name: String, navigation_mode: String) -> Result<serde_json::Value, String> {
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
     let c = g.as_ref().ok_or("not connected")?;
@@ -10,7 +18,7 @@ pub async fn get_last_record(state: State<'_, AppState>, profile_name: String, t
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
   client.auth_token = token;
-  let resp = client.get_last_table_data(profile_name, table_name).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.get_last_table_data(profile_name, table_name, parse_navigation_mode(&navigation_mode)?).await.map_err(|e| format!("{e:#}"))?;
   serde_json::to_value(resp).map_err(|e| e.to_string())
 }
 
@@ -28,7 +36,7 @@ pub async fn get_record(state: State<'_, AppState>, profile_name: String, table_
 }
 
 #[tauri::command]
-pub async fn get_adjacent_record(state: State<'_, AppState>, profile_name: String, table_name: String, anchor_id: i64, direction: i32) -> Result<serde_json::Value, String> {
+pub async fn get_adjacent_record(state: State<'_, AppState>, profile_name: String, table_name: String, anchor_id: i64, direction: i32, navigation_mode: String, anchor_position: u64) -> Result<serde_json::Value, String> {
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
     let c = g.as_ref().ok_or("not connected")?;
@@ -37,7 +45,7 @@ pub async fn get_adjacent_record(state: State<'_, AppState>, profile_name: Strin
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
   client.auth_token = token;
   let dir = if direction < 0 { common::proto::komp_ac::tables_data::RowIdDirection::Previous } else { common::proto::komp_ac::tables_data::RowIdDirection::Next };
-  let resp = client.get_adjacent_table_data(profile_name, table_name, anchor_id, dir).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.get_adjacent_table_data(profile_name, table_name, anchor_id, dir, parse_navigation_mode(&navigation_mode)?, anchor_position).await.map_err(|e| format!("{e:#}"))?;
   serde_json::to_value(resp).map_err(|e| e.to_string())
 }
 

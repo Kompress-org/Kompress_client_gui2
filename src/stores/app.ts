@@ -26,11 +26,13 @@ type AuthState = {
   authenticated: boolean;
   username: string;
   role: string;
+  timezone: string;
+  phoneCountry: string;
   permissions: Permission[];
   busy: boolean;
   statusMessage: string;
   setAuthenticated: (v: boolean) => void;
-  setUser: (u: string, r: string) => void;
+  setUser: (u: string, r: string, timezone?: string, phoneCountry?: string) => void;
   setPermissions: (p: Permission[]) => void;
   setBusy: (b: boolean) => void;
   setStatus: (s: string) => void;
@@ -41,15 +43,17 @@ export const useAuth = create<AuthState>((set) => ({
   authenticated: false,
   username: "",
   role: "",
+  timezone: "",
+  phoneCountry: "",
   permissions: [],
   busy: false,
   statusMessage: "Sign in to continue",
   setAuthenticated: (authenticated) => set({ authenticated }),
-  setUser: (username, role) => set({ username, role }),
+  setUser: (username, role, timezone = "", phoneCountry = "") => set({ username, role, timezone, phoneCountry }),
   setPermissions: (permissions) => set({ permissions }),
   setBusy: (busy) => set({ busy }),
   setStatus: (statusMessage) => set({ statusMessage }),
-  clear: () => set({ authenticated: false, username: "", role: "", permissions: [] }),
+  clear: () => set({ authenticated: false, username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),
 }));
 
 type WorkspaceState = {

@@ -4,6 +4,7 @@
 // Browser-side only — no Rust deps. Keeps wire parity where it matters.
 
 import type { FormCursorPolicy } from "./behaviour";
+import { parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/max";
 
 // ── decimal (common/src/decimal.rs) ──────────────────────────────────────
 
@@ -61,14 +62,14 @@ export function semanticKindFor(dataType: string): SemanticKind {
   if (t === "iban") return "iban";
   if (t === "email" || t === "email_address") return "email";
   if (t === "credit_card" || t === "credit-card") return "credit-card";
-  if (t === "gtin8" || t === "gtin-8") return "gtin-8";
-  if (t === "gtin12" || t === "gtin-12") return "gtin-12";
-  if (t === "gtin13" || t === "gtin-13") return "gtin-13";
-  if (t === "gtin14" || t === "gtin-14") return "gtin-14";
+  if (t === "gtin8" || t === "gtin-8" || t === "gtin_8") return "gtin-8";
+  if (t === "gtin12" || t === "gtin-12" || t === "gtin_12") return "gtin-12";
+  if (t === "gtin13" || t === "gtin-13" || t === "gtin_13") return "gtin-13";
+  if (t === "gtin14" || t === "gtin-14" || t === "gtin_14") return "gtin-14";
   if (t === "date") return "jiff-date";
   if (t === "time") return "jiff-time";
-  if (t === "instant" || t === "timestamptz" || t === "timestamp with time zone") return "jiff-instant";
-  if (t === "datetime" || t === "timestamp" || t === "timestamp without time zone") return "jiff-datetime";
+  if (t === "instant" || t === "user_datetime" || t === "timestamptz" || t === "timestamp with time zone") return "jiff-instant";
+  if (t === "datetime" || t === "raw_datetime" || t === "timestamp" || t === "timestamp without time zone") return "jiff-datetime";
   if (isDecimalDataType(t)) return "decimal";
   // also accept NUMERIC exactly as decimal helper does
   if (t === "numeric") return "decimal";
@@ -98,10 +99,10 @@ export function diagnosticsFor(kind: SemanticKind, raw: string): Diagnostic[] {
       const digits = raw.replace(/\D/g, "");
       return digits.length >= 12 && luhnValid(digits) ? [] : [{ level: "error", message: "Invalid card number" }];
     }
-    case "gtin-8": return raw.replace(/\D/g, "").length === 8 ? [] : [{ level: "error", message: "GTIN-8 must be 8 digits" }];
-    case "gtin-12": return raw.replace(/\D/g, "").length === 12 ? [] : [{ level: "error", message: "GTIN-12 must be 12 digits" }];
-    case "gtin-13": return raw.replace(/\D/g, "").length === 13 ? [] : [{ level: "error", message: "GTIN-13 must be 13 digits" }];
-    case "gtin-14": return raw.replace(/\D/g, "").length === 14 ? [] : [{ level: "error", message: "GTIN-14 must be 14 digits" }];
+    case "gtin-8": return gtinDiagnostics(raw, 8);
+    case "gtin-12": return gtinDiagnostics(raw, 12);
+    case "gtin-13": return gtinDiagnostics(raw, 13);
+    case "gtin-14": return gtinDiagnostics(raw, 14);
     case "jiff-date": return isValidDate(raw) ? [] : [{ level: "error", message: "Invalid date (YYYY-MM-DD)" }];
     case "jiff-time": return isValidTime(raw) ? [] : [{ level: "error", message: "Invalid time (HH:mm[:ss])" }];
     case "jiff-datetime":
@@ -135,15 +136,36 @@ function isValidDateTime(s: string): boolean {
 
 // ── data facts (right-pane details, mirrors state.rs::semantic_data_menu) ──
 
-export function dataFactsFor(kind: SemanticKind, raw: string): Array<[string, string]> {
+export function dataFactsFor(
+  kind: SemanticKind,
+  raw: string,
+  preferences: { timezone?: string; phoneCountry?: string } = {},
+): Array<[string, string]> {
   if (raw.trim() === "") return [];
   switch (kind) {
     case "decimal": return [];
-    case "phone": return []; // detailed facts need libphonenumber; leave empty browser-side
+    case "phone": {
+      const localeRegion = navigator.language.split("-")[1]?.toUpperCase() as CountryCode | undefined;
+      const configuredRegion = preferences.phoneCountry?.trim().toUpperCase() as CountryCode | undefined;
+      const phone = parsePhoneNumberFromString(raw, configuredRegion || localeRegion);
+      if (!phone) return [];
+      return [
+        ["Country", phone.country ?? "Unknown"],
+        ["Calling code", `+${phone.countryCallingCode}`],
+        ["Number type", phone.getType() ?? "Unknown"],
+      ];
+    }
     case "iban": {
       const compact = raw.replace(/\s+/g, "").toUpperCase();
       if (compact.length < 4) return [];
-      return [["Country", compact.slice(0, 2)], ["Check digits", compact.slice(2, 4)]];
+      const rows: Array<[string, string]> = [["Country", compact.slice(0, 2)]];
+      const bankRanges: Record<string, [number, number]> = {
+        AT: [4, 9], BE: [4, 7], CH: [4, 9], CZ: [4, 8], DE: [4, 12], ES: [4, 8], GB: [4, 8], IE: [4, 8], IT: [5, 10], NL: [4, 8], PL: [4, 12], SK: [4, 8],
+      };
+      const bankRange = bankRanges[compact.slice(0, 2)];
+      if (bankRange && compact.length >= bankRange[1]) rows.push(["Bank", compact.slice(...bankRange)]);
+      if (compact.startsWith("GB") && compact.length >= 14) rows.push(["Branch", compact.slice(8, 14)]);
+      return rows;
     }
     case "email": {
       const at = raw.indexOf("@");
@@ -151,13 +173,35 @@ export function dataFactsFor(kind: SemanticKind, raw: string): Array<[string, st
     }
     case "credit-card": {
       const digits = raw.replace(/\D/g, "");
-      return digits ? [["Digits", String(digits.length)]] : [];
+      const brand = cardBrand(digits);
+      return brand ? [["Card type", brand]] : [];
     }
-    case "jiff-date": {
+    case "gtin-8":
+    case "gtin-12":
+    case "gtin-13":
+    case "gtin-14": {
+      const digits = raw.replace(/\D/g, "");
+      const expectedLength = Number(kind.slice(5));
+      const rows: Array<[string, string]> = [["Format", `GTIN-${expectedLength}`]];
+      if (digits) rows.push(["Check digit", digits.at(-1) ?? ""]);
+      const corrected = repairGtin(digits, expectedLength);
+      if (corrected && corrected !== digits) rows.push(["Corrected value", corrected]);
+      return rows;
+    }
+    case "jiff-date":
+    case "jiff-datetime":
+    case "jiff-instant": {
       try {
-        const d = new Date(raw + "T00:00:00");
+        const datePart = raw.trim().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return [];
+        const d = new Date(`${datePart}T00:00:00Z`);
         if (isNaN(d.getTime())) return [];
-        return [["Weekday", ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d.getDay()]], ["Day of year", String(dayOfYear(d))]];
+        const rows: Array<[string, string]> = [
+          ["Weekday", new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(d)],
+          ["Day of year", String(dayOfYear(d))],
+        ];
+        if (kind === "jiff-instant") rows.unshift(["Timezone", preferences.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Unavailable"]);
+        return rows;
       } catch { return []; }
     }
     default: return [];
@@ -165,9 +209,33 @@ export function dataFactsFor(kind: SemanticKind, raw: string): Array<[string, st
 }
 
 function dayOfYear(d: Date): number {
-  const start = new Date(d.getFullYear(), 0, 0);
+  const start = new Date(Date.UTC(d.getUTCFullYear(), 0, 0));
   const diff = d.getTime() - start.getTime();
   return Math.floor(diff / 86400000);
+}
+
+function cardBrand(digits: string): string | null {
+  if (/^4/.test(digits)) return "Visa";
+  if (/^(5[1-5]|2(?:2[2-9]|[3-6]\d|7[01]|720))/.test(digits)) return "Mastercard";
+  if (/^3[47]/.test(digits)) return "American Express";
+  if (/^(6011|65|64[4-9])/.test(digits)) return "Discover";
+  if (/^35/.test(digits)) return "JCB";
+  if (/^3(?:0[0-5]|[68])/.test(digits)) return "Diners Club";
+  if (/^(50|5[6-9]|6)/.test(digits)) return "Maestro";
+  return null;
+}
+
+function repairGtin(digits: string, expectedLength: number): string | null {
+  if (!/^\d+$/.test(digits) || digits.length !== expectedLength) return null;
+  const body = digits.slice(0, -1);
+  const sum = [...body].reverse().reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 3 : 1), 0);
+  return `${body}${(10 - (sum % 10)) % 10}`;
+}
+
+function gtinDiagnostics(raw: string, expectedLength: number): Diagnostic[] {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length !== expectedLength) return [{ level: "error", message: `GTIN-${expectedLength} must be ${expectedLength} digits` }];
+  return repairGtin(digits, expectedLength) === digits ? [] : [{ level: "error", message: `Invalid GTIN-${expectedLength} check digit` }];
 }
 
 // ── cursor resolver (client/src/pages/forms/cursor.rs) ────────────────────
