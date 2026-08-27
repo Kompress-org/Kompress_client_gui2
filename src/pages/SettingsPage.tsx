@@ -132,7 +132,7 @@ export default function SettingsPage() {
       {status && <Alert><AlertDescription>{status}</AlertDescription></Alert>}
 
       <Tabs defaultValue="appearance" className="w-full">
-        <TabsList className="border border-border bg-muted/70">
+        <TabsList className="gap-1 border border-border bg-muted/70">
           <TabsTrigger value="appearance" className={settingsTabClassName}>Appearance</TabsTrigger>
           <TabsTrigger value="connection" className={settingsTabClassName}>Connection</TabsTrigger>
           <TabsTrigger value="language" className={settingsTabClassName}>Language</TabsTrigger>

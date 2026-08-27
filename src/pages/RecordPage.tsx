@@ -735,13 +735,8 @@ export default function RecordPage() {
         </div>
       </div>
 
-      {/* title + number — exactly what `ui.rs:15` renders */}
-      <div className="flex items-baseline justify-between gap-4 border-b pb-3">
+      <div className="border-b pb-3">
         <h1 className="truncate text-xl font-semibold tracking-tight">{titleText}</h1>
-        <span className="shrink-0 text-right font-mono text-sm text-muted-foreground tabular-nums">
-          {positionText}
-          <span className="ml-2 hidden text-xs font-sans sm:inline">{form.totalCount === 0 ? "· no rows" : `· ${form.totalCount} rows`}</span>
-        </span>
       </div>
 
       {/* compact toolbar — prev/next + edit flow; richness stays behind focus/hotkeys */}
@@ -750,6 +745,9 @@ export default function RecordPage() {
         <Button variant="outline" size="sm" className="h-7" disabled={busy || (form.hasUnsavedChanges ? true : !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
         <Button variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
         <div className="ml-auto flex items-center gap-1.5">
+          <span className="mr-1 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
+            {positionText} <span className="font-sans">{form.totalCount === 0 ? "· no rows" : `· ${form.totalCount} rows`}</span>
+          </span>
           {!editing ? (
             <>
               <Button size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>

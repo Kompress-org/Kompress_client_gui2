@@ -104,14 +104,14 @@ export function CommandPalette() {
         variant="outline"
         size="sm"
         onClick={() => setOpen(true)}
-        className="hidden bg-muted/30 text-xs text-muted-foreground md:flex"
+        className="h-8 w-8 justify-center bg-muted/30 px-0 text-xs text-muted-foreground md:w-72 md:justify-start md:px-3"
         aria-label="Open command palette"
       >
         <Search className="h-3.5 w-3.5" />
-        <span>Search…</span>
-        <span className="ml-4 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">⌘K</span>
+        <span className="hidden md:inline">Search commands…</span>
+        <kbd className="ml-auto hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[10px] lg:inline">⌘K</kbd>
       </Button>
-      <CommandDialog open={open} onOpenChange={setOpen}>
+      <CommandDialog open={open} onOpenChange={setOpen} showCloseButton={false}>
         <CommandInput placeholder="Go to… (tables, import, admin)" />
         <CommandList>
           <CommandEmpty>No results. Try “tables” or “settings”.</CommandEmpty>

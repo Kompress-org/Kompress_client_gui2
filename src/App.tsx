@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { CommandPalette } from "@/components/CommandPalette";
 import { api } from "@/api/tauri";
@@ -147,10 +148,16 @@ export default function App() {
       <div className="flex h-screen overflow-hidden bg-background">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b bg-card px-3">
-            <CommandPalette />
-            <div className="ml-auto text-xs text-muted-foreground truncate">
-              {auth.username ? <span>{auth.username} · {auth.role} · {auth.permissions.length} grants</span> : null}
+          <div className="h-11 shrink-0 border-b bg-card">
+            <div className="mx-auto flex h-full w-full max-w-[1280px] items-center gap-3 px-5">
+              <CommandPalette />
+              {auth.username && (
+                <div className="ml-auto hidden min-w-0 items-center gap-2 text-xs sm:flex">
+                  <span className="truncate font-medium text-foreground">{auth.username}</span>
+                  <span className="text-muted-foreground">{auth.role}</span>
+                  <Badge variant="secondary" className="font-normal">{auth.permissions.length} grants</Badge>
+                </div>
+              )}
             </div>
           </div>
           {(ui.statusMessage || conn.status === "error") && (

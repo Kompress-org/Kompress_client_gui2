@@ -137,7 +137,7 @@ export function Sidebar() {
         size="icon"
         aria-label="Expand sidebar"
         title="Expand sidebar"
-        className="fixed left-2 top-2 z-50 h-8 w-8 bg-background shadow-sm"
+        className="fixed left-2 top-1.5 z-50 h-8 w-8 bg-background shadow-sm"
         onClick={() => ui.toggleSidebar()}
       >
         <PanelLeftOpen className="h-4 w-4" />
@@ -147,7 +147,7 @@ export function Sidebar() {
 
   return (
     <aside className={cn("flex h-full min-h-0 w-[260px] shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground")}>
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-white/10 px-3">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
         <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white font-bold text-sidebar">k</div>
         <span className="text-sm font-semibold tracking-tight">komp_ac</span>
         <Button variant="ghost" size="icon" aria-label="Collapse sidebar" title="Collapse sidebar" className="ml-auto h-7 w-7 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground" onClick={() => ui.toggleSidebar()}>
