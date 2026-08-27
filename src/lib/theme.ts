@@ -1,5 +1,10 @@
 export type ThemeVars = Record<string, string>;
 
+export function isDarkTheme(id: string): boolean {
+  const n = id.toLowerCase();
+  return n.includes("dark") || n.includes("mocha") || n.includes("night") || n.includes("tokyo") || n.includes("nord") || n.includes("gruvbox_dark");
+}
+
 // Port of `gui/theme.slint:6 Palette` + `ThemeManager` projection.
 // Tauri maps the same client theme file onto CSS vars so shadcn tokens follow the TUI theme.
 export const paletteDefaults: ThemeVars = {

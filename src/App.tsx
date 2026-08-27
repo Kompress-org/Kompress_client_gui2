@@ -3,9 +3,10 @@ import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toaster";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { CommandPalette } from "@/components/CommandPalette";
 import { api } from "@/api/tauri";
-import { useAuth, useConnection, useUi } from "@/stores/app";
-import { applyTheme, themeFor } from "@/lib/theme";
+import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
+import { applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
 import {
   canManage,
   canOpenAdmin,
@@ -16,7 +17,6 @@ import {
   STRUCT_SCRIPT,
   STRUCT_VALIDATION,
 } from "@/lib/authz";
-
 import LoginPage from "@/pages/LoginPage";
 import RegisterPage from "@/pages/RegisterPage";
 import HomePage from "@/pages/HomePage";
@@ -85,7 +85,7 @@ export default function App() {
       const theme = s?.theme ?? s?.raw?.match(/theme\s*=\s*"([^"]+)"/)?.[1] ?? "ayu_dark";
       try { localStorage.setItem("app:theme", theme); } catch {}
       applyTheme(themeFor(theme));
-      document.documentElement.classList.toggle("dark", theme.toLowerCase().includes("dark") || theme.toLowerCase().includes("mocha") || theme.toLowerCase().includes("night"));
+      document.documentElement.classList.toggle("dark", isDarkTheme(theme));
     }).catch(() => {});
     api.restoreSession()
       .then((sess) => {
@@ -96,6 +96,8 @@ export default function App() {
             const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
             auth.setPermissions(perms);
           }).catch(() => {});
+          // Warm workspace profile so "#" reload doesn't flicker to no-profile
+          api.listProfiles().then((names) => useWorkspace.getState().setProfiles(names)).catch(() => {});
         }
       })
       .finally(() => setReady(true));
@@ -145,6 +147,12 @@ export default function App() {
       <div className="flex h-screen overflow-hidden bg-background">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="flex h-9 shrink-0 items-center gap-2 border-b bg-card px-3">
+            <CommandPalette />
+            <div className="ml-auto text-xs text-muted-foreground truncate">
+              {auth.username ? <span>{auth.username} · {auth.role} · {auth.permissions.length} grants</span> : null}
+            </div>
+          </div>
           {(ui.statusMessage || conn.status === "error") && (
             <div role="status" aria-live="polite" className={`flex h-9 shrink-0 items-center px-5 text-xs ${conn.status === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500/15 text-amber-900 dark:text-amber-200"}`}>
               <span className="truncate">{ui.statusMessage || conn.error}</span>

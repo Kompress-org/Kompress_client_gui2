@@ -215,7 +215,7 @@ export function Sidebar() {
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => nav("/settings")}><Settings className="mr-2 h-4 w-4" />Settings</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={async () => { await api.logout(); auth.setAuthenticated(false); nav("/login"); }}>
+            <DropdownMenuItem onClick={async () => { await api.logout(); auth.clear(); try { localStorage.removeItem("workspace:selectedProfile"); localStorage.removeItem("workspace:selectedTable"); localStorage.removeItem("workspace:selectedProfileForTable"); } catch {} nav("/login"); }}>
               <LogOut className="mr-2 h-4 w-4" />Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>

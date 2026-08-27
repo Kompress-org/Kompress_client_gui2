@@ -33,6 +33,9 @@ export default function LoginPage() {
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
         auth.setPermissions(perms);
       } catch {}
+      const names = await api.listProfiles().catch(() => [] as string[]);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      try { (await import("@/stores/app")).useWorkspace.getState().setProfiles(names as any); } catch {}
       nav("/home");
     } catch (err: any) {
       setError(String(err?.message ?? err));
