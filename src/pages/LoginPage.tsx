@@ -23,10 +23,9 @@ export default function LoginPage() {
   async function onLogin(e: React.FormEvent) {
     e.preventDefault();
     if (!username.trim()) { setError("Username is required"); return; }
-    if (!password) { setError("Password is required"); return; }
     auth.setBusy(true); setError("");
     try {
-      const res = await api.login(username.trim(), password);
+      const res = await api.login(username.trim(), password || "");
       auth.setAuthenticated(true);
       auth.setUser(res.username, res.role);
       nav("/home");
@@ -87,8 +86,8 @@ export default function LoginPage() {
                 <Input placeholder="you@example.com" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
               </div>
               <div className="space-y-2">
-                <Label>Password</Label>
-                <Input type="password" placeholder="Your password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+                <Label>Password <span className="text-muted-foreground font-normal">(optional)</span></Label>
+                <Input type="password" placeholder="Your password (optional)" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
               </div>
               <div className="flex gap-2">
                 <Button type="submit" disabled={auth.busy}>{auth.busy ? "Signing in…" : "Sign in"}</Button>
