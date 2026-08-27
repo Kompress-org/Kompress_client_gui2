@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useUi } from "@/stores/app";
+import { applyTheme, themeFor } from "@/lib/theme";
 
 export default function SettingsPage() {
   const auth = useAuth();
@@ -48,16 +49,18 @@ export default function SettingsPage() {
   }, []);
 
   async function save(section: string, key: string, value: string | number | boolean) {
+    // optimistic: update UI immediately so Select reflects new value without waiting for Tauri
+    if (section === "colors" && key === "theme") {
+      try { localStorage.setItem("app:theme", String(value)); } catch {}
+      applyTheme(themeFor(String(value)));
+      const dark = String(value).toLowerCase().includes("dark") || String(value).toLowerCase().includes("mocha") || String(value).toLowerCase().includes("night");
+      document.documentElement.classList.toggle("dark", dark);
+    }
     try {
-      await api.saveSettings({ [`${section}.${key}`]: value });
+      // fire-and-forget persist; UI already updated
+      api.saveSettings({ [`${section}.${key}`]: value }).catch((e: any) => setStatus(String(e?.message ?? e)));
       setStatus(`Saved ${section}.${key} = ${String(value)}`);
       ui.setStatus(`Saved ${section}.${key}`);
-      if (section === "colors" && key === "theme") {
-        const { applyTheme, themeFor } = await import("@/lib/theme");
-        applyTheme(themeFor(String(value)));
-        const dark = String(value).toLowerCase().includes("dark") || String(value).toLowerCase().includes("mocha") || String(value).toLowerCase().includes("night");
-        document.documentElement.classList.toggle("dark", dark);
-      }
     } catch (e: any) { setStatus(String(e?.message ?? e)); }
   }
 

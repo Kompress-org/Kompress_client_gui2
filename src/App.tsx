@@ -46,6 +46,7 @@ export default function App() {
     api.getEndpoint().then((e) => conn.setEndpoint(e)).catch(() => {});
     api.getSettings().then((s: any) => {
       const theme = s?.theme ?? s?.raw?.match(/theme\s*=\s*"([^"]+)"/)?.[1] ?? "ayu_dark";
+      try { localStorage.setItem("app:theme", theme); } catch {}
       applyTheme(themeFor(theme));
       document.documentElement.classList.toggle("dark", theme.toLowerCase().includes("dark") || theme.toLowerCase().includes("mocha") || theme.toLowerCase().includes("night"));
     }).catch(() => {});
