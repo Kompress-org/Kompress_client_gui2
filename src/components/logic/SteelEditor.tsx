@@ -302,7 +302,7 @@ export function SteelEditor({
     : "No editor diagnostics.";
 
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 max-w-full space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <label className="text-sm font-medium" htmlFor={editorId}>
           Steel source
@@ -318,12 +318,12 @@ export function SteelEditor({
 
       <div
         className={cn(
-          "relative overflow-hidden rounded-md border bg-background shadow-xs",
+          "relative isolate max-w-full rounded-md border bg-background shadow-xs",
           "focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
           disabled && "opacity-60",
         )}
       >
-        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-11 overflow-hidden border-r bg-muted/45">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-11 overflow-hidden rounded-l-md border-r bg-muted/45">
           <div className="py-3 font-mono text-xs leading-5 text-muted-foreground" ref={gutterRef}>
             {Array.from({ length: lineCount }, (_, index) => {
               const line = index + 1;
@@ -363,7 +363,7 @@ export function SteelEditor({
           aria-haspopup="listbox"
           aria-invalid={errorCount > 0}
           className={cn(
-            "relative z-20 block min-h-52 w-full resize-y overflow-auto bg-transparent py-3 pl-[3.5rem] pr-3",
+            "relative z-20 block h-[clamp(18rem,45vh,36rem)] min-h-64 w-full max-w-full resize-y overflow-auto bg-transparent py-3 pl-[3.5rem] pr-3",
             "whitespace-pre font-mono text-sm leading-5 text-transparent caret-foreground outline-none placeholder:text-muted-foreground/60",
             "selection:bg-primary/25 disabled:cursor-not-allowed",
           )}
@@ -394,7 +394,7 @@ export function SteelEditor({
         {completionVisible ? (
           <div
             aria-label="Steel completions"
-            className="absolute bottom-2 left-12 right-2 z-30 max-h-48 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+            className="absolute left-12 right-2 top-[calc(100%-12rem)] z-30 max-h-48 overflow-auto overscroll-contain rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
             id={completionId}
             role="listbox"
           >
@@ -414,7 +414,7 @@ export function SteelEditor({
                 tabIndex={-1}
                 type="button"
               >
-                <code className="font-mono font-medium">{completion.label}</code>
+                <code className="min-w-0 overflow-hidden text-ellipsis font-mono font-medium">{completion.label}</code>
                 <span className="truncate text-xs text-muted-foreground">{completion.detail}</span>
               </button>
             ))}
@@ -426,7 +426,7 @@ export function SteelEditor({
         {status}
       </div>
 
-      <div className="space-y-1" aria-label="Steel diagnostics">
+      <div className="max-h-48 space-y-1 overflow-y-auto overscroll-contain pr-1" aria-label="Steel diagnostics">
         {analysis.diagnostics.length === 0 ? (
           <p className="text-xs text-muted-foreground">No editor diagnostics.</p>
         ) : (

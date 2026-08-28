@@ -10,7 +10,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { BarChart3, Copy, Check, ChevronDown, Database, Search, Sparkles } from "lucide-react";
@@ -254,16 +253,16 @@ export default function AnalyticsPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><BarChart3 className="h-6 w-6 text-primary" /> Analytics</h1>
         <p className="text-sm text-muted-foreground">Read-only catalog and SELECT runner. Streaming batches, same status line as the web page. Charts use the same ECharts option as <code className="text-xs">web/src/pages/analytics/ui.rs</code>.</p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <Select value={profile} onValueChange={setProfile}>
-          <SelectTrigger className="max-w-xs"><SelectValue placeholder="Profile" /></SelectTrigger>
+          <SelectTrigger className="w-full sm:max-w-xs"><SelectValue placeholder="Profile" /></SelectTrigger>
           <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
         </Select>
         <Button variant="outline" onClick={loadCatalog} disabled={catalogBusy}>{catalogBusy ? "Loading…" : "Load catalog"}</Button>
@@ -281,9 +280,9 @@ export default function AnalyticsPage() {
               const isOpen = !!expanded[table.name];
               return (
                 <Collapsible key={table.name} className="rounded-lg border bg-card" open={isOpen} onOpenChange={(open) => setExpanded((prev) => ({ ...prev, [table.name]: open }))}>
-                  <div className="flex items-center px-1 py-1">
+                  <div className="flex flex-wrap items-center px-1 py-1">
                     <CollapsibleTrigger asChild>
-                      <Button type="button" variant="ghost" className="h-auto flex-1 justify-start px-2 py-1">
+                      <Button type="button" variant="ghost" className="h-auto min-w-0 flex-1 flex-wrap justify-start px-2 py-1 text-left">
                         <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
                         <code className="text-sm font-semibold">{table.name}</code>
                         <span className="text-xs text-muted-foreground">{table.columns.length} columns{table.links.length ? ` · ${table.links.length} link(s)` : ""}</span>
@@ -323,12 +322,12 @@ export default function AnalyticsPage() {
             {llmContext && (
               <Collapsible className="rounded-lg border bg-muted/20">
                 <CollapsibleTrigger asChild><Button type="button" variant="ghost" className="h-auto w-full justify-start rounded-b-none px-3 py-2 text-sm font-medium">
-                  <Sparkles className="h-4 w-4" /> LLM context
+                  <Sparkles className="h-4 w-4 shrink-0" /> LLM context
                   <span className="text-xs font-normal text-muted-foreground">— copy for an external model</span>
                 </Button></CollapsibleTrigger>
                 <CollapsibleContent className="border-t p-3 space-y-2">
                   <p className="text-xs text-muted-foreground">Same text as the web catalog's LLM context block — profile, rules, and quoted identifiers.</p>
-                  <Textarea value={llmContext} readOnly className="min-h-[180px] font-mono text-xs" />
+                  <Textarea value={llmContext} readOnly className="h-48 min-h-0 max-w-full resize-y overflow-auto whitespace-pre font-mono text-xs" />
                   <Button
                     size="sm"
                     variant="outline"
@@ -353,8 +352,8 @@ export default function AnalyticsPage() {
       <Card>
         <CardHeader><CardTitle>Query</CardTitle><CardDescription>Single read-only SELECT. Add a LIMIT unless the result is naturally small. For charts, put the category column first.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
-          <Textarea ref={sqlRef} value={sql} onChange={(e) => setSql(e.target.value)} placeholder="SELECT …" className="min-h-[120px] font-mono text-xs" />
-          <div className="flex flex-wrap gap-2">
+          <Textarea ref={sqlRef} value={sql} onChange={(e) => setSql(e.target.value)} placeholder="SELECT …" className="h-40 min-h-0 max-w-full resize-y overflow-auto whitespace-pre font-mono text-xs" />
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <div className="space-y-1">
               <Label>Max rows</Label>
               <Input value={maxRows} onChange={(e) => setMaxRows(e.target.value)} className="w-32" />
@@ -378,21 +377,21 @@ export default function AnalyticsPage() {
         <CardContent className="space-y-3">
           {chartType !== "table" && chartOption && (
             <>
-              <div ref={chartRef} className="h-[360px] w-full rounded-lg border bg-card" />
+              <div ref={chartRef} className="h-[clamp(16rem,45vh,24rem)] w-full min-w-0 rounded-lg border bg-card" />
               <Separator />
               <Collapsible className="text-xs"><CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">Chart option JSON (ECharts)</Button></CollapsibleTrigger><CollapsibleContent><pre className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-[11px]">{JSON.stringify(chartOption, null, 2)}</pre></CollapsibleContent></Collapsible>
               <Separator />
             </>
           )}
-          <ScrollArea className="w-full overflow-auto">
-            <Table>
+          <div className="max-h-[min(32rem,60vh)] max-w-full overflow-auto overscroll-contain rounded-md border">
+            <Table className="min-w-max">
               <TableHeader><TableRow>{columns.map((c) => <TableHead key={c} className="font-mono text-xs whitespace-nowrap">{c}</TableHead>)}</TableRow></TableHeader>
               <TableBody>
                 {rows.slice(0, 500).map((r, i) => <TableRow key={i}>{r.map((cell, j) => <TableCell key={j} className="font-mono text-xs max-w-[260px] truncate">{cell}</TableCell>)}</TableRow>)}
                 {rows.length === 0 && <TableRow><TableCell colSpan={columns.length || 1} className="text-center text-muted-foreground py-8">No rows. Run a query.</TableCell></TableRow>}
               </TableBody>
             </Table>
-          </ScrollArea>
+          </div>
           {rows.length > 500 && <p className="text-xs text-muted-foreground">Showing first 500 of {rows.length} rows.</p>}
         </CardContent>
       </Card>

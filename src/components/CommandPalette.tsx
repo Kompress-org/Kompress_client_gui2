@@ -106,7 +106,7 @@ export function CommandPalette() {
         variant="outline"
         size="sm"
         onClick={() => setOpen(true)}
-        className="h-8 w-8 justify-center bg-muted/30 px-0 text-xs text-muted-foreground md:w-72 md:justify-start md:px-3"
+        className="h-8 min-w-0 max-w-full shrink justify-center bg-muted/30 px-2 text-xs text-muted-foreground md:w-72 md:justify-start md:px-3"
         aria-label="Open command palette"
       >
         <Search className="h-3.5 w-3.5" />

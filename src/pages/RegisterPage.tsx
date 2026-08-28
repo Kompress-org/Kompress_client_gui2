@@ -44,7 +44,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-6">
+    <div className="flex min-h-dvh items-start justify-center overflow-y-auto bg-muted/40 p-3 sm:p-6">
       <Card className="w-full max-w-[640px]">
         <CardHeader>
           <CardTitle className="text-2xl">Create your account</CardTitle>
@@ -53,19 +53,19 @@ export default function RegisterPage() {
         <CardContent className="space-y-4">
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
           <form onSubmit={onRegister} className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-2"><Label>Username</Label><Input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Username" /></div>
               <div className="space-y-2"><Label>Email</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-2"><Label>Password</Label><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" /></div>
               <div className="space-y-2"><Label>Confirm password</Label><Input type="password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} placeholder="Confirm password" /></div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-2"><Label>Timezone</Label><Input value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="Europe/Bratislava" /></div>
               <div className="space-y-2"><Label>Phone country (ISO)</Label><Input value={phoneCountry} onChange={(e) => setPhoneCountry(e.target.value.toUpperCase())} placeholder="SK" /></div>
             </div>
-            <div className="flex gap-2 pt-2">
+            <div className="flex flex-wrap gap-2 pt-2">
               <Button type="submit" disabled={auth.busy}>{auth.busy ? "Creating…" : "Create account"}</Button>
               <Button type="button" variant="outline" disabled={auth.busy} onClick={() => nav("/login")}>Back to sign in</Button>
             </div>

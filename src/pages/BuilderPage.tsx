@@ -160,29 +160,29 @@ export default function BuilderPage() {
       <Card>
         <CardHeader><CardTitle>Table details</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-4">
             <Label className="flex items-center gap-2 text-sm"><Checkbox checked={global} onCheckedChange={(v) => { setGlobal(!!v); if (v) setNewProfile(false); setPendingLinkTarget(""); }} /> Shared globally</Label>
             <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newProfile} disabled={global} onCheckedChange={(v) => { setNewProfile(!!v); setPendingLinkTarget(""); }} /> Create a new profile</Label>
           </div>
           <div className="flex flex-wrap gap-2">
             {!global && !newProfile && (
               <Select value={profile} onValueChange={setProfile}>
-                <SelectTrigger className="w-[220px]"><SelectValue placeholder="Profile" /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-[220px]"><SelectValue placeholder="Profile" /></SelectTrigger>
                 <SelectContent>{profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
               </Select>
             )}
-            {!global && newProfile && <Input value={newProfileName} onChange={(e) => setNewProfileName(e.target.value)} placeholder="New profile name" className="w-[220px]" />}
-            <Input value={tableName} onChange={(e) => setTableName(e.target.value)} placeholder="Table name" className="w-[220px]" />
-            <Input value={rowDisplayColumns} onChange={(e) => setRowDisplayColumns(e.target.value)} placeholder="Row label columns, comma separated (optional)" className="flex-1 min-w-[240px]" />
+            {!global && newProfile && <Input value={newProfileName} onChange={(e) => setNewProfileName(e.target.value)} placeholder="New profile name" className="w-full sm:w-[220px]" />}
+            <Input value={tableName} onChange={(e) => setTableName(e.target.value)} placeholder="Table name" className="w-full sm:w-[220px]" />
+            <Input value={rowDisplayColumns} onChange={(e) => setRowDisplayColumns(e.target.value)} placeholder="Row label columns, comma separated (optional)" className="min-w-0 basis-full sm:flex-1" />
           </div>
           {!global && newProfile && (
             <div className="flex flex-wrap gap-2">
-              <Input value={accountingCurrency} onChange={(e) => setAccountingCurrency(e.target.value.toUpperCase())} placeholder="Accounting currency" className="w-[130px]" />
+              <Input value={accountingCurrency} onChange={(e) => setAccountingCurrency(e.target.value.toUpperCase())} placeholder="Accounting currency" className="w-full sm:w-[130px]" />
               <Select value={rateSource} onValueChange={setRateSource}>
-                <SelectTrigger className="w-[210px]"><SelectValue placeholder="Rate source" /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-[210px]"><SelectValue placeholder="Rate source" /></SelectTrigger>
                 <SelectContent>{rateSources.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
               </Select>
-              <Input value={foreignCurrencies} onChange={(e) => setForeignCurrencies(e.target.value)} placeholder="Initial foreign currencies, comma separated" className="flex-1 min-w-[240px]" />
+              <Input value={foreignCurrencies} onChange={(e) => setForeignCurrencies(e.target.value)} placeholder="Initial foreign currencies, comma separated" className="min-w-0 basis-full sm:flex-1" />
             </div>
           )}
         </CardContent>
@@ -192,25 +192,25 @@ export default function BuilderPage() {
         <CardHeader><CardTitle>Stage a column</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            <Input value={pendingName} onChange={(e) => setPendingName(e.target.value)} placeholder="column_name" className="w-[180px]" disabled={typeMeta[pendingType]?.compound} />
+            <Input value={pendingName} onChange={(e) => setPendingName(e.target.value)} placeholder="column_name" className="w-full sm:w-[180px]" disabled={typeMeta[pendingType]?.compound} />
             <Select value={pendingType} onValueChange={setPendingType}>
-              <SelectTrigger className="w-[190px]"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-full sm:w-[190px]"><SelectValue /></SelectTrigger>
               <SelectContent>{types.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
             </Select>
             {pendingType === "link" && (
               <Select value={pendingLinkTarget} onValueChange={setPendingLinkTarget}>
-                <SelectTrigger className="w-[190px]"><SelectValue placeholder="Target table" /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-[190px]"><SelectValue placeholder="Target table" /></SelectTrigger>
                 <SelectContent>{linkTargets.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
               </Select>
             )}
-            {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <Input value={pendingCurrency} onChange={(e) => setPendingCurrency(e.target.value.toUpperCase())} placeholder="Currency" className="w-[110px]" />}
+            {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <Input value={pendingCurrency} onChange={(e) => setPendingCurrency(e.target.value.toUpperCase())} placeholder="Currency" className="w-full sm:w-[110px]" />}
           </div>
           <div className="flex flex-wrap gap-4">
             <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingType === "link" || typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} /> Indexed</Label>
             <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingQuantityLedger} onCheckedChange={(v) => setPendingQuantityLedger(!!v)} /> Quantity ledger</Label>
             <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingRequired} disabled={!!typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingRequired(!!v)} /> Required</Label>
             {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} /> Half-up rounding</Label>}
-            <Button size="sm" disabled={busy} onClick={stageColumn} className="ml-auto">Add to draft</Button>
+            <Button size="sm" disabled={busy} onClick={stageColumn} className="w-full sm:ml-auto sm:w-auto">Add to draft</Button>
           </div>
         </CardContent>
       </Card>
@@ -219,13 +219,15 @@ export default function BuilderPage() {
         <CardHeader><CardTitle>Columns ({columns.length})</CardTitle></CardHeader>
         <CardContent className="space-y-2">
           {columns.length === 0 ? <p className="text-sm text-muted-foreground">Add at least one column.</p> : columns.map((col, idx) => (
-            <div key={idx} className="flex items-center gap-2 rounded-lg bg-muted p-2">
-              <span className="w-[170px] font-semibold text-sm">{col.name}</span>
-              <span className="w-[180px] text-xs text-muted-foreground">{col.field_type}</span>
-              <span className="flex-1 text-xs text-muted-foreground">{[col.required && "required", col.indexed && "indexed", col.quantity_ledger && "quantity ledger", col.currency].filter(Boolean).join(" · ")}</span>
-              <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
-              <Button size="icon" variant="ghost" disabled={idx === columns.length - 1} onClick={() => setColumns((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
-              <Button size="sm" variant="ghost" onClick={() => setColumns((p) => p.filter((_, i) => i !== idx))}>Remove</Button>
+            <div key={idx} className="flex flex-col items-start gap-2 rounded-lg bg-muted p-2 sm:flex-row sm:items-center">
+              <span className="min-w-0 w-full break-words font-semibold text-sm sm:w-[170px]">{col.name}</span>
+              <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:w-[180px]">{col.field_type}</span>
+              <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:flex-1">{[col.required && "required", col.indexed && "indexed", col.quantity_ledger && "quantity ledger", col.currency].filter(Boolean).join(" · ")}</span>
+              <div className="flex flex-wrap gap-1">
+                <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" disabled={idx === columns.length - 1} onClick={() => setColumns((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
+                <Button size="sm" variant="ghost" onClick={() => setColumns((p) => p.filter((_, i) => i !== idx))}>Remove</Button>
+              </div>
             </div>
           ))}
         </CardContent>

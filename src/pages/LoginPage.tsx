@@ -55,8 +55,8 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-6">
-      <div className="flex w-full max-w-5xl gap-6">
+    <div className="flex min-h-dvh min-w-0 items-start justify-center overflow-y-auto bg-muted/40 p-3 sm:p-6">
+      <div className="flex min-w-0 w-full max-w-5xl gap-6">
         <Card className="hidden w-[42%] flex-col justify-between bg-sidebar text-sidebar-foreground md:flex">
           <CardHeader className="space-y-4 pt-10">
             <div className="text-3xl font-bold tracking-tight">komp_ac</div>
@@ -66,7 +66,7 @@ export default function LoginPage() {
           <CardContent className="pb-10"><div className="text-xs opacity-60">Theme · shadcn</div></CardContent>
         </Card>
 
-        <Card className="flex-1">
+        <Card className="min-w-0 flex-1">
           <CardHeader>
             <CardTitle className="text-2xl">Welcome back</CardTitle>
             <CardDescription>Sign in to your komp_ac workspace.</CardDescription>
@@ -78,11 +78,11 @@ export default function LoginPage() {
               <div className="rounded-lg bg-amber-500/10 p-3 space-y-2 border">
                 <div className="text-sm font-semibold">Backend connection</div>
                 <div className="text-xs text-muted-foreground">{conn.status === "connecting" ? "Connecting to your server…" : "The server is not reachable yet."}</div>
-                <div className="flex gap-2">
-                  <Input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="gRPC endpoint" disabled={conn.busy} />
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="gRPC endpoint" disabled={conn.busy} className="min-w-0" />
                   <Button onClick={retryConnection} disabled={conn.busy} variant="secondary">{conn.busy ? "Connecting…" : "Retry"}</Button>
                 </div>
-                {conn.error && <div className="text-xs text-destructive">{conn.error}</div>}
+                {conn.error && <div className="break-all text-xs text-destructive">{conn.error}</div>}
               </div>
             )}
 
@@ -97,14 +97,14 @@ export default function LoginPage() {
                 <Label>Password <span className="text-muted-foreground font-normal">(optional)</span></Label>
                 <Input type="password" placeholder="Your password (optional)" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button type="submit" disabled={auth.busy}>{auth.busy ? "Signing in…" : "Sign in"}</Button>
                 <Button type="button" variant="outline" disabled={auth.busy} onClick={() => nav("/register")}>Create account</Button>
               </div>
             </form>
 
             <Separator />
-            <div className="text-xs text-muted-foreground">Server: <span className="font-mono">{conn.endpoint}</span> · <span className={conn.status === "ready" ? "text-emerald-600" : "text-amber-600"}>{conn.status}</span></div>
+            <div className="break-all text-xs text-muted-foreground">Server: <span className="font-mono">{conn.endpoint}</span> · <span className={conn.status === "ready" ? "text-emerald-600" : "text-amber-600"}>{conn.status}</span></div>
           </CardContent>
         </Card>
       </div>

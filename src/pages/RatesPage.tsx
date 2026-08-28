@@ -189,7 +189,7 @@ export default function RatesPage() {
   useEffect(() => { if (ws.selectedProfile && !profile) setProfile(ws.selectedProfile); }, [ws.selectedProfile]);
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Exchange rates</h1>
         <p className="text-sm text-muted-foreground">Provider health, profile currency configuration, and conversion audit trail.</p>
@@ -198,8 +198,8 @@ export default function RatesPage() {
 
       <Card className={healthClass === "healthy" ? "border-green-500/30" : "border-amber-500/30"}>
         <CardHeader>
-          <div className="flex items-center gap-2">
-            <CardTitle>Provider health — {headline}</CardTitle>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <CardTitle className="min-w-0 break-words">Provider health — {headline}</CardTitle>
             <div className="ml-auto h-3 w-3 rounded-full" style={{ background: !verifiedThrough || verifiedThrough === "—" ? "var(--muted-foreground)" : healthy ? "hsl(142 76% 36%)" : "hsl(0 84% 60%)" }} />
           </div>
           <CardDescription>{explanation}</CardDescription>
@@ -214,14 +214,14 @@ export default function RatesPage() {
             <div className="space-y-2">
               {batches.map((b) => (
                 <div key={b.batch_id} className="rounded-lg border p-3 space-y-1">
-                  <div className="flex gap-2 text-xs">
+                  <div className="flex flex-wrap gap-2 text-xs">
                     <span className="font-semibold">#{b.batch_id}</span>
                     <Badge variant={b.status === "succeeded" ? "default" : b.status === "failed" ? "destructive" : "secondary"}>{b.status}</Badge>
-                    <span className="ml-auto text-muted-foreground">{b.started_at}{b.finished_at ? ` → ${b.finished_at}` : ""}{b.took ? ` · ${b.took}` : ""}</span>
+                    <span className="w-full break-words text-muted-foreground sm:ml-auto sm:w-auto">{b.started_at}{b.finished_at ? ` → ${b.finished_at}` : ""}{b.took ? ` · ${b.took}` : ""}</span>
                     <span className="text-muted-foreground">{b.observations}</span>
                   </div>
                   <div className="text-xs text-muted-foreground">{b.window} · verified {b.verified_through}</div>
-                  <div className="text-xs text-muted-foreground truncate">{b.endpoint}</div>
+                  <div className="break-all text-xs text-muted-foreground">{b.endpoint}</div>
                   {b.error && <div className="text-xs text-destructive whitespace-pre-wrap">{b.error}</div>}
                 </div>
               ))}
@@ -233,11 +233,11 @@ export default function RatesPage() {
 
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
             <CardTitle>Profile currencies</CardTitle>
-            <div className="ml-auto flex gap-2">
+            <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
               <Select value={profile} onValueChange={setProfile}>
-                <SelectTrigger className="w-[200px]"><SelectValue placeholder="Profile" /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder="Profile" /></SelectTrigger>
                 <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
               </Select>
               <Button variant="outline" size="sm" disabled={busy} onClick={load}>{busy ? "Working…" : "Refresh"}</Button>
@@ -247,9 +247,9 @@ export default function RatesPage() {
         </CardHeader>
         <CardContent>
           {currencyRows.length === 0 ? <p className="text-sm text-muted-foreground">No foreign currencies configured for this profile.</p> : (
-            <Table>
-              <TableHeader><TableRow><TableHead>Currency</TableHead><TableHead>Default source</TableHead><TableHead>Sources</TableHead></TableRow></TableHeader>
-              <TableBody>{currencyRows.map((r) => <TableRow key={r.currency}><TableCell className="font-semibold">{r.currency}</TableCell><TableCell className="text-primary">{r.default_source}</TableCell><TableCell className="text-xs text-muted-foreground">{r.sources}</TableCell></TableRow>)}</TableBody>
+            <Table className="table-fixed">
+              <TableHeader><TableRow><TableHead className="whitespace-normal">Currency</TableHead><TableHead className="whitespace-normal">Default source</TableHead><TableHead className="whitespace-normal">Sources</TableHead></TableRow></TableHeader>
+              <TableBody>{currencyRows.map((r) => <TableRow key={r.currency}><TableCell className="break-words font-semibold">{r.currency}</TableCell><TableCell className="break-all whitespace-normal text-primary">{r.default_source}</TableCell><TableCell className="break-all whitespace-normal text-xs text-muted-foreground">{r.sources}</TableCell></TableRow>)}</TableBody>
             </Table>
           )}
         </CardContent>
@@ -259,13 +259,13 @@ export default function RatesPage() {
         <Card>
           <CardHeader><CardTitle>Enable a foreign currency</CardTitle></CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder="Currency (ISO-4217)" className="w-[180px]" maxLength={3} />
+            <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder="Currency (ISO-4217)" className="w-full sm:w-[180px]" maxLength={3} />
             <Select value={newSource} onValueChange={setNewSource}>
-              <SelectTrigger className="w-[200px]"><SelectValue placeholder="Provider" /></SelectTrigger>
+              <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder="Provider" /></SelectTrigger>
               <SelectContent>{providerOptions.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
             </Select>
             <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newMakeDefault} onCheckedChange={(v) => setNewMakeDefault(!!v)} /> Make default</Label>
-            <Button disabled={busy || !profile} onClick={async () => {
+            <Button className="w-full sm:w-auto" disabled={busy || !profile} onClick={async () => {
               if (newCurrency.length !== 3) { setError("A currency is its three-letter ISO-4217 code."); return; }
               if (!newSource) { setError("Choose a rate provider."); return; }
               setBusy(true);
@@ -279,10 +279,10 @@ export default function RatesPage() {
         <CardHeader><CardTitle>Conversion audit</CardTitle><CardDescription>Look up why a stored value carries the rate it does.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            <Input value={evidenceTable} onChange={(e) => setEvidenceTable(e.target.value)} placeholder="Table name" className="w-[170px]" />
-            <Input value={evidenceRecord} onChange={(e) => setEvidenceRecord(e.target.value)} placeholder="Record id" className="w-[110px]" />
-            <Input value={evidenceColumn} onChange={(e) => setEvidenceColumn(e.target.value)} placeholder="Column name" className="w-[170px]" />
-            <Button disabled={busy || !profile} onClick={async () => {
+            <Input value={evidenceTable} onChange={(e) => setEvidenceTable(e.target.value)} placeholder="Table name" className="w-full sm:w-[170px]" />
+            <Input value={evidenceRecord} onChange={(e) => setEvidenceRecord(e.target.value)} placeholder="Record id" className="w-full sm:w-[110px]" />
+            <Input value={evidenceColumn} onChange={(e) => setEvidenceColumn(e.target.value)} placeholder="Column name" className="w-full sm:w-[170px]" />
+            <Button className="w-full sm:w-auto" disabled={busy || !profile} onClick={async () => {
               const id = Number(evidenceRecord);
               if (!id || id <= 0) { setError("A record id is a positive number."); return; }
               if (!profile) { setError("Choose a profile first."); return; }

@@ -379,11 +379,11 @@ export default function DesignPage() {
   if (!table) return <Alert><AlertDescription>Choose a table on Tables → Open to edit its design.</AlertDescription></Alert>;
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Design</h1>
         <p className="text-sm text-muted-foreground">
-          Designing <span className="font-medium text-foreground">{table}</span> in <span className="font-medium text-foreground">{profile}</span> · {columnCountsLabel} · {hasData ? "contains rows — append-only" : "empty table"} {isSystemTable && "· system table (read-only)"}
+          Designing <span className="break-all font-medium text-foreground">{table}</span> in <span className="break-all font-medium text-foreground">{profile}</span> · {columnCountsLabel} · {hasData ? "contains rows — append-only" : "empty table"} {isSystemTable && "· system table (read-only)"}
         </p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
@@ -391,11 +391,11 @@ export default function DesignPage() {
       {!tableIsWritable && <Alert><AlertDescription className="flex gap-2"><ShieldAlert className="h-4 w-4 shrink-0" /> System table — structural writes are refused by the server.</AlertDescription></Alert>}
 
       <Tabs value={tab} onValueChange={(v) => { setTab(v); if (v === "history") loadHistory(); }}>
-        <TabsList>
-          <TabsTrigger value="columns"><Columns3 className="mr-1 h-4 w-4" /> Columns</TabsTrigger>
-          <TabsTrigger value="presentation"><Wrench className="mr-1 h-4 w-4" /> Presentation</TabsTrigger>
-          <TabsTrigger value="profile">Profile</TabsTrigger>
-          <TabsTrigger value="history"><History className="mr-1 h-4 w-4" /> History</TabsTrigger>
+        <TabsList className="h-auto max-w-full flex-wrap">
+          <TabsTrigger value="columns" className="whitespace-normal"><Columns3 className="mr-1 h-4 w-4" /> Columns</TabsTrigger>
+          <TabsTrigger value="presentation" className="whitespace-normal"><Wrench className="mr-1 h-4 w-4" /> Presentation</TabsTrigger>
+          <TabsTrigger value="profile" className="whitespace-normal">Profile</TabsTrigger>
+          <TabsTrigger value="history" className="whitespace-normal"><History className="mr-1 h-4 w-4" /> History</TabsTrigger>
         </TabsList>
 
         <TabsContent value="columns" className="space-y-4">
@@ -403,18 +403,18 @@ export default function DesignPage() {
             <CardHeader><CardTitle>Add column</CardTitle><CardDescription>Staged columns are applied together; removals expand to their generated companions.</CardDescription></CardHeader>
             <CardContent className="space-y-3">
               <div className="flex flex-wrap gap-2">
-                <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="column_name" className="w-[170px]" />
+                <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="column_name" className="w-full sm:w-[170px]" />
                 <Select value={newType} onValueChange={setNewType}>
-                  <SelectTrigger className="w-[145px]"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="w-full sm:w-[145px]"><SelectValue /></SelectTrigger>
                   <SelectContent>{columnTypes.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                 </Select>
                 {newType === "link" && (
                   <Select value={newLinkTarget} onValueChange={setNewLinkTarget}>
-                    <SelectTrigger className="w-[145px]"><SelectValue placeholder="Target table" /></SelectTrigger>
+                    <SelectTrigger className="w-full sm:w-[145px]"><SelectValue placeholder="Target table" /></SelectTrigger>
                     <SelectContent>{linkTargets.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                   </Select>
                 )}
-                {newType === "money" && <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder="Currency" className="w-[110px]" />}
+                {newType === "money" && <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder="Currency" className="w-full sm:w-[110px]" />}
               </div>
               <div className="flex flex-wrap gap-4">
                 <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newRequired} onCheckedChange={(v) => setNewRequired(!!v)} /> Required</Label>
@@ -432,10 +432,10 @@ export default function DesignPage() {
               {columns.map((col) => {
                 const flags = flagsFor(col);
                 return (
-                  <div key={col.column_id} className="flex items-center gap-3 rounded-lg border p-2">
-                    <span className="w-[200px] font-semibold text-sm truncate">{col.name}</span>
-                    <span className="flex-1 text-xs text-muted-foreground truncate">{col.field_type}{col.sql_type ? ` · ${col.sql_type}` : ""}</span>
-                    <span className="hidden md:flex gap-1 flex-wrap max-w-[260px]">{flags.map((f) => <Badge key={f} variant="secondary" className="text-[10px]">{f}</Badge>)}{col.required && <Badge variant="secondary">required</Badge>}</span>
+                  <div key={col.column_id} className="flex flex-col items-start gap-3 rounded-lg border p-2 md:flex-row md:items-center">
+                    <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[200px]">{col.name}</span>
+                    <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:flex-1">{col.field_type}{col.sql_type ? ` · ${col.sql_type}` : ""}</span>
+                    <span className="flex max-w-full flex-wrap gap-1 md:max-w-[260px]">{flags.map((f) => <Badge key={f} variant="secondary" className="text-[10px]">{f}</Badge>)}{col.required && <Badge variant="secondary">required</Badge>}</span>
                     <Label className="flex items-center gap-2 text-xs shrink-0">
                       <Checkbox checked={col.selected_for_removal} disabled={!col.removable || hasData || !canAdjustDefinition} onCheckedChange={() => {
                         setColumns((prev) => prev.map((c) => c.column_id === col.column_id ? { ...c, selected_for_removal: !c.selected_for_removal } : c));
@@ -452,12 +452,14 @@ export default function DesignPage() {
             <CardHeader><CardTitle>Staged additions ({staged.length})</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               {staged.map((col, idx) => (
-                <div key={idx} className="flex items-center gap-2">
-                  <span className="w-[170px] font-semibold text-sm">{col.name}</span>
-                  <span className="flex-1 text-xs text-muted-foreground">{col.field_type}</span>
+                <div key={idx} className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+                  <span className="min-w-0 w-full break-words font-semibold text-sm sm:w-[170px]">{col.name}</span>
+                  <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:flex-1">{col.field_type}</span>
+                  <div className="flex flex-wrap gap-1">
                   <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setStaged((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
                   <Button size="icon" variant="ghost" disabled={idx === staged.length - 1} onClick={() => setStaged((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
-                  <Button size="sm" variant="ghost" onClick={() => setStaged((p) => p.filter((_, i) => i !== idx))}>Remove</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setStaged((p) => p.filter((_, i) => i !== idx))}>Remove</Button>
+                  </div>
                 </div>
               ))}
               <Textarea value={generatedAliases} onChange={(e) => setGeneratedAliases(e.target.value)} placeholder="Generated aliases: one generated=Display alias per line" className="min-h-[84px]" />
@@ -471,12 +473,12 @@ export default function DesignPage() {
         <TabsContent value="presentation" className="space-y-3">
           <p className="text-xs text-muted-foreground">Renaming a column and reordering columns are separate writes, so one cannot corrupt the other.</p>
           {columns.map((col, idx) => (
-            <div key={col.column_id} className="flex items-center gap-2 rounded-lg border p-2">
-              <span className="w-[160px] font-semibold text-sm truncate">{col.name}</span>
-              <span className="w-[130px] text-xs text-muted-foreground truncate">{col.field_type}</span>
-              <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder="Alias" className="w-[180px]" disabled={!col.renameable || !tableIsWritable} />
+            <div key={col.column_id} className="flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:items-center">
+              <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[160px]">{col.name}</span>
+              <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">{col.field_type}</span>
+              <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder="Alias" className="w-full md:w-[180px]" disabled={!col.renameable || !tableIsWritable} />
               <Button size="sm" disabled={!col.renameable || !tableIsWritable || (stagedAliases[col.column_id] ?? col.name) === col.name || !(stagedAliases[col.column_id] ?? col.name).trim()} onClick={() => renameColumn(col.column_id, stagedAliases[col.column_id] ?? col.name)}>Rename</Button>
-              <div className="ml-auto flex gap-1">
+              <div className="flex flex-wrap gap-1 md:ml-auto">
                 <Button size="icon" variant="ghost" disabled={idx === 0 || !tableIsWritable} onClick={() => moveColumn(col.column_id, -1)}><ArrowUp className="h-4 w-4" /></Button>
                 <Button size="icon" variant="ghost" disabled={idx === columns.length - 1 || !tableIsWritable} onClick={() => moveColumn(col.column_id, 1)}><ArrowDown className="h-4 w-4" /></Button>
               </div>
@@ -488,8 +490,8 @@ export default function DesignPage() {
           <Card>
             <CardHeader><CardTitle>Copy profile</CardTitle><CardDescription>Copies definitions into a new profile. Leave the table list empty to copy the whole profile.</CardDescription></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              <Input value={copyTarget} onChange={(e) => setCopyTarget(e.target.value)} placeholder="Target profile name" className="w-[240px]" />
-              <Input value={copyTables} onChange={(e) => setCopyTables(e.target.value)} placeholder="Tables, comma separated (optional)" className="w-[280px]" />
+              <Input value={copyTarget} onChange={(e) => setCopyTarget(e.target.value)} placeholder="Target profile name" className="w-full sm:w-[240px]" />
+              <Input value={copyTables} onChange={(e) => setCopyTables(e.target.value)} placeholder="Tables, comma separated (optional)" className="min-w-0 basis-full sm:flex-1" />
               <Button disabled={busy} onClick={async () => {
                 if (!copyTarget.trim() || !/^[a-z][a-z0-9_]*$/.test(copyTarget.trim())) { setError("Profile names follow the same lowercase rules."); return; }
                 setBusy(true);
@@ -504,11 +506,11 @@ export default function DesignPage() {
             <CardHeader><CardTitle>Table from invoice template</CardTitle><CardDescription>Generates a table family from a Typst invoice template file.</CardDescription></CardHeader>
             <CardContent className="space-y-3">
               <div className="flex flex-wrap gap-2">
-                <Input value={templateTable} onChange={(e) => setTemplateTable(e.target.value)} placeholder="New table name" className="w-[200px]" />
-                <Input value={templatePath} onChange={(e) => setTemplatePath(e.target.value)} placeholder="/path/to/template.typ" className="flex-1" />
+                <Input value={templateTable} onChange={(e) => setTemplateTable(e.target.value)} placeholder="New table name" className="w-full sm:w-[200px]" />
+                <Input value={templatePath} onChange={(e) => setTemplatePath(e.target.value)} placeholder="/path/to/template.typ" className="min-w-0 basis-full sm:flex-1" />
               </div>
               <div className="flex flex-wrap gap-2">
-                <Input value={templateDisplay} onChange={(e) => setTemplateDisplay(e.target.value)} placeholder="Row display columns (comma separated)" className="flex-1" />
+                <Input value={templateDisplay} onChange={(e) => setTemplateDisplay(e.target.value)} placeholder="Row display columns (comma separated)" className="min-w-0 basis-full sm:flex-1" />
                 <Button disabled={busy} onClick={async () => {
                   if (!templateTable.trim()) { setError("Table name required"); return; }
                   const src = await api.renderTemplate(templatePath.trim()).catch((e: any) => { throw new Error(`Could not read '${templatePath.trim()}': ${e}`); });
@@ -525,7 +527,7 @@ export default function DesignPage() {
           <Card className="border-destructive/50">
             <CardHeader><CardTitle className="text-destructive">Danger zone</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={`Type ${table} to confirm`} className="w-[260px]" />
+              <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={`Type ${table} to confirm`} className="w-full sm:w-[260px]" />
               <Button variant="destructive" disabled={busy || deleteConfirmation !== table || !tableIsWritable} onClick={doDelete}>{busy ? "Deleting…" : "Delete this table"}</Button>
             </CardContent>
           </Card>
@@ -536,10 +538,10 @@ export default function DesignPage() {
           {history.length === 0 ? <p className="text-sm text-muted-foreground">No renames recorded.</p> : (
             <div className="space-y-2">
               {history.map((e: any, i: number) => (
-                <div key={i} className="flex gap-3 rounded-lg border p-3 text-sm">
-                  <span className="w-[140px] font-semibold">{e.table_name ?? e.tableName}</span>
-                  <span className="flex-1 text-primary">{e.old_column_name ?? e.oldColumnName} → {e.new_column_name ?? e.newColumnName}</span>
-                  <span className="w-[190px] text-xs text-muted-foreground">{e.created_at ?? e.createdAt}</span>
+                <div key={i} className="flex flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:flex-wrap">
+                  <span className="min-w-0 w-full break-words font-semibold sm:w-[140px]">{e.table_name ?? e.tableName}</span>
+                  <span className="min-w-0 basis-full break-words text-primary sm:flex-1">{e.old_column_name ?? e.oldColumnName} → {e.new_column_name ?? e.newColumnName}</span>
+                  <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:w-[190px]">{e.created_at ?? e.createdAt}</span>
                 </div>
               ))}
             </div>

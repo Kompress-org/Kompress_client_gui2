@@ -92,46 +92,45 @@ export default function ImportPage() {
         <CardContent className="space-y-3">
           <div className="space-y-2">
             <Label>CSV path</Label>
-            <div className="flex gap-2">
-              <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="Path to CSV… e.g. /tmp/export.csv" className="flex-1 font-mono text-xs" />
-              <Button variant="outline" onClick={pick}><Upload className="mr-2 h-4 w-4" /> Browse…</Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="Path to CSV… e.g. /tmp/export.csv" className="min-w-0 flex-1 font-mono text-xs" />
+              <Button variant="outline" onClick={pick} className="w-full sm:w-auto"><Upload className="mr-2 h-4 w-4" /> Browse…</Button>
             </div>
           </div>
 
           {(profileHeader.length > 0 || tableHeaders.length > 0 || headers.length > 0) && (
             <div className="flex flex-wrap gap-2 text-xs">
-              {profileHeader.length > 0 && <Badge variant="secondary">Profile: {profileHeader.join(" · ")}</Badge>}
-              {tableHeaders.length > 0 && <Badge variant="outline">Tables: {tableHeaders.join(" · ")}</Badge>}
-              {tables.length > 0 && <Badge variant="outline">{tables.length} table(s) detected{profile ? ` · ${profile}` : ""}</Badge>}
+              {profileHeader.length > 0 && <Badge variant="secondary" className="max-w-full whitespace-normal break-all">Profile: {profileHeader.join(" · ")}</Badge>}
+              {tableHeaders.length > 0 && <Badge variant="outline" className="max-w-full whitespace-normal break-all">Tables: {tableHeaders.join(" · ")}</Badge>}
+              {tables.length > 0 && <Badge variant="outline" className="max-w-full whitespace-normal break-all">{tables.length} table(s) detected{profile ? ` · ${profile}` : ""}</Badge>}
               {headers.length > 0 && <Badge variant="secondary">{headers.length} columns</Badge>}
             </div>
           )}
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={!path.trim() || busy} onClick={preview}><Eye className="mr-2 h-4 w-4" /> {busy ? "Working…" : "Preview"}</Button>
             <Button disabled={!path.trim() || busy} onClick={doImport}><Upload className="mr-2 h-4 w-4" /> {busy ? "Importing…" : "Import atomically"}</Button>
           </div>
 
           {hasPreview && (
             <div className="space-y-2">
-              <div className="flex items-center gap-2 text-xs font-medium">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
                 Preview <Badge variant="secondary">{rows.length} row(s) shown</Badge>
                 <span className="text-muted-foreground">· first {Math.min(rows.length, 10)} data rows</span>
               </div>
 
               {profileHeader.length > 0 && (
-                <div className="rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
+                <div className="break-all rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
                   <span className="text-muted-foreground">Profile header:</span> {profileHeader.join(" , ")}
                 </div>
               )}
               {tableHeaders.length > 0 && (
-                <div className="rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
+                <div className="break-all rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
                   <span className="text-muted-foreground">Table header:</span> {tableHeaders.join(" , ")}
                 </div>
               )}
 
-              <div className="rounded-lg border overflow-hidden">
-                <ScrollArea className="max-h-[380px]">
+              <div className="max-h-[380px] min-w-0 max-w-full overflow-auto rounded-lg border">
                   <Table>
                     <TableHeader className="sticky top-0 bg-card z-10">
                       <TableRow>
@@ -160,7 +159,6 @@ export default function ImportPage() {
                       )}
                     </TableBody>
                   </Table>
-                </ScrollArea>
               </div>
 
               {lines.length > 0 && (

@@ -198,16 +198,16 @@ export default function ValidationPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <Alert><AlertDescription>Field validations, reusable rules, and sets. Choose a table as <code>profile.table</code>.</AlertDescription></Alert>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="field">Field validation</TabsTrigger>
-          <TabsTrigger value="rule">Reusable rule</TabsTrigger>
-          <TabsTrigger value="set">Validation set</TabsTrigger>
+        <TabsList className="flex h-auto w-full flex-wrap justify-start">
+          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="field">Field validation</TabsTrigger>
+          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="rule">Reusable rule</TabsTrigger>
+          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="set">Validation set</TabsTrigger>
         </TabsList>
 
         <TabsContent value="field" className="space-y-4">
@@ -215,12 +215,12 @@ export default function ValidationPage() {
             <CardContent className="pt-4 space-y-3">
               <div className="flex flex-wrap gap-2">
                 <Select value={selectedTable} onValueChange={setSelectedTable}>
-                  <SelectTrigger className="flex-1 min-w-[240px]"><SelectValue placeholder="profile.table" /></SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0 flex-1 sm:min-w-60"><SelectValue placeholder="profile.table" /></SelectTrigger>
                   <SelectContent>{tables.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                 </Select>
-                <Input value={dataKey} onChange={(e) => setDataKey(e.target.value)} placeholder="Column" className="flex-1 min-w-[160px]" />
+                <Input value={dataKey} onChange={(e) => setDataKey(e.target.value)} placeholder="Column" className="w-full min-w-0 flex-1 sm:min-w-40" />
                 <Select value={applySetName} onValueChange={setApplySetName}>
-                  <SelectTrigger className="flex-1 min-w-[200px]"><SelectValue placeholder="Apply set (optional)" /></SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0 flex-1 sm:min-w-52"><SelectValue placeholder="Apply set (optional)" /></SelectTrigger>
                   <SelectContent>{sets.map((s) => <SelectItem key={s || "__none__"} value={s}>{s || "(no set)"}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
@@ -234,7 +234,7 @@ export default function ValidationPage() {
                 allowEmpty={allowEmpty} setAllowEmpty={setAllowEmpty} caseInsensitive={caseInsensitive} setCaseInsensitive={setCaseInsensitive}
                 externalValidation={externalValidation} setExternalValidation={setExternalValidation} locked={locked} setLocked={setLocked}
               />}
-              <div className="flex justify-end">
+              <div className="flex flex-wrap justify-end">
                 <Button disabled={busy || !selectedTable || !dataKey.trim()} onClick={saveField}>{busy ? "Saving…" : applySetName ? "Apply set" : "Save validation"}</Button>
               </div>
             </CardContent>
@@ -245,8 +245,8 @@ export default function ValidationPage() {
           <Card>
             <CardContent className="pt-4 space-y-3">
               <div className="flex flex-wrap gap-2">
-                <Input value={ruleName} onChange={(e) => setRuleName(e.target.value)} placeholder="Rule name" className="flex-1" />
-                <Input value={description} onChange={(e) => setRuleDescription(e.target.value)} placeholder="Description" className="flex-1" />
+                <Input value={ruleName} onChange={(e) => setRuleName(e.target.value)} placeholder="Rule name" className="min-w-0 flex-1 basis-60" />
+                <Input value={description} onChange={(e) => setRuleDescription(e.target.value)} placeholder="Description" className="min-w-0 flex-1 basis-60" />
               </div>
               <ValidationFields
                 minimum={minimum} setMinimum={setMinimum} maximum={maximum} setMaximum={setMaximum} warnAt={warnAt} setWarnAt={setWarnAt}
@@ -266,8 +266,8 @@ export default function ValidationPage() {
           <Card>
             <CardContent className="pt-4 space-y-3">
               <div className="flex flex-wrap gap-2">
-                <Input value={setName} onChange={(e) => setSetName(e.target.value)} placeholder="Set name" className="flex-1" />
-                <Input value={setDescription} onChange={(e) => setSetDescription(e.target.value)} placeholder="Description" className="flex-1" />
+                <Input value={setName} onChange={(e) => setSetName(e.target.value)} placeholder="Set name" className="min-w-0 flex-1 basis-60" />
+                <Input value={setDescription} onChange={(e) => setSetDescription(e.target.value)} placeholder="Description" className="min-w-0 flex-1 basis-60" />
               </div>
               <Input value={setRules} onChange={(e) => setSetRules(e.target.value)} placeholder="Reusable rule names, comma separated and ordered" />
               <p className="text-xs text-muted-foreground">Available: {rules.join(", ") || "—"}</p>
@@ -284,19 +284,19 @@ function ValidationFields(props: any) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <Input value={props.minimum} onChange={(e) => props.setMinimum(e.target.value)} placeholder="Minimum length" className="w-[140px]" />
-        <Input value={props.maximum} onChange={(e) => props.setMaximum(e.target.value)} placeholder="Maximum length" className="w-[140px]" />
-        <Input value={props.warnAt} onChange={(e) => props.setWarnAt(e.target.value)} placeholder="Warn at" className="w-[120px]" />
+        <Input value={props.minimum} onChange={(e) => props.setMinimum(e.target.value)} placeholder="Minimum length" className="min-w-0 flex-1 basis-32" />
+        <Input value={props.maximum} onChange={(e) => props.setMaximum(e.target.value)} placeholder="Maximum length" className="min-w-0 flex-1 basis-32" />
+        <Input value={props.warnAt} onChange={(e) => props.setWarnAt(e.target.value)} placeholder="Warn at" className="min-w-0 flex-1 basis-28" />
         <Select value={props.countMode} onValueChange={props.setCountMode}>
-          <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-40"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="chars">chars</SelectItem><SelectItem value="bytes">bytes</SelectItem><SelectItem value="display-width">display-width</SelectItem></SelectContent>
         </Select>
       </div>
       <Input value={props.allowedValues} onChange={(e) => props.setAllowedValues(e.target.value)} placeholder="Allowed values, comma separated" />
       <div className="flex flex-wrap gap-2">
-        <Input value={props.maskPattern} onChange={(e) => props.setMaskPattern(e.target.value)} placeholder="Display mask, e.g. ####-##-##" className="flex-1" />
-        <Input value={props.maskInputChar} onChange={(e) => props.setMaskInputChar(e.target.value)} placeholder="Input char" className="w-[100px]" />
-        <Input value={props.maskTemplateChar} onChange={(e) => props.setMaskTemplateChar(e.target.value)} placeholder="Template char" className="w-[120px]" />
+        <Input value={props.maskPattern} onChange={(e) => props.setMaskPattern(e.target.value)} placeholder="Display mask, e.g. ####-##-##" className="min-w-0 flex-1 basis-60" />
+        <Input value={props.maskInputChar} onChange={(e) => props.setMaskInputChar(e.target.value)} placeholder="Input char" className="min-w-0 flex-1 basis-24 sm:max-w-28" />
+        <Input value={props.maskTemplateChar} onChange={(e) => props.setMaskTemplateChar(e.target.value)} placeholder="Template char" className="min-w-0 flex-1 basis-28 sm:max-w-36" />
       </div>
       <p className="text-xs text-muted-foreground">Position rules: 0-3 | alphabetic; 4,5 | one-of=-,+; 6+ | regex=[0-9]</p>
       <Textarea value={props.patternRules} onChange={(e) => props.setPatternRules(e.target.value)} placeholder={"0-3 | alphabetic\n4,5 | one-of=-,+"} className="min-h-[130px] font-mono text-xs" />

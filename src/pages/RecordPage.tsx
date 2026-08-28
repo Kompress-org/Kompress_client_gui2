@@ -1274,12 +1274,12 @@ export default function RecordPage() {
   const titleText = form?.activeFilter ? `${table} [filtered]` : (table ?? "");
 
   return (
-    <div className="mx-auto max-w-6xl space-y-3">
+    <div className="mx-auto min-w-0 max-w-full space-y-3">
       <div className="rounded-lg border bg-card px-3 py-2 shadow-sm">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label="Back to tables"><ArrowLeft className="h-4 w-4" /></Button>
-          <div className="flex min-w-0 items-baseline gap-2">
-            <h1 className="truncate text-base font-semibold tracking-tight">{titleText}</h1>
+          <div className="flex min-w-0 flex-1 items-baseline gap-2">
+            <h1 className="min-w-0 break-all text-base font-semibold tracking-tight">{titleText}</h1>
             <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
           </div>
           {recordFilter && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">FILTERED · {filterPositionText}{recordFilter.limited ? " · first 2,000" : ""}</span>}
@@ -1291,7 +1291,7 @@ export default function RecordPage() {
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, -1) : (navigationMode === "position" && !exactPositionKnown) || (!form.id && form.currentPosition <= 1))} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, 1) : (navigationMode === "position" && !exactPositionKnown) || !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
             <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{recordFilter ? filterPositionText : positionText}</span>
             {viewingArchived ? (
               <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Archived{archivedVersion ? ` v${archivedVersion}` : ""} · read only</span>
@@ -1401,14 +1401,14 @@ export default function RecordPage() {
                     onClick={() => setActive(f.index)}
                     className={`group flex cursor-pointer flex-col gap-1.5 px-3 py-2.5 text-left sm:flex-row sm:items-start sm:gap-3 ${isActive ? "bg-accent/60" : "hover:bg-muted/40"} ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
                   >
-                    <div className="flex w-full shrink-0 items-center gap-2 sm:w-[168px]">
+                    <div className="flex w-full shrink-0 items-center gap-2 sm:w-48">
                       {isActive ? <Focus className="h-3 w-3 shrink-0 text-primary" /> : <span className="w-3 shrink-0" />}
                       <div className="min-w-0 flex-1">
-                        <div className={`truncate text-xs font-medium leading-tight ${isActive ? "text-primary" : ""}`}>
+                        <div className={`break-words text-xs font-medium leading-tight ${isActive ? "text-primary" : ""}`}>
                           {f.def.originalDisplayName}
                           {f.isComputedScript && <span className="ml-1 font-normal text-muted-foreground">[auto]</span>}
                         </div>
-                        <div className="truncate text-[10px] leading-tight text-muted-foreground">{f.def.dataType}{f.filterLocked ? " · locked" : ""}</div>
+                        <div className="break-words text-[10px] leading-tight text-muted-foreground">{f.def.dataType}{f.filterLocked ? " · locked" : ""}</div>
                       </div>
                       <div className="ml-auto flex shrink-0 items-center gap-1">
                         {f.modified && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title="Modified" />}
@@ -1431,18 +1431,18 @@ export default function RecordPage() {
                       {isActive && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
                         <div className="space-y-1.5" data-record-field-editor>
                           {f.def.dataType.toLowerCase().includes("text") && f.def.originalDisplayName.length > 20 ? (
-                            <Textarea value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="min-h-[56px] text-sm" autoFocus={isActive} />
+                            <Textarea value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="field-sizing-fixed min-h-24 resize-y overflow-auto text-sm" autoFocus={isActive} />
                           ) : (
                             <Input value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="h-8 text-sm" type={f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric") ? "text" : f.def.dataType.toLowerCase().includes("password") ? "password" : "text"} autoFocus={isActive} />
                           )}
                           {f.def.isLink && f.def.linkTargetTable && (autocompleteSuggestions.length > 0 || autocompleteLoading) && (
-                            <div className="rounded-md border bg-card shadow-sm overflow-hidden">
+                            <div className="max-h-[40dvh] overflow-y-auto rounded-md border bg-card shadow-sm">
                               {autocompleteLoading && autocompleteSuggestions.length === 0 ? (
                                 <div className="px-3 py-2 text-xs text-muted-foreground">Searching…</div>
                               ) : (
                                 autocompleteSuggestions.map((s) => (
                                   <Button type="button" variant="ghost" key={s.id} onClick={() => updateField(f.def.dataKey, s.id)} className="h-auto w-full justify-start rounded-none px-3 py-1.5 text-left text-sm">
-                                    <span className="flex-1 truncate">{s.label}</span>
+                                    <span className="min-w-0 flex-1 break-words text-left">{s.label}</span>
                                     <Badge variant="outline" className="shrink-0 text-[10px]">#{s.id}</Badge>
                                   </Button>
                                 ))
@@ -1476,6 +1476,22 @@ export default function RecordPage() {
                               }}>{f.value ? "Open" : "New"}</Button>}
                             </div>
                           )}
+                          <aside className="overflow-hidden rounded-md border bg-popover text-popover-foreground" aria-label="Focused field information">
+                            <div className="flex min-w-0 items-center gap-2 border-b px-3 py-2">
+                              <Info className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              <span className="min-w-0 flex-1 truncate text-xs font-medium">{f.def.originalDisplayName}</span>
+                            </div>
+                            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1.5 px-3 py-2.5 text-xs sm:grid-cols-[minmax(8rem,1fr)_minmax(0,3fr)]">
+                              <dt className="text-muted-foreground">Type</dt>
+                              <dd className="min-w-0 break-words font-medium" title={f.def.dataType}>{f.def.dataType}</dd>
+                              {f.facts.map(([label, value]) => (
+                                <div key={label} className="contents">
+                                  <dt className="break-words text-muted-foreground">{label}</dt>
+                                  <dd className="min-w-0 break-words font-medium tabular-nums" title={value}>{value}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </aside>
                         </div>
                       )}
                     </div>
@@ -1488,34 +1504,13 @@ export default function RecordPage() {
       </Card>
       <p className="text-center text-xs text-muted-foreground">{viewingArchived ? "↑↓ focus · archived version is read only" : "↑↓ focus · Enter edit · Tab/Shift+Tab next/previous editable field · Esc cancel · Ctrl/Cmd+S save — validation, scripts, and Steel computed stay active underneath. Carry is configured on Tables → Settings."}</p>
 
-      {activeView && (
-        <aside className="fixed bottom-4 right-4 z-30 w-64 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-xl" aria-label="Focused field information">
-          <div className="flex items-center gap-2 border-b px-3 py-2">
-            <Info className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-xs font-medium">{activeView.def.originalDisplayName}</span>
-          </div>
-          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 px-3 py-2.5 text-xs">
-            <div className="contents">
-              <dt className="text-muted-foreground">Type</dt>
-              <dd className="max-w-36 truncate text-right font-medium" title={activeView.def.dataType}>{activeView.def.dataType}</dd>
-            </div>
-            {activeView.facts.map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="max-w-36 truncate text-right font-medium tabular-nums" title={value}>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </aside>
-      )}
-
       <Dialog open={showPreview === "ledger"} onOpenChange={(o) => { if (!o) { journalRequestRef.current += 1; setShowPreview(null); setJournalLoading(false); } }}>
-        <DialogContent className="max-h-[calc(100vh-2rem)] max-w-2xl overflow-y-auto">
+        <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
           <DialogHeader>
             <DialogTitle>Ledger preview</DialogTitle>
             <DialogDescription>Committed posting for {table} record #{recordId}.</DialogDescription>
           </DialogHeader>
-          {journalLoading ? (
+          <div className="min-h-0 overflow-y-auto pr-1">{journalLoading ? (
             <div className="rounded-lg border p-4 text-center text-sm text-muted-foreground">Loading journal…</div>
           ) : journalError ? (
             <Alert variant="destructive"><AlertDescription className="text-xs">{journalError}</AlertDescription></Alert>
@@ -1540,10 +1535,10 @@ export default function RecordPage() {
               </div>
               <div className="space-y-1.5">
                 {journalPreview.lines.map((line) => (
-                  <div key={line.id || line.lineNumber} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 rounded-md border px-2.5 py-2">
+                  <div key={line.id || line.lineNumber} className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] items-start gap-2 rounded-md border px-2.5 py-2">
                     <Badge variant={line.side === "Debit" ? "secondary" : "outline"} className="text-[10px]">{line.side}</Badge>
-                    <div className="min-w-0"><div className="truncate font-medium" title={line.account}>{line.account || "No account"}</div>{line.description && <div className="truncate text-muted-foreground" title={line.description}>{line.description}</div>}{(line.sourceTableName || line.sourceRecordId) && <div className="mt-0.5 truncate text-[10px] text-muted-foreground" title={`${line.sourceTableName} ${line.sourceRecordId}`}>Source {line.sourceTableName || "record"}{line.sourceRecordId ? ` #${line.sourceRecordId}` : ""}{line.sourceRowRevision ? ` · row rev ${line.sourceRowRevision}` : ""}</div>}{(line.originalCurrency || line.conversionEvidenceId) && <div className="mt-0.5 text-[10px] text-muted-foreground">Original {line.originalAmount || "—"} {line.originalCurrency || "—"}{line.conversionEvidenceId ? ` · evidence #${line.conversionEvidenceId}` : ""}</div>}</div>
-                    <div className="whitespace-nowrap text-right font-medium tabular-nums">{line.amount} {journalPreview.currency}</div>
+                    <div className="min-w-0"><div className="break-words font-medium" title={line.account}>{line.account || "No account"}</div>{line.description && <div className="break-words text-muted-foreground" title={line.description}>{line.description}</div>}{(line.sourceTableName || line.sourceRecordId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground" title={`${line.sourceTableName} ${line.sourceRecordId}`}>Source {line.sourceTableName || "record"}{line.sourceRecordId ? ` #${line.sourceRecordId}` : ""}{line.sourceRowRevision ? ` · row rev ${line.sourceRowRevision}` : ""}</div>}{(line.originalCurrency || line.conversionEvidenceId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground">Original {line.originalAmount || "—"} {line.originalCurrency || "—"}{line.conversionEvidenceId ? ` · evidence #${line.conversionEvidenceId}` : ""}</div>}</div>
+                    <div className="min-w-0 break-all text-right font-medium tabular-nums">{line.amount} {journalPreview.currency}</div>
                   </div>
                 ))}
                 {journalPreview.lines.length === 0 && <div className="rounded-md border border-dashed p-3 text-center text-muted-foreground">No active lines.</div>}
@@ -1555,7 +1550,7 @@ export default function RecordPage() {
               </div>
               {validationDiagnostics.length > 0 && <Alert><TriangleAlert className="h-4 w-4" /><AlertTitle className="text-xs">Record diagnostics</AlertTitle><AlertDescription><ul className="mt-1 space-y-1">{validationDiagnostics.map((field) => <li key={field.def.dataKey}><span className="font-medium">{field.def.originalDisplayName}:</span> {field.diagnostic}</li>)}</ul></AlertDescription></Alert>}
             </div>
-          )}
+          )}</div>
           <DialogFooter><Button onClick={() => setShowPreview(null)}>Close</Button></DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1566,7 +1561,7 @@ export default function RecordPage() {
       }} />
 
       <Dialog open={pendingExactOpen !== null} onOpenChange={(open) => !open && setPendingExactOpen(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Discard unsaved changes?</DialogTitle>
             <DialogDescription>
@@ -1589,7 +1584,7 @@ export default function RecordPage() {
       <Dialog open={conflictState !== null} onOpenChange={(open) => {
         if (!open) setConflictState(null);
       }}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-4xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
           <DialogHeader>
             <DialogTitle>Review concurrent changes</DialogTitle>
             <DialogDescription>This record changed on the server after you opened it. Choose how to rebase your draft before saving.</DialogDescription>
@@ -1601,8 +1596,8 @@ export default function RecordPage() {
               return choice !== "mine" && choice !== "server";
             });
             return (
-              <>
-                <div className="max-h-[52vh] space-y-2 overflow-auto pr-1">
+              <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
+                <div className="min-h-0 space-y-2 overflow-y-auto pr-1">
                   {changedFields.length === 0 ? (
                     <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">No field-level differences were found. The latest server version can be used as-is.</div>
                   ) : changedFields.map((field) => (
@@ -1637,7 +1632,7 @@ export default function RecordPage() {
                   <Button variant="ghost" onClick={discardConflict}>Use server version</Button>
                   <Button disabled={missingChoices || busy} onClick={applyConflictChoices}>Apply choices</Button>
                 </DialogFooter>
-              </>
+              </div>
             );
           })()}
         </DialogContent>

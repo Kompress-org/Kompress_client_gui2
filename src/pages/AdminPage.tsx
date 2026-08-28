@@ -175,10 +175,10 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Settings2 className="h-6 w-6 text-primary" /> Admin</h1>
-        <p className="text-sm text-muted-foreground">Profile → tables → columns. Shared tables live in <span className="font-medium text-foreground">{sharedProfile ? `${sharedProfile} (global)` : "the shared profile"}</span> and are visible from every profile.</p>
+        <p className="break-words text-sm text-muted-foreground">Profile → tables → columns. Shared tables live in <span className="break-all font-medium text-foreground">{sharedProfile ? `${sharedProfile} (global)` : "the shared profile"}</span> and are visible from every profile.</p>
       </div>
 
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
@@ -204,17 +204,17 @@ export default function AdminPage() {
                     <button
                       key={p.scope}
                       onClick={() => selectProfile(p.scope)}
-                      className={`flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-accent ${selectedProfile === p.scope ? "bg-accent" : ""}`}
+                      className={`flex min-w-0 w-full flex-wrap items-center gap-2 px-3 py-2.5 text-left hover:bg-accent ${selectedProfile === p.scope ? "bg-accent" : ""}`}
                     >
                       {p.global ? <Globe className="h-4 w-4 text-primary shrink-0" /> : <Database className="h-4 w-4 text-muted-foreground shrink-0" />}
-                      <span className={`text-sm font-medium truncate ${selectedProfile === p.scope ? "text-primary" : ""}`}>{p.label}</span>
-                      <span className="ml-auto text-xs text-muted-foreground">{p.tableCount} tables</span>
+                      <span className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary" : ""}`}>{p.label}</span>
+                      <span className="ml-auto break-words text-xs text-muted-foreground">{p.tableCount} tables</span>
                     </button>
                   ))}
                   {profiles.length === 0 && <div className="p-6 text-center text-sm text-muted-foreground">No profiles.</div>}
                 </div>
               </ScrollArea>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" onClick={() => nav("/create-table")}>Create table</Button>
                 <Button size="sm" variant="ghost" onClick={load}>Refresh</Button>
               </div>
@@ -237,13 +237,13 @@ export default function AdminPage() {
                       <button
                         key={t.name}
                         onClick={() => selectTable(t.name)}
-                        className={`flex w-full items-start gap-2 px-3 py-2.5 text-left hover:bg-accent ${selectedTable === t.name ? "bg-accent" : ""}`}
+                        className={`flex min-w-0 w-full flex-wrap items-start gap-2 px-3 py-2.5 text-left hover:bg-accent ${selectedTable === t.name ? "bg-accent" : ""}`}
                       >
                         <div className="flex-1 min-w-0">
-                          <div className={`text-sm font-medium truncate flex items-center gap-1 ${selectedTable === t.name ? "text-primary" : ""}`}>
+                          <div className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary" : ""}`}>
                             {t.name} {t.global && <Badge variant="secondary" className="text-[10px]">global</Badge>} {t.tableKind === "system" && <Badge variant="outline" className="text-[10px]">system</Badge>}
                           </div>
-                          <div className="text-xs text-muted-foreground truncate">
+                          <div className="break-words text-xs text-muted-foreground">
                             {t.dependsOn.length ? `→ ${t.dependsOn.join(", ")}` : "no dependencies"}
                             {t.rowDisplayColumns.length ? ` · display: ${t.rowDisplayColumns.join(", ")}` : ""}
                           </div>
@@ -281,10 +281,10 @@ export default function AdminPage() {
                       <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">User columns</div>
                       <div className="rounded-md border divide-y max-h-[180px] overflow-auto">
                         {userColumns.map((c) => (
-                          <div key={c.name} className="flex items-center gap-2 px-2 py-1.5">
-                            <span className="text-sm font-medium truncate flex-1">{c.name}</span>
-                            <span className="text-xs text-muted-foreground truncate">{c.dataType}</span>
-                            <span className="flex gap-1">
+                          <div key={c.name} className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5">
+                            <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
+                            <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
+                            <span className="flex flex-wrap gap-1">
                               {c.primaryKey && <Badge variant="secondary" className="text-[10px]">pk</Badge>}
                               {!c.nullable && <Badge variant="outline" className="text-[10px]">required</Badge>}
                               {c.quantityLedger && <Badge variant="outline" className="text-[10px]">ledger</Badge>}
@@ -299,9 +299,9 @@ export default function AdminPage() {
                       <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">System columns</div>
                       <div className="rounded-md border divide-y max-h-[120px] overflow-auto bg-muted/20">
                         {systemColumns.map((c) => (
-                          <div key={c.name} className="flex items-center gap-2 px-2 py-1.5">
-                            <span className="text-sm font-medium truncate flex-1">{c.name}</span>
-                            <span className="text-xs text-muted-foreground">{c.dataType}</span>
+                          <div key={c.name} className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5">
+                            <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
+                            <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
                             <Badge variant="secondary" className="text-[10px]">system</Badge>
                           </div>
                         ))}
@@ -314,7 +314,7 @@ export default function AdminPage() {
 
               <Separator />
 
-              <div className="grid grid-cols-2 gap-1.5 text-xs">
+              <div className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
                 <Button size="sm" variant="outline" disabled={!selectedTable || !selectedProfile || !caps.canImport} onClick={() => nav("/import")}><Users className="mr-1 h-3 w-3" /> Import</Button>
                 <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canExport} onClick={() => nav("/export")}>Export</Button>
                 <Button size="sm" variant="outline" disabled={!caps.canExchangeRates} onClick={() => nav("/exchange-rates")}>Rates</Button>
@@ -330,7 +330,7 @@ export default function AdminPage() {
         <CardContent className="py-3 flex flex-wrap items-center gap-2 text-xs">
           <Users className="h-4 w-4 text-muted-foreground" />
           <span>Need to change who can do what? <span className="font-medium">Permissions → Roles / Grants</span> is the same matrix as web.</span>
-          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => nav("/permissions")}>Open Permissions <ArrowRight className="ml-1 h-3 w-3" /></Button>
+          <Button size="sm" variant="ghost" className="w-full sm:ml-auto sm:w-auto" onClick={() => nav("/permissions")}>Open Permissions <ArrowRight className="ml-1 h-3 w-3" /></Button>
         </CardContent>
       </Card>
     </div>

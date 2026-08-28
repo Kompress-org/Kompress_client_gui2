@@ -25,14 +25,14 @@ export function ThemePreviewCard({
       variant="outline"
       onClick={onSelect}
       className={cn(
-        "h-auto items-stretch whitespace-normal rounded-lg p-3 text-left flex flex-col gap-2 hover:border-primary/50 bg-card",
+        "h-auto min-w-0 items-stretch whitespace-normal rounded-lg p-3 text-left flex flex-col gap-2 hover:border-primary/50 bg-card",
         selected && "border-primary ring-1 ring-primary",
         active && "bg-accent",
       )}
       title={`Preview ${label}`}
     >
-      <div className="flex items-center gap-2">
-        <span className="text-sm font-semibold truncate flex-1">{label}</span>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{label}</span>
         {selected && <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-primary text-primary-foreground">Saved</span>}
         {active && !selected && <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Preview</span>}
         {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}

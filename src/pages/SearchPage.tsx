@@ -186,7 +186,7 @@ export default function SearchPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            <div className="flex-1 min-w-[240px] relative">
+            <div className="relative min-w-0 basis-full sm:min-w-[240px] sm:flex-1">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 value={q}
@@ -205,25 +205,25 @@ export default function SearchPage() {
               </p>
             </div>
             <Select value={tableFilter} onValueChange={(value) => { setTableFilter(value); setHighlightedIndex(null); }}>
-              <SelectTrigger className="w-[200px]"><SelectValue placeholder="All tables" /></SelectTrigger>
+              <SelectTrigger className="w-full min-w-0 sm:w-[200px]"><SelectValue placeholder="All tables" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="__all__">All tables</SelectItem>
                 {tables.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Button onClick={handleSearch} disabled={loading || !q.trim()}>{loading ? "Searching…" : "Search"}</Button>
+            <Button onClick={handleSearch} disabled={loading || !q.trim()} className="w-full sm:w-auto">{loading ? "Searching…" : "Search"}</Button>
           </div>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span>Profile: <span className="font-medium text-foreground">{profile || "—"}</span></span>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className="max-w-full break-all">Profile: <span className="font-medium text-foreground">{profile || "—"}</span></span>
             {profile && tables.length > 0 && <Badge variant="secondary" className="text-[10px]">{tables.length} table(s)</Badge>}
-            {totalHint && <Badge variant="outline" className="ml-auto">{totalHint}</Badge>}
+            {totalHint && <Badge variant="outline" className="max-w-full whitespace-normal break-all sm:ml-auto">{totalHint}</Badge>}
           </div>
           {!profile && <p className="text-xs text-amber-600">Choose a workspace on Home first.</p>}
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
           <div>
             <CardTitle className="text-base">Results</CardTitle>
             <CardDescription>{loading ? "Searching…" : results.length ? `${results.length}${hasMore ? "+" : ""} hit(s)${offset ? ` · offset ${offset}` : ""}` : "No query yet"}</CardDescription>
@@ -255,12 +255,12 @@ export default function SearchPage() {
                       onMouseEnter={() => setHighlightedIndex(index)}
                       className={`rounded-md border p-3 ${highlightedIndex === index ? "bg-accent ring-2 ring-primary" : ""}`}
                     >
-                      <div className="flex min-w-0 items-start justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                         <p className="min-w-0 break-words font-medium" title={r.label}>{r.label}</p>
-                        <Badge variant="outline" className="shrink-0 font-mono text-xs"><Table2 className="mr-1 h-3 w-3" />{r.table_name}</Badge>
+                        <Badge variant="outline" className="max-w-full whitespace-normal break-all font-mono text-xs"><Table2 className="mr-1 h-3 w-3 shrink-0" />{r.table_name}</Badge>
                       </div>
                       <p className="mt-2 break-words text-xs text-muted-foreground" title={r.preview}>{r.preview || "—"}</p>
-                      <Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-2">{r.validation === "stale" ? "Stale/unavailable" : r.assessment.label}</Badge>
+                      <Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-2 max-w-full whitespace-normal break-all">{r.validation === "stale" ? "Stale/unavailable" : r.assessment.label}</Badge>
                       <Button className="mt-3 w-full" size="sm" variant="secondary" disabled={r.validation === "validating"} onClick={() => openResult(r)}>
                         <ExternalLink className="mr-1 h-3 w-3" /> {r.validation === "validating" ? "Validating…" : r.validation === "stale" || r.assessment.kind === "stale" ? "Refresh / retry" : "Open"}
                       </Button>
@@ -283,8 +283,8 @@ export default function SearchPage() {
                           data-state={highlightedIndex === index ? "selected" : undefined}
                           onMouseEnter={() => setHighlightedIndex(index)}
                         >
-                          <TableCell className="font-medium max-w-[260px] truncate" title={r.label}><div>{r.label}</div><Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{r.validation === "stale" ? "Stale/unavailable" : r.assessment.label}</Badge></TableCell>
-                          <TableCell><Badge variant="outline" className="font-mono text-xs"><Table2 className="mr-1 h-3 w-3" />{r.table_name}</Badge></TableCell>
+                          <TableCell className="font-medium max-w-[260px] truncate" title={r.label}><div>{r.label}</div><Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 max-w-full whitespace-normal break-all text-[10px]">{r.validation === "stale" ? "Stale/unavailable" : r.assessment.label}</Badge></TableCell>
+                          <TableCell><Badge variant="outline" className="max-w-full whitespace-normal break-all font-mono text-xs"><Table2 className="mr-1 h-3 w-3 shrink-0" />{r.table_name}</Badge></TableCell>
                           <TableCell className="text-muted-foreground truncate max-w-[320px] text-xs" title={r.preview}>{r.preview || "—"}</TableCell>
                           <TableCell className="text-right">
                             <Button size="sm" variant="secondary" disabled={r.validation === "validating"} onClick={() => openResult(r)}>

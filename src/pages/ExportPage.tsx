@@ -86,11 +86,11 @@ export default function ExportPage() {
           <CardDescription>Profile and table (comma-separated for multi-table export). Defaults to the selected workspace table.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>Profile</Label>
               <Select value={profileName} onValueChange={setProfileName}>
-                <SelectTrigger><SelectValue placeholder="Profile" /></SelectTrigger>
+                <SelectTrigger className="w-full min-w-0"><SelectValue placeholder="Profile" /></SelectTrigger>
                 <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
               </Select>
               <Input value={profileName} onChange={(e) => setProfileName(e.target.value)} placeholder="e.g. default" className="mt-1 font-mono text-xs" />
@@ -104,7 +104,7 @@ export default function ExportPage() {
           <Label className="flex items-center gap-2 text-sm">
             <Checkbox checked={includeSystem} onCheckedChange={(v) => setIncludeSystem(!!v)} /> Include system columns (id, deleted, row_revision)
           </Label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={busy} onClick={preview}><Eye className="mr-2 h-4 w-4" /> Preview</Button>
             {hasPreview && previewTotalRows !== null && <Badge variant="secondary" className="self-center">{previewTotalRows} total row(s)</Badge>}
           </div>
@@ -112,12 +112,11 @@ export default function ExportPage() {
           {hasPreview && (
             <div className="space-y-2">
               {previewTableHeaders.length > 0 && (
-                <div className="rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
+                <div className="break-all rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
                   <span className="text-muted-foreground">Table header:</span> {previewTableHeaders.join(" , ")}
                 </div>
               )}
-              <div className="rounded-lg border overflow-hidden">
-                <ScrollArea className="max-h-[380px]">
+              <div className="max-h-[380px] min-w-0 max-w-full overflow-auto rounded-lg border">
                   <Table>
                     <TableHeader className="sticky top-0 bg-card z-10">
                       <TableRow>
@@ -144,7 +143,6 @@ export default function ExportPage() {
                       )}
                     </TableBody>
                   </Table>
-                </ScrollArea>
               </div>
               {lines.length > 0 && (
                 <Collapsible className="text-xs">
@@ -167,16 +165,16 @@ export default function ExportPage() {
         <CardContent className="space-y-3">
           <div className="space-y-1">
             <Label>Directory</Label>
-            <div className="flex gap-2">
-              <Input value={directory} onChange={(e) => setDirectory(e.target.value)} placeholder="Export directory… (empty = Downloads/komp_ac_exports)" className="flex-1 font-mono text-xs" />
-              <Button variant="outline" onClick={pickDir}>Browse…</Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input value={directory} onChange={(e) => setDirectory(e.target.value)} placeholder="Export directory… (empty = Downloads/komp_ac_exports)" className="min-w-0 flex-1 font-mono text-xs" />
+              <Button variant="outline" onClick={pickDir} className="w-full sm:w-auto">Browse…</Button>
             </div>
           </div>
           <div className="space-y-1">
             <Label>Filename</Label>
-            <div className="flex gap-2">
-              <Input value={filename} onChange={(e) => setFilename(e.target.value)} placeholder="export.csv" className="flex-1 font-mono text-xs" />
-              <Button disabled={busy} onClick={doExport}><Download className="mr-2 h-4 w-4" /> Export</Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input value={filename} onChange={(e) => setFilename(e.target.value)} placeholder="export.csv" className="min-w-0 flex-1 font-mono text-xs" />
+              <Button disabled={busy} onClick={doExport} className="w-full sm:w-auto"><Download className="mr-2 h-4 w-4" /> Export</Button>
             </div>
             <p className="text-xs text-muted-foreground">Portable filename only — no path separators. Server streams rows with write_csv_record quoting.</p>
           </div>

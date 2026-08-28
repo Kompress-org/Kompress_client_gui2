@@ -29,6 +29,7 @@ export function LinkPicker({
   const [busy, setBusy] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
   const resultsId = useId();
+  const resultsScrollerRef = useRef<HTMLDivElement>(null);
   const requestSequence = useRef(0);
   const validationSequence = useRef(0);
   const resultsRef = useRef<any[]>([]);
@@ -83,6 +84,14 @@ export function LinkPicker({
     return () => clearTimeout(id);
   }, [q]);
 
+  useEffect(() => {
+    if (highlightedIndex === null) return;
+    const row = document.getElementById(`${resultsId}-result-${highlightedIndex}`);
+    if (row && resultsScrollerRef.current?.contains(row)) {
+      row.scrollIntoView({ block: "nearest" });
+    }
+  }, [highlightedIndex, resultsId]);
+
   async function chooseResult(index: number) {
     const result = results[index];
     if (!result) return;
@@ -120,12 +129,12 @@ export function LinkPicker({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
         <DialogHeader>
           <DialogTitle>Choose {fieldName || targetTable}</DialogTitle>
           <DialogDescription>Related-record picker – type to search. Supports %column, %data, %order_by.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-3">
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -139,7 +148,7 @@ export function LinkPicker({
             aria-controls={resultsId}
             aria-activedescendant={highlightedIndex === null ? undefined : `${resultsId}-result-${highlightedIndex}`}
           />
-          <div className="max-h-[320px] overflow-auto rounded-lg border">
+          <div ref={resultsScrollerRef} className="flex min-h-0 max-h-[50dvh] overflow-auto rounded-lg border">
             <Table id={resultsId} role="grid">
               <TableHeader><TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead></TableHead></TableRow></TableHeader>
               <TableBody>
@@ -235,14 +244,14 @@ export function WorkspacePicker({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
         <DialogHeader>
           <DialogTitle>Workspace search</DialogTitle>
           <DialogDescription>Search across all tables in the workspace.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-3">
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search workspace…" autoFocus />
-          <div className="max-h-[320px] overflow-auto rounded-lg border">
+          <div className="flex min-h-0 max-h-[50dvh] overflow-auto rounded-lg border">
             <Table>
               <TableHeader><TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead></TableHead></TableRow></TableHeader>
               <TableBody>

@@ -286,7 +286,7 @@ export default function PermissionsPage() {
   useEffect(() => { loadPermissions(); }, []);
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Permissions</h1>
         <p className="text-sm text-muted-foreground">Roles, users, and grants. Server is authoritative for every operation.</p>
@@ -299,23 +299,23 @@ export default function PermissionsPage() {
         if (v === "grants" && selectedGrantsRole) loadGrants(selectedGrantsRole);
         if (v !== "grants") loadPermissions();
       }}>
-        <TabsList>
-          {canManageRoles && <TabsTrigger value="roles">Roles</TabsTrigger>}
-          {canManageUsers && <TabsTrigger value="users">Users</TabsTrigger>}
-          {canManageRoles && <TabsTrigger value="grants">Grants</TabsTrigger>}
+        <TabsList className="h-auto max-w-full flex-wrap">
+          {canManageRoles && <TabsTrigger value="roles" className="whitespace-normal">Roles</TabsTrigger>}
+          {canManageUsers && <TabsTrigger value="users" className="whitespace-normal">Users</TabsTrigger>}
+          {canManageRoles && <TabsTrigger value="grants" className="whitespace-normal">Grants</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="roles" className="space-y-4">
           <Card>
             <CardHeader><CardTitle>Create role</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              <Input value={newRole} onChange={(e) => setNewRole(e.target.value)} placeholder="Role name" className="max-w-xs" />
+              <Input value={newRole} onChange={(e) => setNewRole(e.target.value)} placeholder="Role name" className="w-full sm:max-w-xs" />
               <Select value={newParent} onValueChange={setNewParent}>
-                <SelectTrigger className="w-[220px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-[220px]"><SelectValue /></SelectTrigger>
                 <SelectContent>{parentOptions.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
               </Select>
               <Select value={newAccess} onValueChange={setNewAccess}>
-                <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-[160px]"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="No access">No access</SelectItem><SelectItem value="Read-only">Read-only</SelectItem><SelectItem value="Full access">Full access</SelectItem></SelectContent>
               </Select>
               <Button disabled={busy || !newRole} onClick={async () => {
@@ -332,10 +332,10 @@ export default function PermissionsPage() {
                 <TableBody>
                   {roles.map((r: any) => (
                     <TableRow key={r.name}>
-                      <TableCell className="font-semibold">{r.name} {r.built_in && <Badge variant="secondary" className="ml-2">built-in</Badge>} {r.parent && <span className="ml-2 text-xs text-muted-foreground">inherits {r.parent}</span>}</TableCell>
-                      <TableCell className="text-muted-foreground">{r.kind}</TableCell>
-                      <TableCell>{r.users_text ?? r.usersText ?? "—"}</TableCell>
-                      <TableCell className="text-amber-600 text-xs">{r.reason ?? ""}</TableCell>
+                      <TableCell className="break-all font-semibold whitespace-normal">{r.name} {r.built_in && <Badge variant="secondary" className="ml-2">built-in</Badge>} {r.parent && <span className="ml-2 text-xs text-muted-foreground">inherits {r.parent}</span>}</TableCell>
+                      <TableCell className="break-words text-muted-foreground whitespace-normal">{r.kind}</TableCell>
+                      <TableCell className="break-words whitespace-normal">{r.users_text ?? r.usersText ?? "—"}</TableCell>
+                      <TableCell className="break-words text-amber-600 text-xs whitespace-normal">{r.reason ?? ""}</TableCell>
                       <TableCell className="text-right"><Button size="sm" variant="destructive" disabled={!r.removable || busy} onClick={async () => { try { await api.removeRole(r.name); loadPermissions(); } catch (e: any) { setError(String(e)); } }}>Remove</Button></TableCell>
                     </TableRow>
                   ))}
@@ -354,17 +354,17 @@ export default function PermissionsPage() {
                 <TableBody>
                   {users.map((u: any) => (
                     <TableRow key={u.username}>
-                      <TableCell><div className="font-medium">{u.username}</div><div className="text-xs text-muted-foreground">{u.email}</div></TableCell>
+                      <TableCell className="break-all whitespace-normal"><div className="font-medium">{u.username}</div><div className="break-words text-xs text-muted-foreground">{u.email}</div></TableCell>
                       <TableCell>
                         <Select value={u.role} onValueChange={async (role) => {
                           if (role === u.role) return;
                           try { await api.assignUserRole(u.username, role); loadPermissions(); } catch (e: any) { setError(String(e)); }
                         }} disabled={!u.editable || busy}>
-                          <SelectTrigger className="w-[200px]"><SelectValue /></SelectTrigger>
+                          <SelectTrigger className="w-full min-w-0 sm:w-[200px]"><SelectValue /></SelectTrigger>
                           <SelectContent>{editableRoles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                         </Select>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{!u.editable ? "You do not outrank this user" : ""}</TableCell>
+                      <TableCell className="break-words whitespace-normal text-xs text-muted-foreground">{!u.editable ? "You do not outrank this user" : ""}</TableCell>
                     </TableRow>
                   ))}
                   {users.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">No users.</TableCell></TableRow>}
@@ -377,11 +377,11 @@ export default function PermissionsPage() {
             <CardHeader><CardTitle>Reset password</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               <Select value={resetUser} onValueChange={setResetUser}>
-                <SelectTrigger className="w-[200px]"><SelectValue placeholder="User" /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder="User" /></SelectTrigger>
                 <SelectContent>{editableUsernames.map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent>
               </Select>
-              <Input type="password" value={resetPw} onChange={(e) => setResetPw(e.target.value)} placeholder="New password" className="max-w-xs" />
-              <Input type="password" value={resetPw2} onChange={(e) => setResetPw2(e.target.value)} placeholder="Confirm password" className="max-w-xs" />
+              <Input type="password" value={resetPw} onChange={(e) => setResetPw(e.target.value)} placeholder="New password" className="w-full sm:max-w-xs" />
+              <Input type="password" value={resetPw2} onChange={(e) => setResetPw2(e.target.value)} placeholder="Confirm password" className="w-full sm:max-w-xs" />
               <Button disabled={busy || !resetUser} onClick={async () => {
                 try { await api.resetUserPassword(resetUser, resetPw, resetPw2); setResetPw(""); setResetPw2(""); } catch (e: any) { setError(String(e)); }
               }}>{busy ? "Working…" : "Reset"}</Button>
@@ -392,12 +392,12 @@ export default function PermissionsPage() {
         <TabsContent value="grants" className="space-y-4">
           <Card>
             <CardContent className="pt-4 space-y-3">
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                 <Select value={selectedGrantsRole} onValueChange={(v) => void loadGrants(v)} disabled={busy}>
-                  <SelectTrigger className="w-[220px]"><SelectValue placeholder="Role" /></SelectTrigger>
+                  <SelectTrigger className="w-full sm:w-[220px]"><SelectValue placeholder="Role" /></SelectTrigger>
                   <SelectContent>{editableRoles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                 </Select>
-                <div className="ml-auto flex gap-2">
+                <div className="flex flex-wrap gap-2 sm:ml-auto">
                   <Button variant="outline" size="sm" disabled={grantsBusy || !selectedGrantsRole} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "read-everything"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Read everything</Button>
                   <Button variant="outline" size="sm" disabled={grantsBusy || !selectedGrantsRole} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "full-everything"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Full access</Button>
                   <Button variant="outline" size="sm" disabled={grantsBusy || !hasDirect} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "start-over"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Start over</Button>
@@ -466,28 +466,30 @@ export default function PermissionsPage() {
           {grantsLoadState === "ready" && groups.map((group) => (
             <Card key={group.title}>
               <CardHeader className="pb-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
                   <CardTitle className="text-base">{group.title}</CardTitle>
                   {group.global && <Badge variant="secondary">everything</Badge>}
-                  <div className="ml-auto flex gap-1">
+                  <div className="flex flex-wrap gap-1 sm:ml-auto">
                     <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Read-only</Button>
                     <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-full|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Full access</Button>
                     <Button variant="ghost" size="sm" disabled={grantsBusy || !group.rows.some((r) => r.cells.some((c) => c.direct))} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-clear|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Clear</Button>
                   </div>
                 </div>
-                {/* column header row like web/tests: read insert update delete export import */}
-                <div className="flex gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
-                  <span className="w-[150px] shrink-0" />
-                  {ACTIONS.map((a) => <span key={a} className="w-12 text-center">{a}</span>)}
-                  <span className="ml-auto" />
-                </div>
               </CardHeader>
-              <CardContent className="space-y-2">
-                {group.rows.map((row) => (
-                  <div key={row.object} className="flex items-center gap-2">
-                    <div className="w-[150px] shrink-0">
-                      <div className="text-sm font-medium">{row.label}{row.wildcard && <span className="ml-1 text-xs text-muted-foreground">*</span>}</div>
-                      <div className="text-xs text-muted-foreground">{row.note}</div>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <div className="min-w-[600px] space-y-2">
+                    {/* column header row like web/tests: read insert update delete export import */}
+                    <div className="flex gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <span className="w-[150px] shrink-0" />
+                      {ACTIONS.map((a) => <span key={a} className="w-12 text-center">{a}</span>)}
+                      <span className="ml-auto" />
+                    </div>
+                    {group.rows.map((row) => (
+                      <div key={row.object} className="flex items-center gap-2">
+                      <div className="w-[150px] shrink-0 break-words">
+                      <div className="break-words text-sm font-medium">{row.label}{row.wildcard && <span className="ml-1 text-xs text-muted-foreground">*</span>}</div>
+                      <div className="break-words text-xs text-muted-foreground">{row.note}</div>
                     </div>
                     <div className="flex gap-1">
                       {ACTIONS.map((action) => {
@@ -502,8 +504,10 @@ export default function PermissionsPage() {
                       <Button variant="ghost" size="sm" disabled={grantsBusy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-full|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>All</Button>
                       <Button variant="ghost" size="sm" disabled={grantsBusy || !row.cells.some((c) => c.direct)} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-clear|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>None</Button>
                     </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                </div>
               </CardContent>
             </Card>
           ))}

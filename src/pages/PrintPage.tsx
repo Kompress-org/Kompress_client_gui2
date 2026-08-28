@@ -9,7 +9,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -75,7 +74,7 @@ export default function PrintPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Printer className="h-6 w-6 text-primary" /> Print</h1>
@@ -95,20 +94,20 @@ export default function PrintPage() {
           <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2">
             <div className="space-y-1">
               <Label>Template file</Label>
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <Input value={templatePath} onChange={(e)=>setTemplatePath(e.target.value)} placeholder="Template path… e.g. /path/to/invoice.typ" className="flex-1 font-mono text-xs" />
                 <Button variant="outline" onClick={pickTemplate}>Browse…</Button>
               </div>
             </div>
             <div className="space-y-1">
               <Label>Record (optional)</Label>
-              <Input value={recordId} onChange={(e)=>setRecordId(e.target.value)} placeholder="Record id — e.g. 42" className="w-[160px] font-mono text-xs" />
+              <Input value={recordId} onChange={(e)=>setRecordId(e.target.value)} placeholder="Record id — e.g. 42" className="w-full font-mono text-xs md:w-40" />
             </div>
           </div>
 
           <div className="space-y-1">
             <Label>Output path</Label>
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <Input value={outputPath} onChange={(e)=>setOutputPath(e.target.value)} placeholder="Output path… e.g. /tmp/output.pdf" className="flex-1 font-mono text-xs" />
               <Button variant="outline" onClick={pickOutput}>Choose…</Button>
             </div>
@@ -126,9 +125,9 @@ export default function PrintPage() {
 
           <div className="space-y-1">
             <Label>Preview</Label>
-            <ScrollArea className="rounded-lg border bg-muted/30">
-              <Textarea value={preview} onChange={(e)=>setPreview(e.target.value)} placeholder="Preview will appear here after rendering — edit locally before exporting if needed…" className="min-h-[320px] font-mono text-xs border-0 bg-transparent focus-visible:ring-0" />
-            </ScrollArea>
+            <div className="max-w-full overflow-hidden rounded-lg border bg-muted/30">
+              <Textarea value={preview} onChange={(e)=>setPreview(e.target.value)} placeholder="Preview will appear here after rendering — edit locally before exporting if needed…" className="h-[clamp(20rem,50vh,34rem)] min-h-0 max-w-full resize-y overflow-auto border-0 bg-transparent font-mono text-xs focus-visible:ring-0" />
+            </div>
             <p className="text-xs text-muted-foreground">The backend renders the template with the same Steel context as the TUI: current row values, hydrated linked rows, and aggregates. Preview is editable before export.</p>
           </div>
         </CardContent>

@@ -16,11 +16,18 @@ import { applyTypography } from "@/lib/typography";
 import { CURATED_THEMES } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from "@/lib/settings/config";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
 const settingsTabClassName =
   "px-4 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground";
 const unsavedToastId = "settings-unsaved";
 const sessionDraftKey = "settings:session-draft";
+const settingsTabs = ["appearance", "record", "connection", "language", "account"] as const;
+type SettingsTab = typeof settingsTabs[number];
+
+function settingsTabFromQuery(value: string | null): SettingsTab {
+  return settingsTabs.includes(value as SettingsTab) ? value as SettingsTab : "appearance";
+}
 
 function sameSettings(left: SettingsDraft, right: SettingsDraft) {
   return left.theme === right.theme
@@ -98,7 +105,7 @@ export default function SettingsPage() {
   const ws = useWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
-  const [activeTab, setActiveTab] = useState(requestedTab === "record" ? "record" : "appearance");
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => settingsTabFromQuery(requestedTab));
   const recordPath = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}/${ws.selectedTable}` : "";
   const [recordGlobalMode, setRecordGlobalMode] = useState<"id" | "position">("id");
   const [recordTableMode, setRecordTableMode] = useState<"inherit" | "id" | "position">("inherit");
@@ -127,7 +134,7 @@ export default function SettingsPage() {
   const loadedRef = useRef(false);
 
   useEffect(() => {
-    if (requestedTab === "record") setActiveTab("record");
+    setActiveTab(settingsTabFromQuery(requestedTab));
   }, [requestedTab]);
 
   useEffect(() => {
@@ -355,16 +362,16 @@ export default function SettingsPage() {
             {!loaded ? (settingsLoadError ? "Configuration unavailable." : "Loading configuration…") : isDirty ? "Unsaved changes — your current edits have not been written to disk." : "All configuration changes are saved."}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button variant="outline" disabled={!isDirty || saving} onClick={discardSettings}>Discard</Button>
-          <Button disabled={!isDirty || saving} onClick={() => void persistSettings()}>{saving ? "Saving…" : "Save changes"}</Button>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
+          <Button className="flex-1 sm:flex-none" variant="outline" disabled={!isDirty || saving} onClick={discardSettings}>Discard</Button>
+          <Button className="flex-1 sm:flex-none" disabled={!isDirty || saving} onClick={() => void persistSettings()}>{saving ? "Saving…" : "Save changes"}</Button>
         </div>
       </div>
 
-      {settingsLoadError && <Alert variant="destructive"><AlertDescription>Settings could not be loaded, so no configuration changes are available to save. {settingsLoadError}</AlertDescription></Alert>}
+      {settingsLoadError && <Alert variant="destructive"><AlertDescription className="break-words">Settings could not be loaded, so no configuration changes are available to save. {settingsLoadError}</AlertDescription></Alert>}
 
-      <Tabs value={activeTab} onValueChange={(value) => { setActiveTab(value); setSearchParams(value === "appearance" ? {} : { tab: value }); }} className="w-full">
-        <TabsList className="gap-1 border border-border bg-muted/70">
+      <Tabs value={activeTab} onValueChange={(value) => { const tab = settingsTabFromQuery(value); setActiveTab(tab); setSearchParams(tab === "appearance" ? {} : { tab }); }} className="w-full">
+        <TabsList className="h-auto max-w-full flex-wrap gap-1 border border-border bg-muted/70">
           <TabsTrigger value="appearance" className={settingsTabClassName}>Appearance</TabsTrigger>
           <TabsTrigger value="record" className={settingsTabClassName}>Record</TabsTrigger>
           <TabsTrigger value="connection" className={settingsTabClassName}>Connection</TabsTrigger>
@@ -377,15 +384,15 @@ export default function SettingsPage() {
             <CardHeader><CardTitle>Theme</CardTitle><CardDescription>Select a theme to preview it immediately. It is only persisted when you save the settings page.</CardDescription></CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
-                <Input placeholder="Search themes…" value={themeSearch} onChange={(event) => setThemeSearch(event.target.value)} className="max-w-xs" />
+                <Input placeholder="Search themes…" value={themeSearch} onChange={(event) => setThemeSearch(event.target.value)} className="w-full min-w-0 sm:max-w-xs" />
                 <span className="text-xs text-muted-foreground">Showing {filteredCurated.length} featured{showAllThemes ? ` + ${filteredExtra.length} more` : ""} · saved: <span className="font-medium text-foreground">{saved.theme}</span></span>
               </div>
               {themeChanged && <Alert><AlertDescription>Previewing <span className="font-medium">{draft.theme}</span>. Save changes to keep it, or discard to return to <span className="font-medium">{saved.theme}</span>.</AlertDescription></Alert>}
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
                 {filteredCurated.map((theme) => <ThemePreviewCard key={theme.id} id={theme.id} label={theme.label} blurb={theme.blurb} swatches={theme.swatches} selected={saved.theme === theme.id} active={draft.theme === theme.id} onSelect={() => previewTheme(theme.id)} />)}
               </div>
               {filteredCurated.length === 0 && <p className="text-sm text-muted-foreground">No featured themes match “{themeSearch}”.</p>}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>{showAllThemes ? "Hide all themes" : `Show all themes (${extraThemes.length})`}</Button>
                 <span className="text-xs text-muted-foreground">Additional themes from your local theme directory.</span>
               </div>
@@ -398,7 +405,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
               )}
-              <div className="flex items-center gap-3 rounded-lg border bg-muted/20 p-3">
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/20 p-3">
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--background)", border: "1px solid var(--border)" }} />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--primary)" }} />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--muted)" }} />
@@ -413,7 +420,7 @@ export default function SettingsPage() {
               <div className="space-y-2">
                 <Label>Font family</Label>
                 <Select value={draft.fontFamily || "default"} onValueChange={(value) => updateDraft({ fontFamily: value === "default" ? "" : value })}>
-                  <SelectTrigger><SelectValue placeholder="Default" /></SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0"><SelectValue placeholder="Default" /></SelectTrigger>
                   <SelectContent><SelectItem value="default">Default</SelectItem><SelectItem value="sans-serif">Sans-serif</SelectItem><SelectItem value="serif">Serif</SelectItem><SelectItem value="monospace">Monospace</SelectItem></SelectContent>
                 </Select>
               </div>
@@ -424,8 +431,8 @@ export default function SettingsPage() {
           <Card>
             <CardHeader><CardTitle>Rendering</CardTitle><CardDescription>Configure how the application draws its interface.</CardDescription></CardHeader>
             <CardContent className="max-w-md">
-              <div className="flex items-center justify-between rounded-lg border p-3">
-                <div><div className="text-sm font-medium">GPU renderer</div><div className="text-xs text-muted-foreground">Takes effect after restart</div></div>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+                <div className="min-w-0"><div className="text-sm font-medium">GPU renderer</div><div className="text-xs text-muted-foreground">Takes effect after restart</div></div>
                 <Switch checked={draft.gpu} onCheckedChange={(gpu) => updateDraft({ gpu })} />
               </div>
             </CardContent>
@@ -436,11 +443,11 @@ export default function SettingsPage() {
           <Card>
             <CardHeader><CardTitle>Record navigation</CardTitle><CardDescription>Choose how the Record page numbers rows. These settings are shared with the terminal client through form_navigation.toml.</CardDescription></CardHeader>
             <CardContent className="max-w-lg space-y-5">
-              {recordSettingsError && <Alert variant="destructive"><AlertDescription>{recordSettingsError}</AlertDescription></Alert>}
+              {recordSettingsError && <Alert variant="destructive"><AlertDescription className="break-words">{recordSettingsError}</AlertDescription></Alert>}
               <div className="space-y-2">
                 <Label>Default for all tables</Label>
                 <Select value={recordGlobalMode} disabled={recordSettingsBusy} onValueChange={(value: "id" | "position") => void updateGlobalRecordMode(value)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="id">ID — stable row IDs, gaps remain</SelectItem><SelectItem value="position">Position — contiguous visible rows</SelectItem></SelectContent>
                 </Select>
               </div>
@@ -448,9 +455,9 @@ export default function SettingsPage() {
                 <Label>Selected table</Label>
                 {recordPath ? (
                   <>
-                    <div className="font-mono text-xs text-muted-foreground">{recordPath}</div>
+                    <div className="break-all font-mono text-xs text-muted-foreground">{recordPath}</div>
                     <Select value={recordTableMode} disabled={recordSettingsBusy} onValueChange={(value: "inherit" | "id" | "position") => void updateTableRecordMode(value)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="inherit">Use default ({recordGlobalMode})</SelectItem>
                         <SelectItem value="id">ID — stable row IDs</SelectItem>
@@ -469,13 +476,13 @@ export default function SettingsPage() {
           <Card>
             <CardHeader><CardTitle>Backend connection</CardTitle><CardDescription>Change the gRPC endpoint, test the draft, then save it with the rest of your settings.</CardDescription></CardHeader>
             <CardContent className="max-w-lg space-y-3">
-              <div className="space-y-2"><Label>gRPC endpoint</Label><Input value={draft.endpoint} onChange={(event) => { updateDraft({ endpoint: event.target.value }); setConnectionResult(""); setConnectionError(""); }} placeholder="http://[::1]:50051" /></div>
-              <div className="flex items-center gap-3">
+              <div className="min-w-0 space-y-2"><Label>gRPC endpoint</Label><Input className="w-full min-w-0" value={draft.endpoint} onChange={(event) => { updateDraft({ endpoint: event.target.value }); setConnectionResult(""); setConnectionError(""); }} placeholder="http://[::1]:50051" /></div>
+              <div className="flex flex-wrap items-center gap-3">
                 <Button variant="outline" disabled={testingConnection || !draft.endpoint.trim()} onClick={() => void testConnection()}>{testingConnection ? "Testing…" : "Test connection"}</Button>
                 {connectionResult && <span className="text-xs text-emerald-600">Connection ready</span>}
-                {connectionError && <span className="truncate text-xs text-destructive">{connectionError}</span>}
+                {connectionError && <span className="min-w-0 break-words text-xs text-destructive">{connectionError}</span>}
               </div>
-              <div className="text-xs text-muted-foreground">Active endpoint: <span className="font-mono">{conn.endpoint}</span></div>
+              <div className="break-words text-xs text-muted-foreground">Active endpoint: <span className="break-all font-mono">{conn.endpoint}</span></div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -485,7 +492,7 @@ export default function SettingsPage() {
             <CardHeader><CardTitle>Language</CardTitle><CardDescription>Choose the locale to use after settings are saved.</CardDescription></CardHeader>
             <CardContent className="max-w-md space-y-3">
               <Select value={draft.language} onValueChange={(language) => updateDraft({ language: language as SettingsDraft["language"] })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="en">English</SelectItem><SelectItem value="sk">Slovenčina</SelectItem><SelectItem value="cs">Čeština</SelectItem></SelectContent>
               </Select>
             </CardContent>
@@ -495,12 +502,12 @@ export default function SettingsPage() {
         <TabsContent value="account" className="space-y-4">
           <Card>
             <CardHeader><CardTitle>Account</CardTitle><CardDescription>Signed in as <span className="font-medium">{auth.username}</span> · {auth.role}</CardDescription></CardHeader>
-            <CardContent className="space-y-3"><Button variant="destructive" onClick={async () => { await api.logout(); auth.setAuthenticated(false); window.location.hash = "#/login"; }}>Sign out</Button></CardContent>
+            <CardContent className="space-y-3"><Button variant="destructive" onClick={async () => { if (!confirmDiscardUnsavedChanges()) return; await api.logout(); auth.setAuthenticated(false); window.location.hash = "#/login"; }}>Sign out</Button></CardContent>
           </Card>
           <Card>
             <CardHeader><CardTitle>Change password</CardTitle><CardDescription>Requires current password confirmation.</CardDescription></CardHeader>
             <CardContent className="max-w-md space-y-3">
-              {pwError && <Alert variant="destructive"><AlertDescription>{pwError}</AlertDescription></Alert>}
+              {pwError && <Alert variant="destructive"><AlertDescription className="break-words">{pwError}</AlertDescription></Alert>}
               {pwOk && <Alert><AlertDescription>{pwOk}</AlertDescription></Alert>}
               <form onSubmit={submitPassword} className="space-y-3">
                 <div className="space-y-2"><Label>Current password</Label><Input type="password" value={pwCurrent} onChange={(event) => setPwCurrent(event.target.value)} /></div>

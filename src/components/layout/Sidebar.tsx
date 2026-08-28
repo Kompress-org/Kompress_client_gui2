@@ -13,7 +13,7 @@ import {
 import {
   House, Table2, Database, Search, FileInput, FileOutput, Files, History, Printer,
   ShieldCheck, Palette, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined,
-  Ellipsis, ChevronsDown, ChevronsUp, PanelLeftClose, PanelLeftOpen, Settings, LogOut, ChevronDown, LayoutDashboard,
+  Ellipsis, ChevronsDown, ChevronsUp, PanelLeftClose, PanelLeftOpen, Settings, LogOut, ChevronDown, LayoutDashboard, X,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import {
@@ -68,7 +68,7 @@ const admin: NavItem[] = [
   { to: "/exchange-rates", label: "Exchange rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
 ];
 
-function NavRow({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
+function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?: () => void }) {
   const ws = useWorkspace();
   const disabled = !!item.needTable && !ws.selectedTable;
   const Icon = item.icon;
@@ -80,11 +80,15 @@ function NavRow({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
           e.preventDefault();
           return;
         }
-        if (item.to !== "/record" && !confirmDiscardUnsavedChanges()) e.preventDefault();
+        if (item.to !== "/record" && !confirmDiscardUnsavedChanges()) {
+          e.preventDefault();
+          return;
+        }
+        onNavigate?.();
       }}
       className={({ isActive }) =>
         cn(
-          "flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors",
+          "flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-md px-3 text-sm font-medium transition-colors",
           isActive ? "bg-primary text-primary-foreground" : "text-sidebar-foreground/80 hover:bg-white/10 hover:text-sidebar-foreground",
           disabled && "pointer-events-none opacity-40",
           collapsed && "justify-center px-2",
@@ -108,7 +112,10 @@ function NavRow({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
           aria-label={`${item.label} settings`}
           title={`${item.label} settings`}
           onClick={() => {
-            if (confirmDiscardUnsavedChanges()) window.location.hash = `#${item.settingsTo}`;
+            if (confirmDiscardUnsavedChanges()) {
+              window.location.hash = `#${item.settingsTo}`;
+              onNavigate?.();
+            }
           }}
         >
           <Settings className="h-3.5 w-3.5" />
@@ -124,7 +131,7 @@ function NavRow({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" | "drawer"; onClose?: () => void }) {
   const auth = useAuth();
   const ui = useUi();
   const ws = useWorkspace();
@@ -158,14 +165,14 @@ export function Sidebar() {
     [auth.permissions],
   );
 
-  if (collapsed) {
+  if (variant === "desktop" && collapsed) {
     return (
       <Button
         variant="outline"
         size="icon"
         aria-label="Expand sidebar"
         title="Expand sidebar"
-        className="fixed left-2 top-1.5 z-50 h-8 w-8 bg-background shadow-sm"
+        className="fixed left-2 top-1.5 z-50 hidden h-8 w-8 bg-background shadow-sm md:inline-flex"
         onClick={() => ui.toggleSidebar()}
       >
         <PanelLeftOpen className="h-4 w-4" />
@@ -174,19 +181,19 @@ export function Sidebar() {
   }
 
   return (
-    <aside className={cn("flex h-full min-h-0 w-[260px] shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground")}>
+    <aside className={cn("flex h-full min-h-0 w-full max-w-[260px] shrink-0 flex-col overflow-hidden border-r bg-sidebar text-sidebar-foreground", variant === "desktop" && "hidden md:flex")}>
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-white font-bold text-sidebar">k</div>
-        <span className="text-sm font-semibold tracking-tight">komp_ac</span>
-        <Button variant="ghost" size="icon" aria-label="Collapse sidebar" title="Collapse sidebar" className="ml-auto h-7 w-7 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground" onClick={() => ui.toggleSidebar()}>
-          <PanelLeftClose className="h-4 w-4" />
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white font-bold text-sidebar">k</div>
+        <span className="min-w-0 truncate text-sm font-semibold tracking-tight">komp_ac</span>
+        <Button variant="ghost" size="icon" aria-label={variant === "drawer" ? "Close navigation" : "Collapse sidebar"} title={variant === "drawer" ? "Close navigation" : "Collapse sidebar"} className="ml-auto h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground" onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}>
+          {variant === "drawer" ? <X className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </Button>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="space-y-2 p-2">
+      <ScrollArea className="min-h-0 min-w-0 flex-1 overflow-x-hidden">
+        <div className="min-w-0 space-y-2 overflow-x-hidden p-2">
           <nav className="space-y-0.5">
-            {primary.map((i) => <NavRow key={i.to} item={i} collapsed={false} />)}
+            {primary.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
           </nav>
 
           <Separator className="my-1 bg-white/10" />
@@ -197,7 +204,7 @@ export function Sidebar() {
             </Button>
             {moreOpen && (
               <nav className="mt-0.5 space-y-0.5">
-                {visibleTools.map((i) => <NavRow key={i.to} item={i} collapsed={false} />)}
+                {visibleTools.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
               </nav>
             )}
           </div>
@@ -207,7 +214,7 @@ export function Sidebar() {
               <Separator className="my-1 bg-white/10" />
               <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Data & Reports</div>
               <nav className="space-y-0.5">
-                {visibleAccountant.map((i) => <NavRow key={i.to} item={i} collapsed={false} />)}
+                {visibleAccountant.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
               </nav>
             </>
           )}
@@ -217,7 +224,7 @@ export function Sidebar() {
               <Separator className="my-1 bg-white/10" />
               <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Management</div>
               <nav className="space-y-0.5">
-                {visibleAdmin.map((i) => <NavRow key={i.to} item={i} collapsed={false} />)}
+                {visibleAdmin.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
               </nav>
             </>
           )}
@@ -241,7 +248,7 @@ export function Sidebar() {
           <DropdownMenuContent side="top" align="end" className="w-56">
             <DropdownMenuLabel>Signed in as {auth.username}</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => confirmDiscardUnsavedChanges() && nav("/settings")}><Settings className="mr-2 h-4 w-4" />Settings</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => { if (confirmDiscardUnsavedChanges()) { nav("/settings"); onClose?.(); } }}><Settings className="mr-2 h-4 w-4" />Settings</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={async () => {
               if (!confirmDiscardUnsavedChanges()) return;
@@ -251,6 +258,7 @@ export function Sidebar() {
               ws.setSelectedTable("", "");
               ws.setTables([]);
               nav("/login");
+              onClose?.();
             }}>
               <LogOut className="mr-2 h-4 w-4" />Sign out
             </DropdownMenuItem>

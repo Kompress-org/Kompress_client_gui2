@@ -336,11 +336,11 @@ export default function TablesPage() {
             {filtered.length > 0 && <span className="ml-2 text-xs">· {filtered.length} table(s)</span>}
           </p>
         </div>
-        <div className="ml-auto flex gap-2">
-          <div className="w-48">
+        <div className="ml-0 flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+          <div className="w-full sm:w-48">
             <Label className="sr-only">Profile</Label>
             <Select value={ws.selectedProfile} onValueChange={(v) => ws.setSelectedProfile(v)}>
-              <SelectTrigger><SelectValue placeholder="Choose profile" /></SelectTrigger>
+              <SelectTrigger className="w-full min-w-0"><SelectValue placeholder="Choose profile" /></SelectTrigger>
               <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
             </Select>
           </div>
@@ -361,18 +361,18 @@ export default function TablesPage() {
         </Card>
       )}
 
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertDescription className="break-words whitespace-pre-wrap">{error}</AlertDescription></Alert>}
 
       {!emptyProfiles && (
         <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0 gap-2">
-            <div>
+          <CardHeader className="flex flex-col items-stretch gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
               <CardTitle className="text-base">Catalog</CardTitle>
               <CardDescription>{loading ? "Loading…" : `${filtered.length} table(s)`}{q ? ` · filtered by "${q}"` : ""}</CardDescription>
             </div>
-            <div className="relative max-w-xs w-full">
+            <div className="relative w-full max-w-none sm:max-w-xs">
               <SearchX className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden" />
-              <Input placeholder="Filter tables…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+              <Input placeholder="Filter tables…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full min-w-0" />
             </div>
           </CardHeader>
           <CardContent>
@@ -434,14 +434,14 @@ export default function TablesPage() {
                       const isSelected = selected?.name === name && selected?.profile === profile;
                       return (
                         <TableRow key={`${profile}.${name}`} className={isSelected ? "bg-muted/60" : ""}>
-                          <TableCell className="font-medium">
-                            <span className="flex items-center gap-2">
-                              {name}
+                          <TableCell className="break-all font-medium whitespace-normal">
+                            <span className="flex flex-wrap items-center gap-2 break-all">
+                              <span className="break-all">{name}</span>
                               {isGlobal && <Badge variant="secondary" className="text-[10px]">global</Badge>}
                               {isSystem && <Badge variant="outline" className="text-[10px]">system</Badge>}
                             </span>
                           </TableCell>
-                          <TableCell className="text-muted-foreground text-xs">{profile}</TableCell>
+                          <TableCell className="break-all text-muted-foreground text-xs whitespace-normal">{profile}</TableCell>
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-1.5">
                               <Button size="sm" variant="ghost" onClick={() => openSettings(t)} title="Configure how this table behaves in Record (carry rules)">
@@ -462,10 +462,10 @@ export default function TablesPage() {
 
             {selected && (
               <div className="mt-4 rounded-lg border bg-muted/20 p-4 space-y-3">
-                <div className="flex items-center gap-2">
-                  <h3 className="font-semibold flex items-center gap-2"><Database className="h-4 w-4" /> {selected.name}</h3>
-                  <Badge variant="secondary">{selected.profile}</Badge>
-                  <div className="ml-auto flex gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="flex min-w-0 items-center gap-2 font-semibold"><Database className="h-4 w-4 shrink-0" /> <span className="break-all">{selected.name}</span></h3>
+                  <Badge variant="secondary" className="max-w-full break-all">{selected.profile}</Badge>
+                  <div className="ml-0 flex flex-wrap gap-1.5 sm:ml-auto">
                     <Button size="sm" variant="outline" disabled={!!inspectError} onClick={() => openSettings({ name: selected.name, profile_name: selected.profile })}>
                       <Settings2 className="mr-1 h-3 w-3" /> Settings
                     </Button>
@@ -473,7 +473,7 @@ export default function TablesPage() {
                   </div>
                 </div>
                 {inspectError ? (
-                  <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap text-xs">{inspectError}</AlertDescription></Alert>
+                  <Alert variant="destructive"><AlertDescription className="break-words whitespace-pre-wrap text-xs">{inspectError}</AlertDescription></Alert>
                 ) : inspectBusy ? (
                   <div className="space-y-2" aria-label={`Loading effective setup for ${selected.name}`}>
                     <Skeleton className="h-16 w-full" />
@@ -500,7 +500,7 @@ export default function TablesPage() {
                       ) : null;
                     })()}
 
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       <section className="rounded-md border bg-card p-3 space-y-1">
                         <h5 className="font-medium">Table and ownership</h5>
                         <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-muted-foreground">
@@ -583,10 +583,10 @@ export default function TablesPage() {
       )}
 
       <Dialog open={settingsOpen} onOpenChange={handleSettingsOpenChange}>
-        <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-2xl overflow-hidden flex flex-col">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Settings2 className="h-4 w-4" /> Table setup · {settingsTarget ? `${settingsTarget.profile}/${settingsTarget.name}` : ""}
+            <DialogTitle className="flex min-w-0 flex-wrap items-center gap-2 break-all">
+              <Settings2 className="h-4 w-4 shrink-0" /> Table setup · {settingsTarget ? `${settingsTarget.profile}/${settingsTarget.name}` : ""}
             </DialogTitle>
             <DialogDescription>
               Set up how this table behaves while working with it. Carry rules control what a new row brings in — same as <code className="text-xs">:carry</code> in the TUI and the per-field Carry on Record. Record stays as the setup studio.
@@ -594,7 +594,7 @@ export default function TablesPage() {
           </DialogHeader>
           <Separator />
           {settingsError ? (
-            <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap text-xs">{settingsError}</AlertDescription></Alert>
+            <Alert variant="destructive"><AlertDescription className="break-words whitespace-pre-wrap text-xs">{settingsError}</AlertDescription></Alert>
           ) : settingsBusy ? (
             <div className="space-y-2 py-4"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-2/3" /></div>
           ) : settingsFields.length === 0 ? (
@@ -610,7 +610,7 @@ export default function TablesPage() {
                     const val = (settingsRules[f.name] ?? "unset") as FieldBehaviour;
                     return (
                       <div key={f.name} className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 ${f.isComputed ? "bg-muted/20 opacity-80" : "bg-card"}`}>
-                        <div className="min-w-[160px] flex-1">
+                        <div className="min-w-0 basis-full flex-1 sm:min-w-[160px] sm:basis-auto">
                           <div className="text-sm font-medium truncate">
                             {f.name}
                             {f.isComputed && <span className="ml-2 text-[10px] font-normal text-muted-foreground">[auto · not carried]</span>}
@@ -627,7 +627,7 @@ export default function TablesPage() {
                           }}
                           disabled={!!f.isComputed}
                         >
-                          <SelectTrigger className="w-[160px] h-8"><SelectValue /></SelectTrigger>
+                          <SelectTrigger className="h-8 w-full min-w-0 sm:w-[160px]"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             {ALL_BEHAVIOURS.map((b) => (
                               <SelectItem key={b} value={b}>{b} — {b === "unset" ? "nothing" : b}</SelectItem>
@@ -646,14 +646,14 @@ export default function TablesPage() {
             <Button variant="outline" size="sm" onClick={() => setSettingsRules({})}>
               <RotateCcw className="mr-1 h-3 w-3" /> Reset
             </Button>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={() => handleSettingsOpenChange(false)}>Cancel</Button>
               <Button size="sm" onClick={handleSaveSettings} disabled={settingsBusy || !!settingsError}>
                 <Save className="mr-1 h-3 w-3" /> Save setup
               </Button>
             </div>
           </div>
-          <p className="text-center text-xs text-muted-foreground">
+          <p className="break-all text-center text-xs text-muted-foreground">
             Stored locally as <code className="text-[11px]">form_nav:{"{profile}"}/{"{table}"} </code> — same key Record reads. Changes apply next time Record opens that table.
           </p>
         </DialogContent>

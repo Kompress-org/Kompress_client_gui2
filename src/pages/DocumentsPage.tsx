@@ -82,7 +82,7 @@ export default function DocumentsPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Files className="h-6 w-6 text-primary" /> Documents</h1>
@@ -93,8 +93,8 @@ export default function DocumentsPage() {
         </div>
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
-      <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-4">
-        <Card className="flex flex-col">
+      <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
+        <Card className="flex min-w-0 flex-col">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
               <CardTitle className="text-base">Documents</CardTitle>
@@ -114,8 +114,8 @@ export default function DocumentsPage() {
             {busy ? (
               <div className="space-y-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>
             ) : (
-              <ScrollArea className="flex-1">
-                <div className="rounded-lg border divide-y max-h-[520px] overflow-auto">
+              <ScrollArea className="max-h-[min(32rem,55vh)] min-h-0 flex-1">
+                <div className="divide-y rounded-lg border">
                   {filtered.map((d:any)=>{
                     const id = String(d.id ?? d.document_id ?? "");
                     const isSelected = id === selectedId;
@@ -124,7 +124,7 @@ export default function DocumentsPage() {
                         <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">{d.label ?? `Document #${d.id}`}</div>
-                          <div className="text-xs text-muted-foreground flex gap-2">v{d.version ?? d.row_version ?? 0} · {d.updated_at ?? d.created_at ?? ""} {d.table_name ? `· ${d.table_name}` : ""}</div>
+                          <div className="flex flex-wrap gap-x-2 break-all text-xs text-muted-foreground">v{d.version ?? d.row_version ?? 0} · {d.updated_at ?? d.created_at ?? ""} {d.table_name ? `· ${d.table_name}` : ""}</div>
                         </div>
                         <Eye className="h-3 w-3 text-muted-foreground shrink-0" />
                       </Button>
@@ -136,7 +136,7 @@ export default function DocumentsPage() {
             )}
           </CardContent>
         </Card>
-        <Card className="flex flex-col min-h-[520px]">
+        <Card className="flex min-w-0 flex-col">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
               <CardTitle className="text-base">Snapshot {selectedId ? `#${selectedId}${selectedVersion != null ? ` v${selectedVersion}` : ""}` : ""}</CardTitle>
@@ -146,7 +146,7 @@ export default function DocumentsPage() {
           </CardHeader>
           <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
             {opening ? <Skeleton className="h-[420px] w-full" /> : (
-              <Textarea value={content} onChange={(e)=>setContent(e.target.value)} placeholder="Open a document to view its exact snapshot — versioned rows are fetched with that row_revision, not the latest." className="min-h-[420px] font-mono text-xs flex-1" />
+              <Textarea value={content} onChange={(e)=>setContent(e.target.value)} placeholder="Open a document to view its exact snapshot — versioned rows are fetched with that row_revision, not the latest." className="h-[clamp(20rem,52vh,36rem)] min-h-0 max-w-full flex-none resize-y overflow-auto whitespace-pre font-mono text-xs" />
             )}
             <div className="flex flex-wrap gap-2">
               <Button disabled={!selectedId} onClick={saveSnapshot}><Download className="mr-2 h-4 w-4" /> Save snapshot…</Button>

@@ -12,7 +12,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Code2, FileCode, Plus, RefreshCw, SearchX } from "lucide-react";
 
 type EditorColumn = SteelColumn;
@@ -206,7 +205,7 @@ export default function LogicPage() {
   const empty = scripts.length === 0 && !scriptsBusy && !scriptsError;
 
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="min-w-0 max-w-6xl space-y-4 overflow-x-hidden">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><FileCode className="h-6 w-6 text-primary" /> Table logic</h1>
         <p className="text-sm text-muted-foreground">Create or replace computed-column Steel scripts with editor assistance. The server remains the authority for parsing, dependency analysis, and validation.</p>
@@ -254,7 +253,7 @@ export default function LogicPage() {
                   <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 text-xs" onClick={() => editScript(item)} disabled={busy}>Edit</Button>
                 </div>
                 {item.dependencies.length > 0 ? <div className="flex flex-wrap gap-1" aria-label={`Dependencies for ${item.targetColumn}`}>{item.dependencies.map((dependency, dependencyIndex) => <Badge key={`${dependencyLabel(dependency)}-${dependencyIndex}`} variant="secondary" className="font-normal">{dependencyLabel(dependency)}</Badge>)}</div> : <p className="text-xs text-muted-foreground">No stored dependencies.</p>}
-                <ScrollArea className="max-h-[160px] rounded border bg-muted/30"><pre className="p-2 font-mono text-xs whitespace-pre-wrap break-words">{item.script}</pre></ScrollArea>
+                <div className="max-h-40 max-w-full overflow-auto rounded border bg-muted/30"><pre className="min-w-max p-2 font-mono text-xs whitespace-pre">{item.script}</pre></div>
               </div>
             ))}</div>
           )}
@@ -266,8 +265,8 @@ export default function LogicPage() {
           <CardTitle className="flex flex-wrap items-center gap-2"><Plus className="h-4 w-4" /> {editingScriptId ? `Edit script #${editingScriptId}` : existingTarget ? `Replace ${targetColumn} logic` : "Create logic"}</CardTitle>
           <CardDescription>Editor diagnostics and completions provide fast feedback. Saving still sends the unchanged script payload to the server for authoritative validation.</CardDescription>
         </CardHeader>
-        <CardContent>
-          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+        <CardContent className="min-w-0">
+          <form className="min-w-0 space-y-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
             <div className="space-y-2">
               <Label htmlFor="logic-target">Target column *</Label>
               {columns.length > 0 ? (

@@ -83,7 +83,7 @@ export default function HistoryPage() {
   if (!profile || !table) {
     return (
       <div className="space-y-4">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><History className="h-6 w-6 text-primary" /> History</h1>
           <p className="text-sm text-muted-foreground">Archived row search and exact archived-version opening. Version scope: archived only.</p>
         </div>
@@ -102,9 +102,9 @@ export default function HistoryPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><History className="h-6 w-6 text-primary" /> History</h1>
-          <p className="text-sm text-muted-foreground">Archived row search and exact archived-version opening for <span className="font-medium text-foreground">{profile}/{table}</span> · version scope: archived only.</p>
+          <p className="break-words text-sm text-muted-foreground">Archived row search and exact archived-version opening for <span className="break-all font-medium text-foreground">{profile}/{table}</span> · version scope: archived only.</p>
         </div>
         <Badge variant="secondary" className="ml-auto">{rows.length} archived row(s)</Badge>
       </div>
@@ -116,8 +116,8 @@ export default function HistoryPage() {
           <CardDescription>Same search engine as Search, scoped to archived versions. Free-text + column constraints. Opening a version fetches that exact row_revision.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex gap-2">
-            <div className="relative flex-1">
+          <div className="flex flex-wrap gap-2">
+            <div className="relative min-w-0 basis-full sm:flex-1 sm:basis-auto">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input value={q} onChange={(e)=>setQ(e.target.value)} placeholder="Search archived… e.g. INV-001 or %status:archived" className="pl-9" onKeyDown={(e)=>e.key==="Enter" && search()} />
             </div>
@@ -174,18 +174,18 @@ export default function HistoryPage() {
       </Card>
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-hidden flex flex-col">
           <DialogHeader>
             <DialogTitle>Archived version preview</DialogTitle>
             <DialogDescription>This is the immutable archived revision, not the current record.</DialogDescription>
           </DialogHeader>
           <Separator />
-          <div className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-md border bg-muted/40 p-3 text-sm sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-md border bg-muted/40 p-3 text-sm sm:grid-cols-2 md:grid-cols-3">
             <div><p className="text-xs text-muted-foreground">Profile</p><p className="font-medium break-all">{previewMeta?.profile_name ?? "—"}</p></div>
             <div><p className="text-xs text-muted-foreground">Table</p><p className="font-medium break-all">{previewMeta?.table_name ?? "—"}</p></div>
             <div><p className="text-xs text-muted-foreground">Row ID</p><p className="font-mono font-medium break-all">{previewTarget?.id ?? "—"}</p></div>
             <div><p className="text-xs text-muted-foreground">Version</p><p className="font-mono font-medium">{previewTarget ? `v${previewTarget.version}` : "—"}</p></div>
-            <div className="col-span-2"><p className="text-xs text-muted-foreground">Archived at</p><p className="font-medium break-words">{previewMeta?.archived_at || "—"}</p></div>
+            <div className="sm:col-span-2"><p className="text-xs text-muted-foreground">Archived at</p><p className="font-medium break-words">{previewMeta?.archived_at || "—"}</p></div>
           </div>
           <ScrollArea className="flex-1 min-h-0 pr-3">
             {previewState.status === "loading" && <div className="space-y-2 py-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>}
@@ -202,8 +202,8 @@ export default function HistoryPage() {
               {previewState.payload.systemFields.length > 0 && <div>
                 <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">System fields</p>
                 <div className="rounded-md border bg-muted/30">
-                  {previewState.payload.systemFields.map((field, index) => <div key={field.name} className={`grid grid-cols-[minmax(120px,1fr)_2fr] gap-2 px-3 py-2 text-xs ${index ? "border-t" : ""}`}>
-                    <span className="font-mono font-medium">{field.name}</span><span className="whitespace-pre-wrap break-words">{historyPreviewValue(field.value)}</span>
+                  {previewState.payload.systemFields.map((field, index) => <div key={field.name} className={`grid grid-cols-1 gap-1 px-3 py-2 text-xs sm:grid-cols-[minmax(120px,1fr)_2fr] sm:gap-2 ${index ? "border-t" : ""}`}>
+                    <span className="break-all font-mono font-medium">{field.name}</span><span className="whitespace-pre-wrap break-words">{historyPreviewValue(field.value)}</span>
                   </div>)}
                 </div>
               </div>}
@@ -213,7 +213,7 @@ export default function HistoryPage() {
               </Collapsible>
             </div>}
           </ScrollArea>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" onClick={() => setPreviewOpen(false)}>Close</Button>
             <Button disabled={!previewTarget || previewState.status !== "data"} onClick={() => {
               if (!previewTarget || !ws.openExactRecord(previewTarget.profile, previewTarget.table, previewTarget.id, previewTarget.version)) return;

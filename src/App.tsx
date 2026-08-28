@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import LogicPage from "@/pages/LogicPage";
 import ValidationPage from "@/pages/ValidationPage";
 import RatesPage from "@/pages/RatesPage";
 import AnalyticsPage from "@/pages/AnalyticsPage";
+import { Menu } from "lucide-react";
 
 function Protected({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
@@ -59,7 +60,7 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
           <div className="text-muted-foreground">Ask an admin to grant your role the required permission, or sign in as a role that holds it.</div>
           <div className="pt-2 text-xs font-mono text-muted-foreground">Role: {auth.role || "—"} · permissions: {auth.permissions.length}</div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button asChild variant="link" size="sm" className="h-auto p-0"><a href="#/home">Go to Home</a></Button>
           <span className="text-sm text-muted-foreground">·</span>
           <Button variant="link" size="sm" className="h-auto p-0" onClick={() => (window.location.hash = "#/home")}>Retry</Button>
@@ -81,6 +82,9 @@ export default function App() {
   const nav = useNavigate();
   const loc = useLocation();
   const [ready, setReady] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mobileMenuButton = useRef<HTMLButtonElement>(null);
+  const mobileDrawer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api.getEndpoint().then((e) => conn.setEndpoint(e)).catch(() => {});
@@ -128,6 +132,53 @@ export default function App() {
     return () => { window.removeEventListener("beforeunload", handler); window.removeEventListener("focus", onFocus); };
   }, []);
 
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [loc.pathname, loc.search]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px)");
+    const closeAtDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setMobileNavOpen(false);
+    };
+    media.addEventListener("change", closeAtDesktop);
+    return () => media.removeEventListener("change", closeAtDesktop);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMobileNavOpen(false);
+        return;
+      }
+      if (event.key === "Tab") {
+        const focusable = Array.from(
+          mobileDrawer.current?.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ) ?? [],
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    requestAnimationFrame(() => mobileDrawer.current?.querySelector<HTMLElement>("button")?.focus());
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      mobileMenuButton.current?.focus();
+    };
+  }, [mobileNavOpen]);
+
   if (!ready) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">Loading…</div>;
 
   const isAuthRoute = loc.pathname === "/login" || loc.pathname === "/register";
@@ -148,29 +199,40 @@ export default function App() {
 
   return (
     <TooltipProvider>
-      <div className="flex h-screen overflow-hidden bg-background">
+      <div className="flex h-dvh w-full max-w-full overflow-hidden bg-background">
         <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {mobileNavOpen && (
+          <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+            <button className="absolute inset-0 bg-black/50" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />
+            <div ref={mobileDrawer} className="relative h-full w-[min(260px,calc(100vw-2rem))] shadow-xl">
+              <Sidebar variant="drawer" onClose={() => setMobileNavOpen(false)} />
+            </div>
+          </div>
+        )}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" inert={mobileNavOpen || undefined}>
           <div className="h-11 shrink-0 border-b bg-card">
-            <div className="mx-auto flex h-full w-full max-w-[1280px] items-center gap-3 px-5">
+            <div className="mx-auto flex h-full w-full min-w-0 max-w-[1280px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
+              <Button ref={mobileMenuButton} variant="outline" size="icon" className="h-8 w-8 shrink-0 md:hidden" aria-label="Open navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>
+                <Menu className="h-4 w-4" />
+              </Button>
               <CommandPalette />
               {auth.username && (
-                <div className="ml-auto hidden min-w-0 items-center gap-2 text-xs sm:flex">
+                <div className="ml-auto hidden min-w-0 max-w-[45%] items-center gap-2 overflow-hidden text-xs sm:flex">
                   <span className="truncate font-medium text-foreground">{auth.username}</span>
-                  <span className="text-muted-foreground">{auth.role}</span>
-                  <Badge variant="secondary" className="font-normal">{auth.permissions.length} grants</Badge>
+                  <span className="truncate text-muted-foreground">{auth.role}</span>
+                  <Badge variant="secondary" className="shrink-0 font-normal">{auth.permissions.length} grants</Badge>
                 </div>
               )}
             </div>
           </div>
           {(ui.statusMessage || conn.status === "error") && (
-            <div role="status" aria-live="polite" className={`flex h-9 shrink-0 items-center px-5 text-xs ${conn.status === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500/15 text-amber-900 dark:text-amber-200"}`}>
-              <span className="truncate">{ui.statusMessage || conn.error}</span>
-              <Button variant="link" size="xs" className="ml-auto h-auto p-0 text-current opacity-80 hover:opacity-100" onClick={() => { ui.setStatus(""); if (conn.status === "error") conn.setStatus("ready", ""); }}>Dismiss</Button>
+            <div role="status" aria-live="polite" className={`flex h-9 min-w-0 shrink-0 items-center gap-3 px-3 text-xs sm:px-5 ${conn.status === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500/15 text-amber-900 dark:text-amber-200"}`}>
+              <span className="min-w-0 flex-1 truncate">{ui.statusMessage || conn.error}</span>
+              <Button variant="link" size="xs" className="h-auto shrink-0 p-0 text-current opacity-80 hover:opacity-100" onClick={() => { ui.setStatus(""); if (conn.status === "error") conn.setStatus("ready", ""); }}>Dismiss</Button>
             </div>
           )}
-          <main className="flex-1 overflow-auto bg-muted/30">
-            <div className="mx-auto max-w-[1280px] p-5">
+          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-muted/30">
+            <div className="mx-auto w-full min-w-0 max-w-[1280px] p-3 sm:p-5">
               <Routes>
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
