@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { recordKeyboardIntent, type RecordKeyboardEvent } from "./keyboard.ts";
+import { adjacentEditableField, recordKeyboardIntent, type RecordKeyboardEvent } from "./keyboard.ts";
 
 function key(key: string, modifiers: Partial<RecordKeyboardEvent> = {}): RecordKeyboardEvent {
   return { key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...modifiers };
@@ -26,4 +26,24 @@ test("save shortcut is inactive for clean, non-editing, or busy records", () => 
 
 test("ordinary Tab has no record action", () => {
   assert.equal(recordKeyboardIntent(key("Tab"), { editing: true, busy: false, dirty: true }), null);
+});
+
+const fields = [
+  { computed: false, filterLocked: false },
+  { computed: true, filterLocked: false },
+  { computed: false, filterLocked: true },
+  { computed: false, filterLocked: false },
+];
+
+test("forward field navigation skips computed and filter-locked fields", () => {
+  assert.equal(adjacentEditableField(0, fields, 1), 3);
+});
+
+test("backward field navigation skips computed and filter-locked fields", () => {
+  assert.equal(adjacentEditableField(3, fields, -1), 0);
+});
+
+test("field navigation stops at the first and last editable fields", () => {
+  assert.equal(adjacentEditableField(0, fields, -1), null);
+  assert.equal(adjacentEditableField(3, fields, 1), null);
 });

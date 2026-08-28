@@ -31,7 +31,7 @@ import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFiel
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
 import { exactRecordNavigation, exactRecordTarget, normalizeRecordId, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
-import { recordKeyboardIntent } from "@/lib/forms/keyboard";
+import { adjacentEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
 import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
@@ -573,6 +573,20 @@ export default function RecordPage() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      const target = event.target;
+      const inFieldEditor = target instanceof Element && target.closest("[data-record-field-editor]");
+      if (editing && !busy && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey && inFieldEditor) {
+        const next = adjacentEditableField(
+          active,
+          fieldViews.map((field) => ({ computed: field.def.isComputed, filterLocked: field.filterLocked })),
+          event.shiftKey ? -1 : 1,
+        );
+        if (next !== null) {
+          event.preventDefault();
+          setActive(next);
+        }
+        return;
+      }
       const intent = recordKeyboardIntent(event, { editing, busy, dirty });
       if (!intent) return;
       event.preventDefault();
@@ -587,7 +601,7 @@ export default function RecordPage() {
     return () => window.removeEventListener("keydown", handler);
     // The state dependencies refresh the handler with the current save/load closures.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, busy, dirty]);
+  }, [editing, busy, dirty, active, fieldViews]);
 
   function updateField(dataKey: string, value: string) {
     if (!form) return;
@@ -1124,17 +1138,17 @@ export default function RecordPage() {
       {toolsOpen && (
         <div className="rounded-lg border bg-muted/30 p-2 flex flex-wrap gap-1.5">
           <div className="flex flex-1 min-w-[180px] gap-1.5">
-            <Input value={filterQ} onChange={(e) => setFilterQ(e.target.value)} placeholder="Search-backed filter…" className="h-7 flex-1" onKeyDown={(e) => { if (e.key === "Enter") void applyRecordFilter(); }} />
-            <Button type="button" size="sm" className="h-7" disabled={!filterQ.trim() || busy || dirty} onClick={() => void applyRecordFilter()}>Filter</Button>
-            {recordFilter && <Button type="button" size="sm" variant="ghost" className="h-7" disabled={busy || dirty} onClick={clearRecordFilter}>Clear</Button>}
+            <Input tabIndex={editing ? -1 : undefined} value={filterQ} onChange={(e) => setFilterQ(e.target.value)} placeholder="Search-backed filter…" className="h-7 flex-1" onKeyDown={(e) => { if (e.key === "Enter") void applyRecordFilter(); }} />
+            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={!filterQ.trim() || busy || dirty} onClick={() => void applyRecordFilter()}>Filter</Button>
+            {recordFilter && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="ghost" className="h-7" disabled={busy || dirty} onClick={clearRecordFilter}>Clear</Button>}
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <Button size="sm" variant="outline" className="h-7" onClick={() => setShowPreview("ledger")}>Ledger</Button>
-            <Button size="sm" variant="outline" className="h-7" onClick={() => setWorkspacePickerOpen(true)}>Search</Button>
+            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" onClick={() => setShowPreview("ledger")}>Ledger</Button>
+            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" onClick={() => setWorkspacePickerOpen(true)}>Search</Button>
           </div>
           <div className="ml-auto flex gap-1.5">
-            <Button size="sm" variant="outline" className="h-7" disabled={busy || !recordId || confirmArchive} onClick={() => setConfirmArchive(true)}>Archive</Button>
-            <Button size="sm" variant="destructive" className="h-7" disabled={busy || !recordId || confirmDelete} onClick={() => setConfirmDelete(true)}>Delete</Button>
+            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={busy || !recordId || confirmArchive} onClick={() => setConfirmArchive(true)}>Archive</Button>
+            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="destructive" className="h-7" disabled={busy || !recordId || confirmDelete} onClick={() => setConfirmDelete(true)}>Delete</Button>
           </div>
         </div>
       )}
@@ -1147,20 +1161,20 @@ export default function RecordPage() {
             <AlertTitle className="text-xs">Draft rebased</AlertTitle>
             <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">Your choices are ready against the latest server version. Retry the save when ready.</AlertDescription>
           </div>
-          <Button size="sm" className="h-7" disabled={busy} onClick={() => { setConflictReady(false); void handleSave(); }}>Retry save</Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={busy} onClick={() => { setConflictReady(false); void handleSave(); }}>Retry save</Button>
         </Alert>
       )}
 
       {confirmDelete && (
         <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-2 py-2">
           <div className="text-xs"><AlertTitle className="text-xs">Delete record #{recordId} permanently?</AlertTitle><AlertDescription className="text-xs">This cannot be undone.</AlertDescription></div>
-          <div className="flex gap-1.5"><Button variant="outline" size="sm" className="h-7" onClick={() => setConfirmDelete(false)}>Keep</Button><Button variant="destructive" size="sm" className="h-7" disabled={busy} onClick={handleDelete}>Delete</Button></div>
+          <div className="flex gap-1.5"><Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" onClick={() => setConfirmDelete(false)}>Keep</Button><Button type="button" tabIndex={editing ? -1 : undefined} variant="destructive" size="sm" className="h-7" disabled={busy} onClick={handleDelete}>Delete</Button></div>
         </Alert>
       )}
       {confirmArchive && (
         <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
           <div className="text-xs"><AlertTitle className="text-xs">Archive version #{recordId}?</AlertTitle><AlertDescription className="text-xs text-amber-900 dark:text-amber-200">Existing refs keep this version.</AlertDescription></div>
-          <div className="flex gap-1.5"><Button variant="outline" size="sm" className="h-7" onClick={() => setConfirmArchive(false)}>Cancel</Button><Button size="sm" className="h-7" disabled={busy} onClick={handleArchive}>Archive</Button></div>
+          <div className="flex gap-1.5"><Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" onClick={() => setConfirmArchive(false)}>Cancel</Button><Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={busy} onClick={handleArchive}>Archive</Button></div>
         </Alert>
       )}
 
@@ -1207,7 +1221,7 @@ export default function RecordPage() {
 
                     <div className="min-w-0 flex-1 space-y-1.5 sm:pl-0 pl-5">
                       {isActive && editing && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
-                        <div className="space-y-1.5">
+                        <div className="space-y-1.5" data-record-field-editor>
                           {f.def.dataType.toLowerCase().includes("text") && f.def.originalDisplayName.length > 20 ? (
                             <Textarea value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="min-h-[56px] text-sm" autoFocus={isActive} />
                           ) : (
@@ -1228,11 +1242,11 @@ export default function RecordPage() {
                             </div>
                           )}
                         </div>
-                      ) : isActive && editing && f.isBoolean ? (
-                        <div className="flex gap-1.5">
-                          <Button size="sm" className="h-7" variant={f.value === "true" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "true")}>Yes</Button>
-                          <Button size="sm" className="h-7" variant={f.value === "false" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "false")}>No</Button>
-                          <Button size="sm" variant="ghost" className="h-7" onClick={() => updateField(f.def.dataKey, "")}>Clear</Button>
+                      ) : isActive && editing && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
+                        <div className="flex gap-1.5" data-record-field-editor>
+                          <Button type="button" autoFocus size="sm" className="h-7" variant={f.value === "true" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "true")}>Yes</Button>
+                          <Button type="button" size="sm" className="h-7" variant={f.value === "false" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "false")}>No</Button>
+                          <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => updateField(f.def.dataKey, "")}>Clear</Button>
                         </div>
                       ) : (
                         <div className={`break-words text-sm ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`}>{f.linkDisplay ?? f.displayValue}</div>
@@ -1246,9 +1260,9 @@ export default function RecordPage() {
                           {(f.def.isLink) && (
                             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                               {f.def.linkTargetTable && (
-                                <Button variant="outline" size="sm" className="h-6 text-xs" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>Pick…</Button>
+                                <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-6 text-xs" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>Pick…</Button>
                               )}
-                              <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => {
+                              <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-6 text-xs" onClick={() => {
                                 if (!f.value) { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable ?? ""); setLinkPickerOpen(true); return; }
                                 handleGoToDefinition(f);
                               }}>{f.value ? "Open" : "New"}</Button>
@@ -1264,7 +1278,7 @@ export default function RecordPage() {
           )}
         </CardContent>
       </Card>
-      <p className="text-center text-xs text-muted-foreground">↑↓ focus · Enter edit · Tab next field — validation, scripts, and Steel computed stay active underneath. Carry is configured on Tables → Settings.</p>
+      <p className="text-center text-xs text-muted-foreground">↑↓ focus · Enter edit · Tab/Shift+Tab next/previous editable field · Esc cancel · Ctrl/Cmd+S save — validation, scripts, and Steel computed stay active underneath. Carry is configured on Tables → Settings.</p>
 
       {activeView && (
         <aside className="fixed bottom-4 right-4 z-30 w-64 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-xl" aria-label="Focused field information">
