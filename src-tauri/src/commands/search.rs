@@ -35,6 +35,42 @@ pub async fn search(
 }
 
 #[tauri::command]
+pub async fn search_table(
+  state: State<'_, AppState>,
+  profile_name: String,
+  table_name: String,
+  text_query: String,
+  limit: Option<i32>,
+) -> Result<serde_json::Value, String> {
+  let (channel, token) = {
+    let g = state.grpc.lock().unwrap();
+    let c = g.as_ref().ok_or("not connected")?;
+    (c.channel.clone(), c.auth_token.clone())
+  };
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  client.auth_token = token;
+  let response = client.search_table(common::proto::komp_ac::search2::Search2Request {
+    profile_name,
+    table_name,
+    column_filters: vec![],
+    text_query: Some(text_query),
+    limit,
+    order_by: Some("id".to_owned()),
+    order_desc: Some(false),
+  }).await.map_err(|e| format!("{e:#}"))?;
+  let mut value = serde_json::to_value(response).map_err(|e| e.to_string())?;
+  if let Some(hits) = value.get_mut("hits").and_then(serde_json::Value::as_array_mut) {
+    for hit in hits {
+      let id = hit.get("id").and_then(serde_json::Value::as_i64);
+      if let (Some(id), Some(object)) = (id, hit.as_object_mut()) {
+        object.insert("id".to_owned(), serde_json::Value::String(id.to_string()));
+      }
+    }
+  }
+  Ok(value)
+}
+
+#[tauri::command]
 pub async fn search_versions(
   state: State<'_, AppState>,
   profile_name: String,

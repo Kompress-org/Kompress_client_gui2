@@ -12,8 +12,11 @@ its own merge request.
 - [x] Preserve the selected record across a Tauri reload and require
   confirmation before an exact open or in-app route change replaces an
   unsaved draft.
-- [ ] Apply the Record filter field to the table-data request, display the
-  active filter context, and keep Prev/Next within that result set.
+- [x] Apply the Record filter field to the table-data request, display the
+  active filter context, and keep Prev/Next within that result set. Record
+  now uses the backend's Search2 endpoint, keeps the current row visible when
+  it falls outside the matches, and bounds client navigation to the first
+  2,000 matches with an explicit indicator.
 - [x] Add a conflict-resolution surface for stale row revisions with a
   readable server/client diff before retrying a save. The Record form now
   rebases non-conflicting edits onto the latest revision and requires an
