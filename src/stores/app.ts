@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/lib/forms/openExactRecord";
+import { parseRecentRecords, rememberRecentRecord } from "@/lib/forms/recentRecords";
 
 type ConnectionState = {
   endpoint: string;
@@ -65,6 +66,7 @@ type WorkspaceState = {
   selectedProfileForTable: string;
   pendingExactRecord: ExactRecordTarget | null;
   lastRecord: ExactRecordTarget | null;
+  recentRecords: ExactRecordTarget[];
   setProfiles: (p: string[]) => void;
   setSelectedProfile: (p: string) => void;
   setTables: (t: any[]) => void;
@@ -79,6 +81,7 @@ const WS_PROFILE_KEY = "workspace:selectedProfile";
 const WS_TABLE_KEY = "workspace:selectedTable";
 const WS_TABLE_PROFILE_KEY = "workspace:selectedProfileForTable";
 const WS_RECORD_KEY = "workspace:lastRecord";
+const WS_RECENT_RECORDS_KEY = "workspace:recentRecords";
 function wsStored(key: string): string {
   try {
     return localStorage.getItem(key) ?? "";
@@ -108,6 +111,22 @@ function wsPersistRecord(target: ExactRecordTarget | null) {
     else localStorage.removeItem(WS_RECORD_KEY);
   } catch {}
 }
+function wsStoredRecentRecords(): ExactRecordTarget[] {
+  try {
+    const recent = parseRecentRecords(localStorage.getItem(WS_RECENT_RECORDS_KEY));
+    if (recent.length > 0) return recent;
+    const legacy = wsStoredRecord();
+    return legacy ? [legacy] : [];
+  } catch {
+    return [];
+  }
+}
+function wsPersistRecentRecords(targets: ExactRecordTarget[]) {
+  try {
+    const serialized = JSON.stringify(targets);
+    if (localStorage.getItem(WS_RECENT_RECORDS_KEY) !== serialized) localStorage.setItem(WS_RECENT_RECORDS_KEY, serialized);
+  } catch {}
+}
 
 export const useWorkspace = create<WorkspaceState>((set) => ({
   profiles: [],
@@ -117,6 +136,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   selectedProfileForTable: wsStored(WS_TABLE_PROFILE_KEY),
   pendingExactRecord: wsStoredRecord(),
   lastRecord: wsStoredRecord(),
+  recentRecords: wsStoredRecentRecords(),
   setProfiles: (profiles) => set({ profiles }),
   setSelectedProfile: (selectedProfile) => {
     wsPersist(WS_PROFILE_KEY, selectedProfile);
@@ -151,7 +171,11 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
     const target = exactRecordTarget(profile, table, id, version);
     if (target) {
       wsPersistRecord(target);
-      set({ lastRecord: target });
+      set((state) => {
+        const recentRecords = rememberRecentRecord(state.recentRecords, target);
+        wsPersistRecentRecords(recentRecords);
+        return { lastRecord: target, recentRecords };
+      });
     }
   },
   clearRememberedRecord: (profile, table) => {
