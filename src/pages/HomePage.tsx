@@ -76,7 +76,7 @@ export default function HomePage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Layers className="h-6 w-6 text-primary" />{tr("nav-home")}</h1>
-        <p className="text-sm text-muted-foreground">Choose a workspace to browse its tables. Profiles are isolated — tables live inside a profile.</p>
+        <p className="text-sm text-muted-foreground">{tr("gui-choose-a-workspace-to-browse-its-tables-profiles-are-is")}</p>
       </div>
 
       {error && <Alert variant="destructive"><AlertDescription className="min-w-0 break-words whitespace-pre-wrap">{error}</AlertDescription></Alert>}
@@ -87,7 +87,7 @@ export default function HomePage() {
             <CardTitle className="flex items-center gap-2"><Database className="h-5 w-5 text-primary" />{tr("admin-eyebrow-workspace")}</CardTitle>
             {!loading && ws.profiles.length > 0 && <Badge variant="secondary">{ws.profiles.length} profile(s)</Badge>}
           </div>
-          <CardDescription>Profiles are isolated workspaces. Tables live inside a profile. Switch profiles to see their catalogs.</CardDescription>
+          <CardDescription>{tr("gui-profiles-are-isolated-workspaces-tables-live-inside-a-p")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {loading ? (
@@ -100,11 +100,11 @@ export default function HomePage() {
             <div className="rounded-lg border border-dashed bg-muted/20 p-4 text-center space-y-3 sm:p-8">
               <Table2 className="mx-auto h-10 w-10 text-muted-foreground" />
               <div>
-                <p className="text-sm font-semibold">No workspaces available yet</p>
-                <p className="text-xs text-muted-foreground mt-1">Create a profile and its first table in Design or Create table. Shared tables are visible from every profile.</p>
+                <p className="text-sm font-semibold">{tr("gui-no-workspaces-available-yet")}</p>
+                <p className="text-xs text-muted-foreground mt-1">{tr("gui-create-a-profile-and-its-first-table-in-design-or-creat")}</p>
               </div>
               <div className="flex flex-wrap justify-center gap-2">
-                <Button size="sm" variant="outline" onClick={loadProfiles}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
+                <Button size="sm" variant="outline" onClick={loadProfiles}><RefreshCw className="mr-2 h-4 w-4" />{tr("gui-refresh")}</Button>
                 <Button size="sm" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/create-table"); }}>{tr("builder-create-table")}<ArrowRight className="ml-2 h-4 w-4" /></Button>
               </div>
             </div>
@@ -113,16 +113,16 @@ export default function HomePage() {
               <div className="space-y-2 max-w-sm">
                 <Label>{tr("analytics-profile")}</Label>
                 <Select value={ws.selectedProfile} onValueChange={(v) => ws.setSelectedProfile(v)}>
-                  <SelectTrigger className="w-full min-w-0"><SelectValue placeholder="Choose a workspace" /></SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={tr("gui-choose-a-workspace")} /></SelectTrigger>
                   <SelectContent>
                     {ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                {ws.selectedProfile && <p className="text-xs text-muted-foreground">Selected:<span className="font-medium text-foreground">{ws.selectedProfile}</span></p>}
+                {ws.selectedProfile && <p className="text-xs text-muted-foreground">{tr("gui-selected")}<span className="font-medium text-foreground">{ws.selectedProfile}</span></p>}
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button disabled={!ws.selectedProfile} onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/tables"); }}>Open Tables<ArrowRight className="ml-2 h-4 w-4" /></Button>
-                <Button variant="outline" onClick={loadProfiles}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
+                <Button disabled={!ws.selectedProfile} onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/tables"); }}>{tr("gui-open-tables")}<ArrowRight className="ml-2 h-4 w-4" /></Button>
+                <Button variant="outline" onClick={loadProfiles}><RefreshCw className="mr-2 h-4 w-4" />{tr("gui-refresh")}</Button>
               </div>
             </>
           )}
@@ -132,8 +132,8 @@ export default function HomePage() {
       {ws.recentRecords.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base"><History className="h-4 w-4 text-primary" />Continue working</CardTitle>
-            <CardDescription>Recently opened exact records on this device.</CardDescription>
+            <CardTitle className="flex items-center gap-2 text-base"><History className="h-4 w-4 text-primary" />{tr("gui-continue-working")}</CardTitle>
+            <CardDescription>{tr("gui-recently-opened-exact-records-on-this-device")}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="divide-y rounded-md border">
@@ -171,8 +171,8 @@ export default function HomePage() {
         <Card className="bg-muted/20">
           <CardContent className="flex flex-wrap items-center gap-2 py-3 text-sm">
             <Table2 className="h-4 w-4 text-muted-foreground" />
-            <span className="min-w-0 break-words">Next: browse<span className="font-medium">{ws.selectedProfile}</span>on Tables, then open a record.</span>
-            <Button size="sm" variant="ghost" className="ml-0 sm:ml-auto" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/tables"); }}>Go to Tables<ArrowRight className="ml-1 h-3 w-3" /></Button>
+            <span className="min-w-0 break-words">{tr("gui-next-browse")}<span className="font-medium">{ws.selectedProfile}</span>{tr("gui-on-tables-then-open-a-record")}</span>
+            <Button size="sm" variant="ghost" className="ml-0 sm:ml-auto" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/tables"); }}>{tr("gui-go-to-tables")}<ArrowRight className="ml-1 h-3 w-3" /></Button>
           </CardContent>
         </Card>
       )}

@@ -377,19 +377,19 @@ export default function DesignPage() {
     }
   }
 
-  if (!table) return <Alert><AlertDescription>Choose a table on Tables → Open to edit its design.</AlertDescription></Alert>;
+  if (!table) return <Alert><AlertDescription>{tr("gui-choose-a-table-on-tables-open-to-edit-its-design")}</AlertDescription></Alert>;
 
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("nav-design")}</h1>
         <p className="text-sm text-muted-foreground">
-          Designing <span className="break-all font-medium text-foreground">{table}</span>in<span className="break-all font-medium text-foreground">{profile}</span> · {columnCountsLabel} · {hasData ? "contains rows — append-only" : "empty table"} {isSystemTable && "· system table (read-only)"}
+          Designing <span className="break-all font-medium text-foreground">{table}</span>{tr("gui-in")}<span className="break-all font-medium text-foreground">{profile}</span> · {columnCountsLabel} · {hasData ? "contains rows — append-only" : "empty table"} {isSystemTable && "· system table (read-only)"}
         </p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
       {ok && <Alert><AlertDescription className="whitespace-pre-wrap">{ok}</AlertDescription></Alert>}
-      {!tableIsWritable && <Alert><AlertDescription className="flex gap-2"><ShieldAlert className="h-4 w-4 shrink-0" />System table — structural writes are refused by the server.</AlertDescription></Alert>}
+      {!tableIsWritable && <Alert><AlertDescription className="flex gap-2"><ShieldAlert className="h-4 w-4 shrink-0" />{tr("gui-system-table-structural-writes-are-refused-by-the-serve")}</AlertDescription></Alert>}
 
       <Tabs value={tab} onValueChange={(v) => { setTab(v); if (v === "history") loadHistory(); }}>
         <TabsList className="h-auto max-w-full flex-wrap">
@@ -401,10 +401,10 @@ export default function DesignPage() {
 
         <TabsContent value="columns" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>{tr("builder-add-column-button")}</CardTitle><CardDescription>Staged columns are applied together; removals expand to their generated companions.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{tr("builder-add-column-button")}</CardTitle><CardDescription>{tr("gui-staged-columns-are-applied-together-removals-expand-to-")}</CardDescription></CardHeader>
             <CardContent className="space-y-3">
               <div className="flex flex-wrap gap-2">
-                <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="column_name" className="w-full sm:w-[170px]" />
+                <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={tr("gui-column-name")} className="w-full sm:w-[170px]" />
                 <Select value={newType} onValueChange={setNewType}>
                   <SelectTrigger className="w-full sm:w-[145px]"><SelectValue /></SelectTrigger>
                   <SelectContent>{columnTypes.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
@@ -421,14 +421,14 @@ export default function DesignPage() {
                 <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newRequired} onCheckedChange={(v) => setNewRequired(!!v)} />{tr("td-required")}</Label>
                 <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newIndexed} disabled={newType === "link"} onCheckedChange={(v) => setNewIndexed(!!v)} />{tr("td-col-indexed")}</Label>
                 <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newQuantityLedger} onCheckedChange={(v) => setNewQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>
-                {(newType === "money") && <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newRounded} onCheckedChange={(v) => setNewRounded(!!v)} />Half-up rounding</Label>}
+                {(newType === "money") && <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newRounded} onCheckedChange={(v) => setNewRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
                 <Button size="sm" disabled={busy || !table || !tableIsWritable} onClick={stageColumn}>{tr("td-stage-column")}</Button>
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-base">Existing columns</CardTitle><CardDescription>{columnCountsLabel}</CardDescription></CardHeader>
+            <CardHeader className="pb-2"><CardTitle className="text-base">{tr("gui-existing-columns")}</CardTitle><CardDescription>{columnCountsLabel}</CardDescription></CardHeader>
             <CardContent className="space-y-2">
               {columns.map((col) => {
                 const flags = flagsFor(col);
@@ -440,12 +440,11 @@ export default function DesignPage() {
                     <Label className="flex items-center gap-2 text-xs shrink-0">
                       <Checkbox checked={col.selected_for_removal} disabled={!col.removable || hasData || !canAdjustDefinition} onCheckedChange={() => {
                         setColumns((prev) => prev.map((c) => c.column_id === col.column_id ? { ...c, selected_for_removal: !c.selected_for_removal } : c));
-                      }} /> Remove
-                    </Label>
+                      }} /> {tr("common-remove")}</Label>
                   </div>
                 );
               })}
-              {columns.length === 0 && <p className="text-sm text-muted-foreground">No columns.</p>}
+              {columns.length === 0 && <p className="text-sm text-muted-foreground">{tr("gui-no-columns")}</p>}
             </CardContent>
           </Card>
 
@@ -463,21 +462,21 @@ export default function DesignPage() {
                   </div>
                 </div>
               ))}
-              <Textarea value={generatedAliases} onChange={(e) => setGeneratedAliases(e.target.value)} placeholder="Generated aliases: one generated=Display alias per line" className="min-h-[84px]" />
-              {!hasData && tableIsWritable && <Input value={newTableName} onChange={(e) => setNewTableName(e.target.value)} placeholder="New table name (optional)" />}
-              {hasData && <p className="text-xs text-amber-600">This table contains rows: additions are append-only.</p>}
+              <Textarea value={generatedAliases} onChange={(e) => setGeneratedAliases(e.target.value)} placeholder={tr("gui-generated-aliases-one-generated-display-alias-per-line")} className="min-h-[84px]" />
+              {!hasData && tableIsWritable && <Input value={newTableName} onChange={(e) => setNewTableName(e.target.value)} placeholder={tr("gui-new-table-name-optional")} />}
+              {hasData && <p className="text-xs text-amber-600">{tr("gui-this-table-contains-rows-additions-are-append-only")}</p>}
               <Button disabled={busy || !tableIsWritable} onClick={applyDefinition}>{busy ? "Applying…" : "Apply structural changes"}</Button>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="presentation" className="space-y-3">
-          <p className="text-xs text-muted-foreground">Renaming a column and reordering columns are separate writes, so one cannot corrupt the other.</p>
+          <p className="text-xs text-muted-foreground">{tr("gui-renaming-a-column-and-reordering-columns-are-separate-w")}</p>
           {columns.map((col, idx) => (
             <div key={col.column_id} className="flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:items-center">
               <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[160px]">{col.name}</span>
               <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">{col.field_type}</span>
-              <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder="Alias" className="w-full md:w-[180px]" disabled={!col.renameable || !tableIsWritable} />
+              <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder={tr("gui-alias")} className="w-full md:w-[180px]" disabled={!col.renameable || !tableIsWritable} />
               <Button size="sm" disabled={!col.renameable || !tableIsWritable || (stagedAliases[col.column_id] ?? col.name) === col.name || !(stagedAliases[col.column_id] ?? col.name).trim()} onClick={() => renameColumn(col.column_id, stagedAliases[col.column_id] ?? col.name)}>{tr("td-rename-button")}</Button>
               <div className="flex flex-wrap gap-1 md:ml-auto">
                 <Button size="icon" variant="ghost" disabled={idx === 0 || !tableIsWritable} onClick={() => moveColumn(col.column_id, -1)}><ArrowUp className="h-4 w-4" /></Button>
@@ -489,10 +488,10 @@ export default function DesignPage() {
 
         <TabsContent value="profile" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>{tr("admin-copy-profile")}</CardTitle><CardDescription>Copies definitions into a new profile. Leave the table list empty to copy the whole profile.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{tr("admin-copy-profile")}</CardTitle><CardDescription>{tr("gui-copies-definitions-into-a-new-profile-leave-the-table-l")}</CardDescription></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              <Input value={copyTarget} onChange={(e) => setCopyTarget(e.target.value)} placeholder="Target profile name" className="w-full sm:w-[240px]" />
-              <Input value={copyTables} onChange={(e) => setCopyTables(e.target.value)} placeholder="Tables, comma separated (optional)" className="min-w-0 basis-full sm:flex-1" />
+              <Input value={copyTarget} onChange={(e) => setCopyTarget(e.target.value)} placeholder={tr("gui-target-profile-name")} className="w-full sm:w-[240px]" />
+              <Input value={copyTables} onChange={(e) => setCopyTables(e.target.value)} placeholder={tr("gui-tables-comma-separated-optional")} className="min-w-0 basis-full sm:flex-1" />
               <Button disabled={busy} onClick={async () => {
                 if (!copyTarget.trim() || !/^[a-z][a-z0-9_]*$/.test(copyTarget.trim())) { setError("Profile names follow the same lowercase rules."); return; }
                 setBusy(true);
@@ -504,14 +503,14 @@ export default function DesignPage() {
             </CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle>Table from invoice template</CardTitle><CardDescription>Generates a table family from a Typst invoice template file.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{tr("gui-table-from-invoice-template")}</CardTitle><CardDescription>{tr("gui-generates-a-table-family-from-a-typst-invoice-template-")}</CardDescription></CardHeader>
             <CardContent className="space-y-3">
               <div className="flex flex-wrap gap-2">
-                <Input value={templateTable} onChange={(e) => setTemplateTable(e.target.value)} placeholder="New table name" className="w-full sm:w-[200px]" />
-                <Input value={templatePath} onChange={(e) => setTemplatePath(e.target.value)} placeholder="/path/to/template.typ" className="min-w-0 basis-full sm:flex-1" />
+                <Input value={templateTable} onChange={(e) => setTemplateTable(e.target.value)} placeholder={tr("gui-new-table-name")} className="w-full sm:w-[200px]" />
+                <Input value={templatePath} onChange={(e) => setTemplatePath(e.target.value)} placeholder={tr("gui-path-to-template-typ")} className="min-w-0 basis-full sm:flex-1" />
               </div>
               <div className="flex flex-wrap gap-2">
-                <Input value={templateDisplay} onChange={(e) => setTemplateDisplay(e.target.value)} placeholder="Row display columns (comma separated)" className="min-w-0 basis-full sm:flex-1" />
+                <Input value={templateDisplay} onChange={(e) => setTemplateDisplay(e.target.value)} placeholder={tr("gui-row-display-columns-comma-separated")} className="min-w-0 basis-full sm:flex-1" />
                 <Button disabled={busy} onClick={async () => {
                   if (!templateTable.trim()) { setError("Table name required"); return; }
                   const src = await api.renderTemplate(templatePath.trim()).catch((e: any) => { throw new Error(`Could not read '${templatePath.trim()}': ${e}`); });
@@ -526,7 +525,7 @@ export default function DesignPage() {
             </CardContent>
           </Card>
           <Card className="border-destructive/50">
-            <CardHeader><CardTitle className="text-destructive">Danger zone</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-destructive">{tr("gui-danger-zone")}</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={`Type ${table} to confirm`} className="w-full sm:w-[260px]" />
               <Button variant="destructive" disabled={busy || deleteConfirmation !== table || !tableIsWritable} onClick={doDelete}>{busy ? "Deleting…" : "Delete this table"}</Button>
@@ -535,8 +534,8 @@ export default function DesignPage() {
         </TabsContent>
 
         <TabsContent value="history" className="space-y-3">
-          <Button variant="outline" size="sm" onClick={loadHistory}>Reload</Button>
-          {history.length === 0 ? <p className="text-sm text-muted-foreground">No renames recorded.</p> : (
+          <Button variant="outline" size="sm" onClick={loadHistory}>{tr("gui-reload")}</Button>
+          {history.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-no-renames-recorded")}</p> : (
             <div className="space-y-2">
               {history.map((e: any, i: number) => (
                 <div key={i} className="flex flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:flex-wrap">

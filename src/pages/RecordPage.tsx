@@ -1380,34 +1380,34 @@ export default function RecordPage() {
     <div className="mx-auto min-w-0 max-w-full space-y-3">
       <div className="rounded-lg border bg-card px-3 py-2 shadow-sm">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label="Back to tables"><ArrowLeft className="h-4 w-4" /></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label={tr("gui-back-to-tables")}><ArrowLeft className="h-4 w-4" /></Button>
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
             <h1 className="min-w-0 break-all text-base font-semibold tracking-tight">{titleText}</h1>
             <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
           </div>
           {recordFilter && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">FILTERED · {filterPositionText}{recordFilter.limited ? " · first 2,000" : ""}</span>}
-          {dirty && <span className="shrink-0 text-[11px] text-amber-600">• Unsaved</span>}
-          {busy && <span className="shrink-0 text-[11px] text-muted-foreground">Working…</span>}
+          {dirty && <span className="shrink-0 text-[11px] text-amber-600">{tr("gui-unsaved")}</span>}
+          {busy && <span className="shrink-0 text-[11px] text-muted-foreground">{tr("gui-working")}</span>}
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2">
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, -1) : (navigationMode === "position" && !exactPositionKnown) || (!form.id && form.currentPosition <= 1))} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, 1) : (navigationMode === "position" && !exactPositionKnown) || !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, -1) : (navigationMode === "position" && !exactPositionKnown) || (!form.id && form.currentPosition <= 1))} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">{tr("gui-prev")}</span></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, 1) : (navigationMode === "position" && !exactPositionKnown) || !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">{tr("gui-next")}</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
             <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{recordFilter ? filterPositionText : positionText}</span>
             {viewingArchived ? (
-              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Archived{archivedVersion ? ` v${archivedVersion}` : ""} · read only</span>
+              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">{tr("gui-archived")}{archivedVersion ? ` v${archivedVersion}` : ""} · read only</span>
             ) : !editing ? (
               <>
-                <Button type="button" size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
-                <Button type="button" size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => startNewRow(form)}>New</Button>
+                <Button type="button" size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>{tr("gui-edit")}</Button>
+                <Button type="button" size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => startNewRow(form)}>{tr("gui-new")}</Button>
               </>
             ) : (
               <>
                 <Button type="button" tabIndex={-1} size="sm" variant="ghost" className="h-7" disabled={busy} onClick={discardInline}>{dirty ? "Discard" : "Cancel"}</Button>
                 <Button type="button" tabIndex={-1} size="sm" className="h-7" disabled={busy || !dirty} onClick={() => handleSave()}>{tr("common-save")}</Button>
-                <Button type="button" tabIndex={-1} size="sm" variant="secondary" className="h-7" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>Save & next</Button>
+                <Button type="button" tabIndex={-1} size="sm" variant="secondary" className="h-7" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>{tr("gui-save-next")}</Button>
               </>
             )}
           </div>
@@ -1416,27 +1416,27 @@ export default function RecordPage() {
 
       {!viewingArchived && recoverableDrafts.map((draft) => (
         <Alert key={draft.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <div><AlertTitle className="text-xs">Restore draft?</AlertTitle><AlertDescription className="text-xs">A locally saved {draft.recordId === NEW_RECORD_DRAFT_ID ? "new-row" : `row #${draft.recordId}`} draft is available.</AlertDescription></div>
-          <div className="flex gap-1.5"><Button type="button" size="sm" variant="outline" className="h-7" onClick={() => discardRecoverableDraft(draft)}>{tr("common-discard")}</Button><Button type="button" size="sm" className="h-7" onClick={() => restoreDraft(draft)}>Restore</Button></div>
+          <div><AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle><AlertDescription className="text-xs">A locally saved {draft.recordId === NEW_RECORD_DRAFT_ID ? "new-row" : `row #${draft.recordId}`} draft is available.</AlertDescription></div>
+          <div className="flex gap-1.5"><Button type="button" size="sm" variant="outline" className="h-7" onClick={() => discardRecoverableDraft(draft)}>{tr("common-discard")}</Button><Button type="button" size="sm" className="h-7" onClick={() => restoreDraft(draft)}>{tr("gui-restore")}</Button></div>
         </Alert>
       ))}
 
       {toolsOpen && (
         <div className="rounded-lg border bg-muted/30 p-2 flex flex-wrap gap-1.5">
           <div className="flex flex-1 min-w-[180px] gap-1.5">
-            <Input tabIndex={editing ? -1 : undefined} value={filterQ} onChange={(e) => setFilterQ(e.target.value)} placeholder="Search-backed filter…" className="h-7 flex-1" onKeyDown={(e) => { if (e.key === "Enter") void applyRecordFilter(); }} />
-            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={!filterQ.trim() || busy || dirty} onClick={() => void applyRecordFilter()}>Filter</Button>
+            <Input tabIndex={editing ? -1 : undefined} value={filterQ} onChange={(e) => setFilterQ(e.target.value)} placeholder={tr("gui-search-backed-filter")} className="h-7 flex-1" onKeyDown={(e) => { if (e.key === "Enter") void applyRecordFilter(); }} />
+            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={!filterQ.trim() || busy || dirty} onClick={() => void applyRecordFilter()}>{tr("gui-filter")}</Button>
             {recordFilter && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="ghost" className="h-7" disabled={busy || dirty} onClick={clearRecordFilter}>{tr("grants-clear")}</Button>}
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={!ledgerActionAvailable} title={dirty || !recordId ? "Save or discard the draft before viewing its committed ledger." : undefined} onClick={() => void openLedgerPreview()}>Ledger</Button>
+            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={!ledgerActionAvailable} title={dirty || !recordId ? "Save or discard the draft before viewing its committed ledger." : undefined} onClick={() => void openLedgerPreview()}>{tr("gui-ledger-2")}</Button>
             <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" onClick={() => setWorkspacePickerOpen(true)}>{tr("nav-search")}</Button>
           </div>
           <div className="ml-auto flex gap-1.5">
             {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={busy || !recordId || confirmArchive || !!archiveBlockedReason} title={archiveBlockedReason ?? undefined} onClick={() => {
               if (archiveBlockedReason) { setError(archiveBlockedReason); return; }
               setConfirmArchive(true);
-            }}>Archive</Button>}
+            }}>{tr("gui-archive")}</Button>}
             {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="destructive" className="h-7" disabled={busy || dirty || !recordId || confirmDelete} title={dirty ? "Save or discard the draft before deleting this record." : undefined} onClick={() => setConfirmDelete(true)}>{tr("td-tab-delete")}</Button>}
           </div>
         </div>
@@ -1447,23 +1447,23 @@ export default function RecordPage() {
       {conflictReady && !viewingArchived && (
         <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
           <div className="text-xs">
-            <AlertTitle className="text-xs">Draft rebased</AlertTitle>
-            <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">Your choices are ready against the latest server version. Retry the save when ready.</AlertDescription>
+            <AlertTitle className="text-xs">{tr("gui-draft-rebased")}</AlertTitle>
+            <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">{tr("gui-your-choices-are-ready-against-the-latest-server-versio")}</AlertDescription>
           </div>
-          <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={busy} onClick={() => { setConflictReady(false); void handleSave(); }}>Retry save</Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={busy} onClick={() => { setConflictReady(false); void handleSave(); }}>{tr("gui-retry-save")}</Button>
         </Alert>
       )}
 
       {confirmDelete && !viewingArchived && (
         <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <div className="text-xs"><AlertTitle className="text-xs">Delete record #{recordId} permanently?</AlertTitle><AlertDescription className="text-xs">This cannot be undone.</AlertDescription></div>
-          <div className="flex gap-1.5"><Button type="button" autoFocus variant="outline" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmDelete(false)}>Keep</Button><Button type="button" variant="destructive" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" disabled={busy || dirty} onClick={handleDelete}>{tr("td-tab-delete")}</Button></div>
+          <div className="text-xs"><AlertTitle className="text-xs">Delete record #{recordId} permanently?</AlertTitle><AlertDescription className="text-xs">{tr("gui-this-cannot-be-undone")}</AlertDescription></div>
+          <div className="flex gap-1.5"><Button type="button" autoFocus variant="outline" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmDelete(false)}>{tr("gui-keep")}</Button><Button type="button" variant="destructive" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" disabled={busy || dirty} onClick={handleDelete}>{tr("td-tab-delete")}</Button></div>
         </Alert>
       )}
       {confirmArchive && !viewingArchived && (
         <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
-          <div className="text-xs"><AlertTitle className="text-xs">Archive version #{recordId}?</AlertTitle><AlertDescription className="text-xs text-amber-900 dark:text-amber-200">Existing refs keep this version.</AlertDescription></div>
-          <div className="flex gap-1.5"><Button type="button" autoFocus variant="outline" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmArchive(false)}>{tr("common-cancel")}</Button><Button type="button" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" disabled={busy} onClick={handleArchive}>Archive</Button></div>
+          <div className="text-xs"><AlertTitle className="text-xs">Archive version #{recordId}?</AlertTitle><AlertDescription className="text-xs text-amber-900 dark:text-amber-200">{tr("gui-existing-refs-keep-this-version")}</AlertDescription></div>
+          <div className="flex gap-1.5"><Button type="button" autoFocus variant="outline" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmArchive(false)}>{tr("common-cancel")}</Button><Button type="button" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" disabled={busy} onClick={handleArchive}>{tr("gui-archive")}</Button></div>
         </Alert>
       )}
 
@@ -1487,12 +1487,12 @@ export default function RecordPage() {
                       <div className="min-w-0 flex-1">
                         <div className={`break-words text-xs font-medium leading-tight ${isActive ? "text-primary" : ""}`}>
                           {f.def.originalDisplayName}
-                          {f.isComputedScript && <span className="ml-1 font-normal text-muted-foreground">[auto]</span>}
+                          {f.isComputedScript && <span className="ml-1 font-normal text-muted-foreground">{tr("gui-auto")}</span>}
                         </div>
                         <div className="break-words text-[10px] leading-tight text-muted-foreground">{f.def.dataType}{f.filterLocked ? " · locked" : ""}</div>
                       </div>
                       <div className="ml-auto flex shrink-0 items-center gap-1">
-                        {f.modified && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title="Modified" />}
+                        {f.modified && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title={tr("gui-modified")} />}
                         {f.diagnostic && (
                           <Tooltip delayDuration={0}>
                             <TooltipTrigger asChild>
@@ -1554,7 +1554,7 @@ export default function RecordPage() {
                           {f.def.isLink && f.def.linkTargetTable && (autocompleteSuggestions.length > 0 || autocompleteLoading) && (
                             <div id={`record-link-listbox-${f.index}`} role="listbox" className="max-h-[40dvh] overflow-y-auto overscroll-contain rounded-md border bg-card shadow-sm">
                               {autocompleteLoading && autocompleteSuggestions.length === 0 ? (
-                                <div className="px-3 py-2 text-xs text-muted-foreground">Searching…</div>
+                                <div className="px-3 py-2 text-xs text-muted-foreground">{tr("gui-searching")}</div>
                               ) : (
                                 autocompleteSuggestions.map((s, suggestionIndex) => (
                                   <Button type="button" variant="ghost" role="option" id={`record-link-option-${f.index}-${suggestionIndex}`} aria-selected={autocompleteHighlight === suggestionIndex} data-state={autocompleteHighlight === suggestionIndex ? "selected" : undefined} key={s.id} onMouseEnter={() => setAutocompleteHighlight(suggestionIndex)} onClick={() => void chooseAutocompleteSuggestion(f, s)} className={`h-auto min-h-8 w-full justify-start rounded-none px-3 py-1.5 text-left text-sm [@media(pointer:coarse)]:min-h-10 ${autocompleteHighlight === suggestionIndex ? "bg-accent text-accent-foreground" : ""}`}>
@@ -1580,11 +1580,11 @@ export default function RecordPage() {
                       {isActive && (
                         <div className="space-y-1.5">
                           {f.linkDisplay && <div className="text-xs text-muted-foreground">→ {f.linkDisplay}</div>}
-                          {f.isComputedScript && !editing && <p className="text-xs text-muted-foreground">Computed — server derives on save.</p>}
+                          {f.isComputedScript && !editing && <p className="text-xs text-muted-foreground">{tr("gui-computed-server-derives-on-save")}</p>}
                           {(f.def.isLink) && (
                             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                               {!viewingArchived && f.def.linkTargetTable && (
-                                <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>Pick…</Button>
+                                <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
                               )}
                               {(!viewingArchived || !!f.value) && <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => {
                                 if (!f.value) { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable ?? ""); setLinkPickerOpen(true); return; }
@@ -1592,7 +1592,7 @@ export default function RecordPage() {
                               }}>{f.value ? "Open" : "New"}</Button>}
                             </div>
                           )}
-                          <aside className="overflow-hidden rounded-md border bg-popover text-popover-foreground" aria-label="Focused field information">
+                          <aside className="overflow-hidden rounded-md border bg-popover text-popover-foreground" aria-label={tr("gui-focused-field-information")}>
                             <div className="flex min-w-0 items-center gap-2 border-b px-3 py-2">
                               <Info className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                               <span className="min-w-0 flex-1 truncate text-xs font-medium">{f.def.originalDisplayName}</span>
@@ -1623,17 +1623,17 @@ export default function RecordPage() {
       <Dialog open={showPreview === "ledger"} onOpenChange={(o) => { if (!o) { journalRequestRef.current += 1; setShowPreview(null); setJournalLoading(false); } }}>
         <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
           <DialogHeader>
-            <DialogTitle>Ledger preview</DialogTitle>
+            <DialogTitle>{tr("gui-ledger-preview")}</DialogTitle>
             <DialogDescription>Committed posting for {table} record #{recordId}.</DialogDescription>
           </DialogHeader>
           <div className="min-h-0 overflow-y-auto pr-1">{journalLoading ? (
-            <div className="rounded-lg border p-4 text-center text-sm text-muted-foreground">Loading journal…</div>
+            <div className="rounded-lg border p-4 text-center text-sm text-muted-foreground">{tr("gui-loading-journal")}</div>
           ) : journalError ? (
             <Alert variant="destructive"><AlertDescription className="text-xs">{journalError}</AlertDescription></Alert>
           ) : ledgerNotPosted ? (
-            <div className="rounded-lg border border-dashed p-5 text-center"><Badge variant="secondary">Not posted</Badge><p className="mt-2 text-xs text-muted-foreground">This committed row has no journal.</p></div>
+            <div className="rounded-lg border border-dashed p-5 text-center"><Badge variant="secondary">{tr("gui-not-posted")}</Badge><p className="mt-2 text-xs text-muted-foreground">{tr("gui-this-committed-row-has-no-journal")}</p></div>
           ) : !ledgerEligible || !journalPreview ? (
-            <div className="rounded-lg border p-4 text-sm text-muted-foreground">Save or discard changes before viewing the committed ledger.</div>
+            <div className="rounded-lg border p-4 text-sm text-muted-foreground">{tr("gui-save-or-discard-changes-before-viewing-the-committed-le")}</div>
           ) : (
             <div className="space-y-3 text-xs">
               <div className="rounded-lg border p-3">
@@ -1643,28 +1643,28 @@ export default function RecordPage() {
                   <Badge variant={journalPreview.closed ? "secondary" : "outline"}>{journalPreview.closed ? "Closed" : "Open"}</Badge>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
-                  <span className="text-muted-foreground">Accounting date</span><span className="font-medium sm:col-span-2">{journalPreview.accountingDate || "—"}</span>
+                  <span className="text-muted-foreground">{tr("gui-accounting-date")}</span><span className="font-medium sm:col-span-2">{journalPreview.accountingDate || "—"}</span>
                   <span className="text-muted-foreground">{tr("td-currency")}</span><span className="font-medium sm:col-span-2">{journalPreview.currency || "—"}</span>
                   <span className="text-muted-foreground">{tr("td-col-description")}</span><span className="break-words font-medium sm:col-span-2">{journalPreview.description || "—"}</span>
                 </div>
-                <div className="mt-2 border-t pt-2 text-[10px] text-muted-foreground">Source row:<span className="font-medium text-foreground">{table} #{recordId}</span></div>
+                <div className="mt-2 border-t pt-2 text-[10px] text-muted-foreground">{tr("gui-source-row")}<span className="font-medium text-foreground">{table} #{recordId}</span></div>
               </div>
               <div className="space-y-1.5">
                 {journalPreview.lines.map((line) => (
                   <div key={line.id || line.lineNumber} className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] items-start gap-2 rounded-md border px-2.5 py-2">
                     <Badge variant={line.side === "Debit" ? "secondary" : "outline"} className="text-[10px]">{line.side}</Badge>
-                    <div className="min-w-0"><div className="break-words font-medium" title={line.account}>{line.account || "No account"}</div>{line.description && <div className="break-words text-muted-foreground" title={line.description}>{line.description}</div>}{(line.sourceTableName || line.sourceRecordId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground" title={`${line.sourceTableName} ${line.sourceRecordId}`}>Source {line.sourceTableName || "record"}{line.sourceRecordId ? ` #${line.sourceRecordId}` : ""}{line.sourceRowRevision ? ` · row rev ${line.sourceRowRevision}` : ""}</div>}{(line.originalCurrency || line.conversionEvidenceId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground">Original {line.originalAmount || "—"} {line.originalCurrency || "—"}{line.conversionEvidenceId ? ` · evidence #${line.conversionEvidenceId}` : ""}</div>}</div>
+                    <div className="min-w-0"><div className="break-words font-medium" title={line.account}>{line.account || "No account"}</div>{line.description && <div className="break-words text-muted-foreground" title={line.description}>{line.description}</div>}{(line.sourceTableName || line.sourceRecordId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground" title={`${line.sourceTableName} ${line.sourceRecordId}`}>{tr("builder-preview-th-source")}{line.sourceTableName || "record"}{line.sourceRecordId ? ` #${line.sourceRecordId}` : ""}{line.sourceRowRevision ? ` · row rev ${line.sourceRowRevision}` : ""}</div>}{(line.originalCurrency || line.conversionEvidenceId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground">Original {line.originalAmount || "—"} {line.originalCurrency || "—"}{line.conversionEvidenceId ? ` · evidence #${line.conversionEvidenceId}` : ""}</div>}</div>
                     <div className="min-w-0 break-all text-right font-medium tabular-nums">{line.amount} {journalPreview.currency}</div>
                   </div>
                 ))}
-                {journalPreview.lines.length === 0 && <div className="rounded-md border border-dashed p-3 text-center text-muted-foreground">No active lines.</div>}
+                {journalPreview.lines.length === 0 && <div className="rounded-md border border-dashed p-3 text-center text-muted-foreground">{tr("gui-no-active-lines")}</div>}
               </div>
               <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-2.5 text-center tabular-nums">
-                <div><div className="text-[10px] text-muted-foreground">Debit</div><div className="font-semibold">{journalPreview.totalDebit}</div></div>
-                <div><div className="text-[10px] text-muted-foreground">Credit</div><div className="font-semibold">{journalPreview.totalCredit}</div></div>
-                <div><div className="text-[10px] text-muted-foreground">Balance (C−D)</div><div className="font-semibold">{journalPreview.balance}</div></div>
+                <div><div className="text-[10px] text-muted-foreground">{tr("gui-debit")}</div><div className="font-semibold">{journalPreview.totalDebit}</div></div>
+                <div><div className="text-[10px] text-muted-foreground">{tr("gui-credit")}</div><div className="font-semibold">{journalPreview.totalCredit}</div></div>
+                <div><div className="text-[10px] text-muted-foreground">{tr("gui-balance-cd")}</div><div className="font-semibold">{journalPreview.balance}</div></div>
               </div>
-              {validationDiagnostics.length > 0 && <Alert><TriangleAlert className="h-4 w-4" /><AlertTitle className="text-xs">Record diagnostics</AlertTitle><AlertDescription><ul className="mt-1 space-y-1">{validationDiagnostics.map((field) => <li key={field.def.dataKey}><span className="font-medium">{field.def.originalDisplayName}:</span> {field.diagnostic}</li>)}</ul></AlertDescription></Alert>}
+              {validationDiagnostics.length > 0 && <Alert><TriangleAlert className="h-4 w-4" /><AlertTitle className="text-xs">{tr("gui-record-diagnostics")}</AlertTitle><AlertDescription><ul className="mt-1 space-y-1">{validationDiagnostics.map((field) => <li key={field.def.dataKey}><span className="font-medium">{field.def.originalDisplayName}:</span> {field.diagnostic}</li>)}</ul></AlertDescription></Alert>}
             </div>
           )}</div>
           <DialogFooter><Button onClick={() => setShowPreview(null)}>{tr("import-progress-done-close")}</Button></DialogFooter>
@@ -1679,20 +1679,20 @@ export default function RecordPage() {
       <Dialog open={pendingExactOpen !== null} onOpenChange={(open) => !open && setPendingExactOpen(null)}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Discard unsaved changes?</DialogTitle>
+            <DialogTitle>{tr("gui-discard-unsaved-changes")}</DialogTitle>
             <DialogDescription>
               Opening another record will replace the editor. The local draft snapshot will remain available to restore.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingExactOpen(null)}>Keep editing</Button>
+            <Button variant="outline" onClick={() => setPendingExactOpen(null)}>{tr("gui-keep-editing")}</Button>
             <Button variant="destructive" onClick={() => {
               const target = pendingExactOpen;
               if (target) {
                 if (formRef.current) clearDraft(formRef.current);
                 openExactRecordNow(target);
               }
-            }}>Discard and open</Button>
+            }}>{tr("gui-discard-and-open")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1702,8 +1702,8 @@ export default function RecordPage() {
       }}>
         <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-4xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
           <DialogHeader>
-            <DialogTitle>Review concurrent changes</DialogTitle>
-            <DialogDescription>This record changed on the server after you opened it. Choose how to rebase your draft before saving.</DialogDescription>
+            <DialogTitle>{tr("gui-review-concurrent-changes")}</DialogTitle>
+            <DialogDescription>{tr("gui-this-record-changed-on-the-server-after-you-opened-it-c")}</DialogDescription>
           </DialogHeader>
           {conflictState && (() => {
             const changedFields = conflictState.review.fields.filter((field) => field.classification !== "unchanged");
@@ -1715,7 +1715,7 @@ export default function RecordPage() {
               <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
                 <div className="min-h-0 space-y-2 overflow-y-auto pr-1">
                   {changedFields.length === 0 ? (
-                    <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">No field-level differences were found. The latest server version can be used as-is.</div>
+                    <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">{tr("gui-no-field-level-differences-were-found-the-latest-server")}</div>
                   ) : changedFields.map((field) => (
                     <div key={field.dataKey} className="space-y-2 rounded-md border p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1724,29 +1724,29 @@ export default function RecordPage() {
                       </div>
                       <div className="grid gap-2 sm:grid-cols-2">
                         <div className="min-w-0 rounded bg-muted/40 p-2">
-                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Your draft</div>
+                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{tr("gui-your-draft")}</div>
                           <div className="mt-1 break-words whitespace-pre-wrap text-sm">{field.mineValue || "—"}</div>
                         </div>
                         <div className="min-w-0 rounded bg-muted/40 p-2">
-                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Current server</div>
+                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{tr("gui-current-server")}</div>
                           <div className="mt-1 break-words whitespace-pre-wrap text-sm">{field.serverValue || "—"}</div>
                         </div>
                       </div>
                       {field.classification === "divergent" && (
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="mr-1 text-xs text-muted-foreground">Keep:</span>
-                          <Button size="xs" variant={conflictState.choices[field.dataKey] === "mine" ? "default" : "outline"} onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "mine" } } : previous)}>Mine</Button>
-                          <Button size="xs" variant={conflictState.choices[field.dataKey] === "server" ? "default" : "outline"} onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "server" } } : previous)}>Server</Button>
+                          <span className="mr-1 text-xs text-muted-foreground">{tr("gui-keep-2")}</span>
+                          <Button size="xs" variant={conflictState.choices[field.dataKey] === "mine" ? "default" : "outline"} onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "mine" } } : previous)}>{tr("gui-mine")}</Button>
+                          <Button size="xs" variant={conflictState.choices[field.dataKey] === "server" ? "default" : "outline"} onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "server" } } : previous)}>{tr("gui-server")}</Button>
                         </div>
                       )}
-                      {field.classification === "server-refreshed" && <p className="text-xs text-muted-foreground">This value is server-owned and will be refreshed automatically.</p>}
+                      {field.classification === "server-refreshed" && <p className="text-xs text-muted-foreground">{tr("gui-this-value-is-server-owned-and-will-be-refreshed-automa")}</p>}
                     </div>
                   ))}
                 </div>
                 <DialogFooter>
-                  <Button variant="outline" onClick={() => setConflictState(null)}>Keep editing</Button>
-                  <Button variant="ghost" onClick={discardConflict}>Use server version</Button>
-                  <Button disabled={missingChoices || busy} onClick={applyConflictChoices}>Apply choices</Button>
+                  <Button variant="outline" onClick={() => setConflictState(null)}>{tr("gui-keep-editing")}</Button>
+                  <Button variant="ghost" onClick={discardConflict}>{tr("gui-use-server-version")}</Button>
+                  <Button disabled={missingChoices || busy} onClick={applyConflictChoices}>{tr("gui-apply-choices")}</Button>
                 </DialogFooter>
               </div>
             );
@@ -1754,7 +1754,7 @@ export default function RecordPage() {
         </DialogContent>
       </Dialog>
 
-      {viewingArchived && <Alert className="border-amber-500/30 bg-amber-500/10"><AlertDescription className="text-xs">Archived version · read only</AlertDescription></Alert>}
+      {viewingArchived && <Alert className="border-amber-500/30 bg-amber-500/10"><AlertDescription className="text-xs">{tr("gui-archived-version-read-only")}</AlertDescription></Alert>}
     </div>
   );
 }

@@ -79,29 +79,29 @@ export default function ImportPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><FileInput className="h-6 w-6 text-primary" />{tr("import-title")}</h1>
-        <p className="text-sm text-muted-foreground">Preview and atomically import CSV into the selected table. Either all staged rows land or none do — same staging flow as the web import (profile header → table/column headers → typed rows).</p>
+        <p className="text-sm text-muted-foreground">{tr("gui-preview-and-atomically-import-csv-into-the-selected-tab")}</p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
       {result && <Alert><AlertDescription className="flex min-w-0 gap-2 whitespace-pre-wrap [overflow-wrap:anywhere]"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" /><span className="min-w-0 [overflow-wrap:anywhere]">{result}</span></AlertDescription></Alert>}
-      {imported && <Alert><AlertDescription>Import completed atomically. Re-preview or choose another file to import again.</AlertDescription></Alert>}
+      {imported && <Alert><AlertDescription>{tr("gui-import-completed-atomically-re-preview-or-choose-anothe")}</AlertDescription></Alert>}
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><FileText className="h-4 w-4" />Source file</CardTitle>
-          <CardDescription>Atomic import: either all rows land or none do. The file may start with a profile row, then a table row for multi-table files, then the column header.</CardDescription>
+          <CardTitle className="flex items-center gap-2"><FileText className="h-4 w-4" />{tr("gui-source-file")}</CardTitle>
+          <CardDescription>{tr("gui-atomic-import-either-all-rows-land-or-none-do-the-file-")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="space-y-2">
-            <Label>CSV path</Label>
+            <Label>{tr("gui-csv-path")}</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="Path to CSV… e.g. /tmp/export.csv" className="min-w-0 flex-1 font-mono text-xs" />
-              <Button variant="outline" onClick={pick} className="w-full sm:w-auto"><Upload className="mr-2 h-4 w-4" />Browse…</Button>
+              <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder={tr("gui-path-to-csv-e-g-tmp-export-csv")} className="min-w-0 flex-1 font-mono text-xs" />
+              <Button variant="outline" onClick={pick} className="w-full sm:w-auto"><Upload className="mr-2 h-4 w-4" />{tr("gui-browse")}</Button>
             </div>
           </div>
 
           {(profileHeader.length > 0 || tableHeaders.length > 0 || headers.length > 0) && (
             <div className="flex flex-wrap gap-2 text-xs">
-              {profileHeader.length > 0 && <Badge variant="secondary" className="max-w-full whitespace-normal break-all">Profile: {profileHeader.join(" · ")}</Badge>}
+              {profileHeader.length > 0 && <Badge variant="secondary" className="max-w-full whitespace-normal break-all">{tr("grants-profile-prefix")}{profileHeader.join(" · ")}</Badge>}
               {tableHeaders.length > 0 && <Badge variant="outline" className="max-w-full whitespace-normal break-all">Tables: {tableHeaders.join(" · ")}</Badge>}
               {tables.length > 0 && <Badge variant="outline" className="max-w-full whitespace-normal break-all">{tables.length} table(s) detected{profile ? ` · ${profile}` : ""}</Badge>}
               {headers.length > 0 && <Badge variant="secondary">{headers.length} columns</Badge>}
@@ -116,18 +116,18 @@ export default function ImportPage() {
           {hasPreview && (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
-                Preview <Badge variant="secondary">{rows.length} row(s) shown</Badge>
+                {tr("gui-preview")}<Badge variant="secondary">{rows.length} row(s) shown</Badge>
                 <span className="text-muted-foreground">· first {Math.min(rows.length, 10)} data rows</span>
               </div>
 
               {profileHeader.length > 0 && (
                 <div className="break-all rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
-                  <span className="text-muted-foreground">Profile header:</span> {profileHeader.join(" , ")}
+                  <span className="text-muted-foreground">{tr("gui-profile-header")}</span> {profileHeader.join(" , ")}
                 </div>
               )}
               {tableHeaders.length > 0 && (
                 <div className="break-all rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
-                  <span className="text-muted-foreground">Table header:</span> {tableHeaders.join(" , ")}
+                  <span className="text-muted-foreground">{tr("gui-table-header")}</span> {tableHeaders.join(" , ")}
                 </div>
               )}
 
@@ -156,7 +156,7 @@ export default function ImportPage() {
                         </TableRow>
                       ))}
                       {rows.length === 0 && (
-                        <TableRow><TableCell colSpan={headers.length || 1} className="text-center text-muted-foreground py-8">No data rows in preview.</TableCell></TableRow>
+                        <TableRow><TableCell colSpan={headers.length || 1} className="text-center text-muted-foreground py-8">{tr("gui-no-data-rows-in-preview")}</TableCell></TableRow>
                       )}
                     </TableBody>
                   </Table>
@@ -174,7 +174,7 @@ export default function ImportPage() {
           )}
 
           {!hasPreview && !busy && path && (
-            <p className="text-xs text-muted-foreground flex gap-2"><AlertTriangle className="h-4 w-4 shrink-0" />No preview yet — click Preview to validate headers and see the first rows before importing.</p>
+            <p className="text-xs text-muted-foreground flex gap-2"><AlertTriangle className="h-4 w-4 shrink-0" />{tr("gui-no-preview-yet-click-preview-to-validate-headers-and-se")}</p>
           )}
         </CardContent>
       </Card>

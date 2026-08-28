@@ -133,14 +133,14 @@ export function LinkPicker({
       <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
         <DialogHeader>
           <DialogTitle>Choose {fieldName || targetTable}</DialogTitle>
-          <DialogDescription>Related-record picker – type to search. Supports %column, %data, %order_by.</DialogDescription>
+          <DialogDescription>{tr("gui-related-record-picker-type-to-search-supports-column-da")}</DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-3">
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={handleSearchKeyDown}
-            placeholder="Search related records…"
+            placeholder={tr("gui-search-related-records")}
             autoFocus
             role="combobox"
             aria-autocomplete="list"
@@ -151,7 +151,7 @@ export function LinkPicker({
           />
           <div ref={resultsScrollerRef} className="flex min-h-0 max-h-[50dvh] overflow-x-hidden overflow-y-auto rounded-lg border">
             <Table id={resultsId} role="grid">
-              <TableHeader><TableRow><TableHead>Label</TableHead><TableHead>{tr("td-col-table")}</TableHead><TableHead></TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>{tr("gui-label")}</TableHead><TableHead>{tr("td-col-table")}</TableHead><TableHead></TableHead></TableRow></TableHeader>
               <TableBody>
                 {results.map((r, index) => (
                   <TableRow
@@ -170,8 +170,8 @@ export function LinkPicker({
               </TableBody>
             </Table>
           </div>
-          {hasMore && <Button variant="outline" size="sm" onClick={() => search(true)}>Load more</Button>}
-          <p className="text-xs text-muted-foreground">↑/↓ select · Enter choose · Esc close</p>
+          {hasMore && <Button variant="outline" size="sm" onClick={() => search(true)}>{tr("gui-load-more")}</Button>}
+          <p className="text-xs text-muted-foreground">{tr("gui-select-enter-choose-esc-close")}</p>
         </div>
       </DialogContent>
     </Dialog>
@@ -272,15 +272,15 @@ export function WorkspacePicker({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
         <DialogHeader>
-          <DialogTitle>Workspace search</DialogTitle>
-          <DialogDescription>Search across all tables in the workspace.</DialogDescription>
+          <DialogTitle>{tr("gui-workspace-search")}</DialogTitle>
+          <DialogDescription>{tr("gui-search-across-all-tables-in-the-workspace")}</DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-3">
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={handleSearchKeyDown}
-            placeholder="Search workspace…"
+            placeholder={tr("gui-search-workspace")}
             autoFocus
             role="combobox"
             aria-autocomplete="list"
@@ -291,7 +291,7 @@ export function WorkspacePicker({
           />
           <div ref={resultsScrollerRef} className="flex min-h-0 max-h-[50dvh] overflow-x-hidden overflow-y-auto rounded-lg border">
             <Table id={resultsId} role="listbox">
-              <TableHeader aria-hidden="true"><TableRow><TableHead>Label</TableHead><TableHead>{tr("td-col-table")}</TableHead><TableHead></TableHead></TableRow></TableHeader>
+              <TableHeader aria-hidden="true"><TableRow><TableHead>{tr("gui-label")}</TableHead><TableHead>{tr("td-col-table")}</TableHead><TableHead></TableHead></TableRow></TableHeader>
               <TableBody>
                 {results.map((h: any, index) => (
                   <TableRow
@@ -307,7 +307,7 @@ export function WorkspacePicker({
                     <TableCell className="text-right"><Button size="sm" disabled={h.validation === "validating"} onClick={() => choose(h)}>{h.validation === "validating" ? "Checking…" : h.validation === "stale" || h.assessment.kind === "stale" ? "Retry" : "Open"}</Button></TableCell>
                   </TableRow>
                 ))}
-                {results.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">No results.</TableCell></TableRow>}
+                {results.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{tr("gui-no-results")}</TableCell></TableRow>}
               </TableBody>
             </Table>
           </div>

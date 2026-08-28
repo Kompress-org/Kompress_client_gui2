@@ -193,7 +193,7 @@ export default function RatesPage() {
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("admin-exchange-rates")}</h1>
-        <p className="text-sm text-muted-foreground">Provider health, profile currency configuration, and conversion audit trail.</p>
+        <p className="text-sm text-muted-foreground">{tr("gui-provider-health-profile-currency-configuration-and-conv")}</p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
 
@@ -211,7 +211,7 @@ export default function RatesPage() {
           {postableThrough && <p className="text-xs text-muted-foreground">{postableThrough}</p>}
         </CardHeader>
         <CardContent className="space-y-3">
-          {batches.length === 0 ? <p className="text-sm text-muted-foreground">No batches loaded. Click Refresh.</p> : (
+          {batches.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-no-batches-loaded-click-refresh")}</p> : (
             <div className="space-y-2">
               {batches.map((b) => (
                 <div key={b.batch_id} className="rounded-lg border p-3 space-y-1">
@@ -235,7 +235,7 @@ export default function RatesPage() {
       <Card>
         <CardHeader>
           <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
-            <CardTitle>Profile currencies</CardTitle>
+            <CardTitle>{tr("gui-profile-currencies")}</CardTitle>
             <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
               <Select value={profile} onValueChange={setProfile}>
                 <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
@@ -244,12 +244,12 @@ export default function RatesPage() {
               <Button variant="outline" size="sm" disabled={busy} onClick={load}>{busy ? "Working…" : "Refresh"}</Button>
             </div>
           </div>
-          {accountingCurrency && <CardDescription>Accounting currency:<span className="font-semibold text-primary">{accountingCurrency}</span></CardDescription>}
+          {accountingCurrency && <CardDescription>{tr("gui-accounting-currency")}<span className="font-semibold text-primary">{accountingCurrency}</span></CardDescription>}
         </CardHeader>
         <CardContent>
-          {currencyRows.length === 0 ? <p className="text-sm text-muted-foreground">No foreign currencies configured for this profile.</p> : (
+          {currencyRows.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-no-foreign-currencies-configured-for-this-profile")}</p> : (
             <Table className="table-fixed">
-              <TableHeader><TableRow><TableHead className="whitespace-normal">{tr("td-currency")}</TableHead><TableHead className="whitespace-normal">Default source</TableHead><TableHead className="whitespace-normal">Sources</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead className="whitespace-normal">{tr("td-currency")}</TableHead><TableHead className="whitespace-normal">{tr("gui-default-source")}</TableHead><TableHead className="whitespace-normal">{tr("gui-sources")}</TableHead></TableRow></TableHeader>
               <TableBody>{currencyRows.map((r) => <TableRow key={r.currency}><TableCell className="break-words font-semibold">{r.currency}</TableCell><TableCell className="break-all whitespace-normal text-primary">{r.default_source}</TableCell><TableCell className="break-all whitespace-normal text-xs text-muted-foreground">{r.sources}</TableCell></TableRow>)}</TableBody>
             </Table>
           )}
@@ -258,9 +258,9 @@ export default function RatesPage() {
 
       {canConfigure && (
         <Card>
-          <CardHeader><CardTitle>Enable a foreign currency</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{tr("gui-enable-a-foreign-currency")}</CardTitle></CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder="Currency (ISO-4217)" className="w-full sm:w-[180px]" maxLength={3} />
+            <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder={tr("gui-currency-iso-4217")} className="w-full sm:w-[180px]" maxLength={3} />
             <Select value={newSource} onValueChange={setNewSource}>
               <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder={tr("rates-provider")} /></SelectTrigger>
               <SelectContent>{providerOptions.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
@@ -277,11 +277,11 @@ export default function RatesPage() {
       )}
 
       <Card>
-        <CardHeader><CardTitle>Conversion audit</CardTitle><CardDescription>Look up why a stored value carries the rate it does.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>{tr("gui-conversion-audit")}</CardTitle><CardDescription>{tr("gui-look-up-why-a-stored-value-carries-the-rate-it-does")}</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <Input value={evidenceTable} onChange={(e) => setEvidenceTable(e.target.value)} placeholder={tr("label-table-name")} className="w-full sm:w-[170px]" />
-            <Input value={evidenceRecord} onChange={(e) => setEvidenceRecord(e.target.value)} placeholder="Record id" className="w-full sm:w-[110px]" />
+            <Input value={evidenceRecord} onChange={(e) => setEvidenceRecord(e.target.value)} placeholder={tr("gui-record-id")} className="w-full sm:w-[110px]" />
             <Input value={evidenceColumn} onChange={(e) => setEvidenceColumn(e.target.value)} placeholder={tr("label-column-name")} className="w-full sm:w-[170px]" />
             <Button className="w-full sm:w-auto" disabled={busy || !profile} onClick={async () => {
               const id = Number(evidenceRecord);

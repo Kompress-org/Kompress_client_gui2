@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -65,7 +66,7 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="link" size="sm" className="h-auto p-0"><a href="#/home">{t("app-go-home")}</a></Button>
           <span className="text-sm text-muted-foreground">·</span>
-          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => (window.location.hash = "#/home")}>Retry</Button>
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => (window.location.hash = "#/home")}>{tr("common-retry")}</Button>
         </div>
       </div>
     );

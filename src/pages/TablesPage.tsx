@@ -89,21 +89,21 @@ function ColumnSetupCard({ column }: { column: EffectiveSetupColumn }) {
         <span className="font-mono text-sm font-semibold break-all">{column.name}</span>
         {column.quantityLedger === true && <Badge variant="secondary" className="text-[10px]">{tr("column-flag-quantity-ledger")}</Badge>}
         {column.generated === true && <Badge variant="outline" className="text-[10px]">{tr("column-flag-generated")}</Badge>}
-        {column.carryRule && <Badge variant="outline" className="text-[10px]">carry · device-local</Badge>}
+        {column.carryRule && <Badge variant="outline" className="text-[10px]">{tr("gui-carry-device-local")}</Badge>}
       </div>
       <dl className="grid grid-cols-[minmax(88px,auto)_1fr] gap-x-2 gap-y-1 text-muted-foreground">
-        <dt>Logical type</dt><dd className="font-medium text-foreground break-all">{availableLabel(column.logicalType)}</dd>
-        <dt>Physical SQL</dt><dd className="font-medium text-foreground break-all">{availableLabel(column.physicalType)}</dd>
+        <dt>{tr("gui-logical-type")}</dt><dd className="font-medium text-foreground break-all">{availableLabel(column.logicalType)}</dd>
+        <dt>{tr("gui-physical-sql")}</dt><dd className="font-medium text-foreground break-all">{availableLabel(column.physicalType)}</dd>
         <dt>{tr("td-required")}</dt><dd>{availableLabel(column.required)}</dd>
-        <dt>Nullable</dt><dd>{availableLabel(column.nullable)}</dd>
+        <dt>{tr("gui-nullable")}</dt><dd>{availableLabel(column.nullable)}</dd>
         <dt>{tr("td-tab-access")}</dt><dd>{access}</dd>
-        <dt>Generated</dt><dd>{availableLabel(column.generated)}</dd>
-        <dt>Generated from</dt><dd className="break-all">{availableLabel(column.generatedFrom)}</dd>
+        <dt>{tr("gui-generated")}</dt><dd>{availableLabel(column.generated)}</dd>
+        <dt>{tr("gui-generated-from")}</dt><dd className="break-all">{availableLabel(column.generatedFrom)}</dd>
         <dt>{tr("td-quantity-ledger")}</dt><dd>{availableLabel(column.quantityLedger)}</dd>
         <dt>{tr("td-currency")}</dt><dd>{availableLabel(column.currency)}</dd>
-        {column.linkTarget && <><dt>LINK target</dt><dd className="font-medium text-foreground break-all">{column.linkTarget}</dd></>}
+        {column.linkTarget && <><dt>{tr("gui-link-target")}</dt><dd className="font-medium text-foreground break-all">{column.linkTarget}</dd></>}
         {column.carryRule && (
-          <><dt>Carry rule</dt><dd><span className="font-mono text-foreground">{column.carryRule}</span> — {describeFieldBehaviour(column.carryRule)}</dd></>
+          <><dt>{tr("gui-carry-rule")}</dt><dd><span className="font-mono text-foreground">{column.carryRule}</span> — {describeFieldBehaviour(column.carryRule)}</dd></>
         )}
       </dl>
     </div>
@@ -343,13 +343,12 @@ export default function TablesPage() {
           <div className="w-full sm:w-48">
             <Label className="sr-only">{tr("analytics-profile")}</Label>
             <Select value={ws.selectedProfile} onValueChange={(v) => ws.setSelectedProfile(v)}>
-              <SelectTrigger className="w-full min-w-0"><SelectValue placeholder="Choose profile" /></SelectTrigger>
+              <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={tr("gui-choose-profile")} /></SelectTrigger>
               <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <Button variant="outline" onClick={load} disabled={loading || emptyProfiles}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
-          </Button>
+            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} /> {tr("gui-refresh")}</Button>
         </div>
       </div>
 
@@ -357,8 +356,8 @@ export default function TablesPage() {
         <Card className="border-dashed">
           <CardContent className="py-10 text-center space-y-2">
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
-            <p className="text-sm font-medium">No workspace selected</p>
-            <p className="text-xs text-muted-foreground">Choose a profile on Home, or create one in Design.</p>
+            <p className="text-sm font-medium">{tr("gui-no-workspace-selected")}</p>
+            <p className="text-xs text-muted-foreground">{tr("gui-choose-a-profile-on-home-or-create-one-in-design")}</p>
             <Button size="sm" variant="outline" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/home"); }}>{tr("app-go-home")}</Button>
           </CardContent>
         </Card>
@@ -370,12 +369,12 @@ export default function TablesPage() {
         <Card>
           <CardHeader className="flex flex-col items-stretch gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <CardTitle className="text-base">Catalog</CardTitle>
+              <CardTitle className="text-base">{tr("gui-catalog")}</CardTitle>
               <CardDescription>{loading ? "Loading…" : `${filtered.length} table(s)`}{q ? ` · filtered by "${q}"` : ""}</CardDescription>
             </div>
             <div className="relative w-full max-w-none sm:max-w-xs">
               <SearchX className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden" />
-              <Input placeholder="Filter tables…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full min-w-0" />
+              <Input placeholder={tr("gui-filter-tables")} value={q} onChange={(e) => setQ(e.target.value)} className="w-full min-w-0" />
             </div>
           </CardHeader>
           <CardContent>
@@ -389,9 +388,9 @@ export default function TablesPage() {
             ) : filtered.length === 0 ? (
               <div className="py-10 text-center space-y-2">
                 <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
-                <p className="text-sm font-medium">No tables match</p>
+                <p className="text-sm font-medium">{tr("gui-no-tables-match")}</p>
                 <p className="text-xs text-muted-foreground">{q ? `No table name contains "${q}".` : "This profile has no tables yet."}</p>
-                {q ? <Button variant="ghost" size="sm" onClick={() => setQ("")}>Clear filter</Button> : <Button variant="outline" size="sm" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/create-table"); }}>{tr("builder-create-table")}</Button>}
+                {q ? <Button variant="ghost" size="sm" onClick={() => setQ("")}>{tr("gui-clear-filter")}</Button> : <Button variant="outline" size="sm" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/create-table"); }}>{tr("builder-create-table")}</Button>}
               </div>
             ) : (
               <>
@@ -407,17 +406,16 @@ export default function TablesPage() {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2 font-medium">
                           <span className="break-all">{name}</span>
-                          {isGlobal && <Badge variant="secondary" className="text-[10px]">global</Badge>}
+                          {isGlobal && <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge>}
                           {isSystem && <Badge variant="outline" className="text-[10px]">{tr("column-flag-system")}</Badge>}
                         </div>
                         <p className="mt-1 break-all text-xs text-muted-foreground">{profile}</p>
                       </div>
                       <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-3" aria-label={`Actions for ${name}`}>
-                        <Button className="w-full" size="sm" variant="ghost" onClick={() => openSettings(t)} title="Configure how this table behaves in Record (carry rules)">
-                          <Settings2 className="mr-1 h-3.5 w-3.5" /> Settings
-                        </Button>
-                        <Button className="w-full" size="sm" variant="secondary" onClick={() => inspect(t)}><Eye className="mr-1 h-3 w-3" />Inspect</Button>
-                        <Button className="w-full" size="sm" onClick={() => openRecord(t)}><ExternalLink className="mr-1 h-3 w-3" />Open</Button>
+                        <Button className="w-full" size="sm" variant="ghost" onClick={() => openSettings(t)} title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}>
+                          <Settings2 className="mr-1 h-3.5 w-3.5" /> {tr("nav-settings")}</Button>
+                        <Button className="w-full" size="sm" variant="secondary" onClick={() => inspect(t)}><Eye className="mr-1 h-3 w-3" />{tr("gui-inspect")}</Button>
+                        <Button className="w-full" size="sm" onClick={() => openRecord(t)}><ExternalLink className="mr-1 h-3 w-3" />{tr("gui-open")}</Button>
                       </div>
                     </div>
                   );
@@ -426,7 +424,7 @@ export default function TablesPage() {
               <div className="hidden rounded-md border overflow-hidden md:block">
                 <Table>
                   <TableHeader>
-                    <TableRow><TableHead>{tr("td-col-table")}</TableHead><TableHead>{tr("analytics-profile")}</TableHead><TableHead className="w-[300px] text-right">Actions</TableHead></TableRow>
+                    <TableRow><TableHead>{tr("td-col-table")}</TableHead><TableHead>{tr("analytics-profile")}</TableHead><TableHead className="w-[300px] text-right">{tr("gui-actions")}</TableHead></TableRow>
                   </TableHeader>
                   <TableBody>
                     {filtered.map((t: any, i: number) => {
@@ -440,18 +438,17 @@ export default function TablesPage() {
                           <TableCell className="break-all font-medium whitespace-normal">
                             <span className="flex flex-wrap items-center gap-2 break-all">
                               <span className="break-all">{name}</span>
-                              {isGlobal && <Badge variant="secondary" className="text-[10px]">global</Badge>}
+                              {isGlobal && <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge>}
                               {isSystem && <Badge variant="outline" className="text-[10px]">{tr("column-flag-system")}</Badge>}
                             </span>
                           </TableCell>
                           <TableCell className="break-all text-muted-foreground text-xs whitespace-normal">{profile}</TableCell>
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-1.5">
-                              <Button size="sm" variant="ghost" onClick={() => openSettings(t)} title="Configure how this table behaves in Record (carry rules)">
-                                <Settings2 className="mr-1 h-3.5 w-3.5" /> Settings
-                              </Button>
-                              <Button size="sm" variant="secondary" onClick={() => inspect(t)}><Eye className="mr-1 h-3 w-3" />Inspect</Button>
-                              <Button size="sm" onClick={() => openRecord(t)}><ExternalLink className="mr-1 h-3 w-3" />Open</Button>
+                              <Button size="sm" variant="ghost" onClick={() => openSettings(t)} title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}>
+                                <Settings2 className="mr-1 h-3.5 w-3.5" /> {tr("nav-settings")}</Button>
+                              <Button size="sm" variant="secondary" onClick={() => inspect(t)}><Eye className="mr-1 h-3 w-3" />{tr("gui-inspect")}</Button>
+                              <Button size="sm" onClick={() => openRecord(t)}><ExternalLink className="mr-1 h-3 w-3" />{tr("gui-open")}</Button>
                             </div>
                           </TableCell>
                         </TableRow>
@@ -470,9 +467,8 @@ export default function TablesPage() {
                   <Badge variant="secondary" className="max-w-full break-all">{selected.profile}</Badge>
                   <div className="ml-0 flex flex-wrap gap-1.5 sm:ml-auto">
                     <Button size="sm" variant="outline" disabled={!!inspectError} onClick={() => openSettings({ name: selected.name, profile_name: selected.profile })}>
-                      <Settings2 className="mr-1 h-3 w-3" /> Settings
-                    </Button>
-                    <Button size="sm" disabled={!!inspectError} onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/record"); }}>Open form</Button>
+                      <Settings2 className="mr-1 h-3 w-3" /> {tr("nav-settings")}</Button>
+                    <Button size="sm" disabled={!!inspectError} onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/record"); }}>{tr("gui-open-form")}</Button>
                   </div>
                 </div>
                 {inspectError ? (
@@ -485,8 +481,8 @@ export default function TablesPage() {
                 ) : inspectSetup ? (
                   <div className="space-y-4 text-xs">
                     <div>
-                      <h4 className="font-semibold">Effective table setup</h4>
-                      <p className="text-muted-foreground">Read-only summary for lookup scope<span className="font-medium text-foreground">{inspectSetup.selectedProfile}</span>. Device carry rules are local to this client and are not server metadata.</p>
+                      <h4 className="font-semibold">{tr("gui-effective-table-setup")}</h4>
+                      <p className="text-muted-foreground">{tr("gui-read-only-summary-for-lookup-scope")}<span className="font-medium text-foreground">{inspectSetup.selectedProfile}</span>{tr("gui-device-carry-rules-are-local-to-this-client-and-are-not")}</p>
                     </div>
 
                     {(() => {
@@ -505,24 +501,24 @@ export default function TablesPage() {
 
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       <section className="rounded-md border bg-card p-3 space-y-1">
-                        <h5 className="font-medium">Table and ownership</h5>
+                        <h5 className="font-medium">{tr("gui-table-and-ownership")}</h5>
                         <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-muted-foreground">
                           <dt>{tr("roles-th-kind")}</dt><dd className="text-foreground">{availableLabel(inspectSetup.tableKind)}</dd>
                           <dt>{tr("admin-global-label")}</dt><dd className="text-foreground">{availableLabel(inspectSetup.global)}</dd>
-                          <dt>Actual owner</dt><dd className="text-foreground break-all">{availableLabel(inspectSetup.ownerProfile)}</dd>
-                          <dt>Lookup scope</dt><dd className="text-foreground break-all">{inspectSetup.selectedProfile}</dd>
+                          <dt>{tr("gui-actual-owner")}</dt><dd className="text-foreground break-all">{availableLabel(inspectSetup.ownerProfile)}</dd>
+                          <dt>{tr("gui-lookup-scope")}</dt><dd className="text-foreground break-all">{inspectSetup.selectedProfile}</dd>
                         </dl>
                         {inspectSetup.global === true && !inspectSetup.ownerProfile && (
-                          <p className="text-muted-foreground">Owner unavailable; the lookup scope is not assumed to own this global table.</p>
+                          <p className="text-muted-foreground">{tr("gui-owner-unavailable-the-lookup-scope-is-not-assumed-to-ow")}</p>
                         )}
                       </section>
 
                       <section className="rounded-md border bg-card p-3 space-y-1">
-                        <h5 className="font-medium">Row display</h5>
+                        <h5 className="font-medium">{tr("gui-row-display")}</h5>
                         {inspectSetup.rowDisplayColumns === undefined ? (
-                          <p className="text-muted-foreground">Unavailable — profile metadata did not supply a valid list.</p>
+                          <p className="text-muted-foreground">{tr("gui-unavailable-profile-metadata-did-not-supply-a-valid-lis")}</p>
                         ) : inspectSetup.rowDisplayColumns.length === 0 ? (
-                          <p className="text-muted-foreground">No row-display columns configured.</p>
+                          <p className="text-muted-foreground">{tr("gui-no-row-display-columns-configured")}</p>
                         ) : (
                           <div className="flex flex-wrap gap-1">
                             {inspectSetup.rowDisplayColumns.map((name, index) => <Badge key={`${name}-${index}`} variant="outline" className="font-mono text-[10px]">{name}</Badge>)}
@@ -531,12 +527,12 @@ export default function TablesPage() {
                       </section>
 
                       <section className="rounded-md border bg-card p-3 space-y-1 sm:col-span-2 lg:col-span-1">
-                        <h5 className="font-medium">Record navigation</h5>
+                        <h5 className="font-medium">{tr("gui-record-navigation")}</h5>
                         {inspectSetup.navigation.state === "available" ? (
                           <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-muted-foreground">
-                            <dt>Global default</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.globalMode}</dd>
-                            <dt>Table override</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.tableOverride ?? "Inherit"}</dd>
-                            <dt>Effective</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.effectiveMode}</dd>
+                            <dt>{tr("gui-global-default")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.globalMode}</dd>
+                            <dt>{tr("gui-table-override")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.tableOverride ?? "Inherit"}</dd>
+                            <dt>{tr("gui-effective")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.effectiveMode}</dd>
                             <dt>{tr("builder-preview-th-source")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.source}</dd>
                           </dl>
                         ) : (
@@ -548,10 +544,10 @@ export default function TablesPage() {
                     <section className="space-y-2">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <h5 className="font-medium">Effective columns · {inspectSetup.columns.length}</h5>
-                        <span className="text-muted-foreground">Physical order, then logical-only fields</span>
+                        <span className="text-muted-foreground">{tr("gui-physical-order-then-logical-only-fields")}</span>
                       </div>
                       {inspectSetup.columns.length === 0 ? (
-                        <div className="rounded-md border border-dashed p-4 text-center text-muted-foreground">No valid column metadata is available for this table.</div>
+                        <div className="rounded-md border border-dashed p-4 text-center text-muted-foreground">{tr("gui-no-valid-column-metadata-is-available-for-this-table")}</div>
                       ) : (
                         <ScrollArea className="max-h-[520px] pr-2">
                           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -563,7 +559,7 @@ export default function TablesPage() {
 
                     {inspectSetup.columns.length > 0 && (
                       <details className="rounded-md border bg-card px-3 py-2">
-                        <summary className="cursor-pointer font-medium">Compact column list</summary>
+                        <summary className="cursor-pointer font-medium">{tr("gui-compact-column-list")}</summary>
                         <div className="mt-2 flex flex-wrap gap-1">
                           {inspectSetup.columns.map((column) => (
                             <Badge key={column.name} variant="outline" className="font-mono text-[11px]">
@@ -577,7 +573,7 @@ export default function TablesPage() {
                     )}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">Effective setup is unavailable for the selected table.</p>
+                  <p className="text-xs text-muted-foreground">{tr("gui-effective-setup-is-unavailable-for-the-selected-table")}</p>
                 )}
               </div>
             )}
@@ -592,7 +588,7 @@ export default function TablesPage() {
               <Settings2 className="h-4 w-4 shrink-0" /> Table setup · {settingsTarget ? `${settingsTarget.profile}/${settingsTarget.name}` : ""}
             </DialogTitle>
             <DialogDescription>
-              Set up how this table behaves while working with it. Carry rules control what a new row brings in — same as <code className="text-xs">:carry</code> in the TUI and the per-field Carry on Record. Record stays as the setup studio.
+              Set up how this table behaves while working with it. Carry rules control what a new row brings in — same as <code className="text-xs">{tr("gui-carry")}</code> in the TUI and the per-field Carry on Record. Record stays as the setup studio.
             </DialogDescription>
           </DialogHeader>
           <Separator />
@@ -601,12 +597,12 @@ export default function TablesPage() {
           ) : settingsBusy ? (
             <div className="space-y-2 py-4"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-2/3" /></div>
           ) : settingsFields.length === 0 ? (
-            <div className="py-8 text-center text-sm text-muted-foreground">No configurable fields for this table.</div>
+            <div className="py-8 text-center text-sm text-muted-foreground">{tr("gui-no-configurable-fields-for-this-table")}</div>
           ) : (
             <ScrollArea className="flex-1 min-h-0 pr-2">
               <div className="space-y-3">
                 <div className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">How carry works:</span> unset = nothing · copy = last saved row · sticky = last typed value · +1 = trailing number +1 · today = today’s date · clear = empty even with a default.
+                  <span className="font-medium text-foreground">{tr("gui-how-carry-works")}</span> unset = nothing · copy = last saved row · sticky = last typed value · +1 = trailing number +1 · today = today’s date · clear = empty even with a default.
                 </div>
                 <div className="grid gap-2">
                   {settingsFields.map((f) => {
@@ -616,7 +612,7 @@ export default function TablesPage() {
                         <div className="min-w-0 basis-full flex-1 sm:min-w-[160px] sm:basis-auto">
                           <div className="text-sm font-medium truncate">
                             {f.name}
-                            {f.isComputed && <span className="ml-2 text-[10px] font-normal text-muted-foreground">[auto · not carried]</span>}
+                            {f.isComputed && <span className="ml-2 text-[10px] font-normal text-muted-foreground">{tr("gui-auto-not-carried")}</span>}
                           </div>
                           <div className="text-xs text-muted-foreground truncate">{f.dataType}{f.isComputed ? " · read-only" : ""} · {describeFieldBehaviour((val as FieldBehaviour) ?? "unset")}</div>
                         </div>
@@ -647,8 +643,7 @@ export default function TablesPage() {
           <Separator />
           <div className="flex flex-wrap justify-between gap-2">
             <Button variant="outline" size="sm" onClick={() => setSettingsRules({})}>
-              <RotateCcw className="mr-1 h-3 w-3" /> Reset
-            </Button>
+              <RotateCcw className="mr-1 h-3 w-3" /> {tr("users-reset")}</Button>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={() => handleSettingsOpenChange(false)}>{tr("common-cancel")}</Button>
               <Button size="sm" onClick={handleSaveSettings} disabled={settingsBusy || !!settingsError}>

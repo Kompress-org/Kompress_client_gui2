@@ -29,7 +29,7 @@ export default function ChangePasswordPage() {
     <div className="max-w-lg space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("password-title")}</h1>
-        <p className="text-sm text-muted-foreground">Update your account password.</p>
+        <p className="text-sm text-muted-foreground">{tr("gui-update-your-account-password")}</p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
