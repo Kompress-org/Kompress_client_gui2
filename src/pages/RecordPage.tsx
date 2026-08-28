@@ -31,6 +31,7 @@ import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFiel
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
 import { exactRecordNavigation, exactRecordTarget, normalizeRecordId, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
+import { recordKeyboardIntent } from "@/lib/forms/keyboard";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
@@ -564,6 +565,25 @@ export default function RecordPage() {
     return () => window.removeEventListener("keydown", handler);
   }, [editing, form, fieldViews, active]);
 
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const intent = recordKeyboardIntent(event, { editing, busy, dirty });
+      if (!intent) return;
+      event.preventDefault();
+      if (intent === "save") {
+        void handleSave();
+      } else if (confirmDiscardUnsavedChanges(dirty)) {
+        setEditing(false);
+        if (dirty) void loadRecord();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+    // The state dependencies refresh the handler with the current save/load closures.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, busy, dirty]);
+
   function updateField(dataKey: string, value: string) {
     if (!form) return;
     const idx = form.fields.findIndex((f) => f.dataKey === dataKey);
@@ -971,7 +991,7 @@ export default function RecordPage() {
     <div className="mx-auto max-w-6xl space-y-3">
       <div className="rounded-lg border bg-card px-3 py-2 shadow-sm">
         <div className="flex min-w-0 items-center gap-2">
-          <Button variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label="Back to tables"><ArrowLeft className="h-4 w-4" /></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label="Back to tables"><ArrowLeft className="h-4 w-4" /></Button>
           <div className="flex min-w-0 items-baseline gap-2">
             <h1 className="truncate text-base font-semibold tracking-tight">{titleText}</h1>
             <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
@@ -982,15 +1002,15 @@ export default function RecordPage() {
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2">
-          <Button variant="outline" size="sm" className="h-7" disabled={busy || (navigationMode === "position" && !exactPositionKnown) || (form.hasUnsavedChanges ? true : form.id ? false : form.currentPosition <= 1)} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
-          <Button variant="outline" size="sm" className="h-7" disabled={busy || (navigationMode === "position" && !exactPositionKnown) || (form.hasUnsavedChanges ? true : !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
-          <Button variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={busy || (navigationMode === "position" && !exactPositionKnown) || (form.hasUnsavedChanges ? true : form.id ? false : form.currentPosition <= 1)} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={busy || (navigationMode === "position" && !exactPositionKnown) || (form.hasUnsavedChanges ? true : !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
           <div className="ml-auto flex items-center gap-1.5">
             <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{positionText}</span>
             {!editing ? (
               <>
-                <Button size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
-                <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => {
+                <Button type="button" size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
+                <Button type="button" size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => {
                   const next: FormStateShape = {
                     ...form,
                     values: [...form.values],
@@ -1012,9 +1032,9 @@ export default function RecordPage() {
               </>
             ) : (
               <>
-                <Button size="sm" variant="ghost" className="h-7" disabled={busy} onClick={() => { setEditing(false); if (dirty) loadRecord(); }}>{dirty ? "Discard" : "Cancel"}</Button>
-                <Button size="sm" className="h-7" disabled={busy || !dirty} onClick={() => handleSave()}>Save</Button>
-                <Button size="sm" variant="secondary" className="h-7" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>Save & next</Button>
+                <Button type="button" tabIndex={-1} size="sm" variant="ghost" className="h-7" disabled={busy} onClick={() => { setEditing(false); if (dirty) loadRecord(); }}>{dirty ? "Discard" : "Cancel"}</Button>
+                <Button type="button" tabIndex={-1} size="sm" className="h-7" disabled={busy || !dirty} onClick={() => handleSave()}>Save</Button>
+                <Button type="button" tabIndex={-1} size="sm" variant="secondary" className="h-7" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>Save & next</Button>
               </>
             )}
           </div>

@@ -18,9 +18,11 @@ its own merge request.
   readable server/client diff before retrying a save. The Record form now
   rebases non-conflicting edits onto the latest revision and requires an
   explicit Mine/Server choice for divergent fields.
-- [ ] Make Record keyboard focus order explicit: keep field entry and cancel
+- [x] Make Record keyboard focus order explicit: keep field entry and cancel
   paths predictable, add an Escape route with dirty-draft confirmation, and
-  cover the no-accidental-submit behavior with a regression test.
+  cover the no-accidental-submit behavior with a regression test. While
+  editing, header actions leave the tab sequence; Escape confirms discard;
+  Ctrl/Cmd+S saves only a dirty, idle draft.
 - [ ] Replace the ledger placeholder with a real, read-only posting preview
   that shows source values, rates, journal lines, and validation failures.
 - [ ] Add recoverable local draft snapshots for crashes and explicit discard.

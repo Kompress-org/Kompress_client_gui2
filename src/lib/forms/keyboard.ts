@@ -1,0 +1,19 @@
+export type RecordKeyboardIntent = "cancel" | "save" | null;
+
+export type RecordKeyboardEvent = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
+
+export function recordKeyboardIntent(
+  event: RecordKeyboardEvent,
+  state: { editing: boolean; busy: boolean; dirty: boolean },
+): RecordKeyboardIntent {
+  if (!state.editing || state.busy) return null;
+  if (event.key === "Escape") return "cancel";
+  if (
+    event.key.toLowerCase() === "s"
+    && (event.ctrlKey || event.metaKey)
+    && !event.altKey
+    && !event.shiftKey
+    && state.dirty
+  ) return "save";
+  return null;
+}
