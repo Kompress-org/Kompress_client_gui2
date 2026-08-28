@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
 import { applyTypography } from "@/lib/typography";
-import { CURATED_THEMES } from "@/lib/themeCatalog";
+import { getCuratedThemes } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from "@/lib/settings/config";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
@@ -105,7 +105,7 @@ export default function SettingsPage() {
   const auth = useAuth();
   const conn = useConnection();
   const ws = useWorkspace();
-  const { t } = useTranslation();
+  const { language, t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => settingsTabFromQuery(requestedTab));
@@ -262,13 +262,14 @@ export default function SettingsPage() {
 
   const isDirty = loaded && !sameSettings(draft, saved);
   const themeChanged = loaded && draft.theme !== saved.theme;
-  const curatedIds = useMemo(() => new Set(CURATED_THEMES.map((theme) => theme.id)), []);
+  const curatedThemes = useMemo(() => getCuratedThemes(), [language]);
+  const curatedIds = useMemo(() => new Set(curatedThemes.map((theme) => theme.id)), [curatedThemes]);
   const extraThemes = useMemo(() => themes.filter((theme) => !curatedIds.has(theme)), [themes, curatedIds]);
   const filteredCurated = useMemo(() => {
     const query = themeSearch.trim().toLowerCase();
-    if (!query) return CURATED_THEMES;
-    return CURATED_THEMES.filter((theme) => theme.id.toLowerCase().includes(query) || theme.label.toLowerCase().includes(query));
-  }, [themeSearch]);
+    if (!query) return curatedThemes;
+    return curatedThemes.filter((theme) => theme.id.toLowerCase().includes(query) || theme.label.toLowerCase().includes(query));
+  }, [themeSearch, curatedThemes]);
   const filteredExtra = useMemo(() => {
     const query = themeSearch.trim().toLowerCase();
     if (!query) return extraThemes;

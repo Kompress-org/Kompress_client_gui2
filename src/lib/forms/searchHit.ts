@@ -2,9 +2,9 @@ import { translate as tr } from "@/i18n";
 import { normalizeRecordId, normalizeRecordVersion, type RecordId } from "./openExactRecord.ts";
 
 export type SearchHitAssessment =
-  | { kind: "current"; id: RecordId; label: "Current" }
+  | { kind: "current"; id: RecordId; label: string }
   | { kind: "archived"; id: RecordId; version: number; label: string }
-  | { kind: "stale"; id: RecordId | null; label: "Stale/unavailable" };
+  | { kind: "stale"; id: RecordId | null; label: string };
 
 type UnknownRecord = Record<string, unknown>;
 

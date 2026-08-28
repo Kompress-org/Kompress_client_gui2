@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  STEEL_VALIDATION_NOTICE,
+  steelValidationNotice,
   analyzeSteelDocument,
   completeSteel,
   diagnoseSteel,
@@ -42,7 +42,7 @@ test("reports precise structural and lexical diagnostics without claiming author
   assert.deepEqual(diagnostics.map((item) => item.code), ["unclosed-list", "unterminated-string"]);
   assert.deepEqual(diagnostics[1].startPosition, { offset: 23, line: 3, column: 3 });
   assert.ok(diagnostics.every((item) => item.advisory));
-  assert.match(STEEL_VALIDATION_NOTICE, /server remains authoritative/i);
+  assert.match(steelValidationNotice(), /server remains authoritative/i);
 });
 
 test("checks supported column access, form arity, aggregate anchors, and one top-level expression", () => {

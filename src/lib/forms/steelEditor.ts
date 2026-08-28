@@ -81,62 +81,63 @@ export type SteelDocumentAnalysis = {
   validationAuthority: "server";
 };
 
-export const STEEL_VALIDATION_NOTICE =
-  "Editor diagnostics are advisory. The server remains authoritative for Steel syntax, schema links, column types, dependencies, and persistence.";
+export function steelValidationNotice(): string {
+  return tr("steel-validation-notice");
+}
 
 type Builtin = {
   label: string;
   kind: "form" | "function" | "constant";
-  detail: string;
+  detailKey: string;
   insertText?: string;
 };
 
 const BUILTINS: readonly Builtin[] = [
-  { label: "define", kind: "form", detail: tr("ui-bind-a-value-or-function") },
-  { label: "if", kind: "form", detail: tr("ui-conditional-expression") },
-  { label: "cond", kind: "form", detail: tr("ui-multi-branch-conditional") },
-  { label: "let", kind: "form", detail: tr("ui-create-local-bindings") },
-  { label: "lambda", kind: "form", detail: tr("ui-create-a-function") },
-  { label: "begin", kind: "form", detail: tr("ui-evaluate-expressions-in-sequence") },
-  { label: "and", kind: "form", detail: tr("ui-boolean-conjunction") },
-  { label: "or", kind: "form", detail: tr("ui-boolean-disjunction") },
-  { label: "not", kind: "function", detail: tr("ui-boolean-negation") },
-  { label: "steel_get_column", kind: "function", detail: tr("ui-read-an-allowlisted-table-column") },
-  { label: "@sum", kind: "function", detail: tr("ui-sum-a-related-column-via-an-anchor") },
-  { label: "@min", kind: "function", detail: tr("ui-find-the-minimum-related-value-via-an-anchor") },
-  { label: "@max", kind: "function", detail: tr("ui-find-the-maximum-related-value-via-an-anchor") },
-  { label: "@count", kind: "function", detail: tr("ui-count-related-column-values-via-an-anchor") },
-  { label: "@count_distinct", kind: "function", detail: tr("ui-count-distinct-related-values-via-an-anchor") },
-  { label: "@any", kind: "function", detail: tr("ui-test-whether-any-related-boolean-is-true") },
-  { label: "@all", kind: "function", detail: tr("ui-test-whether-every-related-boolean-is-true") },
-  { label: "@count_rows", kind: "function", detail: tr("ui-count-related-rows-via-an-anchor") },
-  { label: "@exists", kind: "function", detail: tr("ui-test-whether-related-rows-exist-via-an-anchor") },
-  { label: "+", kind: "function", detail: tr("ui-decimal-safe-addition") },
-  { label: "-", kind: "function", detail: tr("ui-decimal-safe-subtraction") },
-  { label: "*", kind: "function", detail: tr("ui-decimal-safe-multiplication") },
-  { label: "/", kind: "function", detail: tr("ui-decimal-safe-division") },
-  { label: "^", kind: "function", detail: tr("ui-raise-to-a-power") },
-  { label: "**", kind: "function", detail: tr("ui-raise-to-a-power") },
-  { label: "pow", kind: "function", detail: tr("ui-raise-to-a-power") },
-  { label: "sqrt", kind: "function", detail: tr("ui-square-root") },
-  { label: ">", kind: "function", detail: tr("ui-greater-than-comparison") },
-  { label: "<", kind: "function", detail: tr("ui-less-than-comparison") },
-  { label: "=", kind: "function", detail: tr("ui-equality-comparison") },
-  { label: ">=", kind: "function", detail: tr("ui-greater-than-or-equal-comparison") },
-  { label: "<=", kind: "function", detail: tr("ui-less-than-or-equal-comparison") },
-  { label: "min", kind: "function", detail: tr("ui-minimum-value") },
-  { label: "max", kind: "function", detail: tr("ui-maximum-value") },
-  { label: "abs", kind: "function", detail: tr("ui-absolute-value") },
-  { label: "round", kind: "function", detail: tr("ui-round-a-decimal-value") },
-  { label: "ln", kind: "function", detail: tr("ui-natural-logarithm") },
-  { label: "log", kind: "function", detail: tr("ui-logarithm") },
-  { label: "log10", kind: "function", detail: tr("ui-base-10-logarithm") },
-  { label: "exp", kind: "function", detail: tr("ui-exponential") },
-  { label: "sin", kind: "function", detail: tr("ui-sine") },
-  { label: "cos", kind: "function", detail: tr("ui-cosine") },
-  { label: "tan", kind: "function", detail: tr("ui-tangent") },
-  { label: "#true", kind: "constant", detail: tr("ui-boolean-true") },
-  { label: "#false", kind: "constant", detail: tr("ui-boolean-false") },
+  { label: "define", kind: "form", detailKey: "ui-bind-a-value-or-function" },
+  { label: "if", kind: "form", detailKey: "ui-conditional-expression" },
+  { label: "cond", kind: "form", detailKey: "ui-multi-branch-conditional" },
+  { label: "let", kind: "form", detailKey: "ui-create-local-bindings" },
+  { label: "lambda", kind: "form", detailKey: "ui-create-a-function" },
+  { label: "begin", kind: "form", detailKey: "ui-evaluate-expressions-in-sequence" },
+  { label: "and", kind: "form", detailKey: "ui-boolean-conjunction" },
+  { label: "or", kind: "form", detailKey: "ui-boolean-disjunction" },
+  { label: "not", kind: "function", detailKey: "ui-boolean-negation" },
+  { label: "steel_get_column", kind: "function", detailKey: "ui-read-an-allowlisted-table-column" },
+  { label: "@sum", kind: "function", detailKey: "ui-sum-a-related-column-via-an-anchor" },
+  { label: "@min", kind: "function", detailKey: "ui-find-the-minimum-related-value-via-an-anchor" },
+  { label: "@max", kind: "function", detailKey: "ui-find-the-maximum-related-value-via-an-anchor" },
+  { label: "@count", kind: "function", detailKey: "ui-count-related-column-values-via-an-anchor" },
+  { label: "@count_distinct", kind: "function", detailKey: "ui-count-distinct-related-values-via-an-anchor" },
+  { label: "@any", kind: "function", detailKey: "ui-test-whether-any-related-boolean-is-true" },
+  { label: "@all", kind: "function", detailKey: "ui-test-whether-every-related-boolean-is-true" },
+  { label: "@count_rows", kind: "function", detailKey: "ui-count-related-rows-via-an-anchor" },
+  { label: "@exists", kind: "function", detailKey: "ui-test-whether-related-rows-exist-via-an-anchor" },
+  { label: "+", kind: "function", detailKey: "ui-decimal-safe-addition" },
+  { label: "-", kind: "function", detailKey: "ui-decimal-safe-subtraction" },
+  { label: "*", kind: "function", detailKey: "ui-decimal-safe-multiplication" },
+  { label: "/", kind: "function", detailKey: "ui-decimal-safe-division" },
+  { label: "^", kind: "function", detailKey: "ui-raise-to-a-power" },
+  { label: "**", kind: "function", detailKey: "ui-raise-to-a-power" },
+  { label: "pow", kind: "function", detailKey: "ui-raise-to-a-power" },
+  { label: "sqrt", kind: "function", detailKey: "ui-square-root" },
+  { label: ">", kind: "function", detailKey: "ui-greater-than-comparison" },
+  { label: "<", kind: "function", detailKey: "ui-less-than-comparison" },
+  { label: "=", kind: "function", detailKey: "ui-equality-comparison" },
+  { label: ">=", kind: "function", detailKey: "ui-greater-than-or-equal-comparison" },
+  { label: "<=", kind: "function", detailKey: "ui-less-than-or-equal-comparison" },
+  { label: "min", kind: "function", detailKey: "ui-minimum-value" },
+  { label: "max", kind: "function", detailKey: "ui-maximum-value" },
+  { label: "abs", kind: "function", detailKey: "ui-absolute-value" },
+  { label: "round", kind: "function", detailKey: "ui-round-a-decimal-value" },
+  { label: "ln", kind: "function", detailKey: "ui-natural-logarithm" },
+  { label: "log", kind: "function", detailKey: "ui-logarithm" },
+  { label: "log10", kind: "function", detailKey: "ui-base-10-logarithm" },
+  { label: "exp", kind: "function", detailKey: "ui-exponential" },
+  { label: "sin", kind: "function", detailKey: "ui-sine" },
+  { label: "cos", kind: "function", detailKey: "ui-cosine" },
+  { label: "tan", kind: "function", detailKey: "ui-tangent" },
+  { label: "#true", kind: "constant", detailKey: "ui-boolean-true" },
+  { label: "#false", kind: "constant", detailKey: "ui-boolean-false" },
 ] as const;
 
 const BUILTIN_LABELS = new Set(BUILTINS.map((item) => item.label));
@@ -275,34 +276,34 @@ function validateCompletedForm(frame: FormFrame, close: SteelToken, source: stri
       ? /^[-A-Za-z_][\w-]*\s+via\s+[-A-Za-z_][\w-]*$/
       : /^[-A-Za-z_][\w-]*\.[-A-Za-z_][\w-]*\s+via\s+[-A-Za-z_][\w-]*$/;
     if (!shape.test(body)) {
-      const expected = rowAggregate ? "table via anchor" : "table.column via anchor";
-      output.push(diagnostic(starts, "invalid-aggregate", `${aggregate} expects ${expected}.`, frame.aggregate.start, close.end));
+      const expected = rowAggregate ? tr("steel-table-via-anchor") : tr("steel-table-column-via-anchor");
+      output.push(diagnostic(starts, "invalid-aggregate", tr("steel-aggregate-expects", { aggregate, expected }), frame.aggregate.start, close.end));
     } else if (!/\s+via\s+/.test(body)) {
-      output.push(diagnostic(starts, "invalid-aggregate", `${aggregate} requires a via anchor clause.`, frame.aggregate.start, close.end));
+      output.push(diagnostic(starts, "invalid-aggregate", tr("steel-aggregate-requires-anchor", { aggregate }), frame.aggregate.start, close.end));
     }
     return;
   }
   if (!frame.head) {
-    output.push(diagnostic(starts, "malformed-form", "A Steel form needs an operator or form name after '('.", formSpan.start, formSpan.end));
+    output.push(diagnostic(starts, "malformed-form", tr("steel-form-needs-operator"), formSpan.start, formSpan.end));
     return;
   }
   if (frame.head.kind !== "identifier" && frame.head.kind !== "builtin") {
-    output.push(diagnostic(starts, "malformed-form", "The first item in a Steel form must be an operator or form name.", frame.head.start, frame.head.end));
+    output.push(diagnostic(starts, "malformed-form", tr("steel-first-item-must-be-operator"), frame.head.start, frame.head.end));
     return;
   }
 
   const head = frame.head.text;
   const count = frame.args.length;
-  const arity = (expected: string) => output.push(diagnostic(starts, "invalid-arity", `${head} expects ${expected}.`, formSpan.start, formSpan.end));
+  const arity = (expected: string) => output.push(diagnostic(starts, "invalid-arity", tr("steel-form-expects", { form: head, expected }), formSpan.start, formSpan.end));
   if (head === "steel_get_column") {
     if (count !== 2 || frame.args.some((item) => item.kind !== "string")) {
-      output.push(diagnostic(starts, "invalid-column-access", 'steel_get_column expects exactly two string arguments: table and column.', formSpan.start, formSpan.end));
+      output.push(diagnostic(starts, "invalid-column-access", tr("steel-get-column-arguments"), formSpan.start, formSpan.end));
     }
-  } else if (head === "if" && count !== 3) arity("a condition, true expression, and false expression");
-  else if ((head === "not" || ["sqrt", "abs", "ln", "log10", "exp", "sin", "cos", "tan"].includes(head)) && count !== 1) arity("one argument");
-  else if (["^", "**", "pow"].includes(head) && count !== 2) arity("two arguments");
-  else if (head === "define" && count < 2) arity("a name and a value");
-  else if ((head === "let" || head === "lambda") && count < 2) arity("bindings or parameters followed by an expression");
+  } else if (head === "if" && count !== 3) arity(tr("steel-arity-condition-branches"));
+  else if ((head === "not" || ["sqrt", "abs", "ln", "log10", "exp", "sin", "cos", "tan"].includes(head)) && count !== 1) arity(tr("steel-arity-one-argument"));
+  else if (["^", "**", "pow"].includes(head) && count !== 2) arity(tr("steel-arity-two-arguments"));
+  else if (head === "define" && count < 2) arity(tr("steel-arity-name-value"));
+  else if ((head === "let" || head === "lambda") && count < 2) arity(tr("steel-arity-bindings-expression"));
 }
 
 export function diagnoseSteel(source: string, suppliedTokens: readonly SteelToken[] = tokenizeSteel(source)): SteelDiagnostic[] {
@@ -310,11 +311,11 @@ export function diagnoseSteel(source: string, suppliedTokens: readonly SteelToke
   const output: SteelDiagnostic[] = [];
   const significant = suppliedTokens.filter((token) => token.kind !== "comment");
   if (source.trim().length === 0) {
-    return [diagnostic(starts, "empty-document", "Enter a Steel expression.", 0, 0)];
+    return [diagnostic(starts, "empty-document", tr("steel-enter-expression"), 0, 0)];
   }
   const first = significant[0];
   if (!first || first.text !== "(") {
-    output.push(diagnostic(starts, "expected-expression", "A persisted Steel script must start with '('.", first?.start ?? 0, first?.end ?? 0));
+    output.push(diagnostic(starts, "expected-expression", tr("steel-script-must-start-with-list"), first?.start ?? 0, first?.end ?? 0));
   }
   for (const token of suppliedTokens) {
     if (token.kind !== "invalid") continue;
@@ -322,7 +323,7 @@ export function diagnoseSteel(source: string, suppliedTokens: readonly SteelToke
     output.push(diagnostic(
       starts,
       isComment ? "unterminated-comment" : "unterminated-string",
-      isComment ? "Block comment is not terminated with |#." : "String is not terminated before the end of the line.",
+      isComment ? tr("steel-unterminated-comment") : tr("steel-unterminated-string"),
       token.start,
       token.end,
     ));
@@ -346,7 +347,7 @@ export function diagnoseSteel(source: string, suppliedTokens: readonly SteelToke
     } else if (CLOSE_TO_OPEN[token.text]) {
       const frame = stack.pop();
       if (!frame || frame.close !== token.text) {
-        output.push(diagnostic(starts, "unexpected-close", `Unexpected '${token.text}'.`, token.start, token.end));
+        output.push(diagnostic(starts, "unexpected-close", tr("steel-unexpected-token", { token: token.text }), token.start, token.end));
         if (frame) stack.push(frame);
       } else {
         validateCompletedForm(frame, token, source, starts, output);
@@ -362,17 +363,17 @@ export function diagnoseSteel(source: string, suppliedTokens: readonly SteelToke
     previous = token;
   }
   for (const frame of stack) {
-    output.push(diagnostic(starts, "unclosed-list", `Missing '${frame.close}' for '${frame.open.text}'.`, frame.open.start, frame.open.end));
+    output.push(diagnostic(starts, "unclosed-list", tr("steel-missing-close-token", { close: frame.close, open: frame.open.text }), frame.open.start, frame.open.end));
   }
   if (completedTopLevel > 1) {
     const last = significant[significant.length - 1];
-    output.push(diagnostic(starts, "malformed-form", "Use one top-level Steel expression per script.", first?.start ?? 0, last?.end ?? source.length));
+    output.push(diagnostic(starts, "malformed-form", tr("steel-one-top-level-expression"), first?.start ?? 0, last?.end ?? source.length));
   }
   if (topLevelTail.length > 0) {
     output.push(diagnostic(
       starts,
       "malformed-form",
-      "Use one top-level Steel expression per script.",
+      tr("steel-one-top-level-expression"),
       topLevelTail[0].start,
       topLevelTail[topLevelTail.length - 1].end,
     ));
@@ -416,7 +417,7 @@ export function completeSteel(source: string, cursorPosition: number, context: S
       const replacement = { start: contentStart, end: contentEnd };
       return columns
         .filter((column) => column.name.toLowerCase().startsWith(prefix.toLowerCase()))
-        .map((column) => ({ label: column.name, kind: "column", detail: column.type ? `Current table column · ${column.type}` : "Current table column", insertText: column.name, replacement }));
+        .map((column) => ({ label: column.name, kind: "column", detail: column.type ? tr("steel-current-table-column-type", { type: column.type }) : tr("steel-current-table-column"), insertText: column.name, replacement }));
     }
   }
   if (stringToken) {
@@ -429,14 +430,14 @@ export function completeSteel(source: string, cursorPosition: number, context: S
     const replacement = { start: cursor - prefix.length, end: cursor };
     return columns
       .filter((column) => column.name.toLowerCase().startsWith(prefix.toLowerCase()))
-      .map((column) => ({ label: column.name, kind: "column", detail: column.type ? `Current table column · ${column.type}` : "Current table column", insertText: column.name, replacement }));
+      .map((column) => ({ label: column.name, kind: "column", detail: column.type ? tr("steel-current-table-column-type", { type: column.type }) : tr("steel-current-table-column"), insertText: column.name, replacement }));
   }
 
   const replacement = replacementAt(source, cursor);
   const prefix = source.slice(replacement.start, cursor).toLowerCase();
   const items: SteelCompletionItem[] = BUILTINS
     .filter((item) => item.label.toLowerCase().startsWith(prefix))
-    .map((item) => ({ ...item, insertText: item.insertText ?? item.label, replacement }));
+    .map(({ detailKey, ...item }) => ({ ...item, detail: tr(detailKey), insertText: item.insertText ?? item.label, replacement }));
 
   for (const column of columns) {
     if (!column.name.toLowerCase().includes(prefix)) continue;
@@ -445,7 +446,7 @@ export function completeSteel(source: string, cursorPosition: number, context: S
     items.push({
       label: column.name,
       kind: "column",
-      detail: column.type ? `Current table column · ${column.type}` : "Current table column",
+      detail: column.type ? tr("steel-current-table-column-type", { type: column.type }) : tr("steel-current-table-column"),
       insertText: `(steel_get_column ${quotedTable} ${quotedColumn})`,
       replacement,
     });

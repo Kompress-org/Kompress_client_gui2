@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -146,6 +146,7 @@ export default function RecordPage() {
 
   const [active, setActive] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [fieldEditing, setFieldEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [filterQ, setFilterQ] = useState("");
@@ -175,6 +176,12 @@ export default function RecordPage() {
   const loadGenerationRef = useRef(0);
   const journalRequestRef = useRef(0);
   const pendingNewRowRef = useRef("");
+  const fieldEditBaselineRef = useRef<{
+    index: number;
+    values: string[];
+    stickyValues: Record<string, string>;
+    linkDisplayMap: Record<number, string>;
+  } | null>(null);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
   const dirty = !!form?.hasUnsavedChanges;
@@ -439,7 +446,7 @@ export default function RecordPage() {
     } catch (e: any) {
       if (loadGeneration === loadGenerationRef.current) {
         ws.clearRememberedRecord(profile, table);
-        setError(String(e?.message ?? e));
+        setError(translateError(e));
       }
     } finally {
       if (loadGeneration === loadGenerationRef.current) setBusy(false);
@@ -478,7 +485,7 @@ export default function RecordPage() {
       setConflictReady(false);
       setError("");
     } catch (error: any) {
-      setError(tr("dynamic-value1-could-not-load-the-latest-server-values-value2", { value1: staleMessage || "This record changed after it was loaded.", value2: String(error?.message ?? error) }));
+      setError(tr("dynamic-value1-could-not-load-the-latest-server-values-value2", { value1: staleMessage || tr("record-changed-after-load"), value2: translateError(error) }));
     }
   }
 
@@ -495,7 +502,7 @@ export default function RecordPage() {
       })
       .catch((error: any) => {
         if (cancelled) return;
-        setError(String(error?.message ?? error));
+        setError(translateError(error));
         setNavigationMode("id");
         setNavigationConfigPath(path);
       });
@@ -550,7 +557,7 @@ export default function RecordPage() {
         diagnosticLevel = primary.level as any;
       }
       const semanticFacts = dataFactsFor(kind, value, { timezone: auth.timezone, phoneCountry: auth.phoneCountry });
-      const facts = diagnostic ? semanticFacts.filter(([label]) => label === "Corrected value") : semanticFacts;
+      const facts = diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts;
       const modified = !form.referenceDisplayFields.has(idx) && !form.childReferenceFields.has(idx) && value !== (form.baselineValues[idx] ?? "");
       const isBoolean = def.dataType.toLowerCase().includes("bool");
       return {
@@ -560,7 +567,7 @@ export default function RecordPage() {
         displayValue: value || "—",
         diagnostic,
         diagnosticLevel,
-        details: `Type: ${def.dataType}${def.isLink ? ` → ${def.linkTargetTable}` : ""}${def.isComputed ? " [auto]" : ""}${validation ? " · validated" : ""}`,
+        details: tr("record-field-details", { type: def.dataType, link: def.isLink ? ` → ${def.linkTargetTable}` : "", auto: def.isComputed ? tr("record-field-auto-suffix") : "", validated: validation ? tr("record-field-validated-suffix") : "" }),
         facts,
         modified,
         isBoolean,
@@ -580,13 +587,6 @@ export default function RecordPage() {
   const ledgerActionAvailable = !busy && !dirty && !!recordId && committedLedger !== null
     && recordLedgerKey(committedLedger) === recordLedgerKey(currentLedgerIdentity);
 
-  useEffect(() => {
-    if (!editing || viewingArchived || form?.id || !activeView?.def.isLink || activeView.value || !activeView.def.linkTargetTable) return;
-    setLinkPickerField(activeView.def.dataKey);
-    setLinkPickerTarget(activeView.def.linkTargetTable);
-    setLinkPickerOpen(true);
-  }, [active, activeView?.def.dataKey, activeView?.def.isLink, activeView?.def.linkTargetTable, activeView?.value, editing, form?.id, viewingArchived]);
-
   async function openLedgerPreview() {
     setShowPreview("ledger");
     setJournalPreview(null);
@@ -602,11 +602,62 @@ export default function RecordPage() {
       if (request !== journalRequestRef.current || !activeIdentity || recordLedgerKey(activeIdentity) !== requestedKey || current?.hasUnsavedChanges) return;
       setJournalPreview(normalizeJournalResponse(response));
     } catch (error: any) {
-      if (request === journalRequestRef.current) setJournalError(String(error?.message ?? error));
+      if (request === journalRequestRef.current) setJournalError(translateError(error));
     } finally {
       if (request === journalRequestRef.current) setJournalLoading(false);
     }
   }
+
+  function beginFieldEdit(field: FieldView | undefined) {
+    const current = formRef.current;
+    if (!editing || viewingArchived || !current || !field || field.def.isComputed || field.filterLocked) return;
+    if (fieldEditing === field.index) return;
+    fieldEditBaselineRef.current = {
+      index: field.index,
+      values: [...current.values],
+      stickyValues: { ...current.stickyValues },
+      linkDisplayMap: { ...current.linkDisplayMap },
+    };
+    setActive(field.index);
+    setFieldEditing(field.index);
+  }
+
+  function finishFieldEdit() {
+    fieldEditBaselineRef.current = null;
+    setFieldEditing(null);
+  }
+
+  function cancelFieldEdit() {
+    const current = formRef.current;
+    const baseline = fieldEditBaselineRef.current;
+    if (!current || !baseline || baseline.index !== fieldEditing) {
+      finishFieldEdit();
+      return;
+    }
+    const next: FormStateShape = {
+      ...current,
+      values: [...baseline.values],
+      baselineValues: [...current.baselineValues],
+      stickyValues: { ...baseline.stickyValues },
+      lastRowValues: { ...current.lastRowValues },
+      linkDisplayMap: { ...baseline.linkDisplayMap },
+      carryRules: { ...current.carryRules },
+      quantityLedgerFields: new Set(current.quantityLedgerFields),
+      serverOwnedFields: new Set(current.serverOwnedFields),
+      referenceDisplayFields: new Set(current.referenceDisplayFields),
+      childReferenceFields: new Set(current.childReferenceFields),
+    };
+    recomputeUnsavedChanges(next);
+    setForm(next);
+    setConflictReady(false);
+    finishFieldEdit();
+  }
+
+  useEffect(() => {
+    if (editing) return;
+    fieldEditBaselineRef.current = null;
+    setFieldEditing(null);
+  }, [editing]);
 
   useEffect(() => {
     if (!confirmDelete && !confirmArchive) return;
@@ -633,20 +684,34 @@ export default function RecordPage() {
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
         setActive((previous) => Math.max(previous - 1, 0));
-      } else if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !viewingArchived) {
-        if (fieldViews[active] && !fieldViews[active].def.isComputed && !fieldViews[active].filterLocked) setEditing(true);
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [editing, form, fieldViews, active, viewingArchived]);
+  }, [editing, form, fieldViews]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const target = event.target;
       const inFieldEditor = target instanceof Element && target.closest("[data-record-field-editor]");
-      if (editing && !busy && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey && inFieldEditor) {
+      const inDialog = target instanceof Element && target.closest("[role='dialog']");
+      if (inDialog) return;
+
+      if (editing && fieldEditing !== null && event.key === "Escape" && inFieldEditor) {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelFieldEdit();
+        return;
+      }
+
+      if (editing && fieldEditing !== null && event.key === "Enter" && inFieldEditor && !(target instanceof HTMLTextAreaElement)) {
+        event.preventDefault();
+        finishFieldEdit();
+        return;
+      }
+
+      if (editing && fieldEditing !== null && !busy && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey && inFieldEditor) {
         const next = adjacentEditableField(
           active,
           fieldViews.map((field) => ({ computed: field.def.isComputed, filterLocked: field.filterLocked })),
@@ -654,10 +719,21 @@ export default function RecordPage() {
         );
         if (next !== null) {
           event.preventDefault();
-          setActive(next);
+          finishFieldEdit();
+          beginFieldEdit(fieldViews[next]);
         }
         return;
       }
+
+      if (editing && fieldEditing === null && !busy && event.key === "Enter" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        const element = target as HTMLElement | null;
+        if (!element || (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" && !element.isContentEditable)) {
+          event.preventDefault();
+          beginFieldEdit(fieldViews[active]);
+          return;
+        }
+      }
+
       const intent = recordKeyboardIntent(event, { editing, busy, dirty });
       if (!intent) return;
       event.preventDefault();
@@ -674,10 +750,10 @@ export default function RecordPage() {
     return () => window.removeEventListener("keydown", handler);
     // The state dependencies refresh the handler with the current save/load closures.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, busy, dirty, active, fieldViews]);
+  }, [editing, fieldEditing, busy, dirty, active, fieldViews]);
 
   function updateField(dataKey: string, value: string) {
-    if (!form || mutationGuard) return;
+    if (!editing || !form || mutationGuard) return;
     const idx = form.fields.findIndex((f) => f.dataKey === dataKey);
     if (idx < 0) return;
     const next: FormStateShape = {
@@ -898,10 +974,10 @@ export default function RecordPage() {
     } catch (e: any) {
       const details = parseRecordCommandError(e);
       if (details?.kind === "row-stale") {
-        await openConflictReview(details.message ?? "This record changed after it was loaded.");
+        await openConflictReview(details.message ?? tr("record-changed-after-load"));
         return;
       }
-      const msg = String(e?.message ?? e);
+      const msg = translateError(e);
       setError(msg);
     } finally {
       setBusy(false);
@@ -945,7 +1021,7 @@ export default function RecordPage() {
         ws.rememberRecord(profile, table, target);
         setActive(0);
         setEditing(false);
-      } catch (e: any) { setError(String(e?.message ?? e)); }
+      } catch (e: any) { setError(translateError(e)); }
       finally { setBusy(false); }
       return;
     }
@@ -999,7 +1075,7 @@ export default function RecordPage() {
           setActive(0);
           setEditing(false);
         } catch (e: any) {
-          setError(String(e?.message ?? e));
+          setError(translateError(e));
         } finally {
           setBusy(false);
         }
@@ -1072,7 +1148,7 @@ export default function RecordPage() {
       setActive(0);
       setEditing(false);
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
     } finally {
       setBusy(false);
     }
@@ -1097,7 +1173,7 @@ export default function RecordPage() {
       setForm(next);
       setRecordFilter({ query, ids, totalCount, limited });
       setFilterQ(query);
-    } catch (e: any) { setError(String(e?.message ?? e)); }
+    } catch (e: any) { setError(translateError(e)); }
     finally { setBusy(false); }
   }
 
@@ -1122,7 +1198,7 @@ export default function RecordPage() {
       setConfirmDelete(false);
       await loadRecord();
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
     } finally {
       setBusy(false);
     }
@@ -1145,7 +1221,7 @@ export default function RecordPage() {
       setConflictReady(false);
       ui.setStatus(tr("gui-archived"));
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
     } finally {
       setBusy(false);
     }
@@ -1248,7 +1324,7 @@ export default function RecordPage() {
             <p className="truncate text-[11px] text-muted-foreground">{profile}</p>
           </div>
           {gridDirty && <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">{tr("record-unsaved-grid")}</span>}
-          <div className="inline-flex rounded-md border bg-muted/40 p-0.5" aria-label="Record view">
+          <div className="inline-flex rounded-md border bg-muted/40 p-0.5" aria-label={tr("record-view-label")}>
             <Button type="button" size="sm" variant="ghost" className="h-7 rounded-sm px-3" onClick={() => setRecordView("form")}>{tr("record-view-form")}</Button>
             <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">{tr("record-view-grid")}</Button>
           </div>
@@ -1306,7 +1382,7 @@ export default function RecordPage() {
             <h1 className="min-w-0 break-all text-base font-semibold tracking-tight">{titleText}</h1>
             <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
           </div>
-          <div className="inline-flex rounded-md border bg-muted/40 p-0.5" aria-label="Record view">
+          <div className="inline-flex rounded-md border bg-muted/40 p-0.5" aria-label={tr("record-view-label")}>
             <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">{tr("record-view-form")}</Button>
             <Button type="button" size="sm" variant="ghost" className="h-7 rounded-sm px-3" onClick={() => setRecordView("grid")}>{tr("record-view-grid")}</Button>
           </div>
@@ -1407,7 +1483,11 @@ export default function RecordPage() {
                 return (
                   <div
                     key={f.def.dataKey}
-                    onClick={() => setActive(f.index)}
+                    onClick={() => {
+                      if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
+                      setActive(f.index);
+                    }}
+                    onDoubleClick={() => beginFieldEdit(f)}
                     className={`record-field-row group grid cursor-pointer grid-cols-1 text-left ${isActive ? "bg-accent/55 shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted/30"} ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
                   >
                     <div className="record-field-label flex min-w-0 items-center gap-2 px-3 py-2.5">
@@ -1436,7 +1516,20 @@ export default function RecordPage() {
                     </div>
 
                     <div className="min-w-0 space-y-1.5 px-3 pb-2.5 sm:px-4 sm:py-2.5">
-                      {isActive && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean && !f.def.isLink ? (
+                      {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
+                        <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
+                          <Input
+                            value={f.value}
+                            onChange={(event) => updateField(f.def.dataKey, event.target.value)}
+                            placeholder={f.def.originalDisplayName}
+                            className="h-8 min-w-0 flex-1 text-sm"
+                            autoFocus
+                          />
+                          {f.def.linkTargetTable && (
+                            <Button type="button" variant="outline" size="sm" className="h-8 shrink-0 [@media(pointer:coarse)]:min-h-10" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
+                          )}
+                        </div>
+                      ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
                         <div className="space-y-1.5" data-record-field-editor>
                           {f.def.dataType.toLowerCase().includes("text") && f.def.originalDisplayName.length > 20 ? (
                             <Textarea value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="field-sizing-fixed min-h-24 resize-y overflow-auto text-sm" autoFocus={isActive} />
@@ -1451,7 +1544,7 @@ export default function RecordPage() {
                             />
                           )}
                         </div>
-                      ) : isActive && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
+                      ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
                         <div className="flex gap-1.5" data-record-field-editor>
                           <Button type="button" autoFocus size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" variant={f.value === "true" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "true")}>{tr("common-yes")}</Button>
                           <Button type="button" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" variant={f.value === "false" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "false")}>{tr("common-no")}</Button>
@@ -1468,8 +1561,8 @@ export default function RecordPage() {
                           {f.isComputedScript && !editing && <p className="text-xs text-muted-foreground">{tr("gui-computed-server-derives-on-save")}</p>}
                           {(f.def.isLink) && (
                             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                              {editing && !viewingArchived && !!f.value && f.def.linkTargetTable && (
-                                <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
+                              {editing && fieldEditing !== f.index && !viewingArchived && f.def.linkTargetTable && (
+                                <Button type="button" variant="outline" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={(event) => { event.stopPropagation(); setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
                               )}
                               {!!f.value && <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => handleGoToDefinition(f)}>{tr("gui-open")}</Button>}
                             </div>
@@ -1538,7 +1631,7 @@ export default function RecordPage() {
           )}
         </CardContent>
       </Card>
-      <p className="text-center text-xs text-muted-foreground">{viewingArchived ? tr("msg-focus-archived-version-is-read-only") : tr("msg-focus-enter-edit-tab-shift-tab-next-previous-editable-f")}</p>
+      <p className="text-center text-xs text-muted-foreground">{viewingArchived ? tr("msg-focus-archived-version-is-read-only") : editing ? tr("record-edit-mode-help") : tr("record-read-mode-help")}</p>
 
       <Dialog open={showPreview === "ledger"} onOpenChange={(o) => { if (!o) { journalRequestRef.current += 1; setShowPreview(null); setJournalLoading(false); } }}>
         <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
@@ -1591,7 +1684,7 @@ export default function RecordPage() {
         </DialogContent>
       </Dialog>
 
-      <LinkPicker open={!viewingArchived && linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id) => updateField(linkPickerField, id)} />
+      <LinkPicker open={editing && !viewingArchived && linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id) => updateField(linkPickerField, id)} />
       <WorkspacePicker open={workspacePickerOpen} onOpenChange={setWorkspacePickerOpen} onSelect={(p, t, id, version) => {
         requestExactRecord(p, t, id, version);
       }} />

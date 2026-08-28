@@ -1,5 +1,28 @@
 # ============================================================================
 # English (en) — SOURCE locale.
+steel-validation-notice = Editor diagnostics are advisory. The server remains authoritative for Steel syntax, schema links, column types, dependencies, and persistence.
+steel-table-via-anchor = table via anchor
+steel-table-column-via-anchor = table.column via anchor
+steel-aggregate-expects = { $aggregate } expects { $expected }.
+steel-aggregate-requires-anchor = { $aggregate } requires a via anchor clause.
+steel-form-needs-operator = A Steel form needs an operator or form name after '('.
+steel-first-item-must-be-operator = The first item in a Steel form must be an operator or form name.
+steel-form-expects = { $form } expects { $expected }.
+steel-get-column-arguments = steel_get_column expects exactly two string arguments: table and column.
+steel-arity-condition-branches = a condition, true expression, and false expression
+steel-arity-one-argument = one argument
+steel-arity-two-arguments = two arguments
+steel-arity-name-value = a name and a value
+steel-arity-bindings-expression = bindings or parameters followed by an expression
+steel-enter-expression = Enter a Steel expression.
+steel-script-must-start-with-list = A persisted Steel script must start with '('.
+steel-unterminated-comment = Block comment is not terminated with |#.
+steel-unterminated-string = String is not terminated before the end of the line.
+steel-unexpected-token = Unexpected '{ $token }'.
+steel-missing-close-token = Missing '{ $close }' for '{ $open }'.
+steel-one-top-level-expression = Use one top-level Steel expression per script.
+steel-current-table-column = Current table column
+steel-current-table-column-type = Current table column · { $type }
 #
 # Every key that exists here MUST also exist in locales/sk/main.ftl and
 # locales/cs/main.ftl. Do NOT translate this file.
@@ -1235,6 +1258,7 @@ schema-err-table-name-too-long = Table name cannot be longer than { $limit } cha
 schema-err-table-name-reserved = `{ $name }` is the name of a table every profile is given, so it cannot be reused.
 
 error-identifier-empty = { $label } cannot be empty.
+error-unknown = An unexpected error occurred.
 error-identifier-whitespace = { $label } cannot start or end with a space.
 error-identifier-underscore = { $label } cannot start with an underscore.
 error-identifier-number = { $label } cannot start with a number.

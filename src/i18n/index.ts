@@ -52,6 +52,35 @@ export function translate(key: string, args?: TranslationArgs): string {
   return value;
 }
 
+export function hasTranslation(key: string): boolean {
+  return bundles[current].hasMessage(key) || bundles.en.hasMessage(key);
+}
+
+function errorRecord(error: unknown): Record<string, unknown> | null {
+  return error !== null && typeof error === "object" ? error as Record<string, unknown> : null;
+}
+
+/** Formats structured backend errors in the UI's active language. */
+export function translateError(error: unknown): string {
+  const value = errorRecord(error);
+  const explicitKey = value?.i18n_key ?? value?.translation_key ?? value?.message_key;
+  const args = errorRecord(value?.args) as TranslationArgs | null;
+  if (typeof explicitKey === "string" && hasTranslation(explicitKey)) {
+    return translate(explicitKey, args ?? undefined);
+  }
+
+  if (typeof value?.code === "string") {
+    const normalized = value.code.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const codeKey = `error-${normalized}`;
+    if (normalized && hasTranslation(codeKey)) return translate(codeKey, args ?? undefined);
+  }
+
+  if (typeof value?.message === "string" && value.message.trim()) return value.message;
+  if (typeof error === "string" && error.trim()) return error;
+  if (error instanceof Error && error.message.trim()) return error.message;
+  return translate("error-unknown");
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
