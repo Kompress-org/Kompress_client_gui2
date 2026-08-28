@@ -39,7 +39,6 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { DRAFT_SNAPSHOT_VERSION, NEW_RECORD_DRAFT_ID, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
-import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { RecordGridView } from "@/components/records/grid/RecordGridView";
 
@@ -176,7 +175,6 @@ export default function RecordPage() {
   const loadGenerationRef = useRef(0);
   const journalRequestRef = useRef(0);
   const pendingNewRowRef = useRef("");
-  const autocompleteValidationRef = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
   const dirty = !!form?.hasUnsavedChanges;
@@ -247,10 +245,6 @@ export default function RecordPage() {
     }, 500);
     return () => window.clearTimeout(timer);
   }, [form, setUiStatus]);
-
-  const [autocompleteSuggestions, setAutocompleteSuggestions] = useState<any[]>([]);
-  const [autocompleteLoading, setAutocompleteLoading] = useState(false);
-  const [autocompleteHighlight, setAutocompleteHighlight] = useState<number | null>(null);
 
   async function hydrateLinks(next: FormStateShape) {
     const pendings = pendingLinkHydrations(next);
@@ -586,6 +580,13 @@ export default function RecordPage() {
   const ledgerActionAvailable = !busy && !dirty && !!recordId && committedLedger !== null
     && recordLedgerKey(committedLedger) === recordLedgerKey(currentLedgerIdentity);
 
+  useEffect(() => {
+    if (!editing || viewingArchived || form?.id || !activeView?.def.isLink || activeView.value || !activeView.def.linkTargetTable) return;
+    setLinkPickerField(activeView.def.dataKey);
+    setLinkPickerTarget(activeView.def.linkTargetTable);
+    setLinkPickerOpen(true);
+  }, [active, activeView?.def.dataKey, activeView?.def.isLink, activeView?.def.linkTargetTable, activeView?.value, editing, form?.id, viewingArchived]);
+
   async function openLedgerPreview() {
     setShowPreview("ledger");
     setJournalPreview(null);
@@ -606,81 +607,6 @@ export default function RecordPage() {
       if (request === journalRequestRef.current) setJournalLoading(false);
     }
   }
-
-  useEffect(() => {
-    if (!form || !editing || !activeView?.def.isLink || !activeView.def.linkTargetTable) {
-      autocompleteValidationRef.current += 1;
-      setAutocompleteSuggestions([]);
-      setAutocompleteHighlight(null);
-      return;
-    }
-    const target = activeView.def.linkTargetTable;
-    const query = activeView.value.trim();
-    let cancelled = false;
-    const autocompleteRequest = ++autocompleteValidationRef.current;
-    setAutocompleteSuggestions([]);
-    setAutocompleteHighlight(null);
-    setAutocompleteLoading(true);
-    const timer = setTimeout(async () => {
-      try {
-        const res: any = await api.search(profile, target, query, 8, 0);
-        if (cancelled || autocompleteRequest !== autocompleteValidationRef.current) return;
-        const hits: any[] = res.hits ?? res.results ?? [];
-        setAutocompleteHighlight(null);
-        setAutocompleteSuggestions(hits.flatMap((hit: any) => {
-          const assessment = assessSearchHit(hit);
-          return assessment.kind === "current" ? [{
-            id: assessment.id,
-            label: (hit.row_display_values ?? hit.rowDisplayValues ?? []).join(" · ") || assessment.id,
-          }] : [];
-        }));
-      } catch {
-        if (!cancelled && autocompleteRequest === autocompleteValidationRef.current) {
-          setAutocompleteHighlight(null);
-          setAutocompleteSuggestions([]);
-        }
-      } finally {
-        if (!cancelled && autocompleteRequest === autocompleteValidationRef.current) setAutocompleteLoading(false);
-      }
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [form, editing, activeView?.def.isLink, activeView?.def.linkTargetTable, activeView?.value, profile]);
-
-  async function chooseAutocompleteSuggestion(field: FieldView, suggestion: any) {
-    if (!field.def.linkTargetTable || autocompleteLoading) return;
-    const validation = ++autocompleteValidationRef.current;
-    setAutocompleteLoading(true);
-    try {
-      const response = await api.getRecord(profile, field.def.linkTargetTable, suggestion.id);
-      const stillOffered = autocompleteSuggestions.some((candidate) => candidate.id === suggestion.id);
-      if (validation !== autocompleteValidationRef.current || !stillOffered || !responseMatchesSearchHit(response, suggestion.id)) {
-        throw new Error(tr("msg-stale-search-hit"));
-      }
-      updateField(field.def.dataKey, suggestion.id);
-      setAutocompleteSuggestions([]);
-      setAutocompleteHighlight(null);
-    } catch {
-      if (validation === autocompleteValidationRef.current) {
-        setAutocompleteSuggestions([]);
-        setAutocompleteHighlight(null);
-        setError(tr("msg-that-linked-record-is-archived-or-no-longer-available-s"));
-      }
-    } finally {
-      if (validation === autocompleteValidationRef.current) setAutocompleteLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    setAutocompleteHighlight(null);
-  }, [active, activeView?.value]);
-
-  useEffect(() => {
-    if (autocompleteHighlight === null) return;
-    document.getElementById(`record-link-option-${active}-${autocompleteHighlight}`)?.scrollIntoView({ block: "nearest" });
-  }, [active, autocompleteHighlight]);
 
   useEffect(() => {
     if (!confirmDelete && !confirmArchive) return;
@@ -1510,7 +1436,7 @@ export default function RecordPage() {
                     </div>
 
                     <div className="min-w-0 space-y-1.5 px-3 pb-2.5 sm:px-4 sm:py-2.5">
-                      {isActive && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
+                      {isActive && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean && !f.def.isLink ? (
                         <div className="space-y-1.5" data-record-field-editor>
                           {f.def.dataType.toLowerCase().includes("text") && f.def.originalDisplayName.length > 20 ? (
                             <Textarea value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="field-sizing-fixed min-h-24 resize-y overflow-auto text-sm" autoFocus={isActive} />
@@ -1518,53 +1444,11 @@ export default function RecordPage() {
                             <Input
                               value={f.value}
                               onChange={(e) => updateField(f.def.dataKey, e.target.value)}
-                              onKeyDown={f.def.isLink ? (event) => {
-                                if (event.key === "Escape" && (autocompleteSuggestions.length > 0 || autocompleteLoading)) {
-                                  event.preventDefault();
-                                  event.stopPropagation();
-                                  autocompleteValidationRef.current += 1;
-                                  setAutocompleteSuggestions([]);
-                                  setAutocompleteHighlight(null);
-                                  setAutocompleteLoading(false);
-                                } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && autocompleteSuggestions.length > 0) {
-                                  event.preventDefault();
-                                  setAutocompleteHighlight((current) => {
-                                    if (current === null) return event.key === "ArrowDown" ? 0 : autocompleteSuggestions.length - 1;
-                                    const delta = event.key === "ArrowDown" ? 1 : -1;
-                                    return (current + delta + autocompleteSuggestions.length) % autocompleteSuggestions.length;
-                                  });
-                                } else if (event.key === "Enter" && autocompleteHighlight !== null) {
-                                  const suggestion = autocompleteSuggestions[autocompleteHighlight];
-                                  if (suggestion) {
-                                    event.preventDefault();
-                                    void chooseAutocompleteSuggestion(f, suggestion);
-                                  }
-                                }
-                              } : undefined}
                               placeholder={f.def.originalDisplayName}
                               className="h-8 text-sm"
                               type={f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric") ? "text" : f.def.dataType.toLowerCase().includes("password") ? "password" : "text"}
                               autoFocus={isActive}
-                              role={f.def.isLink ? "combobox" : undefined}
-                              aria-autocomplete={f.def.isLink ? "list" : undefined}
-                              aria-expanded={f.def.isLink ? autocompleteSuggestions.length > 0 || autocompleteLoading : undefined}
-                              aria-controls={f.def.isLink && (autocompleteSuggestions.length > 0 || autocompleteLoading) ? `record-link-listbox-${f.index}` : undefined}
-                              aria-activedescendant={f.def.isLink && autocompleteHighlight !== null ? `record-link-option-${f.index}-${autocompleteHighlight}` : undefined}
                             />
-                          )}
-                          {f.def.isLink && f.def.linkTargetTable && (autocompleteSuggestions.length > 0 || autocompleteLoading) && (
-                            <div id={`record-link-listbox-${f.index}`} role="listbox" className="max-h-[40dvh] overflow-y-auto overscroll-contain rounded-md border bg-card shadow-sm">
-                              {autocompleteLoading && autocompleteSuggestions.length === 0 ? (
-                                <div className="px-3 py-2 text-xs text-muted-foreground">{tr("gui-searching")}</div>
-                              ) : (
-                                autocompleteSuggestions.map((s, suggestionIndex) => (
-                                  <Button type="button" variant="ghost" role="option" id={`record-link-option-${f.index}-${suggestionIndex}`} aria-selected={autocompleteHighlight === suggestionIndex} data-state={autocompleteHighlight === suggestionIndex ? "selected" : undefined} key={s.id} onMouseEnter={() => setAutocompleteHighlight(suggestionIndex)} onClick={() => void chooseAutocompleteSuggestion(f, s)} className={`h-auto min-h-8 w-full justify-start rounded-none px-3 py-1.5 text-left text-sm [@media(pointer:coarse)]:min-h-10 ${autocompleteHighlight === suggestionIndex ? "bg-accent text-accent-foreground" : ""}`}>
-                                    <span className="min-w-0 flex-1 break-words text-left">{s.label}</span>
-                                    <Badge variant="outline" className="shrink-0 text-[10px]">#{s.id}</Badge>
-                                  </Button>
-                                ))
-                              )}
-                            </div>
                           )}
                         </div>
                       ) : isActive && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
@@ -1584,13 +1468,10 @@ export default function RecordPage() {
                           {f.isComputedScript && !editing && <p className="text-xs text-muted-foreground">{tr("gui-computed-server-derives-on-save")}</p>}
                           {(f.def.isLink) && (
                             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                              {!viewingArchived && f.def.linkTargetTable && (
+                              {editing && !viewingArchived && !!f.value && f.def.linkTargetTable && (
                                 <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
                               )}
-                              {(!viewingArchived || !!f.value) && <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => {
-                                if (!f.value) { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable ?? ""); setLinkPickerOpen(true); return; }
-                                handleGoToDefinition(f);
-                              }}>{f.value ? tr("gui-open") : tr("gui-new")}</Button>}
+                              {!!f.value && <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => handleGoToDefinition(f)}>{tr("gui-open")}</Button>}
                             </div>
                           )}
                         </div>
