@@ -79,7 +79,7 @@ export default function PrintPage() {
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Printer className="h-6 w-6 text-primary" />{tr("nav-print")}</h1>
-          <p className="text-sm text-muted-foreground">{tr("gui-text-template-preview-and-export-with-current-linked-an")}</p>
+          <p className="text-sm text-muted-foreground">Text-template preview and export with current, linked and related context. Same Typst context as the TUI — current row, linked rows, and related aggregates.</p>
         </div>
         {(profile || table) && <Badge variant="secondary" className="ml-auto">{profile || "—"} / {table || "—"}</Badge>}
       </div>
@@ -88,29 +88,29 @@ export default function PrintPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><FileText className="h-4 w-4" />{tr("gui-template")}</CardTitle>
-          <CardDescription>{tr("gui-typst-template-rendering-backend-hydrates-the-template-")}</CardDescription>
+          <CardTitle className="flex items-center gap-2"><FileText className="h-4 w-4" />Template</CardTitle>
+          <CardDescription>Typst template rendering — backend hydrates the template's declared sources from the current table, linked tables, and related rows. Pick a template file, optionally target a record, then render.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2">
             <div className="space-y-1">
-              <Label>{tr("gui-template-file")}</Label>
+              <Label>Template file</Label>
               <div className="flex flex-col gap-2 sm:flex-row">
-                <Input value={templatePath} onChange={(e)=>setTemplatePath(e.target.value)} placeholder={tr("gui-template-path-e-g-path-to-invoice-typ")} className="flex-1 font-mono text-xs" />
-                <Button variant="outline" onClick={pickTemplate}>{tr("gui-browse")}</Button>
+                <Input value={templatePath} onChange={(e)=>setTemplatePath(e.target.value)} placeholder="Template path… e.g. /path/to/invoice.typ" className="flex-1 font-mono text-xs" />
+                <Button variant="outline" onClick={pickTemplate}>Browse…</Button>
               </div>
             </div>
             <div className="space-y-1">
-              <Label>{tr("gui-record-optional")}</Label>
-              <Input value={recordId} onChange={(e)=>setRecordId(e.target.value)} placeholder={tr("gui-record-id-e-g-42")} className="w-full font-mono text-xs md:w-40" />
+              <Label>Record (optional)</Label>
+              <Input value={recordId} onChange={(e)=>setRecordId(e.target.value)} placeholder="Record id — e.g. 42" className="w-full font-mono text-xs md:w-40" />
             </div>
           </div>
 
           <div className="space-y-1">
-            <Label>{tr("gui-output-path")}</Label>
+            <Label>Output path</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Input value={outputPath} onChange={(e)=>setOutputPath(e.target.value)} placeholder={tr("gui-output-path-e-g-tmp-output-pdf")} className="flex-1 font-mono text-xs" />
-              <Button variant="outline" onClick={pickOutput}>{tr("gui-choose")}</Button>
+              <Input value={outputPath} onChange={(e)=>setOutputPath(e.target.value)} placeholder="Output path… e.g. /tmp/output.pdf" className="flex-1 font-mono text-xs" />
+              <Button variant="outline" onClick={pickOutput}>Choose…</Button>
             </div>
           </div>
 
@@ -118,18 +118,18 @@ export default function PrintPage() {
 
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={render} disabled={busy || !templatePath.trim()}><Eye className="mr-2 h-4 w-4" /> {busy ? "Rendering…" : "Render preview"}</Button>
-            <Button onClick={doExport} disabled={busy || !preview}><Download className="mr-2 h-4 w-4" />{tr("gui-export-output")}</Button>
-            <Button variant="ghost" size="sm" className="ml-auto" onClick={() => { setPreview(""); setError(""); setSuccess(""); setPreviewTruncated(false); }}>{tr("gui-clear-preview")}</Button>
+            <Button onClick={doExport} disabled={busy || !preview}><Download className="mr-2 h-4 w-4" />Export output</Button>
+            <Button variant="ghost" size="sm" className="ml-auto" onClick={() => { setPreview(""); setError(""); setSuccess(""); setPreviewTruncated(false); }}>Clear preview</Button>
           </div>
 
-          {previewTruncated && <p className="text-xs text-amber-600">{tr("gui-preview-truncated-to-8-000-chars-export-to-see-the-full")}</p>}
+          {previewTruncated && <p className="text-xs text-amber-600">Preview truncated to 8,000 chars — export to see the full rendered output.</p>}
 
           <div className="space-y-1">
-            <Label>{tr("gui-preview")}</Label>
+            <Label>Preview</Label>
             <div className="max-w-full overflow-hidden rounded-lg border bg-muted/30">
-              <Textarea value={preview} onChange={(e)=>setPreview(e.target.value)} placeholder={tr("gui-preview-will-appear-here-after-rendering-edit-locally-b")} className="h-[clamp(20rem,50vh,34rem)] min-h-0 max-w-full resize-y overflow-auto border-0 bg-transparent font-mono text-xs focus-visible:ring-0" />
+              <Textarea value={preview} onChange={(e)=>setPreview(e.target.value)} placeholder="Preview will appear here after rendering — edit locally before exporting if needed…" className="h-[clamp(20rem,50vh,34rem)] min-h-0 max-w-full resize-y overflow-auto border-0 bg-transparent font-mono text-xs focus-visible:ring-0" />
             </div>
-            <p className="text-xs text-muted-foreground">{tr("gui-the-backend-renders-the-template-with-the-same-steel-co")}</p>
+            <p className="text-xs text-muted-foreground">The backend renders the template with the same Steel context as the TUI: current row values, hydrated linked rows, and aggregates. Preview is editable before export.</p>
           </div>
         </CardContent>
       </Card>

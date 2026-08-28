@@ -68,14 +68,14 @@ export default function DocumentsPage() {
       <div className="space-y-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Files className="h-6 w-6 text-primary" />{tr("nav-documents")}</h1>
-          <p className="text-sm text-muted-foreground">{tr("gui-row-document-listing-exact-snapshot-version-opening-and")}</p>
+          <p className="text-sm text-muted-foreground">Row-document listing, exact snapshot-version opening, and file export.</p>
         </div>
         <Card className="border-dashed">
           <CardContent className="py-10 text-center space-y-2">
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
-            <p className="text-sm font-medium">{tr("gui-no-table-selected")}</p>
-            <p className="text-xs text-muted-foreground">{tr("gui-choose-a-workspace-on-home-then-open-a-table-on-tables--2")}</p>
-            <Button size="sm" variant="outline" onClick={() => window.location.hash = "#/tables"}>{tr("gui-go-to-tables")}</Button>
+            <p className="text-sm font-medium">No table selected</p>
+            <p className="text-xs text-muted-foreground">Choose a workspace on Home, then open a table on Tables to browse its documents.</p>
+            <Button size="sm" variant="outline" onClick={() => window.location.hash = "#/tables"}>Go to Tables</Button>
           </CardContent>
         </Card>
       </div>
@@ -87,10 +87,10 @@ export default function DocumentsPage() {
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Files className="h-6 w-6 text-primary" />{tr("nav-documents")}</h1>
-          <p className="text-sm text-muted-foreground">{tr("gui-row-document-listing-exact-snapshot-version-opening-and-2")}<span className="font-medium text-foreground">{profile}/{table}</span></p>
+          <p className="text-sm text-muted-foreground">Row-document listing, exact snapshot-version opening, and file export for<span className="font-medium text-foreground">{profile}/{table}</span></p>
         </div>
         <div className="ml-auto flex gap-2">
-          <Button variant="outline" size="sm" onClick={load} disabled={busy}><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />{tr("gui-refresh")}</Button>
+          <Button variant="outline" size="sm" onClick={load} disabled={busy}><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />Refresh</Button>
         </div>
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
@@ -101,10 +101,10 @@ export default function DocumentsPage() {
               <CardTitle className="text-base">{tr("nav-documents")}</CardTitle>
               <Badge variant="secondary" className="ml-auto">{filtered.length} / {docs.length} item(s)</Badge>
             </div>
-            <CardDescription>{tr("gui-snapshot-versions-are-immutable-opening-a-version-fetch")}</CardDescription>
+            <CardDescription>Snapshot versions are immutable — opening a version fetches that exact row revision.</CardDescription>
             <div className="pt-2">
-              <Label className="sr-only">{tr("gui-filter")}</Label>
-              <Input placeholder={tr("gui-filter-by-label-or-id")} value={filter} onChange={(e) => setFilter(e.target.value)} className="h-8" />
+              <Label className="sr-only">Filter</Label>
+              <Input placeholder="Filter by label or id…" value={filter} onChange={(e) => setFilter(e.target.value)} className="h-8" />
             </div>
           </CardHeader>
           <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
@@ -131,7 +131,7 @@ export default function DocumentsPage() {
                       </Button>
                     );
                   })}
-                  {filtered.length===0 && <div className="p-8 text-center space-y-2"><SearchX className="mx-auto h-6 w-6 text-muted-foreground" /><p className="text-sm text-muted-foreground">{docs.length===0 ? "No documents. Load to fetch." : "No documents match the filter."}</p>{filter && <Button variant="ghost" size="sm" onClick={() => setFilter("")}>{tr("gui-clear-filter")}</Button>}</div>}
+                  {filtered.length===0 && <div className="p-8 text-center space-y-2"><SearchX className="mx-auto h-6 w-6 text-muted-foreground" /><p className="text-sm text-muted-foreground">{docs.length===0 ? "No documents. Load to fetch." : "No documents match the filter."}</p>{filter && <Button variant="ghost" size="sm" onClick={() => setFilter("")}>Clear filter</Button>}</div>}
                 </div>
               </ScrollArea>
             )}
@@ -141,17 +141,17 @@ export default function DocumentsPage() {
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
               <CardTitle className="text-base">Snapshot {selectedId ? `#${selectedId}${selectedVersion != null ? ` v${selectedVersion}` : ""}` : ""}</CardTitle>
-              {selectedId && <Badge variant="outline" className="ml-auto font-mono text-xs">{tr("gui-json")}</Badge>}
+              {selectedId && <Badge variant="outline" className="ml-auto font-mono text-xs">JSON</Badge>}
             </div>
-            <CardDescription>{tr("gui-exact-snapshot-version-json-non-overwriting-file-export")}</CardDescription>
+            <CardDescription>Exact snapshot/version JSON. Non-overwriting file export via save dialog. Edits are local preview only.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
             {opening ? <Skeleton className="h-[420px] w-full" /> : (
-              <Textarea value={content} onChange={(e)=>setContent(e.target.value)} placeholder={tr("gui-open-a-document-to-view-its-exact-snapshot-versioned-ro")} className="h-[clamp(20rem,52vh,36rem)] min-h-0 max-w-full flex-none resize-y overflow-auto whitespace-pre font-mono text-xs" />
+              <Textarea value={content} onChange={(e)=>setContent(e.target.value)} placeholder="Open a document to view its exact snapshot — versioned rows are fetched with that row_revision, not the latest." className="h-[clamp(20rem,52vh,36rem)] min-h-0 max-w-full flex-none resize-y overflow-auto whitespace-pre font-mono text-xs" />
             )}
             <div className="flex flex-wrap gap-2">
-              <Button disabled={!selectedId} onClick={saveSnapshot}><Download className="mr-2 h-4 w-4" />{tr("gui-save-snapshot")}</Button>
-              <Button variant="outline" disabled={!selectedId} onClick={async()=>{ if(!selectedId) return; const path=await save({defaultPath:`document-${selectedId}.json`}); if(path) await writeTextFile(path, content); }}><Download className="mr-2 h-4 w-4" />{tr("gui-export")}</Button>
+              <Button disabled={!selectedId} onClick={saveSnapshot}><Download className="mr-2 h-4 w-4" />Save snapshot…</Button>
+              <Button variant="outline" disabled={!selectedId} onClick={async()=>{ if(!selectedId) return; const path=await save({defaultPath:`document-${selectedId}.json`}); if(path) await writeTextFile(path, content); }}><Download className="mr-2 h-4 w-4" />Export…</Button>
               <span className="text-xs text-muted-foreground self-center ml-auto">{content ? `${content.length} chars` : ""}</span>
             </div>
           </CardContent>

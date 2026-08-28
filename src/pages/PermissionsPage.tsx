@@ -290,7 +290,7 @@ export default function PermissionsPage() {
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("nav-permissions")}</h1>
-        <p className="text-sm text-muted-foreground">{tr("gui-roles-users-and-grants-server-is-authoritative-for-ever")}</p>
+        <p className="text-sm text-muted-foreground">Roles, users, and grants. Server is authoritative for every operation.</p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {catalogWarning && <Alert><AlertDescription>{catalogWarning}</AlertDescription></Alert>}
@@ -303,21 +303,21 @@ export default function PermissionsPage() {
         <TabsList className="h-auto max-w-full flex-wrap">
           {canManageRoles && <TabsTrigger value="roles" className="whitespace-normal">{tr("perm-tab-roles")}</TabsTrigger>}
           {canManageUsers && <TabsTrigger value="users" className="whitespace-normal">{tr("users-heading")}</TabsTrigger>}
-          {canManageRoles && <TabsTrigger value="grants" className="whitespace-normal">{tr("gui-grants")}</TabsTrigger>}
+          {canManageRoles && <TabsTrigger value="grants" className="whitespace-normal">Grants</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="roles" className="space-y-4">
           <Card>
             <CardHeader><CardTitle>{tr("roles-create-button")}</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              <Input value={newRole} onChange={(e) => setNewRole(e.target.value)} placeholder={tr("gui-role-name")} className="w-full sm:max-w-xs" />
+              <Input value={newRole} onChange={(e) => setNewRole(e.target.value)} placeholder="Role name" className="w-full sm:max-w-xs" />
               <Select value={newParent} onValueChange={setNewParent}>
                 <SelectTrigger className="w-full sm:w-[220px]"><SelectValue /></SelectTrigger>
                 <SelectContent>{parentOptions.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
               </Select>
               <Select value={newAccess} onValueChange={setNewAccess}>
                 <SelectTrigger className="w-full sm:w-[160px]"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="No access">{tr("gui-no-access")}</SelectItem><SelectItem value="Read-only">{tr("gui-read-only")}</SelectItem><SelectItem value="Full access">{tr("grants-full-access")}</SelectItem></SelectContent>
+                <SelectContent><SelectItem value="No access">No access</SelectItem><SelectItem value="Read-only">Read-only</SelectItem><SelectItem value="Full access">{tr("grants-full-access")}</SelectItem></SelectContent>
               </Select>
               <Button disabled={busy || !newRole} onClick={async () => {
                 try { await api.createRole(newRole, newParent, newAccess); setNewRole(""); loadPermissions(); setTab("grants"); } catch (e: any) { setError(String(e)); }
@@ -329,18 +329,18 @@ export default function PermissionsPage() {
             <CardHeader><CardTitle>{tr("perm-tab-roles")}</CardTitle><CardDescription>{roles.length} role(s)</CardDescription></CardHeader>
             <CardContent>
               <Table>
-                <TableHeader><TableRow><TableHead>{tr("roles-th-role")}</TableHead><TableHead>{tr("roles-th-kind")}</TableHead><TableHead>{tr("gui-held-by")}</TableHead><TableHead>{tr("import-th-status")}</TableHead><TableHead></TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>{tr("roles-th-role")}</TableHead><TableHead>{tr("roles-th-kind")}</TableHead><TableHead>Held by</TableHead><TableHead>{tr("import-th-status")}</TableHead><TableHead></TableHead></TableRow></TableHeader>
                 <TableBody>
                   {roles.map((r: any) => (
                     <TableRow key={r.name}>
-                      <TableCell className="break-all font-semibold whitespace-normal">{r.name} {r.built_in && <Badge variant="secondary" className="ml-2">{tr("gui-built-in")}</Badge>} {r.parent && <span className="ml-2 text-xs text-muted-foreground">inherits {r.parent}</span>}</TableCell>
+                      <TableCell className="break-all font-semibold whitespace-normal">{r.name} {r.built_in && <Badge variant="secondary" className="ml-2">built-in</Badge>} {r.parent && <span className="ml-2 text-xs text-muted-foreground">inherits {r.parent}</span>}</TableCell>
                       <TableCell className="break-words text-muted-foreground whitespace-normal">{r.kind}</TableCell>
                       <TableCell className="break-words whitespace-normal">{r.users_text ?? r.usersText ?? "—"}</TableCell>
                       <TableCell className="break-words text-amber-600 text-xs whitespace-normal">{r.reason ?? ""}</TableCell>
                       <TableCell className="text-right"><Button size="sm" variant="destructive" disabled={!r.removable || busy} onClick={async () => { try { await api.removeRole(r.name); loadPermissions(); } catch (e: any) { setError(String(e)); } }}>{tr("common-remove")}</Button></TableCell>
                     </TableRow>
                   ))}
-                  {roles.length === 0 && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">{tr("gui-no-roles")}</TableCell></TableRow>}
+                  {roles.length === 0 && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">No roles.</TableCell></TableRow>}
                 </TableBody>
               </Table>
             </CardContent>
@@ -368,7 +368,7 @@ export default function PermissionsPage() {
                       <TableCell className="break-words whitespace-normal text-xs text-muted-foreground">{!u.editable ? "You do not outrank this user" : ""}</TableCell>
                     </TableRow>
                   ))}
-                  {users.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{tr("gui-no-users")}</TableCell></TableRow>}
+                  {users.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">No users.</TableCell></TableRow>}
                 </TableBody>
               </Table>
             </CardContent>
@@ -401,25 +401,25 @@ export default function PermissionsPage() {
                 <div className="flex flex-wrap gap-2 sm:ml-auto">
                   <Button variant="outline" size="sm" disabled={grantsBusy || !selectedGrantsRole} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "read-everything"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("roles-access-read")}</Button>
                   <Button variant="outline" size="sm" disabled={grantsBusy || !selectedGrantsRole} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "full-everything"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("grants-full-access")}</Button>
-                  <Button variant="outline" size="sm" disabled={grantsBusy || !hasDirect} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "start-over"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("gui-start-over")}</Button>
+                  <Button variant="outline" size="sm" disabled={grantsBusy || !hasDirect} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "start-over"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Start over</Button>
                 </div>
               </div>
-              {grantsStructural && <p className="text-xs text-amber-600">{tr("gui-structural-role-read-is-the-only-thing-it-may-ever-hold")}</p>}
+              {grantsStructural && <p className="text-xs text-amber-600">Structural role: read is the only thing it may ever hold.</p>}
               {grantsParent && <p className="text-xs text-muted-foreground">Inherits every grant of {grantsParent}.</p>}
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">{tr("gui-check-access")}</CardTitle>
-              <CardDescription>{tr("gui-read-only-preview-from-server-authoritative-effective-g")}</CardDescription>
+              <CardTitle className="text-base">Check access</CardTitle>
+              <CardDescription>Read-only preview from server-authoritative effective grants. Objects the server does not expose remain unavailable.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 <div className="min-w-0 space-y-1">
-                  <label htmlFor="permission-subject" className="text-xs font-medium text-muted-foreground">{tr("gui-subject")}</label>
+                  <label htmlFor="permission-subject" className="text-xs font-medium text-muted-foreground">Subject</label>
                   <Select value={permissionSubject} onValueChange={setPermissionSubject}>
-                    <SelectTrigger id="permission-subject" className="w-full" aria-label={tr("gui-permission-subject")}><SelectValue placeholder={tr("gui-role-or-user")} /></SelectTrigger>
+                    <SelectTrigger id="permission-subject" className="w-full" aria-label="Permission subject"><SelectValue placeholder="Role or user" /></SelectTrigger>
                     <SelectContent>
                       {roles.map((role: any) => <SelectItem key={`role:${role.name}`} value={`role:${role.name}`}>Role · {role.name}</SelectItem>)}
                       {users.map((user: any) => <SelectItem key={`user:${user.username}`} value={`user:${user.username}`}>User · {user.username} → {user.role || "no role"}</SelectItem>)}
@@ -427,18 +427,18 @@ export default function PermissionsPage() {
                   </Select>
                 </div>
                 <div className="min-w-0 space-y-1">
-                  <label htmlFor="permission-object" className="text-xs font-medium text-muted-foreground">{tr("gui-object-or-table")}</label>
+                  <label htmlFor="permission-object" className="text-xs font-medium text-muted-foreground">Object or table</label>
                   <Select value={permissionObject} onValueChange={setPermissionObject} disabled={permissionLoadState !== "ready" || permissionObjects.length === 0}>
-                    <SelectTrigger id="permission-object" className="w-full" aria-label={tr("gui-permission-object")}><SelectValue placeholder={permissionLoadState === "loading" ? "Loading objects…" : permissionObjects.length === 0 ? "No inspectable objects" : "Object or table"} /></SelectTrigger>
+                    <SelectTrigger id="permission-object" className="w-full" aria-label="Permission object"><SelectValue placeholder={permissionLoadState === "loading" ? "Loading objects…" : permissionObjects.length === 0 ? "No inspectable objects" : "Object or table"} /></SelectTrigger>
                     <SelectContent>{permissionObjects.map((item) => {
                       return <SelectItem key={item.object} value={item.object}>{permissionObjectLabel(item)}</SelectItem>;
                     })}</SelectContent>
                   </Select>
                 </div>
                 <div className="min-w-0 space-y-1">
-                  <label htmlFor="permission-action" className="text-xs font-medium text-muted-foreground">{tr("gui-action")}</label>
+                  <label htmlFor="permission-action" className="text-xs font-medium text-muted-foreground">Action</label>
                   <Select value={permissionAction} onValueChange={(value) => setPermissionAction(value as PermissionAction)}>
-                    <SelectTrigger id="permission-action" className="w-full" aria-label={tr("gui-permission-action")}><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="permission-action" className="w-full" aria-label="Permission action"><SelectValue /></SelectTrigger>
                     <SelectContent>{ACTIONS.map((action) => <SelectItem key={action} value={action}>{action}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
@@ -462,16 +462,16 @@ export default function PermissionsPage() {
 
           {grantsLoadState === "loading" && <Alert><AlertDescription>Loading the grant matrix for {selectedGrantsRole || "the current role"}…</AlertDescription></Alert>}
           {grantsLoadState === "error" && <Alert variant="destructive"><AlertDescription>Could not load the grant matrix{selectedGrantsRole ? ` for ${selectedGrantsRole}` : ""}: {grantsLoadError}</AlertDescription></Alert>}
-          {grantsLoadState === "idle" && !selectedGrantsRole && <Alert><AlertDescription>{tr("gui-no-role-is-available-for-grant-inspection")}</AlertDescription></Alert>}
+          {grantsLoadState === "idle" && !selectedGrantsRole && <Alert><AlertDescription>No role is available for grant inspection.</AlertDescription></Alert>}
 
           {grantsLoadState === "ready" && groups.map((group) => (
             <Card key={group.title}>
               <CardHeader className="pb-2">
                 <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
                   <CardTitle className="text-base">{group.title}</CardTitle>
-                  {group.global && <Badge variant="secondary">{tr("gui-everything")}</Badge>}
+                  {group.global && <Badge variant="secondary">everything</Badge>}
                   <div className="flex flex-wrap gap-1 sm:ml-auto">
-                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("gui-read-only")}</Button>
+                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Read-only</Button>
                     <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-full|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("grants-full-access")}</Button>
                     <Button variant="ghost" size="sm" disabled={grantsBusy || !group.rows.some((r) => r.cells.some((c) => c.direct))} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-clear|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("grants-clear")}</Button>
                   </div>
@@ -512,7 +512,7 @@ export default function PermissionsPage() {
               </CardContent>
             </Card>
           ))}
-          {grantsLoadState === "ready" && groups.length === 0 && selectedGrantsRole && <Alert><AlertDescription>{tr("gui-no-grantable-objects-for-this-role-create-tables-first-")}</AlertDescription></Alert>}
+          {grantsLoadState === "ready" && groups.length === 0 && selectedGrantsRole && <Alert><AlertDescription>No grantable objects for this role. Create tables first or check your permissions.</AlertDescription></Alert>}
         </TabsContent>
       </Tabs>
     </div>

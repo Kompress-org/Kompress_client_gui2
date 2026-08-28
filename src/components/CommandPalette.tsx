@@ -1,4 +1,3 @@
-import { translate as tr } from "@/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth, useWorkspace } from "@/stores/app";
@@ -117,22 +116,22 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
         size="sm"
         onClick={() => setOpen(true)}
         className="h-8 min-w-0 max-w-full shrink justify-center bg-muted/30 px-2 text-xs text-muted-foreground md:w-72 md:justify-start md:px-3"
-        aria-label={tr("gui-open-command-palette")}
+        aria-label="Open command palette"
       >
         <Search className="h-3.5 w-3.5" />
-        <span className="hidden md:inline">{tr("gui-search-commands")}</span>
-        <kbd className="ml-auto hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[10px] lg:inline">{tr("gui-k")}</kbd>
+        <span className="hidden md:inline">Search commands…</span>
+        <kbd className="ml-auto hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[10px] lg:inline">⌘K</kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} showCloseButton={false}>
-        <CommandInput placeholder={tr("gui-go-to-tables-import-admin")} />
+        <CommandInput placeholder="Go to… (tables, import, admin)" />
         <CommandList>
-          <CommandEmpty>{tr("gui-no-results-try-tables-or-settings")}</CommandEmpty>
+          <CommandEmpty>No results. Try “tables” or “settings”.</CommandEmpty>
           <CommandGroup heading="Go">
             {core.map((e) => (
               <CommandItem key={e.to} onSelect={() => go(e.to)}>
                 <e.icon className="mr-2 h-4 w-4" />
                 {e.label}
-                {e.to === "/record" && !ws.selectedTable && <span className="ml-auto text-xs text-muted-foreground">{tr("gui-needs-table")}</span>}
+                {e.to === "/record" && !ws.selectedTable && <span className="ml-auto text-xs text-muted-foreground">needs table</span>}
               </CommandItem>
             ))}
           </CommandGroup>

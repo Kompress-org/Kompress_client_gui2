@@ -87,17 +87,17 @@ export default function HistoryPage() {
       <div className="space-y-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><History className="h-6 w-6 text-primary" />{tr("nav-history")}</h1>
-          <p className="text-sm text-muted-foreground">{tr("gui-archived-row-search-and-exact-archived-version-opening-")}</p>
+          <p className="text-sm text-muted-foreground">Archived row search and exact archived-version opening. Version scope: archived only.</p>
         </div>
         <Card className="border-dashed">
           <CardContent className="py-10 text-center space-y-2">
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
-            <p className="text-sm font-medium">{tr("gui-no-table-selected")}</p>
-            <p className="text-xs text-muted-foreground">{tr("gui-choose-a-workspace-on-home-then-open-a-table-on-tables-")}</p>
+            <p className="text-sm font-medium">No table selected</p>
+            <p className="text-xs text-muted-foreground">Choose a workspace on Home, then open a table on Tables. History is per table and versioned.</p>
             <Button size="sm" variant="outline" onClick={() => {
               if (!confirmDiscardUnsavedChanges()) return;
               nav("/tables");
-            }}>{tr("gui-go-to-tables")}</Button>
+            }}>Go to Tables</Button>
           </CardContent>
         </Card>
       </div>
@@ -109,7 +109,7 @@ export default function HistoryPage() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><History className="h-6 w-6 text-primary" />{tr("nav-history")}</h1>
-          <p className="break-words text-sm text-muted-foreground">{tr("gui-archived-row-search-and-exact-archived-version-opening--2")}<span className="break-all font-medium text-foreground">{profile}/{table}</span>{tr("gui-version-scope-archived-only")}</p>
+          <p className="break-words text-sm text-muted-foreground">Archived row search and exact archived-version opening for<span className="break-all font-medium text-foreground">{profile}/{table}</span>· version scope: archived only.</p>
         </div>
         <Badge variant="secondary" className="ml-auto">{rows.length} archived row(s)</Badge>
       </div>
@@ -117,29 +117,29 @@ export default function HistoryPage() {
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2"><Search className="h-4 w-4" />{tr("gui-search-archived-rows")}</CardTitle>
-          <CardDescription>{tr("gui-same-search-engine-as-search-scoped-to-archived-version")}</CardDescription>
+          <CardTitle className="text-base flex items-center gap-2"><Search className="h-4 w-4" />Search archived rows</CardTitle>
+          <CardDescription>Same search engine as Search, scoped to archived versions. Free-text + column constraints. Opening a version fetches that exact row_revision.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <div className="relative min-w-0 basis-full sm:flex-1 sm:basis-auto">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input value={q} onChange={(e)=>setQ(e.target.value)} placeholder={tr("gui-search-archived-e-g-inv-001-or-status-archived")} className="pl-9" onKeyDown={(e)=>e.key==="Enter" && search()} />
+              <Input value={q} onChange={(e)=>setQ(e.target.value)} placeholder="Search archived… e.g. INV-001 or %status:archived" className="pl-9" onKeyDown={(e)=>e.key==="Enter" && search()} />
             </div>
             <Button onClick={search} disabled={searchBusy}>{searchBusy?"Searching…":"Search"}</Button>
             <Button variant="outline" disabled={searchBusy || !q} onClick={() => { setQ(""); setRows([]); }}><RefreshCw className="h-4 w-4" /></Button>
           </div>
-          <p className="text-xs text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" />{tr("gui-archived-rows-are-immutable-opening-a-version-shows-tha")}</p>
+          <p className="text-xs text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" />Archived rows are immutable — opening a version shows that revision, not the latest.</p>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
           <div>
-            <CardTitle className="text-base">{tr("gui-results")}</CardTitle>
+            <CardTitle className="text-base">Results</CardTitle>
             <CardDescription>{searchBusy ? "Searching archived rows…" : rows.length ? `${rows.length} archived row(s)` : "No archived rows yet"}</CardDescription>
           </div>
-          {searchBusy && <Badge>{tr("gui-working")}</Badge>}
+          {searchBusy && <Badge>Working…</Badge>}
         </CardHeader>
         <CardContent>
           {searchBusy ? (
@@ -147,7 +147,7 @@ export default function HistoryPage() {
           ) : rows.length === 0 ? (
             <div className="py-10 text-center space-y-2">
               <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
-              <p className="text-sm font-medium">{tr("gui-no-archived-rows")}</p>
+              <p className="text-sm font-medium">No archived rows</p>
               <p className="text-xs text-muted-foreground">{q.trim() ? "No archived rows match this query." : "Archive a record on the Record page to see it here, then search to find it."}</p>
             </div>
           ) : (
@@ -155,7 +155,7 @@ export default function HistoryPage() {
               <ScrollArea className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
                 <Table>
                   <TableHeader className="sticky top-0 bg-card z-10">
-                    <TableRow><TableHead>{tr("gui-label")}</TableHead><TableHead>{tr("gui-version")}</TableHead><TableHead>{tr("gui-archived")}</TableHead><TableHead className="w-[140px] text-right"></TableHead></TableRow>
+                    <TableRow><TableHead>Label</TableHead><TableHead>Version</TableHead><TableHead>Archived</TableHead><TableHead className="w-[140px] text-right"></TableHead></TableRow>
                   </TableHeader>
                   <TableBody>
                     {rows.map((r:any,i:number)=>{
@@ -164,10 +164,10 @@ export default function HistoryPage() {
                         <TableCell className="font-medium max-w-[320px] truncate" title={r.label}>{r.label}</TableCell>
                         <TableCell>{target
                           ? <Badge variant="outline" className="font-mono text-xs">v{target.version}</Badge>
-                          : <span className="text-xs font-medium text-destructive">{tr("gui-unavailable-invalid-id-or-version")}</span>}
+                          : <span className="text-xs font-medium text-destructive">Unavailable — invalid ID or version</span>}
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground truncate max-w-[180px]">{r.archived_at || "—"}</TableCell>
-                        <TableCell className="text-right"><Button size="sm" variant="secondary" disabled={!target} onClick={()=>openVersion(r)}><Eye className="mr-1 h-3 w-3" />{tr("gui-open-version")}</Button></TableCell>
+                        <TableCell className="text-right"><Button size="sm" variant="secondary" disabled={!target} onClick={()=>openVersion(r)}><Eye className="mr-1 h-3 w-3" />Open version</Button></TableCell>
                       </TableRow>;
                     })}
                   </TableBody>
@@ -181,16 +181,16 @@ export default function HistoryPage() {
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-hidden flex flex-col">
           <DialogHeader>
-            <DialogTitle>{tr("gui-archived-version-preview")}</DialogTitle>
-            <DialogDescription>{tr("gui-this-is-the-immutable-archived-revision-not-the-current")}</DialogDescription>
+            <DialogTitle>Archived version preview</DialogTitle>
+            <DialogDescription>This is the immutable archived revision, not the current record.</DialogDescription>
           </DialogHeader>
           <Separator />
           <div className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-md border bg-muted/40 p-3 text-sm sm:grid-cols-2 md:grid-cols-3">
             <div><p className="text-xs text-muted-foreground">{tr("analytics-profile")}</p><p className="font-medium break-all">{previewMeta?.profile_name ?? "—"}</p></div>
             <div><p className="text-xs text-muted-foreground">{tr("td-col-table")}</p><p className="font-medium break-all">{previewMeta?.table_name ?? "—"}</p></div>
-            <div><p className="text-xs text-muted-foreground">{tr("gui-row-id")}</p><p className="font-mono font-medium break-all">{previewTarget?.id ?? "—"}</p></div>
-            <div><p className="text-xs text-muted-foreground">{tr("gui-version")}</p><p className="font-mono font-medium">{previewTarget ? `v${previewTarget.version}` : "—"}</p></div>
-            <div className="sm:col-span-2"><p className="text-xs text-muted-foreground">{tr("gui-archived-at")}</p><p className="font-medium break-words">{previewMeta?.archived_at || "—"}</p></div>
+            <div><p className="text-xs text-muted-foreground">Row ID</p><p className="font-mono font-medium break-all">{previewTarget?.id ?? "—"}</p></div>
+            <div><p className="text-xs text-muted-foreground">Version</p><p className="font-mono font-medium">{previewTarget ? `v${previewTarget.version}` : "—"}</p></div>
+            <div className="sm:col-span-2"><p className="text-xs text-muted-foreground">Archived at</p><p className="font-medium break-words">{previewMeta?.archived_at || "—"}</p></div>
           </div>
           <ScrollArea className="flex-1 min-h-0 overscroll-contain pr-3 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
             {previewState.status === "loading" && <div className="space-y-2 py-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>}
@@ -203,9 +203,9 @@ export default function HistoryPage() {
                     <div className="text-sm whitespace-pre-wrap break-words">{historyPreviewValue(field.value)}</div>
                   </div>)}
                 </div>
-              ) : <p className="rounded-md border p-4 text-sm text-muted-foreground">{tr("gui-no-business-fields-are-present-in-this-archived-payload")}</p>}
+              ) : <p className="rounded-md border p-4 text-sm text-muted-foreground">No business fields are present in this archived payload.</p>}
               {previewState.payload.systemFields.length > 0 && <div>
-                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{tr("gui-system-fields")}</p>
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">System fields</p>
                 <div className="rounded-md border bg-muted/30">
                   {previewState.payload.systemFields.map((field, index) => <div key={field.name} className={`grid grid-cols-1 gap-1 px-3 py-2 text-xs sm:grid-cols-[minmax(120px,1fr)_2fr] sm:gap-2 ${index ? "border-t" : ""}`}>
                     <span className="break-all font-mono font-medium">{field.name}</span><span className="whitespace-pre-wrap break-words">{historyPreviewValue(field.value)}</span>
@@ -213,7 +213,7 @@ export default function HistoryPage() {
                 </div>
               </div>}
               <Collapsible>
-                <CollapsibleTrigger asChild><Button variant="ghost" size="sm"><ChevronDown className="mr-1 h-4 w-4" />{tr("gui-raw-json-diagnostics")}</Button></CollapsibleTrigger>
+                <CollapsibleTrigger asChild><Button variant="ghost" size="sm"><ChevronDown className="mr-1 h-4 w-4" />Raw JSON diagnostics</Button></CollapsibleTrigger>
                 <CollapsibleContent><pre className="mt-2 rounded-lg border bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-words">{JSON.stringify(previewState.payload.raw, null, 2)}</pre></CollapsibleContent>
               </Collapsible>
             </div>}
@@ -226,7 +226,7 @@ export default function HistoryPage() {
               if (!ws.openExactRecord(previewTarget.profile, previewTarget.table, previewTarget.id, previewTarget.version)) return;
               setPreviewOpen(false);
               nav("/record");
-            }}>{tr("gui-go-to-record")}</Button>
+            }}>Go to Record</Button>
           </div>
         </DialogContent>
       </Dialog>

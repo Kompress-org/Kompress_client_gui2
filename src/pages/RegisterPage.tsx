@@ -1,4 +1,3 @@
-import { translate as tr } from "@/i18n";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -58,15 +57,15 @@ export default function RegisterPage() {
           <form onSubmit={onRegister} className="space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-2"><Label>{t("field-username")}</Label><Input value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t("field-username")} /></div>
-              <div className="space-y-2"><Label>{t("field-email")}</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder={tr("gui-you-example-com")} /></div>
+              <div className="space-y-2"><Label>{t("field-email")}</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></div>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-2"><Label>{t("login-password")}</Label><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("login-password")} /></div>
               <div className="space-y-2"><Label>{t("register-confirm-password")}</Label><Input type="password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} placeholder={t("register-confirm-password")} /></div>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-2"><Label>{t("field-timezone")}</Label><Input value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder={tr("gui-europe-bratislava")} /></div>
-              <div className="space-y-2"><Label>{t("field-phone-country")}</Label><Input value={phoneCountry} onChange={(e) => setPhoneCountry(e.target.value.toUpperCase())} placeholder={tr("gui-sk")} /></div>
+              <div className="space-y-2"><Label>{t("field-timezone")}</Label><Input value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="Europe/Bratislava" /></div>
+              <div className="space-y-2"><Label>{t("field-phone-country")}</Label><Input value={phoneCountry} onChange={(e) => setPhoneCountry(e.target.value.toUpperCase())} placeholder="SK" /></div>
             </div>
             <div className="flex flex-wrap gap-2 pt-2">
               <Button type="submit" disabled={auth.busy}>{auth.busy ? t("register-creating") : t("register-button")}</Button>

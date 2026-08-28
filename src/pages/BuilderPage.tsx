@@ -153,7 +153,7 @@ export default function BuilderPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("builder-create-table")}</h1>
-        <p className="text-sm text-muted-foreground">{tr("gui-port-of-the-slint-builder-shared-global-new-profile-and")}</p>
+        <p className="text-sm text-muted-foreground">Port of the Slint builder – shared/global, new profile, and validated columns.</p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
@@ -162,8 +162,8 @@ export default function BuilderPage() {
         <CardHeader><CardTitle>{tr("builder-table-details")}</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-4">
-            <Label className="flex items-center gap-2 text-sm"><Checkbox checked={global} onCheckedChange={(v) => { setGlobal(!!v); if (v) setNewProfile(false); setPendingLinkTarget(""); }} />{tr("gui-shared-globally")}</Label>
-            <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newProfile} disabled={global} onCheckedChange={(v) => { setNewProfile(!!v); setPendingLinkTarget(""); }} />{tr("gui-create-a-new-profile")}</Label>
+            <Label className="flex items-center gap-2 text-sm"><Checkbox checked={global} onCheckedChange={(v) => { setGlobal(!!v); if (v) setNewProfile(false); setPendingLinkTarget(""); }} />Shared globally</Label>
+            <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newProfile} disabled={global} onCheckedChange={(v) => { setNewProfile(!!v); setPendingLinkTarget(""); }} />Create a new profile</Label>
           </div>
           <div className="flex flex-wrap gap-2">
             {!global && !newProfile && (
@@ -174,26 +174,26 @@ export default function BuilderPage() {
             )}
             {!global && newProfile && <Input value={newProfileName} onChange={(e) => setNewProfileName(e.target.value)} placeholder={tr("td-new-profile-name")} className="w-full sm:w-[220px]" />}
             <Input value={tableName} onChange={(e) => setTableName(e.target.value)} placeholder={tr("label-table-name")} className="w-full sm:w-[220px]" />
-            <Input value={rowDisplayColumns} onChange={(e) => setRowDisplayColumns(e.target.value)} placeholder={tr("gui-row-label-columns-comma-separated-optional")} className="min-w-0 basis-full sm:flex-1" />
+            <Input value={rowDisplayColumns} onChange={(e) => setRowDisplayColumns(e.target.value)} placeholder="Row label columns, comma separated (optional)" className="min-w-0 basis-full sm:flex-1" />
           </div>
           {!global && newProfile && (
             <div className="flex flex-wrap gap-2">
               <Input value={accountingCurrency} onChange={(e) => setAccountingCurrency(e.target.value.toUpperCase())} placeholder={tr("builder-accounting-currency")} className="w-full sm:w-[130px]" />
               <Select value={rateSource} onValueChange={setRateSource}>
-                <SelectTrigger className="w-full sm:w-[210px]"><SelectValue placeholder={tr("gui-rate-source")} /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-[210px]"><SelectValue placeholder="Rate source" /></SelectTrigger>
                 <SelectContent>{rateSources.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
               </Select>
-              <Input value={foreignCurrencies} onChange={(e) => setForeignCurrencies(e.target.value)} placeholder={tr("gui-initial-foreign-currencies-comma-separated")} className="min-w-0 basis-full sm:flex-1" />
+              <Input value={foreignCurrencies} onChange={(e) => setForeignCurrencies(e.target.value)} placeholder="Initial foreign currencies, comma separated" className="min-w-0 basis-full sm:flex-1" />
             </div>
           )}
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>{tr("gui-stage-a-column")}</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Stage a column</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            <Input value={pendingName} onChange={(e) => setPendingName(e.target.value)} placeholder={tr("gui-column-name")} className="w-full sm:w-[180px]" disabled={typeMeta[pendingType]?.compound} />
+            <Input value={pendingName} onChange={(e) => setPendingName(e.target.value)} placeholder="column_name" className="w-full sm:w-[180px]" disabled={typeMeta[pendingType]?.compound} />
             <Select value={pendingType} onValueChange={setPendingType}>
               <SelectTrigger className="w-full sm:w-[190px]"><SelectValue /></SelectTrigger>
               <SelectContent>{types.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
@@ -210,8 +210,8 @@ export default function BuilderPage() {
             <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingType === "link" || typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} />{tr("td-col-indexed")}</Label>
             <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingQuantityLedger} onCheckedChange={(v) => setPendingQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>
             <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingRequired} disabled={!!typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>
-            {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
-            <Button size="sm" disabled={busy} onClick={stageColumn} className="w-full sm:ml-auto sm:w-auto">{tr("gui-add-to-draft")}</Button>
+            {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />Half-up rounding</Label>}
+            <Button size="sm" disabled={busy} onClick={stageColumn} className="w-full sm:ml-auto sm:w-auto">Add to draft</Button>
           </div>
         </CardContent>
       </Card>
@@ -219,7 +219,7 @@ export default function BuilderPage() {
       <Card>
         <CardHeader><CardTitle>Columns ({columns.length})</CardTitle></CardHeader>
         <CardContent className="space-y-2">
-          {columns.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-add-at-least-one-column")}</p> : columns.map((col, idx) => (
+          {columns.length === 0 ? <p className="text-sm text-muted-foreground">Add at least one column.</p> : columns.map((col, idx) => (
             <div key={idx} className="flex flex-col items-start gap-2 rounded-lg bg-muted p-2 sm:flex-row sm:items-center">
               <span className="min-w-0 w-full break-words font-semibold text-sm sm:w-[170px]">{col.name}</span>
               <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:w-[180px]">{col.field_type}</span>
@@ -235,9 +235,9 @@ export default function BuilderPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>{tr("gui-generated-column-aliases")}</CardTitle><CardDescription>{tr("gui-optional-one-generated-name-display-alias-pair-per-line")}</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Generated-column aliases</CardTitle><CardDescription>Optional: one generated_name=Display alias pair per line.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
-          <Textarea value={generatedAliases} onChange={(e) => setGeneratedAliases(e.target.value)} placeholder={tr("gui-tax-point-date-tax-point-date")} className="min-h-[84px]" />
+          <Textarea value={generatedAliases} onChange={(e) => setGeneratedAliases(e.target.value)} placeholder="tax_point_date=Tax point date" className="min-h-[84px]" />
           <Button disabled={busy || columns.length === 0 || !tableName.trim()} onClick={create}>{busy ? "Creating…" : "Create table"}</Button>
         </CardContent>
       </Card>

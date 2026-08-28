@@ -200,15 +200,15 @@ export default function ValidationPage() {
 
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
-      <Alert><AlertDescription>{tr("gui-field-validations-reusable-rules-and-sets-choose-a-tabl")}<code>{tr("gui-profile-table")}</code>.</AlertDescription></Alert>
+      <Alert><AlertDescription>Field validations, reusable rules, and sets. Choose a table as<code>profile.table</code>.</AlertDescription></Alert>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex h-auto w-full flex-wrap justify-start">
-          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="field">{tr("gui-field-validation")}</TabsTrigger>
-          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="rule">{tr("gui-reusable-rule")}</TabsTrigger>
-          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="set">{tr("gui-validation-set")}</TabsTrigger>
+          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="field">Field validation</TabsTrigger>
+          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="rule">Reusable rule</TabsTrigger>
+          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="set">Validation set</TabsTrigger>
         </TabsList>
 
         <TabsContent value="field" className="space-y-4">
@@ -216,16 +216,16 @@ export default function ValidationPage() {
             <CardContent className="pt-4 space-y-3">
               <div className="flex flex-wrap gap-2">
                 <Select value={selectedTable} onValueChange={setSelectedTable}>
-                  <SelectTrigger className="w-full min-w-0 flex-1 sm:min-w-60"><SelectValue placeholder={tr("gui-profile-table")} /></SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0 flex-1 sm:min-w-60"><SelectValue placeholder="profile.table" /></SelectTrigger>
                   <SelectContent>{tables.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                 </Select>
                 <Input value={dataKey} onChange={(e) => setDataKey(e.target.value)} placeholder={tr("td-column-label")} className="w-full min-w-0 flex-1 sm:min-w-40" />
                 <Select value={applySetName} onValueChange={setApplySetName}>
-                  <SelectTrigger className="w-full min-w-0 flex-1 sm:min-w-52"><SelectValue placeholder={tr("gui-apply-set-optional")} /></SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0 flex-1 sm:min-w-52"><SelectValue placeholder="Apply set (optional)" /></SelectTrigger>
                   <SelectContent>{sets.map((s) => <SelectItem key={s || "__none__"} value={s}>{s || "(no set)"}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
-              {applySetName && <p className="text-xs text-amber-600">{tr("gui-saving-applies-the-selected-set-to-this-column-the-indi")}</p>}
+              {applySetName && <p className="text-xs text-amber-600">Saving applies the selected set to this column; the individual fields below are ignored.</p>}
               {!applySetName && <ValidationFields
                 minimum={minimum} setMinimum={setMinimum} maximum={maximum} setMaximum={setMaximum} warnAt={warnAt} setWarnAt={setWarnAt}
                 countMode={countMode} setCountMode={setCountMode} allowedValues={allowedValues} setAllowedValues={setAllowedValues}
@@ -270,7 +270,7 @@ export default function ValidationPage() {
                 <Input value={setName} onChange={(e) => setSetName(e.target.value)} placeholder={tr("validation-set-name")} className="min-w-0 flex-1 basis-60" />
                 <Input value={setDescription} onChange={(e) => setSetDescription(e.target.value)} placeholder={tr("td-col-description")} className="min-w-0 flex-1 basis-60" />
               </div>
-              <Input value={setRules} onChange={(e) => setSetRules(e.target.value)} placeholder={tr("gui-reusable-rule-names-comma-separated-and-ordered")} />
+              <Input value={setRules} onChange={(e) => setSetRules(e.target.value)} placeholder="Reusable rule names, comma separated and ordered" />
               <p className="text-xs text-muted-foreground">Available: {rules.join(", ") || "—"}</p>
               <div className="flex justify-end"><Button disabled={busy || !setName.trim() || !setRules.trim()} onClick={saveSet}>{busy ? "Saving…" : "Save set"}</Button></div>
             </CardContent>
@@ -287,19 +287,19 @@ function ValidationFields(props: any) {
       <div className="flex flex-wrap gap-2">
         <Input value={props.minimum} onChange={(e) => props.setMinimum(e.target.value)} placeholder={tr("validation-min-length")} className="min-w-0 flex-1 basis-32" />
         <Input value={props.maximum} onChange={(e) => props.setMaximum(e.target.value)} placeholder={tr("validation-max-length")} className="min-w-0 flex-1 basis-32" />
-        <Input value={props.warnAt} onChange={(e) => props.setWarnAt(e.target.value)} placeholder={tr("gui-warn-at")} className="min-w-0 flex-1 basis-28" />
+        <Input value={props.warnAt} onChange={(e) => props.setWarnAt(e.target.value)} placeholder="Warn at" className="min-w-0 flex-1 basis-28" />
         <Select value={props.countMode} onValueChange={props.setCountMode}>
           <SelectTrigger className="w-full sm:w-40"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="chars">{tr("gui-chars")}</SelectItem><SelectItem value="bytes">{tr("gui-bytes")}</SelectItem><SelectItem value="display-width">{tr("gui-display-width")}</SelectItem></SelectContent>
+          <SelectContent><SelectItem value="chars">chars</SelectItem><SelectItem value="bytes">bytes</SelectItem><SelectItem value="display-width">display-width</SelectItem></SelectContent>
         </Select>
       </div>
-      <Input value={props.allowedValues} onChange={(e) => props.setAllowedValues(e.target.value)} placeholder={tr("gui-allowed-values-comma-separated")} />
+      <Input value={props.allowedValues} onChange={(e) => props.setAllowedValues(e.target.value)} placeholder="Allowed values, comma separated" />
       <div className="flex flex-wrap gap-2">
-        <Input value={props.maskPattern} onChange={(e) => props.setMaskPattern(e.target.value)} placeholder={tr("gui-display-mask-e-g")} className="min-w-0 flex-1 basis-60" />
-        <Input value={props.maskInputChar} onChange={(e) => props.setMaskInputChar(e.target.value)} placeholder={tr("gui-input-char")} className="min-w-0 flex-1 basis-24 sm:max-w-28" />
-        <Input value={props.maskTemplateChar} onChange={(e) => props.setMaskTemplateChar(e.target.value)} placeholder={tr("gui-template-char")} className="min-w-0 flex-1 basis-28 sm:max-w-36" />
+        <Input value={props.maskPattern} onChange={(e) => props.setMaskPattern(e.target.value)} placeholder="Display mask, e.g. ####-##-##" className="min-w-0 flex-1 basis-60" />
+        <Input value={props.maskInputChar} onChange={(e) => props.setMaskInputChar(e.target.value)} placeholder="Input char" className="min-w-0 flex-1 basis-24 sm:max-w-28" />
+        <Input value={props.maskTemplateChar} onChange={(e) => props.setMaskTemplateChar(e.target.value)} placeholder="Template char" className="min-w-0 flex-1 basis-28 sm:max-w-36" />
       </div>
-      <p className="text-xs text-muted-foreground">{tr("gui-position-rules-0-3-alphabetic-4-5-one-of-6-regex-0-9")}</p>
+      <p className="text-xs text-muted-foreground">Position rules: 0-3 | alphabetic; 4,5 | one-of=-,+; 6+ | regex=[0-9]</p>
       <Textarea value={props.patternRules} onChange={(e) => props.setPatternRules(e.target.value)} placeholder={"0-3 | alphabetic\n4,5 | one-of=-,+"} className="min-h-[130px] font-mono text-xs" />
       <Input value={props.patternDescription} onChange={(e) => props.setPatternDescription(e.target.value)} placeholder={tr("validation-pattern-description")} />
       <div className="flex flex-wrap gap-4">
@@ -307,7 +307,7 @@ function ValidationFields(props: any) {
         <Label className="flex items-center gap-2 text-sm"><Checkbox checked={props.allowEmpty} onCheckedChange={(v) => props.setAllowEmpty(!!v)} />{tr("validation-allow-empty")}</Label>
         <Label className="flex items-center gap-2 text-sm"><Checkbox checked={props.caseInsensitive} onCheckedChange={(v) => props.setCaseInsensitive(!!v)} />{tr("validation-case-insensitive")}</Label>
         <Label className="flex items-center gap-2 text-sm"><Checkbox checked={props.externalValidation} onCheckedChange={(v) => props.setExternalValidation(!!v)} />{tr("validation-external")}</Label>
-        <Label className="flex items-center gap-2 text-sm"><Checkbox checked={props.locked} onCheckedChange={(v) => props.setLocked(!!v)} />{tr("gui-lock")}</Label>
+        <Label className="flex items-center gap-2 text-sm"><Checkbox checked={props.locked} onCheckedChange={(v) => props.setLocked(!!v)} />Lock</Label>
       </div>
     </div>
   );
