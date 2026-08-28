@@ -1,53 +1,267 @@
+use serde::Serialize;
+use serde_json::Value;
+use std::path::Path;
+use toml_edit::{DocumentMut, Item};
 
-#[tauri::command]
-pub fn get_settings() -> Result<serde_json::Value, String> {
-  let path = crate::storage::config_file().map_err(|e| e.to_string())?;
-  if !path.exists() {
-    return Ok(serde_json::json!({"theme":"ayu_dark","language":"en","icon_style":"symbols","font_family":"","font_size":14,"grpc_endpoint":"http://[::1]:50051"}));
+const DEFAULT_THEME: &str = "ayu_dark";
+const DEFAULT_LANGUAGE: &str = "en";
+const DEFAULT_FONT_SIZE: i64 = 14;
+const DEFAULT_GPU_RENDERER: bool = true;
+const DEFAULT_GRPC_ENDPOINT: &str = "http://[::1]:50051";
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct SettingsResponse {
+  pub colors: ColorsSettings,
+  pub gui: GuiSettings,
+  pub i18n: I18nSettings,
+  pub connection: ConnectionSettings,
+  pub source: &'static str,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ColorsSettings {
+  pub theme: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct GuiSettings {
+  pub font_family: String,
+  pub font_size: i64,
+  pub gpu_renderer: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct I18nSettings {
+  pub language: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ConnectionSettings {
+  pub grpc_endpoint: String,
+}
+
+fn defaults(source: &'static str) -> SettingsResponse {
+  SettingsResponse {
+    colors: ColorsSettings { theme: DEFAULT_THEME.to_string() },
+    gui: GuiSettings {
+      font_family: String::new(),
+      font_size: DEFAULT_FONT_SIZE,
+      gpu_renderer: DEFAULT_GPU_RENDERER,
+    },
+    i18n: I18nSettings { language: DEFAULT_LANGUAGE.to_string() },
+    connection: ConnectionSettings { grpc_endpoint: DEFAULT_GRPC_ENDPOINT.to_string() },
+    source,
   }
-  let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-  // simple: return raw toml text + parsed fallback
-  Ok(serde_json::json!({"raw": text}))
+}
+
+fn find_setting<'a>(doc: &'a DocumentMut, candidates: &[(&str, &str)]) -> Option<(&'a Item, String)> {
+  for (section, key) in candidates {
+    let item = if section.is_empty() {
+      doc.get(key)
+    } else {
+      doc.get(section).and_then(|table| table.get(key))
+    };
+    if let Some(item) = item {
+      let path = if section.is_empty() { (*key).to_string() } else { format!("{section}.{key}") };
+      return Some((item, path));
+    }
+  }
+  None
+}
+
+fn read_string(doc: &DocumentMut, candidates: &[(&str, &str)], fallback: &str) -> Result<String, String> {
+  let Some((item, path)) = find_setting(doc, candidates) else { return Ok(fallback.to_string()) };
+  item.as_str()
+    .map(ToOwned::to_owned)
+    .ok_or_else(|| format!("Invalid config setting '{path}': expected a string."))
+}
+
+fn read_integer(doc: &DocumentMut, candidates: &[(&str, &str)], fallback: i64) -> Result<i64, String> {
+  let Some((item, path)) = find_setting(doc, candidates) else { return Ok(fallback) };
+  let value = item
+    .as_integer()
+    .ok_or_else(|| format!("Invalid config setting '{path}': expected an integer."))?;
+  if !(10..=24).contains(&value) {
+    return Err(format!("Invalid config setting '{path}': expected an integer from 10 to 24."));
+  }
+  Ok(value)
+}
+
+fn read_boolean(doc: &DocumentMut, candidates: &[(&str, &str)], fallback: bool) -> Result<bool, String> {
+  let Some((item, path)) = find_setting(doc, candidates) else { return Ok(fallback) };
+  item.as_bool()
+    .ok_or_else(|| format!("Invalid config setting '{path}': expected true or false."))
+}
+
+fn validate_language(value: String, path: &str) -> Result<String, String> {
+  if matches!(value.as_str(), "en" | "sk" | "cs") { Ok(value) }
+  else { Err(format!("Invalid config setting '{path}': expected en, sk, or cs.")) }
+}
+
+fn validate_endpoint(value: &str) -> Result<String, String> {
+  let endpoint = value.trim();
+  if endpoint.is_empty() {
+    return Err("Invalid config setting 'connection.grpc_endpoint': endpoint cannot be empty.".into());
+  }
+  let scheme = endpoint.split_once("://").map(|(scheme, _)| scheme.to_ascii_lowercase());
+  if !matches!(scheme.as_deref(), Some("http") | Some("https")) {
+    return Err("Invalid config setting 'connection.grpc_endpoint': expected an HTTP or HTTPS endpoint.".into());
+  }
+  tonic::transport::Endpoint::from_shared(endpoint.to_string())
+    .map(|_| endpoint.to_string())
+    .map_err(|error| format!("Invalid config setting 'connection.grpc_endpoint': {error}."))
+}
+
+fn settings_from_document(doc: &DocumentMut, source: &'static str) -> Result<SettingsResponse, String> {
+  let mut result = defaults(source);
+  result.colors.theme = read_string(doc, &[("colors", "theme"), ("", "theme")], DEFAULT_THEME)?;
+  if result.colors.theme.trim().is_empty() {
+    return Err("Invalid config setting 'colors.theme': theme cannot be empty.".into());
+  }
+  result.gui.font_family = read_string(doc, &[("gui", "font_family"), ("", "font_family")], "")?;
+  result.gui.font_size = read_integer(doc, &[("gui", "font_size"), ("", "font_size")], DEFAULT_FONT_SIZE)?;
+  result.gui.gpu_renderer = read_boolean(
+    doc,
+    &[
+      ("gui", "use_gpu_renderer"),
+      ("gui", "gpu_renderer"),
+      ("", "use_gpu_renderer"),
+      ("", "gpu_renderer"),
+    ],
+    DEFAULT_GPU_RENDERER,
+  )?;
+  let language = read_string(doc, &[("i18n", "language"), ("", "language")], DEFAULT_LANGUAGE)?;
+  result.i18n.language = validate_language(language, "i18n.language")?;
+  let endpoint = read_string(doc, &[("connection", "grpc_endpoint"), ("", "grpc_endpoint")], DEFAULT_GRPC_ENDPOINT)?;
+  result.connection.grpc_endpoint = validate_endpoint(&endpoint)?;
+  Ok(result)
 }
 
 #[tauri::command]
-pub fn save_settings(patch: serde_json::Value) -> Result<serde_json::Value, String> {
+pub fn get_settings() -> Result<SettingsResponse, String> {
   let path = crate::storage::config_file().map_err(|e| e.to_string())?;
-  std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-  let mut doc: toml_edit::DocumentMut = if path.exists() {
-    std::fs::read_to_string(&path).unwrap_or_default().parse().unwrap_or_default()
-  } else { toml_edit::DocumentMut::new() };
-
-  apply_settings_patch(&mut doc, &patch);
-  std::fs::write(&path, doc.to_string()).map_err(|e| e.to_string())?;
-  Ok(serde_json::json!({"saved": true}))
+  if !path.exists() { return Ok(defaults("defaults")); }
+  let text = std::fs::read_to_string(&path).map_err(|error| format!("Failed to read config.toml: {error}"))?;
+  let doc: DocumentMut = text.parse().map_err(|error| format!("Failed to parse config.toml: {error}"))?;
+  settings_from_document(&doc, "config")
 }
 
-fn apply_settings_patch(doc: &mut toml_edit::DocumentMut, patch: &serde_json::Value) {
-  let Some(obj) = patch.as_object() else { return };
+fn invalid_patch_type(key: &str, expected: &str) -> String {
+  format!("Invalid settings patch '{key}': expected {expected}.")
+}
 
-  for (section_dot_key, val) in obj {
-    let Some((section, key)) = section_dot_key.split_once('.') else { continue };
+fn validate_patch_string(key: &str, value: &Value) -> Result<Item, String> {
+  value
+    .as_str()
+    .map(|value| toml_edit::value(value.to_string()))
+    .ok_or_else(|| invalid_patch_type(key, "a string"))
+}
 
-    // Reading through `doc[section]` panics when a setting section has not been
-    // written yet. This is common for a fresh config (for example `colors.theme`),
-    // and a panic here crosses Tauri's URI-scheme callback where it cannot unwind.
+fn validate_settings_patch(patch: &Value) -> Result<Vec<(String, String, Item)>, String> {
+  let Some(object) = patch.as_object() else { return Err("Settings patch must be an object.".into()) };
+  let mut changes = Vec::with_capacity(object.len());
+
+  for (key, value) in object {
+    let Some((section, name)) = key.split_once('.') else {
+      return Err(format!("Unsupported settings key '{key}'."));
+    };
+    let item = match key.as_str() {
+      "colors.theme" => {
+        let item = validate_patch_string(key, value)?;
+        if value.as_str().is_some_and(|value| value.trim().is_empty()) {
+          return Err(invalid_patch_type(key, "a non-empty string"));
+        }
+        item
+      }
+      "gui.font_family" => validate_patch_string(key, value)?,
+      "gui.font_size" => {
+        let number = value.as_i64().ok_or_else(|| invalid_patch_type(key, "an integer from 10 to 24"))?;
+        if !(10..=24).contains(&number) {
+          return Err(invalid_patch_type(key, "an integer from 10 to 24"));
+        }
+        toml_edit::value(number)
+      }
+      "gui.gpu_renderer" | "gui.use_gpu_renderer" => {
+        let enabled = value.as_bool().ok_or_else(|| invalid_patch_type(key, "true or false"))?;
+        toml_edit::value(enabled)
+      }
+      "i18n.language" => {
+        let item = validate_patch_string(key, value)?;
+        let language = value.as_str().unwrap_or_default();
+        if !matches!(language, "en" | "sk" | "cs") {
+          return Err(format!("Invalid settings patch '{key}': expected en, sk, or cs."));
+        }
+        item
+      }
+      "connection.grpc_endpoint" => {
+        let endpoint = value.as_str().ok_or_else(|| invalid_patch_type(key, "a valid HTTP or HTTPS endpoint"))?;
+        toml_edit::value(validate_endpoint(endpoint)?)
+      }
+      _ => return Err(format!("Unsupported settings key '{key}'.")),
+    };
+    changes.push((section.to_string(), name.to_string(), item));
+  }
+  Ok(changes)
+}
+
+fn apply_settings_patch(doc: &mut DocumentMut, patch: &Value) -> Result<(), String> {
+  let changes = validate_settings_patch(patch)?;
+  for (section, key, item) in changes {
     let section_item = doc
       .as_table_mut()
-      .entry(section)
-      .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()));
+      .entry(&section)
+      .or_insert_with(|| Item::Table(toml_edit::Table::new()));
     if !section_item.is_table() {
-      *section_item = toml_edit::Item::Table(toml_edit::Table::new());
+      *section_item = Item::Table(toml_edit::Table::new());
     }
-
-    let item = match val {
-      serde_json::Value::String(s) => toml_edit::value(s.clone()),
-      serde_json::Value::Number(n) => toml_edit::value(n.as_i64().unwrap_or(0)),
-      serde_json::Value::Bool(b) => toml_edit::value(*b),
-      _ => toml_edit::value(val.to_string()),
-    };
-    section_item.as_table_mut().expect("section was initialized as a table")[key] = item;
+    let table = section_item.as_table_mut().expect("section was initialized as a table");
+    if section == "gui" && matches!(key.as_str(), "gpu_renderer" | "use_gpu_renderer") {
+      // The shared client calls this setting `use_gpu_renderer`. Accept the
+      // older Tauri spelling, but leave one canonical key so both clients see
+      // the value written by the most recent save.
+      table.remove("gpu_renderer");
+      table["use_gpu_renderer"] = item;
+    } else {
+      table[&key] = item;
+    }
   }
+  Ok(())
+}
+
+fn write_document(path: &Path, doc: &DocumentMut) -> Result<(), String> {
+  let temporary = path.with_file_name(format!(
+    "{}.tmp-{}",
+    path.file_name().and_then(|name| name.to_str()).unwrap_or("config.toml"),
+    std::process::id()
+  ));
+  std::fs::write(&temporary, doc.to_string()).map_err(|error| format!("Failed to write config.toml: {error}"))?;
+  if let Err(error) = std::fs::rename(&temporary, path) {
+    let _ = std::fs::remove_file(&temporary);
+    return Err(format!("Failed to replace config.toml: {error}"));
+  }
+  Ok(())
+}
+
+#[tauri::command]
+pub fn save_settings(patch: Value) -> Result<serde_json::Value, String> {
+  let path = crate::storage::config_file().map_err(|e| e.to_string())?;
+  let mut doc: DocumentMut = if path.exists() {
+    let text = std::fs::read_to_string(&path).map_err(|error| format!("Failed to read config.toml: {error}"))?;
+    text.parse().map_err(|error| format!("Failed to parse config.toml: {error}"))?
+  } else {
+    DocumentMut::new()
+  };
+
+  apply_settings_patch(&mut doc, &patch)?;
+  // An otherwise valid TOML file can still contain a malformed supported
+  // value. Refuse to rewrite it until the complete resulting settings view is
+  // valid; this keeps a partial repair from hiding another broken setting.
+  settings_from_document(&doc, "config")?;
+  if let Some(parent) = path.parent() {
+    std::fs::create_dir_all(parent).map_err(|error| format!("Failed to create config directory: {error}"))?;
+  }
+  write_document(&path, &doc)?;
+  Ok(serde_json::json!({"saved": true}))
 }
 
 #[tauri::command]
@@ -90,7 +304,7 @@ fn valid_navigation_mode(value: &str) -> bool {
 pub fn get_record_navigation(table_path: String) -> Result<serde_json::Value, String> {
   let path = form_navigation_file()?;
   let text = std::fs::read_to_string(&path).unwrap_or_default();
-  let doc: toml_edit::DocumentMut = text.parse().map_err(|error| format!("Invalid form_navigation.toml: {error}"))?;
+  let doc: DocumentMut = text.parse().map_err(|error| format!("Invalid form_navigation.toml: {error}"))?;
   let global = doc.get("unfiltered_navigation").and_then(|item| item.as_str()).filter(|value| valid_navigation_mode(value)).unwrap_or("id");
   let table_override = doc
     .get("tables")
@@ -117,7 +331,7 @@ pub fn set_record_navigation(table_path: String, mode: String) -> Result<serde_j
   let path = form_navigation_file()?;
   if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
   let text = std::fs::read_to_string(&path).unwrap_or_default();
-  let mut doc: toml_edit::DocumentMut = text.parse().map_err(|error| format!("Invalid form_navigation.toml: {error}"))?;
+  let mut doc: DocumentMut = text.parse().map_err(|error| format!("Invalid form_navigation.toml: {error}"))?;
   if doc.get("unfiltered_navigation").is_none() { doc["unfiltered_navigation"] = toml_edit::value("id"); }
 
   if mode == "inherit" {
@@ -128,8 +342,8 @@ pub fn set_record_navigation(table_path: String, mode: String) -> Result<serde_j
       }
     }
   } else {
-    if doc.get("tables").is_none() { doc["tables"] = toml_edit::Item::Table(toml_edit::Table::new()); }
-    if doc["tables"].get(&table_path).is_none() { doc["tables"][&table_path] = toml_edit::Item::Table(toml_edit::Table::new()); }
+    if doc.get("tables").is_none() { doc["tables"] = Item::Table(toml_edit::Table::new()); }
+    if doc["tables"].get(&table_path).is_none() { doc["tables"][&table_path] = Item::Table(toml_edit::Table::new()); }
     doc["tables"][&table_path]["unfiltered_navigation"] = toml_edit::value(mode);
   }
   std::fs::write(&path, doc.to_string()).map_err(|error| error.to_string())?;
@@ -142,7 +356,7 @@ pub fn set_default_record_navigation(mode: String) -> Result<serde_json::Value, 
   let path = form_navigation_file()?;
   if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
   let text = std::fs::read_to_string(&path).unwrap_or_default();
-  let mut doc: toml_edit::DocumentMut = text.parse().map_err(|error| format!("Invalid form_navigation.toml: {error}"))?;
+  let mut doc: DocumentMut = text.parse().map_err(|error| format!("Invalid form_navigation.toml: {error}"))?;
   doc["unfiltered_navigation"] = toml_edit::value(mode);
   std::fs::write(&path, doc.to_string()).map_err(|error| error.to_string())?;
   Ok(serde_json::json!({ "saved": true }))
@@ -150,23 +364,101 @@ pub fn set_default_record_navigation(mode: String) -> Result<serde_json::Value, 
 
 #[cfg(test)]
 mod tests {
-  use super::apply_settings_patch;
+  use super::{apply_settings_patch, defaults, settings_from_document};
+  use serde_json::json;
+  use toml_edit::DocumentMut;
 
   #[test]
-  fn settings_patch_creates_a_missing_section() {
-    let mut doc = toml_edit::DocumentMut::new();
+  fn missing_values_use_typed_defaults() {
+    let doc = DocumentMut::new();
+    let result = settings_from_document(&doc, "config").unwrap();
 
-    apply_settings_patch(&mut doc, &serde_json::json!({"colors.theme": "ayu_light"}));
-
-    assert_eq!(doc["colors"]["theme"].as_str(), Some("ayu_light"));
+    assert_eq!(result, defaults("config"));
   }
 
   #[test]
-  fn settings_patch_replaces_a_non_table_section() {
-    let mut doc: toml_edit::DocumentMut = "colors = \"legacy\"".parse().unwrap();
+  fn nested_values_win_and_legacy_values_fill_gaps() {
+    let doc: DocumentMut = r#"
+theme = "legacy-theme"
+font_family = "serif"
+font_size = 18
+use_gpu_renderer = false
+language = "sk"
+grpc_endpoint = "https://legacy.example.test:50051"
 
-    apply_settings_patch(&mut doc, &serde_json::json!({"colors.theme": "ayu_dark"}));
+[colors]
+theme = "nested-theme"
 
-    assert_eq!(doc["colors"]["theme"].as_str(), Some("ayu_dark"));
+[gui]
+font_size = 16
+use_gpu_renderer = true
+"#
+      .parse()
+      .unwrap();
+
+    let result = settings_from_document(&doc, "config").unwrap();
+    assert_eq!(result.colors.theme, "nested-theme");
+    assert_eq!(result.gui.font_family, "serif");
+    assert_eq!(result.gui.font_size, 16);
+    assert!(result.gui.gpu_renderer);
+    assert_eq!(result.i18n.language, "sk");
+    assert_eq!(result.connection.grpc_endpoint, "https://legacy.example.test:50051");
+  }
+
+  #[test]
+  fn malformed_toml_is_rejected() {
+    let error = "[gui\nfont_size = 14".parse::<DocumentMut>().unwrap_err().to_string();
+    assert!(error.contains("invalid") || error.contains("expected"));
+  }
+
+  #[test]
+  fn invalid_patch_does_not_mutate_the_document() {
+    let mut doc: DocumentMut = "[gui]\nfont_size = 14\n".parse().unwrap();
+    let before = doc.to_string();
+
+    let error = apply_settings_patch(&mut doc, &json!({"gui.font_size": "large"})).unwrap_err();
+
+    assert!(error.contains("gui.font_size"));
+    assert_eq!(doc.to_string(), before);
+  }
+
+  #[test]
+  fn supported_patch_preserves_unrelated_config_and_comments() {
+    let mut doc: DocumentMut = "# keep this comment\n[storage]\noutput_dir = \"exports\"\n".parse().unwrap();
+
+    apply_settings_patch(
+      &mut doc,
+      &json!({
+        "colors.theme": "ayu_light",
+        "gui.font_size": 16,
+        "connection.grpc_endpoint": "http://127.0.0.1:50051",
+      }),
+    )
+    .unwrap();
+
+    let rendered = doc.to_string();
+    assert!(rendered.contains("# keep this comment"));
+    assert!(rendered.contains("output_dir = \"exports\""));
+    assert!(rendered.contains("theme = \"ayu_light\""));
+    assert!(rendered.contains("font_size = 16"));
+    assert!(rendered.contains("grpc_endpoint = \"http://127.0.0.1:50051\""));
+  }
+
+  #[test]
+  fn renderer_aliases_are_saved_under_the_shared_client_key() {
+    let mut doc: DocumentMut = "[gui]\nuse_gpu_renderer = false\ngpu_renderer = true\n".parse().unwrap();
+
+    apply_settings_patch(&mut doc, &json!({"gui.gpu_renderer": false})).unwrap();
+
+    assert_eq!(doc["gui"]["use_gpu_renderer"].as_bool(), Some(false));
+    assert!(doc.get("gui").and_then(|gui| gui.get("gpu_renderer")).is_none());
+  }
+
+  #[test]
+  fn unsupported_keys_and_values_are_rejected() {
+    let mut doc = DocumentMut::new();
+    assert!(apply_settings_patch(&mut doc, &json!({"gui.unknown": true})).is_err());
+    assert!(apply_settings_patch(&mut doc, &json!({"i18n.language": "de"})).is_err());
+    assert!(apply_settings_patch(&mut doc, &json!({"connection.grpc_endpoint": "ftp://example.test"})).is_err());
   }
 }

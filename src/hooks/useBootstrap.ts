@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/stores/app";
 import { api } from "@/api/tauri";
 import { applyTheme, themeFor } from "@/lib/theme";
+import { themeFromSettings } from "@/lib/settings/config";
 
 export function useBootstrap() {
   const auth = useAuth();
@@ -10,8 +11,8 @@ export function useBootstrap() {
 
   useEffect(() => {
     // restore session + theme
-    api.getSettings().then((s: any) => {
-      const theme = s?.theme ?? s?.raw?.match(/theme\s*=\s*"([^"]+)"/)?.[1] ?? "ayu_dark";
+    api.getSettings().then((s) => {
+      const theme = themeFromSettings(s);
       applyTheme(themeFor(theme));
       document.documentElement.classList.toggle("dark", theme.toLowerCase().includes("dark") || theme.toLowerCase().includes("mocha") || theme.toLowerCase().includes("night"));
     }).catch(() => {});
