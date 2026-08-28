@@ -201,6 +201,10 @@ export default function AnalyticsPage() {
   useEffect(() => {
     if (!chartOption || chartType === "table" || !chartRef.current) return;
     let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let instance: any = null;
+    const container = chartRef.current;
+    const handleWindowResize = () => instance?.resize();
     async function render() {
       try {
         let echarts: any = null;
@@ -219,23 +223,34 @@ export default function AnalyticsPage() {
           }
           echarts = (window as any).echarts;
         }
-        if (cancelled || !echarts || !chartRef.current) return;
-        const instance = echarts.init ? echarts.init(chartRef.current) : echarts.default?.init?.(chartRef.current);
+        if (cancelled || !echarts) return;
+        instance = echarts.init ? echarts.init(container) : echarts.default?.init?.(container);
         if (!instance) return;
         if (chartInstanceRef.current) {
           try { chartInstanceRef.current.dispose(); } catch {}
         }
         chartInstanceRef.current = instance;
         instance.setOption(chartOption);
-        const handleResize = () => instance.resize();
-        window.addEventListener("resize", handleResize);
-        return () => window.removeEventListener("resize", handleResize);
+        if (typeof ResizeObserver !== "undefined") {
+          resizeObserver = new ResizeObserver(() => instance?.resize());
+          resizeObserver.observe(container);
+        } else {
+          window.addEventListener("resize", handleWindowResize);
+        }
       } catch (e: any) {
         setChartError(String(e?.message ?? e));
       }
     }
     render();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", handleWindowResize);
+      if (instance) {
+        try { instance.dispose(); } catch {}
+        if (chartInstanceRef.current === instance) chartInstanceRef.current = null;
+      }
+    };
   }, [chartOption, chartType]);
 
   function insertAtCursor(text: string) {
@@ -271,9 +286,9 @@ export default function AnalyticsPage() {
 
       {catalog.length > 0 && (
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader className="min-w-0 pb-2">
             <CardTitle className="text-base flex items-center gap-2"><Database className="h-4 w-4" /> Catalog</CardTitle>
-            <CardDescription>{catalog.length} table(s) available · click a column to insert its quoted identifier into the SQL box</CardDescription>
+            <CardDescription className="break-words">{catalog.length} table(s) available · click a column to insert its quoted identifier into the SQL box</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {catalog.map((table) => {
@@ -282,13 +297,13 @@ export default function AnalyticsPage() {
                 <Collapsible key={table.name} className="rounded-lg border bg-card" open={isOpen} onOpenChange={(open) => setExpanded((prev) => ({ ...prev, [table.name]: open }))}>
                   <div className="flex flex-wrap items-center px-1 py-1">
                     <CollapsibleTrigger asChild>
-                      <Button type="button" variant="ghost" className="h-auto min-w-0 flex-1 flex-wrap justify-start px-2 py-1 text-left">
+                      <Button type="button" variant="ghost" className="h-auto min-w-0 flex-1 flex-wrap justify-start whitespace-normal px-2 py-1 text-left">
                         <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
-                        <code className="text-sm font-semibold">{table.name}</code>
-                        <span className="text-xs text-muted-foreground">{table.columns.length} columns{table.links.length ? ` · ${table.links.length} link(s)` : ""}</span>
+                        <code className="min-w-0 break-all text-sm font-semibold">{table.name}</code>
+                        <span className="min-w-0 break-words text-xs text-muted-foreground">{table.columns.length} columns{table.links.length ? ` · ${table.links.length} link(s)` : ""}</span>
                       </Button>
                     </CollapsibleTrigger>
-                    <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => { setSql(table.starterQuery); sqlRef.current?.focus(); }}>Use starter query</Button>
+                    <Button size="sm" variant="ghost" className="h-auto min-h-6 whitespace-normal text-xs" onClick={() => { setSql(table.starterQuery); sqlRef.current?.focus(); }}>Use starter query</Button>
                   </div>
                   <CollapsibleContent className="border-t px-3 py-2 space-y-2">
                     <div className="flex flex-wrap gap-1">
@@ -299,19 +314,19 @@ export default function AnalyticsPage() {
                           key={col.name}
                           type="button"
                           onClick={() => insertAtCursor(col.insertText)}
-                          className="h-auto bg-muted/30 px-2 py-1 text-left font-mono"
+                          className="h-auto max-w-full whitespace-normal break-words bg-muted/30 px-2 py-1 text-left font-mono"
                           title={`${col.details} — click to insert ${col.insertText}`}
                         >
-                          <span className="font-semibold">{col.name}</span>
-                          <span className="ml-2 text-muted-foreground">{col.details}</span>
+                          <span className="min-w-0 break-all font-semibold">{col.name}</span>
+                          <span className="min-w-0 break-words text-muted-foreground sm:ml-2">{col.details}</span>
                         </Button>
                       ))}
                     </div>
                     {table.links.length > 0 && (
-                      <div className="text-xs">
+                      <div className="break-words text-xs">
                         <span className="font-medium">Links: </span>
                         {table.links.map((link, idx) => (
-                          <span key={idx} className="mr-3"><code>{link.sourceColumn}</code> → <code>{link.linkedTable}</code> {link.required ? <Badge variant="secondary" className="ml-1 text-[10px]">required</Badge> : <Badge variant="outline" className="ml-1 text-[10px]">optional</Badge>}</span>
+                          <span key={idx} className="mr-3"><code className="break-all">{link.sourceColumn}</code> → <code className="break-all">{link.linkedTable}</code> {link.required ? <Badge variant="secondary" className="ml-1 text-[10px]">required</Badge> : <Badge variant="outline" className="ml-1 text-[10px]">optional</Badge>}</span>
                         ))}
                       </div>
                     )}
@@ -321,7 +336,7 @@ export default function AnalyticsPage() {
             })}
             {llmContext && (
               <Collapsible className="rounded-lg border bg-muted/20">
-                <CollapsibleTrigger asChild><Button type="button" variant="ghost" className="h-auto w-full justify-start rounded-b-none px-3 py-2 text-sm font-medium">
+                <CollapsibleTrigger asChild><Button type="button" variant="ghost" className="h-auto w-full flex-wrap justify-start whitespace-normal rounded-b-none px-3 py-2 text-left text-sm font-medium">
                   <Sparkles className="h-4 w-4 shrink-0" /> LLM context
                   <span className="text-xs font-normal text-muted-foreground">— copy for an external model</span>
                 </Button></CollapsibleTrigger>
@@ -383,7 +398,7 @@ export default function AnalyticsPage() {
               <Separator />
             </>
           )}
-          <div className="max-h-[min(32rem,60vh)] max-w-full overflow-auto overscroll-contain rounded-md border">
+          <div className="max-h-[min(32rem,60vh)] max-w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border">
             <Table className="min-w-max">
               <TableHeader><TableRow>{columns.map((c) => <TableHead key={c} className="font-mono text-xs whitespace-nowrap">{c}</TableHead>)}</TableRow></TableHeader>
               <TableBody>

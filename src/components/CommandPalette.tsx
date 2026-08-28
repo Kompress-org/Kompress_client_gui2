@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth, useWorkspace } from "@/stores/app";
 import {
   CommandDialog,
@@ -45,22 +45,31 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
 type Entry = { label: string; to: string; icon: any; needPerm?: (p: { object: string; action: string }[]) => boolean };
 
-export function CommandPalette() {
+type CommandPaletteProps = {
+  shortcutDisabled?: boolean;
+};
+
+export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps) {
   const [open, setOpen] = useState(false);
+  const location = useLocation();
   const nav = useNavigate();
   const auth = useAuth();
   const ws = useWorkspace();
 
   useEffect(() => {
+    if (shortcutDisabled) setOpen(false);
+  }, [shortcutDisabled]);
+
+  useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (!shortcutDisabled && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpen((v) => !v);
       }
     };
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
-  }, []);
+  }, [shortcutDisabled]);
 
   const core: Entry[] = [
     { label: "Home", to: "/home", icon: House },
@@ -95,7 +104,7 @@ export function CommandPalette() {
   const manageVisible = useMemo(() => filtered(manage), [auth.permissions]);
 
   const go = (to: string) => {
-    if (to !== "/record" && !confirmDiscardUnsavedChanges()) return;
+    if ((to !== "/record" || location.pathname !== "/record") && !confirmDiscardUnsavedChanges()) return;
     setOpen(false);
     nav(to);
   };

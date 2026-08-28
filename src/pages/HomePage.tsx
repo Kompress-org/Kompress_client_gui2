@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { exactResponseMatchesTarget } from "@/lib/forms/recentRecords";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { Database, RefreshCw, Table2, ArrowRight, Layers, History } from "lucide-react";
 
 function recentKey(target: ExactRecordTarget): string {
@@ -59,6 +60,7 @@ export default function HomePage() {
         ? await api.getRecordVersion(target.profile, target.table, target.id, target.version)
         : await api.getRecord(target.profile, target.table, target.id);
       if (!exactResponseMatchesTarget(response, target)) throw new Error("The exact record response did not contain the requested row ID.");
+      if (!confirmDiscardUnsavedChanges()) return;
       ws.rememberRecord(target.profile, target.table, target.id, target.version);
       if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) throw new Error("The saved record metadata is malformed.");
       nav("/record");
@@ -76,7 +78,7 @@ export default function HomePage() {
         <p className="text-sm text-muted-foreground">Choose a workspace to browse its tables. Profiles are isolated — tables live inside a profile.</p>
       </div>
 
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertDescription className="min-w-0 break-words whitespace-pre-wrap">{error}</AlertDescription></Alert>}
 
       <Card>
         <CardHeader>
@@ -102,7 +104,7 @@ export default function HomePage() {
               </div>
               <div className="flex flex-wrap justify-center gap-2">
                 <Button size="sm" variant="outline" onClick={loadProfiles}><RefreshCw className="mr-2 h-4 w-4" /> Refresh</Button>
-                <Button size="sm" onClick={() => nav("/create-table")}>Create table <ArrowRight className="ml-2 h-4 w-4" /></Button>
+                <Button size="sm" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/create-table"); }}>Create table <ArrowRight className="ml-2 h-4 w-4" /></Button>
               </div>
             </div>
           ) : (
@@ -118,7 +120,7 @@ export default function HomePage() {
                 {ws.selectedProfile && <p className="text-xs text-muted-foreground">Selected: <span className="font-medium text-foreground">{ws.selectedProfile}</span></p>}
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button disabled={!ws.selectedProfile} onClick={() => nav("/tables")}>Open Tables <ArrowRight className="ml-2 h-4 w-4" /></Button>
+                <Button disabled={!ws.selectedProfile} onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/tables"); }}>Open Tables <ArrowRight className="ml-2 h-4 w-4" /></Button>
                 <Button variant="outline" onClick={loadProfiles}><RefreshCw className="mr-2 h-4 w-4" /> Refresh</Button>
               </div>
             </>
@@ -141,7 +143,7 @@ export default function HomePage() {
                 return (
                   <div key={key} className="flex flex-wrap items-center gap-3 px-3 py-2">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{target.profile} / {target.table} / #{target.id}</p>
+                      <p className="break-all text-sm font-medium">{target.profile} / {target.table} / #{target.id}</p>
                       <p className={unavailable ? "text-xs text-destructive" : "text-xs text-muted-foreground"} title={unavailable || undefined}>
                         {unavailable ? "Unavailable or stale" : target.version ? `Archived v${target.version}` : "Current"}
                       </p>
@@ -169,7 +171,7 @@ export default function HomePage() {
           <CardContent className="flex flex-wrap items-center gap-2 py-3 text-sm">
             <Table2 className="h-4 w-4 text-muted-foreground" />
             <span className="min-w-0 break-words">Next: browse <span className="font-medium">{ws.selectedProfile}</span> on Tables, then open a record.</span>
-            <Button size="sm" variant="ghost" className="ml-0 sm:ml-auto" onClick={() => nav("/tables")}>Go to Tables <ArrowRight className="ml-1 h-3 w-3" /></Button>
+            <Button size="sm" variant="ghost" className="ml-0 sm:ml-auto" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/tables"); }}>Go to Tables <ArrowRight className="ml-1 h-3 w-3" /></Button>
           </CardContent>
         </Card>
       )}

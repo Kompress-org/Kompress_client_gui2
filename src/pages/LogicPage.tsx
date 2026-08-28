@@ -253,7 +253,7 @@ export default function LogicPage() {
                   <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 text-xs" onClick={() => editScript(item)} disabled={busy}>Edit</Button>
                 </div>
                 {item.dependencies.length > 0 ? <div className="flex flex-wrap gap-1" aria-label={`Dependencies for ${item.targetColumn}`}>{item.dependencies.map((dependency, dependencyIndex) => <Badge key={`${dependencyLabel(dependency)}-${dependencyIndex}`} variant="secondary" className="font-normal">{dependencyLabel(dependency)}</Badge>)}</div> : <p className="text-xs text-muted-foreground">No stored dependencies.</p>}
-                <div className="max-h-40 max-w-full overflow-auto rounded border bg-muted/30"><pre className="min-w-max p-2 font-mono text-xs whitespace-pre">{item.script}</pre></div>
+                <div className="max-w-full overflow-x-auto rounded border bg-muted/30"><pre className="min-w-max p-2 font-mono text-xs whitespace-pre">{item.script}</pre></div>
               </div>
             ))}</div>
           )}

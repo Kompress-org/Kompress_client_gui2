@@ -446,7 +446,7 @@ export function SteelEditor({
                 >
                   {presentation.icon}
                 </span>
-                <p>
+                <p className="min-w-0 break-words">
                   <span className={cn("font-medium", presentation.text)}>
                     {presentation.label} · line {diagnostic.startPosition.line}, column {diagnostic.startPosition.column}
                   </span>{" "}

@@ -16,6 +16,7 @@ import { Search, SearchX, Table2, ExternalLink, ChevronLeft, ChevronRight } from
 import { directRecordNumber, recordIdFromResponse } from "@/lib/forms/openExactRecord";
 import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
 const PAGE_SIZE = 50;
 
@@ -32,6 +33,7 @@ export default function SearchPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
+  const [desktopResults, setDesktopResults] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches);
   const resultsId = useId();
   const searchSequence = useRef(0);
   const validationSequence = useRef(0);
@@ -41,10 +43,18 @@ export default function SearchPage() {
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
 
   useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px)");
+    const updateDesktopResults = () => setDesktopResults(media.matches);
+    updateDesktopResults();
+    media.addEventListener("change", updateDesktopResults);
+    return () => media.removeEventListener("change", updateDesktopResults);
+  }, []);
+
+  useEffect(() => {
     if (highlightedIndex === null) return;
-    document.getElementById(`${resultsId}-mobile-result-${highlightedIndex}`)?.scrollIntoView({ block: "nearest" });
-    document.getElementById(`${resultsId}-desktop-result-${highlightedIndex}`)?.scrollIntoView({ block: "nearest" });
-  }, [highlightedIndex, resultsId]);
+    const layout = desktopResults ? "desktop" : "mobile";
+    document.getElementById(`${resultsId}-${layout}-result-${highlightedIndex}`)?.scrollIntoView({ block: "nearest" });
+  }, [desktopResults, highlightedIndex, resultsId]);
 
   useEffect(() => {
     if (!profile) return;
@@ -71,6 +81,7 @@ export default function SearchPage() {
         const response = await api.resolveRecordNavigationNumber(profile, tableFilter, navigationNumber);
         const id = recordIdFromResponse(response);
         if (!id) throw new Error(`No record resolves from :${navigationNumber} with the configured navigation mode.`);
+        if (!confirmDiscardUnsavedChanges()) return;
         if (!ws.openExactRecord(profile, tableFilter, id)) throw new Error("The resolved record could not be opened.");
         nav("/record");
       } catch (e: any) {
@@ -123,10 +134,12 @@ export default function SearchPage() {
       return;
     }
     if (result.assessment.kind === "archived") {
+      if (!confirmDiscardUnsavedChanges()) return;
       if (ws.openExactRecord(result.profile_name, result.table_name, result.assessment.id, result.assessment.version)) nav("/record");
       else void doSearch(0, false);
       return;
     }
+    if (!confirmDiscardUnsavedChanges()) return;
     setResults((current) => current.map((item) => item.key === result.key ? { ...item, validation: "validating" } : item));
     try {
       const response = await api.getRecord(result.profile_name, result.table_name, result.assessment.id);
@@ -177,7 +190,7 @@ export default function SearchPage() {
         <p className="text-sm text-muted-foreground">Global search across the workspace — same Tantivy index as the related-record picker. Supports free-text plus <code className="text-xs">%column</code>, <code className="text-xs">%data</code>, <code className="text-xs">%order_by</code> modifiers. With a table selected, <code className="text-xs">:number</code> opens that ID or visible position according to Record navigation settings.</p>
       </div>
 
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
 
       <Card>
         <CardHeader className="pb-3">
@@ -197,7 +210,8 @@ export default function SearchPage() {
                 role="combobox"
                 aria-autocomplete="list"
                 aria-expanded={results.length > 0}
-                aria-controls={`${resultsId}-mobile ${resultsId}-desktop`}
+                aria-controls={`${resultsId}-${desktopResults ? "desktop" : "mobile"}`}
+                aria-activedescendant={highlightedIndex === null ? undefined : `${resultsId}-${desktopResults ? "desktop" : "mobile"}-result-${highlightedIndex}`}
                 aria-describedby={`${resultsId}-selection-status`}
               />
               <p id={`${resultsId}-selection-status`} className="sr-only" aria-live="polite">
@@ -244,7 +258,7 @@ export default function SearchPage() {
             </div>
           ) : (
             <>
-              <ScrollArea id={`${resultsId}-mobile`} role="listbox" aria-label="Search results" className="max-h-[480px] md:hidden">
+              <ScrollArea id={`${resultsId}-mobile`} role="listbox" aria-label="Search results" className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain md:hidden">
                 <div className="space-y-2 pr-3">
                   {results.map((r: any, index: number) => (
                     <div
@@ -268,8 +282,8 @@ export default function SearchPage() {
                   ))}
                 </div>
               </ScrollArea>
-              <div id={`${resultsId}-desktop`} className="hidden rounded-md border overflow-hidden md:block">
-                <ScrollArea className="max-h-[480px]">
+              <div id={`${resultsId}-desktop`} role="listbox" aria-label="Search results" className="hidden rounded-md border overflow-hidden md:block">
+                <ScrollArea className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
                   <Table>
                     <TableHeader className="sticky top-0 bg-card z-10">
                       <TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead>Preview</TableHead><TableHead className="w-[100px] text-right"></TableHead></TableRow>
@@ -279,6 +293,7 @@ export default function SearchPage() {
                         <TableRow
                           key={r.key}
                           id={`${resultsId}-desktop-result-${index}`}
+                          role="option"
                           aria-selected={highlightedIndex === index}
                           data-state={highlightedIndex === index ? "selected" : undefined}
                           onMouseEnter={() => setHighlightedIndex(index)}

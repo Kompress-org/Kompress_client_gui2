@@ -17,6 +17,7 @@ import { History, Search, SearchX, Clock, Eye, Database, RefreshCw, ChevronDown 
 import { archivedTargetFromHit, archivedVersionFromHit } from "@/lib/forms/historyVersionTarget";
 import { historyPreviewValue, normalizeHistoryPreview, type HistoryPreviewPayload } from "@/lib/forms/historyPreview";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
 type PreviewState =
   | { status: "idle" }
@@ -92,7 +93,10 @@ export default function HistoryPage() {
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
             <p className="text-sm font-medium">No table selected</p>
             <p className="text-xs text-muted-foreground">Choose a workspace on Home, then open a table on Tables. History is per table and versioned.</p>
-            <Button size="sm" variant="outline" onClick={() => nav("/tables")}>Go to Tables</Button>
+            <Button size="sm" variant="outline" onClick={() => {
+              if (!confirmDiscardUnsavedChanges()) return;
+              nav("/tables");
+            }}>Go to Tables</Button>
           </CardContent>
         </Card>
       </div>
@@ -108,7 +112,7 @@ export default function HistoryPage() {
         </div>
         <Badge variant="secondary" className="ml-auto">{rows.length} archived row(s)</Badge>
       </div>
-      {searchError && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{searchError}</AlertDescription></Alert>}
+      {searchError && <Alert variant="destructive"><AlertDescription className="min-w-0 break-words whitespace-pre-wrap">{searchError}</AlertDescription></Alert>}
 
       <Card>
         <CardHeader className="pb-3">
@@ -147,7 +151,7 @@ export default function HistoryPage() {
             </div>
           ) : (
             <div className="rounded-md border overflow-hidden">
-              <ScrollArea className="max-h-[480px]">
+              <ScrollArea className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
                 <Table>
                   <TableHeader className="sticky top-0 bg-card z-10">
                     <TableRow><TableHead>Label</TableHead><TableHead>Version</TableHead><TableHead>Archived</TableHead><TableHead className="w-[140px] text-right"></TableHead></TableRow>
@@ -187,9 +191,9 @@ export default function HistoryPage() {
             <div><p className="text-xs text-muted-foreground">Version</p><p className="font-mono font-medium">{previewTarget ? `v${previewTarget.version}` : "—"}</p></div>
             <div className="sm:col-span-2"><p className="text-xs text-muted-foreground">Archived at</p><p className="font-medium break-words">{previewMeta?.archived_at || "—"}</p></div>
           </div>
-          <ScrollArea className="flex-1 min-h-0 pr-3">
+          <ScrollArea className="flex-1 min-h-0 overscroll-contain pr-3 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
             {previewState.status === "loading" && <div className="space-y-2 py-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>}
-            {previewState.status === "error" && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">Preview unavailable: {previewState.message}</AlertDescription></Alert>}
+            {previewState.status === "error" && <Alert variant="destructive"><AlertDescription className="min-w-0 break-words whitespace-pre-wrap">Preview unavailable: {previewState.message}</AlertDescription></Alert>}
             {previewState.status === "data" && <div className="space-y-4 py-2">
               {previewState.payload.fields.length ? (
                 <div className="rounded-md border">
@@ -216,7 +220,9 @@ export default function HistoryPage() {
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" onClick={() => setPreviewOpen(false)}>Close</Button>
             <Button disabled={!previewTarget || previewState.status !== "data"} onClick={() => {
-              if (!previewTarget || !ws.openExactRecord(previewTarget.profile, previewTarget.table, previewTarget.id, previewTarget.version)) return;
+              if (!previewTarget) return;
+              if (!confirmDiscardUnsavedChanges()) return;
+              if (!ws.openExactRecord(previewTarget.profile, previewTarget.table, previewTarget.id, previewTarget.version)) return;
               setPreviewOpen(false);
               nav("/record");
             }}>Go to Record</Button>

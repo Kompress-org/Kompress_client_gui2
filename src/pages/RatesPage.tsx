@@ -303,7 +303,7 @@ export default function RatesPage() {
           </div>
           {evidenceSummary && <p className="text-xs font-semibold text-muted-foreground">{evidenceSummary}</p>}
           <div className="space-y-2">
-            {evidenceRows.map((r, i) => <div key={i} className="rounded-lg border p-3"><div className="text-xs font-semibold">{r.title}</div><div className="text-xs text-muted-foreground">{r.detail}</div></div>)}
+            {evidenceRows.map((r, i) => <div key={i} className="min-w-0 rounded-lg border p-3"><div className="break-all text-xs font-semibold">{r.title}</div><div className="break-all text-xs text-muted-foreground">{r.detail}</div></div>)}
           </div>
         </CardContent>
       </Card>

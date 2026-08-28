@@ -115,16 +115,16 @@ export default function DocumentsPage() {
               <div className="space-y-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>
             ) : (
               <ScrollArea className="max-h-[min(32rem,55vh)] min-h-0 flex-1">
-                <div className="divide-y rounded-lg border">
+                <div className="min-w-0 divide-y rounded-lg border">
                   {filtered.map((d:any)=>{
                     const id = String(d.id ?? d.document_id ?? "");
                     const isSelected = id === selectedId;
                     return (
-                      <Button type="button" variant="ghost" key={id || d.label} onClick={()=>openDoc(Number(d.id ?? d.document_id), d.version != null ? Number(d.version ?? d.row_version) : undefined)} className={`h-auto w-full justify-start rounded-none px-3 py-2.5 text-left ${isSelected?"bg-accent":""}`}>
+                      <Button type="button" variant="ghost" key={id || d.label} onClick={()=>openDoc(Number(d.id ?? d.document_id), d.version != null ? Number(d.version ?? d.row_version) : undefined)} className={`h-auto min-w-0 w-full justify-start rounded-none px-3 py-2.5 text-left ${isSelected?"bg-accent":""}`}>
                         <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">{d.label ?? `Document #${d.id}`}</div>
-                          <div className="flex flex-wrap gap-x-2 break-all text-xs text-muted-foreground">v{d.version ?? d.row_version ?? 0} · {d.updated_at ?? d.created_at ?? ""} {d.table_name ? `· ${d.table_name}` : ""}</div>
+                          <div className="flex min-w-0 flex-wrap gap-x-2 whitespace-normal break-all [overflow-wrap:anywhere] text-xs text-muted-foreground">v{d.version ?? d.row_version ?? 0} · {d.updated_at ?? d.created_at ?? ""} {d.table_name ? `· ${d.table_name}` : ""}</div>
                         </div>
                         <Eye className="h-3 w-3 text-muted-foreground shrink-0" />
                       </Button>

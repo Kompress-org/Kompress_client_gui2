@@ -17,6 +17,7 @@ import { Separator } from "@/components/ui/separator";
 import { Table2, Database, SearchX, RefreshCw, Eye, ExternalLink, Settings2, Save, RotateCcw } from "lucide-react";
 import type { FieldBehaviour } from "@/lib/forms/behaviour";
 import { describeFieldBehaviour } from "@/lib/forms/behaviour";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import {
   effectiveTableSetup,
   isCarryEligibleColumn,
@@ -217,6 +218,7 @@ export default function TablesPage() {
       return;
     }
     const profile = profileResolution.profile;
+    if (!confirmDiscardUnsavedChanges()) return;
     ws.setSelectedTable(name, profile);
     nav("/record");
   }
@@ -356,7 +358,7 @@ export default function TablesPage() {
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
             <p className="text-sm font-medium">No workspace selected</p>
             <p className="text-xs text-muted-foreground">Choose a profile on Home, or create one in Design.</p>
-            <Button size="sm" variant="outline" onClick={() => nav("/home")}>Go to Home</Button>
+            <Button size="sm" variant="outline" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/home"); }}>Go to Home</Button>
           </CardContent>
         </Card>
       )}
@@ -388,7 +390,7 @@ export default function TablesPage() {
                 <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
                 <p className="text-sm font-medium">No tables match</p>
                 <p className="text-xs text-muted-foreground">{q ? `No table name contains "${q}".` : "This profile has no tables yet."}</p>
-                {q ? <Button variant="ghost" size="sm" onClick={() => setQ("")}>Clear filter</Button> : <Button variant="outline" size="sm" onClick={() => nav("/create-table")}>Create table</Button>}
+                {q ? <Button variant="ghost" size="sm" onClick={() => setQ("")}>Clear filter</Button> : <Button variant="outline" size="sm" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/create-table"); }}>Create table</Button>}
               </div>
             ) : (
               <>
@@ -469,7 +471,7 @@ export default function TablesPage() {
                     <Button size="sm" variant="outline" disabled={!!inspectError} onClick={() => openSettings({ name: selected.name, profile_name: selected.profile })}>
                       <Settings2 className="mr-1 h-3 w-3" /> Settings
                     </Button>
-                    <Button size="sm" disabled={!!inspectError} onClick={() => nav("/record")}>Open form</Button>
+                    <Button size="sm" disabled={!!inspectError} onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/record"); }}>Open form</Button>
                   </div>
                 </div>
                 {inspectError ? (

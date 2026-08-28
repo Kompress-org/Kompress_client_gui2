@@ -148,7 +148,7 @@ export function LinkPicker({
             aria-controls={resultsId}
             aria-activedescendant={highlightedIndex === null ? undefined : `${resultsId}-result-${highlightedIndex}`}
           />
-          <div ref={resultsScrollerRef} className="flex min-h-0 max-h-[50dvh] overflow-auto rounded-lg border">
+          <div ref={resultsScrollerRef} className="flex min-h-0 max-h-[50dvh] overflow-x-hidden overflow-y-auto rounded-lg border">
             <Table id={resultsId} role="grid">
               <TableHeader><TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead></TableHead></TableRow></TableHeader>
               <TableBody>
@@ -190,17 +190,22 @@ export function WorkspacePicker({
   const [q, setQ] = useState("");
   const [results, setResults] = useState<any[]>([]);
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
+  const resultsId = useId();
+  const resultsScrollerRef = useRef<HTMLDivElement>(null);
   const requestSequence = useRef(0);
   const validationSequence = useRef(0);
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
 
   useEffect(() => {
+    setHighlightedIndex(null);
     setResults([]);
   }, [profile]);
 
   useEffect(() => {
     const requestId = ++requestSequence.current;
     validationSequence.current += 1;
+    setHighlightedIndex(null);
     if (!open || !q.trim()) { setResults([]); return; }
     const id = setTimeout(async () => {
       if (!profile) return;
@@ -208,11 +213,20 @@ export function WorkspacePicker({
         const res: any = await api.search(profile, null, q, 60, 0);
         if (requestId !== requestSequence.current) return;
         const hits: any[] = res.hits ?? [];
+        setHighlightedIndex(null);
         setResults(hits.map((hit, index) => ({ ...hit, key: `${requestId}:${index}`, profile_name: profile, assessment: assessSearchHit(hit), validation: "idle" })));
       } catch {}
     }, 300);
     return () => clearTimeout(id);
   }, [q, open, profile, refreshNonce]);
+
+  useEffect(() => {
+    if (highlightedIndex === null) return;
+    const row = document.getElementById(`${resultsId}-result-${highlightedIndex}`);
+    if (row && resultsScrollerRef.current?.contains(row)) {
+      row.scrollIntoView({ block: "nearest" });
+    }
+  }, [highlightedIndex, resultsId]);
 
   async function choose(hit: any) {
     const table = hit.table_name ?? hit.tableName;
@@ -242,6 +256,17 @@ export function WorkspacePicker({
     }
   }
 
+  function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setHighlightedIndex((current) => nextPickerIndex(current, results.length, event.key === "ArrowDown" ? 1 : -1));
+    } else if (event.key === "Enter" && highlightedIndex !== null) {
+      event.preventDefault();
+      const hit = results[highlightedIndex];
+      if (hit) choose(hit);
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
@@ -250,13 +275,32 @@ export function WorkspacePicker({
           <DialogDescription>Search across all tables in the workspace.</DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-3">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search workspace…" autoFocus />
-          <div className="flex min-h-0 max-h-[50dvh] overflow-auto rounded-lg border">
-            <Table>
-              <TableHeader><TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead></TableHead></TableRow></TableHeader>
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder="Search workspace…"
+            autoFocus
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={open}
+            aria-haspopup="listbox"
+            aria-controls={resultsId}
+            aria-activedescendant={highlightedIndex === null ? undefined : `${resultsId}-result-${highlightedIndex}`}
+          />
+          <div ref={resultsScrollerRef} className="flex min-h-0 max-h-[50dvh] overflow-x-hidden overflow-y-auto rounded-lg border">
+            <Table id={resultsId} role="listbox">
+              <TableHeader aria-hidden="true"><TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead></TableHead></TableRow></TableHeader>
               <TableBody>
-                {results.map((h: any) => (
-                  <TableRow key={h.key}>
+                {results.map((h: any, index) => (
+                  <TableRow
+                    key={h.key}
+                    id={`${resultsId}-result-${index}`}
+                    role="option"
+                    aria-selected={highlightedIndex === index}
+                    data-state={highlightedIndex === index ? "selected" : undefined}
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                  >
                     <TableCell><div>{h.row_display_values?.join(" · ") || h.rowDisplayValues?.join(" · ") || h.id}</div><Badge variant={h.validation === "stale" || h.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{h.validation === "stale" ? "Stale/unavailable" : h.assessment.label}</Badge></TableCell>
                     <TableCell><Badge variant="outline">{h.table_name ?? h.tableName}</Badge></TableCell>
                     <TableCell className="text-right"><Button size="sm" disabled={h.validation === "validating"} onClick={() => choose(h)}>{h.validation === "validating" ? "Checking…" : h.validation === "stale" || h.assessment.kind === "stale" ? "Retry" : "Open"}</Button></TableCell>

@@ -32,9 +32,9 @@ export function ThemePreviewCard({
       title={`Preview ${label}`}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{label}</span>
-        {selected && <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-primary text-primary-foreground">Saved</span>}
-        {active && !selected && <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Preview</span>}
+        <span className="min-w-0 flex-1 whitespace-normal break-words text-sm font-semibold">{label}</span>
+        {selected && <span className="text-[0.625rem] font-medium px-1.5 py-0.5 rounded bg-primary text-primary-foreground">Saved</span>}
+        {active && !selected && <span className="text-[0.625rem] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Preview</span>}
         {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
       </div>
       <div className="flex gap-1">
@@ -43,8 +43,8 @@ export function ThemePreviewCard({
         <span className="h-6 flex-1 rounded" style={{ background: `hsl(${swatches.muted})` }} />
         <span className="h-6 flex-1 rounded border" style={{ background: `hsl(${swatches.fg})` }} title="foreground" />
       </div>
-      <span className="text-xs text-muted-foreground truncate">{blurb}</span>
-      <span className="text-[10px] font-mono text-muted-foreground truncate">{id}</span>
+      <span className="min-w-0 whitespace-normal break-words text-xs text-muted-foreground">{blurb}</span>
+      <span className="min-w-0 whitespace-normal break-all text-[0.625rem] font-mono text-muted-foreground">{id}</span>
     </Button>
   );
 }

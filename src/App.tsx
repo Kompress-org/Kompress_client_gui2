@@ -215,7 +215,7 @@ export default function App() {
               <Button ref={mobileMenuButton} variant="outline" size="icon" className="h-8 w-8 shrink-0 md:hidden" aria-label="Open navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>
                 <Menu className="h-4 w-4" />
               </Button>
-              <CommandPalette />
+              <CommandPalette shortcutDisabled={mobileNavOpen} />
               {auth.username && (
                 <div className="ml-auto hidden min-w-0 max-w-[45%] items-center gap-2 overflow-hidden text-xs sm:flex">
                   <span className="truncate font-medium text-foreground">{auth.username}</span>
@@ -226,9 +226,9 @@ export default function App() {
             </div>
           </div>
           {(ui.statusMessage || conn.status === "error") && (
-            <div role="status" aria-live="polite" className={`flex h-9 min-w-0 shrink-0 items-center gap-3 px-3 text-xs sm:px-5 ${conn.status === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500/15 text-amber-900 dark:text-amber-200"}`}>
-              <span className="min-w-0 flex-1 truncate">{ui.statusMessage || conn.error}</span>
-              <Button variant="link" size="xs" className="h-auto shrink-0 p-0 text-current opacity-80 hover:opacity-100" onClick={() => { ui.setStatus(""); if (conn.status === "error") conn.setStatus("ready", ""); }}>Dismiss</Button>
+            <div role="status" aria-live="polite" className={`flex min-h-9 max-h-24 min-w-0 shrink-0 items-stretch gap-3 overflow-hidden px-3 text-xs sm:px-5 ${conn.status === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500/15 text-amber-900 dark:text-amber-200"}`}>
+              <span className="min-w-0 flex-1 overflow-y-auto break-words py-2 [overflow-wrap:anywhere]">{ui.statusMessage || conn.error}</span>
+              <Button variant="link" size="xs" className="h-auto shrink-0 self-center p-0 text-current opacity-80 hover:opacity-100" onClick={() => { ui.setStatus(""); if (conn.status === "error") conn.setStatus("ready", ""); }}>Dismiss</Button>
             </div>
           )}
           <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-muted/30">

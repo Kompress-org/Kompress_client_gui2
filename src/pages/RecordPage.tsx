@@ -38,6 +38,7 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { DRAFT_SNAPSHOT_VERSION, NEW_RECORD_DRAFT_ID, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
+import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit";
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
 type FieldView = {
@@ -253,6 +254,8 @@ export default function RecordPage() {
   formRef.current = form;
   const loadGenerationRef = useRef(0);
   const journalRequestRef = useRef(0);
+  const pendingNewRowRef = useRef("");
+  const autocompleteValidationRef = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
   const dirty = !!form?.hasUnsavedChanges;
@@ -311,6 +314,7 @@ export default function RecordPage() {
 
   const [autocompleteSuggestions, setAutocompleteSuggestions] = useState<any[]>([]);
   const [autocompleteLoading, setAutocompleteLoading] = useState(false);
+  const [autocompleteHighlight, setAutocompleteHighlight] = useState<number | null>(null);
 
   async function hydrateLinks(next: FormStateShape) {
     const pendings = pendingLinkHydrations(next);
@@ -454,7 +458,13 @@ export default function RecordPage() {
         next.currentPosition = 0;
         setExactPositionKnown(false);
       }
-      if (!next.id) {
+      const requestedNewRow = pendingNewRowRef.current === `${profile}/${table}`;
+      if (requestedNewRow) {
+        pendingNewRowRef.current = "";
+        beginNewRow(next);
+        clearCommittedRowLedger();
+        setEditing(true);
+      } else if (!next.id) {
         beginNewRow(next);
         setEditing(true);
       } else {
@@ -647,26 +657,38 @@ export default function RecordPage() {
 
   useEffect(() => {
     if (!form || !editing || !activeView?.def.isLink || !activeView.def.linkTargetTable) {
+      autocompleteValidationRef.current += 1;
       setAutocompleteSuggestions([]);
+      setAutocompleteHighlight(null);
       return;
     }
     const target = activeView.def.linkTargetTable;
     const query = activeView.value.trim();
     let cancelled = false;
+    const autocompleteRequest = ++autocompleteValidationRef.current;
+    setAutocompleteSuggestions([]);
+    setAutocompleteHighlight(null);
     setAutocompleteLoading(true);
     const timer = setTimeout(async () => {
       try {
         const res: any = await api.search(profile, target, query, 8, 0);
-        if (cancelled) return;
+        if (cancelled || autocompleteRequest !== autocompleteValidationRef.current) return;
         const hits: any[] = res.hits ?? res.results ?? [];
-        setAutocompleteSuggestions(hits.map((hit: any) => ({
-          id: String(hit.id),
-          label: (hit.row_display_values ?? hit.rowDisplayValues ?? []).join(" · ") || String(hit.id),
-        })));
+        setAutocompleteHighlight(null);
+        setAutocompleteSuggestions(hits.flatMap((hit: any) => {
+          const assessment = assessSearchHit(hit);
+          return assessment.kind === "current" ? [{
+            id: assessment.id,
+            label: (hit.row_display_values ?? hit.rowDisplayValues ?? []).join(" · ") || assessment.id,
+          }] : [];
+        }));
       } catch {
-        if (!cancelled) setAutocompleteSuggestions([]);
+        if (!cancelled && autocompleteRequest === autocompleteValidationRef.current) {
+          setAutocompleteHighlight(null);
+          setAutocompleteSuggestions([]);
+        }
       } finally {
-        if (!cancelled) setAutocompleteLoading(false);
+        if (!cancelled && autocompleteRequest === autocompleteValidationRef.current) setAutocompleteLoading(false);
       }
     }, 250);
     return () => {
@@ -674,6 +696,52 @@ export default function RecordPage() {
       clearTimeout(timer);
     };
   }, [form, editing, activeView?.def.isLink, activeView?.def.linkTargetTable, activeView?.value, profile]);
+
+  async function chooseAutocompleteSuggestion(field: FieldView, suggestion: any) {
+    if (!field.def.linkTargetTable || autocompleteLoading) return;
+    const validation = ++autocompleteValidationRef.current;
+    setAutocompleteLoading(true);
+    try {
+      const response = await api.getRecord(profile, field.def.linkTargetTable, suggestion.id);
+      const stillOffered = autocompleteSuggestions.some((candidate) => candidate.id === suggestion.id);
+      if (validation !== autocompleteValidationRef.current || !stillOffered || !responseMatchesSearchHit(response, suggestion.id)) {
+        throw new Error("Stale search hit");
+      }
+      updateField(field.def.dataKey, suggestion.id);
+      setAutocompleteSuggestions([]);
+      setAutocompleteHighlight(null);
+    } catch {
+      if (validation === autocompleteValidationRef.current) {
+        setAutocompleteSuggestions([]);
+        setAutocompleteHighlight(null);
+        setError("That linked record is archived or no longer available. Search again to select a current record.");
+      }
+    } finally {
+      if (validation === autocompleteValidationRef.current) setAutocompleteLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    setAutocompleteHighlight(null);
+  }, [active, activeView?.value]);
+
+  useEffect(() => {
+    if (autocompleteHighlight === null) return;
+    document.getElementById(`record-link-option-${active}-${autocompleteHighlight}`)?.scrollIntoView({ block: "nearest" });
+  }, [active, autocompleteHighlight]);
+
+  useEffect(() => {
+    if (!confirmDelete && !confirmArchive) return;
+    const dismissConfirmation = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setConfirmDelete(false);
+      setConfirmArchive(false);
+    };
+    window.addEventListener("keydown", dismissConfirmation);
+    return () => window.removeEventListener("keydown", dismissConfirmation);
+  }, [confirmDelete, confirmArchive]);
 
   useEffect(() => {
     if (editing) return;
@@ -1151,6 +1219,11 @@ export default function RecordPage() {
 
   async function handleDelete() {
     if (!recordId) return;
+    if (form?.hasUnsavedChanges) {
+      setConfirmDelete(false);
+      setError("Unsaved changes — save or discard before deleting this record.");
+      return;
+    }
     if (mutationGuard) { setError(mutationGuard); return; }
     setBusy(true);
     try {
@@ -1218,6 +1291,30 @@ export default function RecordPage() {
     openExactRecordNow(target);
   }
 
+  function startNewRow(current: FormStateShape) {
+    const next: FormStateShape = {
+      ...current,
+      values: [...current.values],
+      baselineValues: [...current.baselineValues],
+      stickyValues: { ...current.stickyValues },
+      lastRowValues: { ...current.lastRowValues },
+      linkDisplayMap: { ...current.linkDisplayMap },
+      carryRules: { ...current.carryRules },
+      quantityLedgerFields: new Set(current.quantityLedgerFields),
+      serverOwnedFields: new Set(current.serverOwnedFields),
+      referenceDisplayFields: new Set(current.referenceDisplayFields),
+      childReferenceFields: new Set(current.childReferenceFields),
+    };
+    beginNewRow(next);
+    clearCommittedRowLedger();
+    setForm(next);
+    setViewingArchived(false);
+    setActive(firstEditableField(
+      next.fields.map((field, index) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(next, index) })),
+    ) ?? 0);
+    setEditing(true);
+  }
+
   function handleGoToDefinition(view: FieldView) {
     if (!form) return;
     const target = resolveGoToDefinition(form, view.index);
@@ -1232,7 +1329,12 @@ export default function RecordPage() {
       const [p, t] = target.path.split("/");
       if (confirmDiscardUnsavedChanges()) {
         if (formRef.current?.hasUnsavedChanges) clearDraft(formRef.current);
-        ws.setSelectedTable(t, p);
+        if (p === profile && t === table) {
+          startNewRow(form);
+        } else {
+          pendingNewRowRef.current = `${p}/${t}`;
+          ws.setSelectedTable(t, p);
+        }
       }
     }
   }
@@ -1298,29 +1400,7 @@ export default function RecordPage() {
             ) : !editing ? (
               <>
                 <Button type="button" size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
-                <Button type="button" size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => {
-                  const next: FormStateShape = {
-                    ...form,
-                    values: [...form.values],
-                    baselineValues: [...form.baselineValues],
-                    stickyValues: { ...form.stickyValues },
-                    lastRowValues: { ...form.lastRowValues },
-                    linkDisplayMap: { ...form.linkDisplayMap },
-                    carryRules: { ...form.carryRules },
-                    quantityLedgerFields: new Set(form.quantityLedgerFields),
-                    serverOwnedFields: new Set(form.serverOwnedFields),
-                    referenceDisplayFields: new Set(form.referenceDisplayFields),
-                    childReferenceFields: new Set(form.childReferenceFields),
-                  };
-                  beginNewRow(next);
-                  clearCommittedRowLedger();
-                  setForm(next);
-                  setViewingArchived(false);
-                  setActive(firstEditableField(
-                    fieldViews.map((field) => ({ computed: field.def.isComputed, filterLocked: field.filterLocked })),
-                  ) ?? 0);
-                  setEditing(true);
-                }}>New</Button>
+                <Button type="button" size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => startNewRow(form)}>New</Button>
               </>
             ) : (
               <>
@@ -1356,7 +1436,7 @@ export default function RecordPage() {
               if (archiveBlockedReason) { setError(archiveBlockedReason); return; }
               setConfirmArchive(true);
             }}>Archive</Button>}
-            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="destructive" className="h-7" disabled={busy || !recordId || confirmDelete} onClick={() => setConfirmDelete(true)}>Delete</Button>}
+            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="destructive" className="h-7" disabled={busy || dirty || !recordId || confirmDelete} title={dirty ? "Save or discard the draft before deleting this record." : undefined} onClick={() => setConfirmDelete(true)}>Delete</Button>}
           </div>
         </div>
       )}
@@ -1376,13 +1456,13 @@ export default function RecordPage() {
       {confirmDelete && !viewingArchived && (
         <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-2 py-2">
           <div className="text-xs"><AlertTitle className="text-xs">Delete record #{recordId} permanently?</AlertTitle><AlertDescription className="text-xs">This cannot be undone.</AlertDescription></div>
-          <div className="flex gap-1.5"><Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" onClick={() => setConfirmDelete(false)}>Keep</Button><Button type="button" tabIndex={editing ? -1 : undefined} variant="destructive" size="sm" className="h-7" disabled={busy} onClick={handleDelete}>Delete</Button></div>
+          <div className="flex gap-1.5"><Button type="button" autoFocus variant="outline" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmDelete(false)}>Keep</Button><Button type="button" variant="destructive" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" disabled={busy || dirty} onClick={handleDelete}>Delete</Button></div>
         </Alert>
       )}
       {confirmArchive && !viewingArchived && (
         <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
           <div className="text-xs"><AlertTitle className="text-xs">Archive version #{recordId}?</AlertTitle><AlertDescription className="text-xs text-amber-900 dark:text-amber-200">Existing refs keep this version.</AlertDescription></div>
-          <div className="flex gap-1.5"><Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" onClick={() => setConfirmArchive(false)}>Cancel</Button><Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={busy} onClick={handleArchive}>Archive</Button></div>
+          <div className="flex gap-1.5"><Button type="button" autoFocus variant="outline" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmArchive(false)}>Cancel</Button><Button type="button" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" disabled={busy} onClick={handleArchive}>Archive</Button></div>
         </Alert>
       )}
 
@@ -1433,15 +1513,50 @@ export default function RecordPage() {
                           {f.def.dataType.toLowerCase().includes("text") && f.def.originalDisplayName.length > 20 ? (
                             <Textarea value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="field-sizing-fixed min-h-24 resize-y overflow-auto text-sm" autoFocus={isActive} />
                           ) : (
-                            <Input value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="h-8 text-sm" type={f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric") ? "text" : f.def.dataType.toLowerCase().includes("password") ? "password" : "text"} autoFocus={isActive} />
+                            <Input
+                              value={f.value}
+                              onChange={(e) => updateField(f.def.dataKey, e.target.value)}
+                              onKeyDown={f.def.isLink ? (event) => {
+                                if (event.key === "Escape" && (autocompleteSuggestions.length > 0 || autocompleteLoading)) {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  autocompleteValidationRef.current += 1;
+                                  setAutocompleteSuggestions([]);
+                                  setAutocompleteHighlight(null);
+                                  setAutocompleteLoading(false);
+                                } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && autocompleteSuggestions.length > 0) {
+                                  event.preventDefault();
+                                  setAutocompleteHighlight((current) => {
+                                    if (current === null) return event.key === "ArrowDown" ? 0 : autocompleteSuggestions.length - 1;
+                                    const delta = event.key === "ArrowDown" ? 1 : -1;
+                                    return (current + delta + autocompleteSuggestions.length) % autocompleteSuggestions.length;
+                                  });
+                                } else if (event.key === "Enter" && autocompleteHighlight !== null) {
+                                  const suggestion = autocompleteSuggestions[autocompleteHighlight];
+                                  if (suggestion) {
+                                    event.preventDefault();
+                                    void chooseAutocompleteSuggestion(f, suggestion);
+                                  }
+                                }
+                              } : undefined}
+                              placeholder={f.def.originalDisplayName}
+                              className="h-8 text-sm"
+                              type={f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric") ? "text" : f.def.dataType.toLowerCase().includes("password") ? "password" : "text"}
+                              autoFocus={isActive}
+                              role={f.def.isLink ? "combobox" : undefined}
+                              aria-autocomplete={f.def.isLink ? "list" : undefined}
+                              aria-expanded={f.def.isLink ? autocompleteSuggestions.length > 0 || autocompleteLoading : undefined}
+                              aria-controls={f.def.isLink && (autocompleteSuggestions.length > 0 || autocompleteLoading) ? `record-link-listbox-${f.index}` : undefined}
+                              aria-activedescendant={f.def.isLink && autocompleteHighlight !== null ? `record-link-option-${f.index}-${autocompleteHighlight}` : undefined}
+                            />
                           )}
                           {f.def.isLink && f.def.linkTargetTable && (autocompleteSuggestions.length > 0 || autocompleteLoading) && (
-                            <div className="max-h-[40dvh] overflow-y-auto rounded-md border bg-card shadow-sm">
+                            <div id={`record-link-listbox-${f.index}`} role="listbox" className="max-h-[40dvh] overflow-y-auto overscroll-contain rounded-md border bg-card shadow-sm">
                               {autocompleteLoading && autocompleteSuggestions.length === 0 ? (
                                 <div className="px-3 py-2 text-xs text-muted-foreground">Searching…</div>
                               ) : (
-                                autocompleteSuggestions.map((s) => (
-                                  <Button type="button" variant="ghost" key={s.id} onClick={() => updateField(f.def.dataKey, s.id)} className="h-auto w-full justify-start rounded-none px-3 py-1.5 text-left text-sm">
+                                autocompleteSuggestions.map((s, suggestionIndex) => (
+                                  <Button type="button" variant="ghost" role="option" id={`record-link-option-${f.index}-${suggestionIndex}`} aria-selected={autocompleteHighlight === suggestionIndex} data-state={autocompleteHighlight === suggestionIndex ? "selected" : undefined} key={s.id} onMouseEnter={() => setAutocompleteHighlight(suggestionIndex)} onClick={() => void chooseAutocompleteSuggestion(f, s)} className={`h-auto min-h-8 w-full justify-start rounded-none px-3 py-1.5 text-left text-sm [@media(pointer:coarse)]:min-h-10 ${autocompleteHighlight === suggestionIndex ? "bg-accent text-accent-foreground" : ""}`}>
                                     <span className="min-w-0 flex-1 break-words text-left">{s.label}</span>
                                     <Badge variant="outline" className="shrink-0 text-[10px]">#{s.id}</Badge>
                                   </Button>
@@ -1452,9 +1567,9 @@ export default function RecordPage() {
                         </div>
                       ) : isActive && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
                         <div className="flex gap-1.5" data-record-field-editor>
-                          <Button type="button" autoFocus size="sm" className="h-7" variant={f.value === "true" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "true")}>Yes</Button>
-                          <Button type="button" size="sm" className="h-7" variant={f.value === "false" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "false")}>No</Button>
-                          <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => updateField(f.def.dataKey, "")}>Clear</Button>
+                          <Button type="button" autoFocus size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" variant={f.value === "true" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "true")}>Yes</Button>
+                          <Button type="button" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" variant={f.value === "false" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "false")}>No</Button>
+                          <Button type="button" size="sm" variant="ghost" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => updateField(f.def.dataKey, "")}>Clear</Button>
                         </div>
                       ) : (
                         <div className={`break-words text-sm ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`}>{f.linkDisplay ?? f.displayValue}</div>
@@ -1468,9 +1583,9 @@ export default function RecordPage() {
                           {(f.def.isLink) && (
                             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                               {!viewingArchived && f.def.linkTargetTable && (
-                                <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-6 text-xs" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>Pick…</Button>
+                                <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>Pick…</Button>
                               )}
-                              {(!viewingArchived || !!f.value) && <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-6 text-xs" onClick={() => {
+                              {(!viewingArchived || !!f.value) && <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => {
                                 if (!f.value) { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable ?? ""); setLinkPickerOpen(true); return; }
                                 handleGoToDefinition(f);
                               }}>{f.value ? "Open" : "New"}</Button>}

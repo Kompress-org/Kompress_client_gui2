@@ -77,8 +77,8 @@ export default function ExportPage() {
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><FileOutput className="h-6 w-6 text-primary" /> Export CSV</h1>
         <p className="text-sm text-muted-foreground">Preview and safely export the table to a CSV file. Non-overwriting safe export (create_new guard, portable filename). Mirrors the web export — same column set and write_csv_record quoting.</p>
       </div>
-      {error && <Alert variant={error.includes("Choose") || error.includes("required") ? "default" : "destructive"}><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
-      {success && <Alert><AlertDescription className="whitespace-pre-wrap">{success}</AlertDescription></Alert>}
+      {error && <Alert variant={error.includes("Choose") || error.includes("required") ? "default" : "destructive"}><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
+      {success && <Alert><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{success}</AlertDescription></Alert>}
 
       <Card>
         <CardHeader>
@@ -116,7 +116,7 @@ export default function ExportPage() {
                   <span className="text-muted-foreground">Table header:</span> {previewTableHeaders.join(" , ")}
                 </div>
               )}
-              <div className="max-h-[380px] min-w-0 max-w-full overflow-auto rounded-lg border">
+              <div className="max-h-[380px] min-w-0 max-w-full overflow-x-hidden overflow-y-auto rounded-lg border">
                   <Table>
                     <TableHeader className="sticky top-0 bg-card z-10">
                       <TableRow>

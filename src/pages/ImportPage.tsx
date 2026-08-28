@@ -80,8 +80,8 @@ export default function ImportPage() {
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><FileInput className="h-6 w-6 text-primary" /> Import CSV</h1>
         <p className="text-sm text-muted-foreground">Preview and atomically import CSV into the selected table. Either all staged rows land or none do — same staging flow as the web import (profile header → table/column headers → typed rows).</p>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
-      {result && <Alert><AlertDescription className="whitespace-pre-wrap flex gap-2"><CheckCircle2 className="h-4 w-4 text-green-600 shrink-0 mt-0.5" /> {result}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
+      {result && <Alert><AlertDescription className="flex min-w-0 gap-2 whitespace-pre-wrap [overflow-wrap:anywhere]"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" /><span className="min-w-0 [overflow-wrap:anywhere]">{result}</span></AlertDescription></Alert>}
       {imported && <Alert><AlertDescription>Import completed atomically. Re-preview or choose another file to import again.</AlertDescription></Alert>}
 
       <Card>
@@ -130,7 +130,7 @@ export default function ImportPage() {
                 </div>
               )}
 
-              <div className="max-h-[380px] min-w-0 max-w-full overflow-auto rounded-lg border">
+              <div className="max-h-[380px] min-w-0 max-w-full overflow-x-hidden overflow-y-auto rounded-lg border">
                   <Table>
                     <TableHeader className="sticky top-0 bg-card z-10">
                       <TableRow>

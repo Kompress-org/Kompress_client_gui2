@@ -16,7 +16,7 @@ import { applyTypography } from "@/lib/typography";
 import { CURATED_THEMES } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from "@/lib/settings/config";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 
 const settingsTabClassName =
   "px-4 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground";
@@ -132,6 +132,7 @@ export default function SettingsPage() {
   const savedRef = useRef(saved);
   const draftRef = useRef(draft);
   const loadedRef = useRef(false);
+  const confirmedNavigationDiscardRef = useRef(false);
 
   useEffect(() => {
     setActiveTab(settingsTabFromQuery(requestedTab));
@@ -227,8 +228,13 @@ export default function SettingsPage() {
     draftRef.current = draft;
   }, [draft]);
 
+  useEffect(() => registerUnsavedDiscardHandler(() => {
+    confirmedNavigationDiscardRef.current = true;
+    storeSessionDraft(null);
+  }), []);
+
   useEffect(() => () => {
-    if (!loadedRef.current || sameSettings(draftRef.current, savedRef.current)) return;
+    if (confirmedNavigationDiscardRef.current || !loadedRef.current || sameSettings(draftRef.current, savedRef.current)) return;
     const sessionDraft = { ...draftRef.current };
     toast.warning("Settings are not saved to disk", {
       id: unsavedToastId,
@@ -275,6 +281,7 @@ export default function SettingsPage() {
   }, [draft.fontFamily, draft.fontSize, loaded]);
 
   function updateDraft(patch: Partial<SettingsDraft>) {
+    confirmedNavigationDiscardRef.current = false;
     setDraft((current) => ({ ...current, ...patch }));
   }
 
@@ -385,7 +392,7 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Input placeholder="Search themes…" value={themeSearch} onChange={(event) => setThemeSearch(event.target.value)} className="w-full min-w-0 sm:max-w-xs" />
-                <span className="text-xs text-muted-foreground">Showing {filteredCurated.length} featured{showAllThemes ? ` + ${filteredExtra.length} more` : ""} · saved: <span className="font-medium text-foreground">{saved.theme}</span></span>
+                <span className="min-w-0 break-words text-xs text-muted-foreground">Showing {filteredCurated.length} featured{showAllThemes ? ` + ${filteredExtra.length} more` : ""} · saved: <span className="break-all font-medium text-foreground">{saved.theme}</span></span>
               </div>
               {themeChanged && <Alert><AlertDescription>Previewing <span className="font-medium">{draft.theme}</span>. Save changes to keep it, or discard to return to <span className="font-medium">{saved.theme}</span>.</AlertDescription></Alert>}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">

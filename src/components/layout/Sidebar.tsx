@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { cn, initials } from "@/lib/utils";
 import { useAuth, useUi, useWorkspace } from "@/stores/app";
 import { api } from "@/api/tauri";
@@ -70,6 +70,7 @@ const admin: NavItem[] = [
 
 function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?: () => void }) {
   const ws = useWorkspace();
+  const location = useLocation();
   const disabled = !!item.needTable && !ws.selectedTable;
   const Icon = item.icon;
   const link = (
@@ -80,7 +81,7 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
           e.preventDefault();
           return;
         }
-        if (item.to !== "/record" && !confirmDiscardUnsavedChanges()) {
+        if ((item.to !== "/record" || location.pathname !== "/record") && !confirmDiscardUnsavedChanges()) {
           e.preventDefault();
           return;
         }
@@ -98,6 +99,12 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
       <Icon className="h-4 w-4 shrink-0" />
       {!collapsed && <span className="truncate">{item.label}</span>}
     </NavLink>
+  );
+  const linkWithTooltip = (
+    <Tooltip>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      <TooltipContent side="right">{item.label}</TooltipContent>
+    </Tooltip>
   );
   if (!collapsed) {
     if (!item.settingsTo) return link;
@@ -123,12 +130,7 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
       </div>
     );
   }
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent side="right">{item.label}</TooltipContent>
-    </Tooltip>
-  );
+  return linkWithTooltip;
 }
 
 export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" | "drawer"; onClose?: () => void }) {
@@ -136,6 +138,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
   const ui = useUi();
   const ws = useWorkspace();
   const nav = useNavigate();
+  const location = useLocation();
   const [moreOpen, setMoreOpenRaw] = useState(() => {
     try {
       const raw = localStorage.getItem("ui:sidebarMoreOpen");
@@ -144,7 +147,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
       return true;
     }
   });
-  const collapsed = ui.sidebarCollapsed;
+  const collapsed = variant === "desktop" && ui.sidebarCollapsed;
   const toggleMoreOpen = () => {
     setMoreOpenRaw((prev) => {
       const next = !prev;
@@ -181,12 +184,12 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
   }
 
   return (
-    <aside className={cn("flex h-full min-h-0 w-full max-w-[260px] shrink-0 flex-col overflow-hidden border-r bg-sidebar text-sidebar-foreground", variant === "desktop" && "hidden md:flex")}>
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white font-bold text-sidebar">k</div>
-        <span className="min-w-0 truncate text-sm font-semibold tracking-tight">komp_ac</span>
-        <Button variant="ghost" size="icon" aria-label={variant === "drawer" ? "Close navigation" : "Collapse sidebar"} title={variant === "drawer" ? "Close navigation" : "Collapse sidebar"} className="ml-auto h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground" onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}>
-          {variant === "drawer" ? <X className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+    <aside className={cn("flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-r bg-sidebar text-sidebar-foreground", collapsed ? "w-11" : "w-full max-w-[260px]", variant === "desktop" && "hidden md:flex")}>
+      <div className={cn("flex h-11 shrink-0 items-center border-b border-white/10", collapsed ? "justify-center" : "gap-2 px-3")}>
+        {!collapsed && <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white font-bold text-sidebar">k</div>}
+        {!collapsed && <span className="min-w-0 truncate text-sm font-semibold tracking-tight">komp_ac</span>}
+        <Button variant="ghost" size="icon" aria-label={variant === "drawer" ? "Close navigation" : collapsed ? "Expand sidebar" : "Collapse sidebar"} title={variant === "drawer" ? "Close navigation" : collapsed ? "Expand sidebar" : "Collapse sidebar"} className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground", !collapsed && "ml-auto")} onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}>
+          {variant === "drawer" ? <X className="h-4 w-4" /> : collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </Button>
       </div>
 
@@ -234,21 +237,26 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
       <div className="shrink-0 border-t border-white/10 p-1.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className={cn("h-auto w-full justify-start gap-2 px-2 py-1.5 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground")}>
+            <Button variant="ghost" aria-label={collapsed ? `Account menu for ${auth.username}` : undefined} title={collapsed ? `Account menu for ${auth.username}` : undefined} className={cn("h-auto w-full gap-2 py-1.5 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground", collapsed ? "justify-center px-0" : "justify-start px-2")}>
               <Avatar className="size-7"><AvatarFallback className="bg-white/15 text-xs text-sidebar-foreground">{initials(auth.username)}</AvatarFallback></Avatar>
-              <>
+              {!collapsed && <>
                 <div className="min-w-0 text-left">
                   <div className="truncate text-sm font-medium leading-none">{auth.username}</div>
                   <div className="truncate text-xs opacity-60">{auth.role}</div>
                 </div>
                 <ChevronDown className="ml-auto h-4 w-4 opacity-60" />
-              </>
+              </>}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-56">
             <DropdownMenuLabel>Signed in as {auth.username}</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => { if (confirmDiscardUnsavedChanges()) { nav("/settings"); onClose?.(); } }}><Settings className="mr-2 h-4 w-4" />Settings</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => {
+              if (location.pathname !== "/settings" && confirmDiscardUnsavedChanges()) {
+                nav("/settings");
+                onClose?.();
+              }
+            }}><Settings className="mr-2 h-4 w-4" />Settings</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={async () => {
               if (!confirmDiscardUnsavedChanges()) return;
