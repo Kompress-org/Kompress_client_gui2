@@ -27,10 +27,11 @@ import {
   STRUCT_VALIDATION,
 } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { useTranslation } from "@/i18n";
 
 type NavItem = {
   to: string;
-  label: string;
+  labelKey: string;
   icon: any;
   needTable?: boolean;
   admin?: boolean;
@@ -40,32 +41,32 @@ type NavItem = {
 };
 
 const primary: NavItem[] = [
-  { to: "/home", label: "Home", icon: House },
-  { to: "/tables", label: "Tables", icon: Table2 },
-  { to: "/record", label: "Record", icon: Database, needTable: true, settingsTo: "/settings?tab=record" },
+  { to: "/home", labelKey: "nav-home", icon: House },
+  { to: "/tables", labelKey: "nav-tables", icon: Table2 },
+  { to: "/record", labelKey: "nav-record", icon: Database, needTable: true, settingsTo: "/settings?tab=record" },
 ];
 
 const tools: NavItem[] = [
-  { to: "/search", label: "Search", icon: Search },
-  { to: "/documents", label: "Documents", icon: Files },
-  { to: "/history", label: "History", icon: History },
-  { to: "/print", label: "Print", icon: Printer },
+  { to: "/search", labelKey: "nav-search", icon: Search },
+  { to: "/documents", labelKey: "nav-documents", icon: Files },
+  { to: "/history", labelKey: "nav-history", icon: History },
+  { to: "/print", labelKey: "nav-print", icon: Printer },
 ];
 
 const accountantTools: NavItem[] = [
-  { to: "/import", label: "Import CSV", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
-  { to: "/export", label: "Export CSV", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
-  { to: "/analytics", label: "Analytics", icon: ChartNoAxesCombined, needPerm: (p) => p.some((x) => x.object.startsWith("data:") && x.action === "read") },
+  { to: "/import", labelKey: "nav-import", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
+  { to: "/export", labelKey: "nav-export", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
+  { to: "/analytics", labelKey: "nav-analytics", icon: ChartNoAxesCombined, needPerm: (p) => p.some((x) => x.object.startsWith("data:") && x.action === "read") },
 ];
 
 const admin: NavItem[] = [
-  { to: "/admin", label: "Admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
-  { to: "/permissions", label: "Permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
-  { to: "/design", label: "Design", icon: Palette, needPerm: (p) => canManage(p, STRUCT_TABLE) },
-  { to: "/create-table", label: "Create table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
-  { to: "/logic", label: "Table logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
-  { to: "/validation", label: "Validations", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
-  { to: "/exchange-rates", label: "Exchange rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
+  { to: "/admin", labelKey: "nav-admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
+  { to: "/permissions", labelKey: "nav-permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
+  { to: "/design", labelKey: "nav-design", icon: Palette, needPerm: (p) => canManage(p, STRUCT_TABLE) },
+  { to: "/create-table", labelKey: "nav-create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
+  { to: "/logic", labelKey: "nav-table-logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
+  { to: "/validation", labelKey: "nav-validations", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
+  { to: "/exchange-rates", labelKey: "nav-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
 ];
 
 function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?: () => void }) {
@@ -73,6 +74,8 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
   const location = useLocation();
   const disabled = !!item.needTable && !ws.selectedTable;
   const Icon = item.icon;
+  const { t } = useTranslation();
+  const label = t(item.labelKey);
   const link = (
     <NavLink
       to={item.to}
@@ -97,13 +100,13 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
       }
     >
       <Icon className="h-4 w-4 shrink-0" />
-      {!collapsed && <span className="truncate">{item.label}</span>}
+      {!collapsed && <span className="truncate">{label}</span>}
     </NavLink>
   );
   const linkWithTooltip = (
     <Tooltip>
       <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent side="right">{item.label}</TooltipContent>
+      <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
   );
   if (!collapsed) {
@@ -116,8 +119,8 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
           size="icon-xs"
           disabled={disabled}
           className="h-8 w-8 text-sidebar-foreground/50 opacity-0 hover:bg-white/10 hover:text-sidebar-foreground group-hover:opacity-100 focus-visible:opacity-100"
-          aria-label={`${item.label} settings`}
-          title={`${item.label} settings`}
+          aria-label={t("nav-item-settings", { item: label })}
+          title={t("nav-item-settings", { item: label })}
           onClick={() => {
             if (confirmDiscardUnsavedChanges()) {
               window.location.hash = `#${item.settingsTo}`;
@@ -147,6 +150,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
       return true;
     }
   });
+  const { t } = useTranslation();
   const collapsed = variant === "desktop" && ui.sidebarCollapsed;
   const toggleMoreOpen = () => {
     setMoreOpenRaw((prev) => {
@@ -173,8 +177,8 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
       <Button
         variant="outline"
         size="icon"
-        aria-label="Expand sidebar"
-        title="Expand sidebar"
+        aria-label={t("nav-expand-sidebar")}
+        title={t("nav-expand-sidebar")}
         className="fixed left-2 top-1.5 z-50 hidden h-8 w-8 bg-background shadow-sm md:inline-flex"
         onClick={() => ui.toggleSidebar()}
       >
@@ -184,11 +188,18 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
   }
 
   return (
-    <aside className={cn("flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-r bg-sidebar text-sidebar-foreground", collapsed ? "w-11" : "w-full max-w-[260px]", variant === "desktop" && "hidden md:flex")}>
+    <aside
+      className={cn(
+        "flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-r bg-sidebar text-sidebar-foreground",
+        variant === "desktop"
+          ? "hidden w-[var(--sidebar-expanded-width)] max-w-[50vw] md:flex"
+          : "w-full max-w-none",
+      )}
+    >
       <div className={cn("flex h-11 shrink-0 items-center border-b border-white/10", collapsed ? "justify-center" : "gap-2 px-3")}>
         {!collapsed && <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white font-bold text-sidebar">k</div>}
         {!collapsed && <span className="min-w-0 truncate text-sm font-semibold tracking-tight">komp_ac</span>}
-        <Button variant="ghost" size="icon" aria-label={variant === "drawer" ? "Close navigation" : collapsed ? "Expand sidebar" : "Collapse sidebar"} title={variant === "drawer" ? "Close navigation" : collapsed ? "Expand sidebar" : "Collapse sidebar"} className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground", !collapsed && "ml-auto")} onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}>
+        <Button variant="ghost" size="icon" aria-label={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")} title={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")} className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground", !collapsed && "ml-auto")} onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}>
           {variant === "drawer" ? <X className="h-4 w-4" /> : collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </Button>
       </div>
@@ -203,7 +214,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
 
           <div>
             <Button variant="ghost" size="sm" onClick={toggleMoreOpen} className="h-7 w-full justify-start px-3 py-0 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:bg-white/10 hover:text-sidebar-foreground">
-              <Ellipsis className="h-3 w-3" /> Workspace {moreOpen ? <ChevronsUp className="ml-auto h-3 w-3" /> : <ChevronsDown className="ml-auto h-3 w-3" />}
+              <Ellipsis className="h-3 w-3" /> {t("nav-workspace")} {moreOpen ? <ChevronsUp className="ml-auto h-3 w-3" /> : <ChevronsDown className="ml-auto h-3 w-3" />}
             </Button>
             {moreOpen && (
               <nav className="mt-0.5 space-y-0.5">
@@ -215,7 +226,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           {visibleAccountant.length > 0 && (
             <>
               <Separator className="my-1 bg-white/10" />
-              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Data & Reports</div>
+              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">{t("nav-data-reports")}</div>
               <nav className="space-y-0.5">
                 {visibleAccountant.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
               </nav>
@@ -225,7 +236,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           {visibleAdmin.length > 0 && (
             <>
               <Separator className="my-1 bg-white/10" />
-              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">Management</div>
+              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">{t("nav-management")}</div>
               <nav className="space-y-0.5">
                 {visibleAdmin.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
               </nav>
@@ -237,7 +248,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
       <div className="shrink-0 border-t border-white/10 p-1.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" aria-label={collapsed ? `Account menu for ${auth.username}` : undefined} title={collapsed ? `Account menu for ${auth.username}` : undefined} className={cn("h-auto w-full gap-2 py-1.5 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground", collapsed ? "justify-center px-0" : "justify-start px-2")}>
+            <Button variant="ghost" aria-label={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined} title={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined} className={cn("h-auto w-full gap-2 py-1.5 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground", collapsed ? "justify-center px-0" : "justify-start px-2")}>
               <Avatar className="size-7"><AvatarFallback className="bg-white/15 text-xs text-sidebar-foreground">{initials(auth.username)}</AvatarFallback></Avatar>
               {!collapsed && <>
                 <div className="min-w-0 text-left">
@@ -249,14 +260,14 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-56">
-            <DropdownMenuLabel>Signed in as {auth.username}</DropdownMenuLabel>
+            <DropdownMenuLabel>{t("nav-signed-in-as", { username: auth.username })}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => {
               if (location.pathname !== "/settings" && confirmDiscardUnsavedChanges()) {
                 nav("/settings");
                 onClose?.();
               }
-            }}><Settings className="mr-2 h-4 w-4" />Settings</DropdownMenuItem>
+            }}><Settings className="mr-2 h-4 w-4" />{t("nav-settings")}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={async () => {
               if (!confirmDiscardUnsavedChanges()) return;
@@ -268,7 +279,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
               nav("/login");
               onClose?.();
             }}>
-              <LogOut className="mr-2 h-4 w-4" />Sign out
+              <LogOut className="mr-2 h-4 w-4" />{t("nav-sign-out")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
