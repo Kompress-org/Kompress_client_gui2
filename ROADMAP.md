@@ -33,7 +33,9 @@ its own merge request.
   that shows the committed source row, journal lines, totals, balance, closed
   state, conversion evidence, and Record diagnostics. Dirty/new drafts are
   blocked from previewing a committed journal.
-- [ ] Add recoverable local draft snapshots for crashes and explicit discard.
+- [x] Add versioned, profile/table/row-scoped local draft snapshots with
+  explicit Restore and Discard actions, debounced recovery writes, and save
+  failure retention for crash-safe Record editing.
 
 ## Optional spreadsheet workspace
 
