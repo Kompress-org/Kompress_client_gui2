@@ -2,6 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 
 type AuthSession = { token: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string };
 type RecordId = string | number;
+export type SearchHit = { id: string; position?: number | string | null; [key: string]: unknown };
+export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits?: number };
+export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
 const wireRecordId = (id: RecordId) => String(id);
 
 export const api = {
@@ -45,7 +48,9 @@ export const api = {
     invoke<any>("get_record_version", { profileName, tableName, id: wireRecordId(id), version }),
 
   search: (profileName: string, tableName: string | null, freeQuery: string, limit?: number, offset?: number) =>
-    invoke<any>("search", { profileName, tableName, freeQuery, limit, offset }),
+    invoke<SearchResponse>("search", { profileName, tableName, freeQuery, limit, offset }),
+  searchTable: (profileName: string, tableName: string, textQuery: string, limit?: number) =>
+    invoke<SearchTableResponse>("search_table", { profileName, tableName, textQuery, limit }),
   searchVersions: (profileName: string, tableName: string | null, freeQuery: string, limit?: number, offset?: number, versionScope?: number) =>
     invoke<any>("search_versions", { profileName, tableName, freeQuery, limit, offset, versionScope }),
   searchJournals: (profileName: string, nameQuery: string, pageSize: number, pageToken: string) =>

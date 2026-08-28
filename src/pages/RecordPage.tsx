@@ -32,6 +32,7 @@ import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, get
 import { exactRecordNavigation, exactRecordTarget, normalizeRecordId, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { recordKeyboardIntent } from "@/lib/forms/keyboard";
+import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
@@ -53,6 +54,8 @@ type FieldView = {
 
 const SYSTEM_COLS = new Set(["id", "deleted", "created_at", "row_revision"]);
 type NavigationMode = "id" | "position";
+type ActiveRecordFilter = { query: string; ids: string[]; totalCount: number; limited: boolean };
+const FILTER_RESULT_LIMIT = 2000;
 
 type RecordCommandError = {
   kind?: string;
@@ -207,7 +210,7 @@ export default function RecordPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [filterQ, setFilterQ] = useState("");
-  const [filtered, setFiltered] = useState(false);
+  const [recordFilter, setRecordFilter] = useState<ActiveRecordFilter | null>(null);
   const [showPreview, setShowPreview] = useState<null | "ledger">(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -261,6 +264,8 @@ export default function RecordPage() {
   async function loadRecord(exactRecordId?: string) {
     if (!profile || !table) return;
     const loadGeneration = ++loadGenerationRef.current;
+    setRecordFilter(null);
+    setFilterQ("");
     setBusy(true);
     setError("");
     setConflictState(null);
@@ -779,6 +784,41 @@ export default function RecordPage() {
   async function handlePrevNext(dir: -1 | 1) {
     if (!form || !profile || !table) return;
     if (form.hasUnsavedChanges) { setError("Unsaved changes — save or discard first."); return; }
+    if (recordFilter) {
+      const target = filteredNavigationTarget(recordFilter.ids, form.id, dir);
+      if (!target) return;
+      setBusy(true);
+      setError("");
+      try {
+        const response: any = await api.getRecord(profile, table, target);
+        const row = response?.row ?? response;
+        const data: Record<string, string> = row?.data ?? response?.data ?? row ?? {};
+        if (!data || Object.keys(data).length === 0) {
+          setError(`Filtered row ${target} is no longer available. Refresh the filter before navigating again.`);
+          return;
+        }
+        const targetIndex = recordFilter.ids.indexOf(target);
+        const next: FormStateShape = {
+          ...form,
+          values: form.fields.map((field) => field.dataKey.startsWith("__") ? "" : data[field.dataKey] == null ? "" : String(data[field.dataKey])),
+          baselineValues: [...form.baselineValues], stickyValues: { ...form.stickyValues }, lastRowValues: { ...form.lastRowValues },
+          linkDisplayMap: {}, carryRules: { ...form.carryRules }, quantityLedgerFields: new Set(form.quantityLedgerFields),
+          serverOwnedFields: new Set(form.serverOwnedFields), referenceDisplayFields: new Set(form.referenceDisplayFields), childReferenceFields: new Set(form.childReferenceFields),
+          id: target, rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
+          currentPosition: targetIndex + 1, totalCount: recordFilter.ids.length,
+          activeFilter: { freeQuery: recordFilter.query, lockedValues: {} },
+        };
+        syncBaseline(next);
+        await hydrateLinks(next);
+        recomputeUnsavedChanges(next);
+        setForm(next);
+        ws.rememberRecord(profile, table, target);
+        setActive(0);
+        setEditing(false);
+      } catch (e: any) { setError(String(e?.message ?? e)); }
+      finally { setBusy(false); }
+      return;
+    }
     if (navigationMode === "position" && !exactPositionKnown) {
       setError("This row was opened by ID, but its ordinal position is unavailable. Reopen the table normally to use position navigation.");
       return;
@@ -889,6 +929,36 @@ export default function RecordPage() {
     }
   }
 
+  async function applyRecordFilter() {
+    const query = normalizeRecordFilterQuery(filterQ);
+    if (!query || !profile || !table || !form) return;
+    if (form.hasUnsavedChanges) { setError("Unsaved changes — save or discard before changing the filter."); return; }
+    setBusy(true);
+    setError("");
+    try {
+      const response = await api.searchTable(profile, table, query, FILTER_RESULT_LIMIT);
+      const { ids, totalCount, limited } = normalizeRecordFilterResponse(response, FILTER_RESULT_LIMIT);
+      const matchIndex = ids.indexOf(form.id);
+      const next = {
+        ...form,
+        currentPosition: matchIndex >= 0 ? matchIndex + 1 : 1,
+        totalCount: ids.length,
+        activeFilter: { freeQuery: query, lockedValues: {} },
+      };
+      setForm(next);
+      setRecordFilter({ query, ids, totalCount, limited });
+      setFilterQ(query);
+    } catch (e: any) { setError(String(e?.message ?? e)); }
+    finally { setBusy(false); }
+  }
+
+  function clearRecordFilter() {
+    if (!form || form.hasUnsavedChanges) { setError("Unsaved changes — save or discard before clearing the filter."); return; }
+    setRecordFilter(null);
+    setFilterQ("");
+    void loadRecord(form.id || undefined);
+  }
+
   async function handleDelete() {
     if (!recordId) return;
     setBusy(true);
@@ -985,6 +1055,16 @@ export default function RecordPage() {
     : navigationMode === "id" && !Number.isSafeInteger(Number(form.id))
       ? `#${form.id}`
     : `${form.currentPosition}/${form.totalCount}`;
+  const filterIndex = recordFilter ? recordFilter.ids.indexOf(form.id) : -1;
+  const filterPositionText = recordFilter
+    ? filterIndex >= 0
+      ? `${filterIndex + 1}/${recordFilter.totalCount} matches`
+      : !form.id
+        ? `new row · ${recordFilter.totalCount} matches`
+        : recordFilter.limited
+          ? "current row not in loaded matches"
+          : "current row not a match"
+    : "";
   const titleText = form?.activeFilter ? `${table} [filtered]` : (table ?? "");
 
   return (
@@ -996,17 +1076,17 @@ export default function RecordPage() {
             <h1 className="truncate text-base font-semibold tracking-tight">{titleText}</h1>
             <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
           </div>
-          {filtered && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">FILTERED</span>}
+          {recordFilter && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">FILTERED · {filterPositionText}{recordFilter.limited ? " · first 2,000" : ""}</span>}
           {dirty && <span className="shrink-0 text-[11px] text-amber-600">• Unsaved</span>}
           {busy && <span className="shrink-0 text-[11px] text-muted-foreground">Working…</span>}
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2">
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={busy || (navigationMode === "position" && !exactPositionKnown) || (form.hasUnsavedChanges ? true : form.id ? false : form.currentPosition <= 1)} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={busy || (navigationMode === "position" && !exactPositionKnown) || (form.hasUnsavedChanges ? true : !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, -1) : (navigationMode === "position" && !exactPositionKnown) || (!form.id && form.currentPosition <= 1))} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, 1) : (navigationMode === "position" && !exactPositionKnown) || !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
           <div className="ml-auto flex items-center gap-1.5">
-            <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{positionText}</span>
+            <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{recordFilter ? filterPositionText : positionText}</span>
             {!editing ? (
               <>
                 <Button type="button" size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
@@ -1044,9 +1124,9 @@ export default function RecordPage() {
       {toolsOpen && (
         <div className="rounded-lg border bg-muted/30 p-2 flex flex-wrap gap-1.5">
           <div className="flex flex-1 min-w-[180px] gap-1.5">
-            <Input value={filterQ} onChange={(e) => setFilterQ(e.target.value)} placeholder="Filter…" className="h-7 flex-1" onKeyDown={(e) => e.key === "Enter" && setFiltered(!!filterQ)} />
-            <Button size="sm" className="h-7" disabled={!filterQ || busy} onClick={() => setFiltered(true)}>Filter</Button>
-            {filtered && <Button size="sm" variant="ghost" className="h-7" onClick={() => { setFiltered(false); setFilterQ(""); }}>Clear</Button>}
+            <Input value={filterQ} onChange={(e) => setFilterQ(e.target.value)} placeholder="Search-backed filter…" className="h-7 flex-1" onKeyDown={(e) => { if (e.key === "Enter") void applyRecordFilter(); }} />
+            <Button type="button" size="sm" className="h-7" disabled={!filterQ.trim() || busy || dirty} onClick={() => void applyRecordFilter()}>Filter</Button>
+            {recordFilter && <Button type="button" size="sm" variant="ghost" className="h-7" disabled={busy || dirty} onClick={clearRecordFilter}>Clear</Button>}
           </div>
           <div className="flex flex-wrap gap-1.5">
             <Button size="sm" variant="outline" className="h-7" onClick={() => setShowPreview("ledger")}>Ledger</Button>

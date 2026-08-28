@@ -9,6 +9,7 @@ use common::proto::komp_ac::{
   ecb::ecb_service_client::EcbServiceClient,
   exchange_rates::exchange_rate_service_client::ExchangeRateServiceClient,
   search::searcher_client::SearcherClient,
+  search2::search2_client::Search2Client,
   table_definition::table_definition_client::TableDefinitionClient,
   table_script::table_script_client::TableScriptClient,
   table_structure::table_structure_service_client::TableStructureServiceClient,
@@ -27,6 +28,7 @@ pub struct GrpcClient {
   pub tables_data: TablesDataClient<Channel>,
   pub document_data: DocumentDataServiceClient<Channel>,
   pub search: SearcherClient<Channel>,
+  pub search2: Search2Client<Channel>,
   pub table_validation: TableValidationServiceClient<Channel>,
   pub accounting: AccountingClient<Channel>,
   pub exchange_rate: ExchangeRateServiceClient<Channel>,
@@ -56,6 +58,7 @@ impl GrpcClient {
       tables_data: TablesDataClient::new(channel.clone()),
       document_data: DocumentDataServiceClient::new(channel.clone()),
       search: SearcherClient::new(channel.clone()),
+      search2: Search2Client::new(channel.clone()),
       table_validation: TableValidationServiceClient::new(channel.clone()),
       accounting: AccountingClient::new(channel.clone()),
       exchange_rate: ExchangeRateServiceClient::new(channel.clone()),
@@ -278,6 +281,10 @@ impl GrpcClient {
   pub async fn search_versions(&mut self, profile_name: String, table_name: Option<String>, free_query: String, limit: Option<u32>, offset: Option<u32>, version_scope: common::proto::komp_ac::search::SearchVersionScope) -> Result<common::proto::komp_ac::search::SearchResponse> {
     let req = self.authenticated_request(common::proto::komp_ac::search::SearchRequest{ profile_name, table_name, free_query, must: vec![], limit, offset, order: None, version_scope: version_scope as i32 })?;
     Ok(self.search.search(req).await.context("SearchVersions failed")?.into_inner())
+  }
+  pub async fn search_table(&mut self, request: common::proto::komp_ac::search2::Search2Request) -> Result<common::proto::komp_ac::search2::Search2Response> {
+    let request = self.authenticated_request(request)?;
+    Ok(self.search2.search_table(request).await.context("SearchTable failed")?.into_inner())
   }
   pub async fn search_journals(&mut self, profile_name: String, name_query: String, page_size: i32, page_token: String) -> Result<common::proto::komp_ac::accounting::SearchJournalsResponse> {
     let req = self.authenticated_request(common::proto::komp_ac::accounting::SearchJournalsRequest{ profile_name, name_query, page_size, page_token })?;
