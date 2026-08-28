@@ -11,9 +11,10 @@ import {
   todayDateString,
   midnightDateTime,
   todayForField,
-} from "./behaviour";
-import { diagnosticsFor, semanticKindFor, type Diagnostic } from "./semantics";
-import { normalizeRecordId } from "./openExactRecord";
+} from "./behaviour.ts";
+import { diagnosticsFor, semanticKindFor, type Diagnostic } from "./semantics.ts";
+import { normalizeRecordId } from "./openExactRecord.ts";
+import { carrySourceFromSavedRow } from "./carrySource.ts";
 
 export type FieldDefinition = {
   originalDisplayName: string;
@@ -159,10 +160,8 @@ export function applyFilterLockedValues(state: FormStateShape): void {
 // ── new row lifecycle — mirrors FormState::begin_new_row ──────────────────
 
 function rememberRowLeft(state: FormStateShape): void {
-  if (!state.id) return;
-  const snapshot: Record<string, string> = {};
-  state.fields.forEach((f, i) => (snapshot[f.dataKey] = state.values[i] ?? ""));
-  state.lastRowValues = snapshot;
+  const snapshot = carrySourceFromSavedRow(state);
+  if (snapshot) state.lastRowValues = snapshot;
 }
 
 export function resetToEmpty(state: FormStateShape): void {
@@ -183,6 +182,24 @@ export function beginNewRow(state: FormStateShape): void {
   resetToEmpty(state);
   applyFilterLockedValues(state);
   applyCarryRules(state);
+}
+
+export function nextRowFromCommitted(committed: FormStateShape): FormStateShape {
+  const next: FormStateShape = {
+    ...committed,
+    values: [...committed.values],
+    baselineValues: [...committed.baselineValues],
+    stickyValues: { ...committed.stickyValues },
+    lastRowValues: { ...committed.lastRowValues },
+    linkDisplayMap: { ...committed.linkDisplayMap },
+    carryRules: { ...committed.carryRules },
+    quantityLedgerFields: new Set(committed.quantityLedgerFields),
+    serverOwnedFields: new Set(committed.serverOwnedFields),
+    referenceDisplayFields: new Set(committed.referenceDisplayFields),
+    childReferenceFields: new Set(committed.childReferenceFields),
+  };
+  beginNewRow(next);
+  return next;
 }
 
 export function applyCarryRules(state: FormStateShape): void {

@@ -22,6 +22,7 @@ import {
   recomputeUnsavedChanges,
   setFieldValue,
   beginNewRow,
+  nextRowFromCommitted,
   pendingLinkHydrations,
   applyLinkHydration,
   resolveGoToDefinition,
@@ -885,6 +886,7 @@ export default function RecordPage() {
         data[f.dataKey] = form.values[idx] ?? "";
       });
       let savedRecordId = form.id;
+      let committedForm = form;
       if (form.id) {
         await api.updateRecord(profile, table, form.id, data, form.rowRevision);
       } else {
@@ -906,26 +908,14 @@ export default function RecordPage() {
           next.values = [...form.values];
           next.baselineValues = [...form.baselineValues];
           syncBaseline(next);
+          committedForm = next;
           setForm(next);
           ws.rememberRecord(profile, table, next.id);
         }
       }
       clearDraft(form);
       if (opts?.andNext) {
-        const next: FormStateShape = {
-          ...form,
-          values: [...form.values],
-          baselineValues: [...form.baselineValues],
-          stickyValues: { ...form.stickyValues },
-          lastRowValues: { ...form.lastRowValues },
-          linkDisplayMap: { ...form.linkDisplayMap },
-          carryRules: { ...form.carryRules },
-          quantityLedgerFields: new Set(form.quantityLedgerFields),
-          serverOwnedFields: new Set(form.serverOwnedFields),
-          referenceDisplayFields: new Set(form.referenceDisplayFields),
-          childReferenceFields: new Set(form.childReferenceFields),
-        };
-        beginNewRow(next);
+        const next = nextRowFromCommitted(committedForm);
         clearCommittedRowLedger();
         setForm(next);
         setActive(0);

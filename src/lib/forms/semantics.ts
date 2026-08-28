@@ -3,7 +3,7 @@
 // `client/src/pages/forms/cursor.rs` + `common/src/decimal.rs`.
 // Browser-side only — no Rust deps. Keeps wire parity where it matters.
 
-import type { FormCursorPolicy } from "./behaviour";
+import type { FormCursorPolicy } from "./behaviour.ts";
 import { parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/max";
 
 // ── decimal (common/src/decimal.rs) ──────────────────────────────────────
