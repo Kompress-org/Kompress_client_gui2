@@ -47,6 +47,9 @@ its own merge request.
 - [x] Hand archived History results to Record with their exact profile, table,
   row ID, and validated version; reopen that immutable revision after reload
   instead of silently substituting the current row.
+- [x] Make archived History previews accountant-readable with unambiguous
+  archive identity, labeled field values, isolated loading and error states,
+  and optional raw JSON diagnostics.
 
 ## Optional spreadsheet workspace
 
