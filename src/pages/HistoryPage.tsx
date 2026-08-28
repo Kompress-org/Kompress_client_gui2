@@ -42,7 +42,7 @@ export default function HistoryPage() {
   const previewRequestRef = useRef(0);
 
   async function search() {
-    if (!profile || !table) { setSearchError("Choose a workspace and table first (Home → Tables → Open)."); return; }
+    if (!profile || !table) { setSearchError(tr("msg-choose-a-workspace-and-table-first-home-tables-open")); return; }
     setSearchBusy(true); setSearchError("");
     try {
       const res: any = await api.searchHistory(profile, table, q.trim());
@@ -111,7 +111,7 @@ export default function HistoryPage() {
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><History className="h-6 w-6 text-primary" />{tr("nav-history")}</h1>
           <p className="break-words text-sm text-muted-foreground">{tr("gui-archived-row-search-and-exact-archived-version-opening--2")}<span className="break-all font-medium text-foreground">{profile}/{table}</span>{tr("gui-version-scope-archived-only")}</p>
         </div>
-        <Badge variant="secondary" className="ml-auto">{rows.length} archived row(s)</Badge>
+        <Badge variant="secondary" className="ml-auto">{rows.length} {tr("msg-archived-row-s")}</Badge>
       </div>
       {searchError && <Alert variant="destructive"><AlertDescription className="min-w-0 break-words whitespace-pre-wrap">{searchError}</AlertDescription></Alert>}
 
@@ -126,7 +126,7 @@ export default function HistoryPage() {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input value={q} onChange={(e)=>setQ(e.target.value)} placeholder={tr("gui-search-archived-e-g-inv-001-or-status-archived")} className="pl-9" onKeyDown={(e)=>e.key==="Enter" && search()} />
             </div>
-            <Button onClick={search} disabled={searchBusy}>{searchBusy?"Searching…":"Search"}</Button>
+            <Button onClick={search} disabled={searchBusy}>{searchBusy?tr("msg-searching"):tr("msg-search")}</Button>
             <Button variant="outline" disabled={searchBusy || !q} onClick={() => { setQ(""); setRows([]); }}><RefreshCw className="h-4 w-4" /></Button>
           </div>
           <p className="text-xs text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" />{tr("gui-archived-rows-are-immutable-opening-a-version-shows-tha")}</p>
@@ -137,7 +137,7 @@ export default function HistoryPage() {
         <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
           <div>
             <CardTitle className="text-base">{tr("gui-results")}</CardTitle>
-            <CardDescription>{searchBusy ? "Searching archived rows…" : rows.length ? `${rows.length} archived row(s)` : "No archived rows yet"}</CardDescription>
+            <CardDescription>{searchBusy ? tr("msg-searching-archived-rows") : rows.length ? `${rows.length} archived row(s)` : tr("msg-no-archived-rows-yet")}</CardDescription>
           </div>
           {searchBusy && <Badge>{tr("gui-working")}</Badge>}
         </CardHeader>
@@ -148,7 +148,7 @@ export default function HistoryPage() {
             <div className="py-10 text-center space-y-2">
               <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
               <p className="text-sm font-medium">{tr("gui-no-archived-rows")}</p>
-              <p className="text-xs text-muted-foreground">{q.trim() ? "No archived rows match this query." : "Archive a record on the Record page to see it here, then search to find it."}</p>
+              <p className="text-xs text-muted-foreground">{q.trim() ? tr("msg-no-archived-rows-match-this-query") : tr("msg-archive-a-record-on-the-record-page-to-see-it-here-then")}</p>
             </div>
           ) : (
             <div className="rounded-md border overflow-hidden">
@@ -163,7 +163,7 @@ export default function HistoryPage() {
                       return <TableRow key={`${r.id}:${r.version}:${i}`}>
                         <TableCell className="font-medium max-w-[320px] truncate" title={r.label}>{r.label}</TableCell>
                         <TableCell>{target
-                          ? <Badge variant="outline" className="font-mono text-xs">v{target.version}</Badge>
+                          ? <Badge variant="outline" className="font-mono text-xs">{tr("msg-v")}{target.version}</Badge>
                           : <span className="text-xs font-medium text-destructive">{tr("gui-unavailable-invalid-id-or-version")}</span>}
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground truncate max-w-[180px]">{r.archived_at || "—"}</TableCell>
@@ -194,7 +194,7 @@ export default function HistoryPage() {
           </div>
           <ScrollArea className="flex-1 min-h-0 overscroll-contain pr-3 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
             {previewState.status === "loading" && <div className="space-y-2 py-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>}
-            {previewState.status === "error" && <Alert variant="destructive"><AlertDescription className="min-w-0 break-words whitespace-pre-wrap">Preview unavailable: {previewState.message}</AlertDescription></Alert>}
+            {previewState.status === "error" && <Alert variant="destructive"><AlertDescription className="min-w-0 break-words whitespace-pre-wrap">{tr("msg-preview-unavailable")}{previewState.message}</AlertDescription></Alert>}
             {previewState.status === "data" && <div className="space-y-4 py-2">
               {previewState.payload.fields.length ? (
                 <div className="rounded-md border">

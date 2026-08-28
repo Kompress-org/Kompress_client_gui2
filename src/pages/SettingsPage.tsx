@@ -72,9 +72,9 @@ async function writeSettings(candidate: SettingsDraft) {
   const endpoint = candidate.endpoint.trim();
   try {
     const parsed = new URL(endpoint);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("Unsupported protocol");
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error(tr("msg-unsupported-protocol"));
   } catch {
-    throw new Error("Enter a valid HTTP or HTTPS gRPC endpoint.");
+    throw new Error(tr("msg-enter-a-valid-http-or-https-grpc-endpoint"));
   }
 
   const snapshot = { ...candidate, endpoint };
@@ -168,7 +168,7 @@ export default function SettingsPage() {
         setRecordTableMode(config.table_override ?? "inherit");
         setRecordEffectiveMode(config.effective);
       }
-      toast.success("Record navigation updated");
+      toast.success(tr("msg-record-navigation-updated"));
     } catch (error: any) {
       setRecordSettingsError(String(error?.message ?? error));
     } finally {
@@ -185,7 +185,7 @@ export default function SettingsPage() {
       setRecordGlobalMode(config.global);
       setRecordTableMode(config.table_override ?? "inherit");
       setRecordEffectiveMode(config.effective);
-      toast.success("Table navigation updated", { description: `${recordPath} now uses ${config.effective} navigation.` });
+      toast.success(tr("msg-table-navigation-updated"), { description: `${recordPath} now uses ${config.effective} navigation.` });
     } catch (error: any) {
       setRecordSettingsError(String(error?.message ?? error));
     } finally {
@@ -239,20 +239,20 @@ export default function SettingsPage() {
   useEffect(() => () => {
     if (confirmedNavigationDiscardRef.current || !loadedRef.current || sameSettings(draftRef.current, savedRef.current)) return;
     const sessionDraft = { ...draftRef.current };
-    toast.warning("Settings are not saved to disk", {
+    toast.warning(tr("msg-settings-are-not-saved-to-disk"), {
       id: unsavedToastId,
-      description: "Your draft is kept for this session. Save it to config.toml to make it permanent.",
+      description: tr("msg-your-draft-is-kept-for-this-session-save-it-to-config-t"),
       duration: Infinity,
       action: {
-        label: "Save",
+        label: tr("msg-save"),
         onClick: () => void writeSettings(sessionDraft)
           .then(() => {
             storeSessionDraft(null);
-            toast.success("Settings saved", { description: "Your changes were written to config.toml." });
+            toast.success(tr("msg-settings-saved"), { description: tr("msg-your-changes-were-written-to-config-toml") });
           })
-          .catch((error: any) => toast.error("Settings were not saved", { description: String(error?.message ?? error) })),
+          .catch((error: any) => toast.error(tr("msg-settings-were-not-saved"), { description: String(error?.message ?? error) })),
       },
-      cancel: { label: "Dismiss", onClick: () => {} },
+      cancel: { label: tr("msg-dismiss"), onClick: () => {} },
       classNames: {
         cancelButton: "bg-warning text-warning-foreground hover:bg-warning/90",
       },
@@ -306,9 +306,9 @@ export default function SettingsPage() {
         setDraft(snapshot);
         storeSessionDraft(null);
       }
-      toast.success("Settings saved", { description: "Your changes were written to config.toml." });
+      toast.success(tr("msg-settings-saved"), { description: tr("msg-your-changes-were-written-to-config-toml") });
     } catch (error: any) {
-      toast.error("Settings were not saved", { description: String(error?.message ?? error) });
+      toast.error(tr("msg-settings-were-not-saved"), { description: String(error?.message ?? error) });
     } finally {
       setSaving(false);
     }
@@ -321,7 +321,7 @@ export default function SettingsPage() {
     setConnectionResult("");
     setConnectionError("");
     storeSessionDraft(null);
-    toast.info("Changes discarded");
+    toast.info(tr("msg-changes-discarded"));
   }
 
   async function testConnection() {
@@ -331,11 +331,11 @@ export default function SettingsPage() {
     try {
       const result = await api.testConnection(draft.endpoint.trim());
       setConnectionResult(result);
-      toast.success("Connection successful", { description: draft.endpoint.trim() });
+      toast.success(tr("msg-connection-successful"), { description: draft.endpoint.trim() });
     } catch (error: any) {
       const message = String(error?.message ?? error);
       setConnectionError(message);
-      toast.error("Connection failed", { description: message });
+      toast.error(tr("msg-connection-failed"), { description: message });
     } finally {
       setTestingConnection(false);
     }
@@ -343,16 +343,16 @@ export default function SettingsPage() {
 
   async function submitPassword(event: FormEvent) {
     event.preventDefault();
-    if (!pwCurrent.trim()) { setPwError("Current password is required"); return; }
-    if (pwNext.length < 8) { setPwError("New password must be at least 8 characters"); return; }
-    if (pwNext !== pwConfirm) { setPwError("Passwords do not match"); return; }
-    if (pwNext === pwCurrent) { setPwError("New password must differ from the current password"); return; }
+    if (!pwCurrent.trim()) { setPwError(tr("msg-current-password-is-required")); return; }
+    if (pwNext.length < 8) { setPwError(tr("msg-new-password-must-be-at-least-8-characters")); return; }
+    if (pwNext !== pwConfirm) { setPwError(tr("msg-passwords-do-not-match")); return; }
+    if (pwNext === pwCurrent) { setPwError(tr("msg-new-password-must-differ-from-the-current-password")); return; }
     setPwBusy(true);
     setPwError("");
     setPwOk("");
     try {
       await api.changePassword(pwCurrent, pwNext, pwConfirm);
-      setPwOk("Password changed");
+      setPwOk(tr("msg-password-changed"));
       setPwCurrent("");
       setPwNext("");
       setPwConfirm("");
@@ -379,7 +379,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {settingsLoadError && <Alert variant="destructive"><AlertDescription className="break-words">Settings could not be loaded, so no configuration changes are available to save. {settingsLoadError}</AlertDescription></Alert>}
+      {settingsLoadError && <Alert variant="destructive"><AlertDescription className="break-words">{tr("msg-settings-could-not-be-loaded-so-no-configuration-change")}{settingsLoadError}</AlertDescription></Alert>}
 
       <Tabs value={activeTab} onValueChange={(value) => { const tab = settingsTabFromQuery(value); setActiveTab(tab); setSearchParams(tab === "appearance" ? {} : { tab }); }} className="w-full">
         <TabsList className="h-auto max-w-full flex-wrap gap-1 border border-border bg-muted/70">
@@ -396,15 +396,15 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Input placeholder={tr("gui-search-themes")} value={themeSearch} onChange={(event) => setThemeSearch(event.target.value)} className="w-full min-w-0 sm:max-w-xs" />
-                <span className="min-w-0 break-words text-xs text-muted-foreground">Showing {filteredCurated.length} featured{showAllThemes ? ` + ${filteredExtra.length} more` : ""} · saved: <span className="break-all font-medium text-foreground">{saved.theme}</span></span>
+                <span className="min-w-0 break-words text-xs text-muted-foreground">{tr("msg-showing")}{filteredCurated.length} {tr("msg-featured")}{showAllThemes ? ` + ${filteredExtra.length} more` : ""} {tr("msg-saved-2")}<span className="break-all font-medium text-foreground">{saved.theme}</span></span>
               </div>
               {themeChanged && <Alert><AlertDescription>{tr("gui-previewing")}<span className="font-medium">{draft.theme}</span>{tr("gui-save-changes-to-keep-it-or-discard-to-return-to")}<span className="font-medium">{saved.theme}</span>.</AlertDescription></Alert>}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
                 {filteredCurated.map((theme) => <ThemePreviewCard key={theme.id} id={theme.id} label={theme.label} blurb={theme.blurb} swatches={theme.swatches} selected={saved.theme === theme.id} active={draft.theme === theme.id} onSelect={() => previewTheme(theme.id)} />)}
               </div>
-              {filteredCurated.length === 0 && <p className="text-sm text-muted-foreground">No featured themes match “{themeSearch}”.</p>}
+              {filteredCurated.length === 0 && <p className="text-sm text-muted-foreground">{tr("msg-no-featured-themes-match")}{themeSearch}”.</p>}
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>{showAllThemes ? "Hide all themes" : `Show all themes (${extraThemes.length})`}</Button>
+                <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>{showAllThemes ? tr("msg-hide-all-themes") : `Show all themes (${extraThemes.length})`}</Button>
                 <span className="text-xs text-muted-foreground">{tr("gui-additional-themes-from-your-local-theme-directory")}</span>
               </div>
               {showAllThemes && (
@@ -435,7 +435,7 @@ export default function SettingsPage() {
                   <SelectContent><SelectItem value="default">{tr("gui-default")}</SelectItem><SelectItem value="sans-serif">{tr("gui-sans-serif")}</SelectItem><SelectItem value="serif">{tr("gui-serif")}</SelectItem><SelectItem value="monospace">{tr("gui-monospace")}</SelectItem></SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2"><Label>Font size: {draft.fontSize}px</Label><Input type="range" min={10} max={24} value={draft.fontSize} onChange={(event) => updateDraft({ fontSize: Number(event.target.value) })} /></div>
+              <div className="space-y-2"><Label>{tr("msg-font-size")}{draft.fontSize}{tr("msg-px")}</Label><Input type="range" min={10} max={24} value={draft.fontSize} onChange={(event) => updateDraft({ fontSize: Number(event.target.value) })} /></div>
             </CardContent>
           </Card>
 
@@ -470,7 +470,7 @@ export default function SettingsPage() {
                     <Select value={recordTableMode} disabled={recordSettingsBusy} onValueChange={(value: "inherit" | "id" | "position") => void updateTableRecordMode(value)}>
                       <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="inherit">Use default ({recordGlobalMode})</SelectItem>
+                        <SelectItem value="inherit">{tr("msg-use-default")}{recordGlobalMode})</SelectItem>
                         <SelectItem value="id">{tr("gui-id-stable-row-ids")}</SelectItem>
                         <SelectItem value="position">{tr("gui-position-contiguous-visible-rows")}</SelectItem>
                       </SelectContent>
@@ -489,7 +489,7 @@ export default function SettingsPage() {
             <CardContent className="max-w-lg space-y-3">
               <div className="min-w-0 space-y-2"><Label>{tr("gui-grpc-endpoint")}</Label><Input className="w-full min-w-0" value={draft.endpoint} onChange={(event) => { updateDraft({ endpoint: event.target.value }); setConnectionResult(""); setConnectionError(""); }} placeholder={tr("gui-http-1-50051")} /></div>
               <div className="flex flex-wrap items-center gap-3">
-                <Button variant="outline" disabled={testingConnection || !draft.endpoint.trim()} onClick={() => void testConnection()}>{testingConnection ? "Testing…" : "Test connection"}</Button>
+                <Button variant="outline" disabled={testingConnection || !draft.endpoint.trim()} onClick={() => void testConnection()}>{testingConnection ? tr("msg-testing") : tr("msg-test-connection")}</Button>
                 {connectionResult && <span className="text-xs text-emerald-600">{tr("gui-connection-ready")}</span>}
                 {connectionError && <span className="min-w-0 break-words text-xs text-destructive">{connectionError}</span>}
               </div>

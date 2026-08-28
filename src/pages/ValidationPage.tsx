@@ -91,7 +91,7 @@ export default function ValidationPage() {
     };
     const min = num(minimum, "Minimum") ?? 0;
     const max = num(maximum, "Maximum") ?? 0;
-    if (max > 0 && min > max) throw new Error("Minimum cannot exceed maximum.");
+    if (max > 0 && min > max) throw new Error(tr("msg-minimum-cannot-exceed-maximum"));
     const warn = num(warnAt, "Warning threshold");
     const limits = (min > 0 || max > 0 || warn != null) ? {
       min, max, warn_at: warn,
@@ -106,7 +106,7 @@ export default function ValidationPage() {
       input_char: maskInputChar.trim(),
       template_char: maskTemplateChar.trim() || undefined,
     } : undefined;
-    if (mask && mask.input_char.length !== 1) throw new Error("A display mask needs exactly one input character.");
+    if (mask && mask.input_char.length !== 1) throw new Error(tr("msg-a-display-mask-needs-exactly-one-input-character"));
 
     let pattern: any = undefined;
     if (patternRules.trim()) {
@@ -118,7 +118,7 @@ export default function ValidationPage() {
         let position: any;
         if (posRaw.endsWith("+")) position = { kind: 3, start: Number(posRaw.slice(0, -1)) };
         else if (posRaw.includes(",")) position = { kind: 4, positions: posRaw.split(",").map((x) => Number(x.trim())) };
-        else if (posRaw.includes("-")) { const [a, b] = posRaw.split("-").map((x) => Number(x.trim())); if (a > b) throw new Error("A pattern range cannot end before it starts."); position = { kind: 2, start: a, end: b }; }
+        else if (posRaw.includes("-")) { const [a, b] = posRaw.split("-").map((x) => Number(x.trim())); if (a > b) throw new Error(tr("msg-a-pattern-range-cannot-end-before-it-starts")); position = { kind: 2, start: a, end: b }; }
         else position = { kind: 1, single: Number(posRaw) };
         // constraint
         const low = consRaw.toLowerCase();
@@ -150,11 +150,11 @@ export default function ValidationPage() {
   async function saveField() {
     const sel = selectedTable.trim();
     const dot = sel.indexOf(".");
-    if (dot === -1) { setError("Choose a table."); return; }
+    if (dot === -1) { setError(tr("msg-choose-a-table")); return; }
     const profile = sel.slice(0, dot);
     const table = sel.slice(dot + 1);
     const key = dataKey.trim();
-    if (!key) { setError("Enter a column."); return; }
+    if (!key) { setError(tr("msg-enter-a-column")); return; }
     setBusy(true); setError(""); setOk("");
     try {
       if (applySetName.trim()) {
@@ -170,7 +170,7 @@ export default function ValidationPage() {
 
   async function saveRule() {
     const name = ruleName.trim();
-    if (!name) { setError("Enter a rule name."); return; }
+    if (!name) { setError(tr("msg-enter-a-rule-name")); return; }
     let validation: any;
     try { validation = buildValidationPayload(); validation.data_key = ""; } catch (e: any) { setError(String(e)); return; }
     setBusy(true); setError(""); setOk("");
@@ -183,7 +183,7 @@ export default function ValidationPage() {
   async function saveSet() {
     const name = setName.trim();
     const ruleNames = setRules.split(",").map((s) => s.trim()).filter(Boolean);
-    if (!name || ruleNames.length === 0) { setError("Enter a set name and at least one reusable rule."); return; }
+    if (!name || ruleNames.length === 0) { setError(tr("msg-enter-a-set-name-and-at-least-one-reusable-rule")); return; }
     setBusy(true); setError(""); setOk("");
     try {
       const res: any = await api.upsertSet({
@@ -222,7 +222,7 @@ export default function ValidationPage() {
                 <Input value={dataKey} onChange={(e) => setDataKey(e.target.value)} placeholder={tr("td-column-label")} className="w-full min-w-0 flex-1 sm:min-w-40" />
                 <Select value={applySetName} onValueChange={setApplySetName}>
                   <SelectTrigger className="w-full min-w-0 flex-1 sm:min-w-52"><SelectValue placeholder={tr("gui-apply-set-optional")} /></SelectTrigger>
-                  <SelectContent>{sets.map((s) => <SelectItem key={s || "__none__"} value={s}>{s || "(no set)"}</SelectItem>)}</SelectContent>
+                  <SelectContent>{sets.map((s) => <SelectItem key={s || "__none__"} value={s}>{s || tr("msg-no-set")}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
               {applySetName && <p className="text-xs text-amber-600">{tr("gui-saving-applies-the-selected-set-to-this-column-the-indi")}</p>}
@@ -236,7 +236,7 @@ export default function ValidationPage() {
                 externalValidation={externalValidation} setExternalValidation={setExternalValidation} locked={locked} setLocked={setLocked}
               />}
               <div className="flex flex-wrap justify-end">
-                <Button disabled={busy || !selectedTable || !dataKey.trim()} onClick={saveField}>{busy ? "Saving…" : applySetName ? "Apply set" : "Save validation"}</Button>
+                <Button disabled={busy || !selectedTable || !dataKey.trim()} onClick={saveField}>{busy ? tr("msg-saving") : applySetName ? tr("msg-apply-set") : tr("msg-save-validation")}</Button>
               </div>
             </CardContent>
           </Card>
@@ -258,7 +258,7 @@ export default function ValidationPage() {
                 allowEmpty={allowEmpty} setAllowEmpty={setAllowEmpty} caseInsensitive={caseInsensitive} setCaseInsensitive={setCaseInsensitive}
                 externalValidation={externalValidation} setExternalValidation={setExternalValidation} locked={locked} setLocked={setLocked}
               />
-              <div className="flex justify-end"><Button disabled={busy || !ruleName.trim()} onClick={saveRule}>{busy ? "Saving…" : "Save reusable rule"}</Button></div>
+              <div className="flex justify-end"><Button disabled={busy || !ruleName.trim()} onClick={saveRule}>{busy ? tr("msg-saving") : tr("msg-save-reusable-rule")}</Button></div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -271,8 +271,8 @@ export default function ValidationPage() {
                 <Input value={setDescription} onChange={(e) => setSetDescription(e.target.value)} placeholder={tr("td-col-description")} className="min-w-0 flex-1 basis-60" />
               </div>
               <Input value={setRules} onChange={(e) => setSetRules(e.target.value)} placeholder={tr("gui-reusable-rule-names-comma-separated-and-ordered")} />
-              <p className="text-xs text-muted-foreground">Available: {rules.join(", ") || "—"}</p>
-              <div className="flex justify-end"><Button disabled={busy || !setName.trim() || !setRules.trim()} onClick={saveSet}>{busy ? "Saving…" : "Save set"}</Button></div>
+              <p className="text-xs text-muted-foreground">{tr("msg-available")}{rules.join(", ") || "—"}</p>
+              <div className="flex justify-end"><Button disabled={busy || !setName.trim() || !setRules.trim()} onClick={saveSet}>{busy ? tr("msg-saving") : tr("msg-save-set")}</Button></div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -300,7 +300,7 @@ function ValidationFields(props: any) {
         <Input value={props.maskTemplateChar} onChange={(e) => props.setMaskTemplateChar(e.target.value)} placeholder={tr("gui-template-char")} className="min-w-0 flex-1 basis-28 sm:max-w-36" />
       </div>
       <p className="text-xs text-muted-foreground">{tr("gui-position-rules-0-3-alphabetic-4-5-one-of-6-regex-0-9")}</p>
-      <Textarea value={props.patternRules} onChange={(e) => props.setPatternRules(e.target.value)} placeholder={"0-3 | alphabetic\n4,5 | one-of=-,+"} className="min-h-[130px] font-mono text-xs" />
+      <Textarea value={props.patternRules} onChange={(e) => props.setPatternRules(e.target.value)} placeholder={tr("msg-0-3-alphabetic-4-5-one-of")} className="min-h-[130px] font-mono text-xs" />
       <Input value={props.patternDescription} onChange={(e) => props.setPatternDescription(e.target.value)} placeholder={tr("validation-pattern-description")} />
       <div className="flex flex-wrap gap-4">
         <Label className="flex items-center gap-2 text-sm"><Checkbox checked={props.required} onCheckedChange={(v) => props.setRequired(!!v)} />{tr("td-required")}</Label>

@@ -56,7 +56,7 @@ function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
       disabled={!cell.allowed || cell.inherited}
       onClick={onToggle}
       className={`h-7 w-12 text-xs ${bg}`}
-      title={cell.inherited ? "inherited – cannot toggle here" : cell.allowed ? "click to toggle" : "not grantable"}
+      title={cell.inherited ? tr("msg-inherited-cannot-toggle-here") : cell.allowed ? tr("msg-click-to-toggle") : tr("msg-not-grantable")}
     >
       {cell.action}
     </Toggle>
@@ -110,10 +110,10 @@ export default function PermissionsPage() {
   const grantsBusy = busy || grantsLoadState === "loading";
   const permissionExplanation = useMemo(() => {
     if (permissionLoadState === "loading") {
-      return { state: "unavailable" as const, label: "Unavailable — cannot inspect", explanation: "Loading server-authoritative permission details…" };
+      return { state: "unavailable" as const, label: tr("msg-unavailable-cannot-inspect"), explanation: "Loading server-authoritative permission details…" };
     }
     if (permissionLoadState === "error") {
-      return { state: "unavailable" as const, label: "Unavailable — cannot inspect", explanation: "The server did not expose permission details for this subject; access cannot be previewed here." };
+      return { state: "unavailable" as const, label: tr("msg-unavailable-cannot-inspect"), explanation: "The server did not expose permission details for this subject; access cannot be previewed here." };
     }
     return resolvePermissionExplanation(permissionPayload, permissionRole, permissionObject, permissionAction);
   }, [permissionAction, permissionLoadState, permissionObject, permissionPayload, permissionRole]);
@@ -321,19 +321,19 @@ export default function PermissionsPage() {
               </Select>
               <Button disabled={busy || !newRole} onClick={async () => {
                 try { await api.createRole(newRole, newParent, newAccess); setNewRole(""); loadPermissions(); setTab("grants"); } catch (e: any) { setError(String(e)); }
-              }}>{busy ? "Working…" : "Create role"}</Button>
+              }}>{busy ? tr("msg-working") : tr("msg-create-role")}</Button>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>{tr("perm-tab-roles")}</CardTitle><CardDescription>{roles.length} role(s)</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{tr("perm-tab-roles")}</CardTitle><CardDescription>{roles.length} {tr("msg-role-s")}</CardDescription></CardHeader>
             <CardContent>
               <Table>
                 <TableHeader><TableRow><TableHead>{tr("roles-th-role")}</TableHead><TableHead>{tr("roles-th-kind")}</TableHead><TableHead>{tr("gui-held-by")}</TableHead><TableHead>{tr("import-th-status")}</TableHead><TableHead></TableHead></TableRow></TableHeader>
                 <TableBody>
                   {roles.map((r: any) => (
                     <TableRow key={r.name}>
-                      <TableCell className="break-all font-semibold whitespace-normal">{r.name} {r.built_in && <Badge variant="secondary" className="ml-2">{tr("gui-built-in")}</Badge>} {r.parent && <span className="ml-2 text-xs text-muted-foreground">inherits {r.parent}</span>}</TableCell>
+                      <TableCell className="break-all font-semibold whitespace-normal">{r.name} {r.built_in && <Badge variant="secondary" className="ml-2">{tr("gui-built-in")}</Badge>} {r.parent && <span className="ml-2 text-xs text-muted-foreground">{tr("msg-inherits")}{r.parent}</span>}</TableCell>
                       <TableCell className="break-words text-muted-foreground whitespace-normal">{r.kind}</TableCell>
                       <TableCell className="break-words whitespace-normal">{r.users_text ?? r.usersText ?? "—"}</TableCell>
                       <TableCell className="break-words text-amber-600 text-xs whitespace-normal">{r.reason ?? ""}</TableCell>
@@ -365,7 +365,7 @@ export default function PermissionsPage() {
                           <SelectContent>{editableRoles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                         </Select>
                       </TableCell>
-                      <TableCell className="break-words whitespace-normal text-xs text-muted-foreground">{!u.editable ? "You do not outrank this user" : ""}</TableCell>
+                      <TableCell className="break-words whitespace-normal text-xs text-muted-foreground">{!u.editable ? tr("msg-you-do-not-outrank-this-user") : ""}</TableCell>
                     </TableRow>
                   ))}
                   {users.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{tr("gui-no-users")}</TableCell></TableRow>}
@@ -385,7 +385,7 @@ export default function PermissionsPage() {
               <Input type="password" value={resetPw2} onChange={(e) => setResetPw2(e.target.value)} placeholder={tr("register-confirm-password")} className="w-full sm:max-w-xs" />
               <Button disabled={busy || !resetUser} onClick={async () => {
                 try { await api.resetUserPassword(resetUser, resetPw, resetPw2); setResetPw(""); setResetPw2(""); } catch (e: any) { setError(String(e)); }
-              }}>{busy ? "Working…" : "Reset"}</Button>
+              }}>{busy ? tr("msg-working") : tr("msg-reset")}</Button>
             </CardContent>
           </Card>
         </TabsContent>
@@ -405,7 +405,7 @@ export default function PermissionsPage() {
                 </div>
               </div>
               {grantsStructural && <p className="text-xs text-amber-600">{tr("gui-structural-role-read-is-the-only-thing-it-may-ever-hold")}</p>}
-              {grantsParent && <p className="text-xs text-muted-foreground">Inherits every grant of {grantsParent}.</p>}
+              {grantsParent && <p className="text-xs text-muted-foreground">{tr("msg-inherits-every-grant-of")}{grantsParent}.</p>}
             </CardContent>
           </Card>
 
@@ -421,15 +421,15 @@ export default function PermissionsPage() {
                   <Select value={permissionSubject} onValueChange={setPermissionSubject}>
                     <SelectTrigger id="permission-subject" className="w-full" aria-label={tr("gui-permission-subject")}><SelectValue placeholder={tr("gui-role-or-user")} /></SelectTrigger>
                     <SelectContent>
-                      {roles.map((role: any) => <SelectItem key={`role:${role.name}`} value={`role:${role.name}`}>Role · {role.name}</SelectItem>)}
-                      {users.map((user: any) => <SelectItem key={`user:${user.username}`} value={`user:${user.username}`}>User · {user.username} → {user.role || "no role"}</SelectItem>)}
+                      {roles.map((role: any) => <SelectItem key={`role:${role.name}`} value={`role:${role.name}`}>{tr("msg-role")}{role.name}</SelectItem>)}
+                      {users.map((user: any) => <SelectItem key={`user:${user.username}`} value={`user:${user.username}`}>{tr("msg-user")}{user.username} → {user.role || tr("msg-no-role")}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="min-w-0 space-y-1">
                   <label htmlFor="permission-object" className="text-xs font-medium text-muted-foreground">{tr("gui-object-or-table")}</label>
                   <Select value={permissionObject} onValueChange={setPermissionObject} disabled={permissionLoadState !== "ready" || permissionObjects.length === 0}>
-                    <SelectTrigger id="permission-object" className="w-full" aria-label={tr("gui-permission-object")}><SelectValue placeholder={permissionLoadState === "loading" ? "Loading objects…" : permissionObjects.length === 0 ? "No inspectable objects" : "Object or table"} /></SelectTrigger>
+                    <SelectTrigger id="permission-object" className="w-full" aria-label={tr("gui-permission-object")}><SelectValue placeholder={permissionLoadState === "loading" ? tr("msg-loading-objects") : permissionObjects.length === 0 ? tr("msg-no-inspectable-objects") : tr("msg-object-or-table")} /></SelectTrigger>
                     <SelectContent>{permissionObjects.map((item) => {
                       return <SelectItem key={item.object} value={item.object}>{permissionObjectLabel(item)}</SelectItem>;
                     })}</SelectContent>
@@ -460,8 +460,8 @@ export default function PermissionsPage() {
             </CardContent>
           </Card>
 
-          {grantsLoadState === "loading" && <Alert><AlertDescription>Loading the grant matrix for {selectedGrantsRole || "the current role"}…</AlertDescription></Alert>}
-          {grantsLoadState === "error" && <Alert variant="destructive"><AlertDescription>Could not load the grant matrix{selectedGrantsRole ? ` for ${selectedGrantsRole}` : ""}: {grantsLoadError}</AlertDescription></Alert>}
+          {grantsLoadState === "loading" && <Alert><AlertDescription>{tr("msg-loading-the-grant-matrix-for")}{selectedGrantsRole || tr("msg-the-current-role")}…</AlertDescription></Alert>}
+          {grantsLoadState === "error" && <Alert variant="destructive"><AlertDescription>{tr("msg-could-not-load-the-grant-matrix")}{selectedGrantsRole ? ` for ${selectedGrantsRole}` : ""}: {grantsLoadError}</AlertDescription></Alert>}
           {grantsLoadState === "idle" && !selectedGrantsRole && <Alert><AlertDescription>{tr("gui-no-role-is-available-for-grant-inspection")}</AlertDescription></Alert>}
 
           {grantsLoadState === "ready" && groups.map((group) => (

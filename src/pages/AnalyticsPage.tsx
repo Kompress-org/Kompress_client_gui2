@@ -159,7 +159,7 @@ export default function AnalyticsPage() {
   }, [profile]);
 
   async function loadCatalog() {
-    if (!profile) { setError("Choose a profile"); return; }
+    if (!profile) { setError(tr("msg-choose-a-profile")); return; }
     setCatalogBusy(true);
     setError("");
     try {
@@ -172,7 +172,7 @@ export default function AnalyticsPage() {
   }
 
   async function run() {
-    if (!profile) { setError("Choose a profile"); return; }
+    if (!profile) { setError(tr("msg-choose-a-profile")); return; }
     setBusy(true);
     setError("");
     setChartError("");
@@ -186,7 +186,7 @@ export default function AnalyticsPage() {
       const elapsed = res.elapsed_ms ?? res.elapsedMs ?? 0;
       setStatus(`${count} rows in ${elapsed} ms${truncated ? " (truncated)" : ""}`);
       if (chartType !== "table" && cols.length < 2) {
-        setChartError("A chart needs at least two columns — category and value.");
+        setChartError(tr("msg-a-chart-needs-at-least-two-columns-category-and-value"));
       }
     } catch (e: any) { setError(String(e?.message ?? e)); } finally { setBusy(false); }
   }
@@ -218,7 +218,7 @@ export default function AnalyticsPage() {
               const script = document.createElement("script");
               script.src = "https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js";
               script.onload = () => resolve();
-              script.onerror = () => reject(new Error("Failed to load ECharts"));
+              script.onerror = () => reject(new Error(tr("msg-failed-to-load-echarts")));
               document.head.appendChild(script);
             });
           }
@@ -281,7 +281,7 @@ export default function AnalyticsPage() {
           <SelectTrigger className="w-full sm:max-w-xs"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
           <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
         </Select>
-        <Button variant="outline" onClick={loadCatalog} disabled={catalogBusy}>{catalogBusy ? "Loading…" : "Load catalog"}</Button>
+        <Button variant="outline" onClick={loadCatalog} disabled={catalogBusy}>{catalogBusy ? tr("msg-loading") : tr("msg-load-catalog")}</Button>
         <span className="text-xs text-muted-foreground self-center">{catalog.length ? `${catalog.length} table(s)` : ""}</span>
       </div>
 
@@ -289,7 +289,7 @@ export default function AnalyticsPage() {
         <Card>
           <CardHeader className="min-w-0 pb-2">
             <CardTitle className="text-base flex items-center gap-2"><Database className="h-4 w-4" />{tr("gui-catalog")}</CardTitle>
-            <CardDescription className="break-words">{catalog.length} table(s) available · click a column to insert its quoted identifier into the SQL box</CardDescription>
+            <CardDescription className="break-words">{catalog.length} {tr("msg-table-s-available-click-a-column-to-insert-its-quoted-i")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {catalog.map((table) => {
@@ -301,7 +301,7 @@ export default function AnalyticsPage() {
                       <Button type="button" variant="ghost" className="h-auto min-w-0 flex-1 flex-wrap justify-start whitespace-normal px-2 py-1 text-left">
                         <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
                         <code className="min-w-0 break-all text-sm font-semibold">{table.name}</code>
-                        <span className="min-w-0 break-words text-xs text-muted-foreground">{table.columns.length} columns{table.links.length ? ` · ${table.links.length} link(s)` : ""}</span>
+                        <span className="min-w-0 break-words text-xs text-muted-foreground">{table.columns.length} {tr("msg-columns")}{table.links.length ? ` · ${table.links.length} link(s)` : ""}</span>
                       </Button>
                     </CollapsibleTrigger>
                     <Button size="sm" variant="ghost" className="h-auto min-h-6 whitespace-normal text-xs" onClick={() => { setSql(table.starterQuery); sqlRef.current?.focus(); }}>{tr("analytics-use-starter")}</Button>
@@ -338,8 +338,7 @@ export default function AnalyticsPage() {
             {llmContext && (
               <Collapsible className="rounded-lg border bg-muted/20">
                 <CollapsibleTrigger asChild><Button type="button" variant="ghost" className="h-auto w-full flex-wrap justify-start whitespace-normal rounded-b-none px-3 py-2 text-left text-sm font-medium">
-                  <Sparkles className="h-4 w-4 shrink-0" /> LLM context
-                  <span className="text-xs font-normal text-muted-foreground">{tr("gui-copy-for-an-external-model")}</span>
+                  <Sparkles className="h-4 w-4 shrink-0" /> {tr("msg-llm-context")}<span className="text-xs font-normal text-muted-foreground">{tr("gui-copy-for-an-external-model")}</span>
                 </Button></CollapsibleTrigger>
                 <CollapsibleContent className="border-t p-3 space-y-2">
                   <p className="text-xs text-muted-foreground">{tr("gui-same-text-as-the-web-catalog-s-llm-context-block-profil")}</p>
@@ -381,7 +380,7 @@ export default function AnalyticsPage() {
                 <SelectContent><SelectItem value="table">{tr("td-col-table")}</SelectItem><SelectItem value="bar">{tr("analytics-chart-bar")}</SelectItem><SelectItem value="line">{tr("analytics-chart-line")}</SelectItem><SelectItem value="pie">{tr("analytics-chart-pie")}</SelectItem><SelectItem value="scatter">{tr("analytics-chart-scatter")}</SelectItem></SelectContent>
               </Select>
             </div>
-            <Button className="self-end" onClick={run} disabled={busy}>{busy ? "Running…" : "Run query"}</Button>
+            <Button className="self-end" onClick={run} disabled={busy}>{busy ? tr("msg-running") : tr("msg-run-query")}</Button>
             {status && <Badge variant="secondary" className="self-end">{status}</Badge>}
           </div>
           {chartError && <Alert variant="destructive"><AlertDescription>{chartError}</AlertDescription></Alert>}
@@ -389,7 +388,7 @@ export default function AnalyticsPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>{tr("gui-results")}</CardTitle><CardDescription>{rows.length} row(s) · {columns.length} column(s){chartType !== "table" && chartOption ? ` · ${chartType} chart` : ""}</CardDescription></CardHeader>
+        <CardHeader><CardTitle>{tr("gui-results")}</CardTitle><CardDescription>{rows.length} {tr("msg-row-s")}{columns.length} {tr("msg-column-s")}{chartType !== "table" && chartOption ? ` · ${chartType} chart` : ""}</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           {chartType !== "table" && chartOption && (
             <>
@@ -408,7 +407,7 @@ export default function AnalyticsPage() {
               </TableBody>
             </Table>
           </div>
-          {rows.length > 500 && <p className="text-xs text-muted-foreground">Showing first 500 of {rows.length} rows.</p>}
+          {rows.length > 500 && <p className="text-xs text-muted-foreground">{tr("msg-showing-first-500-of")}{rows.length} {tr("msg-rows")}</p>}
         </CardContent>
       </Card>
     </div>

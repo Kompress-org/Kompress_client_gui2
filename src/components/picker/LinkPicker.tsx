@@ -108,9 +108,9 @@ export function LinkPicker({
     setResults((current) => current.map((item) => item.key === result.key ? { ...item, validation: "validating" } : item));
     try {
       const profile = ws.selectedProfileForTable || ws.selectedProfile;
-      if (!profile) throw new Error("Workspace unavailable");
+      if (!profile) throw new Error(tr("msg-workspace-unavailable"));
       const response = await api.getRecord(profile, result.table, result.assessment.id);
-      if (validationId !== validationSequence.current || !resultsRef.current.some((item) => item.key === result.key) || !responseMatchesSearchHit(response, result.assessment.id)) throw new Error("Stale search hit");
+      if (validationId !== validationSequence.current || !resultsRef.current.some((item) => item.key === result.key) || !responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-stale-search-hit"));
       onSelect(result.assessment.id);
       onOpenChange(false);
     } catch {
@@ -132,7 +132,7 @@ export function LinkPicker({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
         <DialogHeader>
-          <DialogTitle>Choose {fieldName || targetTable}</DialogTitle>
+          <DialogTitle>{tr("msg-choose")}{fieldName || targetTable}</DialogTitle>
           <DialogDescription>{tr("gui-related-record-picker-type-to-search-supports-column-da")}</DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-3">
@@ -161,12 +161,12 @@ export function LinkPicker({
                     data-state={highlightedIndex === index ? "selected" : undefined}
                     onMouseEnter={() => setHighlightedIndex(index)}
                   >
-                    <TableCell className="font-medium"><div>{r.label}</div><Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{r.validation === "stale" ? "Stale/unavailable" : r.assessment.label}</Badge></TableCell>
+                    <TableCell className="font-medium"><div>{r.label}</div><Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}</Badge></TableCell>
                     <TableCell><Badge variant="outline">{r.table}</Badge></TableCell>
-                    <TableCell className="text-right"><Button size="sm" disabled={r.validation === "validating" || r.assessment.kind === "archived"} title={r.assessment.kind === "archived" ? "Archived versions cannot be linked as current records." : undefined} onClick={() => chooseResult(index)}>{r.validation === "validating" ? "Checking…" : r.assessment.kind === "archived" ? "Archived" : r.validation === "stale" || r.assessment.kind === "stale" ? "Refresh" : "Select"}</Button></TableCell>
+                    <TableCell className="text-right"><Button size="sm" disabled={r.validation === "validating" || r.assessment.kind === "archived"} title={r.assessment.kind === "archived" ? tr("msg-archived-versions-cannot-be-linked-as-current-records") : undefined} onClick={() => chooseResult(index)}>{r.validation === "validating" ? tr("msg-checking") : r.assessment.kind === "archived" ? tr("msg-archived") : r.validation === "stale" || r.assessment.kind === "stale" ? tr("msg-refresh") : tr("msg-select")}</Button></TableCell>
                   </TableRow>
                 ))}
-                {results.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{busy ? "Searching…" : "No results."}</TableCell></TableRow>}
+                {results.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{busy ? tr("msg-searching") : tr("msg-no-results-2")}</TableCell></TableRow>}
               </TableBody>
             </Table>
           </div>
@@ -249,7 +249,7 @@ export function WorkspacePicker({
     setResults((current) => current.map((item) => item.key === hit.key ? { ...item, validation: "validating" } : item));
     try {
       const response = await api.getRecord(hit.profile_name, table, hit.assessment.id);
-      if (validationId !== validationSequence.current || !responseMatchesSearchHit(response, hit.assessment.id)) throw new Error("Stale search hit");
+      if (validationId !== validationSequence.current || !responseMatchesSearchHit(response, hit.assessment.id)) throw new Error(tr("msg-stale-search-hit"));
       onSelect(hit.profile_name, table, hit.assessment.id);
       onOpenChange(false);
     } catch {
@@ -302,9 +302,9 @@ export function WorkspacePicker({
                     data-state={highlightedIndex === index ? "selected" : undefined}
                     onMouseEnter={() => setHighlightedIndex(index)}
                   >
-                    <TableCell><div>{h.row_display_values?.join(" · ") || h.rowDisplayValues?.join(" · ") || h.id}</div><Badge variant={h.validation === "stale" || h.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{h.validation === "stale" ? "Stale/unavailable" : h.assessment.label}</Badge></TableCell>
+                    <TableCell><div>{h.row_display_values?.join(" · ") || h.rowDisplayValues?.join(" · ") || h.id}</div><Badge variant={h.validation === "stale" || h.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{h.validation === "stale" ? tr("msg-stale-unavailable") : h.assessment.label}</Badge></TableCell>
                     <TableCell><Badge variant="outline">{h.table_name ?? h.tableName}</Badge></TableCell>
-                    <TableCell className="text-right"><Button size="sm" disabled={h.validation === "validating"} onClick={() => choose(h)}>{h.validation === "validating" ? "Checking…" : h.validation === "stale" || h.assessment.kind === "stale" ? "Retry" : "Open"}</Button></TableCell>
+                    <TableCell className="text-right"><Button size="sm" disabled={h.validation === "validating"} onClick={() => choose(h)}>{h.validation === "validating" ? tr("msg-checking") : h.validation === "stale" || h.assessment.kind === "stale" ? tr("msg-retry") : tr("msg-open")}</Button></TableCell>
                   </TableRow>
                 ))}
                 {results.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{tr("gui-no-results")}</TableCell></TableRow>}

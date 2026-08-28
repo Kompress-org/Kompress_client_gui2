@@ -95,31 +95,31 @@ export default function BuilderPage() {
     const isCompound = !!meta.compound;
     const name = isCompound ? t : pendingName.trim();
     if (!name || !/^[a-z][a-z0-9_]*$/.test(name) || ["id","deleted","created_at","row_revision"].includes(name)) {
-      setError("Column names start with a lowercase letter and contain lowercase letters, digits, or underscores."); return;
+      setError(tr("msg-column-names-start-with-a-lowercase-letter-and-contain-")); return;
     }
     if (columns.some((c) => c.name === name)) { setError(`Column '${name}' is already in the draft.`); return; }
     const fieldType = t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : t;
-    if (t === "link" && (!pendingLinkTarget || pendingLinkTarget === tableName)) { setError("Choose another table as the link target."); return; }
+    if (t === "link" && (!pendingLinkTarget || pendingLinkTarget === tableName)) { setError(tr("msg-choose-another-table-as-the-link-target")); return; }
     const currency = pendingCurrency.trim().toUpperCase();
     const requiresCurrency = !!meta.requires_currency || !!meta.requiresCurrency;
-    if (requiresCurrency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { setError("Money and accounting columns require a three-letter currency."); return; }
-    if (!requiresCurrency && currency) { setError("Only money and accounting columns take a currency."); return; }
+    if (requiresCurrency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { setError(tr("msg-money-and-accounting-columns-require-a-three-letter-cur")); return; }
+    if (!requiresCurrency && currency) { setError(tr("msg-only-money-and-accounting-columns-take-a-currency")); return; }
     const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
     if (pendingQuantityLedger && !allowsQL) { setError(`${t.toUpperCase()} columns cannot post to the quantity ledger.`); return; }
     setColumns((prev) => [...prev, {
       name, field_type: fieldType, indexed: !isCompound && t !== "link" && pendingIndexed, quantity_ledger: pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: requiresCurrency && pendingRounded, currency,
     }]);
-    setPendingName(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); setError(""); setOk("Column staged.");
+    setPendingName(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); setError(""); setOk(tr("msg-column-staged"));
   }
 
   async function create() {
-    if (!tableName.trim() || !/^[a-zA-Z0-9_-]+$/.test(tableName.trim())) { setError("Invalid or reserved table name."); return; }
+    if (!tableName.trim() || !/^[a-zA-Z0-9_-]+$/.test(tableName.trim())) { setError(tr("msg-invalid-or-reserved-table-name")); return; }
     const effProfile = global ? "" : newProfile ? newProfileName.trim() : profile.trim();
-    if (!global && (!effProfile || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { setError("Choose or enter a valid profile name."); return; }
-    if (columns.length === 0) { setError("Add at least one column."); return; }
+    if (!global && (!effProfile || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { setError(tr("msg-choose-or-enter-a-valid-profile-name")); return; }
+    if (columns.length === 0) { setError(tr("msg-add-at-least-one-column")); return; }
     const acctCurr = accountingCurrency.trim().toUpperCase();
-    if (newProfile && (acctCurr.length !== 3 || !/^[A-Z]{3}$/.test(acctCurr))) { setError("A new profile requires a three-letter accounting currency."); return; }
-    if (global && columns.some((c) => ["account","accounting","accounting_transfer"].includes((c.field_type ?? "").toLowerCase()))) { setError("Shared tables cannot contain profile-accounting column types."); return; }
+    if (newProfile && (acctCurr.length !== 3 || !/^[A-Z]{3}$/.test(acctCurr))) { setError(tr("msg-a-new-profile-requires-a-three-letter-accounting-curren")); return; }
+    if (global && columns.some((c) => ["account","accounting","accounting_transfer"].includes((c.field_type ?? "").toLowerCase()))) { setError(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
     let aliases: any[] = [];
     if (generatedAliases.trim()) {
       try {
@@ -217,7 +217,7 @@ export default function BuilderPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Columns ({columns.length})</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{tr("msg-columns-2")}{columns.length})</CardTitle></CardHeader>
         <CardContent className="space-y-2">
           {columns.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-add-at-least-one-column")}</p> : columns.map((col, idx) => (
             <div key={idx} className="flex flex-col items-start gap-2 rounded-lg bg-muted p-2 sm:flex-row sm:items-center">
@@ -238,7 +238,7 @@ export default function BuilderPage() {
         <CardHeader><CardTitle>{tr("gui-generated-column-aliases")}</CardTitle><CardDescription>{tr("gui-optional-one-generated-name-display-alias-pair-per-line")}</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           <Textarea value={generatedAliases} onChange={(e) => setGeneratedAliases(e.target.value)} placeholder={tr("gui-tax-point-date-tax-point-date")} className="min-h-[84px]" />
-          <Button disabled={busy || columns.length === 0 || !tableName.trim()} onClick={create}>{busy ? "Creating…" : "Create table"}</Button>
+          <Button disabled={busy || columns.length === 0 || !tableName.trim()} onClick={create}>{busy ? tr("msg-creating") : tr("msg-create-table")}</Button>
         </CardContent>
       </Card>
     </div>

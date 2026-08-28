@@ -73,30 +73,30 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   }, [shortcutDisabled]);
 
   const core: Entry[] = [
-    { label: "Home", to: "/home", icon: House },
-    { label: "Tables", to: "/tables", icon: Table2 },
-    { label: "Record", to: "/record", icon: Database },
-    { label: "Search", to: "/search", icon: Search },
-    { label: "Documents", to: "/documents", icon: Files },
-    { label: "History", to: "/history", icon: History },
-    { label: "Print", to: "/print", icon: Printer },
-    { label: "Settings", to: "/settings", icon: Settings },
+    { label: tr("msg-home"), to: "/home", icon: House },
+    { label: tr("msg-tables-3"), to: "/tables", icon: Table2 },
+    { label: tr("msg-record-2"), to: "/record", icon: Database },
+    { label: tr("msg-search"), to: "/search", icon: Search },
+    { label: tr("msg-documents"), to: "/documents", icon: Files },
+    { label: tr("msg-history"), to: "/history", icon: History },
+    { label: tr("msg-print"), to: "/print", icon: Printer },
+    { label: tr("msg-settings"), to: "/settings", icon: Settings },
   ];
 
   const data: Entry[] = [
-    { label: "Import CSV", to: "/import", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
-    { label: "Export CSV", to: "/export", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
-    { label: "Analytics", to: "/analytics", icon: ChartNoAxesCombined, needPerm: (p) => p.some((x) => x.object.startsWith("data:") && x.action === "read") },
+    { label: tr("msg-import-csv"), to: "/import", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
+    { label: tr("msg-export-csv"), to: "/export", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
+    { label: tr("msg-analytics"), to: "/analytics", icon: ChartNoAxesCombined, needPerm: (p) => p.some((x) => x.object.startsWith("data:") && x.action === "read") },
   ];
 
   const manage: Entry[] = [
-    { label: "Admin", to: "/admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
-    { label: "Permissions", to: "/permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
-    { label: "Design", to: "/design", icon: Palette, needPerm: (p) => canManage(p, STRUCT_TABLE) },
-    { label: "Create table", to: "/create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
-    { label: "Table logic", to: "/logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
-    { label: "Validations", to: "/validation", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
-    { label: "Exchange rates", to: "/exchange-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
+    { label: tr("msg-admin"), to: "/admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
+    { label: tr("msg-permissions"), to: "/permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
+    { label: tr("msg-design"), to: "/design", icon: Palette, needPerm: (p) => canManage(p, STRUCT_TABLE) },
+    { label: tr("msg-create-table"), to: "/create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
+    { label: tr("msg-table-logic"), to: "/logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
+    { label: tr("msg-validations"), to: "/validation", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
+    { label: tr("msg-exchange-rates"), to: "/exchange-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
   ];
 
   const filtered = (list: Entry[]) => list.filter((e) => !e.needPerm || e.needPerm(auth.permissions));

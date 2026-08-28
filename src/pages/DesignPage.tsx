@@ -193,21 +193,21 @@ export default function DesignPage() {
   function stageColumn() {
     const name = newName.trim();
     if (!name || !/^[a-z][a-z0-9_]*$/.test(name) || ["id", "deleted", "created_at", "row_revision"].includes(name)) {
-      setError("Column names are lowercase: letter first, then letters, digits, underscores.");
+      setError(tr("msg-column-names-are-lowercase-letter-first-then-letters-di"));
       return;
     }
     const currency = newCurrency.trim().toUpperCase();
     const fieldType = newType === "link" ? (newLinkTarget ? `link(${newLinkTarget})` : "") : newType;
     if (newType === "link" && !newLinkTarget) {
-      setError("A link needs the name of the table it points at.");
+      setError(tr("msg-a-link-needs-the-name-of-the-table-it-points-at"));
       return;
     }
     if (newType === "money" && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) {
-      setError("MONEY columns need a three-letter ISO-4217 currency code.");
+      setError(tr("msg-money-columns-need-a-three-letter-iso-4217-currency-cod"));
       return;
     }
     if (newType !== "money" && currency) {
-      setError("Only money columns take a currency.");
+      setError(tr("msg-only-money-columns-take-a-currency"));
       return;
     }
     if (staged.some((c) => c.name === name) || columns.some((c) => c.name === name)) {
@@ -234,29 +234,29 @@ export default function DesignPage() {
     setNewRequired(false);
     setNewRounded(false);
     setError("");
-    setOk("Column staged.");
+    setOk(tr("msg-column-staged"));
   }
 
   async function applyDefinition() {
     const rawRemovals = columns.filter((c) => c.selected_for_removal).map((c) => Number(c.column_id)).filter((n) => !isNaN(n));
     const expanded = rawRemovals.length ? expandedRemovalIds(columns, rawRemovals) : [];
     if (rawRemovals.length && expanded === null) {
-      setError("Selected column for removal no longer exists — reload and try again.");
+      setError(tr("msg-selected-column-for-removal-no-longer-exists-reload-and"));
       return;
     }
     const removals = expanded ?? [];
     const effectiveNewName = newTableName.trim();
     const isRename = !!effectiveNewName && effectiveNewName !== table;
     if (staged.length === 0 && removals.length === 0 && !isRename) {
-      setError("Stage an addition, removal, or table rename first.");
+      setError(tr("msg-stage-an-addition-removal-or-table-rename-first"));
       return;
     }
     if (!tableIsWritable) {
-      setError("System tables cannot be modified.");
+      setError(tr("msg-system-tables-cannot-be-modified"));
       return;
     }
     if (hasData && (removals.length > 0 || isRename)) {
-      setError("A table containing rows is append-only — removals and renames are not allowed.");
+      setError(tr("msg-a-table-containing-rows-is-append-only-removals-and-ren"));
       return;
     }
     let aliases: any[] = [];
@@ -308,12 +308,12 @@ export default function DesignPage() {
   async function renameColumn(id: string, alias: string) {
     const trimmed = alias.trim();
     if (!trimmed || trimmed !== alias.trim()) {
-      setError("The alias is empty, too long, or contains unsupported characters.");
+      setError(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha"));
       return;
     }
     const col = columns.find((c) => c.column_id === id);
     if (!col?.renameable) {
-      setError("This column cannot be renamed.");
+      setError(tr("msg-this-column-cannot-be-renamed"));
       return;
     }
     setBusy(true);
@@ -321,7 +321,7 @@ export default function DesignPage() {
       // AliasForm: single id+alias, handler fills rest from backend — avoids misaligned zip
       const res: any = await api.setColumnPresentation({ profile_name: profile, table_name: table, columns: columns.map((c) => ({ column_id: Number(c.column_id), alias: String(c.column_id) === id ? trimmed : c.name })), expected_row_version: rowVersion });
       if (res.success) {
-        setOk("Saved.");
+        setOk(tr("msg-saved"));
         load();
       } else setError(res.message || "The rename was refused.");
     } catch (e: any) {
@@ -344,7 +344,7 @@ export default function DesignPage() {
     try {
       const res: any = await api.setColumnPresentation({ profile_name: profile, table_name: table, columns: ordered.map((c) => ({ column_id: Number(c.column_id), alias: c.name })), expected_row_version: rowVersion });
       if (res.success) {
-        setOk("Order saved.");
+        setOk(tr("msg-order-saved"));
         load();
       } else setError(res.message || "The reorder was refused — the table changed underneath.");
     } catch (e: any) {
@@ -360,7 +360,7 @@ export default function DesignPage() {
       return;
     }
     if (!tableIsWritable) {
-      setError("System tables cannot be deleted.");
+      setError(tr("msg-system-tables-cannot-be-deleted"));
       return;
     }
     setBusy(true);
@@ -384,7 +384,7 @@ export default function DesignPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("nav-design")}</h1>
         <p className="text-sm text-muted-foreground">
-          Designing <span className="break-all font-medium text-foreground">{table}</span>{tr("gui-in")}<span className="break-all font-medium text-foreground">{profile}</span> · {columnCountsLabel} · {hasData ? "contains rows — append-only" : "empty table"} {isSystemTable && "· system table (read-only)"}
+          {tr("msg-designing")}<span className="break-all font-medium text-foreground">{table}</span>{tr("gui-in")}<span className="break-all font-medium text-foreground">{profile}</span> · {columnCountsLabel} · {hasData ? tr("msg-contains-rows-append-only") : tr("msg-empty-table")} {isSystemTable && tr("msg-system-table-read-only")}
         </p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
@@ -449,7 +449,7 @@ export default function DesignPage() {
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>Staged additions ({staged.length})</CardTitle></CardHeader>
+            <CardHeader><CardTitle>{tr("msg-staged-additions")}{staged.length})</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               {staged.map((col, idx) => (
                 <div key={idx} className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
@@ -465,7 +465,7 @@ export default function DesignPage() {
               <Textarea value={generatedAliases} onChange={(e) => setGeneratedAliases(e.target.value)} placeholder={tr("gui-generated-aliases-one-generated-display-alias-per-line")} className="min-h-[84px]" />
               {!hasData && tableIsWritable && <Input value={newTableName} onChange={(e) => setNewTableName(e.target.value)} placeholder={tr("gui-new-table-name-optional")} />}
               {hasData && <p className="text-xs text-amber-600">{tr("gui-this-table-contains-rows-additions-are-append-only")}</p>}
-              <Button disabled={busy || !tableIsWritable} onClick={applyDefinition}>{busy ? "Applying…" : "Apply structural changes"}</Button>
+              <Button disabled={busy || !tableIsWritable} onClick={applyDefinition}>{busy ? tr("msg-applying") : tr("msg-apply-structural-changes")}</Button>
             </CardContent>
           </Card>
         </TabsContent>
@@ -493,13 +493,13 @@ export default function DesignPage() {
               <Input value={copyTarget} onChange={(e) => setCopyTarget(e.target.value)} placeholder={tr("gui-target-profile-name")} className="w-full sm:w-[240px]" />
               <Input value={copyTables} onChange={(e) => setCopyTables(e.target.value)} placeholder={tr("gui-tables-comma-separated-optional")} className="min-w-0 basis-full sm:flex-1" />
               <Button disabled={busy} onClick={async () => {
-                if (!copyTarget.trim() || !/^[a-z][a-z0-9_]*$/.test(copyTarget.trim())) { setError("Profile names follow the same lowercase rules."); return; }
+                if (!copyTarget.trim() || !/^[a-z][a-z0-9_]*$/.test(copyTarget.trim())) { setError(tr("msg-profile-names-follow-the-same-lowercase-rules")); return; }
                 setBusy(true);
                 try {
                   const res: any = await api.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget.trim(), table_names: copyTables.split(",").map((s) => s.trim()).filter(Boolean) });
                   if (res.success) setOk(`Copied into '${copyTarget.trim()}'.`); else setError(res.message || "The copy was refused.");
                 } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
-              }}>{busy ? "Working…" : "Copy profile"}</Button>
+              }}>{busy ? tr("msg-working") : tr("msg-copy-profile")}</Button>
             </CardContent>
           </Card>
           <Card>
@@ -512,15 +512,15 @@ export default function DesignPage() {
               <div className="flex flex-wrap gap-2">
                 <Input value={templateDisplay} onChange={(e) => setTemplateDisplay(e.target.value)} placeholder={tr("gui-row-display-columns-comma-separated")} className="min-w-0 basis-full sm:flex-1" />
                 <Button disabled={busy} onClick={async () => {
-                  if (!templateTable.trim()) { setError("Table name required"); return; }
+                  if (!templateTable.trim()) { setError(tr("msg-table-name-required")); return; }
                   const src = await api.renderTemplate(templatePath.trim()).catch((e: any) => { throw new Error(`Could not read '${templatePath.trim()}': ${e}`); });
                   setBusy(true);
                   try {
                     const res: any = await api.createFromTemplate({ profile_name: profile, table_name: templateTable.trim(), typst_source: String(src), row_display_columns: templateDisplay.split(",").map((s) => s.trim()).filter(Boolean) });
-                    if (res.success) { setOk("Invoice template tables generated."); ws.setSelectedTable(templateTable.trim(), profile); }
-                    else setError("The template was refused.");
+                    if (res.success) { setOk(tr("msg-invoice-template-tables-generated")); ws.setSelectedTable(templateTable.trim(), profile); }
+                    else setError(tr("msg-the-template-was-refused"));
                   } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
-                }}>{busy ? "Working…" : "Generate"}</Button>
+                }}>{busy ? tr("msg-working") : tr("msg-generate")}</Button>
               </div>
             </CardContent>
           </Card>
@@ -528,7 +528,7 @@ export default function DesignPage() {
             <CardHeader><CardTitle className="text-destructive">{tr("gui-danger-zone")}</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={`Type ${table} to confirm`} className="w-full sm:w-[260px]" />
-              <Button variant="destructive" disabled={busy || deleteConfirmation !== table || !tableIsWritable} onClick={doDelete}>{busy ? "Deleting…" : "Delete this table"}</Button>
+              <Button variant="destructive" disabled={busy || deleteConfirmation !== table || !tableIsWritable} onClick={doDelete}>{busy ? tr("msg-deleting") : tr("msg-delete-this-table")}</Button>
             </CardContent>
           </Card>
         </TabsContent>

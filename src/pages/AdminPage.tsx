@@ -179,7 +179,7 @@ export default function AdminPage() {
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Settings2 className="h-6 w-6 text-primary" />{tr("nav-admin")}</h1>
-        <p className="break-words text-sm text-muted-foreground">{tr("gui-profile-tables-columns-shared-tables-live-in")}<span className="break-all font-medium text-foreground">{sharedProfile ? `${sharedProfile} (global)` : "the shared profile"}</span>{tr("gui-and-are-visible-from-every-profile")}</p>
+        <p className="break-words text-sm text-muted-foreground">{tr("gui-profile-tables-columns-shared-tables-live-in")}<span className="break-all font-medium text-foreground">{sharedProfile ? `${sharedProfile} (global)` : tr("msg-the-shared-profile")}</span>{tr("gui-and-are-visible-from-every-profile")}</p>
       </div>
 
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
@@ -196,7 +196,7 @@ export default function AdminPage() {
           <Card className="flex flex-col">
             <CardHeader className="pb-2">
               <CardTitle className="text-base flex items-center gap-2"><Layers className="h-4 w-4" />{tr("admin-profiles")}</CardTitle>
-              <CardDescription>{profiles.length} profile(s) · {sharedProfile ? `shared: ${sharedProfile}` : "no shared profile detected"}</CardDescription>
+              <CardDescription>{profiles.length} {tr("msg-profile-s")}{sharedProfile ? `shared: ${sharedProfile}` : tr("msg-no-shared-profile-detected")}</CardDescription>
             </CardHeader>
             <CardContent className="flex-1 min-h-0 space-y-2">
               <ScrollArea className="h-[360px] rounded-md border">
@@ -209,7 +209,7 @@ export default function AdminPage() {
                     >
                       {p.global ? <Globe className="h-4 w-4 text-primary shrink-0" /> : <Database className="h-4 w-4 text-muted-foreground shrink-0" />}
                       <span className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary" : ""}`}>{p.label}</span>
-                      <span className="ml-auto break-words text-xs text-muted-foreground">{p.tableCount} tables</span>
+                      <span className="ml-auto break-words text-xs text-muted-foreground">{p.tableCount} {tr("msg-tables")}</span>
                     </button>
                   ))}
                   {profiles.length === 0 && <div className="p-6 text-center text-sm text-muted-foreground">{tr("gui-no-profiles")}</div>}
@@ -226,7 +226,7 @@ export default function AdminPage() {
           <Card className="flex flex-col">
             <CardHeader className="pb-2">
               <CardTitle className="text-base flex items-center gap-2"><Table2 className="h-4 w-4" />{tr("admin-tables-heading")}</CardTitle>
-              <CardDescription>{selectedProfile ? `${tables.length} table(s) in ${selectedProfile}` : "Select a profile"}</CardDescription>
+              <CardDescription>{selectedProfile ? `${tables.length} table(s) in ${selectedProfile}` : tr("msg-select-a-profile")}</CardDescription>
             </CardHeader>
             <CardContent className="flex-1 min-h-0 space-y-2">
               {!selectedProfile ? (
@@ -245,7 +245,7 @@ export default function AdminPage() {
                             {t.name} {t.global && <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge>} {t.tableKind === "system" && <Badge variant="outline" className="text-[10px]">{tr("column-flag-system")}</Badge>}
                           </div>
                           <div className="break-words text-xs text-muted-foreground">
-                            {t.dependsOn.length ? `→ ${t.dependsOn.join(", ")}` : "no dependencies"}
+                            {t.dependsOn.length ? `→ ${t.dependsOn.join(", ")}` : tr("msg-no-dependencies")}
                             {t.rowDisplayColumns.length ? ` · display: ${t.rowDisplayColumns.join(", ")}` : ""}
                           </div>
                         </div>
@@ -268,7 +268,7 @@ export default function AdminPage() {
           <Card className="flex flex-col">
             <CardHeader className="pb-2">
               <CardTitle className="text-base flex items-center gap-2"><Wrench className="h-4 w-4" />{tr("admin-columns")}</CardTitle>
-              <CardDescription>{selectedTable ? `${userColumns.length} user · ${systemColumns.length} system` : "Select a table"}</CardDescription>
+              <CardDescription>{selectedTable ? `${userColumns.length} user · ${systemColumns.length} system` : tr("msg-select-a-table")}</CardDescription>
             </CardHeader>
             <CardContent className="flex-1 min-h-0 space-y-3">
               {!selectedTable ? (

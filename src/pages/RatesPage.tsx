@@ -200,14 +200,14 @@ export default function RatesPage() {
       <Card className={healthClass === "healthy" ? "border-green-500/30" : "border-amber-500/30"}>
         <CardHeader>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <CardTitle className="min-w-0 break-words">Provider health — {headline}</CardTitle>
+            <CardTitle className="min-w-0 break-words">{tr("msg-provider-health")}{headline}</CardTitle>
             <div className="ml-auto h-3 w-3 rounded-full" style={{ background: !verifiedThrough || verifiedThrough === "—" ? "var(--muted-foreground)" : healthy ? "hsl(142 76% 36%)" : "hsl(0 84% 60%)" }} />
           </div>
           <CardDescription>{explanation}</CardDescription>
-          <p className="text-xs text-muted-foreground">{verifiedThrough && verifiedThrough !== "—" ? `Rates verified through ${verifiedThrough} · ${daysBehind} day(s) behind` : "Provider status has not been loaded yet."}</p>
+          <p className="text-xs text-muted-foreground">{verifiedThrough && verifiedThrough !== "—" ? `Rates verified through ${verifiedThrough} · ${daysBehind} day(s) behind` : tr("msg-provider-status-has-not-been-loaded-yet")}</p>
           <p className="text-xs text-muted-foreground">{importLine}</p>
-          {lastSuccess && <p className="text-xs text-muted-foreground">Last success: {lastSuccess}</p>}
-          {covered && <p className="text-xs text-muted-foreground">Covered currencies: {covered}</p>}
+          {lastSuccess && <p className="text-xs text-muted-foreground">{tr("msg-last-success")}{lastSuccess}</p>}
+          {covered && <p className="text-xs text-muted-foreground">{tr("msg-covered-currencies")}{covered}</p>}
           {postableThrough && <p className="text-xs text-muted-foreground">{postableThrough}</p>}
         </CardHeader>
         <CardContent className="space-y-3">
@@ -221,14 +221,14 @@ export default function RatesPage() {
                     <span className="w-full break-words text-muted-foreground sm:ml-auto sm:w-auto">{b.started_at}{b.finished_at ? ` → ${b.finished_at}` : ""}{b.took ? ` · ${b.took}` : ""}</span>
                     <span className="text-muted-foreground">{b.observations}</span>
                   </div>
-                  <div className="text-xs text-muted-foreground">{b.window} · verified {b.verified_through}</div>
+                  <div className="text-xs text-muted-foreground">{b.window} {tr("msg-verified")}{b.verified_through}</div>
                   <div className="break-all text-xs text-muted-foreground">{b.endpoint}</div>
                   {b.error && <div className="text-xs text-destructive whitespace-pre-wrap">{b.error}</div>}
                 </div>
               ))}
             </div>
           )}
-          <Button variant="outline" size="sm" disabled={busy} onClick={load}>{busy ? "Working…" : "Refresh"}</Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={load}>{busy ? tr("msg-working") : tr("msg-refresh")}</Button>
         </CardContent>
       </Card>
 
@@ -241,7 +241,7 @@ export default function RatesPage() {
                 <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
                 <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
               </Select>
-              <Button variant="outline" size="sm" disabled={busy} onClick={load}>{busy ? "Working…" : "Refresh"}</Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={load}>{busy ? tr("msg-working") : tr("msg-refresh")}</Button>
             </div>
           </div>
           {accountingCurrency && <CardDescription>{tr("gui-accounting-currency")}<span className="font-semibold text-primary">{accountingCurrency}</span></CardDescription>}
@@ -267,11 +267,11 @@ export default function RatesPage() {
             </Select>
             <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newMakeDefault} onCheckedChange={(v) => setNewMakeDefault(!!v)} />{tr("rates-make-default")}</Label>
             <Button className="w-full sm:w-auto" disabled={busy || !profile} onClick={async () => {
-              if (newCurrency.length !== 3) { setError("A currency is its three-letter ISO-4217 code."); return; }
-              if (!newSource) { setError("Choose a rate provider."); return; }
+              if (newCurrency.length !== 3) { setError(tr("msg-a-currency-is-its-three-letter-iso-4217-code")); return; }
+              if (!newSource) { setError(tr("msg-choose-a-rate-provider")); return; }
               setBusy(true);
               try { await api.addCurrencySource(profile, newCurrency, newSource, newMakeDefault); setNewCurrency(""); load(); } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
-            }}>{busy ? "Working…" : "Enable"}</Button>
+            }}>{busy ? tr("msg-working") : tr("msg-enable")}</Button>
           </CardContent>
         </Card>
       )}
@@ -285,8 +285,8 @@ export default function RatesPage() {
             <Input value={evidenceColumn} onChange={(e) => setEvidenceColumn(e.target.value)} placeholder={tr("label-column-name")} className="w-full sm:w-[170px]" />
             <Button className="w-full sm:w-auto" disabled={busy || !profile} onClick={async () => {
               const id = Number(evidenceRecord);
-              if (!id || id <= 0) { setError("A record id is a positive number."); return; }
-              if (!profile) { setError("Choose a profile first."); return; }
+              if (!id || id <= 0) { setError(tr("msg-a-record-id-is-a-positive-number")); return; }
+              if (!profile) { setError(tr("msg-choose-a-profile-first")); return; }
               setBusy(true);
               try {
                 const res: any = await api.listEvidence({ profile_name: profile, table_name: evidenceTable.trim(), record_id: id, column_name: evidenceColumn.trim(), limit: 50 });
@@ -300,7 +300,7 @@ export default function RatesPage() {
                 })));
                 setError("");
               } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
-            }}>{busy ? "Working…" : "Find evidence"}</Button>
+            }}>{busy ? tr("msg-working") : tr("msg-find-evidence")}</Button>
           </div>
           {evidenceSummary && <p className="text-xs font-semibold text-muted-foreground">{evidenceSummary}</p>}
           <div className="space-y-2">

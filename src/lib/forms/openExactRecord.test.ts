@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { directRecordNumber, exactRecordNavigation, exactRecordTarget, normalizeRecordVersion, recordIdFromResponse, takeExactRecordTarget } from "./openExactRecord.ts";
+import { adjacentRecordNavigation, directRecordNumber, exactRecordNavigation, exactRecordTarget, isLegacyNavigationLookupError, navigationBoundsFromResponse, normalizeRecordVersion, recordIdFromResponse, takeExactRecordTarget } from "./openExactRecord.ts";
 
 test("recognizes a strict direct record number", () => {
   assert.equal(directRecordNumber(":6"), "6");
@@ -54,4 +54,37 @@ test("ID navigation uses the selected database ID", () => {
 test("position navigation never invents an ordinal", () => {
   assert.deepEqual(exactRecordNavigation("9223372036854775807", "position", null, 80), { current: 0, total: 80, positionKnown: false });
   assert.deepEqual(exactRecordNavigation("9223372036854775807", "position", { current: 17, total: 80 }, 0), { current: 17, total: 80, positionKnown: true });
+});
+
+test("reads navigation bounds from either response location", () => {
+  assert.deepEqual(navigationBoundsFromResponse({ navigation: { current: 4, total: 12 } }), { current: 4, total: 12 });
+  assert.deepEqual(navigationBoundsFromResponse({ row: { navigation: { current: "5", total: "12" } } }), { current: 5, total: 12 });
+  assert.equal(navigationBoundsFromResponse({ row: { navigation: {} } }), null);
+});
+
+test("adjacent ID navigation follows the loaded row when metadata is absent", () => {
+  assert.deepEqual(adjacentRecordNavigation({}, {
+    mode: "id", direction: -1, previous: { current: 12, total: 30 }, recordId: "9",
+  }), { current: 9, total: 30 });
+});
+
+test("adjacent position navigation advances when metadata is absent", () => {
+  assert.deepEqual(adjacentRecordNavigation({}, {
+    mode: "position", direction: 1, previous: { current: 4, total: 12 }, recordId: "20",
+  }), { current: 5, total: 12 });
+  assert.deepEqual(adjacentRecordNavigation({}, {
+    mode: "position", direction: -1, previous: { current: 4, total: 12 }, recordId: "10",
+  }), { current: 3, total: 12 });
+});
+
+test("server navigation metadata remains authoritative", () => {
+  assert.deepEqual(adjacentRecordNavigation({ navigation: { current: 7, total: 19 } }, {
+    mode: "position", direction: 1, previous: { current: 4, total: 12 }, recordId: "20",
+  }), { current: 7, total: 19 });
+});
+
+test("recognizes only the legacy zero-position navigation failure", () => {
+  assert.equal(isLegacyNavigationLookupError("GetTableDataForNavigation failed: Position must be at least 1"), true);
+  assert.equal(isLegacyNavigationLookupError(new Error("GetTableDataForNavigation failed: Position must be at least 1")), true);
+  assert.equal(isLegacyNavigationLookupError("GetTableDataForNavigation failed: permission denied"), false);
 });

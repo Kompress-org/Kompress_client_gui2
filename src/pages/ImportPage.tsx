@@ -33,7 +33,7 @@ export default function ImportPage() {
   }
 
   async function preview() {
-    if (!path.trim()) { setError("Choose a CSV file first."); return; }
+    if (!path.trim()) { setError(tr("msg-choose-a-csv-file-first")); return; }
     setBusy(true);
     setError("");
     setResult("");
@@ -46,7 +46,7 @@ export default function ImportPage() {
       setTables(res.tables ?? []);
       setProfile(res.profile ?? "");
       setLines(res.lines ?? []);
-      if ((res.rows ?? []).length === 0) setError("Preview is empty — check the CSV and its header rows.");
+      if ((res.rows ?? []).length === 0) setError(tr("msg-preview-is-empty-check-the-csv-and-its-header-rows"));
     } catch (e: any) {
       setError(String(e?.message ?? e));
       setHeaders([]);
@@ -57,7 +57,7 @@ export default function ImportPage() {
   }
 
   async function doImport() {
-    if (!path.trim()) { setError("Choose a CSV file first."); return; }
+    if (!path.trim()) { setError(tr("msg-choose-a-csv-file-first")); return; }
     setBusy(true);
     setError("");
     setResult("");
@@ -102,22 +102,22 @@ export default function ImportPage() {
           {(profileHeader.length > 0 || tableHeaders.length > 0 || headers.length > 0) && (
             <div className="flex flex-wrap gap-2 text-xs">
               {profileHeader.length > 0 && <Badge variant="secondary" className="max-w-full whitespace-normal break-all">{tr("grants-profile-prefix")}{profileHeader.join(" · ")}</Badge>}
-              {tableHeaders.length > 0 && <Badge variant="outline" className="max-w-full whitespace-normal break-all">Tables: {tableHeaders.join(" · ")}</Badge>}
-              {tables.length > 0 && <Badge variant="outline" className="max-w-full whitespace-normal break-all">{tables.length} table(s) detected{profile ? ` · ${profile}` : ""}</Badge>}
-              {headers.length > 0 && <Badge variant="secondary">{headers.length} columns</Badge>}
+              {tableHeaders.length > 0 && <Badge variant="outline" className="max-w-full whitespace-normal break-all">{tr("msg-tables-2")}{tableHeaders.join(" · ")}</Badge>}
+              {tables.length > 0 && <Badge variant="outline" className="max-w-full whitespace-normal break-all">{tables.length} {tr("msg-table-s-detected")}{profile ? ` · ${profile}` : ""}</Badge>}
+              {headers.length > 0 && <Badge variant="secondary">{headers.length} {tr("msg-columns")}</Badge>}
             </div>
           )}
 
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" disabled={!path.trim() || busy} onClick={preview}><Eye className="mr-2 h-4 w-4" /> {busy ? "Working…" : "Preview"}</Button>
-            <Button disabled={!path.trim() || busy} onClick={doImport}><Upload className="mr-2 h-4 w-4" /> {busy ? "Importing…" : "Import atomically"}</Button>
+            <Button variant="secondary" disabled={!path.trim() || busy} onClick={preview}><Eye className="mr-2 h-4 w-4" /> {busy ? tr("msg-working") : tr("msg-preview")}</Button>
+            <Button disabled={!path.trim() || busy} onClick={doImport}><Upload className="mr-2 h-4 w-4" /> {busy ? tr("msg-importing") : tr("msg-import-atomically")}</Button>
           </div>
 
           {hasPreview && (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
-                {tr("gui-preview")}<Badge variant="secondary">{rows.length} row(s) shown</Badge>
-                <span className="text-muted-foreground">· first {Math.min(rows.length, 10)} data rows</span>
+                {tr("gui-preview")}<Badge variant="secondary">{rows.length} {tr("msg-row-s-shown")}</Badge>
+                <span className="text-muted-foreground">{tr("msg-first")}{Math.min(rows.length, 10)} {tr("msg-data-rows")}</span>
               </div>
 
               {profileHeader.length > 0 && (
@@ -164,7 +164,7 @@ export default function ImportPage() {
 
               {lines.length > 0 && (
                 <Collapsible className="text-xs">
-                  <CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">Raw preview lines ({lines.length})</Button></CollapsibleTrigger>
+                  <CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">{tr("msg-raw-preview-lines")}{lines.length})</Button></CollapsibleTrigger>
                   <CollapsibleContent><ScrollArea className="mt-2 max-h-[200px] rounded border bg-muted p-2">
                     <pre className="font-mono text-[11px] whitespace-pre-wrap break-all">{lines.join("\n")}</pre>
                   </ScrollArea></CollapsibleContent>

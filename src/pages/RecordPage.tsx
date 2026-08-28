@@ -31,7 +31,7 @@ import {
 } from "@/lib/forms/state";
 import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFields } from "@/lib/forms/scripts";
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
-import { exactRecordNavigation, exactRecordTarget, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
+import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, isLegacyNavigationLookupError, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { adjacentEditableField, firstEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
 import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "@/lib/forms/recordFilter";
@@ -117,13 +117,7 @@ function conflictClassificationLabel(classification: StaleSaveReview["fields"][n
 }
 
 function navigationBounds(response: any, fallback: { current: number; total: number }) {
-  const navigation = response?.navigation ?? response?.row?.navigation;
-  const current = Number(navigation?.current);
-  const total = Number(navigation?.total);
-  return {
-    current: Number.isFinite(current) ? current : fallback.current,
-    total: Number.isFinite(total) ? total : fallback.total,
-  };
+  return navigationBoundsFromResponse(response) ?? fallback;
 }
 
 function buildFieldDefinitions(columns: any[], profileDetails?: any, tableName?: string, scripts: FormTableScript[] = []): FieldDefinition[] {
@@ -355,14 +349,24 @@ export default function RecordPage() {
     setForm(null);
     clearCommittedRowLedger();
     try {
-      const [loaded, structure, details, scriptsRes, validationRes] = await Promise.all([
-        requestedVersion
-          ? api.getRecordVersion(profile, table, exactRecordId!, requestedVersion)
-          : exactRecordId ? api.getRecordForNavigation(profile, table, exactRecordId, navigationMode) : api.getLastRecord(profile, table, navigationMode),
+      const loadSelectedRecord = async () => {
+        if (requestedVersion) return api.getRecordVersion(profile, table, exactRecordId!, requestedVersion);
+        if (!exactRecordId) return api.getLastRecord(profile, table, navigationMode);
+        try {
+          return await api.getRecordForNavigation(profile, table, exactRecordId, navigationMode);
+        } catch (error) {
+          if (!isLegacyNavigationLookupError(error)) throw error;
+          return api.getRecord(profile, table, exactRecordId);
+        }
+      };
+      const [loaded, structure, details, scriptsRes, validationRes, visibleRecordCount, navigationSummary] = await Promise.all([
+        loadSelectedRecord(),
         api.getTableStructure(profile, table).catch(() => ({ columns: [] }) as any),
         api.getProfileDetails(profile).catch(() => null as any),
         api.getTableScripts(profile, table).catch(() => ({ scripts: [] }) as any),
         api.getTableValidation(profile, table).catch(() => ({ fields: [] }) as any),
+        navigationMode === "position" ? api.getRecordCount(profile, table).catch(() => null) : Promise.resolve(null),
+        exactRecordId && !requestedVersion ? api.getLastRecord(profile, table, navigationMode).catch(() => null) : Promise.resolve(null),
       ]);
       if (loadGeneration !== loadGenerationRef.current) return;
       const scripts = formScriptsFromResponse(scriptsRes);
@@ -436,10 +440,16 @@ export default function RecordPage() {
       next.rowRevision = Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0) || 0;
       const numericLastId = Number(loaded.last_id ?? loaded.lastId ?? idNum ?? 0);
       const lastIdNum = Number.isSafeInteger(numericLastId) ? numericLastId : 0;
-      const bounds = navigationBounds(loaded, {
-        current: Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 1,
-        total: Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0,
+      const fallbackTotal = navigationMode === "position" && typeof visibleRecordCount === "number" && Number.isSafeInteger(visibleRecordCount) && visibleRecordCount >= 0
+        ? visibleRecordCount
+        : Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0;
+      const fallbackBounds = navigationBounds(navigationSummary, {
+        current: navigationMode === "position"
+          ? Math.max(fallbackTotal, 1)
+          : Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 1,
+        total: fallbackTotal,
       });
+      const bounds = navigationBounds(loaded, fallbackBounds);
       if (exactRecordId && !requestedVersion) {
         const exactBounds = exactRecordNavigation(
           next.id || exactRecordId,
@@ -1089,6 +1099,12 @@ export default function RecordPage() {
           const idRaw = data.id ?? row?.id ?? last.last_id ?? last.lastId ?? "";
           const id = normalizeRecordId(idRaw);
           if (!id) return;
+          const lastBounds = adjacentRecordNavigation(last, {
+            mode: navigationMode,
+            direction: -1,
+            previous: { current: form.currentPosition, total: form.totalCount },
+            recordId: id,
+          });
           const next: FormStateShape = {
             ...form,
             values: form.fields.map((f) => (f.dataKey.startsWith("__") ? "" : data[f.dataKey] != null ? String(data[f.dataKey]) : "")),
@@ -1103,8 +1119,8 @@ export default function RecordPage() {
             childReferenceFields: new Set(form.childReferenceFields),
             id,
             rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
-            totalCount: navigationBounds(last, { current: form.currentPosition, total: form.totalCount }).total,
-            currentPosition: navigationBounds(last, { current: form.currentPosition, total: form.totalCount }).current,
+            totalCount: lastBounds.total,
+            currentPosition: lastBounds.current,
           };
           syncBaseline(next);
           await hydrateLinks(next);
@@ -1127,10 +1143,10 @@ export default function RecordPage() {
     setError("");
     try {
       const r: any = await api.getAdjacentRecord(profile, table, form.id, dir, navigationMode, form.currentPosition);
-      const bounds = navigationBounds(r, { current: form.currentPosition, total: form.totalCount });
       const data: Record<string, string> = r.row?.data ?? r.data ?? {};
       if (!data || Object.keys(data).length === 0) {
         if (dir > 0) {
+          const bounds = navigationBounds(r, { current: form.currentPosition, total: form.totalCount });
           const next: FormStateShape = {
             ...form,
             values: [...form.values],
@@ -1155,6 +1171,13 @@ export default function RecordPage() {
         }
         return;
       }
+      const nextId = normalizeRecordId(data.id ?? r.row?.id) ?? form.id;
+      const bounds = adjacentRecordNavigation(r, {
+        mode: navigationMode,
+        direction: dir,
+        previous: { current: form.currentPosition, total: form.totalCount },
+        recordId: nextId,
+      });
       const next: FormStateShape = {
         ...form,
         values: form.fields.map((f) => (f.dataKey.startsWith("__") ? "" : data[f.dataKey] != null ? String(data[f.dataKey]) : "")),
@@ -1167,7 +1190,7 @@ export default function RecordPage() {
         serverOwnedFields: new Set(form.serverOwnedFields),
         referenceDisplayFields: new Set(form.referenceDisplayFields),
         childReferenceFields: new Set(form.childReferenceFields),
-        id: normalizeRecordId(data.id ?? r.row?.id) ?? form.id,
+        id: nextId,
         rowRevision: Number(data.row_revision ?? data.rowRevision ?? 0),
         totalCount: bounds.total,
         currentPosition: bounds.current,

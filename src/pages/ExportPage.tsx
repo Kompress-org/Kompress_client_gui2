@@ -40,7 +40,7 @@ export default function ExportPage() {
   }
 
   async function preview() {
-    if (!profileName.trim() || !tableName.trim()) { setError("Profile and table are required for preview"); return; }
+    if (!profileName.trim() || !tableName.trim()) { setError(tr("msg-profile-and-table-are-required-for-preview")); return; }
     setBusy(true); setError(""); setSuccess("");
     try {
       const res: any = await api.previewExport(profileName.trim(), tableName.trim(), includeSystem);
@@ -49,7 +49,7 @@ export default function ExportPage() {
       setPreviewRows(res.rows ?? []);
       setPreviewTotalRows(res.total_rows ?? res.totalRows ?? null);
       setLines(res.lines ?? []);
-      if ((res.rows ?? []).length === 0) setSuccess("Preview is empty — table has no rows.");
+      if ((res.rows ?? []).length === 0) setSuccess(tr("msg-preview-is-empty-table-has-no-rows"));
       else setSuccess("");
     } catch (e: any) {
       setError(String(e?.message ?? e));
@@ -59,9 +59,9 @@ export default function ExportPage() {
   }
 
   async function doExport() {
-    if (!profileName.trim() || !tableName.trim()) { setError("Profile and table are required for export"); return; }
-    if (!directory.trim()) { setError("Choose a directory"); return; }
-    if (!filename.trim()) { setError("Filename is required"); return; }
+    if (!profileName.trim() || !tableName.trim()) { setError(tr("msg-profile-and-table-are-required-for-export")); return; }
+    if (!directory.trim()) { setError(tr("msg-choose-a-directory")); return; }
+    if (!filename.trim()) { setError(tr("msg-filename-is-required")); return; }
     setBusy(true); setError(""); setSuccess("");
     try {
       const res: any = await api.exportCsv(profileName.trim(), tableName.trim(), directory.trim(), filename.trim(), includeSystem);
@@ -103,11 +103,10 @@ export default function ExportPage() {
             </div>
           </div>
           <Label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={includeSystem} onCheckedChange={(v) => setIncludeSystem(!!v)} /> Include system columns (id, deleted, row_revision)
-          </Label>
+            <Checkbox checked={includeSystem} onCheckedChange={(v) => setIncludeSystem(!!v)} /> {tr("msg-include-system-columns-id-deleted-row-revision")}</Label>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={busy} onClick={preview}><Eye className="mr-2 h-4 w-4" />{tr("gui-preview")}</Button>
-            {hasPreview && previewTotalRows !== null && <Badge variant="secondary" className="self-center">{previewTotalRows} total row(s)</Badge>}
+            {hasPreview && previewTotalRows !== null && <Badge variant="secondary" className="self-center">{previewTotalRows} {tr("msg-total-row-s")}</Badge>}
           </div>
 
           {hasPreview && (
@@ -147,7 +146,7 @@ export default function ExportPage() {
               </div>
               {lines.length > 0 && (
                 <Collapsible className="text-xs">
-                  <CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">Raw preview lines ({lines.length})</Button></CollapsibleTrigger>
+                  <CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">{tr("msg-raw-preview-lines")}{lines.length})</Button></CollapsibleTrigger>
                   <CollapsibleContent><ScrollArea className="mt-2 max-h-[200px] rounded border bg-muted p-2">
                     <pre className="font-mono text-[11px] whitespace-pre-wrap break-all">{lines.join("\n")}</pre>
                   </ScrollArea></CollapsibleContent>

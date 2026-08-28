@@ -174,10 +174,10 @@ export default function LogicPage() {
   async function save() {
     const selection = selectedTable.trim();
     const parts = tableParts(selection);
-    if (!parts) { setError("Choose a table."); return; }
+    if (!parts) { setError(tr("msg-choose-a-table")); return; }
     const column = targetColumn.trim();
     const source = script.trim();
-    if (!column) { setError("Choose a target column."); return; }
+    if (!column) { setError(tr("msg-choose-a-target-column")); return; }
     const structuralIssue = obviousSteelIssue(source);
     if (structuralIssue) { setError(`${structuralIssue} Fix the local structural error before asking the server to validate the script.`); return; }
     const request = ++saveRequest.current;
@@ -185,7 +185,7 @@ export default function LogicPage() {
     try {
       const details: any = await api.getProfileDetails(parts.profile);
       const definition = (details?.tables ?? details?.profile?.tables ?? []).find((candidate: any) => (candidate?.name ?? candidate?.table_name ?? candidate?.tableName) === parts.table);
-      if (!definition) throw new Error("The selected table no longer exists.");
+      if (!definition) throw new Error(tr("msg-the-selected-table-no-longer-exists"));
       const response: any = await api.postTableScript({
         table_definition_id: definition.id ?? definition.table_definition_id ?? definition.tableDefinitionId,
         target_column: column,
@@ -233,7 +233,7 @@ export default function LogicPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2"><Code2 className="h-4 w-4" /> Existing scripts {scriptsBusy ? <Badge variant="secondary">{tr("gui-loading")}</Badge> : <Badge variant="secondary">{scripts.length} script(s)</Badge>}</CardTitle>
+          <CardTitle className="flex flex-wrap items-center gap-2"><Code2 className="h-4 w-4" /> {tr("msg-existing-scripts")}{scriptsBusy ? <Badge variant="secondary">{tr("gui-loading")}</Badge> : <Badge variant="secondary">{scripts.length} {tr("msg-script-s")}</Badge>}</CardTitle>
           <CardDescription>{tr("gui-stored-scripts-and-the-dependency-allowlists-derived-by")}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -263,7 +263,7 @@ export default function LogicPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2"><Plus className="h-4 w-4" /> {editingScriptId ? `Edit script #${editingScriptId}` : existingTarget ? `Replace ${targetColumn} logic` : "Create logic"}</CardTitle>
+          <CardTitle className="flex flex-wrap items-center gap-2"><Plus className="h-4 w-4" /> {editingScriptId ? `Edit script #${editingScriptId}` : existingTarget ? `Replace ${targetColumn} logic` : tr("msg-create-logic")}</CardTitle>
           <CardDescription>{tr("gui-editor-diagnostics-and-completions-provide-fast-feedbac")}</CardDescription>
         </CardHeader>
         <CardContent className="min-w-0">
@@ -272,10 +272,10 @@ export default function LogicPage() {
               <Label htmlFor="logic-target">{tr("gui-target-column")}</Label>
               {columns.length > 0 ? (
                 <Select value={targetColumn} onValueChange={(value) => { setTargetColumn(value); if (value !== scripts.find((item) => item.id === editingScriptId)?.targetColumn) setEditingScriptId(null); }} disabled={busy || columnsBusy}>
-                  <SelectTrigger id="logic-target" className="w-full"><SelectValue placeholder={columnsBusy ? "Loading columns…" : "Choose a target column"} /></SelectTrigger>
+                  <SelectTrigger id="logic-target" className="w-full"><SelectValue placeholder={columnsBusy ? tr("msg-loading-columns") : tr("msg-choose-a-target-column-2")} /></SelectTrigger>
                   <SelectContent>{columns.map((column) => <SelectItem key={column.name} value={column.name}><span className="font-mono">{column.name}</span>{column.type ? <span className="text-xs text-muted-foreground">{column.type}</span> : null}</SelectItem>)}</SelectContent>
                 </Select>
-              ) : <Input id="logic-target" value={targetColumn} onChange={(event) => { setTargetColumn(event.target.value); setEditingScriptId(null); }} placeholder={columnsBusy ? "Loading columns…" : "Target column"} disabled={busy || columnsBusy} autoComplete="off" />}
+              ) : <Input id="logic-target" value={targetColumn} onChange={(event) => { setTargetColumn(event.target.value); setEditingScriptId(null); }} placeholder={columnsBusy ? tr("msg-loading-columns") : tr("msg-target-column")} disabled={busy || columnsBusy} autoComplete="off" />}
               {columnsBusy && <p className="text-xs text-muted-foreground" role="status">{tr("gui-loading-table-columns-and-types")}</p>}
               {columnsError && <p className="text-xs text-amber-700 dark:text-amber-300" role="status">{columnsError}</p>}
               {existingTarget && !editingScriptId && <p className="text-xs text-muted-foreground">{tr("gui-saving-will-replace-the-existing-script-for")}<code>{targetColumn}</code>.</p>}
@@ -284,14 +284,14 @@ export default function LogicPage() {
             <div className="space-y-2">
               <SteelEditor id="steel-editor" value={script} onChange={setScript} columns={columns} currentTable={tableParts(selectedTable)?.table} targetColumn={targetColumn || undefined} disabled={busy} />
               <p className="text-xs text-muted-foreground">{tr("gui-local-diagnostics-catch-editor-level-mistakes-and-can-b")}</p>
-              {localIssue && script.trim() && <p className="text-xs text-destructive" role="status">Submit blocked locally: {localIssue}</p>}
+              {localIssue && script.trim() && <p className="text-xs text-destructive" role="status">{tr("msg-submit-blocked-locally")}{localIssue}</p>}
             </div>
 
             <div className="space-y-2"><Label htmlFor="logic-description">{tr("td-col-description")}</Label><Input id="logic-description" value={description} onChange={(event) => setDescription(event.target.value)} placeholder={tr("gui-optional-purpose-or-maintenance-note")} disabled={busy} /></div>
             <Separator />
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={clearEditor} disabled={busy}>{tr("grants-clear")}</Button>
-              <Button type="submit" disabled={busy || columnsBusy || !selectedTable || !targetColumn.trim() || !script.trim() || Boolean(localIssue)}>{busy ? "Saving…" : existingTarget || editingScriptId ? "Save replacement" : "Save logic"}</Button>
+              <Button type="submit" disabled={busy || columnsBusy || !selectedTable || !targetColumn.trim() || !script.trim() || Boolean(localIssue)}>{busy ? tr("msg-saving") : existingTarget || editingScriptId ? tr("msg-save-replacement") : tr("msg-save-logic")}</Button>
             </div>
           </form>
         </CardContent>

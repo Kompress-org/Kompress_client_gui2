@@ -30,7 +30,7 @@ export default function DocumentsPage() {
   const [opening, setOpening] = useState(false);
 
   async function load() {
-    if (!profile || !table) { setError("Choose a workspace and table first (Home → Tables → Open)."); return; }
+    if (!profile || !table) { setError(tr("msg-choose-a-workspace-and-table-first-home-tables-open")); return; }
     setBusy(true); setError("");
     try { const res = await api.listDocuments(profile, table); setDocs(res.documents ?? res ?? []); } catch(e:any){ setError(String(e?.message ?? e)); } finally { setBusy(false); }
   }
@@ -99,7 +99,7 @@ export default function DocumentsPage() {
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
               <CardTitle className="text-base">{tr("nav-documents")}</CardTitle>
-              <Badge variant="secondary" className="ml-auto">{filtered.length} / {docs.length} item(s)</Badge>
+              <Badge variant="secondary" className="ml-auto">{filtered.length} / {docs.length} {tr("msg-item-s")}</Badge>
             </div>
             <CardDescription>{tr("gui-snapshot-versions-are-immutable-opening-a-version-fetch")}</CardDescription>
             <div className="pt-2">
@@ -109,7 +109,7 @@ export default function DocumentsPage() {
           </CardHeader>
           <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
             <div className="flex gap-2">
-              <Button onClick={load} disabled={busy} size="sm" className="w-full"><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} /> {busy ? "Loading…" : "Load documents"}</Button>
+              <Button onClick={load} disabled={busy} size="sm" className="w-full"><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} /> {busy ? tr("msg-loading") : tr("msg-load-documents")}</Button>
             </div>
             <Separator />
             {busy ? (
@@ -125,13 +125,13 @@ export default function DocumentsPage() {
                         <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">{d.label ?? `Document #${d.id}`}</div>
-                          <div className="flex min-w-0 flex-wrap gap-x-2 whitespace-normal break-all [overflow-wrap:anywhere] text-xs text-muted-foreground">v{d.version ?? d.row_version ?? 0} · {d.updated_at ?? d.created_at ?? ""} {d.table_name ? `· ${d.table_name}` : ""}</div>
+                          <div className="flex min-w-0 flex-wrap gap-x-2 whitespace-normal break-all [overflow-wrap:anywhere] text-xs text-muted-foreground">{tr("msg-v")}{d.version ?? d.row_version ?? 0} · {d.updated_at ?? d.created_at ?? ""} {d.table_name ? `· ${d.table_name}` : ""}</div>
                         </div>
                         <Eye className="h-3 w-3 text-muted-foreground shrink-0" />
                       </Button>
                     );
                   })}
-                  {filtered.length===0 && <div className="p-8 text-center space-y-2"><SearchX className="mx-auto h-6 w-6 text-muted-foreground" /><p className="text-sm text-muted-foreground">{docs.length===0 ? "No documents. Load to fetch." : "No documents match the filter."}</p>{filter && <Button variant="ghost" size="sm" onClick={() => setFilter("")}>{tr("gui-clear-filter")}</Button>}</div>}
+                  {filtered.length===0 && <div className="p-8 text-center space-y-2"><SearchX className="mx-auto h-6 w-6 text-muted-foreground" /><p className="text-sm text-muted-foreground">{docs.length===0 ? tr("msg-no-documents-load-to-fetch") : tr("msg-no-documents-match-the-filter")}</p>{filter && <Button variant="ghost" size="sm" onClick={() => setFilter("")}>{tr("gui-clear-filter")}</Button>}</div>}
                 </div>
               </ScrollArea>
             )}
@@ -140,7 +140,7 @@ export default function DocumentsPage() {
         <Card className="flex min-w-0 flex-col">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
-              <CardTitle className="text-base">Snapshot {selectedId ? `#${selectedId}${selectedVersion != null ? ` v${selectedVersion}` : ""}` : ""}</CardTitle>
+              <CardTitle className="text-base">{tr("msg-snapshot")}{selectedId ? `#${selectedId}${selectedVersion != null ? ` v${selectedVersion}` : ""}` : ""}</CardTitle>
               {selectedId && <Badge variant="outline" className="ml-auto font-mono text-xs">{tr("gui-json")}</Badge>}
             </div>
             <CardDescription>{tr("gui-exact-snapshot-version-json-non-overwriting-file-export")}</CardDescription>

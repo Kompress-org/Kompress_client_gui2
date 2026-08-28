@@ -60,10 +60,10 @@ export default function HomePage() {
       const response = target.version
         ? await api.getRecordVersion(target.profile, target.table, target.id, target.version)
         : await api.getRecord(target.profile, target.table, target.id);
-      if (!exactResponseMatchesTarget(response, target)) throw new Error("The exact record response did not contain the requested row ID.");
+      if (!exactResponseMatchesTarget(response, target)) throw new Error(tr("msg-the-exact-record-response-did-not-contain-the-requested"));
       if (!confirmDiscardUnsavedChanges()) return;
       ws.rememberRecord(target.profile, target.table, target.id, target.version);
-      if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) throw new Error("The saved record metadata is malformed.");
+      if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) throw new Error(tr("msg-the-saved-record-metadata-is-malformed"));
       nav("/record");
     } catch (cause: any) {
       setUnavailableRecent((current) => ({ ...current, [key]: String(cause?.message ?? cause) }));
@@ -85,7 +85,7 @@ export default function HomePage() {
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle className="flex items-center gap-2"><Database className="h-5 w-5 text-primary" />{tr("admin-eyebrow-workspace")}</CardTitle>
-            {!loading && ws.profiles.length > 0 && <Badge variant="secondary">{ws.profiles.length} profile(s)</Badge>}
+            {!loading && ws.profiles.length > 0 && <Badge variant="secondary">{ws.profiles.length} {tr("msg-profile-s-2")}</Badge>}
           </div>
           <CardDescription>{tr("gui-profiles-are-isolated-workspaces-tables-live-inside-a-p")}</CardDescription>
         </CardHeader>
@@ -145,8 +145,8 @@ export default function HomePage() {
                   <div key={key} className="flex flex-wrap items-center gap-3 px-3 py-2">
                     <div className="min-w-0 flex-1">
                       <p className="break-all text-sm font-medium">{target.profile} / {target.table} / #{target.id}</p>
-                      <p className={unavailable ? "text-xs text-destructive" : "text-xs text-muted-foreground"} title={unavailable || undefined}>
-                        {unavailable ? "Unavailable or stale" : target.version ? `Archived v${target.version}` : "Current"}
+                      <p className={unavailable ? tr("msg-text-xs-text-destructive") : tr("msg-text-xs-text-muted-foreground")} title={unavailable || undefined}>
+                        {unavailable ? tr("msg-unavailable-or-stale") : target.version ? `Archived v${target.version}` : tr("msg-current")}
                       </p>
                     </div>
                     <Button
@@ -157,7 +157,7 @@ export default function HomePage() {
                       aria-label={`${unavailable ? "Retry" : "Open"} ${target.profile} ${target.table} record ${target.id}${target.version ? ` archived version ${target.version}` : " current"}`}
                       onClick={() => openRecent(target)}
                     >
-                      {opening ? "Checking…" : unavailable ? "Retry" : "Open"}
+                      {opening ? tr("msg-checking") : unavailable ? tr("msg-retry") : tr("msg-open")}
                     </Button>
                   </div>
                 );

@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 import {
   useEffect,
   useId,
@@ -48,21 +49,21 @@ function sameContext(
 const severityPresentation = {
   error: {
     icon: "×",
-    label: "Error",
+    label: tr("msg-error"),
     text: "text-destructive",
     border: "border-destructive/35 bg-destructive/5",
     dot: "bg-destructive",
   },
   warning: {
     icon: "!",
-    label: "Warning",
+    label: tr("msg-warning"),
     text: "text-amber-700 dark:text-amber-400",
     border: "border-amber-500/35 bg-amber-500/5",
     dot: "bg-amber-500",
   },
   info: {
     icon: "i",
-    label: "Info",
+    label: tr("msg-info"),
     text: "text-sky-700 dark:text-sky-400",
     border: "border-sky-500/35 bg-sky-500/5",
     dot: "bg-sky-500",
@@ -316,16 +317,13 @@ export function SteelEditor({
     <div className="min-w-0 max-w-full space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <label className="text-sm font-medium" htmlFor={editorId}>
-          Steel source
-        </label>
+          {tr("msg-steel-source")}</label>
         <span className="text-xs text-muted-foreground">
-          Complete with <kbd className="rounded border bg-muted px-1 font-mono">Ctrl/⌘ Space</kbd>
+          {tr("msg-complete-with")}<kbd className="rounded border bg-muted px-1 font-mono">{tr("msg-ctrl-space")}</kbd>
         </span>
       </div>
       <p className="sr-only" id={descriptionId}>
-        Steel code editor. Suggestions may appear while typing. Use Up and Down Arrow to choose,
-        Enter or Tab to insert, and Escape to close suggestions.
-      </p>
+        {tr("msg-steel-code-editor-suggestions-may-appear-while-typing-u")}</p>
 
       <div
         className={cn(
@@ -398,13 +396,13 @@ export function SteelEditor({
           onSelect={(event) => updateCursor(event.currentTarget)}
           ref={textareaRef}
           spellCheck={false}
-          placeholder={'(+ (steel_get_column "orders" "amount") 1)'}
+          placeholder={tr("msg-steel-get-column-orders-amount-1")}
           value={value}
         />
 
         {completionVisible ? (
           <div
-            aria-label="Steel completions"
+            aria-label={tr("msg-steel-completions")}
             className="absolute left-12 right-2 top-[calc(100%-12rem)] z-30 max-h-48 overflow-auto overscroll-contain rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
             id={completionId}
             role="listbox"
@@ -437,9 +435,9 @@ export function SteelEditor({
         {status}
       </div>
 
-      <div className="space-y-1" aria-label="Steel diagnostics">
+      <div className="space-y-1" aria-label={tr("msg-steel-diagnostics")}>
         {analysis.diagnostics.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No editor diagnostics.</p>
+          <p className="text-xs text-muted-foreground">{tr("msg-no-editor-diagnostics")}</p>
         ) : (
           analysis.diagnostics.map((diagnostic, index) => {
             const presentation = severityPresentation[diagnostic.severity];
@@ -459,7 +457,7 @@ export function SteelEditor({
                 </span>
                 <p className="min-w-0 break-words">
                   <span className={cn("font-medium", presentation.text)}>
-                    {presentation.label} · line {diagnostic.startPosition.line}, column {diagnostic.startPosition.column}
+                    {presentation.label} {tr("msg-line")}{diagnostic.startPosition.line}{tr("msg-column")}{diagnostic.startPosition.column}
                   </span>{" "}
                   <span className="text-foreground/85">{diagnostic.message}</span>
                 </p>

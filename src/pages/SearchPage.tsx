@@ -68,12 +68,12 @@ export default function SearchPage() {
   async function doSearch(nextOffset = 0, append = false) {
     const requestId = ++searchSequence.current;
     validationSequence.current += 1;
-    if (!profile) { setError("Choose a workspace first (Home → Workspace)."); return; }
-    if (!q.trim()) { setError("Enter a search query."); return; }
+    if (!profile) { setError(tr("msg-choose-a-workspace-first-home-workspace")); return; }
+    if (!q.trim()) { setError(tr("msg-enter-a-search-query")); return; }
     const navigationNumber = directRecordNumber(q);
     if (navigationNumber) {
       if (tableFilter === "__all__") {
-        setError("Choose a table before opening :number; positions and IDs are table-specific.");
+        setError(tr("msg-choose-a-table-before-opening-number-positions-and-ids-"));
         return;
       }
       setLoading(true);
@@ -83,7 +83,7 @@ export default function SearchPage() {
         const id = recordIdFromResponse(response);
         if (!id) throw new Error(`No record resolves from :${navigationNumber} with the configured navigation mode.`);
         if (!confirmDiscardUnsavedChanges()) return;
-        if (!ws.openExactRecord(profile, tableFilter, id)) throw new Error("The resolved record could not be opened.");
+        if (!ws.openExactRecord(profile, tableFilter, id)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
         nav("/record");
       } catch (e: any) {
         setError(String(e?.message ?? e));
@@ -145,9 +145,9 @@ export default function SearchPage() {
     try {
       const response = await api.getRecord(result.profile_name, result.table_name, result.assessment.id);
       if (validationId !== validationSequence.current) return;
-      if (!responseMatchesSearchHit(response, result.assessment.id)) throw new Error("Search hit no longer matches the current row.");
+      if (!responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-search-hit-no-longer-matches-the-current-row"));
       if (!resultsRef.current.some((item) => item.key === result.key)) return;
-      if (!ws.openExactRecord(result.profile_name, result.table_name, result.assessment.id)) throw new Error("Search hit has no openable workspace target.");
+      if (!ws.openExactRecord(result.profile_name, result.table_name, result.assessment.id)) throw new Error(tr("msg-search-hit-has-no-openable-workspace-target"));
       nav("/record");
     } catch {
       if (validationId === validationSequence.current) {
@@ -226,11 +226,11 @@ export default function SearchPage() {
                 {tables.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Button onClick={handleSearch} disabled={loading || !q.trim()} className="w-full sm:w-auto">{loading ? "Searching…" : "Search"}</Button>
+            <Button onClick={handleSearch} disabled={loading || !q.trim()} className="w-full sm:w-auto">{loading ? tr("msg-searching") : tr("msg-search")}</Button>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="max-w-full break-all">{tr("grants-profile-prefix")}<span className="font-medium text-foreground">{profile || "—"}</span></span>
-            {profile && tables.length > 0 && <Badge variant="secondary" className="text-[10px]">{tables.length} table(s)</Badge>}
+            {profile && tables.length > 0 && <Badge variant="secondary" className="text-[10px]">{tables.length} {tr("msg-table-s")}</Badge>}
             {totalHint && <Badge variant="outline" className="max-w-full whitespace-normal break-all sm:ml-auto">{totalHint}</Badge>}
           </div>
           {!profile && <p className="text-xs text-amber-600">{tr("gui-choose-a-workspace-on-home-first")}</p>}
@@ -241,7 +241,7 @@ export default function SearchPage() {
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
           <div>
             <CardTitle className="text-base">{tr("gui-results")}</CardTitle>
-            <CardDescription>{loading ? "Searching…" : results.length ? `${results.length}${hasMore ? "+" : ""} hit(s)${offset ? ` · offset ${offset}` : ""}` : "No query yet"}</CardDescription>
+            <CardDescription>{loading ? tr("msg-searching") : results.length ? `${results.length}${hasMore ? "+" : ""} hit(s)${offset ? ` · offset ${offset}` : ""}` : tr("msg-no-query-yet")}</CardDescription>
           </div>
           <div className="flex gap-1">
             <Button variant="outline" size="sm" disabled={loading || offset === 0} onClick={handlePrevPage}><ChevronLeft className="h-4 w-4" />{tr("gui-prev")}</Button>
@@ -254,8 +254,8 @@ export default function SearchPage() {
           ) : results.length === 0 ? (
             <div className="py-10 text-center space-y-2">
               <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
-              <p className="text-sm font-medium">{q.trim() ? "No results" : "No results yet"}</p>
-              <p className="text-xs text-muted-foreground">{q.trim() ? "Try a broader query, or switch tables." : "Enter a query above and press Search. Use %column:value for column constraints."}</p>
+              <p className="text-sm font-medium">{q.trim() ? tr("msg-no-results") : tr("msg-no-results-yet")}</p>
+              <p className="text-xs text-muted-foreground">{q.trim() ? tr("msg-try-a-broader-query-or-switch-tables") : tr("msg-enter-a-query-above-and-press-search-use-column-value-f")}</p>
             </div>
           ) : (
             <>
@@ -275,9 +275,9 @@ export default function SearchPage() {
                         <Badge variant="outline" className="max-w-full whitespace-normal break-all font-mono text-xs"><Table2 className="mr-1 h-3 w-3 shrink-0" />{r.table_name}</Badge>
                       </div>
                       <p className="mt-2 break-words text-xs text-muted-foreground" title={r.preview}>{r.preview || "—"}</p>
-                      <Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-2 max-w-full whitespace-normal break-all">{r.validation === "stale" ? "Stale/unavailable" : r.assessment.label}</Badge>
+                      <Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-2 max-w-full whitespace-normal break-all">{r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}</Badge>
                       <Button className="mt-3 w-full" size="sm" variant="secondary" disabled={r.validation === "validating"} onClick={() => openResult(r)}>
-                        <ExternalLink className="mr-1 h-3 w-3" /> {r.validation === "validating" ? "Validating…" : r.validation === "stale" || r.assessment.kind === "stale" ? "Refresh / retry" : "Open"}
+                        <ExternalLink className="mr-1 h-3 w-3" /> {r.validation === "validating" ? tr("msg-validating") : r.validation === "stale" || r.assessment.kind === "stale" ? tr("msg-refresh-retry") : tr("msg-open")}
                       </Button>
                     </div>
                   ))}
@@ -299,12 +299,12 @@ export default function SearchPage() {
                           data-state={highlightedIndex === index ? "selected" : undefined}
                           onMouseEnter={() => setHighlightedIndex(index)}
                         >
-                          <TableCell className="font-medium max-w-[260px] truncate" title={r.label}><div>{r.label}</div><Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 max-w-full whitespace-normal break-all text-[10px]">{r.validation === "stale" ? "Stale/unavailable" : r.assessment.label}</Badge></TableCell>
+                          <TableCell className="font-medium max-w-[260px] truncate" title={r.label}><div>{r.label}</div><Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 max-w-full whitespace-normal break-all text-[10px]">{r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}</Badge></TableCell>
                           <TableCell><Badge variant="outline" className="max-w-full whitespace-normal break-all font-mono text-xs"><Table2 className="mr-1 h-3 w-3 shrink-0" />{r.table_name}</Badge></TableCell>
                           <TableCell className="text-muted-foreground truncate max-w-[320px] text-xs" title={r.preview}>{r.preview || "—"}</TableCell>
                           <TableCell className="text-right">
                             <Button size="sm" variant="secondary" disabled={r.validation === "validating"} onClick={() => openResult(r)}>
-                              <ExternalLink className="mr-1 h-3 w-3" /> {r.validation === "validating" ? "Checking…" : r.validation === "stale" || r.assessment.kind === "stale" ? "Retry" : "Open"}
+                              <ExternalLink className="mr-1 h-3 w-3" /> {r.validation === "validating" ? tr("msg-checking") : r.validation === "stale" || r.assessment.kind === "stale" ? tr("msg-retry") : tr("msg-open")}
                             </Button>
                           </TableCell>
                         </TableRow>

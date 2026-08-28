@@ -335,8 +335,8 @@ export default function TablesPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Table2 className="h-6 w-6 text-primary" />{tr("admin-tables-heading")}</h1>
           <p className="text-sm text-muted-foreground">
-            Browse tables in <span className="font-medium text-foreground">{ws.selectedProfile || "—"}</span>
-            {filtered.length > 0 && <span className="ml-2 text-xs">· {filtered.length} table(s)</span>}
+            {tr("msg-browse-tables-in")}<span className="font-medium text-foreground">{ws.selectedProfile || "—"}</span>
+            {filtered.length > 0 && <span className="ml-2 text-xs">· {filtered.length} {tr("msg-table-s")}</span>}
           </p>
         </div>
         <div className="ml-0 flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
@@ -370,7 +370,7 @@ export default function TablesPage() {
           <CardHeader className="flex flex-col items-stretch gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <CardTitle className="text-base">{tr("gui-catalog")}</CardTitle>
-              <CardDescription>{loading ? "Loading…" : `${filtered.length} table(s)`}{q ? ` · filtered by "${q}"` : ""}</CardDescription>
+              <CardDescription>{loading ? tr("msg-loading") : `${filtered.length} table(s)`}{q ? ` · filtered by "${q}"` : ""}</CardDescription>
             </div>
             <div className="relative w-full max-w-none sm:max-w-xs">
               <SearchX className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden" />
@@ -389,7 +389,7 @@ export default function TablesPage() {
               <div className="py-10 text-center space-y-2">
                 <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
                 <p className="text-sm font-medium">{tr("gui-no-tables-match")}</p>
-                <p className="text-xs text-muted-foreground">{q ? `No table name contains "${q}".` : "This profile has no tables yet."}</p>
+                <p className="text-xs text-muted-foreground">{q ? `No table name contains "${q}".` : tr("msg-this-profile-has-no-tables-yet")}</p>
                 {q ? <Button variant="ghost" size="sm" onClick={() => setQ("")}>{tr("gui-clear-filter")}</Button> : <Button variant="outline" size="sm" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/create-table"); }}>{tr("builder-create-table")}</Button>}
               </div>
             ) : (
@@ -494,7 +494,7 @@ export default function TablesPage() {
                       if (inspectSetup.navigation.state !== "available") problems.push(`Navigation metadata: ${inspectSetup.navigation.state}`);
                       return problems.length > 0 ? (
                         <Alert>
-                          <AlertDescription className="text-xs">Some setup is unavailable. {problems.join(" · ")}.</AlertDescription>
+                          <AlertDescription className="text-xs">{tr("msg-some-setup-is-unavailable")}{problems.join(" · ")}.</AlertDescription>
                         </Alert>
                       ) : null;
                     })()}
@@ -531,19 +531,19 @@ export default function TablesPage() {
                         {inspectSetup.navigation.state === "available" ? (
                           <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-muted-foreground">
                             <dt>{tr("gui-global-default")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.globalMode}</dd>
-                            <dt>{tr("gui-table-override")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.tableOverride ?? "Inherit"}</dd>
+                            <dt>{tr("gui-table-override")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.tableOverride ?? tr("msg-inherit")}</dd>
                             <dt>{tr("gui-effective")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.effectiveMode}</dd>
                             <dt>{tr("builder-preview-th-source")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.source}</dd>
                           </dl>
                         ) : (
-                          <p className="text-muted-foreground">Unavailable — navigation metadata was {inspectSetup.navigation.state}.</p>
+                          <p className="text-muted-foreground">{tr("msg-unavailable-navigation-metadata-was")}{inspectSetup.navigation.state}.</p>
                         )}
                       </section>
                     </div>
 
                     <section className="space-y-2">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <h5 className="font-medium">Effective columns · {inspectSetup.columns.length}</h5>
+                        <h5 className="font-medium">{tr("msg-effective-columns")}{inspectSetup.columns.length}</h5>
                         <span className="text-muted-foreground">{tr("gui-physical-order-then-logical-only-fields")}</span>
                       </div>
                       {inspectSetup.columns.length === 0 ? (
@@ -563,9 +563,9 @@ export default function TablesPage() {
                         <div className="mt-2 flex flex-wrap gap-1">
                           {inspectSetup.columns.map((column) => (
                             <Badge key={column.name} variant="outline" className="font-mono text-[11px]">
-                              {column.name} · {column.physicalType ?? column.logicalType ?? "type unavailable"}
-                              {column.readOnly === true && " · read-only"}
-                              {column.generated === true && " · generated"}
+                              {column.name} · {column.physicalType ?? column.logicalType ?? tr("msg-type-unavailable")}
+                              {column.readOnly === true && tr("msg-read-only-2")}
+                              {column.generated === true && tr("msg-generated")}
                             </Badge>
                           ))}
                         </div>
@@ -585,11 +585,10 @@ export default function TablesPage() {
         <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-2xl overflow-hidden flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex min-w-0 flex-wrap items-center gap-2 break-all">
-              <Settings2 className="h-4 w-4 shrink-0" /> Table setup · {settingsTarget ? `${settingsTarget.profile}/${settingsTarget.name}` : ""}
+              <Settings2 className="h-4 w-4 shrink-0" /> {tr("msg-table-setup")}{settingsTarget ? `${settingsTarget.profile}/${settingsTarget.name}` : ""}
             </DialogTitle>
             <DialogDescription>
-              Set up how this table behaves while working with it. Carry rules control what a new row brings in — same as <code className="text-xs">{tr("gui-carry")}</code> in the TUI and the per-field Carry on Record. Record stays as the setup studio.
-            </DialogDescription>
+              {tr("msg-set-up-how-this-table-behaves-while-working-with-it-car")}<code className="text-xs">{tr("gui-carry")}</code> {tr("msg-in-the-tui-and-the-per-field-carry-on-record-record-sta")}</DialogDescription>
           </DialogHeader>
           <Separator />
           {settingsError ? (
@@ -602,8 +601,7 @@ export default function TablesPage() {
             <ScrollArea className="flex-1 min-h-0 pr-2">
               <div className="space-y-3">
                 <div className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">{tr("gui-how-carry-works")}</span> unset = nothing · copy = last saved row · sticky = last typed value · +1 = trailing number +1 · today = today’s date · clear = empty even with a default.
-                </div>
+                  <span className="font-medium text-foreground">{tr("gui-how-carry-works")}</span> {tr("msg-unset-nothing-copy-last-saved-row-sticky-last-typed-val")}</div>
                 <div className="grid gap-2">
                   {settingsFields.map((f) => {
                     const val = (settingsRules[f.name] ?? "unset") as FieldBehaviour;
@@ -614,7 +612,7 @@ export default function TablesPage() {
                             {f.name}
                             {f.isComputed && <span className="ml-2 text-[10px] font-normal text-muted-foreground">{tr("gui-auto-not-carried")}</span>}
                           </div>
-                          <div className="text-xs text-muted-foreground truncate">{f.dataType}{f.isComputed ? " · read-only" : ""} · {describeFieldBehaviour((val as FieldBehaviour) ?? "unset")}</div>
+                          <div className="text-xs text-muted-foreground truncate">{f.dataType}{f.isComputed ? tr("msg-read-only-2") : ""} · {describeFieldBehaviour((val as FieldBehaviour) ?? "unset")}</div>
                         </div>
                         <Select
                           value={val}
@@ -647,13 +645,11 @@ export default function TablesPage() {
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={() => handleSettingsOpenChange(false)}>{tr("common-cancel")}</Button>
               <Button size="sm" onClick={handleSaveSettings} disabled={settingsBusy || !!settingsError}>
-                <Save className="mr-1 h-3 w-3" /> Save setup
-              </Button>
+                <Save className="mr-1 h-3 w-3" /> {tr("msg-save-setup")}</Button>
             </div>
           </div>
           <p className="break-all text-center text-xs text-muted-foreground">
-            Stored locally as <code className="text-[11px]">form_nav:{"{profile}"}/{"{table}"} </code> — same key Record reads. Changes apply next time Record opens that table.
-          </p>
+            {tr("msg-stored-locally-as")}<code className="text-[11px]">{tr("msg-form-nav")}{"{profile}"}/{"{table}"} </code> {tr("msg-same-key-record-reads-changes-apply-next-time-record-op")}</p>
         </DialogContent>
       </Dialog>
     </div>

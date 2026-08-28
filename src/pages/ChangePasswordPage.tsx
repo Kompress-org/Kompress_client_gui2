@@ -17,12 +17,12 @@ export default function ChangePasswordPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!current.trim()) { setError("Current password is required"); return; }
-    if (next.length < 8) { setError("New password must be at least 8 characters"); return; }
-    if (next !== confirm) { setError("Passwords do not match"); return; }
-    if (next === current) { setError("New password must differ from the current password"); return; }
+    if (!current.trim()) { setError(tr("msg-current-password-is-required")); return; }
+    if (next.length < 8) { setError(tr("msg-new-password-must-be-at-least-8-characters")); return; }
+    if (next !== confirm) { setError(tr("msg-passwords-do-not-match")); return; }
+    if (next === current) { setError(tr("msg-new-password-must-differ-from-the-current-password")); return; }
     setBusy(true); setError(""); setOk("");
-    try { await api.changePassword(current, next, confirm); setOk("Password changed"); setCurrent(""); setNext(""); setConfirm(""); } catch(err:any){ setError(String(err?.message ?? err)); } finally { setBusy(false); }
+    try { await api.changePassword(current, next, confirm); setOk(tr("msg-password-changed")); setCurrent(""); setNext(""); setConfirm(""); } catch(err:any){ setError(String(err?.message ?? err)); } finally { setBusy(false); }
   }
 
   return (
@@ -40,7 +40,7 @@ export default function ChangePasswordPage() {
             <div className="space-y-2"><Label>{tr("field-current-password")}</Label><Input type="password" value={current} onChange={(e)=>setCurrent(e.target.value)} /></div>
             <div className="space-y-2"><Label>{tr("field-new-password")}</Label><Input type="password" value={next} onChange={(e)=>setNext(e.target.value)} /></div>
             <div className="space-y-2"><Label>{tr("field-confirm-new-password")}</Label><Input type="password" value={confirm} onChange={(e)=>setConfirm(e.target.value)} /></div>
-            <Button type="submit" disabled={busy}>{busy?"Saving…":"Change password"}</Button>
+            <Button type="submit" disabled={busy}>{busy?tr("msg-saving"):tr("msg-change-password")}</Button>
           </form>
         </CardContent>
       </Card>

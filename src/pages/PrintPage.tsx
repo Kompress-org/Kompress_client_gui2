@@ -44,7 +44,7 @@ export default function PrintPage() {
     if (typeof p === "string") setOutputPath(p);
   }
   async function render() {
-    if (!templatePath.trim()) { setError("Choose a template file"); return; }
+    if (!templatePath.trim()) { setError(tr("msg-choose-a-template-file")); return; }
     setBusy(true);
     setError("");
     setSuccess("");
@@ -67,8 +67,8 @@ export default function PrintPage() {
     } catch(e:any){ setError(String(e?.message ?? e)); } finally { setBusy(false); }
   }
   async function doExport() {
-    if (!preview) { setError("Render a preview first"); return; }
-    if (!outputPath.trim()) { setError("Choose an output path"); return; }
+    if (!preview) { setError(tr("msg-render-a-preview-first")); return; }
+    if (!outputPath.trim()) { setError(tr("msg-choose-an-output-path")); return; }
     setBusy(true);
     setError("");
     try { await writeTextFile(outputPath.trim(), preview); setSuccess(`Exported to ${outputPath.trim()}`); setError(""); } catch(e:any){ setError(String(e?.message ?? e)); } finally { setBusy(false); }
@@ -117,7 +117,7 @@ export default function PrintPage() {
           <Separator />
 
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={render} disabled={busy || !templatePath.trim()}><Eye className="mr-2 h-4 w-4" /> {busy ? "Rendering…" : "Render preview"}</Button>
+            <Button variant="secondary" onClick={render} disabled={busy || !templatePath.trim()}><Eye className="mr-2 h-4 w-4" /> {busy ? tr("msg-rendering") : tr("msg-render-preview")}</Button>
             <Button onClick={doExport} disabled={busy || !preview}><Download className="mr-2 h-4 w-4" />{tr("gui-export-output")}</Button>
             <Button variant="ghost" size="sm" className="ml-auto" onClick={() => { setPreview(""); setError(""); setSuccess(""); setPreviewTruncated(false); }}>{tr("gui-clear-preview")}</Button>
           </div>
