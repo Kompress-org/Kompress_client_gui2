@@ -1,4 +1,5 @@
 pub mod analytics;
+pub mod accounting;
 pub mod builder;
 pub mod catalog;
 pub mod connection;

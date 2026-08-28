@@ -34,6 +34,7 @@ import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleS
 import { adjacentEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
 import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
 type FieldView = {
@@ -212,6 +213,10 @@ export default function RecordPage() {
   const [filterQ, setFilterQ] = useState("");
   const [recordFilter, setRecordFilter] = useState<ActiveRecordFilter | null>(null);
   const [showPreview, setShowPreview] = useState<null | "ledger">(null);
+  const [committedLedger, setCommittedLedger] = useState<RecordLedgerIdentity | null>(null);
+  const [journalPreview, setJournalPreview] = useState<JournalPreview | null>(null);
+  const [journalLoading, setJournalLoading] = useState(false);
+  const [journalError, setJournalError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -228,9 +233,27 @@ export default function RecordPage() {
   const formRef = useRef<FormStateShape | null>(null);
   formRef.current = form;
   const loadGenerationRef = useRef(0);
+  const journalRequestRef = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
   const dirty = !!form?.hasUnsavedChanges;
+
+  function setCommittedRowLedger(response: any, id: string, rowRevision: number) {
+    journalRequestRef.current += 1;
+    setCommittedLedger({ profile, table, recordId: id, rowRevision, journalId: journalIdFromRecordResponse(response) });
+    setJournalPreview(null);
+    setJournalLoading(false);
+    setJournalError("");
+  }
+
+  function clearCommittedRowLedger() {
+    journalRequestRef.current += 1;
+    setCommittedLedger(null);
+    setJournalPreview(null);
+    setJournalLoading(false);
+    setJournalError("");
+    setShowPreview(null);
+  }
 
   useEffect(() => {
     document.documentElement.setAttribute("data-dirty", dirty ? "true" : "false");
@@ -271,6 +294,7 @@ export default function RecordPage() {
     setConflictState(null);
     setConflictReady(false);
     setForm(null);
+    clearCommittedRowLedger();
     try {
       const [loaded, structure, details, scriptsRes, validationRes] = await Promise.all([
         exactRecordId ? api.getRecordForNavigation(profile, table, exactRecordId, navigationMode) : api.getLastRecord(profile, table, navigationMode),
@@ -381,6 +405,7 @@ export default function RecordPage() {
         setEditing(false);
       }
       setForm(next);
+      if (next.id) setCommittedRowLedger(loaded, next.id, next.rowRevision);
       if (next.id) ws.rememberRecord(profile, table, next.id);
       setActive(0);
     } catch (e: any) {
@@ -519,6 +544,34 @@ export default function RecordPage() {
   }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry]);
 
   const activeView = fieldViews[active];
+  const validationDiagnostics = fieldViews.filter((field) => field.diagnostic);
+  const currentLedgerIdentity = { profile, table, recordId, rowRevision: form?.rowRevision ?? 0 };
+  const ledgerEligible = canPreviewJournal(committedLedger, currentLedgerIdentity, dirty, !recordId);
+  const ledgerNotPosted = !dirty && !!recordId && committedLedger !== null
+    && recordLedgerKey(committedLedger) === recordLedgerKey(currentLedgerIdentity) && !committedLedger.journalId;
+  const ledgerActionAvailable = !busy && !dirty && !!recordId && committedLedger !== null
+    && recordLedgerKey(committedLedger) === recordLedgerKey(currentLedgerIdentity);
+
+  async function openLedgerPreview() {
+    setShowPreview("ledger");
+    setJournalPreview(null);
+    setJournalError("");
+    if (!ledgerEligible || !committedLedger?.journalId) return;
+    const request = ++journalRequestRef.current;
+    const requestedKey = recordLedgerKey(committedLedger);
+    setJournalLoading(true);
+    try {
+      const response = await api.getJournal(profile, committedLedger.journalId);
+      const current = formRef.current;
+      const activeIdentity = current ? { profile, table, recordId: current.id, rowRevision: current.rowRevision } : null;
+      if (request !== journalRequestRef.current || !activeIdentity || recordLedgerKey(activeIdentity) !== requestedKey || current?.hasUnsavedChanges) return;
+      setJournalPreview(normalizeJournalResponse(response));
+    } catch (error: any) {
+      if (request === journalRequestRef.current) setJournalError(String(error?.message ?? error));
+    } finally {
+      if (request === journalRequestRef.current) setJournalLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (!form || !editing || !activeView?.def.isLink || !activeView.def.linkTargetTable) {
@@ -735,6 +788,7 @@ export default function RecordPage() {
         if (tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
         data[f.dataKey] = form.values[idx] ?? "";
       });
+      let savedRecordId = form.id;
       if (form.id) {
         await api.updateRecord(profile, table, form.id, data, form.rowRevision);
       } else {
@@ -743,6 +797,7 @@ export default function RecordPage() {
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
           const insertedRecordId = normalizeRecordId(insertedId);
           if (!insertedRecordId) throw new Error("The server returned an invalid inserted row ID.");
+          savedRecordId = insertedRecordId;
           const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: Number(res.row_revision ?? res.rowRevision ?? 0) } as any;
           next.quantityLedgerFields = new Set(form.quantityLedgerFields);
           next.serverOwnedFields = new Set(form.serverOwnedFields);
@@ -774,11 +829,12 @@ export default function RecordPage() {
           childReferenceFields: new Set(form.childReferenceFields),
         };
         beginNewRow(next);
+        clearCommittedRowLedger();
         setForm(next);
         setActive(0);
         setEditing(true);
       } else {
-        await loadRecord();
+        await loadRecord(savedRecordId || undefined);
       }
       setEditing(false);
       ui.setStatus("Saved");
@@ -826,6 +882,7 @@ export default function RecordPage() {
         await hydrateLinks(next);
         recomputeUnsavedChanges(next);
         setForm(next);
+        setCommittedRowLedger(response, next.id, next.rowRevision);
         ws.rememberRecord(profile, table, target);
         setActive(0);
         setEditing(false);
@@ -871,6 +928,7 @@ export default function RecordPage() {
           await hydrateLinks(next);
           recomputeUnsavedChanges(next);
           setForm(next);
+          setCommittedRowLedger(last, next.id, next.rowRevision);
           ws.rememberRecord(profile, table, next.id);
           setActive(0);
           setEditing(false);
@@ -906,6 +964,7 @@ export default function RecordPage() {
             currentPosition: bounds.current,
           };
           beginNewRow(next);
+          clearCommittedRowLedger();
           setForm(next);
           setEditing(true);
           setActive(0);
@@ -933,6 +992,7 @@ export default function RecordPage() {
       await hydrateLinks(next);
       recomputeUnsavedChanges(next);
       setForm(next);
+      setCommittedRowLedger(r, next.id, next.rowRevision);
       ws.rememberRecord(profile, table, next.id);
       setActive(0);
       setEditing(false);
@@ -1119,6 +1179,7 @@ export default function RecordPage() {
                     childReferenceFields: new Set(form.childReferenceFields),
                   };
                   beginNewRow(next);
+                  clearCommittedRowLedger();
                   setForm(next);
                   setActive(0);
                   setEditing(true);
@@ -1143,7 +1204,7 @@ export default function RecordPage() {
             {recordFilter && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="ghost" className="h-7" disabled={busy || dirty} onClick={clearRecordFilter}>Clear</Button>}
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" onClick={() => setShowPreview("ledger")}>Ledger</Button>
+            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={!ledgerActionAvailable} title={dirty || !recordId ? "Save or discard the draft before viewing its committed ledger." : undefined} onClick={() => void openLedgerPreview()}>Ledger</Button>
             <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" onClick={() => setWorkspacePickerOpen(true)}>Search</Button>
           </div>
           <div className="ml-auto flex gap-1.5">
@@ -1301,13 +1362,53 @@ export default function RecordPage() {
         </aside>
       )}
 
-      <Dialog open={showPreview === "ledger"} onOpenChange={(o) => !o && setShowPreview(null)}>
-        <DialogContent className="max-w-3xl">
+      <Dialog open={showPreview === "ledger"} onOpenChange={(o) => { if (!o) { journalRequestRef.current += 1; setShowPreview(null); setJournalLoading(false); } }}>
+        <DialogContent className="max-h-[calc(100vh-2rem)] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Ledger preview</DialogTitle>
-            <DialogDescription>How this record posts to the ledger.</DialogDescription>
+            <DialogDescription>Committed posting for {table} record #{recordId}.</DialogDescription>
           </DialogHeader>
-          <div className="rounded-lg border p-4 text-sm text-muted-foreground">Preview content loaded from the server for {table}.</div>
+          {journalLoading ? (
+            <div className="rounded-lg border p-4 text-center text-sm text-muted-foreground">Loading journal…</div>
+          ) : journalError ? (
+            <Alert variant="destructive"><AlertDescription className="text-xs">{journalError}</AlertDescription></Alert>
+          ) : ledgerNotPosted ? (
+            <div className="rounded-lg border border-dashed p-5 text-center"><Badge variant="secondary">Not posted</Badge><p className="mt-2 text-xs text-muted-foreground">This committed row has no journal.</p></div>
+          ) : !ledgerEligible || !journalPreview ? (
+            <div className="rounded-lg border p-4 text-sm text-muted-foreground">Save or discard changes before viewing the committed ledger.</div>
+          ) : (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-lg border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold">{journalPreview.name || "Unnamed journal"}</span>
+                  <Badge variant="outline">#{journalPreview.id}</Badge>
+                  <Badge variant={journalPreview.closed ? "secondary" : "outline"}>{journalPreview.closed ? "Closed" : "Open"}</Badge>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
+                  <span className="text-muted-foreground">Accounting date</span><span className="font-medium sm:col-span-2">{journalPreview.accountingDate || "—"}</span>
+                  <span className="text-muted-foreground">Currency</span><span className="font-medium sm:col-span-2">{journalPreview.currency || "—"}</span>
+                  <span className="text-muted-foreground">Description</span><span className="break-words font-medium sm:col-span-2">{journalPreview.description || "—"}</span>
+                </div>
+                <div className="mt-2 border-t pt-2 text-[10px] text-muted-foreground">Source row: <span className="font-medium text-foreground">{table} #{recordId}</span></div>
+              </div>
+              <div className="space-y-1.5">
+                {journalPreview.lines.map((line) => (
+                  <div key={line.id || line.lineNumber} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 rounded-md border px-2.5 py-2">
+                    <Badge variant={line.side === "Debit" ? "secondary" : "outline"} className="text-[10px]">{line.side}</Badge>
+                    <div className="min-w-0"><div className="truncate font-medium" title={line.account}>{line.account || "No account"}</div>{line.description && <div className="truncate text-muted-foreground" title={line.description}>{line.description}</div>}{(line.sourceTableName || line.sourceRecordId) && <div className="mt-0.5 truncate text-[10px] text-muted-foreground" title={`${line.sourceTableName} ${line.sourceRecordId}`}>Source {line.sourceTableName || "record"}{line.sourceRecordId ? ` #${line.sourceRecordId}` : ""}{line.sourceRowRevision ? ` · row rev ${line.sourceRowRevision}` : ""}</div>}{(line.originalCurrency || line.conversionEvidenceId) && <div className="mt-0.5 text-[10px] text-muted-foreground">Original {line.originalAmount || "—"} {line.originalCurrency || "—"}{line.conversionEvidenceId ? ` · evidence #${line.conversionEvidenceId}` : ""}</div>}</div>
+                    <div className="whitespace-nowrap text-right font-medium tabular-nums">{line.amount} {journalPreview.currency}</div>
+                  </div>
+                ))}
+                {journalPreview.lines.length === 0 && <div className="rounded-md border border-dashed p-3 text-center text-muted-foreground">No active lines.</div>}
+              </div>
+              <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-2.5 text-center tabular-nums">
+                <div><div className="text-[10px] text-muted-foreground">Debit</div><div className="font-semibold">{journalPreview.totalDebit}</div></div>
+                <div><div className="text-[10px] text-muted-foreground">Credit</div><div className="font-semibold">{journalPreview.totalCredit}</div></div>
+                <div><div className="text-[10px] text-muted-foreground">Balance (C−D)</div><div className="font-semibold">{journalPreview.balance}</div></div>
+              </div>
+              {validationDiagnostics.length > 0 && <Alert><TriangleAlert className="h-4 w-4" /><AlertTitle className="text-xs">Record diagnostics</AlertTitle><AlertDescription><ul className="mt-1 space-y-1">{validationDiagnostics.map((field) => <li key={field.def.dataKey}><span className="font-medium">{field.def.originalDisplayName}:</span> {field.diagnostic}</li>)}</ul></AlertDescription></Alert>}
+            </div>
+          )}
           <DialogFooter><Button onClick={() => setShowPreview(null)}>Close</Button></DialogFooter>
         </DialogContent>
       </Dialog>

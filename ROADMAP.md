@@ -29,8 +29,10 @@ its own merge request.
 - [x] Make Tab/Shift+Tab move through editable Record fields predictably,
   skipping computed and filter-locked fields without wrapping into tools or
   destructive actions. Boundaries leave the field sequence without submitting.
-- [ ] Replace the ledger placeholder with a real, read-only posting preview
-  that shows source values, rates, journal lines, and validation failures.
+- [x] Replace the ledger placeholder with a real, read-only posting preview
+  that shows the committed source row, journal lines, totals, balance, closed
+  state, conversion evidence, and Record diagnostics. Dirty/new drafts are
+  blocked from previewing a committed journal.
 - [ ] Add recoverable local draft snapshots for crashes and explicit discard.
 
 ## Optional spreadsheet workspace

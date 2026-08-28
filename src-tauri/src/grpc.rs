@@ -290,6 +290,10 @@ impl GrpcClient {
     let req = self.authenticated_request(common::proto::komp_ac::accounting::SearchJournalsRequest{ profile_name, name_query, page_size, page_token })?;
     Ok(self.accounting.search_journals(req).await.context("SearchJournals failed")?.into_inner())
   }
+  pub async fn get_journal(&mut self, profile_name: String, journal_id: i64) -> Result<common::proto::komp_ac::accounting::Journal> {
+    let req = self.authenticated_request(common::proto::komp_ac::accounting::GetJournalRequest { profile_name, journal_id, include_deleted: false })?;
+    Ok(self.accounting.get_journal(req).await.context("GetJournal failed")?.into_inner())
+  }
   // ---- table_script ----
   pub async fn get_table_scripts(&mut self, profile_name: String, table_name: String) -> Result<common::proto::komp_ac::table_script::GetTableScriptsResponse> {
     let req = self.authenticated_request(common::proto::komp_ac::table_script::GetTableScriptsRequest{ profile_name, table_name })?;

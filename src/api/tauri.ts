@@ -55,6 +55,7 @@ export const api = {
     invoke<any>("search_versions", { profileName, tableName, freeQuery, limit, offset, versionScope }),
   searchJournals: (profileName: string, nameQuery: string, pageSize: number, pageToken: string) =>
     invoke<any>("search_journals", { profileName, nameQuery, pageSize, pageToken }),
+  getJournal: (profileName: string, journalId: string) => invoke<any>("get_journal", { profileName, journalId }),
 
   previewCsv: (path: string) => invoke<any>("preview_csv", { path }),
   importCsv: (path: string) => invoke<any>("import_csv", { path }),
