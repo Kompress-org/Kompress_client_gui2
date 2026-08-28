@@ -184,3 +184,37 @@
   color: hsl(38 92% 42%);
   font-weight: 600;
 }
+
+/* The record form responds to its own card width, not the window width. This
+   remains stable when the application font scale or sidebar width increases. */
+.record-form-container {
+  container-type: inline-size;
+}
+
+.record-form-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.record-field-row {
+  grid-template-columns: minmax(96px, 32%) minmax(0, 1fr);
+}
+
+.record-field-label {
+  border-right: 1px solid var(--border);
+}
+
+@container (min-width: 840px) {
+  .record-form-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 28%);
+  }
+
+  .record-form-inspector {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+
+  .record-form-inspector-inner {
+    position: sticky;
+    top: 0;
+  }
+}

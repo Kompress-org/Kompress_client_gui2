@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, Focus, Info } from "lucide-react";
+import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, Info } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { diagnosticsFor, semanticKindFor, dataFactsFor, parseDecimalExact } from "@/lib/forms/semantics";
@@ -1467,12 +1467,12 @@ export default function RecordPage() {
       )}
 
       {/* Compact property sheet + persistent record/field inspector. */}
-      <Card className="overflow-hidden shadow-sm">
+      <Card className="record-form-container overflow-hidden shadow-sm">
         <CardContent className="p-0">
           {fieldViews.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">{busy ? tr("common-loading") : tr("msg-no-fields")}</div>
           ) : (
-            <div className="grid min-h-[560px] lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <div className="record-form-layout grid min-h-[560px]">
               <section className="min-w-0">
                 <div className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-fields-heading")}</div>
                 <div className="divide-y">
@@ -1482,16 +1482,15 @@ export default function RecordPage() {
                   <div
                     key={f.def.dataKey}
                     onClick={() => setActive(f.index)}
-                    className={`group grid cursor-pointer grid-cols-1 text-left sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] ${isActive ? "bg-accent/55 shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted/30"} ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
+                    className={`record-field-row group grid cursor-pointer grid-cols-1 text-left ${isActive ? "bg-accent/55 shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted/30"} ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
                   >
-                    <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:border-r">
-                      {isActive ? <Focus className="h-3 w-3 shrink-0 text-primary" /> : <span className="w-3 shrink-0" />}
+                    <div className="record-field-label flex min-w-0 items-center gap-2 px-3 py-2.5">
                       <div className="min-w-0 flex-1">
                         <div className={`break-words text-xs font-medium leading-tight ${isActive ? "text-primary" : ""}`}>
                           {f.def.originalDisplayName}
                           {f.isComputedScript && <span className="ml-1 font-normal text-muted-foreground">{tr("gui-auto")}</span>}
                         </div>
-                        <div className="break-words text-[10px] leading-tight text-muted-foreground">{f.def.dataType}{f.filterLocked ? tr("msg-locked") : ""}</div>
+                        {f.filterLocked && <div className="mt-0.5 text-[10px] leading-tight text-muted-foreground">{tr("msg-locked")}</div>}
                       </div>
                       <div className="ml-auto flex shrink-0 items-center gap-1">
                         {f.modified && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title={tr("gui-modified")} />}
@@ -1510,7 +1509,7 @@ export default function RecordPage() {
                       </div>
                     </div>
 
-                    <div className="min-w-0 space-y-1.5 px-3 pb-2.5 pl-8 sm:px-4 sm:py-2.5">
+                    <div className="min-w-0 space-y-1.5 px-3 pb-2.5 sm:px-4 sm:py-2.5">
                       {isActive && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
                         <div className="space-y-1.5" data-record-field-editor>
                           {f.def.dataType.toLowerCase().includes("text") && f.def.originalDisplayName.length > 20 ? (
@@ -1603,8 +1602,8 @@ export default function RecordPage() {
                 </div>
               </section>
 
-              <aside className="border-t bg-muted/10 lg:border-l lg:border-t-0" aria-label={tr("gui-focused-field-information")}>
-                <div className="divide-y lg:sticky lg:top-0">
+              <aside className="record-form-inspector border-t bg-muted/10" aria-label={tr("gui-focused-field-information")}>
+                <div className="record-form-inspector-inner divide-y">
                   <section className="p-4">
                     <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-inspector-heading")}</h2>
                     <dl className="mt-3 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
