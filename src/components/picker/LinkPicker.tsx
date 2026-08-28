@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { useWorkspace } from "@/stores/app";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
+import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit";
 
 export function LinkPicker({
   open,
@@ -29,11 +30,13 @@ export function LinkPicker({
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
   const resultsId = useId();
   const requestSequence = useRef(0);
+  const validationSequence = useRef(0);
   const resultsRef = useRef<any[]>([]);
   resultsRef.current = results;
 
   async function search(append = false) {
     const requestId = ++requestSequence.current;
+    validationSequence.current += 1;
     const profile = ws.selectedProfileForTable || ws.selectedProfile;
     if (!profile || !targetTable) return;
     setBusy(true);
@@ -42,11 +45,14 @@ export function LinkPicker({
       const res: any = await api.search(profile, targetTable, q, 60, offset);
       if (requestId !== requestSequence.current) return;
       const hits: any[] = res.hits ?? res.results ?? [];
-      const mapped = hits.map((h: any) => ({
-        id: String(h.id),
+      const mapped = hits.map((h: any, index: number) => ({
+        key: `${requestId}:${offset + index}`,
+        id: assessSearchHit(h).id,
         label: h.row_display_values?.join(" · ") || h.content_json?.slice(0, 80) || String(h.id),
         table: h.table_name ?? targetTable,
         preview: h.content_json ?? "",
+        assessment: assessSearchHit(h),
+        validation: "idle" as "idle" | "validating" | "stale",
       }));
       if (!append) setHighlightedIndex(null);
       const nextResults = append ? [...resultsRef.current, ...mapped] : mapped;
@@ -61,10 +67,14 @@ export function LinkPicker({
   useEffect(() => {
     setHighlightedIndex(null);
     if (open) search(false);
-    else requestSequence.current += 1;
+    else {
+      requestSequence.current += 1;
+      validationSequence.current += 1;
+    }
   }, [open, targetTable]);
   useEffect(() => {
     requestSequence.current += 1;
+    validationSequence.current += 1;
     setHighlightedIndex(null);
     resultsRef.current = [];
     setResults([]);
@@ -73,11 +83,29 @@ export function LinkPicker({
     return () => clearTimeout(id);
   }, [q]);
 
-  function chooseResult(index: number) {
+  async function chooseResult(index: number) {
     const result = results[index];
     if (!result) return;
-    onSelect(result.id);
-    onOpenChange(false);
+    if (result.validation === "validating") return;
+    if (result.assessment.kind === "stale") {
+      void search(false);
+      return;
+    }
+    if (result.assessment.kind === "archived") {
+      return;
+    }
+    const validationId = ++validationSequence.current;
+    setResults((current) => current.map((item) => item.key === result.key ? { ...item, validation: "validating" } : item));
+    try {
+      const profile = ws.selectedProfileForTable || ws.selectedProfile;
+      if (!profile) throw new Error("Workspace unavailable");
+      const response = await api.getRecord(profile, result.table, result.assessment.id);
+      if (validationId !== validationSequence.current || !resultsRef.current.some((item) => item.key === result.key) || !responseMatchesSearchHit(response, result.assessment.id)) throw new Error("Stale search hit");
+      onSelect(result.assessment.id);
+      onOpenChange(false);
+    } catch {
+      if (validationId === validationSequence.current) setResults((current) => current.map((item) => item.key === result.key ? { ...item, validation: "stale" } : item));
+    }
   }
 
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -117,15 +145,15 @@ export function LinkPicker({
               <TableBody>
                 {results.map((r, index) => (
                   <TableRow
-                    key={r.id}
+                    key={r.key}
                     id={`${resultsId}-result-${index}`}
                     aria-selected={highlightedIndex === index}
                     data-state={highlightedIndex === index ? "selected" : undefined}
                     onMouseEnter={() => setHighlightedIndex(index)}
                   >
-                    <TableCell className="font-medium">{r.label}</TableCell>
+                    <TableCell className="font-medium"><div>{r.label}</div><Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{r.validation === "stale" ? "Stale/unavailable" : r.assessment.label}</Badge></TableCell>
                     <TableCell><Badge variant="outline">{r.table}</Badge></TableCell>
-                    <TableCell className="text-right"><Button size="sm" onClick={() => chooseResult(index)}>Select</Button></TableCell>
+                    <TableCell className="text-right"><Button size="sm" disabled={r.validation === "validating" || r.assessment.kind === "archived"} title={r.assessment.kind === "archived" ? "Archived versions cannot be linked as current records." : undefined} onClick={() => chooseResult(index)}>{r.validation === "validating" ? "Checking…" : r.assessment.kind === "archived" ? "Archived" : r.validation === "stale" || r.assessment.kind === "stale" ? "Refresh" : "Select"}</Button></TableCell>
                   </TableRow>
                 ))}
                 {results.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{busy ? "Searching…" : "No results."}</TableCell></TableRow>}
@@ -147,12 +175,14 @@ export function WorkspacePicker({
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onSelect: (profile: string, table: string, id: string) => void;
+  onSelect: (profile: string, table: string, id: string, version?: number) => void;
 }) {
   const ws = useWorkspace();
   const [q, setQ] = useState("");
   const [results, setResults] = useState<any[]>([]);
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const requestSequence = useRef(0);
+  const validationSequence = useRef(0);
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
 
   useEffect(() => {
@@ -161,6 +191,7 @@ export function WorkspacePicker({
 
   useEffect(() => {
     const requestId = ++requestSequence.current;
+    validationSequence.current += 1;
     if (!open || !q.trim()) { setResults([]); return; }
     const id = setTimeout(async () => {
       if (!profile) return;
@@ -168,11 +199,39 @@ export function WorkspacePicker({
         const res: any = await api.search(profile, null, q, 60, 0);
         if (requestId !== requestSequence.current) return;
         const hits: any[] = res.hits ?? [];
-        setResults(hits.map((hit) => ({ ...hit, profile_name: profile })));
+        setResults(hits.map((hit, index) => ({ ...hit, key: `${requestId}:${index}`, profile_name: profile, assessment: assessSearchHit(hit), validation: "idle" })));
       } catch {}
     }, 300);
     return () => clearTimeout(id);
-  }, [q, open, profile]);
+  }, [q, open, profile, refreshNonce]);
+
+  async function choose(hit: any) {
+    const table = hit.table_name ?? hit.tableName;
+    if (typeof table !== "string" || !table.trim()) {
+      setResults((current) => current.map((item) => item.key === hit.key ? { ...item, validation: "stale" } : item));
+      setRefreshNonce((current) => current + 1);
+      return;
+    }
+    if (hit.assessment.kind === "stale") {
+      setRefreshNonce((current) => current + 1);
+      return;
+    }
+    if (hit.assessment.kind === "archived") {
+      onSelect(hit.profile_name, table, hit.assessment.id, hit.assessment.version);
+      onOpenChange(false);
+      return;
+    }
+    const validationId = ++validationSequence.current;
+    setResults((current) => current.map((item) => item.key === hit.key ? { ...item, validation: "validating" } : item));
+    try {
+      const response = await api.getRecord(hit.profile_name, table, hit.assessment.id);
+      if (validationId !== validationSequence.current || !responseMatchesSearchHit(response, hit.assessment.id)) throw new Error("Stale search hit");
+      onSelect(hit.profile_name, table, hit.assessment.id);
+      onOpenChange(false);
+    } catch {
+      if (validationId === validationSequence.current) setResults((current) => current.map((item) => item.key === hit.key ? { ...item, validation: "stale" } : item));
+    }
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -188,10 +247,10 @@ export function WorkspacePicker({
               <TableHeader><TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead></TableHead></TableRow></TableHeader>
               <TableBody>
                 {results.map((h: any) => (
-                  <TableRow key={`${h.table_name}:${h.id}`}>
-                    <TableCell>{h.row_display_values?.join(" · ") || h.id}</TableCell>
-                    <TableCell><Badge variant="outline">{h.table_name}</Badge></TableCell>
-                    <TableCell className="text-right"><Button size="sm" onClick={() => { onSelect(h.profile_name, h.table_name, String(h.id)); onOpenChange(false); }}>Open</Button></TableCell>
+                  <TableRow key={h.key}>
+                    <TableCell><div>{h.row_display_values?.join(" · ") || h.rowDisplayValues?.join(" · ") || h.id}</div><Badge variant={h.validation === "stale" || h.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{h.validation === "stale" ? "Stale/unavailable" : h.assessment.label}</Badge></TableCell>
+                    <TableCell><Badge variant="outline">{h.table_name ?? h.tableName}</Badge></TableCell>
+                    <TableCell className="text-right"><Button size="sm" disabled={h.validation === "validating"} onClick={() => choose(h)}>{h.validation === "validating" ? "Checking…" : h.validation === "stale" || h.assessment.kind === "stale" ? "Retry" : "Open"}</Button></TableCell>
                   </TableRow>
                 ))}
                 {results.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">No results.</TableCell></TableRow>}

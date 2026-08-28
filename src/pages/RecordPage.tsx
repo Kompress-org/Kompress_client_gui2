@@ -1203,8 +1203,8 @@ export default function RecordPage() {
     nav(path);
   }
 
-  function requestExactRecord(profileName: string, tableName: string, id: unknown) {
-    const target = exactRecordTarget(profileName, tableName, id);
+  function requestExactRecord(profileName: string, tableName: string, id: unknown, version?: unknown) {
+    const target = exactRecordTarget(profileName, tableName, id, version);
     if (!target) {
       setError("Cannot open a record without a valid profile, table, and row ID.");
       return;
@@ -1557,8 +1557,8 @@ export default function RecordPage() {
       </Dialog>
 
       <LinkPicker open={!viewingArchived && linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id) => updateField(linkPickerField, id)} />
-      <WorkspacePicker open={workspacePickerOpen} onOpenChange={setWorkspacePickerOpen} onSelect={(p, t, id) => {
-        requestExactRecord(p, t, id);
+      <WorkspacePicker open={workspacePickerOpen} onOpenChange={setWorkspacePickerOpen} onSelect={(p, t, id, version) => {
+        requestExactRecord(p, t, id, version);
       }} />
 
       <Dialog open={pendingExactOpen !== null} onOpenChange={(open) => !open && setPendingExactOpen(null)}>
