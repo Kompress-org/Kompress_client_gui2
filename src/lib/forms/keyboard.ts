@@ -4,6 +4,11 @@ export type RecordKeyboardEvent = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaK
 
 export type RecordFieldEditability = { computed: boolean; filterLocked: boolean };
 
+export function firstEditableField(fields: readonly RecordFieldEditability[]): number | null {
+  const index = fields.findIndex((field) => !field.computed && !field.filterLocked);
+  return index >= 0 ? index : null;
+}
+
 export function adjacentEditableField(
   current: number,
   fields: readonly RecordFieldEditability[],
