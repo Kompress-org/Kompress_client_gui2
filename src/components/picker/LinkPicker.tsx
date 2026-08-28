@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useWorkspace } from "@/stores/app";
+import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
 
 export function LinkPicker({
   open,
@@ -25,14 +26,21 @@ export function LinkPicker({
   const [results, setResults] = useState<any[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
+  const resultsId = useId();
+  const requestSequence = useRef(0);
+  const resultsRef = useRef<any[]>([]);
+  resultsRef.current = results;
 
   async function search(append = false) {
+    const requestId = ++requestSequence.current;
     const profile = ws.selectedProfileForTable || ws.selectedProfile;
     if (!profile || !targetTable) return;
     setBusy(true);
     try {
-      const offset = append ? results.length : 0;
+      const offset = append ? resultsRef.current.length : 0;
       const res: any = await api.search(profile, targetTable, q, 60, offset);
+      if (requestId !== requestSequence.current) return;
       const hits: any[] = res.hits ?? res.results ?? [];
       const mapped = hits.map((h: any) => ({
         id: String(h.id),
@@ -40,13 +48,47 @@ export function LinkPicker({
         table: h.table_name ?? targetTable,
         preview: h.content_json ?? "",
       }));
-      setResults(append ? [...results, ...mapped] : mapped);
+      if (!append) setHighlightedIndex(null);
+      const nextResults = append ? [...resultsRef.current, ...mapped] : mapped;
+      resultsRef.current = nextResults;
+      setResults(nextResults);
       setHasMore(hits.length === 60);
-    } catch {} finally { setBusy(false); }
+    } catch {} finally {
+      if (requestId === requestSequence.current) setBusy(false);
+    }
   }
 
-  useEffect(() => { if (open) search(false); }, [open, targetTable]);
-  useEffect(() => { const id = setTimeout(() => { if (open) search(false); }, 300); return () => clearTimeout(id); }, [q]);
+  useEffect(() => {
+    setHighlightedIndex(null);
+    if (open) search(false);
+    else requestSequence.current += 1;
+  }, [open, targetTable]);
+  useEffect(() => {
+    requestSequence.current += 1;
+    setHighlightedIndex(null);
+    resultsRef.current = [];
+    setResults([]);
+    setHasMore(false);
+    const id = setTimeout(() => { if (open) search(false); }, 300);
+    return () => clearTimeout(id);
+  }, [q]);
+
+  function chooseResult(index: number) {
+    const result = results[index];
+    if (!result) return;
+    onSelect(result.id);
+    onOpenChange(false);
+  }
+
+  function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setHighlightedIndex((current) => nextPickerIndex(current, results.length, event.key === "ArrowDown" ? 1 : -1));
+    } else if (event.key === "Enter" && highlightedIndex !== null) {
+      event.preventDefault();
+      chooseResult(highlightedIndex);
+    }
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -56,16 +98,34 @@ export function LinkPicker({
           <DialogDescription>Related-record picker – type to search. Supports %column, %data, %order_by.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search related records…" autoFocus />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder="Search related records…"
+            autoFocus
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={open}
+            aria-haspopup="grid"
+            aria-controls={resultsId}
+            aria-activedescendant={highlightedIndex === null ? undefined : `${resultsId}-result-${highlightedIndex}`}
+          />
           <div className="max-h-[320px] overflow-auto rounded-lg border">
-            <Table>
+            <Table id={resultsId} role="grid">
               <TableHeader><TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead></TableHead></TableRow></TableHeader>
               <TableBody>
-                {results.map((r) => (
-                  <TableRow key={r.id}>
+                {results.map((r, index) => (
+                  <TableRow
+                    key={r.id}
+                    id={`${resultsId}-result-${index}`}
+                    aria-selected={highlightedIndex === index}
+                    data-state={highlightedIndex === index ? "selected" : undefined}
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                  >
                     <TableCell className="font-medium">{r.label}</TableCell>
                     <TableCell><Badge variant="outline">{r.table}</Badge></TableCell>
-                    <TableCell className="text-right"><Button size="sm" onClick={() => { onSelect(r.id); onOpenChange(false); }}>Select</Button></TableCell>
+                    <TableCell className="text-right"><Button size="sm" onClick={() => chooseResult(index)}>Select</Button></TableCell>
                   </TableRow>
                 ))}
                 {results.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{busy ? "Searching…" : "No results."}</TableCell></TableRow>}
