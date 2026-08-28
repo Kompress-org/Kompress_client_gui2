@@ -69,7 +69,7 @@ its own merge request.
   inheritance explained inline.
 - [ ] Expose the supported `config.toml` settings with validation, safe reset,
   and a preview of the resulting client behavior.
-- [ ] Add a permission preview that answers “why can/can't this user do this?”
+- [x] Add a permission preview that answers “why can/can't this user do this?”
   for a selected table and action.
 - [ ] Make table layouts and density/typography preferences explicit and
   persist them per workspace where appropriate.
@@ -86,7 +86,7 @@ its own merge request.
 - [x] Show stale/archived search hits clearly and refuse to silently open a
   different row when a selected row disappears. Current hits are identity-
   validated before opening or linking, while archived hits open exact versions.
-- [ ] Add picker keyboard navigation matching its on-screen ↑/↓/Enter hint.
+- [x] Add picker keyboard navigation matching its on-screen ↑/↓/Enter hint.
 
 ## Steel editor and quality
 

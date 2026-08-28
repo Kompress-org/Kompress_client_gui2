@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,12 +9,38 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
+import {
+  inspectablePermissionObjects,
+  permissionObjectLabel,
+  resolvePermissionExplanation,
+  resolvePermissionSubjectRole,
+  type PermissionAction,
+  type PermissionSubject,
+} from "@/lib/forms/permissionExplain";
 
 const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
 
 type GrantCell = { action: string; allowed: boolean; direct: boolean; inherited: boolean };
 type GrantRow = { object: string; label: string; note: string; wildcard: boolean; cells: GrantCell[] };
 type GrantGroup = { title: string; global: boolean; rows: GrantRow[] };
+type LoadState = "idle" | "loading" | "ready" | "error";
+
+function catalogItems(payload: unknown, key: string): any[] | null {
+  if (Array.isArray(payload)) return payload;
+  if (typeof payload !== "object" || payload === null) return null;
+  const items = (payload as Record<string, unknown>)[key];
+  return Array.isArray(items) ? items : null;
+}
+
+function permissionSubjectFromValue(value: string): PermissionSubject | null {
+  const separator = value.indexOf(":");
+  if (separator < 0) return null;
+  const kind = value.slice(0, separator);
+  const name = value.slice(separator + 1);
+  if (kind === "role" && name) return { kind, name };
+  if (kind === "user" && name) return { kind, username: name };
+  return null;
+}
 
 function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
   const bg = !cell.allowed ? "bg-muted text-muted-foreground opacity-60"
@@ -55,23 +81,122 @@ export default function PermissionsPage() {
   const [resetPw, setResetPw] = useState("");
   const [resetPw2, setResetPw2] = useState("");
   const [error, setError] = useState("");
+  const [catalogWarning, setCatalogWarning] = useState("");
   const [busy, setBusy] = useState(false);
   const [canManageRoles, setCanManageRoles] = useState(true);
   const [canManageUsers, setCanManageUsers] = useState(true);
+  const [permissionSubject, setPermissionSubject] = useState("");
+  const [permissionPayload, setPermissionPayload] = useState<unknown>(null);
+  const [permissionLoadState, setPermissionLoadState] = useState<LoadState>("idle");
+  const [permissionObject, setPermissionObject] = useState("");
+  const [permissionAction, setPermissionAction] = useState<PermissionAction>("read");
+  const [permissionRefresh, setPermissionRefresh] = useState(0);
+  const [grantsLoadState, setGrantsLoadState] = useState<LoadState>("idle");
+  const [grantsLoadError, setGrantsLoadError] = useState("");
+  const catalogRequest = useRef(0);
+  const grantsRequest = useRef(0);
+  const grantsRole = useRef("");
+  const rolesCatalog = useRef<any[]>([]);
+  const usersCatalog = useRef<any[]>([]);
+  const permissionRequest = useRef(0);
+
+  const parsedPermissionSubject = useMemo(() => permissionSubjectFromValue(permissionSubject), [permissionSubject]);
+  const permissionRole = useMemo(
+    () => resolvePermissionSubjectRole(parsedPermissionSubject, users),
+    [parsedPermissionSubject, users],
+  );
+  const permissionObjects = useMemo(() => inspectablePermissionObjects(permissionPayload), [permissionPayload]);
+  const grantsBusy = busy || grantsLoadState === "loading";
+  const permissionExplanation = useMemo(() => {
+    if (permissionLoadState === "loading") {
+      return { state: "unavailable" as const, label: "Unavailable — cannot inspect", explanation: "Loading server-authoritative permission details…" };
+    }
+    if (permissionLoadState === "error") {
+      return { state: "unavailable" as const, label: "Unavailable — cannot inspect", explanation: "The server did not expose permission details for this subject; access cannot be previewed here." };
+    }
+    return resolvePermissionExplanation(permissionPayload, permissionRole, permissionObject, permissionAction);
+  }, [permissionAction, permissionLoadState, permissionObject, permissionPayload, permissionRole]);
+
+  useEffect(() => {
+    const subject = permissionSubjectFromValue(permissionSubject);
+    const subjectStillExists = subject?.kind === "role"
+      ? roles.some((role: any) => role.name === subject.name)
+      : subject?.kind === "user"
+        ? users.some((user: any) => user.username === subject.username)
+        : false;
+    if (subject && subjectStillExists) return;
+
+    const nextSubject = roles[0]?.name
+      ? `role:${roles[0].name}`
+      : users[0]?.username
+        ? `user:${users[0].username}`
+        : "";
+    if (nextSubject === permissionSubject) return;
+    permissionRequest.current += 1;
+    setPermissionPayload(null);
+    setPermissionObject("");
+    setPermissionLoadState("idle");
+    setPermissionSubject(nextSubject);
+  }, [permissionSubject, roles, users]);
+
+  useEffect(() => {
+    const requestId = ++permissionRequest.current;
+    let active = true;
+    setPermissionPayload(null);
+    setPermissionObject("");
+    if (!permissionRole) {
+      setPermissionLoadState("idle");
+      return () => { active = false; };
+    }
+    setPermissionLoadState("loading");
+    api.listGrants(permissionRole).then((payload: unknown) => {
+      if (!active || requestId !== permissionRequest.current) return;
+      setPermissionPayload(payload);
+      setPermissionLoadState("ready");
+    }).catch(() => {
+      if (!active || requestId !== permissionRequest.current) return;
+      setPermissionLoadState("error");
+    });
+    return () => { active = false; };
+  }, [permissionRefresh, permissionRole, permissionSubject]);
+
+  useEffect(() => {
+    if (permissionObjects.some((item) => item.object === permissionObject)) return;
+    setPermissionObject(permissionObjects[0]?.object ?? "");
+  }, [permissionObject, permissionObjects]);
 
   async function loadPermissions() {
+    const requestId = ++catalogRequest.current;
+    grantsRequest.current += 1;
+    setGroups([]);
+    setGrantsParent("");
+    setGrantsStructural(false);
+    setHasDirect(false);
+    setGrantsLoadError("");
+    setGrantsLoadState("loading");
     setBusy(true); setError("");
-    try {
-      const [r, u, auth] = await Promise.all([
-        api.listRoles().catch(() => ({ roles: [] } as any)),
-        api.listUsers().catch(() => ({ users: [] } as any)),
-        api.getAuthorization().catch(() => null as any),
-      ]);
-      const roleList: any[] = r.roles ?? r ?? [];
-      const userList: any[] = u.users ?? u ?? [];
+    setCatalogWarning("");
+    const [roleResult, userResult, authResult] = await Promise.allSettled([
+      api.listRoles(),
+      api.listUsers(),
+      api.getAuthorization(),
+    ]);
+    if (requestId !== catalogRequest.current) return;
+
+    const roleList = roleResult.status === "fulfilled" ? catalogItems(roleResult.value, "roles") : null;
+    const userList = userResult.status === "fulfilled" ? catalogItems(userResult.value, "users") : null;
+    const warnings: string[] = [];
+    if (!roleList) warnings.push("roles");
+    if (!userList) warnings.push("users");
+    setCatalogWarning(warnings.length > 0
+      ? `Could not refresh the ${warnings.join(" and ")} catalog. Previously loaded catalog data is still shown.`
+      : "");
+
+    if (roleList) {
+      const usersForCounts = userList ?? usersCatalog.current;
       // derive editable from outranks – use server-provided editableRoles if available via groups endpoint fallback
-      setRoles(roleList.map((role: any) => {
-        const userCount = userList.filter((x: any) => x.role === role.name).length;
+      const mappedRoles = roleList.map((role: any) => {
+        const userCount = usersForCounts.filter((x: any) => x.role === role.name).length;
         const builtIn = !!role.built_in;
         const editable = true; // server outranks not exposed via Tauri list_roles; treat as editable
         const removable = editable && !builtIn && userCount === 0;
@@ -86,37 +211,76 @@ export default function PermissionsPage() {
           removable,
           reason,
         };
-      }));
-      setUsers(userList.map((x: any) => ({ ...x, editable: true })));
+      });
+      rolesCatalog.current = mappedRoles;
+      setRoles(mappedRoles);
       setEditableRoles(roleList.map((x: any) => x.name));
-      setEditableUsernames(userList.map((x: any) => x.username));
       setParentOptions(["(no inheritance)", ...roleList.filter((x: any) => x.kind === "data").map((x: any) => x.name)]);
-      if (auth?.permissions) {
-        const has = (area: string) => auth.permissions.some((p: any) => p.object === area && p.action === "manage");
-        setCanManageRoles(has("struct:role"));
-        setCanManageUsers(has("struct:user"));
-      }
-      if (roleList[0] && !selectedGrantsRole) {
-        setSelectedGrantsRole(roleList[0].name);
-        loadGrants(roleList[0].name);
-      }
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+    }
+    if (userList) {
+      const mappedUsers = userList.map((x: any) => ({ ...x, editable: true }));
+      usersCatalog.current = mappedUsers;
+      setUsers(mappedUsers);
+      setEditableUsernames(userList.map((x: any) => x.username));
+    }
+    setPermissionRefresh((value) => value + 1);
+    const auth: any = authResult.status === "fulfilled" ? authResult.value : null;
+    if (auth?.permissions) {
+      const has = (area: string) => auth.permissions.some((p: any) => p.object === area && p.action === "manage");
+      setCanManageRoles(has("struct:role"));
+      setCanManageUsers(has("struct:user"));
+    }
+
+    let nextRole = grantsRole.current;
+    let rolesForGrant = rolesCatalog.current;
+    if (roleList) {
+      rolesForGrant = rolesCatalog.current;
+      nextRole = roleList.some((role: any) => role.name === grantsRole.current)
+        ? grantsRole.current
+        : roleList[0]?.name ?? "";
+      grantsRole.current = nextRole;
+      setSelectedGrantsRole(nextRole);
+    }
+    if (nextRole) void loadGrants(nextRole, rolesForGrant);
+    else setGrantsLoadState("idle");
+    setBusy(false);
   }
 
-  async function loadGrants(role: string) {
-    if (!role) return;
-    setBusy(true);
+  async function loadGrants(role: string, roleCatalog = roles) {
+    const requestId = ++grantsRequest.current;
+    grantsRole.current = role;
+    setSelectedGrantsRole(role);
+    setGroups([]);
+    setGrantsParent("");
+    setGrantsStructural(false);
+    setHasDirect(false);
+    setGrantsLoadError("");
+    if (!role) {
+      setGrantsLoadState("idle");
+      return;
+    }
+    setGrantsLoadState("loading");
     try {
       const res: any = await api.listGrants(role);
+      if (requestId !== grantsRequest.current) return;
       setGroups(res.groups ?? []);
       setGrantsParent(res.grant_parent ?? "");
       setHasDirect(!!res.has_direct);
       // detect structural
-      const r = roles.find((x) => x.name === role);
+      const r = roleCatalog.find((x) => x.name === role);
       setGrantsStructural(r?.kind === "structural");
-      setSelectedGrantsRole(role);
+      setGrantsLoadState("ready");
       setError("");
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+      setPermissionRefresh((value) => value + 1);
+    } catch (e: any) {
+      if (requestId !== grantsRequest.current) return;
+      setGrantsLoadError(String(e));
+      setGrantsLoadState("error");
+    }
+  }
+
+  function reloadSelectedGrants() {
+    if (grantsRole.current) void loadGrants(grantsRole.current);
   }
 
   useEffect(() => { loadPermissions(); }, []);
@@ -128,6 +292,7 @@ export default function PermissionsPage() {
         <p className="text-sm text-muted-foreground">Roles, users, and grants. Server is authoritative for every operation.</p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {catalogWarning && <Alert><AlertDescription>{catalogWarning}</AlertDescription></Alert>}
 
       <Tabs value={tab} onValueChange={(v) => {
         setTab(v);
@@ -228,14 +393,14 @@ export default function PermissionsPage() {
           <Card>
             <CardContent className="pt-4 space-y-3">
               <div className="flex gap-2">
-                <Select value={selectedGrantsRole} onValueChange={(v) => loadGrants(v)}>
+                <Select value={selectedGrantsRole} onValueChange={(v) => void loadGrants(v)} disabled={busy}>
                   <SelectTrigger className="w-[220px]"><SelectValue placeholder="Role" /></SelectTrigger>
                   <SelectContent>{editableRoles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                 </Select>
                 <div className="ml-auto flex gap-2">
-                  <Button variant="outline" size="sm" disabled={busy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "read-everything"); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Read everything</Button>
-                  <Button variant="outline" size="sm" disabled={busy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "full-everything"); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Full access</Button>
-                  <Button variant="outline" size="sm" disabled={busy || !hasDirect} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "start-over"); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Start over</Button>
+                  <Button variant="outline" size="sm" disabled={grantsBusy || !selectedGrantsRole} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "read-everything"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Read everything</Button>
+                  <Button variant="outline" size="sm" disabled={grantsBusy || !selectedGrantsRole} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "full-everything"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Full access</Button>
+                  <Button variant="outline" size="sm" disabled={grantsBusy || !hasDirect} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "start-over"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Start over</Button>
                 </div>
               </div>
               {grantsStructural && <p className="text-xs text-amber-600">Structural role: read is the only thing it may ever hold.</p>}
@@ -243,16 +408,71 @@ export default function PermissionsPage() {
             </CardContent>
           </Card>
 
-            {groups.map((group) => (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Check access</CardTitle>
+              <CardDescription>Read-only preview from server-authoritative effective grants. Objects the server does not expose remain unavailable.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor="permission-subject" className="text-xs font-medium text-muted-foreground">Subject</label>
+                  <Select value={permissionSubject} onValueChange={setPermissionSubject}>
+                    <SelectTrigger id="permission-subject" className="w-full" aria-label="Permission subject"><SelectValue placeholder="Role or user" /></SelectTrigger>
+                    <SelectContent>
+                      {roles.map((role: any) => <SelectItem key={`role:${role.name}`} value={`role:${role.name}`}>Role · {role.name}</SelectItem>)}
+                      {users.map((user: any) => <SelectItem key={`user:${user.username}`} value={`user:${user.username}`}>User · {user.username} → {user.role || "no role"}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor="permission-object" className="text-xs font-medium text-muted-foreground">Object or table</label>
+                  <Select value={permissionObject} onValueChange={setPermissionObject} disabled={permissionLoadState !== "ready" || permissionObjects.length === 0}>
+                    <SelectTrigger id="permission-object" className="w-full" aria-label="Permission object"><SelectValue placeholder={permissionLoadState === "loading" ? "Loading objects…" : permissionObjects.length === 0 ? "No inspectable objects" : "Object or table"} /></SelectTrigger>
+                    <SelectContent>{permissionObjects.map((item) => {
+                      return <SelectItem key={item.object} value={item.object}>{permissionObjectLabel(item)}</SelectItem>;
+                    })}</SelectContent>
+                  </Select>
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor="permission-action" className="text-xs font-medium text-muted-foreground">Action</label>
+                  <Select value={permissionAction} onValueChange={(value) => setPermissionAction(value as PermissionAction)}>
+                    <SelectTrigger id="permission-action" className="w-full" aria-label="Permission action"><SelectValue /></SelectTrigger>
+                    <SelectContent>{ACTIONS.map((action) => <SelectItem key={action} value={action}>{action}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div
+                aria-live="polite"
+                className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm ${
+                  permissionExplanation.state === "direct" ? "border-emerald-500/40 bg-emerald-500/10"
+                    : permissionExplanation.state === "inherited" ? "border-blue-500/40 bg-blue-500/10"
+                    : permissionExplanation.state === "denied" ? "border-destructive/40 bg-destructive/10"
+                    : "bg-muted/50 text-muted-foreground"
+                }`}
+              >
+                <Badge variant={permissionExplanation.state === "denied" ? "destructive" : permissionExplanation.state === "unavailable" ? "secondary" : "default"}>
+                  {permissionExplanation.label}
+                </Badge>
+                <span>{permissionExplanation.explanation}</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          {grantsLoadState === "loading" && <Alert><AlertDescription>Loading the grant matrix for {selectedGrantsRole || "the current role"}…</AlertDescription></Alert>}
+          {grantsLoadState === "error" && <Alert variant="destructive"><AlertDescription>Could not load the grant matrix{selectedGrantsRole ? ` for ${selectedGrantsRole}` : ""}: {grantsLoadError}</AlertDescription></Alert>}
+          {grantsLoadState === "idle" && !selectedGrantsRole && <Alert><AlertDescription>No role is available for grant inspection.</AlertDescription></Alert>}
+
+          {grantsLoadState === "ready" && groups.map((group) => (
             <Card key={group.title}>
               <CardHeader className="pb-2">
                 <div className="flex items-center gap-2">
                   <CardTitle className="text-base">{group.title}</CardTitle>
                   {group.global && <Badge variant="secondary">everything</Badge>}
                   <div className="ml-auto flex gap-1">
-                    <Button variant="ghost" size="sm" disabled={busy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.global ? "__global__" : group.title}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Read-only</Button>
-                    <Button variant="ghost" size="sm" disabled={busy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-full|${group.global ? "__global__" : group.title}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Full access</Button>
-                    <Button variant="ghost" size="sm" disabled={busy || !group.rows.some((r) => r.cells.some((c) => c.direct))} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-clear|${group.global ? "__global__" : group.title}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>Clear</Button>
+                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Read-only</Button>
+                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-full|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Full access</Button>
+                    <Button variant="ghost" size="sm" disabled={grantsBusy || !group.rows.some((r) => r.cells.some((c) => c.direct))} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-clear|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>Clear</Button>
                   </div>
                 </div>
                 {/* column header row like web/tests: read insert update delete export import */}
@@ -274,20 +494,20 @@ export default function PermissionsPage() {
                         const cell = row.cells.find((c) => c.action === action);
                         if (!cell) return <span key={action} className="h-7 w-12" />;
                         return <Cell key={cell.action} cell={cell} onToggle={async () => {
-                          try { await api.toggleGrantForRole(selectedGrantsRole, row.object, cell.action); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); }
+                          try { await api.toggleGrantForRole(selectedGrantsRole, row.object, cell.action); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); }
                         }} />;
                       })}
                     </div>
                     <div className="ml-auto flex gap-1">
-                      <Button variant="ghost" size="sm" disabled={busy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-full|${row.object}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>All</Button>
-                      <Button variant="ghost" size="sm" disabled={busy || !row.cells.some((c) => c.direct)} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-clear|${row.object}`); loadGrants(selectedGrantsRole); } catch (e: any) { setError(String(e)); } }}>None</Button>
+                      <Button variant="ghost" size="sm" disabled={grantsBusy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-full|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>All</Button>
+                      <Button variant="ghost" size="sm" disabled={grantsBusy || !row.cells.some((c) => c.direct)} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-clear|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>None</Button>
                     </div>
                   </div>
                 ))}
               </CardContent>
             </Card>
           ))}
-          {groups.length === 0 && selectedGrantsRole && <Alert><AlertDescription>No grantable objects for this role. Create tables first or check your permissions.</AlertDescription></Alert>}
+          {grantsLoadState === "ready" && groups.length === 0 && selectedGrantsRole && <Alert><AlertDescription>No grantable objects for this role. Create tables first or check your permissions.</AlertDescription></Alert>}
         </TabsContent>
       </Tabs>
     </div>

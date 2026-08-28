@@ -1,0 +1,144 @@
+export const PERMISSION_ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
+
+export type PermissionAction = typeof PERMISSION_ACTIONS[number];
+export type PermissionExplanationState = "direct" | "inherited" | "denied" | "unavailable";
+
+type Permission = { object: string; action: string };
+export type InspectablePermissionObject = {
+  object: string;
+  profile?: string;
+  table?: string;
+  kind?: string;
+  allowed_actions: string[];
+};
+
+export type PermissionGrantPayload = {
+  permissions: Permission[];
+  effective: Permission[];
+  objects: InspectablePermissionObject[];
+};
+
+export type PermissionExplanation = {
+  state: PermissionExplanationState;
+  label: string;
+  explanation: string;
+  matchedObject?: string;
+};
+
+export type PermissionSubject =
+  | { kind: "role"; name: string }
+  | { kind: "user"; username: string };
+
+function unavailable(explanation: string, label = "Unavailable — cannot inspect"): PermissionExplanation {
+  return { state: "unavailable", label, explanation };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isObjectPattern(value: string): boolean {
+  const firstStar = value.indexOf("*");
+  return value.length > 0 && (firstStar === -1 || (firstStar === value.length - 1 && value.lastIndexOf("*") === firstStar));
+}
+
+function isPermission(value: unknown): value is Permission {
+  if (!isRecord(value) || typeof value.object !== "string" || typeof value.action !== "string") return false;
+  return isObjectPattern(value.object);
+}
+
+function permissionMatch(permissions: Permission[], object: string, action: string): Permission | undefined {
+  const matches = permissions.filter((permission) => {
+    if (permission.action !== action) return false;
+    if (!permission.object.endsWith("*")) return permission.object === object;
+    return object.startsWith(permission.object.slice(0, -1));
+  });
+  return matches.find((permission) => permission.object === object) ?? matches[0];
+}
+
+export function inspectablePermissionObjects(payload: unknown): InspectablePermissionObject[] {
+  if (!isRecord(payload) || !Array.isArray(payload.objects)) return [];
+  if (!payload.objects.every((item) => isRecord(item)
+    && typeof item.object === "string"
+    && isObjectPattern(item.object)
+    && Array.isArray(item.allowed_actions)
+    && item.allowed_actions.every((action) => typeof action === "string"))) return [];
+  return payload.objects as InspectablePermissionObject[];
+}
+
+export function permissionObjectLabel(item: InspectablePermissionObject): string {
+  if (item.kind === "global_data" || item.object === "data:*") return "All data tables";
+  if (item.kind === "global_journal" || item.object === "journal:*") return "All journals";
+  if (item.kind === "global_exchange_rates" || item.object === "exchange-rates:*") return "All exchange rates";
+  if (item.kind === "profile" && item.profile) return `${item.profile} / All tables`;
+  if (item.kind === "journal" && item.profile) return `${item.profile} / Journal`;
+  if (item.kind === "exchange_rates" && item.profile) return `${item.profile} / Exchange rates`;
+  if (item.kind === "table" && item.profile && item.table) return `${item.profile} / ${item.table}`;
+  return item.object;
+}
+
+export function resolvePermissionExplanation(
+  payload: unknown,
+  role: string | null,
+  object: string,
+  action: string,
+): PermissionExplanation {
+  if (!role) return unavailable("Choose a role or a user with a current role to inspect access.");
+  if (!action) return unavailable("Choose an action to inspect access.");
+  if (!(PERMISSION_ACTIONS as readonly string[]).includes(action)) {
+    return unavailable("This action is not supported by the permission preview.", "Unavailable — unsupported action");
+  }
+  if (!isRecord(payload)
+    || payload.role !== role
+    || !Array.isArray(payload.permissions)
+    || !Array.isArray(payload.effective)
+    || !payload.permissions.every(isPermission)
+    || !payload.effective.every(isPermission)) {
+    return unavailable("The server did not provide complete permission details.");
+  }
+
+  const objects = inspectablePermissionObjects(payload);
+  if (objects.length === 0) {
+    return unavailable("The server did not expose any inspectable objects for this subject.", "Unavailable — no inspectable objects");
+  }
+  if (!object) return unavailable("Choose an object to inspect access.");
+  const selectedObject = objects.find((item) => item.object === object);
+  if (!selectedObject) return unavailable("This object is not available to inspect or grant.");
+
+  const direct = permissionMatch(payload.permissions as Permission[], object, action);
+  if (direct) {
+    return {
+      state: "direct",
+      label: "Allowed directly by this role",
+      explanation: `Allowed directly by this role through ${direct.object}.`,
+      matchedObject: direct.object,
+    };
+  }
+
+  const effective = permissionMatch(payload.effective as Permission[], object, action);
+  if (effective) {
+    return {
+      state: "inherited",
+      label: "Allowed through inherited role",
+      explanation: `Allowed through an inherited effective grant matching ${effective.object}; the source role is not exposed in this preview.`,
+      matchedObject: effective.object,
+    };
+  }
+
+  return {
+    state: "denied",
+    label: "Denied — no effective grant",
+    explanation: "Denied — no effective grant matches this object and action.",
+  };
+}
+
+export function resolvePermissionSubjectRole(
+  subject: PermissionSubject | null,
+  users: unknown,
+): string | null {
+  if (!subject) return null;
+  if (subject.kind === "role") return subject.name.trim() || null;
+  if (!Array.isArray(users)) return null;
+  const user = users.find((item) => isRecord(item) && item.username === subject.username);
+  return user && typeof user.role === "string" && user.role.trim() ? user.role : null;
+}
