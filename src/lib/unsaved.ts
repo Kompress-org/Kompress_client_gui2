@@ -1,4 +1,5 @@
-export function confirmDiscardUnsavedChanges(): boolean {
-  if (document.documentElement.getAttribute("data-dirty") !== "true") return true;
+export function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): boolean {
+  const dirty = dirtyOverride ?? document.documentElement.getAttribute("data-dirty") === "true";
+  if (!dirty) return true;
   return window.confirm("You have unsaved changes. Leave this record and discard them?");
 }
