@@ -30,6 +30,7 @@ import {
 import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFields } from "@/lib/forms/scripts";
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
 import { exactRecordNavigation, exactRecordTarget, normalizeRecordId, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
+import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
@@ -51,6 +52,46 @@ type FieldView = {
 
 const SYSTEM_COLS = new Set(["id", "deleted", "created_at", "row_revision"]);
 type NavigationMode = "id" | "position";
+
+type RecordCommandError = {
+  kind?: string;
+  code?: string;
+  message?: string;
+};
+
+type ConflictState = {
+  recordId: string;
+  review: StaleSaveReview;
+  choices: Partial<Record<string, ConflictChoice>>;
+};
+
+function parseRecordCommandError(error: unknown): RecordCommandError | null {
+  const object = typeof error === "object" && error !== null ? error as Record<string, unknown> : null;
+  if (object && typeof object.kind === "string") return object as RecordCommandError;
+  const raw = typeof error === "string" ? error : typeof object?.message === "string" ? object.message : "";
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return typeof parsed === "object" && parsed !== null ? parsed as RecordCommandError : null;
+  } catch {
+    return null;
+  }
+}
+
+function valuesFromRow(fields: readonly FieldDefinition[], data: Record<string, unknown>): string[] {
+  return fields.map((field) => field.dataKey.startsWith("__") ? "" : data[field.dataKey] == null ? "" : String(data[field.dataKey]));
+}
+
+function conflictClassificationLabel(classification: StaleSaveReview["fields"][number]["classification"]): string {
+  switch (classification) {
+    case "mine-only": return "Only your draft changed";
+    case "server-only": return "Only the server changed";
+    case "identical-concurrent": return "Same value on both sides";
+    case "divergent": return "Choose a value";
+    case "server-refreshed": return "Server-owned value";
+    default: return "Unchanged";
+  }
+}
 
 function navigationBounds(response: any, fallback: { current: number; total: number }) {
   const navigation = response?.navigation ?? response?.row?.navigation;
@@ -177,6 +218,8 @@ export default function RecordPage() {
   const [viewingArchived, setViewingArchived] = useState(false);
   const [exactPositionKnown, setExactPositionKnown] = useState(true);
   const [pendingExactOpen, setPendingExactOpen] = useState<ExactRecordTarget | null>(null);
+  const [conflictState, setConflictState] = useState<ConflictState | null>(null);
+  const [conflictReady, setConflictReady] = useState(false);
 
   const formRef = useRef<FormStateShape | null>(null);
   formRef.current = form;
@@ -219,6 +262,8 @@ export default function RecordPage() {
     const loadGeneration = ++loadGenerationRef.current;
     setBusy(true);
     setError("");
+    setConflictState(null);
+    setConflictReady(false);
     setForm(null);
     try {
       const [loaded, structure, details, scriptsRes, validationRes] = await Promise.all([
@@ -339,6 +384,42 @@ export default function RecordPage() {
       }
     } finally {
       if (loadGeneration === loadGenerationRef.current) setBusy(false);
+    }
+  }
+
+  async function openConflictReview(staleMessage: string) {
+    const current = formRef.current;
+    if (!current?.id || !profile || !table) {
+      setError(staleMessage);
+      return;
+    }
+    try {
+      const latest: any = await api.getRecordForNavigation(profile, table, current.id, navigationMode);
+      const row = latest?.row ?? latest;
+      const latestData: Record<string, unknown> = row?.data ?? latest?.data ?? row ?? {};
+      const latestRevision = Number(
+        latestData.row_revision ?? latestData.rowRevision ?? row?.row_revision ?? row?.rowRevision ?? latest?.row_revision ?? latest?.rowRevision,
+      );
+      if (!Number.isFinite(latestRevision) || latestRevision < 1) {
+        throw new Error("The latest server row did not include a valid revision.");
+      }
+      const serverValues = valuesFromRow(current.fields, latestData);
+      const review = reviewStaleSave({
+        fields: current.fields,
+        baselineValues: current.baselineValues,
+        mineValues: current.values,
+        serverValues,
+        latestServerRevision: latestRevision,
+        quantityLedgerFields: current.quantityLedgerFields,
+        serverOwnedFields: current.serverOwnedFields,
+        referenceDisplayFields: current.referenceDisplayFields,
+        childReferenceFields: current.childReferenceFields,
+      });
+      setConflictState({ recordId: current.id, review, choices: {} });
+      setConflictReady(false);
+      setError("");
+    } catch (error: any) {
+      setError(`${staleMessage || "This record changed after it was loaded."} Could not load the latest server values: ${String(error?.message ?? error)}`);
     }
   }
 
@@ -505,7 +586,56 @@ export default function RecordPage() {
     clearDependentScriptFields(next, idx, tableScriptsRef.current);
     // Re-derive dirty after clearing dependents (cleared values are not dirty)
     recomputeUnsavedChanges(next);
+    setConflictReady(false);
     setForm(next);
+  }
+
+  function applyConflictChoices() {
+    const state = conflictState;
+    const current = formRef.current;
+    if (!state || !current || current.id !== state.recordId) return;
+    const applied = applyStaleSaveReview(state.review, state.choices);
+    if (!applied.ok) {
+      setError(`Choose Mine or Server for: ${applied.missingChoices.join(", ")}`);
+      return;
+    }
+    const next: FormStateShape = {
+      ...current,
+      values: [...applied.values],
+      baselineValues: [...applied.baselineValues],
+      rowRevision: applied.rowRevision,
+      hasUnsavedChanges: applied.hasUnsavedChanges,
+      stickyValues: { ...current.stickyValues },
+      lastRowValues: { ...current.lastRowValues },
+      linkDisplayMap: {},
+      carryRules: { ...current.carryRules },
+      quantityLedgerFields: new Set(current.quantityLedgerFields),
+      serverOwnedFields: new Set(current.serverOwnedFields),
+      referenceDisplayFields: new Set(current.referenceDisplayFields),
+      childReferenceFields: new Set(current.childReferenceFields),
+    };
+    recomputeUnsavedChanges(next);
+    setForm(next);
+    setEditing(next.hasUnsavedChanges);
+    setConflictState(null);
+    setConflictReady(next.hasUnsavedChanges);
+    setError("");
+    ui.setStatus(next.hasUnsavedChanges ? "Conflict reviewed — save again to retry." : "Server version is current.");
+    void hydrateLinks(next).then(() => {
+      if (formRef.current?.id !== next.id || formRef.current?.rowRevision !== next.rowRevision) return;
+      recomputeUnsavedChanges(next);
+      setForm((previous) => previous?.id === next.id && previous.rowRevision === next.rowRevision
+        ? { ...previous, values: [...next.values], linkDisplayMap: { ...next.linkDisplayMap }, hasUnsavedChanges: next.hasUnsavedChanges }
+        : previous);
+    });
+  }
+
+  function discardConflict() {
+    const id = conflictState?.recordId;
+    setConflictState(null);
+    setConflictReady(false);
+    setEditing(false);
+    if (id) void loadRecord(id);
   }
 
   async function handleSave(opts?: { andNext?: boolean }) {
@@ -614,6 +744,11 @@ export default function RecordPage() {
       setEditing(false);
       ui.setStatus("Saved");
     } catch (e: any) {
+      const details = parseRecordCommandError(e);
+      if (details?.kind === "row-stale") {
+        await openConflictReview(details.message ?? "This record changed after it was loaded.");
+        return;
+      }
       const msg = String(e?.message ?? e);
       setError(msg);
     } finally {
@@ -906,6 +1041,16 @@ export default function RecordPage() {
 
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap break-words text-xs">{error}</AlertDescription></Alert>}
 
+      {conflictReady && (
+        <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
+          <div className="text-xs">
+            <AlertTitle className="text-xs">Draft rebased</AlertTitle>
+            <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">Your choices are ready against the latest server version. Retry the save when ready.</AlertDescription>
+          </div>
+          <Button size="sm" className="h-7" disabled={busy} onClick={() => { setConflictReady(false); void handleSave(); }}>Retry save</Button>
+        </Alert>
+      )}
+
       {confirmDelete && (
         <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-2 py-2">
           <div className="text-xs"><AlertTitle className="text-xs">Delete record #{recordId} permanently?</AlertTitle><AlertDescription className="text-xs">This cannot be undone.</AlertDescription></div>
@@ -1073,6 +1218,63 @@ export default function RecordPage() {
               if (target) openExactRecordNow(target);
             }}>Discard and open</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={conflictState !== null} onOpenChange={(open) => {
+        if (!open) setConflictState(null);
+      }}>
+        <DialogContent className="max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>Review concurrent changes</DialogTitle>
+            <DialogDescription>This record changed on the server after you opened it. Choose how to rebase your draft before saving.</DialogDescription>
+          </DialogHeader>
+          {conflictState && (() => {
+            const changedFields = conflictState.review.fields.filter((field) => field.classification !== "unchanged");
+            const missingChoices = conflictState.review.divergentFields.some((field) => {
+              const choice = conflictState.choices[field.dataKey];
+              return choice !== "mine" && choice !== "server";
+            });
+            return (
+              <>
+                <div className="max-h-[52vh] space-y-2 overflow-auto pr-1">
+                  {changedFields.length === 0 ? (
+                    <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">No field-level differences were found. The latest server version can be used as-is.</div>
+                  ) : changedFields.map((field) => (
+                    <div key={field.dataKey} className="space-y-2 rounded-md border p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-sm font-medium" title={field.displayName}>{field.displayName}</span>
+                        <Badge variant={field.classification === "divergent" ? "default" : "outline"}>{conflictClassificationLabel(field.classification)}</Badge>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="min-w-0 rounded bg-muted/40 p-2">
+                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Your draft</div>
+                          <div className="mt-1 break-words whitespace-pre-wrap text-sm">{field.mineValue || "—"}</div>
+                        </div>
+                        <div className="min-w-0 rounded bg-muted/40 p-2">
+                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Current server</div>
+                          <div className="mt-1 break-words whitespace-pre-wrap text-sm">{field.serverValue || "—"}</div>
+                        </div>
+                      </div>
+                      {field.classification === "divergent" && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="mr-1 text-xs text-muted-foreground">Keep:</span>
+                          <Button size="xs" variant={conflictState.choices[field.dataKey] === "mine" ? "default" : "outline"} onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "mine" } } : previous)}>Mine</Button>
+                          <Button size="xs" variant={conflictState.choices[field.dataKey] === "server" ? "default" : "outline"} onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "server" } } : previous)}>Server</Button>
+                        </div>
+                      )}
+                      {field.classification === "server-refreshed" && <p className="text-xs text-muted-foreground">This value is server-owned and will be refreshed automatically.</p>}
+                    </div>
+                  ))}
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setConflictState(null)}>Keep editing</Button>
+                  <Button variant="ghost" onClick={discardConflict}>Use server version</Button>
+                  <Button disabled={missingChoices || busy} onClick={applyConflictChoices}>Apply choices</Button>
+                </DialogFooter>
+              </>
+            );
+          })()}
         </DialogContent>
       </Dialog>
 
