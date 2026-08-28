@@ -41,6 +41,7 @@ import ValidationPage from "@/pages/ValidationPage";
 import RatesPage from "@/pages/RatesPage";
 import AnalyticsPage from "@/pages/AnalyticsPage";
 import { Menu } from "lucide-react";
+import { setLanguage, useTranslation } from "@/i18n";
 
 function Protected({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
@@ -49,6 +50,7 @@ function Protected({ children }: { children: React.ReactNode }) {
 }
 function Require({ check, fallback = "/home", children }: { check: (perms: { object: string; action: string }[]) => boolean; fallback?: string; children: React.ReactNode }) {
   const auth = useAuth();
+  const { t } = useTranslation();
   if (!auth.authenticated) return <Navigate to="/login" replace />;
   // Web gates every admin surface on permissions, not role name. Accountant
   // seeded empty lands here as forbidden until granted.
@@ -56,12 +58,12 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
     return (
       <div className="space-y-4">
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-900 dark:bg-amber-950">
-          <div className="font-semibold">You do not have access to this section</div>
-          <div className="text-muted-foreground">Ask an admin to grant your role the required permission, or sign in as a role that holds it.</div>
-          <div className="pt-2 text-xs font-mono text-muted-foreground">Role: {auth.role || "—"} · permissions: {auth.permissions.length}</div>
+          <div className="font-semibold">{t("app-access-denied")}</div>
+          <div className="text-muted-foreground">{t("app-access-denied-help")}</div>
+          <div className="pt-2 text-xs font-mono text-muted-foreground">{t("app-role-permissions", { role: auth.role || "—", count: auth.permissions.length })}</div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="link" size="sm" className="h-auto p-0"><a href="#/home">Go to Home</a></Button>
+          <Button asChild variant="link" size="sm" className="h-auto p-0"><a href="#/home">{t("app-go-home")}</a></Button>
           <span className="text-sm text-muted-foreground">·</span>
           <Button variant="link" size="sm" className="h-auto p-0" onClick={() => (window.location.hash = "#/home")}>Retry</Button>
         </div>
@@ -83,6 +85,7 @@ export default function App() {
   const loc = useLocation();
   const [ready, setReady] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const { t } = useTranslation();
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
   const mobileDrawer = useRef<HTMLDivElement>(null);
 
@@ -94,6 +97,7 @@ export default function App() {
       applyTheme(themeFor(theme));
       document.documentElement.classList.toggle("dark", isDarkTheme(theme));
       applyTypography(typographyFromSettings(s));
+      setLanguage(s?.i18n?.language);
     }).catch(() => {});
     api.restoreSession()
       .then((sess) => {
@@ -179,7 +183,7 @@ export default function App() {
     };
   }, [mobileNavOpen]);
 
-  if (!ready) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">Loading…</div>;
+  if (!ready) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">{t("app-loading")}</div>;
 
   const isAuthRoute = loc.pathname === "/login" || loc.pathname === "/register";
 
@@ -202,9 +206,9 @@ export default function App() {
       <div className="flex h-dvh w-full max-w-full overflow-hidden bg-background">
         <Sidebar />
         {mobileNavOpen && (
-          <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-            <button className="absolute inset-0 bg-black/50" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />
-            <div ref={mobileDrawer} className="relative h-full w-[min(260px,calc(100vw-2rem))] shadow-xl">
+          <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label={t("nav-open")}>
+            <button className="absolute inset-0 bg-black/50" aria-label={t("nav-close")} onClick={() => setMobileNavOpen(false)} />
+            <div ref={mobileDrawer} className="relative h-full w-[min(var(--sidebar-expanded-width),calc(100vw-2rem))] shadow-xl">
               <Sidebar variant="drawer" onClose={() => setMobileNavOpen(false)} />
             </div>
           </div>
@@ -212,7 +216,7 @@ export default function App() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" inert={mobileNavOpen || undefined}>
           <div className="h-11 shrink-0 border-b bg-card">
             <div className="mx-auto flex h-full w-full min-w-0 max-w-[1280px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
-              <Button ref={mobileMenuButton} variant="outline" size="icon" className="h-8 w-8 shrink-0 md:hidden" aria-label="Open navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>
+              <Button ref={mobileMenuButton} variant="outline" size="icon" className="h-8 w-8 shrink-0 md:hidden" aria-label={t("nav-open")} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>
                 <Menu className="h-4 w-4" />
               </Button>
               <CommandPalette shortcutDisabled={mobileNavOpen} />
@@ -220,7 +224,7 @@ export default function App() {
                 <div className="ml-auto hidden min-w-0 max-w-[45%] items-center gap-2 overflow-hidden text-xs sm:flex">
                   <span className="truncate font-medium text-foreground">{auth.username}</span>
                   <span className="truncate text-muted-foreground">{auth.role}</span>
-                  <Badge variant="secondary" className="shrink-0 font-normal">{auth.permissions.length} grants</Badge>
+                  <Badge variant="secondary" className="shrink-0 font-normal">{t("app-grants", { count: auth.permissions.length })}</Badge>
                 </div>
               )}
             </div>
@@ -228,7 +232,7 @@ export default function App() {
           {(ui.statusMessage || conn.status === "error") && (
             <div role="status" aria-live="polite" className={`flex min-h-9 max-h-24 min-w-0 shrink-0 items-stretch gap-3 overflow-hidden px-3 text-xs sm:px-5 ${conn.status === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500/15 text-amber-900 dark:text-amber-200"}`}>
               <span className="min-w-0 flex-1 overflow-y-auto break-words py-2 [overflow-wrap:anywhere]">{ui.statusMessage || conn.error}</span>
-              <Button variant="link" size="xs" className="h-auto shrink-0 self-center p-0 text-current opacity-80 hover:opacity-100" onClick={() => { ui.setStatus(""); if (conn.status === "error") conn.setStatus("ready", ""); }}>Dismiss</Button>
+              <Button variant="link" size="xs" className="h-auto shrink-0 self-center p-0 text-current opacity-80 hover:opacity-100" onClick={() => { ui.setStatus(""); if (conn.status === "error") conn.setStatus("ready", ""); }}>{t("common-dismiss")}</Button>
             </div>
           )}
           <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-muted/30">

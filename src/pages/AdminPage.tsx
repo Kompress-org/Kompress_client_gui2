@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -168,8 +169,8 @@ export default function AdminPage() {
   if (!isAdmin) {
     return (
       <div className="space-y-4">
-        <Alert><AlertDescription className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0" /> Admin console is available to admin and superadmin roles only. Your role is <span className="font-medium">{auth.role || "—"}</span>.</AlertDescription></Alert>
-        <Card className="border-dashed"><CardContent className="py-8 text-center text-sm text-muted-foreground">Ask an admin to grant you access, or switch to an admin workspace.</CardContent></Card>
+        <Alert><AlertDescription className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0" />{tr("gui-admin-console-is-available-to-admin-and-superadmin-role")}<span className="font-medium">{auth.role || "—"}</span>.</AlertDescription></Alert>
+        <Card className="border-dashed"><CardContent className="py-8 text-center text-sm text-muted-foreground">{tr("gui-ask-an-admin-to-grant-you-access-or-switch-to-an-admin-")}</CardContent></Card>
       </div>
     );
   }
@@ -177,8 +178,8 @@ export default function AdminPage() {
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Settings2 className="h-6 w-6 text-primary" /> Admin</h1>
-        <p className="break-words text-sm text-muted-foreground">Profile → tables → columns. Shared tables live in <span className="break-all font-medium text-foreground">{sharedProfile ? `${sharedProfile} (global)` : "the shared profile"}</span> and are visible from every profile.</p>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Settings2 className="h-6 w-6 text-primary" />{tr("nav-admin")}</h1>
+        <p className="break-words text-sm text-muted-foreground">{tr("gui-profile-tables-columns-shared-tables-live-in")}<span className="break-all font-medium text-foreground">{sharedProfile ? `${sharedProfile} (global)` : "the shared profile"}</span>{tr("gui-and-are-visible-from-every-profile")}</p>
       </div>
 
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
@@ -194,7 +195,7 @@ export default function AdminPage() {
           {/* Profiles */}
           <Card className="flex flex-col">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base flex items-center gap-2"><Layers className="h-4 w-4" /> Profiles</CardTitle>
+              <CardTitle className="text-base flex items-center gap-2"><Layers className="h-4 w-4" />{tr("admin-profiles")}</CardTitle>
               <CardDescription>{profiles.length} profile(s) · {sharedProfile ? `shared: ${sharedProfile}` : "no shared profile detected"}</CardDescription>
             </CardHeader>
             <CardContent className="flex-1 min-h-0 space-y-2">
@@ -211,12 +212,12 @@ export default function AdminPage() {
                       <span className="ml-auto break-words text-xs text-muted-foreground">{p.tableCount} tables</span>
                     </button>
                   ))}
-                  {profiles.length === 0 && <div className="p-6 text-center text-sm text-muted-foreground">No profiles.</div>}
+                  {profiles.length === 0 && <div className="p-6 text-center text-sm text-muted-foreground">{tr("gui-no-profiles")}</div>}
                 </div>
               </ScrollArea>
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => nav("/create-table")}>Create table</Button>
-                <Button size="sm" variant="ghost" onClick={load}>Refresh</Button>
+                <Button size="sm" variant="outline" onClick={() => nav("/create-table")}>{tr("builder-create-table")}</Button>
+                <Button size="sm" variant="ghost" onClick={load}>{tr("gui-refresh")}</Button>
               </div>
             </CardContent>
           </Card>
@@ -224,12 +225,12 @@ export default function AdminPage() {
           {/* Tables */}
           <Card className="flex flex-col">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base flex items-center gap-2"><Table2 className="h-4 w-4" /> Tables</CardTitle>
+              <CardTitle className="text-base flex items-center gap-2"><Table2 className="h-4 w-4" />{tr("admin-tables-heading")}</CardTitle>
               <CardDescription>{selectedProfile ? `${tables.length} table(s) in ${selectedProfile}` : "Select a profile"}</CardDescription>
             </CardHeader>
             <CardContent className="flex-1 min-h-0 space-y-2">
               {!selectedProfile ? (
-                <div className="py-10 text-center text-sm text-muted-foreground">Select a profile to browse its tables.</div>
+                <div className="py-10 text-center text-sm text-muted-foreground">{tr("gui-select-a-profile-to-browse-its-tables")}</div>
               ) : (
                 <ScrollArea className="h-[360px] rounded-md border">
                   <div className="divide-y">
@@ -241,7 +242,7 @@ export default function AdminPage() {
                       >
                         <div className="flex-1 min-w-0">
                           <div className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary" : ""}`}>
-                            {t.name} {t.global && <Badge variant="secondary" className="text-[10px]">global</Badge>} {t.tableKind === "system" && <Badge variant="outline" className="text-[10px]">system</Badge>}
+                            {t.name} {t.global && <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge>} {t.tableKind === "system" && <Badge variant="outline" className="text-[10px]">{tr("column-flag-system")}</Badge>}
                           </div>
                           <div className="break-words text-xs text-muted-foreground">
                             {t.dependsOn.length ? `→ ${t.dependsOn.join(", ")}` : "no dependencies"}
@@ -250,15 +251,15 @@ export default function AdminPage() {
                         </div>
                       </button>
                     ))}
-                    {tables.length === 0 && <div className="p-6 text-center text-sm text-muted-foreground">No tables in this profile.</div>}
+                    {tables.length === 0 && <div className="p-6 text-center text-sm text-muted-foreground">{tr("gui-no-tables-in-this-profile")}</div>}
                   </div>
                 </ScrollArea>
               )}
               <div className="flex flex-wrap gap-1.5">
-                <Button size="sm" variant="secondary" disabled={!selectedTable} onClick={() => selectedTable && nav("/record")}>Open record <ArrowRight className="ml-1 h-3 w-3" /></Button>
-                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageTables} onClick={() => nav("/design")}>Design</Button>
-                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageScripts} onClick={() => nav("/logic")}>Logic</Button>
-                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageValidations} onClick={() => nav("/validation")}>Validations</Button>
+                <Button size="sm" variant="secondary" disabled={!selectedTable} onClick={() => selectedTable && nav("/record")}>{tr("gui-open-record")}<ArrowRight className="ml-1 h-3 w-3" /></Button>
+                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageTables} onClick={() => nav("/design")}>{tr("nav-design")}</Button>
+                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageScripts} onClick={() => nav("/logic")}>{tr("gui-logic")}</Button>
+                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageValidations} onClick={() => nav("/validation")}>{tr("nav-validations")}</Button>
               </div>
             </CardContent>
           </Card>
@@ -266,28 +267,28 @@ export default function AdminPage() {
           {/* Columns */}
           <Card className="flex flex-col">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base flex items-center gap-2"><Wrench className="h-4 w-4" /> Columns</CardTitle>
+              <CardTitle className="text-base flex items-center gap-2"><Wrench className="h-4 w-4" />{tr("admin-columns")}</CardTitle>
               <CardDescription>{selectedTable ? `${userColumns.length} user · ${systemColumns.length} system` : "Select a table"}</CardDescription>
             </CardHeader>
             <CardContent className="flex-1 min-h-0 space-y-3">
               {!selectedTable ? (
-                <div className="py-10 text-center text-sm text-muted-foreground">Select a table to inspect its columns.</div>
+                <div className="py-10 text-center text-sm text-muted-foreground">{tr("admin-select-table-inspect")}</div>
               ) : columns.length === 0 ? (
-                <div className="py-10 text-center text-sm text-muted-foreground">No columns.</div>
+                <div className="py-10 text-center text-sm text-muted-foreground">{tr("gui-no-columns")}</div>
               ) : (
                 <>
                   {userColumns.length > 0 && (
                     <div className="space-y-1.5">
-                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">User columns</div>
+                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("gui-user-columns")}</div>
                       <div className="rounded-md border divide-y max-h-[180px] overflow-auto">
                         {userColumns.map((c) => (
                           <div key={c.name} className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5">
                             <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
                             <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
                             <span className="flex flex-wrap gap-1">
-                              {c.primaryKey && <Badge variant="secondary" className="text-[10px]">pk</Badge>}
-                              {!c.nullable && <Badge variant="outline" className="text-[10px]">required</Badge>}
-                              {c.quantityLedger && <Badge variant="outline" className="text-[10px]">ledger</Badge>}
+                              {c.primaryKey && <Badge variant="secondary" className="text-[10px]">{tr("gui-pk")}</Badge>}
+                              {!c.nullable && <Badge variant="outline" className="text-[10px]">{tr("column-flag-required")}</Badge>}
+                              {c.quantityLedger && <Badge variant="outline" className="text-[10px]">{tr("gui-ledger")}</Badge>}
                             </span>
                           </div>
                         ))}
@@ -296,31 +297,31 @@ export default function AdminPage() {
                   )}
                   {systemColumns.length > 0 && (
                     <div className="space-y-1.5">
-                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">System columns</div>
+                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("gui-system-columns")}</div>
                       <div className="rounded-md border divide-y max-h-[120px] overflow-auto bg-muted/20">
                         {systemColumns.map((c) => (
                           <div key={c.name} className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5">
                             <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
                             <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
-                            <Badge variant="secondary" className="text-[10px]">system</Badge>
+                            <Badge variant="secondary" className="text-[10px]">{tr("column-flag-system")}</Badge>
                           </div>
                         ))}
                       </div>
                     </div>
                   )}
-                  {userColumns.length === 0 && systemColumns.length === 0 && <div className="py-6 text-center text-xs text-muted-foreground">No columns to display.</div>}
+                  {userColumns.length === 0 && systemColumns.length === 0 && <div className="py-6 text-center text-xs text-muted-foreground">{tr("gui-no-columns-to-display")}</div>}
                 </>
               )}
 
               <Separator />
 
               <div className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
-                <Button size="sm" variant="outline" disabled={!selectedTable || !selectedProfile || !caps.canImport} onClick={() => nav("/import")}><Users className="mr-1 h-3 w-3" /> Import</Button>
-                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canExport} onClick={() => nav("/export")}>Export</Button>
-                <Button size="sm" variant="outline" disabled={!caps.canExchangeRates} onClick={() => nav("/exchange-rates")}>Rates</Button>
-                <Button size="sm" variant="outline" onClick={() => nav("/search")}>Search</Button>
+                <Button size="sm" variant="outline" disabled={!selectedTable || !selectedProfile || !caps.canImport} onClick={() => nav("/import")}><Users className="mr-1 h-3 w-3" />{tr("nav-import")}</Button>
+                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canExport} onClick={() => nav("/export")}>{tr("nav-export")}</Button>
+                <Button size="sm" variant="outline" disabled={!caps.canExchangeRates} onClick={() => nav("/exchange-rates")}>{tr("nav-rates")}</Button>
+                <Button size="sm" variant="outline" onClick={() => nav("/search")}>{tr("nav-search")}</Button>
               </div>
-              <p className="text-xs text-muted-foreground">Actions respect the same grants as web — import needs <code>insert</code>, export needs <code>read</code>, rates needs <code>exchange-rates:read</code>.</p>
+              <p className="text-xs text-muted-foreground">{tr("gui-actions-respect-the-same-grants-as-web-import-needs")}<code>{tr("gui-insert")}</code>{tr("gui-export-needs")}<code>{tr("gui-read")}</code>{tr("gui-rates-needs")}<code>{tr("gui-exchange-rates-read")}</code>.</p>
             </CardContent>
           </Card>
         </div>
@@ -329,8 +330,8 @@ export default function AdminPage() {
       <Card className="bg-muted/20">
         <CardContent className="py-3 flex flex-wrap items-center gap-2 text-xs">
           <Users className="h-4 w-4 text-muted-foreground" />
-          <span>Need to change who can do what? <span className="font-medium">Permissions → Roles / Grants</span> is the same matrix as web.</span>
-          <Button size="sm" variant="ghost" className="w-full sm:ml-auto sm:w-auto" onClick={() => nav("/permissions")}>Open Permissions <ArrowRight className="ml-1 h-3 w-3" /></Button>
+          <span>{tr("gui-need-to-change-who-can-do-what")}<span className="font-medium">{tr("gui-permissions-roles-grants")}</span>{tr("gui-is-the-same-matrix-as-web")}</span>
+          <Button size="sm" variant="ghost" className="w-full sm:ml-auto sm:w-auto" onClick={() => nav("/permissions")}>{tr("gui-open-permissions")}<ArrowRight className="ml-1 h-3 w-3" /></Button>
         </CardContent>
       </Card>
     </div>

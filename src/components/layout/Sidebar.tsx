@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { cn, initials } from "@/lib/utils";
 import { useAuth, useUi, useWorkspace } from "@/stores/app";
@@ -197,10 +198,10 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
       )}
     >
       <div className={cn("flex h-11 shrink-0 items-center border-b border-white/10", collapsed ? "justify-center" : "gap-2 px-3")}>
-        {!collapsed && <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white font-bold text-sidebar">k</div>}
-        {!collapsed && <span className="min-w-0 truncate text-sm font-semibold tracking-tight">komp_ac</span>}
+        {!collapsed && <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white font-bold text-sidebar">{tr("gui-k-2")}</div>}
+        {!collapsed && <span className="min-w-0 truncate text-sm font-semibold tracking-tight">{tr("gui-komp-ac")}</span>}
         <Button variant="ghost" size="icon" aria-label={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")} title={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")} className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground", !collapsed && "ml-auto")} onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}>
-          {variant === "drawer" ? <X className="h-4 w-4" /> : collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+          {variant === "drawer" ? <X className="h-4 w-4" />{tr("gui-collapsed")}<PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </Button>
       </div>
 

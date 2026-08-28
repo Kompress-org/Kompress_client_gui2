@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 
@@ -23,7 +24,7 @@ function Alert({
   className,
   variant,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
+}: React.ComponentProps<"div">{tr("gui-variantprops")}<typeof alertVariants>) {
   return (
     <div
       data-slot="alert"

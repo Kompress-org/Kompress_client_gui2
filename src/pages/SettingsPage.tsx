@@ -17,6 +17,7 @@ import { CURATED_THEMES } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from "@/lib/settings/config";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { setLanguage, translate as tr, useTranslation } from "@/i18n";
 
 const settingsTabClassName =
   "px-4 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground";
@@ -103,6 +104,7 @@ export default function SettingsPage() {
   const auth = useAuth();
   const conn = useConnection();
   const ws = useWorkspace();
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => settingsTabFromQuery(requestedTab));
@@ -211,6 +213,7 @@ export default function SettingsPage() {
       loadedRef.current = true;
       setThemes(availableThemes);
       setLoaded(true);
+      setLanguage(configured.language);
       if (!sameSettings(next, configured)) applyThemeId(next.theme);
     }).catch((error: any) => {
       if (cancelled) return;
@@ -295,6 +298,7 @@ export default function SettingsPage() {
     setSaving(true);
     try {
       const snapshot = await writeSettings(candidate);
+      setLanguage(snapshot.language);
       savedRef.current = snapshot;
       setSaved(snapshot);
       if (sameSettings(draftRef.current, candidate)) {
@@ -363,15 +367,15 @@ export default function SettingsPage() {
     <div className="space-y-4" data-dirty={isDirty ? "true" : undefined}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-          <p className="text-sm text-muted-foreground">Adjust preferences locally, then save them together to config.toml.</p>
+          <h1 className="text-2xl font-bold tracking-tight">{t("settings-title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("settings-description")}</p>
           <p className={`mt-1 text-xs ${isDirty ? "font-medium text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
-            {!loaded ? (settingsLoadError ? "Configuration unavailable." : "Loading configuration…") : isDirty ? "Unsaved changes — your current edits have not been written to disk." : "All configuration changes are saved."}
+            {!loaded ? (settingsLoadError ? t("settings-unavailable") : t("settings-loading")) : isDirty ? t("settings-unsaved") : t("settings-saved")}
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
-          <Button className="flex-1 sm:flex-none" variant="outline" disabled={!isDirty || saving} onClick={discardSettings}>Discard</Button>
-          <Button className="flex-1 sm:flex-none" disabled={!isDirty || saving} onClick={() => void persistSettings()}>{saving ? "Saving…" : "Save changes"}</Button>
+          <Button className="flex-1 sm:flex-none" variant="outline" disabled={!isDirty || saving} onClick={discardSettings}>{t("common-discard")}</Button>
+          <Button className="flex-1 sm:flex-none" disabled={!isDirty || saving} onClick={() => void persistSettings()}>{saving ? t("common-saving") : t("settings-save-changes")}</Button>
         </div>
       </div>
 
@@ -379,36 +383,36 @@ export default function SettingsPage() {
 
       <Tabs value={activeTab} onValueChange={(value) => { const tab = settingsTabFromQuery(value); setActiveTab(tab); setSearchParams(tab === "appearance" ? {} : { tab }); }} className="w-full">
         <TabsList className="h-auto max-w-full flex-wrap gap-1 border border-border bg-muted/70">
-          <TabsTrigger value="appearance" className={settingsTabClassName}>Appearance</TabsTrigger>
-          <TabsTrigger value="record" className={settingsTabClassName}>Record</TabsTrigger>
-          <TabsTrigger value="connection" className={settingsTabClassName}>Connection</TabsTrigger>
-          <TabsTrigger value="language" className={settingsTabClassName}>Language</TabsTrigger>
-          <TabsTrigger value="account" className={settingsTabClassName}>Account</TabsTrigger>
+          <TabsTrigger value="appearance" className={settingsTabClassName}>{t("settings-tab-appearance")}</TabsTrigger>
+          <TabsTrigger value="record" className={settingsTabClassName}>{t("settings-tab-record")}</TabsTrigger>
+          <TabsTrigger value="connection" className={settingsTabClassName}>{t("settings-tab-connection")}</TabsTrigger>
+          <TabsTrigger value="language" className={settingsTabClassName}>{t("settings-tab-language")}</TabsTrigger>
+          <TabsTrigger value="account" className={settingsTabClassName}>{t("settings-tab-account")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="appearance" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Theme</CardTitle><CardDescription>Select a theme to preview it immediately. It is only persisted when you save the settings page.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{tr("gui-theme")}</CardTitle><CardDescription>{tr("gui-select-a-theme-to-preview-it-immediately-it-is-only-per")}</CardDescription></CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
-                <Input placeholder="Search themes…" value={themeSearch} onChange={(event) => setThemeSearch(event.target.value)} className="w-full min-w-0 sm:max-w-xs" />
+                <Input placeholder={tr("gui-search-themes")} value={themeSearch} onChange={(event) => setThemeSearch(event.target.value)} className="w-full min-w-0 sm:max-w-xs" />
                 <span className="min-w-0 break-words text-xs text-muted-foreground">Showing {filteredCurated.length} featured{showAllThemes ? ` + ${filteredExtra.length} more` : ""} · saved: <span className="break-all font-medium text-foreground">{saved.theme}</span></span>
               </div>
-              {themeChanged && <Alert><AlertDescription>Previewing <span className="font-medium">{draft.theme}</span>. Save changes to keep it, or discard to return to <span className="font-medium">{saved.theme}</span>.</AlertDescription></Alert>}
+              {themeChanged && <Alert><AlertDescription>{tr("gui-previewing")}<span className="font-medium">{draft.theme}</span>{tr("gui-save-changes-to-keep-it-or-discard-to-return-to")}<span className="font-medium">{saved.theme}</span>.</AlertDescription></Alert>}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
                 {filteredCurated.map((theme) => <ThemePreviewCard key={theme.id} id={theme.id} label={theme.label} blurb={theme.blurb} swatches={theme.swatches} selected={saved.theme === theme.id} active={draft.theme === theme.id} onSelect={() => previewTheme(theme.id)} />)}
               </div>
               {filteredCurated.length === 0 && <p className="text-sm text-muted-foreground">No featured themes match “{themeSearch}”.</p>}
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>{showAllThemes ? "Hide all themes" : `Show all themes (${extraThemes.length})`}</Button>
-                <span className="text-xs text-muted-foreground">Additional themes from your local theme directory.</span>
+                <span className="text-xs text-muted-foreground">{tr("gui-additional-themes-from-your-local-theme-directory")}</span>
               </div>
               {showAllThemes && (
                 <div className="space-y-2">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">All themes</div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("gui-all-themes")}</div>
                   <div className="grid max-h-[320px] grid-cols-2 gap-2 overflow-auto p-1 md:grid-cols-4">
                     {filteredExtra.map((id) => <Button type="button" variant="outline" size="xs" key={id} onClick={() => previewTheme(id)} className={`h-auto justify-start truncate px-2 py-1.5 font-mono ${saved.theme === id ? "border-primary" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-primary" : ""}`} title={`Preview ${id}`}>{id}</Button>)}
-                    {filteredExtra.length === 0 && <span className="col-span-full text-xs text-muted-foreground">No themes match.</span>}
+                    {filteredExtra.length === 0 && <span className="col-span-full text-xs text-muted-foreground">{tr("gui-no-themes-match")}</span>}
                   </div>
                 </div>
               )}
@@ -416,19 +420,19 @@ export default function SettingsPage() {
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--background)", border: "1px solid var(--border)" }} />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--primary)" }} />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--muted)" }} />
-                <span className="text-xs text-muted-foreground">Live preview</span>
+                <span className="text-xs text-muted-foreground">{tr("gui-live-preview")}</span>
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>Typography</CardTitle><CardDescription>Choose how text is displayed throughout the application.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{tr("gui-typography")}</CardTitle><CardDescription>{tr("gui-choose-how-text-is-displayed-throughout-the-application")}</CardDescription></CardHeader>
             <CardContent className="max-w-md space-y-4">
               <div className="space-y-2">
-                <Label>Font family</Label>
+                <Label>{tr("gui-font-family")}</Label>
                 <Select value={draft.fontFamily || "default"} onValueChange={(value) => updateDraft({ fontFamily: value === "default" ? "" : value })}>
-                  <SelectTrigger className="w-full min-w-0"><SelectValue placeholder="Default" /></SelectTrigger>
-                  <SelectContent><SelectItem value="default">Default</SelectItem><SelectItem value="sans-serif">Sans-serif</SelectItem><SelectItem value="serif">Serif</SelectItem><SelectItem value="monospace">Monospace</SelectItem></SelectContent>
+                  <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={tr("gui-default")} /></SelectTrigger>
+                  <SelectContent><SelectItem value="default">{tr("gui-default")}</SelectItem><SelectItem value="sans-serif">{tr("gui-sans-serif")}</SelectItem><SelectItem value="serif">{tr("gui-serif")}</SelectItem><SelectItem value="monospace">{tr("gui-monospace")}</SelectItem></SelectContent>
                 </Select>
               </div>
               <div className="space-y-2"><Label>Font size: {draft.fontSize}px</Label><Input type="range" min={10} max={24} value={draft.fontSize} onChange={(event) => updateDraft({ fontSize: Number(event.target.value) })} /></div>
@@ -436,10 +440,10 @@ export default function SettingsPage() {
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>Rendering</CardTitle><CardDescription>Configure how the application draws its interface.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{tr("gui-rendering")}</CardTitle><CardDescription>{tr("gui-configure-how-the-application-draws-its-interface")}</CardDescription></CardHeader>
             <CardContent className="max-w-md">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-                <div className="min-w-0"><div className="text-sm font-medium">GPU renderer</div><div className="text-xs text-muted-foreground">Takes effect after restart</div></div>
+                <div className="min-w-0"><div className="text-sm font-medium">{tr("gui-gpu-renderer")}</div><div className="text-xs text-muted-foreground">{tr("gui-takes-effect-after-restart")}</div></div>
                 <Switch checked={draft.gpu} onCheckedChange={(gpu) => updateDraft({ gpu })} />
               </div>
             </CardContent>
@@ -448,18 +452,18 @@ export default function SettingsPage() {
 
         <TabsContent value="record" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Record navigation</CardTitle><CardDescription>Choose how the Record page numbers rows. These settings are shared with the terminal client through form_navigation.toml.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{tr("gui-record-navigation")}</CardTitle><CardDescription>{tr("gui-choose-how-the-record-page-numbers-rows-these-settings-")}</CardDescription></CardHeader>
             <CardContent className="max-w-lg space-y-5">
               {recordSettingsError && <Alert variant="destructive"><AlertDescription className="break-words">{recordSettingsError}</AlertDescription></Alert>}
               <div className="space-y-2">
-                <Label>Default for all tables</Label>
+                <Label>{tr("gui-default-for-all-tables")}</Label>
                 <Select value={recordGlobalMode} disabled={recordSettingsBusy} onValueChange={(value: "id" | "position") => void updateGlobalRecordMode(value)}>
                   <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="id">ID — stable row IDs, gaps remain</SelectItem><SelectItem value="position">Position — contiguous visible rows</SelectItem></SelectContent>
+                  <SelectContent><SelectItem value="id">{tr("gui-id-stable-row-ids-gaps-remain")}</SelectItem><SelectItem value="position">{tr("gui-position-contiguous-visible-rows")}</SelectItem></SelectContent>
                 </Select>
               </div>
               <div className="space-y-2 border-t pt-4">
-                <Label>Selected table</Label>
+                <Label>{tr("gui-selected-table")}</Label>
                 {recordPath ? (
                   <>
                     <div className="break-all font-mono text-xs text-muted-foreground">{recordPath}</div>
@@ -467,13 +471,13 @@ export default function SettingsPage() {
                       <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="inherit">Use default ({recordGlobalMode})</SelectItem>
-                        <SelectItem value="id">ID — stable row IDs</SelectItem>
-                        <SelectItem value="position">Position — contiguous visible rows</SelectItem>
+                        <SelectItem value="id">{tr("gui-id-stable-row-ids")}</SelectItem>
+                        <SelectItem value="position">{tr("gui-position-contiguous-visible-rows")}</SelectItem>
                       </SelectContent>
                     </Select>
-                    <p className="text-xs text-muted-foreground">Effective mode: <span className="font-medium text-foreground">{recordEffectiveMode}</span>. Reopen the Record page to use the updated mode.</p>
+                    <p className="text-xs text-muted-foreground">{tr("gui-effective-mode")}<span className="font-medium text-foreground">{recordEffectiveMode}</span>{tr("gui-reopen-the-record-page-to-use-the-updated-mode")}</p>
                   </>
-                ) : <p className="text-sm text-muted-foreground">Select a table first, then return here to set its override.</p>}
+                ) : <p className="text-sm text-muted-foreground">{tr("gui-select-a-table-first-then-return-here-to-set-its-overri")}</p>}
               </div>
             </CardContent>
           </Card>
@@ -481,26 +485,26 @@ export default function SettingsPage() {
 
         <TabsContent value="connection" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Backend connection</CardTitle><CardDescription>Change the gRPC endpoint, test the draft, then save it with the rest of your settings.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{tr("login-backend")}</CardTitle><CardDescription>{tr("gui-change-the-grpc-endpoint-test-the-draft-then-save-it-wi")}</CardDescription></CardHeader>
             <CardContent className="max-w-lg space-y-3">
-              <div className="min-w-0 space-y-2"><Label>gRPC endpoint</Label><Input className="w-full min-w-0" value={draft.endpoint} onChange={(event) => { updateDraft({ endpoint: event.target.value }); setConnectionResult(""); setConnectionError(""); }} placeholder="http://[::1]:50051" /></div>
+              <div className="min-w-0 space-y-2"><Label>{tr("gui-grpc-endpoint")}</Label><Input className="w-full min-w-0" value={draft.endpoint} onChange={(event) => { updateDraft({ endpoint: event.target.value }); setConnectionResult(""); setConnectionError(""); }} placeholder={tr("gui-http-1-50051")} /></div>
               <div className="flex flex-wrap items-center gap-3">
                 <Button variant="outline" disabled={testingConnection || !draft.endpoint.trim()} onClick={() => void testConnection()}>{testingConnection ? "Testing…" : "Test connection"}</Button>
-                {connectionResult && <span className="text-xs text-emerald-600">Connection ready</span>}
+                {connectionResult && <span className="text-xs text-emerald-600">{tr("gui-connection-ready")}</span>}
                 {connectionError && <span className="min-w-0 break-words text-xs text-destructive">{connectionError}</span>}
               </div>
-              <div className="break-words text-xs text-muted-foreground">Active endpoint: <span className="break-all font-mono">{conn.endpoint}</span></div>
+              <div className="break-words text-xs text-muted-foreground">{tr("gui-active-endpoint")}<span className="break-all font-mono">{conn.endpoint}</span></div>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="language" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Language</CardTitle><CardDescription>Choose the locale to use after settings are saved.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{t("settings-tab-language")}</CardTitle><CardDescription>{t("settings-language-description")}</CardDescription></CardHeader>
             <CardContent className="max-w-md space-y-3">
               <Select value={draft.language} onValueChange={(language) => updateDraft({ language: language as SettingsDraft["language"] })}>
                 <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="en">English</SelectItem><SelectItem value="sk">Slovenčina</SelectItem><SelectItem value="cs">Čeština</SelectItem></SelectContent>
+                <SelectContent><SelectItem value="en">{tr("gui-english")}</SelectItem><SelectItem value="sk">{tr("gui-slovencina")}</SelectItem><SelectItem value="cs">{tr("gui-cestina")}</SelectItem></SelectContent>
               </Select>
             </CardContent>
           </Card>
@@ -508,19 +512,19 @@ export default function SettingsPage() {
 
         <TabsContent value="account" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Account</CardTitle><CardDescription>Signed in as <span className="font-medium">{auth.username}</span> · {auth.role}</CardDescription></CardHeader>
-            <CardContent className="space-y-3"><Button variant="destructive" onClick={async () => { if (!confirmDiscardUnsavedChanges()) return; await api.logout(); auth.setAuthenticated(false); window.location.hash = "#/login"; }}>Sign out</Button></CardContent>
+            <CardHeader><CardTitle>{t("settings-account")}</CardTitle><CardDescription>{t("settings-account-description", { username: auth.username, role: auth.role })}</CardDescription></CardHeader>
+            <CardContent className="space-y-3"><Button variant="destructive" onClick={async () => { if (!confirmDiscardUnsavedChanges()) return; await api.logout(); auth.setAuthenticated(false); window.location.hash = "#/login"; }}>{t("nav-sign-out")}</Button></CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle>Change password</CardTitle><CardDescription>Requires current password confirmation.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{t("settings-change-password")}</CardTitle><CardDescription>{t("settings-change-password-description")}</CardDescription></CardHeader>
             <CardContent className="max-w-md space-y-3">
               {pwError && <Alert variant="destructive"><AlertDescription className="break-words">{pwError}</AlertDescription></Alert>}
               {pwOk && <Alert><AlertDescription>{pwOk}</AlertDescription></Alert>}
               <form onSubmit={submitPassword} className="space-y-3">
-                <div className="space-y-2"><Label>Current password</Label><Input type="password" value={pwCurrent} onChange={(event) => setPwCurrent(event.target.value)} /></div>
-                <div className="space-y-2"><Label>New password</Label><Input type="password" value={pwNext} onChange={(event) => setPwNext(event.target.value)} /></div>
-                <div className="space-y-2"><Label>Confirm new password</Label><Input type="password" value={pwConfirm} onChange={(event) => setPwConfirm(event.target.value)} /></div>
-                <Button type="submit" disabled={pwBusy}>{pwBusy ? "Saving…" : "Change password"}</Button>
+                <div className="space-y-2"><Label>{t("field-current-password")}</Label><Input type="password" value={pwCurrent} onChange={(event) => setPwCurrent(event.target.value)} /></div>
+                <div className="space-y-2"><Label>{t("field-new-password")}</Label><Input type="password" value={pwNext} onChange={(event) => setPwNext(event.target.value)} /></div>
+                <div className="space-y-2"><Label>{t("field-confirm-new-password")}</Label><Input type="password" value={pwConfirm} onChange={(event) => setPwConfirm(event.target.value)} /></div>
+                <Button type="submit" disabled={pwBusy}>{pwBusy ? t("common-saving") : t("settings-change-password")}</Button>
               </form>
             </CardContent>
           </Card>

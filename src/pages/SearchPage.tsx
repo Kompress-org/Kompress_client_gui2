@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -186,16 +187,16 @@ export default function SearchPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Search className="h-6 w-6 text-primary" /> Search</h1>
-        <p className="text-sm text-muted-foreground">Global search across the workspace — same Tantivy index as the related-record picker. Supports free-text plus <code className="text-xs">%column</code>, <code className="text-xs">%data</code>, <code className="text-xs">%order_by</code> modifiers. With a table selected, <code className="text-xs">:number</code> opens that ID or visible position according to Record navigation settings.</p>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Search className="h-6 w-6 text-primary" />{tr("nav-search")}</h1>
+        <p className="text-sm text-muted-foreground">{tr("gui-global-search-across-the-workspace-same-tantivy-index-a")}<code className="text-xs">{tr("gui-column")}</code>, <code className="text-xs">{tr("gui-data")}</code>, <code className="text-xs">{tr("gui-order-by")}</code>{tr("gui-modifiers-with-a-table-selected")}<code className="text-xs">{tr("gui-number")}</code>{tr("gui-opens-that-id-or-visible-position-according-to-record-n")}</p>
       </div>
 
       {error && <Alert variant="destructive"><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Query</CardTitle>
-          <CardDescription>Free-text search plus column constraints on the server index. Filter by table to narrow the scope.</CardDescription>
+          <CardTitle className="text-base">{tr("gui-query")}</CardTitle>
+          <CardDescription>{tr("gui-free-text-search-plus-column-constraints-on-the-server-")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
@@ -204,7 +205,7 @@ export default function SearchPage() {
               <Input
                 value={q}
                 onChange={(e) => { setQ(e.target.value); setHighlightedIndex(null); }}
-                placeholder="Search… e.g. ACME, %status:active, or :6"
+                placeholder={tr("gui-search-e-g-acme-status-active-or-6")}
                 onKeyDown={handleSearchKeyDown}
                 className="pl-9"
                 role="combobox"
@@ -219,32 +220,32 @@ export default function SearchPage() {
               </p>
             </div>
             <Select value={tableFilter} onValueChange={(value) => { setTableFilter(value); setHighlightedIndex(null); }}>
-              <SelectTrigger className="w-full min-w-0 sm:w-[200px]"><SelectValue placeholder="All tables" /></SelectTrigger>
+              <SelectTrigger className="w-full min-w-0 sm:w-[200px]"><SelectValue placeholder={tr("grants-label-all-tables")} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="__all__">All tables</SelectItem>
+                <SelectItem value="__all__">{tr("grants-label-all-tables")}</SelectItem>
                 {tables.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
               </SelectContent>
             </Select>
             <Button onClick={handleSearch} disabled={loading || !q.trim()} className="w-full sm:w-auto">{loading ? "Searching…" : "Search"}</Button>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="max-w-full break-all">Profile: <span className="font-medium text-foreground">{profile || "—"}</span></span>
+            <span className="max-w-full break-all">{tr("grants-profile-prefix")}<span className="font-medium text-foreground">{profile || "—"}</span></span>
             {profile && tables.length > 0 && <Badge variant="secondary" className="text-[10px]">{tables.length} table(s)</Badge>}
             {totalHint && <Badge variant="outline" className="max-w-full whitespace-normal break-all sm:ml-auto">{totalHint}</Badge>}
           </div>
-          {!profile && <p className="text-xs text-amber-600">Choose a workspace on Home first.</p>}
+          {!profile && <p className="text-xs text-amber-600">{tr("gui-choose-a-workspace-on-home-first")}</p>}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
           <div>
-            <CardTitle className="text-base">Results</CardTitle>
+            <CardTitle className="text-base">{tr("gui-results")}</CardTitle>
             <CardDescription>{loading ? "Searching…" : results.length ? `${results.length}${hasMore ? "+" : ""} hit(s)${offset ? ` · offset ${offset}` : ""}` : "No query yet"}</CardDescription>
           </div>
           <div className="flex gap-1">
-            <Button variant="outline" size="sm" disabled={loading || offset === 0} onClick={handlePrevPage}><ChevronLeft className="h-4 w-4" /> Prev</Button>
-            <Button variant="outline" size="sm" disabled={loading || !hasMore} onClick={handleLoadMore}>More <ChevronRight className="h-4 w-4" /></Button>
+            <Button variant="outline" size="sm" disabled={loading || offset === 0} onClick={handlePrevPage}><ChevronLeft className="h-4 w-4" />{tr("gui-prev")}</Button>
+            <Button variant="outline" size="sm" disabled={loading || !hasMore} onClick={handleLoadMore}>{tr("gui-more")}<ChevronRight className="h-4 w-4" /></Button>
           </div>
         </CardHeader>
         <CardContent>
@@ -258,7 +259,7 @@ export default function SearchPage() {
             </div>
           ) : (
             <>
-              <ScrollArea id={`${resultsId}-mobile`} role="listbox" aria-label="Search results" className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain md:hidden">
+              <ScrollArea id={`${resultsId}-mobile`} role="listbox" aria-label={tr("gui-search-results")} className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain md:hidden">
                 <div className="space-y-2 pr-3">
                   {results.map((r: any, index: number) => (
                     <div
@@ -282,11 +283,11 @@ export default function SearchPage() {
                   ))}
                 </div>
               </ScrollArea>
-              <div id={`${resultsId}-desktop`} role="listbox" aria-label="Search results" className="hidden rounded-md border overflow-hidden md:block">
+              <div id={`${resultsId}-desktop`} role="listbox" aria-label={tr("gui-search-results")} className="hidden rounded-md border overflow-hidden md:block">
                 <ScrollArea className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
                   <Table>
                     <TableHeader className="sticky top-0 bg-card z-10">
-                      <TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead>Preview</TableHead><TableHead className="w-[100px] text-right"></TableHead></TableRow>
+                      <TableRow><TableHead>{tr("gui-label")}</TableHead><TableHead>{tr("td-col-table")}</TableHead><TableHead>{tr("gui-preview")}</TableHead><TableHead className="w-[100px] text-right"></TableHead></TableRow>
                     </TableHeader>
                     <TableBody>
                       {results.map((r: any, index: number) => (
@@ -314,7 +315,7 @@ export default function SearchPage() {
               </div>
               {hasMore && (
                 <div className="mt-3 flex justify-center">
-                  <Button variant="outline" size="sm" onClick={handleLoadMore} disabled={loading}>Load more</Button>
+                  <Button variant="outline" size="sm" onClick={handleLoadMore} disabled={loading}>{tr("gui-load-more")}</Button>
                 </div>
               )}
             </>

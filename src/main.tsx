@@ -5,6 +5,7 @@ import App from "./App";
 import "./index.css";
 import { applyTheme, isDarkTheme, themeFor } from "./lib/theme";
 import { Toaster } from "@/components/ui/sonner";
+import { initializeLanguage } from "@/i18n";
 
 // instant theme from localStorage before any Tauri invoke (avoids FOUC + get_settings latency)
 try {
@@ -14,6 +15,8 @@ try {
     document.documentElement.classList.toggle("dark", isDarkTheme(cached));
   }
 } catch {}
+
+try { initializeLanguage(localStorage.getItem("app:language")); } catch { initializeLanguage("en"); }
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

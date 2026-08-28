@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -270,14 +271,14 @@ export default function AnalyticsPage() {
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><BarChart3 className="h-6 w-6 text-primary" /> Analytics</h1>
-        <p className="text-sm text-muted-foreground">Read-only catalog and SELECT runner. Streaming batches, same status line as the web page. Charts use the same ECharts option as <code className="text-xs">web/src/pages/analytics/ui.rs</code>.</p>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><BarChart3 className="h-6 w-6 text-primary" />{tr("nav-analytics")}</h1>
+        <p className="text-sm text-muted-foreground">{tr("gui-read-only-catalog-and-select-runner-streaming-batches-s")}<code className="text-xs">{tr("gui-web-src-pages-analytics-ui-rs")}</code>.</p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <Select value={profile} onValueChange={setProfile}>
-          <SelectTrigger className="w-full sm:max-w-xs"><SelectValue placeholder="Profile" /></SelectTrigger>
+          <SelectTrigger className="w-full sm:max-w-xs"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
           <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
         </Select>
         <Button variant="outline" onClick={loadCatalog} disabled={catalogBusy}>{catalogBusy ? "Loading…" : "Load catalog"}</Button>
@@ -287,7 +288,7 @@ export default function AnalyticsPage() {
       {catalog.length > 0 && (
         <Card>
           <CardHeader className="min-w-0 pb-2">
-            <CardTitle className="text-base flex items-center gap-2"><Database className="h-4 w-4" /> Catalog</CardTitle>
+            <CardTitle className="text-base flex items-center gap-2"><Database className="h-4 w-4" />{tr("gui-catalog")}</CardTitle>
             <CardDescription className="break-words">{catalog.length} table(s) available · click a column to insert its quoted identifier into the SQL box</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -303,7 +304,7 @@ export default function AnalyticsPage() {
                         <span className="min-w-0 break-words text-xs text-muted-foreground">{table.columns.length} columns{table.links.length ? ` · ${table.links.length} link(s)` : ""}</span>
                       </Button>
                     </CollapsibleTrigger>
-                    <Button size="sm" variant="ghost" className="h-auto min-h-6 whitespace-normal text-xs" onClick={() => { setSql(table.starterQuery); sqlRef.current?.focus(); }}>Use starter query</Button>
+                    <Button size="sm" variant="ghost" className="h-auto min-h-6 whitespace-normal text-xs" onClick={() => { setSql(table.starterQuery); sqlRef.current?.focus(); }}>{tr("analytics-use-starter")}</Button>
                   </div>
                   <CollapsibleContent className="border-t px-3 py-2 space-y-2">
                     <div className="flex flex-wrap gap-1">
@@ -324,9 +325,9 @@ export default function AnalyticsPage() {
                     </div>
                     {table.links.length > 0 && (
                       <div className="break-words text-xs">
-                        <span className="font-medium">Links: </span>
+                        <span className="font-medium">{tr("gui-links")}</span>
                         {table.links.map((link, idx) => (
-                          <span key={idx} className="mr-3"><code className="break-all">{link.sourceColumn}</code> → <code className="break-all">{link.linkedTable}</code> {link.required ? <Badge variant="secondary" className="ml-1 text-[10px]">required</Badge> : <Badge variant="outline" className="ml-1 text-[10px]">optional</Badge>}</span>
+                          <span key={idx} className="mr-3"><code className="break-all">{link.sourceColumn}</code> → <code className="break-all">{link.linkedTable}</code> {link.required ? <Badge variant="secondary" className="ml-1 text-[10px]">{tr("column-flag-required")}</Badge> : <Badge variant="outline" className="ml-1 text-[10px]">{tr("gui-optional")}</Badge>}</span>
                         ))}
                       </div>
                     )}
@@ -338,10 +339,10 @@ export default function AnalyticsPage() {
               <Collapsible className="rounded-lg border bg-muted/20">
                 <CollapsibleTrigger asChild><Button type="button" variant="ghost" className="h-auto w-full flex-wrap justify-start whitespace-normal rounded-b-none px-3 py-2 text-left text-sm font-medium">
                   <Sparkles className="h-4 w-4 shrink-0" /> LLM context
-                  <span className="text-xs font-normal text-muted-foreground">— copy for an external model</span>
+                  <span className="text-xs font-normal text-muted-foreground">{tr("gui-copy-for-an-external-model")}</span>
                 </Button></CollapsibleTrigger>
                 <CollapsibleContent className="border-t p-3 space-y-2">
-                  <p className="text-xs text-muted-foreground">Same text as the web catalog's LLM context block — profile, rules, and quoted identifiers.</p>
+                  <p className="text-xs text-muted-foreground">{tr("gui-same-text-as-the-web-catalog-s-llm-context-block-profil")}</p>
                   <Textarea value={llmContext} readOnly className="h-48 min-h-0 max-w-full resize-y overflow-auto whitespace-pre font-mono text-xs" />
                   <Button
                     size="sm"
@@ -352,7 +353,7 @@ export default function AnalyticsPage() {
                       setTimeout(() => setCopied(false), 2000);
                     }}
                   >
-                    {copied ? <><Check className="mr-2 h-4 w-4" /> Copied</> : <><Copy className="mr-2 h-4 w-4" /> Copy context</>}
+                    {copied ? <><Check className="mr-2 h-4 w-4" />{tr("analytics-copied")}</> : <><Copy className="mr-2 h-4 w-4" />{tr("analytics-copy-context")}</>}
                   </Button>
                 </CollapsibleContent>
               </Collapsible>
@@ -361,23 +362,23 @@ export default function AnalyticsPage() {
         </Card>
       )}
       {catalog.length === 0 && !catalogBusy && profile && (
-        <Card className="border-dashed"><CardContent className="py-8 text-center text-sm text-muted-foreground flex flex-col items-center gap-2"><Search className="h-6 w-6" /> No tables in this profile's analytics catalog. Load the catalog or choose another profile.</CardContent></Card>
+        <Card className="border-dashed"><CardContent className="py-8 text-center text-sm text-muted-foreground flex flex-col items-center gap-2"><Search className="h-6 w-6" />{tr("gui-no-tables-in-this-profile-s-analytics-catalog-load-the-")}</CardContent></Card>
       )}
 
       <Card>
-        <CardHeader><CardTitle>Query</CardTitle><CardDescription>Single read-only SELECT. Add a LIMIT unless the result is naturally small. For charts, put the category column first.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>{tr("gui-query")}</CardTitle><CardDescription>{tr("gui-single-read-only-select-add-a-limit-unless-the-result-i")}</CardDescription></CardHeader>
         <CardContent className="space-y-3">
-          <Textarea ref={sqlRef} value={sql} onChange={(e) => setSql(e.target.value)} placeholder="SELECT …" className="h-40 min-h-0 max-w-full resize-y overflow-auto whitespace-pre font-mono text-xs" />
+          <Textarea ref={sqlRef} value={sql} onChange={(e) => setSql(e.target.value)} placeholder={tr("gui-select")} className="h-40 min-h-0 max-w-full resize-y overflow-auto whitespace-pre font-mono text-xs" />
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <div className="space-y-1">
-              <Label>Max rows</Label>
+              <Label>{tr("analytics-max-rows")}</Label>
               <Input value={maxRows} onChange={(e) => setMaxRows(e.target.value)} className="w-32" />
             </div>
             <div className="space-y-1">
-              <Label>Chart</Label>
+              <Label>{tr("analytics-chart")}</Label>
               <Select value={chartType} onValueChange={(v) => { setChartType(v); setChartError(""); }}>
                 <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="table">Table</SelectItem><SelectItem value="bar">Bar</SelectItem><SelectItem value="line">Line</SelectItem><SelectItem value="pie">Pie</SelectItem><SelectItem value="scatter">Scatter</SelectItem></SelectContent>
+                <SelectContent><SelectItem value="table">{tr("td-col-table")}</SelectItem><SelectItem value="bar">{tr("analytics-chart-bar")}</SelectItem><SelectItem value="line">{tr("analytics-chart-line")}</SelectItem><SelectItem value="pie">{tr("analytics-chart-pie")}</SelectItem><SelectItem value="scatter">{tr("analytics-chart-scatter")}</SelectItem></SelectContent>
               </Select>
             </div>
             <Button className="self-end" onClick={run} disabled={busy}>{busy ? "Running…" : "Run query"}</Button>
@@ -388,13 +389,13 @@ export default function AnalyticsPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Results</CardTitle><CardDescription>{rows.length} row(s) · {columns.length} column(s){chartType !== "table" && chartOption ? ` · ${chartType} chart` : ""}</CardDescription></CardHeader>
+        <CardHeader><CardTitle>{tr("gui-results")}</CardTitle><CardDescription>{rows.length} row(s) · {columns.length} column(s){chartType !== "table" && chartOption ? ` · ${chartType} chart` : ""}</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           {chartType !== "table" && chartOption && (
             <>
               <div ref={chartRef} className="h-[clamp(16rem,45vh,24rem)] w-full min-w-0 rounded-lg border bg-card" />
               <Separator />
-              <Collapsible className="text-xs"><CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">Chart option JSON (ECharts)</Button></CollapsibleTrigger><CollapsibleContent><pre className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-[11px]">{JSON.stringify(chartOption, null, 2)}</pre></CollapsibleContent></Collapsible>
+              <Collapsible className="text-xs"><CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">{tr("gui-chart-option-json-echarts")}</Button></CollapsibleTrigger><CollapsibleContent><pre className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-[11px]">{JSON.stringify(chartOption, null, 2)}</pre></CollapsibleContent></Collapsible>
               <Separator />
             </>
           )}
@@ -403,7 +404,7 @@ export default function AnalyticsPage() {
               <TableHeader><TableRow>{columns.map((c) => <TableHead key={c} className="font-mono text-xs whitespace-nowrap">{c}</TableHead>)}</TableRow></TableHeader>
               <TableBody>
                 {rows.slice(0, 500).map((r, i) => <TableRow key={i}>{r.map((cell, j) => <TableCell key={j} className="font-mono text-xs max-w-[260px] truncate">{cell}</TableCell>)}</TableRow>)}
-                {rows.length === 0 && <TableRow><TableCell colSpan={columns.length || 1} className="text-center text-muted-foreground py-8">No rows. Run a query.</TableCell></TableRow>}
+                {rows.length === 0 && <TableRow><TableCell colSpan={columns.length || 1} className="text-center text-muted-foreground py-8">{tr("gui-no-rows-run-a-query")}</TableCell></TableRow>}
               </TableBody>
             </Table>
           </div>
