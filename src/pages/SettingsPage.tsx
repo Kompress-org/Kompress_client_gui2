@@ -23,6 +23,7 @@ const settingsTabClassName =
   "px-4 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground";
 const unsavedToastId = "settings-unsaved";
 const sessionDraftKey = "settings:session-draft";
+const fontSizeOptions = Array.from({ length: 15 }, (_, index) => index + 10);
 const settingsTabs = ["appearance", "record", "connection", "language", "account"] as const;
 type SettingsTab = typeof settingsTabs[number];
 
@@ -435,7 +436,13 @@ export default function SettingsPage() {
                   <SelectContent><SelectItem value="default">{tr("gui-default")}</SelectItem><SelectItem value="sans-serif">{tr("gui-sans-serif")}</SelectItem><SelectItem value="serif">{tr("gui-serif")}</SelectItem><SelectItem value="monospace">{tr("gui-monospace")}</SelectItem></SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2"><Label>{tr("msg-font-size")}{draft.fontSize}{tr("msg-px")}</Label><Input type="range" min={10} max={24} value={draft.fontSize} onChange={(event) => updateDraft({ fontSize: Number(event.target.value) })} /></div>
+              <div className="space-y-2">
+                <Label>{tr("msg-font-size")}</Label>
+                <Select value={String(draft.fontSize)} onValueChange={(value) => updateDraft({ fontSize: Number(value) })}>
+                  <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
+                  <SelectContent>{fontSizeOptions.map((fontSize) => <SelectItem key={fontSize} value={String(fontSize)}>{fontSize}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
             </CardContent>
           </Card>
 

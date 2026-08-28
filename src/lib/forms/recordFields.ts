@@ -1,0 +1,89 @@
+import type { FieldDefinition } from "./state";
+import type { FormTableScript } from "./scripts";
+
+const SYSTEM_COLUMNS = new Set(["id", "deleted", "created_at", "row_revision"]);
+
+/**
+ * Build the editable/display field model shared by the single-record form and
+ * the multi-record grid. The server structure is intentionally kept at the
+ * boundary because its generated JSON currently has both snake/camel variants.
+ */
+export function buildRecordFieldDefinitions(
+  columns: any[],
+  profileDetails?: any,
+  tableName?: string,
+  scripts: FormTableScript[] = [],
+): FieldDefinition[] {
+  const tableDetail = (profileDetails?.tables ?? []).find((table: any) => table.name === tableName);
+  const columnBehaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
+  const currentTypes: Record<string, string> = {};
+  for (const column of tableDetail?.columns ?? []) {
+    if (column.name) currentTypes[column.name] = column.field_type ?? column.fieldType ?? "";
+  }
+
+  const projections = new Set<string>();
+  for (const column of tableDetail?.columns ?? []) {
+    const behavior = columnBehaviors[column.name];
+    if (behavior?.generated_from?.includes(".")) projections.add(column.name);
+  }
+
+  const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable).map((script) => script.targetColumn));
+  const definitions: FieldDefinition[] = [];
+
+  for (const column of columns) {
+    if (SYSTEM_COLUMNS.has(column.name) || projections.has(column.name)) continue;
+    const logicalType = currentTypes[column.name] ?? "";
+    const isLink = logicalType.toLowerCase().startsWith("link(");
+    if (isLink && column.name === "segment") continue;
+    const linkTargetTable = isLink ? logicalType.trim().slice(5, -1).toLowerCase() : undefined;
+    const isComputedScript = computedTargets.has(column.name);
+    const isComputed = !!column.read_only || !!column.generated || isComputedScript;
+    definitions.push({
+      originalDisplayName: column.name,
+      displayName: isComputed ? `${column.name} [auto]` : column.name,
+      dataKey: column.name,
+      dataType: column.data_type ?? logicalType ?? "text",
+      isLink,
+      isComputed,
+      linkTargetTable,
+    });
+  }
+
+  for (const definition of [...definitions].filter((field) => field.isLink)) {
+    const targetDetail = (profileDetails?.tables ?? []).find((table: any) => table.name === definition.linkTargetTable);
+    const displayColumns: string[] = targetDetail?.row_display_columns ?? targetDetail?.rowDisplayColumns ?? [];
+    for (let index = 1; index < displayColumns.length; index += 1) {
+      const columnName = displayColumns[index];
+      const columnType = (targetDetail?.columns ?? []).find((column: any) => column.name === columnName)?.field_type ?? "text";
+      definitions.push({
+        originalDisplayName: `${definition.linkTargetTable}.${columnName}`,
+        displayName: `${definition.linkTargetTable}.${columnName} [auto]`,
+        dataKey: `__link_display_${definition.dataKey}_${index}`,
+        dataType: columnType,
+        isLink: false,
+        isComputed: true,
+      });
+    }
+  }
+
+  for (const candidate of profileDetails?.tables ?? []) {
+    const dependencies: any[] = candidate.depends_on ?? candidate.dependsOn ?? [];
+    for (const dependency of dependencies) {
+      const dependencyTable = typeof dependency === "string" ? dependency : (dependency.table_name ?? dependency.tableName ?? "");
+      if (dependencyTable !== tableName) continue;
+      const childTable = candidate.name;
+      const dataKey = `__child_${childTable}`;
+      if (definitions.some((definition) => definition.dataKey === dataKey)) continue;
+      definitions.push({
+        originalDisplayName: childTable,
+        displayName: `${childTable} [children]`,
+        dataKey,
+        dataType: "count",
+        isLink: false,
+        isComputed: true,
+      });
+    }
+  }
+
+  return definitions;
+}

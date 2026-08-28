@@ -1,0 +1,451 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AgGridReact } from "ag-grid-react";
+import {
+  AllCommunityModule,
+  ModuleRegistry,
+  themeQuartz,
+  type CellValueChangedEvent,
+  type ColDef,
+  type RowClickedEvent,
+} from "ag-grid-community";
+import { Columns3, ExternalLink, Plus, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+
+import { api } from "@/api/tauri";
+import { translate as tr } from "@/i18n";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
+import { formScriptsFromResponse } from "@/lib/forms/scripts";
+import { diagnosticsFor, semanticKindFor } from "@/lib/forms/semantics";
+import type { FieldDefinition } from "@/lib/forms/state";
+import {
+  buildFormValidationSet,
+  validateFieldValue,
+  validateFormBeforeSave,
+  type FieldValidation,
+} from "@/lib/forms/validation";
+import { registerUnsavedDiscardHandler } from "@/lib/unsaved";
+
+ModuleRegistry.registerModules([AllCommunityModule]);
+
+type GridRow = Record<string, string> & {
+  __key: string;
+  __id: string;
+  __rowRevision: string;
+  __new: string;
+};
+
+type Props = {
+  profile: string;
+  table: string;
+  onDirtyChange: (dirty: boolean) => void;
+  onOpenForm: (recordId: string) => void;
+};
+
+const GRID_LIMIT = 2000;
+
+const lightGridTheme = themeQuartz.withParams({
+  accentColor: "#18181b",
+  backgroundColor: "#ffffff",
+  borderColor: "#e4e4e7",
+  browserColorScheme: "light",
+  cellHorizontalPadding: 12,
+  fontFamily: "var(--app-font-family, Inter, system-ui, sans-serif)",
+  fontSize: 13,
+  foregroundColor: "#18181b",
+  headerBackgroundColor: "#fafafa",
+  headerFontSize: 12,
+  headerTextColor: "#52525b",
+  oddRowBackgroundColor: "#fcfcfc",
+  rowBorder: { color: "#eeeeef" },
+  selectedRowBackgroundColor: "#f4f4f5",
+  wrapperBorderRadius: 0,
+});
+
+const darkGridTheme = themeQuartz.withParams({
+  accentColor: "#fafafa",
+  backgroundColor: "#09090b",
+  borderColor: "#27272a",
+  browserColorScheme: "dark",
+  cellHorizontalPadding: 12,
+  fontFamily: "var(--app-font-family, Inter, system-ui, sans-serif)",
+  fontSize: 13,
+  foregroundColor: "#fafafa",
+  headerBackgroundColor: "#111113",
+  headerFontSize: 12,
+  headerTextColor: "#a1a1aa",
+  oddRowBackgroundColor: "#0c0c0e",
+  rowBorder: { color: "#27272a" },
+  selectedRowBackgroundColor: "#27272a",
+  wrapperBorderRadius: 0,
+});
+
+function recordDataFromHit(hit: any): Record<string, unknown> {
+  const raw = hit?.content_json ?? hit?.contentJson ?? hit?.data ?? {};
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed?.data && typeof parsed.data === "object" ? parsed.data : parsed;
+    } catch {
+      return {};
+    }
+  }
+  return raw?.data && typeof raw.data === "object" ? raw.data : raw;
+}
+
+function rowFromHit(hit: any, fields: readonly FieldDefinition[]): GridRow {
+  const data = recordDataFromHit(hit);
+  const id = String(hit?.id ?? data.id ?? "");
+  const row: GridRow = {
+    __key: id || `new-${Date.now()}`,
+    __id: id,
+    __rowRevision: String(data.row_revision ?? data.rowRevision ?? hit?.row_revision ?? hit?.rowRevision ?? "0"),
+    __new: "false",
+  };
+  for (const field of fields) row[field.dataKey] = data[field.dataKey] == null ? "" : String(data[field.dataKey]);
+  return row;
+}
+
+function editableFields(fields: readonly FieldDefinition[]) {
+  return fields.filter((field) => !field.isComputed && !field.dataKey.startsWith("__"));
+}
+
+function rowChanged(row: GridRow, baseline?: GridRow): boolean {
+  if (row.__new === "true" || !baseline) return true;
+  return Object.keys(row).some((key) => !key.startsWith("__") && row[key] !== baseline[key]);
+}
+
+function fieldError(field: FieldDefinition, value: string, validation?: FieldValidation | null): string | null {
+  const configuredError = validation ? validateFieldValue(field, value, validation) : null;
+  if (configuredError) return configuredError;
+  return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
+}
+
+export function RecordGridView({ profile, table, onDirtyChange, onOpenForm }: Props) {
+  const gridRef = useRef<AgGridReact<GridRow>>(null);
+  const baselineRef = useRef(new Map<string, GridRow>());
+  const rowsRef = useRef<GridRow[]>([]);
+  const discardRef = useRef<() => void>(() => {});
+  const [rows, setRows] = useState<GridRow[]>([]);
+  const [fields, setFields] = useState<FieldDefinition[]>([]);
+  const [validations, setValidations] = useState<Array<FieldValidation | null>>([]);
+  const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(new Set());
+  const [cellErrors, setCellErrors] = useState<Map<string, string>>(new Map());
+  const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
+  const [selectedKey, setSelectedKey] = useState("");
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [totalCount, setTotalCount] = useState(0);
+  const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(new Set());
+  const [density, setDensity] = useState<"compact" | "comfortable">("compact");
+  const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains("dark"));
+
+  rowsRef.current = rows;
+
+  useEffect(() => {
+    const observer = new MutationObserver(() => setIsDark(document.documentElement.classList.contains("dark")));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
+  const loadRows = useCallback(async (textQuery = query) => {
+    setLoading(true);
+    setError("");
+    try {
+      const [structure, details, scriptsResponse, validationResponse, searchResponse] = await Promise.all([
+        api.getTableStructure(profile, table),
+        api.getProfileDetails(profile).catch(() => null),
+        api.getTableScripts(profile, table).catch(() => ({ scripts: [] })),
+        api.getTableValidation(profile, table).catch(() => ({ fields: [] })),
+        api.searchTable(profile, table, textQuery.trim(), GRID_LIMIT),
+      ]);
+      const scripts = formScriptsFromResponse(scriptsResponse);
+      const columns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
+      const tableDetail = (details?.tables ?? []).find((candidate: any) => candidate.name === table);
+      const behaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
+      const protectedFields = new Set<string>(
+        (tableDetail?.columns ?? columns)
+          .filter((column: any) => !!(column.quantity_ledger ?? column.quantityLedger) || !!behaviors[column.name]?.generated_from?.includes("."))
+          .map((column: any) => column.name),
+      );
+      const nextFields = buildRecordFieldDefinitions(columns, details, table, scripts).map((field) => protectedFields.has(field.dataKey)
+        ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} [auto]` }
+        : field);
+      const rawValidations: FieldValidation[] = validationResponse?.fields ?? validationResponse?.validations ?? [];
+      const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
+      const nextRows = (searchResponse?.hits ?? []).map((hit: any) => rowFromHit(hit, nextFields));
+      baselineRef.current = new Map(nextRows.map((row) => [row.__key, { ...row }]));
+      setFields(nextFields);
+      setValidations(nextValidations);
+      setRows(nextRows);
+      setTotalCount(Number(searchResponse?.total_count ?? (searchResponse as any)?.totalCount ?? nextRows.length));
+      setDirtyKeys(new Set());
+      setCellErrors(new Map());
+      setRowErrors(new Map());
+      setSelectedKey("");
+    } catch (loadError: any) {
+      setError(String(loadError?.message ?? loadError));
+    } finally {
+      setLoading(false);
+    }
+  }, [profile, table, query]);
+
+  useEffect(() => {
+    void loadRows("");
+    // Query is deliberately not a dependency: changing the text box does not fetch until submitted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, table]);
+
+  const discardChanges = useCallback(() => {
+    gridRef.current?.api.stopEditing(true);
+    setRows([...baselineRef.current.values()].map((row) => ({ ...row })));
+    setDirtyKeys(new Set());
+    setCellErrors(new Map());
+    setRowErrors(new Map());
+  }, []);
+  discardRef.current = discardChanges;
+
+  useEffect(() => registerUnsavedDiscardHandler(() => discardRef.current()), []);
+  useEffect(() => onDirtyChange(dirtyKeys.size > 0), [dirtyKeys, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+
+  const fieldIndexByKey = useMemo(() => new Map(fields.map((field, index) => [field.dataKey, index])), [fields]);
+
+  const columnDefs = useMemo<ColDef<GridRow>[]>(() => {
+    const rowNumber: ColDef<GridRow> = {
+      colId: "__rowNumber",
+      headerName: "",
+      pinned: "left",
+      lockPinned: true,
+      sortable: false,
+      filter: false,
+      editable: false,
+      resizable: false,
+      width: 52,
+      suppressMovable: true,
+      valueGetter: (params) => params.node?.rowIndex == null ? "" : String(params.node.rowIndex + 1),
+      cellClass: "record-grid-row-number",
+    };
+    const idColumn: ColDef<GridRow> = {
+      field: "__id",
+      headerName: "ID",
+      pinned: "left",
+      editable: false,
+      width: 92,
+      minWidth: 76,
+      cellClass: "record-grid-id",
+    };
+    const dataColumns = fields.map((field): ColDef<GridRow> => {
+      const type = field.dataType.toLowerCase();
+      const validationIndex = fieldIndexByKey.get(field.dataKey) ?? -1;
+      return {
+        field: field.dataKey,
+        headerName: field.originalDisplayName,
+        hide: hiddenColumns.has(field.dataKey),
+        minWidth: type.includes("text") ? 180 : 130,
+        flex: type.includes("text") ? 1.3 : 1,
+        editable: !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked,
+        filter: true,
+        sortable: true,
+        cellEditor: type.includes("bool") ? "agSelectCellEditor" : undefined,
+        cellEditorParams: type.includes("bool") ? { values: ["", "true", "false"] } : undefined,
+        cellClassRules: {
+          "record-grid-cell-computed": () => field.isComputed,
+          "record-grid-cell-dirty": (params) => {
+            const baseline = params.data ? baselineRef.current.get(params.data.__key) : undefined;
+            return !!params.data && (params.data.__new === "true" || params.data[field.dataKey] !== baseline?.[field.dataKey]);
+          },
+          "record-grid-cell-invalid": (params) => !!params.data && cellErrors.has(`${params.data.__key}:${field.dataKey}`),
+        },
+        tooltipValueGetter: (params) => {
+          if (!params.data) return "";
+          return cellErrors.get(`${params.data.__key}:${field.dataKey}`)
+            ?? (validationIndex >= 0 && validations[validationIndex]?.locked ? tr("record-grid-locked") : "");
+        },
+      };
+    });
+    return [rowNumber, idColumn, ...dataColumns];
+  }, [cellErrors, fieldIndexByKey, fields, hiddenColumns, validations]);
+
+  function handleCellChange(event: CellValueChangedEvent<GridRow>) {
+    const row = event.data;
+    const fieldKey = event.colDef.field;
+    if (!row || !fieldKey) return;
+    const fieldIndex = fieldIndexByKey.get(fieldKey);
+    if (fieldIndex === undefined) return;
+    row[fieldKey] = row[fieldKey] == null ? "" : String(row[fieldKey]);
+    const validation = validations[fieldIndex];
+    const validationError = fieldError(fields[fieldIndex], row[fieldKey], validation);
+    setCellErrors((previous) => {
+      const next = new Map(previous);
+      const key = `${row.__key}:${fieldKey}`;
+      if (validationError) next.set(key, validationError);
+      else next.delete(key);
+      return next;
+    });
+    setRowErrors((previous) => {
+      const next = new Map(previous);
+      next.delete(row.__key);
+      return next;
+    });
+    const changed = rowChanged(row, baselineRef.current.get(row.__key));
+    setDirtyKeys((previous) => {
+      const next = new Set(previous);
+      if (changed) next.add(row.__key);
+      else next.delete(row.__key);
+      return next;
+    });
+  }
+
+  function addRow() {
+    const key = `new-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const row: GridRow = { __key: key, __id: "", __rowRevision: "0", __new: "true" };
+    for (const field of fields) row[field.dataKey] = "";
+    setRows((previous) => [row, ...previous]);
+    setDirtyKeys((previous) => new Set(previous).add(key));
+    setSelectedKey(key);
+    requestAnimationFrame(() => {
+      gridRef.current?.api.ensureIndexVisible(0, "top");
+      const firstEditable = editableFields(fields)[0];
+      if (firstEditable) gridRef.current?.api.startEditingCell({ rowIndex: 0, colKey: firstEditable.dataKey });
+    });
+  }
+
+  async function saveChanges() {
+    gridRef.current?.api.stopEditing();
+    const pending = rowsRef.current.filter((row) => dirtyKeys.has(row.__key));
+    if (pending.length === 0) return;
+    setSaving(true);
+    setError("");
+    const failed = new Map<string, string>();
+    const saved = new Map<string, GridRow>();
+
+    for (const row of pending) {
+      const values = fields.map((field) => row[field.dataKey] ?? "");
+      const validationError = validateFormBeforeSave(fields, values, validations)
+        ?? fields.map((field, index) => fieldError(field, values[index], validations[index])).find(Boolean)
+        ?? null;
+      if (validationError) {
+        failed.set(row.__key, validationError);
+        continue;
+      }
+      const payload = Object.fromEntries(fields.flatMap((field, index) => (
+        !field.isComputed && !field.dataKey.startsWith("__") && !validations[index]?.locked
+          ? [[field.dataKey, row[field.dataKey] ?? ""]]
+          : []
+      )));
+      try {
+        const response: any = row.__new === "true"
+          ? await api.createRecord(profile, table, payload)
+          : await api.updateRecord(profile, table, row.__id, payload, Number(row.__rowRevision) || 0);
+        const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
+        let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
+        try {
+          const refreshed: any = await api.getRecord(profile, table, id);
+          const data: Record<string, unknown> = refreshed?.row?.data ?? refreshed?.data ?? refreshed?.row ?? refreshed ?? {};
+          committed = { ...committed, ...Object.fromEntries(fields.map((field) => [field.dataKey, data[field.dataKey] == null ? committed[field.dataKey] : String(data[field.dataKey])])) };
+          committed.__rowRevision = String(data.row_revision ?? data.rowRevision ?? response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
+        } catch {
+          committed.__rowRevision = String(response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
+        }
+        saved.set(row.__key, committed);
+      } catch (saveError: any) {
+        failed.set(row.__key, String(saveError?.message ?? saveError));
+      }
+    }
+
+    if (saved.size > 0) {
+      setRows((previous) => previous.map((row) => saved.get(row.__key) ?? row));
+      for (const [oldKey, committed] of saved) {
+        baselineRef.current.delete(oldKey);
+        baselineRef.current.set(committed.__key, { ...committed });
+      }
+    }
+    setDirtyKeys(new Set(failed.keys()));
+    setRowErrors(failed);
+    if (failed.size > 0) setError(tr("record-grid-save-errors", { count: failed.size }));
+    setSaving(false);
+  }
+
+  const selectedRow = rows.find((row) => row.__key === selectedKey);
+  const selectedError = selectedRow ? rowErrors.get(selectedRow.__key) : undefined;
+  const loadedLabel = totalCount > rows.length
+    ? tr("record-grid-loaded-of", { loaded: rows.length, total: totalCount })
+    : tr("record-grid-records", { count: rows.length });
+
+  return (
+    <section className="flex min-h-[640px] flex-col overflow-hidden rounded-lg border bg-card shadow-sm" data-dirty={dirtyKeys.size > 0 ? "true" : undefined}>
+      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+        <form className="flex min-w-[220px] flex-1 items-center gap-1.5" onSubmit={(event) => { event.preventDefault(); void loadRows(query); }}>
+          <div className="relative min-w-[180px] flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input value={query} onChange={(event) => setQuery(event.target.value)} className="h-8 pl-8" placeholder={tr("record-grid-search-placeholder")} aria-label={tr("record-grid-search")} />
+          </div>
+          <Button type="submit" variant="outline" size="sm" className="h-8" disabled={loading || dirtyKeys.size > 0}>{tr("record-grid-search")}</Button>
+        </form>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="h-8"><Columns3 className="h-3.5 w-3.5" /> {tr("record-grid-columns")}</Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-h-80 w-56">
+            {fields.map((field) => (
+              <DropdownMenuCheckboxItem key={field.dataKey} checked={!hiddenColumns.has(field.dataKey)} onCheckedChange={(checked) => setHiddenColumns((previous) => {
+                const next = new Set(previous);
+                if (checked) next.delete(field.dataKey); else next.add(field.dataKey);
+                return next;
+              })}>{field.originalDisplayName}</DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Button variant="outline" size="sm" className="h-8" onClick={() => setDensity((value) => value === "compact" ? "comfortable" : "compact")}>
+          <SlidersHorizontal className="h-3.5 w-3.5" /> {density === "compact" ? tr("record-grid-compact") : tr("record-grid-comfortable")}
+        </Button>
+        <Button size="sm" className="h-8" onClick={addRow} disabled={loading || saving}><Plus className="h-3.5 w-3.5" /> {tr("record-grid-new-row")}</Button>
+      </div>
+
+      {error && <div className="border-b bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</div>}
+      {selectedError && <div className="border-b bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{tr("record-grid-row-error", { row: selectedRow?.__id || tr("record-state-new"), message: selectedError })}</div>}
+
+      <div className="min-h-0 flex-1">
+        <AgGridReact<GridRow>
+          ref={gridRef}
+          theme={isDark ? darkGridTheme : lightGridTheme}
+          rowData={rows}
+          columnDefs={columnDefs}
+          defaultColDef={{ resizable: true, suppressHeaderMenuButton: false }}
+          getRowId={(params) => params.data.__key}
+          rowHeight={density === "compact" ? 34 : 44}
+          headerHeight={density === "compact" ? 36 : 42}
+          animateRows={false}
+          undoRedoCellEditing
+          singleClickEdit={false}
+          stopEditingWhenCellsLoseFocus
+          rowSelection={{ mode: "singleRow", checkboxes: false, enableClickSelection: true }}
+          loading={loading}
+          onCellValueChanged={handleCellChange}
+          onRowClicked={(event: RowClickedEvent<GridRow>) => event.data && setSelectedKey(event.data.__key)}
+          getRowClass={(params) => params.data && rowErrors.has(params.data.__key) ? "record-grid-row-error" : params.data && dirtyKeys.has(params.data.__key) ? "record-grid-row-dirty" : undefined}
+        />
+      </div>
+
+      <footer className="flex min-h-11 flex-wrap items-center gap-2 border-t bg-muted/20 px-3 py-2 text-xs">
+        <span className="text-muted-foreground">{loadedLabel}{totalCount > GRID_LIMIT ? ` · ${tr("record-grid-first-limit", { limit: GRID_LIMIT.toLocaleString() })}` : ""}</span>
+        {dirtyKeys.size > 0 && <span className="font-medium text-amber-700 dark:text-amber-300">{tr("record-grid-modified", { count: dirtyKeys.size })}</span>}
+        <div className="ml-auto flex items-center gap-1.5">
+          <Button variant="ghost" size="sm" className="h-7" disabled={loading || saving || dirtyKeys.size > 0} onClick={() => void loadRows(query)}><RefreshCw className="h-3.5 w-3.5" /> {tr("record-grid-refresh")}</Button>
+          <Button variant="outline" size="sm" className="h-7" disabled={!selectedRow?.__id || dirtyKeys.size > 0} onClick={() => selectedRow?.__id && onOpenForm(selectedRow.__id)}><ExternalLink className="h-3.5 w-3.5" /> {tr("record-grid-open-form")}</Button>
+          {dirtyKeys.size > 0 && <Button variant="ghost" size="sm" className="h-7" disabled={saving} onClick={discardChanges}>{tr("common-discard")}</Button>}
+          <Button size="sm" className="h-7" disabled={dirtyKeys.size === 0 || saving} onClick={() => void saveChanges()}>{saving ? tr("record-grid-saving") : tr("record-grid-save-changes")}</Button>
+        </div>
+      </footer>
+    </section>
+  );
+}

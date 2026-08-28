@@ -1,5 +1,5 @@
 import { translate as tr } from "@/i18n";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace, useUi } from "@/stores/app";
@@ -40,6 +40,8 @@ import { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalRespons
 import { DRAFT_SNAPSHOT_VERSION, NEW_RECORD_DRAFT_ID, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit";
+import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
+import { RecordGridView } from "@/components/records/grid/RecordGridView";
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
 type FieldView = {
@@ -58,8 +60,8 @@ type FieldView = {
   isComputedScript: boolean;
 };
 
-const SYSTEM_COLS = new Set(["id", "deleted", "created_at", "row_revision"]);
 type NavigationMode = "id" | "position";
+type RecordViewMode = "form" | "grid";
 type ActiveRecordFilter = { query: string; ids: string[]; totalCount: number; limited: boolean };
 const FILTER_RESULT_LIMIT = 2000;
 
@@ -120,85 +122,6 @@ function navigationBounds(response: any, fallback: { current: number; total: num
   return navigationBoundsFromResponse(response) ?? fallback;
 }
 
-function buildFieldDefinitions(columns: any[], profileDetails?: any, tableName?: string, scripts: FormTableScript[] = []): FieldDefinition[] {
-  const tableDetail = (profileDetails?.tables ?? []).find((t: any) => t.name === tableName);
-  const colBehaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
-  const currentTypes: Record<string, string> = {};
-  for (const col of tableDetail?.columns ?? []) {
-    if (col.name) currentTypes[col.name] = col.field_type ?? col.fieldType ?? "";
-  }
-
-  const projections = new Set<string>();
-  for (const col of tableDetail?.columns ?? []) {
-    const beh = colBehaviors[col.name];
-    if (beh?.generated_from?.includes(".")) projections.add(col.name);
-  }
-
-  // Computed targets from Steel scripts — same as FormState::set_table_scripts
-  const computedTargets = new Set(scripts.filter((s) => s.clientEvaluable).map((s) => s.targetColumn));
-
-  const defs: FieldDefinition[] = [];
-  for (const col of columns) {
-    if (SYSTEM_COLS.has(col.name)) continue;
-    if (projections.has(col.name)) continue;
-    const logical = currentTypes[col.name] ?? "";
-    const isLink = logical.toLowerCase().startsWith("link(");
-    if (isLink && col.name === "segment") continue;
-    const target = isLink ? logical.trim().slice(5, -1).toLowerCase() : undefined;
-    const isComputedScript = computedTargets.has(col.name);
-    const isComputed = !!col.read_only || !!col.generated || isComputedScript;
-    defs.push({
-      originalDisplayName: col.name,
-      displayName: isComputed ? `${col.name} [auto]` : col.name,
-      dataKey: col.name,
-      dataType: col.data_type ?? logical ?? "text",
-      isLink,
-      isComputed,
-      linkTargetTable: target,
-    });
-  }
-
-  for (const def of [...defs].filter((d) => d.isLink)) {
-    const targetDetail = (profileDetails?.tables ?? []).find((t: any) => t.name === def.linkTargetTable);
-    const displayCols: string[] = targetDetail?.row_display_columns ?? targetDetail?.rowDisplayColumns ?? [];
-    for (let i = 1; i < displayCols.length; i++) {
-      const colName = displayCols[i];
-      const colType = (targetDetail?.columns ?? []).find((c: any) => c.name === colName)?.field_type ?? "text";
-      defs.push({
-        originalDisplayName: `${def.linkTargetTable}.${colName}`,
-        displayName: `${def.linkTargetTable}.${colName} [auto]`,
-        dataKey: `__link_display_${def.dataKey}_${i}`,
-        dataType: colType,
-        isLink: false,
-        isComputed: true,
-      });
-    }
-  }
-
-  // Child references — reverse FKs showing count of child rows (UiService::load_table_view child_references)
-  // Each profile table that depends_on this table becomes a read-only count field.
-  const allTables: any[] = (profileDetails?.tables ?? []) as any[];
-  for (const candidate of allTables) {
-    const deps: any[] = candidate.depends_on ?? candidate.dependsOn ?? [];
-    for (const dep of deps) {
-      const depTable: string = typeof dep === "string" ? dep : (dep.table_name ?? dep.tableName ?? "");
-      if (depTable !== tableName) continue;
-      const childTable: string = candidate.name;
-      const dataKey = `__child_${childTable}`;
-      if (defs.some((d) => d.dataKey === dataKey)) continue;
-      defs.push({
-        originalDisplayName: childTable,
-        displayName: `${childTable} [children]`,
-        dataKey,
-        dataType: "count",
-        isLink: false,
-        isComputed: true,
-      });
-    }
-  }
-  return defs;
-}
-
 export default function RecordPage() {
   const ws = useWorkspace();
   const ui = useUi();
@@ -208,6 +131,9 @@ export default function RecordPage() {
 
   const table = ws.selectedTable;
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
+  const initialView = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("view") === "grid" ? "grid" : "form";
+  const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
+  const [gridDirty, setGridDirty] = useState(false);
   const [navigationMode, setNavigationMode] = useState<NavigationMode>("id");
   const [navigationConfigPath, setNavigationConfigPath] = useState("");
 
@@ -256,6 +182,21 @@ export default function RecordPage() {
   const dirty = !!form?.hasUnsavedChanges;
   const mutationGuard = recordMutationGuard({ viewingArchived });
   const archiveBlockedReason = archiveGuard({ viewingArchived, dirty });
+
+  const handleGridDirtyChange = useCallback((nextDirty: boolean) => setGridDirty(nextDirty), []);
+
+  function setRecordView(nextView: RecordViewMode) {
+    if (nextView === viewMode) return;
+    const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
+    if (!confirmDiscardUnsavedChanges(hasUnsaved)) return;
+    if (viewMode === "form" && form) {
+      clearDraft(form);
+      setEditing(false);
+      if (form.hasUnsavedChanges) void loadRecord(form.id || undefined);
+    }
+    setViewMode(nextView);
+    nav(`/record?view=${nextView}`, { replace: true });
+  }
 
   function draftIdentity(target: FormStateShape): { profile: string; table: string; recordId: string } {
     return { profile: target.profileName, table: target.tableName, recordId: target.id || NEW_RECORD_DRAFT_ID };
@@ -377,7 +318,7 @@ export default function RecordPage() {
       const row = loaded.row ?? loaded.data ?? loaded;
       const data: Record<string, string> = row?.data ?? row ?? {};
       const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
-      const defs = buildFieldDefinitions(cols, details, table, scripts);
+      const defs = buildRecordFieldDefinitions(cols, details, table, scripts);
       // Build per-field validation map and store for pre-save checks
       const validationSet = buildFormValidationSet(defs.map((d) => ({ dataKey: d.dataKey, dataType: d.dataType })), rawValidations);
       setFieldValidations(validationSet.perField);
@@ -1371,6 +1312,35 @@ export default function RecordPage() {
     );
   }
 
+  if (viewMode === "grid") {
+    return (
+      <div className="mx-auto min-w-0 max-w-full space-y-3">
+        <div className="sticky top-0 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
+          <Button type="button" variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label={tr("gui-back-to-tables")}><ArrowLeft className="h-4 w-4" /></Button>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-base font-semibold tracking-tight">{table}</h1>
+            <p className="truncate text-[11px] text-muted-foreground">{profile}</p>
+          </div>
+          {gridDirty && <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">{tr("record-unsaved-grid")}</span>}
+          <div className="inline-flex rounded-md border bg-muted/40 p-0.5" aria-label="Record view">
+            <Button type="button" size="sm" variant="ghost" className="h-7 rounded-sm px-3" onClick={() => setRecordView("form")}>{tr("record-view-form")}</Button>
+            <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">{tr("record-view-grid")}</Button>
+          </div>
+        </div>
+        <RecordGridView
+          profile={profile}
+          table={table}
+          onDirtyChange={handleGridDirtyChange}
+          onOpenForm={(id) => {
+            setViewMode("form");
+            nav("/record?view=form", { replace: true });
+            void loadRecord(id);
+          }}
+        />
+      </div>
+    );
+  }
+
   if (!form) {
     return (
       <div className="space-y-3 p-6 text-sm text-muted-foreground">
@@ -1403,12 +1373,16 @@ export default function RecordPage() {
 
   return (
     <div className="mx-auto min-w-0 max-w-full space-y-3">
-      <div className="rounded-lg border bg-card px-3 py-2 shadow-sm">
+      <div className="sticky top-0 z-20 rounded-lg border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label={tr("gui-back-to-tables")}><ArrowLeft className="h-4 w-4" /></Button>
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
             <h1 className="min-w-0 break-all text-base font-semibold tracking-tight">{titleText}</h1>
             <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
+          </div>
+          <div className="inline-flex rounded-md border bg-muted/40 p-0.5" aria-label="Record view">
+            <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">{tr("record-view-form")}</Button>
+            <Button type="button" size="sm" variant="ghost" className="h-7 rounded-sm px-3" onClick={() => setRecordView("grid")}>{tr("record-view-grid")}</Button>
           </div>
           {recordFilter && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">{tr("msg-filtered")}{filterPositionText}{recordFilter.limited ? tr("msg-first-2-000") : ""}</span>}
           {dirty && <span className="shrink-0 text-[11px] text-amber-600">{tr("gui-unsaved")}</span>}
@@ -1492,22 +1466,25 @@ export default function RecordPage() {
         </Alert>
       )}
 
-      {/* data — single canvas-like list; canvas is feature-rich but surface is just fields */}
-      <Card className="overflow-hidden">
+      {/* Compact property sheet + persistent record/field inspector. */}
+      <Card className="overflow-hidden shadow-sm">
         <CardContent className="p-0">
           {fieldViews.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">{busy ? tr("common-loading") : tr("msg-no-fields")}</div>
           ) : (
-            <div className="divide-y">
-              {fieldViews.map((f) => {
+            <div className="grid min-h-[560px] lg:grid-cols-[minmax(0,1fr)_18rem]">
+              <section className="min-w-0">
+                <div className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-fields-heading")}</div>
+                <div className="divide-y">
+                {fieldViews.map((f) => {
                 const isActive = f.index === active;
                 return (
                   <div
                     key={f.def.dataKey}
                     onClick={() => setActive(f.index)}
-                    className={`group flex cursor-pointer flex-col gap-1.5 px-3 py-2.5 text-left sm:flex-row sm:items-start sm:gap-3 ${isActive ? "bg-accent/60" : "hover:bg-muted/40"} ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
+                    className={`group grid cursor-pointer grid-cols-1 text-left sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] ${isActive ? "bg-accent/55 shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted/30"} ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
                   >
-                    <div className="flex w-full shrink-0 items-center gap-2 sm:w-48">
+                    <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:border-r">
                       {isActive ? <Focus className="h-3 w-3 shrink-0 text-primary" /> : <span className="w-3 shrink-0" />}
                       <div className="min-w-0 flex-1">
                         <div className={`break-words text-xs font-medium leading-tight ${isActive ? "text-primary" : ""}`}>
@@ -1533,7 +1510,7 @@ export default function RecordPage() {
                       </div>
                     </div>
 
-                    <div className="min-w-0 flex-1 space-y-1.5 sm:pl-0 pl-5">
+                    <div className="min-w-0 space-y-1.5 px-3 pb-2.5 pl-8 sm:px-4 sm:py-2.5">
                       {isActive && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
                         <div className="space-y-1.5" data-record-field-editor>
                           {f.def.dataType.toLowerCase().includes("text") && f.def.originalDisplayName.length > 20 ? (
@@ -1617,28 +1594,66 @@ export default function RecordPage() {
                               }}>{f.value ? tr("gui-open") : tr("gui-new")}</Button>}
                             </div>
                           )}
-                          <aside className="overflow-hidden rounded-md border bg-popover text-popover-foreground" aria-label={tr("gui-focused-field-information")}>
-                            <div className="flex min-w-0 items-center gap-2 border-b px-3 py-2">
-                              <Info className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                              <span className="min-w-0 flex-1 truncate text-xs font-medium">{f.def.originalDisplayName}</span>
-                            </div>
-                            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1.5 px-3 py-2.5 text-xs sm:grid-cols-[minmax(8rem,1fr)_minmax(0,3fr)]">
-                              <dt className="text-muted-foreground">{tr("td-col-type")}</dt>
-                              <dd className="min-w-0 break-words font-medium" title={f.def.dataType}>{f.def.dataType}</dd>
-                              {f.facts.map(([label, value]) => (
-                                <div key={label} className="contents">
-                                  <dt className="break-words text-muted-foreground">{label}</dt>
-                                  <dd className="min-w-0 break-words font-medium tabular-nums" title={value}>{value}</dd>
-                                </div>
-                              ))}
-                            </dl>
-                          </aside>
                         </div>
                       )}
                     </div>
                   </div>
                 );
               })}
+                </div>
+              </section>
+
+              <aside className="border-t bg-muted/10 lg:border-l lg:border-t-0" aria-label={tr("gui-focused-field-information")}>
+                <div className="divide-y lg:sticky lg:top-0">
+                  <section className="p-4">
+                    <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-inspector-heading")}</h2>
+                    <dl className="mt-3 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
+                      <dt className="text-muted-foreground">ID</dt><dd className="truncate font-mono font-medium">{recordId ? `#${recordId}` : tr("record-state-new")}</dd>
+                      <dt className="text-muted-foreground">{tr("record-inspector-position")}</dt><dd className="font-medium tabular-nums">{recordFilter ? filterPositionText : positionText}</dd>
+                      <dt className="text-muted-foreground">{tr("record-inspector-revision")}</dt><dd className="font-medium tabular-nums">{form.rowRevision || "—"}</dd>
+                      <dt className="text-muted-foreground">{tr("record-inspector-state")}</dt><dd className={dirty ? "font-medium text-amber-700 dark:text-amber-300" : "font-medium"}>{viewingArchived ? tr("record-state-read-only") : dirty ? tr("record-state-modified") : tr("record-state-saved")}</dd>
+                    </dl>
+                  </section>
+
+                  <section className="p-4">
+                    <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-validation-heading")}</h2>
+                    {validationDiagnostics.length === 0 ? (
+                      <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">{tr("record-all-fields-valid")}</p>
+                    ) : (
+                      <div className="mt-2 space-y-2">
+                        {validationDiagnostics.slice(0, 4).map((field) => (
+                          <button type="button" key={field.def.dataKey} onClick={() => setActive(field.index)} className="block w-full rounded text-left text-xs hover:bg-muted">
+                            <span className={field.diagnosticLevel === "warning" ? "text-amber-600" : "text-destructive"}>● </span>
+                            <span className="font-medium">{field.def.originalDisplayName}</span>
+                            <span className="mt-0.5 block line-clamp-2 text-[10px] text-muted-foreground">{field.diagnostic}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  {activeView && (
+                    <section className="p-4">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Info className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        <h2 className="min-w-0 truncate text-xs font-semibold">{activeView.def.originalDisplayName}</h2>
+                      </div>
+                      <dl className="mt-3 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
+                        <dt className="text-muted-foreground">{tr("td-col-type")}</dt>
+                        <dd className="break-words font-medium">{activeView.def.dataType}</dd>
+                        {activeView.facts.map(([label, value]) => (
+                          <div key={label} className="contents">
+                            <dt className="break-words text-muted-foreground">{label}</dt>
+                            <dd className="break-words font-medium tabular-nums">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      {activeView.def.isComputed && <Badge variant="secondary" className="mt-3 text-[10px]">{tr("record-calculated")}</Badge>}
+                      {activeView.def.isLink && activeView.def.linkTargetTable && <p className="mt-3 text-[10px] text-muted-foreground">{tr("record-related-table", { table: activeView.def.linkTargetTable })}</p>}
+                    </section>
+                  )}
+                </div>
+              </aside>
             </div>
           )}
         </CardContent>
