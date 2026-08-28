@@ -39,7 +39,7 @@ const SYSTEM_COLS = new Set(["id", "deleted", "created_at", "row_revision"]);
 const ALL_BEHAVIOURS: FieldBehaviour[] = ["unset", "copy", "sticky", "+1", "today", "clear"];
 
 function storageKey(profile: string, table: string) {
-  return `form_nav:${profile}/${table}`;
+  return tr("ui-form-nav-profile-table", { profile: profile, table: table });
 }
 
 function tableProfile(table: any, fallback: string) {
@@ -48,7 +48,7 @@ function tableProfile(table: any, fallback: string) {
 
 function profileMetadataError(name: string, resolution: ReturnType<typeof resolveProfileAlias>) {
   const fields = resolution.conflict ? "profile_name and profileName disagree" : "profile metadata is invalid";
-  return `Cannot open ${name}: malformed table metadata — ${fields}.`;
+  return tr("ui-cannot-open-name-malformed-table-metadata-fields", { name: name, fields: fields });
 }
 function loadCarryRules(profile: string, table: string): Record<string, FieldBehaviour> {
   try {
@@ -68,8 +68,8 @@ function saveCarryRules(profile: string, table: string, rules: Record<string, Fi
   } catch {}
 }
 
-function availableLabel(value: string | boolean | null | undefined, empty = "Not configured") {
-  if (value === undefined) return "Unavailable";
+function availableLabel(value: string | boolean | null | undefined, empty = tr("ui-not-configured")) {
+  if (value === undefined) return tr("ui-unavailable");
   if (value === null || value === "") return empty;
   if (typeof value === "boolean") return value ? "Yes" : "No";
   return value;
@@ -77,8 +77,8 @@ function availableLabel(value: string | boolean | null | undefined, empty = "Not
 
 function sourceProblem(label: string, state: SetupSourceState | "none") {
   if (state === "available" || state === "none") return null;
-  if (state === "not-found") return `${label}: selected table was not present`;
-  return `${label}: ${state}`;
+  if (state === "not-found") return tr("ui-label-selected-table-was-not-present", { label: label });
+  return tr("ui-label-state", { label: label, state: state });
 }
 
 function ColumnSetupCard({ column }: { column: EffectiveSetupColumn }) {

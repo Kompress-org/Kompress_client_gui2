@@ -17,7 +17,7 @@ import { BarChart3, Copy, Check, ChevronDown, Database, Search, Sparkles } from 
 
 // ── mirrors web/src/pages/analytics/loader.rs helpers ───────────────────────
 function quoteIdentifier(identifier: string): string {
-  return `"${identifier.replace(/"/g, '""')}"`;
+  return tr("ui-value1", { value1: identifier.replace(/"/g, '""') });
 }
 
 type CatalogColumnView = { name: string; insertText: string; details: string };
@@ -82,7 +82,7 @@ function catalogViewFromResponse(res: any): { tables: CatalogTableView[]; llmCon
 // ── mirrors web/src/pages/analytics/ui.rs::chart_option ────────────────────
 function buildChartOption(columns: string[], rows: string[][], chartType: string): { option: any; error?: string } {
   if (chartType === "table") return { option: null };
-  if (columns.length < 2) return { option: null, error: "A chart needs at least two columns — category and value." };
+  if (columns.length < 2) return { option: null, error: tr("msg-a-chart-needs-at-least-two-columns-category-and-value") };
   const names = columns;
   try {
     if (chartType === "pie") {
@@ -122,7 +122,7 @@ function buildChartOption(columns: string[], rows: string[][], chartType: string
         },
       };
     }
-    return { option: null, error: `Unknown chart type "${chartType}".` };
+    return { option: null, error: tr("ui-unknown-chart-type-charttype", { chartType: chartType }) };
   } catch (e: any) {
     return { option: null, error: String(e) };
   }
@@ -184,7 +184,7 @@ export default function AnalyticsPage() {
       const truncated = !!res.truncated;
       const count = res.row_count ?? res.rowCount ?? res.rows?.length ?? 0;
       const elapsed = res.elapsed_ms ?? res.elapsedMs ?? 0;
-      setStatus(`${count} rows in ${elapsed} ms${truncated ? " (truncated)" : ""}`);
+      setStatus(tr("ui-count-rows-in-elapsed-ms-value3", { count: count, elapsed: elapsed, value3: truncated ? " (truncated)" : "" }));
       if (chartType !== "table" && cols.length < 2) {
         setChartError(tr("msg-a-chart-needs-at-least-two-columns-category-and-value"));
       }

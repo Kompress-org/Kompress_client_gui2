@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 // Port of `client/src/pages/forms/state.rs` (ClientFieldSemantic) +
 // `client/src/pages/forms/decimal.rs` + `client/src/pages/forms/phone.rs` +
 // `client/src/pages/forms/cursor.rs` + `common/src/decimal.rs`.
@@ -15,26 +16,26 @@ export function isDecimalDataType(dataType: string): boolean {
 /** Strict canonical decimal parser — mirrors `parse_decimal_exact`. */
 export function parseDecimalExact(value: string): { ok: true; value: string } | { ok: false; error: string } {
   if (value.length === 0 || value.length > 128) {
-    return { ok: false, error: "Decimal must contain between 1 and 128 characters" };
+    return { ok: false, error: tr("ui-decimal-must-contain-between-1-and-128-characters") };
   }
   const unsigned = value.startsWith("-") ? value.slice(1) : value;
-  if (unsigned.length === 0) return { ok: false, error: "Decimal must contain digits" };
+  if (unsigned.length === 0) return { ok: false, error: tr("ui-decimal-must-contain-digits") };
   const parts = unsigned.split(".");
-  if (parts.length > 2) return { ok: false, error: "Decimal must use canonical base-10 notation" };
+  if (parts.length > 2) return { ok: false, error: tr("ui-decimal-must-use-canonical-base-10-notation") };
   const integer = parts[0];
   const fraction = parts[1];
   if (integer.length === 0 || !/^\d+$/.test(integer)) {
-    return { ok: false, error: "Decimal must use canonical base-10 notation" };
+    return { ok: false, error: tr("ui-decimal-must-use-canonical-base-10-notation") };
   }
   if (fraction !== undefined && (fraction.length === 0 || !/^\d+$/.test(fraction))) {
-    return { ok: false, error: "Decimal must use canonical base-10 notation" };
+    return { ok: false, error: tr("ui-decimal-must-use-canonical-base-10-notation") };
   }
   // reject ambiguous/non-finite forms the Rust Decimal rejects
   if (/[eE+,_\s]/.test(value) || /nan|inf/i.test(value)) {
-    return { ok: false, error: "Decimal must use canonical base-10 notation" };
+    return { ok: false, error: tr("ui-decimal-must-use-canonical-base-10-notation") };
   }
-  if (value.trim() !== value) return { ok: false, error: "Decimal must use canonical base-10 notation" };
-  if (value.startsWith("+")) return { ok: false, error: "Decimal must use canonical base-10 notation" };
+  if (value.trim() !== value) return { ok: false, error: tr("ui-decimal-must-use-canonical-base-10-notation") };
+  if (value.startsWith("+")) return { ok: false, error: tr("ui-decimal-must-use-canonical-base-10-notation") };
   if (value.includes("..") || integer.startsWith("00") && false) { /* allow leading zeros — Rust Decimal does */ }
   // Rust Decimal range check: approx ±79e28. Use BigInt scale check as proxy.
   // Just ensure no more than 28 significant digits? Keep lenient and let server be final arbiter.
@@ -89,24 +90,24 @@ export function diagnosticsFor(kind: SemanticKind, raw: string): Diagnostic[] {
     }
     case "email": {
       // loose check — mirrors email_address crate: must have @ and domain
-      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? [] : [{ level: "error", message: "Invalid email address" }];
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? [] : [{ level: "error", message: tr("ui-invalid-email-address") }];
     }
     case "iban": {
       const compact = raw.replace(/\s+/g, "").toUpperCase();
-      return /^[A-Z]{2}\d{2}[A-Z0-9]{1,30}$/.test(compact) ? [] : [{ level: "error", message: "Invalid IBAN" }];
+      return /^[A-Z]{2}\d{2}[A-Z0-9]{1,30}$/.test(compact) ? [] : [{ level: "error", message: tr("ui-invalid-iban") }];
     }
     case "credit-card": {
       const digits = raw.replace(/\D/g, "");
-      return digits.length >= 12 && luhnValid(digits) ? [] : [{ level: "error", message: "Invalid card number" }];
+      return digits.length >= 12 && luhnValid(digits) ? [] : [{ level: "error", message: tr("ui-invalid-card-number") }];
     }
     case "gtin-8": return gtinDiagnostics(raw, 8);
     case "gtin-12": return gtinDiagnostics(raw, 12);
     case "gtin-13": return gtinDiagnostics(raw, 13);
     case "gtin-14": return gtinDiagnostics(raw, 14);
-    case "jiff-date": return isValidDate(raw) ? [] : [{ level: "error", message: "Invalid date (YYYY-MM-DD)" }];
-    case "jiff-time": return isValidTime(raw) ? [] : [{ level: "error", message: "Invalid time (HH:mm[:ss])" }];
+    case "jiff-date": return isValidDate(raw) ? [] : [{ level: "error", message: tr("ui-invalid-date-yyyy-mm-dd") }];
+    case "jiff-time": return isValidTime(raw) ? [] : [{ level: "error", message: tr("ui-invalid-time-hh-mm-ss") }];
     case "jiff-datetime":
-    case "jiff-instant": return isValidDateTime(raw) ? [] : [{ level: "error", message: "Invalid date-time" }];
+    case "jiff-instant": return isValidDateTime(raw) ? [] : [{ level: "error", message: tr("ui-invalid-date-time") }];
     default: return [];
   }
 }
@@ -150,31 +151,31 @@ export function dataFactsFor(
       const phone = parsePhoneNumberFromString(raw, configuredRegion || localeRegion);
       if (!phone) return [];
       return [
-        ["Country", phone.country ?? "Unknown"],
-        ["Calling code", `+${phone.countryCallingCode}`],
-        ["Number type", phone.getType() ?? "Unknown"],
+        [tr("ui-country"), phone.country ?? "Unknown"],
+        [tr("ui-calling-code"), `+${phone.countryCallingCode}`],
+        [tr("ui-number-type"), phone.getType() ?? "Unknown"],
       ];
     }
     case "iban": {
       const compact = raw.replace(/\s+/g, "").toUpperCase();
       if (compact.length < 4) return [];
-      const rows: Array<[string, string]> = [["Country", compact.slice(0, 2)]];
+      const rows: Array<[string, string]> = [[tr("ui-country"), compact.slice(0, 2)]];
       const bankRanges: Record<string, [number, number]> = {
         AT: [4, 9], BE: [4, 7], CH: [4, 9], CZ: [4, 8], DE: [4, 12], ES: [4, 8], GB: [4, 8], IE: [4, 8], IT: [5, 10], NL: [4, 8], PL: [4, 12], SK: [4, 8],
       };
       const bankRange = bankRanges[compact.slice(0, 2)];
-      if (bankRange && compact.length >= bankRange[1]) rows.push(["Bank", compact.slice(...bankRange)]);
-      if (compact.startsWith("GB") && compact.length >= 14) rows.push(["Branch", compact.slice(8, 14)]);
+      if (bankRange && compact.length >= bankRange[1]) rows.push([tr("ui-bank"), compact.slice(...bankRange)]);
+      if (compact.startsWith("GB") && compact.length >= 14) rows.push([tr("ui-branch"), compact.slice(8, 14)]);
       return rows;
     }
     case "email": {
       const at = raw.indexOf("@");
-      return at > 0 ? [["Domain", raw.slice(at + 1)]] : [];
+      return at > 0 ? [[tr("ui-domain"), raw.slice(at + 1)]] : [];
     }
     case "credit-card": {
       const digits = raw.replace(/\D/g, "");
       const brand = cardBrand(digits);
-      return brand ? [["Card type", brand]] : [];
+      return brand ? [[tr("ui-card-type"), brand]] : [];
     }
     case "gtin-8":
     case "gtin-12":
@@ -182,10 +183,10 @@ export function dataFactsFor(
     case "gtin-14": {
       const digits = raw.replace(/\D/g, "");
       const expectedLength = Number(kind.slice(5));
-      const rows: Array<[string, string]> = [["Format", `GTIN-${expectedLength}`]];
-      if (digits) rows.push(["Check digit", digits.at(-1) ?? ""]);
+      const rows: Array<[string, string]> = [[tr("ui-format"), `GTIN-${expectedLength}`]];
+      if (digits) rows.push([tr("ui-check-digit"), digits.at(-1) ?? ""]);
       const corrected = repairGtin(digits, expectedLength);
-      if (corrected && corrected !== digits) rows.push(["Corrected value", corrected]);
+      if (corrected && corrected !== digits) rows.push([tr("ui-corrected-value"), corrected]);
       return rows;
     }
     case "jiff-date":
@@ -197,10 +198,10 @@ export function dataFactsFor(
         const d = new Date(`${datePart}T00:00:00Z`);
         if (isNaN(d.getTime())) return [];
         const rows: Array<[string, string]> = [
-          ["Weekday", new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(d)],
-          ["Day of year", String(dayOfYear(d))],
+          [tr("ui-weekday"), new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(d)],
+          [tr("ui-day-of-year"), String(dayOfYear(d))],
         ];
-        if (kind === "jiff-instant") rows.unshift(["Timezone", preferences.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Unavailable"]);
+        if (kind === "jiff-instant") rows.unshift([tr("field-timezone"), preferences.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Unavailable"]);
         return rows;
       } catch { return []; }
     }
@@ -215,13 +216,13 @@ function dayOfYear(d: Date): number {
 }
 
 function cardBrand(digits: string): string | null {
-  if (/^4/.test(digits)) return "Visa";
-  if (/^(5[1-5]|2(?:2[2-9]|[3-6]\d|7[01]|720))/.test(digits)) return "Mastercard";
-  if (/^3[47]/.test(digits)) return "American Express";
-  if (/^(6011|65|64[4-9])/.test(digits)) return "Discover";
-  if (/^35/.test(digits)) return "JCB";
-  if (/^3(?:0[0-5]|[68])/.test(digits)) return "Diners Club";
-  if (/^(50|5[6-9]|6)/.test(digits)) return "Maestro";
+  if (/^4/.test(digits)) return tr("ui-visa");
+  if (/^(5[1-5]|2(?:2[2-9]|[3-6]\d|7[01]|720))/.test(digits)) return tr("ui-mastercard");
+  if (/^3[47]/.test(digits)) return tr("ui-american-express");
+  if (/^(6011|65|64[4-9])/.test(digits)) return tr("ui-discover");
+  if (/^35/.test(digits)) return tr("ui-jcb");
+  if (/^3(?:0[0-5]|[68])/.test(digits)) return tr("ui-diners-club");
+  if (/^(50|5[6-9]|6)/.test(digits)) return tr("ui-maestro");
   return null;
 }
 
@@ -229,13 +230,13 @@ function repairGtin(digits: string, expectedLength: number): string | null {
   if (!/^\d+$/.test(digits) || digits.length !== expectedLength) return null;
   const body = digits.slice(0, -1);
   const sum = [...body].reverse().reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 3 : 1), 0);
-  return `${body}${(10 - (sum % 10)) % 10}`;
+  return tr("ui-body-value2", { body: body, value2: (10 - (sum % 10)) % 10 });
 }
 
 function gtinDiagnostics(raw: string, expectedLength: number): Diagnostic[] {
   const digits = raw.replace(/\D/g, "");
-  if (digits.length !== expectedLength) return [{ level: "error", message: `GTIN-${expectedLength} must be ${expectedLength} digits` }];
-  return repairGtin(digits, expectedLength) === digits ? [] : [{ level: "error", message: `Invalid GTIN-${expectedLength} check digit` }];
+  if (digits.length !== expectedLength) return [{ level: "error", message: tr("ui-gtin-expectedlength-must-be-expectedlength-2-digits", { expectedLength: expectedLength, expectedLength_2: expectedLength }) }];
+  return repairGtin(digits, expectedLength) === digits ? [] : [{ level: "error", message: tr("ui-invalid-gtin-expectedlength-check-digit", { expectedLength: expectedLength }) }];
 }
 
 // ── cursor resolver (client/src/pages/forms/cursor.rs) ────────────────────

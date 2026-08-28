@@ -73,20 +73,20 @@ const severityPresentation = {
 function tokenClass(type: string) {
   const normalized = type.toLowerCase();
 
-  if (normalized.includes("comment")) return "text-muted-foreground italic";
-  if (normalized.includes("string")) return "text-emerald-700 dark:text-emerald-400";
-  if (normalized.includes("number")) return "text-amber-700 dark:text-amber-400";
+  if (normalized.includes("comment")) return tr("ui-text-muted-foreground-italic");
+  if (normalized.includes("string")) return tr("ui-text-emerald-700-dark-text-emerald-400");
+  if (normalized.includes("number")) return tr("ui-text-amber-700-dark-text-amber-400");
   if (normalized.includes("keyword") || normalized.includes("special")) {
-    return "text-fuchsia-700 dark:text-fuchsia-400 font-semibold";
+    return tr("ui-text-fuchsia-700-dark-text-fuchsia-400-font-semibold");
   }
   if (normalized.includes("function") || normalized.includes("builtin")) {
-    return "text-blue-700 dark:text-blue-400";
+    return tr("ui-text-blue-700-dark-text-blue-400");
   }
   if (normalized.includes("column") || normalized.includes("field")) {
-    return "text-cyan-700 dark:text-cyan-400";
+    return tr("ui-text-cyan-700-dark-text-cyan-400");
   }
   if (normalized.includes("boolean") || normalized.includes("constant")) {
-    return "text-violet-700 dark:text-violet-400";
+    return tr("ui-text-violet-700-dark-text-violet-400");
   }
   if (normalized.includes("paren") || normalized.includes("punctuation")) {
     return "text-foreground/70";

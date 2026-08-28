@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 export type RecordLedgerIdentity = {
   profile: string;
   table: string;
@@ -38,12 +39,12 @@ const value = (object: any, snake: string, camel: string = snake) => object?.[sn
 const text = (input: unknown) => input == null ? "" : String(input);
 
 function journalSide(input: unknown): JournalPreviewLine["side"] {
-  if (input === 1) return "Debit";
-  if (input === 2) return "Credit";
+  if (input === 1) return tr("gui-debit");
+  if (input === 2) return tr("gui-credit");
   const normalized = text(input).trim().toUpperCase();
-  if (normalized === "1" || normalized === "DEBIT" || normalized === "JOURNAL_SIDE_DEBIT" || normalized === "JOURNALSIDEDEBIT") return "Debit";
-  if (normalized === "2" || normalized === "CREDIT" || normalized === "JOURNAL_SIDE_CREDIT" || normalized === "JOURNALSIDECREDIT") return "Credit";
-  return "Unknown";
+  if (normalized === "1" || normalized === "DEBIT" || normalized === "JOURNAL_SIDE_DEBIT" || normalized === "JOURNALSIDEDEBIT") return tr("gui-debit");
+  if (normalized === "2" || normalized === "CREDIT" || normalized === "JOURNAL_SIDE_CREDIT" || normalized === "JOURNALSIDECREDIT") return tr("gui-credit");
+  return tr("ui-unknown");
 }
 
 export function journalIdFromRecordResponse(response: any): string | null {
@@ -54,7 +55,7 @@ export function journalIdFromRecordResponse(response: any): string | null {
 }
 
 export function recordLedgerKey(identity: Omit<RecordLedgerIdentity, "journalId">): string {
-  return `${identity.profile}\u0000${identity.table}\u0000${identity.recordId}\u0000${identity.rowRevision}`;
+  return tr("ui-profile-table-recordid-rowrevision", { profile: identity.profile, table: identity.table, recordId: identity.recordId, rowRevision: identity.rowRevision });
 }
 
 export function canPreviewJournal(identity: RecordLedgerIdentity | null, current: Omit<RecordLedgerIdentity, "journalId">, dirty: boolean, isNew: boolean): boolean {

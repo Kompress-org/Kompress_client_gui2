@@ -145,7 +145,7 @@ export default function BuilderPage() {
         foreign_currencies: newProfile ? foreignCurrencies.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) : [],
       });
       if (res.success) { setColumns([]); setTableName(""); setGeneratedAliases(""); setOk(tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" })); }
-      else setError(res.sql || "The backend refused the table.");
+      else setError(res.sql || tr("ui-the-backend-refused-the-table"));
     } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
   }
 

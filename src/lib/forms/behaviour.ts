@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 // Port of `client/src/pages/forms/behaviour.rs` + `client/src/config/form_navigation.rs`
 // Keeps the same semantics so a new-row carries exactly what the TUI does.
 
@@ -12,12 +13,12 @@ export function parseFieldBehaviour(value: string): FieldBehaviour | null {
 
 export function describeFieldBehaviour(b: FieldBehaviour): string {
   switch (b) {
-    case "unset": return "nothing — opt the field out of a rule";
-    case "copy": return "the value from the last saved row";
-    case "sticky": return "the value you last typed in this field, on any row";
-    case "+1": return "the copied value, trailing number raised by one";
-    case "today": return "today's date, written the way the field displays it";
-    case "clear": return "empty, even where a new row installs a default";
+    case "unset": return tr("ui-nothing-opt-the-field-out-of-a-rule");
+    case "copy": return tr("ui-the-value-from-the-last-saved-row");
+    case "sticky": return tr("ui-the-value-you-last-typed-in-this-field-on-any-row");
+    case "+1": return tr("ui-the-copied-value-trailing-number-raised-by-one");
+    case "today": return tr("ui-today-s-date-written-the-way-the-field-displays-it");
+    case "clear": return tr("ui-empty-even-where-a-new-row-installs-a-default");
   }
 }
 
@@ -173,7 +174,7 @@ export function incrementTrailingNumber(value: string): string | null {
   const next = n.toString().padStart(width, "0");
   // BigInt strips leading zeros then padStart restores width; overflow like 99→100 naturally grows.
   // Keep original width only when not overflowing; padStart already handles overflow correctly.
-  return `${prefix}${next}`;
+  return tr("ui-prefix-next", { prefix: prefix, next: next });
 }
 
 // ── helpers matching state.rs carry helpers ───────────────────────────────
@@ -205,7 +206,7 @@ export function todayDateString(timezone?: string): string {
   } catch {
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    return tr("ui-value1-value2-value3-2", { value1: d.getFullYear(), value2: pad(d.getMonth() + 1), value3: pad(d.getDate()) });
   }
 }
 
@@ -222,5 +223,5 @@ export function todayForField(args: {
 }
 
 export function midnightDateTime(todayDate: string): string {
-  return `${todayDate}T00:00:00`;
+  return tr("ui-todaydate-t00-00-00", { todayDate: todayDate });
 }

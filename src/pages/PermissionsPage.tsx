@@ -70,7 +70,7 @@ export default function PermissionsPage() {
   const [groups, setGroups] = useState<GrantGroup[]>([]);
   const [editableRoles, setEditableRoles] = useState<string[]>([]);
   const [editableUsernames, setEditableUsernames] = useState<string[]>([]);
-  const [parentOptions, setParentOptions] = useState<string[]>(["(no inheritance)"]);
+  const [parentOptions, setParentOptions] = useState<string[]>([tr("ui-no-inheritance")]);
   const [selectedGrantsRole, setSelectedGrantsRole] = useState("");
   const [grantsParent, setGrantsParent] = useState("");
   const [grantsStructural, setGrantsStructural] = useState(false);
@@ -110,10 +110,10 @@ export default function PermissionsPage() {
   const grantsBusy = busy || grantsLoadState === "loading";
   const permissionExplanation = useMemo(() => {
     if (permissionLoadState === "loading") {
-      return { state: "unavailable" as const, label: tr("msg-unavailable-cannot-inspect"), explanation: "Loading server-authoritative permission details…" };
+      return { state: "unavailable" as const, label: tr("msg-unavailable-cannot-inspect"), explanation: tr("ui-loading-server-authoritative-permission-details") };
     }
     if (permissionLoadState === "error") {
-      return { state: "unavailable" as const, label: tr("msg-unavailable-cannot-inspect"), explanation: "The server did not expose permission details for this subject; access cannot be previewed here." };
+      return { state: "unavailable" as const, label: tr("msg-unavailable-cannot-inspect"), explanation: tr("ui-the-server-did-not-expose-permission-details-for-this-s") };
     }
     return resolvePermissionExplanation(permissionPayload, permissionRole, permissionObject, permissionAction);
   }, [permissionAction, permissionLoadState, permissionObject, permissionPayload, permissionRole]);
@@ -216,7 +216,7 @@ export default function PermissionsPage() {
       rolesCatalog.current = mappedRoles;
       setRoles(mappedRoles);
       setEditableRoles(roleList.map((x: any) => x.name));
-      setParentOptions(["(no inheritance)", ...roleList.filter((x: any) => x.kind === "data").map((x: any) => x.name)]);
+      setParentOptions([tr("ui-no-inheritance"), ...roleList.filter((x: any) => x.kind === "data").map((x: any) => x.name)]);
     }
     if (userList) {
       const mappedUsers = userList.map((x: any) => ({ ...x, editable: true }));

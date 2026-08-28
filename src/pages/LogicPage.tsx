@@ -45,8 +45,8 @@ function columnsFromResponses(structure: any, details: any, table: string): Edit
 
 function obviousSteelIssue(source: string): string | null {
   const value = source.trim();
-  if (!value) return "Enter a Steel expression.";
-  if (!value.startsWith("(")) return "The expression must start with '('.";
+  if (!value) return tr("add-logic-err-script");
+  if (!value.startsWith("(")) return tr("ui-the-expression-must-start-with");
   const blocking = new Set([
     "empty-document",
     "expected-expression",
@@ -60,9 +60,9 @@ function obviousSteelIssue(source: string): string | null {
 }
 
 function dependencyLabel(dependency: FormScriptDependency): string {
-  if (dependency.kind.kind === "columnAccess") return `${dependency.targetTable ? `${dependency.targetTable}.` : ""}${dependency.kind.column}`;
-  if (dependency.kind.kind === "relatedAggregate") return `${dependency.kind.operation}${dependency.kind.column ? ` ${dependency.kind.column}` : ""} via ${dependency.kind.viaTable}`;
-  if (dependency.kind.kind === "quantityEffect") return `${dependency.kind.operation} ${dependency.kind.column}`;
+  if (dependency.kind.kind === "columnAccess") return tr("ui-value1-column", { value1: dependency.targetTable ? `${dependency.targetTable}.` : "", column: dependency.kind.column });
+  if (dependency.kind.kind === "relatedAggregate") return tr("ui-operation-value2-via-viatable", { operation: dependency.kind.operation, value2: dependency.kind.column ? ` ${dependency.kind.column}` : "", viaTable: dependency.kind.viaTable });
+  if (dependency.kind.kind === "quantityEffect") return tr("ui-operation-column", { operation: dependency.kind.operation, column: dependency.kind.column });
   return dependency.kind.dependencyType || "unsupported dependency";
 }
 
@@ -129,7 +129,7 @@ export default function LogicPage() {
     setColumns(nextColumns);
     setTargetColumn((current) => nextColumns.some((column) => column.name === current) ? current : (nextColumns[0]?.name ?? ""));
     const failures = [structure.status === "rejected" ? "physical structure" : "", details.status === "rejected" ? "profile metadata" : ""].filter(Boolean);
-    setColumnsError(failures.length ? `Could not load ${failures.join(" and ")}. You can still enter a target column; the server will validate it.` : "");
+    setColumnsError(failures.length ? tr("ui-could-not-load-value1-you-can-still-enter-a-target-colu", { value1: failures.join(" and ") }) : "");
     setColumnsBusy(false);
   }
 
@@ -193,7 +193,7 @@ export default function LogicPage() {
         description: description.trim(),
       });
       if (request !== saveRequest.current || selectedTableRef.current !== selection) return;
-      setOk(response?.warnings ? `Logic saved as script #${response.id ?? response.script_id ?? "?"}. ${response.warnings}` : `Logic saved as script #${response?.id ?? response?.script_id ?? "?"}.`);
+      setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id ?? response.script_id ?? "?", warnings: response.warnings }) : tr("ui-logic-saved-as-script-value1", { value1: response?.id ?? response?.script_id ?? "?" }));
       setScript(""); setDescription(""); setEditingScriptId(null);
       await loadScripts(selection);
     } catch (cause: any) {

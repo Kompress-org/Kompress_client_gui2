@@ -112,7 +112,7 @@ export default function DesignPage() {
   const columnCountsLabel = useMemo(() => {
     const user = columns.filter((c) => !c.system).length;
     const system = columns.filter((c) => c.system).length;
-    return `${user} user · ${system} system`;
+    return tr("ui-user-user-system-system", { user: user, system: system });
   }, [columns]);
 
   async function load() {
@@ -285,18 +285,18 @@ export default function DesignPage() {
         if (res.success) {
           setStaged([]);
           setGeneratedAliases("");
-          setOk(res.sql || "Structural changes applied.");
+          setOk(res.sql || tr("ui-structural-changes-applied"));
           if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
           load();
-        } else setError(res.sql || res.message || "The structural change was refused.");
+        } else setError(res.sql || res.message || tr("ui-the-structural-change-was-refused"));
       } else {
         const res: any = await api.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, indexes, generated_aliases: aliases });
         if (res.success) {
           setStaged([]);
           setGeneratedAliases("");
-          setOk(res.sql || "Columns added.");
+          setOk(res.sql || tr("ui-columns-added"));
           load();
-        } else setError(res.message || res.sql || "Add columns refused.");
+        } else setError(res.message || res.sql || tr("ui-add-columns-refused"));
       }
     } catch (e: any) {
       setError(String(e));
@@ -323,7 +323,7 @@ export default function DesignPage() {
       if (res.success) {
         setOk(tr("msg-saved"));
         load();
-      } else setError(res.message || "The rename was refused.");
+      } else setError(res.message || tr("ui-the-rename-was-refused"));
     } catch (e: any) {
       setError(String(e));
     } finally {
@@ -346,7 +346,7 @@ export default function DesignPage() {
       if (res.success) {
         setOk(tr("msg-order-saved"));
         load();
-      } else setError(res.message || "The reorder was refused — the table changed underneath.");
+      } else setError(res.message || tr("ui-the-reorder-was-refused-the-table-changed-underneath"));
     } catch (e: any) {
       setError(String(e));
     } finally {
@@ -369,7 +369,7 @@ export default function DesignPage() {
       if (res.success) {
         setOk(tr("dynamic-table-table-deleted", { table: table }));
         ws.setSelectedTable("", "");
-      } else setError(res.message || "The delete was refused.");
+      } else setError(res.message || tr("ui-the-delete-was-refused"));
     } catch (e: any) {
       setError(String(e));
     } finally {
@@ -497,7 +497,7 @@ export default function DesignPage() {
                 setBusy(true);
                 try {
                   const res: any = await api.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget.trim(), table_names: copyTables.split(",").map((s) => s.trim()).filter(Boolean) });
-                  if (res.success) setOk(tr("dynamic-copied-into-value1", { value1: copyTarget.trim() })); else setError(res.message || "The copy was refused.");
+                  if (res.success) setOk(tr("dynamic-copied-into-value1", { value1: copyTarget.trim() })); else setError(res.message || tr("ui-the-copy-was-refused"));
                 } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
               }}>{busy ? tr("msg-working") : tr("msg-copy-profile")}</Button>
             </CardContent>

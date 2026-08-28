@@ -30,7 +30,7 @@ export type PermissionSubject =
   | { kind: "role"; name: string }
   | { kind: "user"; username: string };
 
-function unavailable(explanation: string, label = "Unavailable — cannot inspect"): PermissionExplanation {
+function unavailable(explanation: string, label = tr("msg-unavailable-cannot-inspect")): PermissionExplanation {
   return { state: "unavailable", label, explanation };
 }
 
@@ -68,13 +68,13 @@ export function inspectablePermissionObjects(payload: unknown): InspectablePermi
 }
 
 export function permissionObjectLabel(item: InspectablePermissionObject): string {
-  if (item.kind === "global_data" || item.object === "data:*") return "All data tables";
-  if (item.kind === "global_journal" || item.object === "journal:*") return "All journals";
-  if (item.kind === "global_exchange_rates" || item.object === "exchange-rates:*") return "All exchange rates";
-  if (item.kind === "profile" && item.profile) return `${item.profile} / All tables`;
-  if (item.kind === "journal" && item.profile) return `${item.profile} / Journal`;
-  if (item.kind === "exchange_rates" && item.profile) return `${item.profile} / Exchange rates`;
-  if (item.kind === "table" && item.profile && item.table) return `${item.profile} / ${item.table}`;
+  if (item.kind === "global_data" || item.object === "data:*") return tr("ui-all-data-tables");
+  if (item.kind === "global_journal" || item.object === "journal:*") return tr("grants-label-all-journals");
+  if (item.kind === "global_exchange_rates" || item.object === "exchange-rates:*") return tr("grants-label-all-rates");
+  if (item.kind === "profile" && item.profile) return tr("ui-profile-all-tables", { profile: item.profile });
+  if (item.kind === "journal" && item.profile) return tr("ui-profile-journal", { profile: item.profile });
+  if (item.kind === "exchange_rates" && item.profile) return tr("ui-profile-exchange-rates", { profile: item.profile });
+  if (item.kind === "table" && item.profile && item.table) return tr("ui-profile-table", { profile: item.profile, table: item.table });
   return item.object;
 }
 
@@ -111,7 +111,7 @@ export function resolvePermissionExplanation(
     return {
       state: "direct",
       label: tr("dynamic-allowed-directly-by-this-role"),
-      explanation: `Allowed directly by this role through ${direct.object}.`,
+      explanation: tr("ui-allowed-directly-by-this-role-through-object", { object: direct.object }),
       matchedObject: direct.object,
     };
   }
@@ -121,7 +121,7 @@ export function resolvePermissionExplanation(
     return {
       state: "inherited",
       label: tr("dynamic-allowed-through-inherited-role"),
-      explanation: `Allowed through an inherited effective grant matching ${effective.object}; the source role is not exposed in this preview.`,
+      explanation: tr("ui-allowed-through-an-inherited-effective-grant-matching-o", { object: effective.object }),
       matchedObject: effective.object,
     };
   }
@@ -129,7 +129,7 @@ export function resolvePermissionExplanation(
   return {
     state: "denied",
     label: tr("dynamic-denied-no-effective-grant"),
-    explanation: "Denied — no effective grant matches this object and action.",
+    explanation: tr("ui-denied-no-effective-grant-matches-this-object-and-actio"),
   };
 }
 

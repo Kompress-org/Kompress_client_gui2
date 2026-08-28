@@ -75,7 +75,7 @@ export default function HistoryPage() {
       const payload = normalizeHistoryPreview(data);
       setPreviewState(payload
         ? { status: "data", payload }
-        : { status: "error", message: "This archived version returned no readable row payload." });
+        : { status: "error", message: tr("ui-this-archived-version-returned-no-readable-row-payload") });
     } catch(e:any){
       if (requestId !== previewRequestRef.current) return;
       setPreviewState({ status: "error", message: String(e?.message ?? e) });

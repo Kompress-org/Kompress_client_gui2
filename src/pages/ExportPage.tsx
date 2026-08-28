@@ -65,7 +65,7 @@ export default function ExportPage() {
     setBusy(true); setError(""); setSuccess("");
     try {
       const res: any = await api.exportCsv(profileName.trim(), tableName.trim(), directory.trim(), filename.trim(), includeSystem);
-      setSuccess(res.message ?? `Exported to ${res.path}`);
+      setSuccess(res.message ?? tr("ui-exported-to-path", { path: res.path }));
       setError("");
     } catch (e: any) { setError(String(e?.message ?? e)); } finally { setBusy(false); }
   }

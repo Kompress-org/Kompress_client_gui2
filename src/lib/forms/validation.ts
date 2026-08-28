@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 // Port of `client/src/pages/forms/validation.rs` + `tui_pages::canvas::ValidationConfig` pre-save path.
 // Browser-only, no native deps. Keeps the same FieldValidation wire shape and
 // the same pre-save rejection messages the TUI shows when `validate_form_before_save` fails.
@@ -112,7 +113,7 @@ export function getValidationWarning(
   const count = countText(rawValue, limits.count_mode);
   if (count >= limits.warn_at) {
     const maxLabel = limits.max > 0 ? String(limits.max) : "—";
-    return `Approaching limit: ${count}/${maxLabel} characters (warning at ${limits.warn_at})`;
+    return tr("ui-approaching-limit-count-maxlabel-characters-warning-at-", { count: count, maxLabel: maxLabel, warn_at: limits.warn_at });
   }
   return null;
 }
@@ -177,22 +178,22 @@ function constraintAccepts(ch: string, constraint: PbCharacterConstraint): boole
 
 function validateEmptyValue(dataKey: string, validation: FieldValidation): string | null {
   if (validation.required) {
-    return `Validation failed for column '${dataKey}': value is required`;
+    return tr("ui-validation-failed-for-column-datakey-value-is-required", { dataKey: dataKey });
   }
   if (validation.allowed_values && !validation.allowed_values.allow_empty) {
-    return `Validation failed for column '${dataKey}': empty value is not allowed`;
+    return tr("ui-validation-failed-for-column-datakey-empty-value-is-not", { dataKey: dataKey });
   }
   return null;
 }
 
 function validateMaskedRawValue(dataKey: string, rawValue: string, compiled: CompiledMask): string | null {
   if (Array.from(rawValue).length > compiled.rawSlotCount) {
-    return `Validation failed for column '${dataKey}': value exceeds mask capacity of ${compiled.rawSlotCount} raw characters`;
+    return tr("ui-validation-failed-for-column-datakey-value-exceeds-mask", { dataKey: dataKey, rawSlotCount: compiled.rawSlotCount });
   }
   if (compiled.storageMode !== 1) {
     for (const ch of rawValue) {
       if (compiled.literalChars.has(ch)) {
-        return `Validation failed for column '${dataKey}': value contains mask literal '${ch}'; submit the raw value without display separators`;
+        return tr("ui-validation-failed-for-column-datakey-value-contains-mas", { dataKey: dataKey, ch: ch });
       }
     }
   }
@@ -208,7 +209,7 @@ function validatePatternRules(dataKey: string, rawValue: string, patternRules: P
     for (let index = 0; index < rawChars.length; index++) {
       if (!positionMatches(index, position)) continue;
       if (!constraintAccepts(rawChars[index], constraint)) {
-        return `Validation failed for column '${dataKey}': character '${rawChars[index]}' at position ${index} violates pattern constraint`;
+        return tr("ui-validation-failed-for-column-datakey-character-value2-a", { dataKey: dataKey, value2: rawChars[index], index: index });
       }
     }
   }
@@ -242,10 +243,10 @@ export function validateFieldValue(
     const limits = validation.limits;
     const count = countText(rawValue, limits.count_mode);
     if (limits.min > 0 && count < limits.min) {
-      return `Validation failed for column '${field.dataKey}': value is shorter than the minimum length ${limits.min}`;
+      return tr("ui-validation-failed-for-column-datakey-value-is-shorter-t", { dataKey: field.dataKey, min: limits.min });
     }
     if (limits.max > 0 && count > limits.max) {
-      return `Validation failed for column '${field.dataKey}': value exceeds the maximum length ${limits.max}`;
+      return tr("ui-validation-failed-for-column-datakey-value-exceeds-the-", { dataKey: field.dataKey, max: limits.max });
     }
   }
 
@@ -260,7 +261,7 @@ export function validateFieldValue(
       ? allowed.values.some((v) => v.toLowerCase() === rawValue.toLowerCase())
       : allowed.values.includes(rawValue);
     if (!matches) {
-      return `Validation failed for column '${field.dataKey}': value is not one of the allowed options`;
+      return tr("ui-validation-failed-for-column-datakey-value-is-not-one-o", { dataKey: field.dataKey });
     }
   }
 

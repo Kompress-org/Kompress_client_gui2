@@ -159,11 +159,11 @@ export default function ValidationPage() {
     try {
       if (applySetName.trim()) {
         const res: any = await api.applySet({ profile_name: profile, table_name: table, data_key: key, set_name: applySetName.trim() });
-        setOk(res.message || (res.success ? "Validation saved." : "The validation was refused."));
+        setOk(res.message || (res.success ? tr("ui-validation-saved") : tr("ui-the-validation-was-refused")));
       } else {
         const validation = buildValidationPayload();
         const res: any = await api.updateFieldValidation(profile, table, key, validation);
-        setOk(res.message || (res.success ? "Validation saved." : "The validation was refused."));
+        setOk(res.message || (res.success ? tr("ui-validation-saved") : tr("ui-the-validation-was-refused")));
       }
     } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
   }
@@ -176,7 +176,7 @@ export default function ValidationPage() {
     setBusy(true); setError(""); setOk("");
     try {
       const res: any = await api.upsertRule({ profile_name: "", rule: { name, description: description.trim() || undefined, validation } });
-      setOk(res.message || (res.success ? "Reusable rule saved." : "Save failed.")); loadBuilder();
+      setOk(res.message || (res.success ? tr("ui-reusable-rule-saved") : tr("ui-save-failed"))); loadBuilder();
     } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
   }
 
@@ -194,7 +194,7 @@ export default function ValidationPage() {
           rule_items: ruleNames.map((ruleName, position) => ({ position, name: ruleName, source: { globalRuleName: ruleName } })),
         },
       });
-      setOk(res.message || (res.success ? "Validation set saved." : "Save failed.")); loadBuilder();
+      setOk(res.message || (res.success ? tr("ui-validation-set-saved") : tr("ui-save-failed"))); loadBuilder();
     } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
   }
 

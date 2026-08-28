@@ -107,12 +107,12 @@ function valuesFromRow(fields: readonly FieldDefinition[], data: Record<string, 
 
 function conflictClassificationLabel(classification: StaleSaveReview["fields"][number]["classification"]): string {
   switch (classification) {
-    case "mine-only": return "Only your draft changed";
-    case "server-only": return "Only the server changed";
-    case "identical-concurrent": return "Same value on both sides";
-    case "divergent": return "Choose a value";
-    case "server-refreshed": return "Server-owned value";
-    default: return "Unchanged";
+    case "mine-only": return tr("ui-only-your-draft-changed");
+    case "server-only": return tr("ui-only-the-server-changed");
+    case "identical-concurrent": return tr("ui-same-value-on-both-sides");
+    case "divergent": return tr("ui-choose-a-value");
+    case "server-refreshed": return tr("ui-server-owned-value");
+    default: return tr("ui-unchanged");
   }
 }
 
@@ -302,7 +302,7 @@ export default function RecordPage() {
         stickyValues: Object.fromEntries(Object.entries(form.stickyValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
         lastRowValues: Object.fromEntries(Object.entries(form.lastRowValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
       });
-      if (saved) setUiStatus("Draft saved locally");
+      if (saved) setUiStatus(tr("ui-draft-saved-locally"));
     }, 500);
     return () => window.clearTimeout(timer);
   }, [form, setUiStatus]);
@@ -908,7 +908,7 @@ export default function RecordPage() {
     setConflictState(null);
     setConflictReady(next.hasUnsavedChanges);
     setError("");
-    ui.setStatus(next.hasUnsavedChanges ? "Conflict reviewed — save again to retry." : "Server version is current.");
+    ui.setStatus(next.hasUnsavedChanges ? tr("ui-conflict-reviewed-save-again-to-retry") : tr("ui-server-version-is-current"));
     void hydrateLinks(next).then(() => {
       if (formRef.current?.id !== next.id || formRef.current?.rowRevision !== next.rowRevision) return;
       recomputeUnsavedChanges(next);
@@ -1027,7 +1027,7 @@ export default function RecordPage() {
         await loadRecord(savedRecordId || undefined);
       }
       setEditing(!!opts?.andNext);
-      ui.setStatus("Saved");
+      ui.setStatus(tr("gui-saved"));
     } catch (e: any) {
       const details = parseRecordCommandError(e);
       if (details?.kind === "row-stale") {
@@ -1276,7 +1276,7 @@ export default function RecordPage() {
       setConfirmDelete(false);
       setConflictState(null);
       setConflictReady(false);
-      ui.setStatus("Archived");
+      ui.setStatus(tr("gui-archived"));
     } catch (e: any) {
       setError(String(e?.message ?? e));
     } finally {
@@ -1381,23 +1381,25 @@ export default function RecordPage() {
   }
 
   const positionText = viewingArchived
-    ? `#${form.id}${archivedVersion ? ` · archived v${archivedVersion}` : " · archived"}`
+    ? archivedVersion
+      ? tr("record-position-archived-version", { id: form.id, version: archivedVersion })
+      : tr("record-position-archived", { id: form.id })
     : navigationMode === "position" && !exactPositionKnown
-    ? `#${form.id} · position unavailable`
+    ? tr("record-position-unavailable", { id: form.id })
     : navigationMode === "id" && !Number.isSafeInteger(Number(form.id))
       ? `#${form.id}`
     : `${form.currentPosition}/${form.totalCount}`;
   const filterIndex = recordFilter ? recordFilter.ids.indexOf(form.id) : -1;
   const filterPositionText = recordFilter
     ? filterIndex >= 0
-      ? `${filterIndex + 1}/${recordFilter.totalCount} matches`
+      ? tr("record-filter-position", { position: filterIndex + 1, count: recordFilter.totalCount })
       : !form.id
-        ? `new row · ${recordFilter.totalCount} matches`
+        ? tr("record-filter-new-row", { count: recordFilter.totalCount })
         : recordFilter.limited
-          ? "current row not in loaded matches"
-          : "current row not a match"
+          ? tr("record-filter-not-loaded")
+          : tr("record-filter-not-match")
     : "";
-  const titleText = form?.activeFilter ? `${table} [filtered]` : (table ?? "");
+  const titleText = form?.activeFilter ? tr("record-title-filtered", { table }) : (table ?? "");
 
   return (
     <div className="mx-auto min-w-0 max-w-full space-y-3">

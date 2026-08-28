@@ -127,7 +127,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
         <CommandInput placeholder={tr("gui-go-to-tables-import-admin")} />
         <CommandList>
           <CommandEmpty>{tr("gui-no-results-try-tables-or-settings")}</CommandEmpty>
-          <CommandGroup heading="Go">
+          <CommandGroup heading={tr("ui-go")}>
             {core.map((e) => (
               <CommandItem key={e.to} onSelect={() => go(e.to)}>
                 <e.icon className="mr-2 h-4 w-4" />
@@ -139,7 +139,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           {dataVisible.length > 0 && (
             <>
               <CommandSeparator />
-              <CommandGroup heading="Data & Reports">
+              <CommandGroup heading={tr("nav-data-reports")}>
                 {dataVisible.map((e) => (
                   <CommandItem key={e.to} onSelect={() => go(e.to)}>
                     <e.icon className="mr-2 h-4 w-4" />
@@ -152,7 +152,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           {manageVisible.length > 0 && (
             <>
               <CommandSeparator />
-              <CommandGroup heading="Management">
+              <CommandGroup heading={tr("nav-management")}>
                 {manageVisible.map((e) => (
                   <CommandItem key={e.to} onSelect={() => go(e.to)}>
                     <e.icon className="mr-2 h-4 w-4" />
@@ -163,7 +163,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
             </>
           )}
           <CommandSeparator />
-          <CommandGroup heading="Account">
+          <CommandGroup heading={tr("settings-tab-account")}>
             <CommandItem onSelect={() => go("/settings")}>
               <Settings className="mr-2 h-4 w-4" /> {tr("nav-settings")}</CommandItem>
           </CommandGroup>

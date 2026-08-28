@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 export type RecordArchivePolicyState = {
   viewingArchived: boolean;
   dirty: boolean;
@@ -8,7 +9,7 @@ export function recordMutationGuard(state: Pick<RecordArchivePolicyState, "viewi
 }
 
 export function archiveGuard(state: RecordArchivePolicyState): string | null {
-  if (state.viewingArchived) return "This version is already archived and is read only.";
-  if (state.dirty) return "Save or discard the draft before archiving this record.";
+  if (state.viewingArchived) return tr("ui-this-version-is-already-archived-and-is-read-only");
+  if (state.dirty) return tr("ui-save-or-discard-the-draft-before-archiving-this-record");
   return null;
 }

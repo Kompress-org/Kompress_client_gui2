@@ -22,23 +22,23 @@ function moment(raw: string): string {
   if (isNaN(d.getTime())) return raw;
   // "2026-08-12T17:00:04.512Z" → "2026-08-12 17:00 UTC"
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
+  return tr("ui-value1-value2-value3-value4-value5-utc", { value1: d.getUTCFullYear(), value2: pad(d.getUTCMonth() + 1), value3: pad(d.getUTCDate()), value4: pad(d.getUTCHours()), value5: pad(d.getUTCMinutes()) });
 }
 function timeOfDay(raw: string): string {
   const d = new Date(raw);
   if (isNaN(d.getTime())) return raw;
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+  return tr("ui-value1-value2-value3", { value1: pad(d.getUTCHours()), value2: pad(d.getUTCMinutes()), value3: pad(d.getUTCSeconds()) });
 }
 function coarse(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const days = Math.floor(s / 86400);
   const hours = Math.floor((s % 86400) / 3600);
   const minutes = Math.floor((s % 3600) / 60);
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  if (minutes > 0) return `${minutes}m ${s % 60}s`;
-  if (s > 0) return `${s}s`;
+  if (days > 0) return tr("ui-days-d-hours-h", { days: days, hours: hours });
+  if (hours > 0) return tr("ui-hours-h-minutes-m", { hours: hours, minutes: minutes });
+  if (minutes > 0) return tr("ui-minutes-m-value2-s", { minutes: minutes, value2: s % 60 });
+  if (s > 0) return tr("ui-s-s", { s: s });
   return "<1s";
 }
 function elapsedBetween(from: string, to: string): string | null {
@@ -51,13 +51,13 @@ function fromNow(raw: string): string | null {
   const t = new Date(raw).getTime();
   if (isNaN(t)) return null;
   const now = Date.now();
-  if (t >= now) return `in ${coarse((t - now) / 1000)}`;
-  return `${coarse((now - t) / 1000)} ago`;
+  if (t >= now) return tr("ui-in-value1", { value1: coarse((t - now) / 1000) });
+  return tr("ui-value1-ago", { value1: coarse((now - t) / 1000) });
 }
 function observationsLabel(inserted?: number | null, total?: number | null): string {
   if (inserted != null && total != null) {
     if (inserted === total) return String(inserted);
-    return `${inserted} new of ${total}`;
+    return tr("ecb-new-of", { inserted: inserted, total: total });
   }
   if (total != null) return String(total);
   return "—";
@@ -132,7 +132,7 @@ export default function RatesPage() {
       if (lastSucceeded) {
         const when = lastSucceeded.completed_at ?? lastSucceeded.completedAt ?? lastSucceeded.started_at ?? lastSucceeded.startedAt ?? "";
         const rel = when ? fromNow(when) : null;
-        setLastSuccess(when ? `${moment(when)}${rel ? ` (${rel})` : ""}` : "");
+        setLastSuccess(when ? tr("ui-value1-value2", { value1: moment(when), value2: rel ? ` (${rel})` : "" }) : "");
       } else setLastSuccess("");
       setBatches(rawBatches.map((b: any) => {
         const from = b.requested_from ?? b.requestedFrom ?? "";
@@ -168,7 +168,7 @@ export default function RatesPage() {
             const coverage = s.coverage_complete ? "complete" : "partial";
             const through = s.verified_through_date ?? s.verifiedThroughDate ?? "?";
             const from = s.verified_from_date ?? s.verifiedFromDate ?? "?";
-            return `${s.source_id ?? s.sourceId} (${coverage}, ${from} → ${through})`;
+            return tr("ui-value1-coverage-from-through", { value1: s.source_id ?? s.sourceId, coverage: coverage, from: from, through: through });
           }).join("; "),
         })));
         if (!newSource && providers.sources?.[0]) setNewSource(providers.sources[0].id ?? providers.sources[0]);
@@ -296,7 +296,7 @@ export default function RatesPage() {
                 const ev: any[] = res.evidence ?? [];
                 setEvidenceRows(ev.map((x: any) => ({
                   title: tr("dynamic-value1-value2-value3-value4-value5", { value1: x.evidence_id ?? x.evidenceId, value2: x.original_amount ?? x.originalAmount, value3: x.original_currency ?? x.originalCurrency, value4: x.converted_amount ?? x.convertedAmount, value5: x.accounting_currency ?? x.accountingCurrency }),
-                  detail: `revision ${x.row_revision ?? x.rowRevision} · source ${x.source_id ?? x.sourceId} · ${x.determination_method ?? x.determinationMethod} · rate date ${x.rate_date ?? x.rateDate ?? "?"} · recorded ${x.evidence_created_at ?? x.evidenceCreatedAt} · ${x.selection_reason ?? x.selectionReason}`,
+                  detail: tr("ui-revision-value1-source-value2-value3-rate-date-value4-r", { value1: x.row_revision ?? x.rowRevision, value2: x.source_id ?? x.sourceId, value3: x.determination_method ?? x.determinationMethod, value4: x.rate_date ?? x.rateDate ?? "?", value5: x.evidence_created_at ?? x.evidenceCreatedAt, value6: x.selection_reason ?? x.selectionReason }),
                 })));
                 setError("");
               } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
