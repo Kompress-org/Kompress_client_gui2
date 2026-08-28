@@ -66,7 +66,9 @@ its own merge request.
 ## Admin, schema, and settings
 
 - [ ] Show effective schema and settings with profile/table overrides and
-  inheritance explained inline.
+  inheritance explained inline. The Tables Inspect panel now covers the
+  read-only effective table setup (schema, ownership, navigation provenance,
+  and device-local carry rules); broader effective settings remain open.
 - [ ] Expose the supported `config.toml` settings with validation, safe reset,
   and a preview of the resulting client behavior.
 - [x] Add a permission preview that answers “why can/can't this user do this?”

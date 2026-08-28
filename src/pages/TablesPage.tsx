@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -17,6 +17,14 @@ import { Separator } from "@/components/ui/separator";
 import { Table2, Database, SearchX, RefreshCw, Eye, ExternalLink, Settings2, Save, RotateCcw } from "lucide-react";
 import type { FieldBehaviour } from "@/lib/forms/behaviour";
 import { describeFieldBehaviour } from "@/lib/forms/behaviour";
+import {
+  effectiveTableSetup,
+  isCarryEligibleColumn,
+  resolveProfileAlias,
+  type EffectiveSetupColumn,
+  type EffectiveTableSetup,
+  type SetupSourceState,
+} from "@/lib/forms/effectiveTableSetup";
 
 type TableSettingsField = {
   name: string;
@@ -30,6 +38,15 @@ const ALL_BEHAVIOURS: FieldBehaviour[] = ["unset", "copy", "sticky", "+1", "toda
 
 function storageKey(profile: string, table: string) {
   return `form_nav:${profile}/${table}`;
+}
+
+function tableProfile(table: any, fallback: string) {
+  return resolveProfileAlias(table, fallback);
+}
+
+function profileMetadataError(name: string, resolution: ReturnType<typeof resolveProfileAlias>) {
+  const fields = resolution.conflict ? "profile_name and profileName disagree" : "profile metadata is invalid";
+  return `Cannot open ${name}: malformed table metadata — ${fields}.`;
 }
 function loadCarryRules(profile: string, table: string): Record<string, FieldBehaviour> {
   try {
@@ -49,6 +66,48 @@ function saveCarryRules(profile: string, table: string, rules: Record<string, Fi
   } catch {}
 }
 
+function availableLabel(value: string | boolean | null | undefined, empty = "Not configured") {
+  if (value === undefined) return "Unavailable";
+  if (value === null || value === "") return empty;
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return value;
+}
+
+function sourceProblem(label: string, state: SetupSourceState | "none") {
+  if (state === "available" || state === "none") return null;
+  if (state === "not-found") return `${label}: selected table was not present`;
+  return `${label}: ${state}`;
+}
+
+function ColumnSetupCard({ column }: { column: EffectiveSetupColumn }) {
+  const access = column.readOnly === undefined ? "Unavailable" : column.readOnly ? "Read-only" : "Editable";
+  return (
+    <div className="rounded-md border bg-card p-3 text-xs space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-mono text-sm font-semibold break-all">{column.name}</span>
+        {column.quantityLedger === true && <Badge variant="secondary" className="text-[10px]">quantity ledger</Badge>}
+        {column.generated === true && <Badge variant="outline" className="text-[10px]">generated</Badge>}
+        {column.carryRule && <Badge variant="outline" className="text-[10px]">carry · device-local</Badge>}
+      </div>
+      <dl className="grid grid-cols-[minmax(88px,auto)_1fr] gap-x-2 gap-y-1 text-muted-foreground">
+        <dt>Logical type</dt><dd className="font-medium text-foreground break-all">{availableLabel(column.logicalType)}</dd>
+        <dt>Physical SQL</dt><dd className="font-medium text-foreground break-all">{availableLabel(column.physicalType)}</dd>
+        <dt>Required</dt><dd>{availableLabel(column.required)}</dd>
+        <dt>Nullable</dt><dd>{availableLabel(column.nullable)}</dd>
+        <dt>Access</dt><dd>{access}</dd>
+        <dt>Generated</dt><dd>{availableLabel(column.generated)}</dd>
+        <dt>Generated from</dt><dd className="break-all">{availableLabel(column.generatedFrom)}</dd>
+        <dt>Quantity ledger</dt><dd>{availableLabel(column.quantityLedger)}</dd>
+        <dt>Currency</dt><dd>{availableLabel(column.currency)}</dd>
+        {column.linkTarget && <><dt>LINK target</dt><dd className="font-medium text-foreground break-all">{column.linkTarget}</dd></>}
+        {column.carryRule && (
+          <><dt>Carry rule</dt><dd><span className="font-mono text-foreground">{column.carryRule}</span> — {describeFieldBehaviour(column.carryRule)}</dd></>
+        )}
+      </dl>
+    </div>
+  );
+}
+
 export default function TablesPage() {
   const ws = useWorkspace();
   const nav = useNavigate();
@@ -56,8 +115,15 @@ export default function TablesPage() {
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<{ name: string; profile: string } | null>(null);
-  const [columns, setColumns] = useState<any[]>([]);
+  const [inspectSetup, setInspectSetup] = useState<EffectiveTableSetup | null>(null);
   const [inspectBusy, setInspectBusy] = useState(false);
+  const [inspectError, setInspectError] = useState("");
+  const catalogRequest = useRef(0);
+  const inspectRequest = useRef(0);
+  const settingsRequest = useRef(0);
+  const settingsTargetRef = useRef<{ name: string; profile: string } | null>(null);
+  const selectedProfileRef = useRef(ws.selectedProfile);
+  selectedProfileRef.current = ws.selectedProfile;
 
   // per-table setup (carry) dialog — this is all you need; Record stays as setup studio
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -68,120 +134,189 @@ export default function TablesPage() {
   const [settingsError, setSettingsError] = useState("");
 
   async function load() {
-    if (!ws.selectedProfile) return;
+    const request = ++catalogRequest.current;
+    const profile = ws.selectedProfile;
+    inspectRequest.current += 1;
+    setSelected(null);
+    setInspectSetup(null);
+    setInspectError("");
+    setInspectBusy(false);
+    ws.setTables([]);
+    if (!profile) {
+      setLoading(false);
+      setError("");
+      return;
+    }
+    const isCurrent = () => request === catalogRequest.current && selectedProfileRef.current === profile;
     setLoading(true);
     setError("");
     try {
-      const res = await api.getTableCatalog(ws.selectedProfile);
+      const res = await api.getTableCatalog(profile);
+      if (!isCurrent()) return;
       ws.setTables(res.tables ?? res ?? []);
     } catch (e: any) {
+      if (!isCurrent()) return;
+      ws.setTables([]);
       setError(String(e?.message ?? e));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }
 
   useEffect(() => {
+    settingsRequest.current += 1;
+    settingsTargetRef.current = null;
+    setSettingsOpen(false);
+    setSettingsTarget(null);
+    setSettingsFields([]);
+    setSettingsRules({});
+    setSettingsBusy(false);
+    setSettingsError("");
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ws.selectedProfile]);
 
   async function inspect(table: any) {
     const name = table.name ?? table.table_name ?? table.id;
-    const profile = table.profile_name ?? ws.selectedProfile;
-    ws.setSelectedTable(name, profile);
-    setSelected({ name, profile });
-    setInspectBusy(true);
-    try {
-      const s = await api.getTableStructure(profile, name);
-      setColumns(s.columns ?? []);
-    } catch {
-      setColumns([]);
-    } finally {
+    const lookupProfile = ws.selectedProfile;
+    const profileResolution = tableProfile(table, lookupProfile);
+    const request = ++inspectRequest.current;
+    setSelected({ name, profile: profileResolution.profile });
+    setInspectSetup(null);
+    setInspectError("");
+    if (profileResolution.conflict || profileResolution.malformed) {
       setInspectBusy(false);
+      setInspectError(profileMetadataError(name, profileResolution));
+      return;
     }
+    const ownerProfile = profileResolution.profile;
+    ws.setSelectedTable(name, ownerProfile);
+    setInspectBusy(true);
+    const [structure, details, navigation] = await Promise.allSettled([
+      api.getTableStructure(ownerProfile, name),
+      api.getProfileDetails(ownerProfile),
+      api.getRecordNavigation(`${ownerProfile}/${name}`),
+    ]);
+    if (request !== inspectRequest.current || selectedProfileRef.current !== lookupProfile) return;
+    setInspectSetup(effectiveTableSetup({
+      tableName: name,
+      selectedProfile: lookupProfile,
+      structure: structure.status === "fulfilled" ? structure.value : undefined,
+      profileDetails: details.status === "fulfilled" ? details.value : undefined,
+      navigation: navigation.status === "fulfilled" ? navigation.value : undefined,
+      carryRules: loadCarryRules(ownerProfile, name),
+    }));
+    setInspectBusy(false);
   }
 
   function openRecord(table: any) {
     const name = table.name ?? table.table_name ?? table.id;
-    const profile = table.profile_name ?? ws.selectedProfile;
+    const profileResolution = tableProfile(table, ws.selectedProfile);
+    if (profileResolution.conflict || profileResolution.malformed) {
+      setError(profileMetadataError(name, profileResolution));
+      return;
+    }
+    const profile = profileResolution.profile;
     ws.setSelectedTable(name, profile);
     nav("/record");
   }
 
   async function openSettings(table: any) {
     const name = table.name ?? table.table_name ?? table.id;
-    const profile = table.profile_name ?? ws.selectedProfile;
-    setSettingsTarget({ name, profile });
+    const lookupProfile = ws.selectedProfile;
+    const profileResolution = tableProfile(table, lookupProfile);
+    const profile = profileResolution.profile;
+    const target = { name, profile };
+    const request = ++settingsRequest.current;
+    settingsTargetRef.current = target;
+    const isCurrent = () => request === settingsRequest.current
+      && settingsTargetRef.current?.name === name
+      && settingsTargetRef.current?.profile === profile
+      && selectedProfileRef.current === lookupProfile;
+    setSettingsTarget(target);
     setSettingsOpen(true);
     setSettingsBusy(true);
     setSettingsError("");
     setSettingsFields([]);
     setSettingsRules(loadCarryRules(profile, name));
-    try {
-      const [structure, details] = await Promise.all([
-        api.getTableStructure(profile, name).catch(() => ({ columns: [] }) as any),
-        api.getProfileDetails(profile).catch(() => null as any),
-      ]);
-      const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
-      const tableDetail = (details?.tables ?? []).find((t: any) => t.name === name);
-      const colBehaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
-      const currentTypes: Record<string, string> = {};
-      for (const col of tableDetail?.columns ?? []) {
-        if (col.name) currentTypes[col.name] = col.field_type ?? col.fieldType ?? "";
-      }
-      const projections = new Set<string>();
-      for (const col of tableDetail?.columns ?? []) {
-        const beh = colBehaviors[col.name];
-        if (beh?.generated_from?.includes(".")) projections.add(col.name);
-      }
-      // try to keep parity with RecordPage filtering (skip system + projections + segment link)
-      const quantityNames = new Set<string>(
-        (tableDetail?.columns ?? cols ?? []).filter((c: any) => c.quantity_ledger ?? c.quantityLedger).map((c: any) => c.name),
-      );
-      const fields: TableSettingsField[] = [];
-      for (const col of cols) {
-        const cname = col.name;
-        if (!cname || SYSTEM_COLS.has(cname)) continue;
-        if (projections.has(cname)) continue;
-        const logical = currentTypes[cname] ?? "";
-        if (logical.toLowerCase().startsWith("link(") && cname === "segment") continue;
-        // quantity-ledger / server-owned are not carry-writable but still show as read-only
-        const isQuantity = quantityNames.has(cname);
-        const isServerOwned = !!colBehaviors[cname]?.generated_from?.includes(".");
-        const isComputed = !!col.read_only || !!col.generated || isQuantity || isServerOwned;
-        fields.push({
-          name: cname,
-          dataType: col.data_type ?? col.dataType ?? logical ?? "text",
-          isComputed,
-          readOnly: isComputed,
-        });
-      }
-      // also include columns that exist in profile detail but not yet in structure (fallback)
-      if (fields.length === 0) {
-        for (const col of tableDetail?.columns ?? []) {
-          if (!col.name || SYSTEM_COLS.has(col.name)) continue;
-          if (fields.some((f) => f.name === col.name)) continue;
-          fields.push({ name: col.name, dataType: col.field_type ?? "text", isComputed: false });
-        }
-      }
-      setSettingsFields(fields);
-      // reload rules after fields known (in case key used ownerProfile variant)
-      const ownerProfile = tableDetail?.profile_name ?? tableDetail?.profileName ?? profile;
-      const altRules = loadCarryRules(ownerProfile, name);
-      if (ownerProfile !== profile && Object.keys(altRules).length) setSettingsRules(altRules);
-    } catch (e: any) {
-      setSettingsError(String(e?.message ?? e));
-    } finally {
+    if (profileResolution.conflict || profileResolution.malformed) {
       setSettingsBusy(false);
+      setSettingsError(profileMetadataError(name, profileResolution));
+      setSettingsFields([]);
+      setSettingsRules({});
+      return;
+    }
+    try {
+      const [structure, details] = await Promise.allSettled([
+        api.getTableStructure(profile, name),
+        api.getProfileDetails(profile),
+      ]);
+      if (!isCurrent()) return;
+      const setup = effectiveTableSetup({
+        tableName: name,
+        selectedProfile: lookupProfile,
+        structure: structure.status === "fulfilled" ? structure.value : undefined,
+        profileDetails: details.status === "fulfilled" ? details.value : undefined,
+        carryRules: loadCarryRules(profile, name),
+      });
+      if (setup.sources.structure !== "available" || setup.sources.profileDetails !== "available") {
+        const problems = [
+          sourceProblem("Physical structure", setup.sources.structure),
+          sourceProblem("Profile metadata", setup.sources.profileDetails),
+        ].filter(Boolean).join("; ");
+        setSettingsError(`Carry settings unavailable because table metadata is incomplete. ${problems}`);
+        setSettingsFields([]);
+        setSettingsRules({});
+        return;
+      }
+      const fields: TableSettingsField[] = setup.columns
+        .filter((column) => !SYSTEM_COLS.has(column.name))
+        .filter((column) => !(column.name === "segment" && column.logicalType?.toLowerCase().startsWith("link(")))
+        .map((column) => {
+          const isComputed = !isCarryEligibleColumn(column);
+          return {
+            name: column.name,
+            dataType: column.physicalType ?? column.logicalType ?? "type unavailable",
+            isComputed,
+            readOnly: isComputed,
+          };
+        });
+      if (!isCurrent()) return;
+      setSettingsFields(fields);
+      // Reload and retain rules only for fields proven editable by normalized metadata.
+      const ownerProfile = setup.ownerProfile ?? profile;
+      const altRules = loadCarryRules(ownerProfile, name);
+      const loadedRules = ownerProfile !== profile && Object.keys(altRules).length
+        ? altRules
+        : loadCarryRules(profile, name);
+      const editable = new Set(fields.filter((field) => !field.isComputed).map((field) => field.name));
+      setSettingsRules(Object.fromEntries(
+        Object.entries(loadedRules).filter(([field]) => editable.has(field)),
+      ));
+    } catch (e: any) {
+      if (isCurrent()) setSettingsError(String(e?.message ?? e));
+    } finally {
+      if (isCurrent()) setSettingsBusy(false);
     }
   }
 
+  function handleSettingsOpenChange(open: boolean) {
+    setSettingsOpen(open);
+    if (open) return;
+    settingsRequest.current += 1;
+    settingsTargetRef.current = null;
+    setSettingsTarget(null);
+    setSettingsFields([]);
+    setSettingsRules({});
+    setSettingsBusy(false);
+    setSettingsError("");
+  }
+
   function handleSaveSettings() {
-    if (!settingsTarget) return;
+    if (!settingsTarget || settingsBusy || settingsError) return;
     // persist under both selected profile and owner profile so Record picks it up regardless
     saveCarryRules(settingsTarget.profile, settingsTarget.name, settingsRules);
-    setSettingsOpen(false);
+    handleSettingsOpenChange(false);
   }
 
   const filtered = (ws.tables as any[]).filter((t) => {
@@ -260,7 +395,7 @@ export default function TablesPage() {
                 <div className="space-y-2 md:hidden">
                 {filtered.map((t: any, i: number) => {
                   const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
-                  const profile = t.profile_name ?? ws.selectedProfile;
+                  const profile = tableProfile(t, ws.selectedProfile).profile;
                   const isSystem = (t.table_kind ?? t.tableKind) === "system";
                   const isGlobal = !!t.global;
                   const isSelected = selected?.name === name && selected?.profile === profile;
@@ -293,7 +428,7 @@ export default function TablesPage() {
                   <TableBody>
                     {filtered.map((t: any, i: number) => {
                       const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
-                      const profile = t.profile_name ?? ws.selectedProfile;
+                      const profile = tableProfile(t, ws.selectedProfile).profile;
                       const isSystem = (t.table_kind ?? t.tableKind) === "system";
                       const isGlobal = !!t.global;
                       const isSelected = selected?.name === name && selected?.profile === profile;
@@ -331,31 +466,115 @@ export default function TablesPage() {
                   <h3 className="font-semibold flex items-center gap-2"><Database className="h-4 w-4" /> {selected.name}</h3>
                   <Badge variant="secondary">{selected.profile}</Badge>
                   <div className="ml-auto flex gap-1.5">
-                    <Button size="sm" variant="outline" onClick={() => openSettings({ name: selected.name, profile_name: selected.profile })}>
+                    <Button size="sm" variant="outline" disabled={!!inspectError} onClick={() => openSettings({ name: selected.name, profile_name: selected.profile })}>
                       <Settings2 className="mr-1 h-3 w-3" /> Settings
                     </Button>
-                    <Button size="sm" onClick={() => nav("/record")}>Open form</Button>
+                    <Button size="sm" disabled={!!inspectError} onClick={() => nav("/record")}>Open form</Button>
                   </div>
                 </div>
-                {inspectBusy ? (
-                  <div className="space-y-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-2/3" /></div>
-                ) : columns.length > 0 ? (
-                  <div className="text-xs space-y-2">
-                    <div className="font-medium">Columns · {columns.length}</div>
-                    <ScrollArea className="max-h-[160px]">
-                      <div className="flex flex-wrap gap-1 pr-2">
-                        {columns.map((c: any) => (
-                          <Badge key={c.name} variant="outline" className="font-mono text-[11px]">
-                            {c.name} · {c.data_type ?? c.dataType ?? "text"}
-                            {c.read_only && " · read-only"}
-                            {c.generated && " · generated"}
-                          </Badge>
-                        ))}
+                {inspectError ? (
+                  <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap text-xs">{inspectError}</AlertDescription></Alert>
+                ) : inspectBusy ? (
+                  <div className="space-y-2" aria-label={`Loading effective setup for ${selected.name}`}>
+                    <Skeleton className="h-16 w-full" />
+                    <div className="grid gap-2 sm:grid-cols-2"><Skeleton className="h-28 w-full" /><Skeleton className="h-28 w-full" /></div>
+                  </div>
+                ) : inspectSetup ? (
+                  <div className="space-y-4 text-xs">
+                    <div>
+                      <h4 className="font-semibold">Effective table setup</h4>
+                      <p className="text-muted-foreground">Read-only summary for lookup scope <span className="font-medium text-foreground">{inspectSetup.selectedProfile}</span>. Device carry rules are local to this client and are not server metadata.</p>
+                    </div>
+
+                    {(() => {
+                      const problems = [
+                        sourceProblem("Physical structure", inspectSetup.sources.structure),
+                        sourceProblem("Profile metadata", inspectSetup.sources.profileDetails),
+                        sourceProblem("Device-local carry rules", inspectSetup.sources.carryRules),
+                      ].filter(Boolean);
+                      if (inspectSetup.navigation.state !== "available") problems.push(`Navigation metadata: ${inspectSetup.navigation.state}`);
+                      return problems.length > 0 ? (
+                        <Alert>
+                          <AlertDescription className="text-xs">Some setup is unavailable. {problems.join(" · ")}.</AlertDescription>
+                        </Alert>
+                      ) : null;
+                    })()}
+
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      <section className="rounded-md border bg-card p-3 space-y-1">
+                        <h5 className="font-medium">Table and ownership</h5>
+                        <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-muted-foreground">
+                          <dt>Kind</dt><dd className="text-foreground">{availableLabel(inspectSetup.tableKind)}</dd>
+                          <dt>Global</dt><dd className="text-foreground">{availableLabel(inspectSetup.global)}</dd>
+                          <dt>Actual owner</dt><dd className="text-foreground break-all">{availableLabel(inspectSetup.ownerProfile)}</dd>
+                          <dt>Lookup scope</dt><dd className="text-foreground break-all">{inspectSetup.selectedProfile}</dd>
+                        </dl>
+                        {inspectSetup.global === true && !inspectSetup.ownerProfile && (
+                          <p className="text-muted-foreground">Owner unavailable; the lookup scope is not assumed to own this global table.</p>
+                        )}
+                      </section>
+
+                      <section className="rounded-md border bg-card p-3 space-y-1">
+                        <h5 className="font-medium">Row display</h5>
+                        {inspectSetup.rowDisplayColumns === undefined ? (
+                          <p className="text-muted-foreground">Unavailable — profile metadata did not supply a valid list.</p>
+                        ) : inspectSetup.rowDisplayColumns.length === 0 ? (
+                          <p className="text-muted-foreground">No row-display columns configured.</p>
+                        ) : (
+                          <div className="flex flex-wrap gap-1">
+                            {inspectSetup.rowDisplayColumns.map((name, index) => <Badge key={`${name}-${index}`} variant="outline" className="font-mono text-[10px]">{name}</Badge>)}
+                          </div>
+                        )}
+                      </section>
+
+                      <section className="rounded-md border bg-card p-3 space-y-1 sm:col-span-2 lg:col-span-1">
+                        <h5 className="font-medium">Record navigation</h5>
+                        {inspectSetup.navigation.state === "available" ? (
+                          <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-muted-foreground">
+                            <dt>Global default</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.globalMode}</dd>
+                            <dt>Table override</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.tableOverride ?? "Inherit"}</dd>
+                            <dt>Effective</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.effectiveMode}</dd>
+                            <dt>Source</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.source}</dd>
+                          </dl>
+                        ) : (
+                          <p className="text-muted-foreground">Unavailable — navigation metadata was {inspectSetup.navigation.state}.</p>
+                        )}
+                      </section>
+                    </div>
+
+                    <section className="space-y-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h5 className="font-medium">Effective columns · {inspectSetup.columns.length}</h5>
+                        <span className="text-muted-foreground">Physical order, then logical-only fields</span>
                       </div>
-                    </ScrollArea>
+                      {inspectSetup.columns.length === 0 ? (
+                        <div className="rounded-md border border-dashed p-4 text-center text-muted-foreground">No valid column metadata is available for this table.</div>
+                      ) : (
+                        <ScrollArea className="max-h-[520px] pr-2">
+                          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                            {inspectSetup.columns.map((column) => <ColumnSetupCard key={column.name} column={column} />)}
+                          </div>
+                        </ScrollArea>
+                      )}
+                    </section>
+
+                    {inspectSetup.columns.length > 0 && (
+                      <details className="rounded-md border bg-card px-3 py-2">
+                        <summary className="cursor-pointer font-medium">Compact column list</summary>
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {inspectSetup.columns.map((column) => (
+                            <Badge key={column.name} variant="outline" className="font-mono text-[11px]">
+                              {column.name} · {column.physicalType ?? column.logicalType ?? "type unavailable"}
+                              {column.readOnly === true && " · read-only"}
+                              {column.generated === true && " · generated"}
+                            </Badge>
+                          ))}
+                        </div>
+                      </details>
+                    )}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">No column details available.</p>
+                  <p className="text-xs text-muted-foreground">Effective setup is unavailable for the selected table.</p>
                 )}
               </div>
             )}
@@ -363,7 +582,7 @@ export default function TablesPage() {
         </Card>
       )}
 
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+      <Dialog open={settingsOpen} onOpenChange={handleSettingsOpenChange}>
         <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -374,10 +593,9 @@ export default function TablesPage() {
             </DialogDescription>
           </DialogHeader>
           <Separator />
-          {settingsError && (
+          {settingsError ? (
             <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap text-xs">{settingsError}</AlertDescription></Alert>
-          )}
-          {settingsBusy ? (
+          ) : settingsBusy ? (
             <div className="space-y-2 py-4"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-2/3" /></div>
           ) : settingsFields.length === 0 ? (
             <div className="py-8 text-center text-sm text-muted-foreground">No configurable fields for this table.</div>
@@ -429,8 +647,8 @@ export default function TablesPage() {
               <RotateCcw className="mr-1 h-3 w-3" /> Reset
             </Button>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => setSettingsOpen(false)}>Cancel</Button>
-              <Button size="sm" onClick={handleSaveSettings} disabled={settingsBusy}>
+              <Button variant="outline" size="sm" onClick={() => handleSettingsOpenChange(false)}>Cancel</Button>
+              <Button size="sm" onClick={handleSaveSettings} disabled={settingsBusy || !!settingsError}>
                 <Save className="mr-1 h-3 w-3" /> Save setup
               </Button>
             </div>
