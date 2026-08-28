@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, Info } from "lucide-react";
@@ -1492,7 +1491,7 @@ export default function RecordPage() {
                   >
                     <div className="record-field-label flex min-w-0 items-center gap-2 px-3 py-2.5">
                       <div className="min-w-0 flex-1">
-                        <div className={`break-words text-xs font-medium leading-tight ${isActive ? "text-primary" : ""}`}>
+                        <div className={`truncate text-xs font-medium leading-tight ${isActive ? "text-primary" : ""}`} title={f.def.originalDisplayName}>
                           {f.def.originalDisplayName}
                           {f.isComputedScript && <span className="ml-1 font-normal text-muted-foreground">{tr("gui-auto")}</span>}
                         </div>
@@ -1531,18 +1530,14 @@ export default function RecordPage() {
                         </div>
                       ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
                         <div className="space-y-1.5" data-record-field-editor>
-                          {f.def.dataType.toLowerCase().includes("text") && f.def.originalDisplayName.length > 20 ? (
-                            <Textarea value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="field-sizing-fixed min-h-24 resize-y overflow-auto text-sm" autoFocus={isActive} />
-                          ) : (
-                            <Input
-                              value={f.value}
-                              onChange={(e) => updateField(f.def.dataKey, e.target.value)}
-                              placeholder={f.def.originalDisplayName}
-                              className="h-8 text-sm"
-                              type={f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric") ? "text" : f.def.dataType.toLowerCase().includes("password") ? "password" : "text"}
-                              autoFocus={isActive}
-                            />
-                          )}
+                          <Input
+                            value={f.value}
+                            onChange={(e) => updateField(f.def.dataKey, e.target.value)}
+                            placeholder={f.def.originalDisplayName}
+                            className="h-8 text-sm"
+                            type={f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric") ? "text" : f.def.dataType.toLowerCase().includes("password") ? "password" : "text"}
+                            autoFocus={isActive}
+                          />
                         </div>
                       ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
                         <div className="flex gap-1.5" data-record-field-editor>
@@ -1551,21 +1546,13 @@ export default function RecordPage() {
                           <Button type="button" size="sm" variant="ghost" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => updateField(f.def.dataKey, "")}>{tr("grants-clear")}</Button>
                         </div>
                       ) : (
-                        <div className={`break-words text-sm ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`}>{f.linkDisplay ?? f.displayValue}</div>
-                      )}
-
-                      {/* expanded detail only for focused field — keeps surface minimal; related pick stays, carry is Tables → Settings */}
-                      {isActive && (
-                        <div className="space-y-1.5">
-                          {f.linkDisplay && <div className="text-xs text-muted-foreground">→ {f.linkDisplay}</div>}
-                          {f.isComputedScript && !editing && <p className="text-xs text-muted-foreground">{tr("gui-computed-server-derives-on-save")}</p>}
-                          {(f.def.isLink) && (
-                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                              {editing && fieldEditing !== f.index && !viewingArchived && f.def.linkTargetTable && (
-                                <Button type="button" variant="outline" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={(event) => { event.stopPropagation(); setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
-                              )}
-                              {!!f.value && <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => handleGoToDefinition(f)}>{tr("gui-open")}</Button>}
-                            </div>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <div className={`min-w-0 flex-1 truncate text-sm ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`} title={f.linkDisplay ?? f.displayValue}>{f.linkDisplay ?? f.displayValue}</div>
+                          {isActive && editing && f.def.isLink && !viewingArchived && f.def.linkTargetTable && (
+                            <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 text-xs [@media(pointer:coarse)]:min-h-10" onClick={(event) => { event.stopPropagation(); setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
+                          )}
+                          {isActive && f.def.isLink && !!f.value && (
+                            <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7 shrink-0 text-xs [@media(pointer:coarse)]:min-h-10" onClick={(event) => { event.stopPropagation(); handleGoToDefinition(f); }}>{tr("gui-open")}</Button>
                           )}
                         </div>
                       )}
