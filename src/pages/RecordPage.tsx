@@ -37,6 +37,7 @@ import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFi
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { DRAFT_SNAPSHOT_VERSION, NEW_RECORD_DRAFT_ID, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "@/lib/forms/draftSnapshot";
+import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
 type FieldView = {
@@ -254,6 +255,8 @@ export default function RecordPage() {
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
   const dirty = !!form?.hasUnsavedChanges;
+  const mutationGuard = recordMutationGuard({ viewingArchived });
+  const archiveBlockedReason = archiveGuard({ viewingArchived, dirty });
 
   function draftIdentity(target: FormStateShape): { profile: string; table: string; recordId: string } {
     return { profile: target.profileName, table: target.tableName, recordId: target.id || NEW_RECORD_DRAFT_ID };
@@ -338,6 +341,7 @@ export default function RecordPage() {
     setError("");
     setConflictState(null);
     setConflictReady(false);
+    setViewingArchived(false);
     setForm(null);
     clearCommittedRowLedger();
     try {
@@ -459,6 +463,7 @@ export default function RecordPage() {
         return draft ? [draft] : [];
       }));
       setForm(next);
+      setViewingArchived(false);
       if (next.id) setCommittedRowLedger(loaded, next.id, next.rowRevision);
       if (next.id) ws.rememberRecord(profile, table, next.id);
       setActive(0);
@@ -669,13 +674,13 @@ export default function RecordPage() {
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
         setActive((previous) => Math.max(previous - 1, 0));
-      } else if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
+      } else if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !viewingArchived) {
         if (fieldViews[active] && !fieldViews[active].def.isComputed && !fieldViews[active].filterLocked) setEditing(true);
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [editing, form, fieldViews, active]);
+  }, [editing, form, fieldViews, active, viewingArchived]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -713,7 +718,7 @@ export default function RecordPage() {
   }, [editing, busy, dirty, active, fieldViews]);
 
   function updateField(dataKey: string, value: string) {
-    if (!form) return;
+    if (!form || mutationGuard) return;
     const idx = form.fields.findIndex((f) => f.dataKey === dataKey);
     if (idx < 0) return;
     const next: FormStateShape = {
@@ -739,6 +744,7 @@ export default function RecordPage() {
   }
 
   function restoreDraft(draft: DraftSnapshot) {
+    if (mutationGuard) { setError(mutationGuard); return; }
     const current = formRef.current;
     if (!current || draft.profile !== profile || draft.table !== table) return;
     if (draft.recordId !== NEW_RECORD_DRAFT_ID && current.id !== draft.recordId) return;
@@ -780,6 +786,7 @@ export default function RecordPage() {
   }
 
   function applyConflictChoices() {
+    if (mutationGuard) { setError(mutationGuard); return; }
     const state = conflictState;
     const current = formRef.current;
     if (!state || !current || current.id !== state.recordId) return;
@@ -829,6 +836,7 @@ export default function RecordPage() {
 
   async function handleSave(opts?: { andNext?: boolean }) {
     if (!form || !profile || !table) return;
+    if (mutationGuard) { setError(mutationGuard); return; }
     // 1) Server-driven validation first — mirrors `validate_form_before_save` (validation.rs)
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
@@ -918,6 +926,7 @@ export default function RecordPage() {
         const next = nextRowFromCommitted(committedForm);
         clearCommittedRowLedger();
         setForm(next);
+        setViewingArchived(false);
         setActive(0);
         setEditing(true);
       } else {
@@ -969,6 +978,7 @@ export default function RecordPage() {
         await hydrateLinks(next);
         recomputeUnsavedChanges(next);
         setForm(next);
+        setViewingArchived(false);
         setCommittedRowLedger(response, next.id, next.rowRevision);
         ws.rememberRecord(profile, table, target);
         setActive(0);
@@ -1015,6 +1025,7 @@ export default function RecordPage() {
           await hydrateLinks(next);
           recomputeUnsavedChanges(next);
           setForm(next);
+          setViewingArchived(false);
           setCommittedRowLedger(last, next.id, next.rowRevision);
           ws.rememberRecord(profile, table, next.id);
           setActive(0);
@@ -1053,6 +1064,7 @@ export default function RecordPage() {
           beginNewRow(next);
           clearCommittedRowLedger();
           setForm(next);
+          setViewingArchived(false);
           setEditing(true);
           setActive(0);
         }
@@ -1079,6 +1091,7 @@ export default function RecordPage() {
       await hydrateLinks(next);
       recomputeUnsavedChanges(next);
       setForm(next);
+      setViewingArchived(false);
       setCommittedRowLedger(r, next.id, next.rowRevision);
       ws.rememberRecord(profile, table, next.id);
       setActive(0);
@@ -1122,6 +1135,7 @@ export default function RecordPage() {
 
   async function handleDelete() {
     if (!recordId) return;
+    if (mutationGuard) { setError(mutationGuard); return; }
     setBusy(true);
     try {
       await api.deleteRecord(profile, table, recordId, form?.rowRevision ?? 0);
@@ -1136,11 +1150,18 @@ export default function RecordPage() {
 
   async function handleArchive() {
     if (!recordId) return;
+    const blocked = archiveGuard({ viewingArchived, dirty: !!form?.hasUnsavedChanges });
+    if (blocked) { setConfirmArchive(false); setError(blocked); return; }
     setBusy(true);
     try {
       await api.archiveRecord(profile, table, recordId, form?.rowRevision ?? 0);
       setConfirmArchive(false);
       setViewingArchived(true);
+      setEditing(false);
+      setLinkPickerOpen(false);
+      setConfirmDelete(false);
+      setConflictState(null);
+      setConflictReady(false);
       ui.setStatus("Archived");
     } catch (e: any) {
       setError(String(e?.message ?? e));
@@ -1253,7 +1274,9 @@ export default function RecordPage() {
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
           <div className="ml-auto flex items-center gap-1.5">
             <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{recordFilter ? filterPositionText : positionText}</span>
-            {!editing ? (
+            {viewingArchived ? (
+              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Archived · read only</span>
+            ) : !editing ? (
               <>
                 <Button type="button" size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
                 <Button type="button" size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => {
@@ -1273,6 +1296,7 @@ export default function RecordPage() {
                   beginNewRow(next);
                   clearCommittedRowLedger();
                   setForm(next);
+                  setViewingArchived(false);
                   setActive(0);
                   setEditing(true);
                 }}>New</Button>
@@ -1288,7 +1312,7 @@ export default function RecordPage() {
         </div>
       </div>
 
-      {recoverableDrafts.map((draft) => (
+      {!viewingArchived && recoverableDrafts.map((draft) => (
         <Alert key={draft.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
           <div><AlertTitle className="text-xs">Restore draft?</AlertTitle><AlertDescription className="text-xs">A locally saved {draft.recordId === NEW_RECORD_DRAFT_ID ? "new-row" : `row #${draft.recordId}`} draft is available.</AlertDescription></div>
           <div className="flex gap-1.5"><Button type="button" size="sm" variant="outline" className="h-7" onClick={() => discardRecoverableDraft(draft)}>Discard</Button><Button type="button" size="sm" className="h-7" onClick={() => restoreDraft(draft)}>Restore</Button></div>
@@ -1307,15 +1331,18 @@ export default function RecordPage() {
             <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" onClick={() => setWorkspacePickerOpen(true)}>Search</Button>
           </div>
           <div className="ml-auto flex gap-1.5">
-            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={busy || !recordId || confirmArchive} onClick={() => setConfirmArchive(true)}>Archive</Button>
-            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="destructive" className="h-7" disabled={busy || !recordId || confirmDelete} onClick={() => setConfirmDelete(true)}>Delete</Button>
+            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={busy || !recordId || confirmArchive || !!archiveBlockedReason} title={archiveBlockedReason ?? undefined} onClick={() => {
+              if (archiveBlockedReason) { setError(archiveBlockedReason); return; }
+              setConfirmArchive(true);
+            }}>Archive</Button>}
+            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="destructive" className="h-7" disabled={busy || !recordId || confirmDelete} onClick={() => setConfirmDelete(true)}>Delete</Button>}
           </div>
         </div>
       )}
 
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap break-words text-xs">{error}</AlertDescription></Alert>}
 
-      {conflictReady && (
+      {conflictReady && !viewingArchived && (
         <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
           <div className="text-xs">
             <AlertTitle className="text-xs">Draft rebased</AlertTitle>
@@ -1325,13 +1352,13 @@ export default function RecordPage() {
         </Alert>
       )}
 
-      {confirmDelete && (
+      {confirmDelete && !viewingArchived && (
         <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-2 py-2">
           <div className="text-xs"><AlertTitle className="text-xs">Delete record #{recordId} permanently?</AlertTitle><AlertDescription className="text-xs">This cannot be undone.</AlertDescription></div>
           <div className="flex gap-1.5"><Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" onClick={() => setConfirmDelete(false)}>Keep</Button><Button type="button" tabIndex={editing ? -1 : undefined} variant="destructive" size="sm" className="h-7" disabled={busy} onClick={handleDelete}>Delete</Button></div>
         </Alert>
       )}
-      {confirmArchive && (
+      {confirmArchive && !viewingArchived && (
         <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
           <div className="text-xs"><AlertTitle className="text-xs">Archive version #{recordId}?</AlertTitle><AlertDescription className="text-xs text-amber-900 dark:text-amber-200">Existing refs keep this version.</AlertDescription></div>
           <div className="flex gap-1.5"><Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" onClick={() => setConfirmArchive(false)}>Cancel</Button><Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={busy} onClick={handleArchive}>Archive</Button></div>
@@ -1380,7 +1407,7 @@ export default function RecordPage() {
                     </div>
 
                     <div className="min-w-0 flex-1 space-y-1.5 sm:pl-0 pl-5">
-                      {isActive && editing && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
+                      {isActive && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
                         <div className="space-y-1.5" data-record-field-editor>
                           {f.def.dataType.toLowerCase().includes("text") && f.def.originalDisplayName.length > 20 ? (
                             <Textarea value={f.value} onChange={(e) => updateField(f.def.dataKey, e.target.value)} placeholder={f.def.originalDisplayName} className="min-h-[56px] text-sm" autoFocus={isActive} />
@@ -1402,7 +1429,7 @@ export default function RecordPage() {
                             </div>
                           )}
                         </div>
-                      ) : isActive && editing && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
+                      ) : isActive && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
                         <div className="flex gap-1.5" data-record-field-editor>
                           <Button type="button" autoFocus size="sm" className="h-7" variant={f.value === "true" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "true")}>Yes</Button>
                           <Button type="button" size="sm" className="h-7" variant={f.value === "false" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "false")}>No</Button>
@@ -1419,13 +1446,13 @@ export default function RecordPage() {
                           {f.isComputedScript && !editing && <p className="text-xs text-muted-foreground">Computed — server derives on save.</p>}
                           {(f.def.isLink) && (
                             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                              {f.def.linkTargetTable && (
+                              {!viewingArchived && f.def.linkTargetTable && (
                                 <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-6 text-xs" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>Pick…</Button>
                               )}
-                              <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-6 text-xs" onClick={() => {
+                              {(!viewingArchived || !!f.value) && <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-6 text-xs" onClick={() => {
                                 if (!f.value) { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable ?? ""); setLinkPickerOpen(true); return; }
                                 handleGoToDefinition(f);
-                              }}>{f.value ? "Open" : "New"}</Button>
+                              }}>{f.value ? "Open" : "New"}</Button>}
                             </div>
                           )}
                         </div>
@@ -1438,7 +1465,7 @@ export default function RecordPage() {
           )}
         </CardContent>
       </Card>
-      <p className="text-center text-xs text-muted-foreground">↑↓ focus · Enter edit · Tab/Shift+Tab next/previous editable field · Esc cancel · Ctrl/Cmd+S save — validation, scripts, and Steel computed stay active underneath. Carry is configured on Tables → Settings.</p>
+      <p className="text-center text-xs text-muted-foreground">{viewingArchived ? "↑↓ focus · archived version is read only" : "↑↓ focus · Enter edit · Tab/Shift+Tab next/previous editable field · Esc cancel · Ctrl/Cmd+S save — validation, scripts, and Steel computed stay active underneath. Carry is configured on Tables → Settings."}</p>
 
       {activeView && (
         <aside className="fixed bottom-4 right-4 z-30 w-64 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-xl" aria-label="Focused field information">
@@ -1512,7 +1539,7 @@ export default function RecordPage() {
         </DialogContent>
       </Dialog>
 
-      <LinkPicker open={linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id) => updateField(linkPickerField, id)} />
+      <LinkPicker open={!viewingArchived && linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id) => updateField(linkPickerField, id)} />
       <WorkspacePicker open={workspacePickerOpen} onOpenChange={setWorkspacePickerOpen} onSelect={(p, t, id) => {
         requestExactRecord(p, t, id);
       }} />

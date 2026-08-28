@@ -41,6 +41,9 @@ its own merge request.
   stale async searches cannot replace a newer query's results.
 - [x] Keep Save & next anchored to the row that was actually saved, including
   newly created rows, so copy carry rules work during rapid data entry.
+- [x] Make archived Record versions genuinely read-only: block edit, new,
+  save, destructive actions, link mutation, and keyboard re-entry while
+  retaining safe navigation and committed Ledger inspection.
 
 ## Optional spreadsheet workspace
 
