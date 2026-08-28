@@ -8,6 +8,7 @@ import {
   type SteelToken,
   type SteelTokenKind,
 } from "./steelEditor.ts";
+import { translate as tr } from "@/i18n";
 
 export type LspPosition = { line: number; character: number };
 export type LspRange = { start: LspPosition; end: LspPosition };
@@ -281,9 +282,9 @@ export class SteelLanguageServer {
 
   didChange(params: DidChangeTextDocumentParams): LanguageServerError | undefined {
     const current = this.documents.get(params.textDocument.uri);
-    if (!current) return error(LSP_ERROR_CODES.invalidParams, `Document is not open: ${params.textDocument.uri}`);
+    if (!current) return error(LSP_ERROR_CODES.invalidParams, tr("steel-document-not-open", { uri: params.textDocument.uri }));
     const latest = params.contentChanges.at(-1);
-    if (!latest) return error(LSP_ERROR_CODES.invalidParams, "A full-document content change is required.");
+    if (!latest) return error(LSP_ERROR_CODES.invalidParams, tr("steel-full-document-change-required"));
     this.documents.set(current.uri, {
       ...current,
       version: params.textDocument.version,
@@ -300,13 +301,13 @@ export class SteelLanguageServer {
   /** Return the editor-facing view over the same document used by LSP requests. */
   analyzeDocument(uri: string, cursorPosition = 0): SteelDocumentAnalysis | LanguageServerError {
     const document = this.documents.get(uri);
-    if (!document) return error(LSP_ERROR_CODES.invalidParams, `Document is not open: ${uri}`);
+    if (!document) return error(LSP_ERROR_CODES.invalidParams, tr("steel-document-not-open", { uri }));
     return analyzeSteelDocument(document.text, cursorPosition, document.context);
   }
 
   completion(params: CompletionParams): LspCompletionList | LanguageServerError {
     const document = this.documents.get(params.textDocument.uri);
-    if (!document) return error(LSP_ERROR_CODES.invalidParams, `Document is not open: ${params.textDocument.uri}`);
+    if (!document) return error(LSP_ERROR_CODES.invalidParams, tr("steel-document-not-open", { uri: params.textDocument.uri }));
     const cursor = lspPositionToOffset(document.text, params.position);
     const analysis = this.analyzeDocument(params.textDocument.uri, cursor);
     if ("code" in analysis && "message" in analysis) return analysis;
@@ -315,7 +316,7 @@ export class SteelLanguageServer {
 
   semanticTokensFull(params: SemanticTokensParams): LspSemanticTokens | LanguageServerError {
     const document = this.documents.get(params.textDocument.uri);
-    if (!document) return error(LSP_ERROR_CODES.invalidParams, `Document is not open: ${params.textDocument.uri}`);
+    if (!document) return error(LSP_ERROR_CODES.invalidParams, tr("steel-document-not-open", { uri: params.textDocument.uri }));
     const analysis = this.analyzeDocument(params.textDocument.uri);
     if ("code" in analysis && "message" in analysis) return analysis;
     return { data: encodeSteelSemanticTokens(document.text, analysis.tokens) };
@@ -323,7 +324,7 @@ export class SteelLanguageServer {
 
   diagnostic(params: DocumentDiagnosticParams): LspDocumentDiagnosticReport | LanguageServerError {
     const document = this.documents.get(params.textDocument.uri);
-    if (!document) return error(LSP_ERROR_CODES.invalidParams, `Document is not open: ${params.textDocument.uri}`);
+    if (!document) return error(LSP_ERROR_CODES.invalidParams, tr("steel-document-not-open", { uri: params.textDocument.uri }));
     const analysis = this.analyzeDocument(params.textDocument.uri);
     if ("code" in analysis && "message" in analysis) return analysis;
     return { kind: "full", items: analysis.diagnostics.map((item) => steelDiagnosticToLsp(document.text, item)) };
@@ -346,10 +347,10 @@ export class SteelLanguageServer {
 
   handleRequest(request: SteelLanguageServerRequest): SteelLanguageServerResponse {
     if (request.method !== "initialize" && !this.initialized) {
-      return { id: request.id, error: error(LSP_ERROR_CODES.serverNotInitialized, "Steel language server is not initialized.") };
+      return { id: request.id, error: error(LSP_ERROR_CODES.serverNotInitialized, tr("steel-language-server-not-initialized")) };
     }
     if (this.exited || (this.shuttingDown && request.method !== "shutdown")) {
-      return { id: request.id, error: error(LSP_ERROR_CODES.invalidParams, "Steel language server is shutting down.") };
+      return { id: request.id, error: error(LSP_ERROR_CODES.invalidParams, tr("steel-language-server-shutting-down")) };
     }
     let result: SteelLanguageServerResult | LanguageServerError;
     switch (request.method) {
@@ -369,7 +370,7 @@ export class SteelLanguageServer {
         result = this.shutdown();
         break;
       default:
-        return { id: request.id, error: error(LSP_ERROR_CODES.methodNotFound, `Method not found: ${request.method}`) };
+        return { id: request.id, error: error(LSP_ERROR_CODES.methodNotFound, tr("steel-method-not-found", { method: request.method })) };
     }
     if (result && "code" in result && "message" in result) return { id: request.id, error: result };
     return { id: request.id, result };
@@ -377,7 +378,7 @@ export class SteelLanguageServer {
 
   handleNotification(notification: SteelLanguageServerNotification): NotificationResult {
     if (notification.method !== "exit" && !this.initialized) {
-      return { handled: false, error: error(LSP_ERROR_CODES.serverNotInitialized, "Steel language server is not initialized.") };
+      return { handled: false, error: error(LSP_ERROR_CODES.serverNotInitialized, tr("steel-language-server-not-initialized")) };
     }
     switch (notification.method) {
       case "textDocument/didOpen":
@@ -394,7 +395,7 @@ export class SteelLanguageServer {
         this.exit();
         return { handled: true };
       default:
-        return { handled: false, error: error(LSP_ERROR_CODES.methodNotFound, `Method not found: ${notification.method}`) };
+        return { handled: false, error: error(LSP_ERROR_CODES.methodNotFound, tr("steel-method-not-found", { method: notification.method })) };
     }
   }
 }

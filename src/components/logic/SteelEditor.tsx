@@ -49,21 +49,21 @@ function sameContext(
 const severityPresentation = {
   error: {
     icon: "×",
-    label: tr("msg-error"),
+    labelKey: "msg-error",
     text: "text-destructive",
     border: "border-destructive/35 bg-destructive/5",
     dot: "bg-destructive",
   },
   warning: {
     icon: "!",
-    label: tr("msg-warning"),
+    labelKey: "msg-warning",
     text: "text-amber-700 dark:text-amber-400",
     border: "border-amber-500/35 bg-amber-500/5",
     dot: "bg-amber-500",
   },
   info: {
     icon: "i",
-    label: tr("msg-info"),
+    labelKey: "msg-info",
     text: "text-sky-700 dark:text-sky-400",
     border: "border-sky-500/35 bg-sky-500/5",
     dot: "bg-sky-500",
@@ -457,7 +457,7 @@ export function SteelEditor({
                 </span>
                 <p className="min-w-0 break-words">
                   <span className={cn("font-medium", presentation.text)}>
-                    {presentation.label} {tr("msg-line")}{diagnostic.startPosition.line}{tr("msg-column")}{diagnostic.startPosition.column}
+                    {tr(presentation.labelKey)} {tr("msg-line")}{diagnostic.startPosition.line}{tr("msg-column")}{diagnostic.startPosition.column}
                   </span>{" "}
                   <span className="text-foreground/85">{diagnostic.message}</span>
                 </p>

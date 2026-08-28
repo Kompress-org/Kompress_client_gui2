@@ -202,9 +202,9 @@ export default function PermissionsPage() {
         const editable = true; // server outranks not exposed via Tauri list_roles; treat as editable
         const removable = editable && !builtIn && userCount === 0;
         let reason = "";
-        if (!editable) reason = "outranks you";
-        else if (builtIn) reason = "built-in";
-        else if (userCount > 0) reason = "still assigned";
+        if (!editable) reason = tr("role-reason-outranks-you");
+        else if (builtIn) reason = tr("role-reason-built-in");
+        else if (userCount > 0) reason = tr("role-reason-still-assigned");
         return {
           ...role,
           users_text: userCount === 0 ? "—" : String(userCount),

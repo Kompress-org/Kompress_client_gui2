@@ -50,7 +50,7 @@ export default function HistoryPage() {
       setRows(hits.map((h: any) => ({
         id: h.id,
         version: archivedVersionFromHit(h),
-        label: h.label ?? ((h.row_display_values ?? h.rowDisplayValues ?? []).join(" · ") || `Row #${h.id}`),
+        label: h.label ?? ((h.row_display_values ?? h.rowDisplayValues ?? []).join(" · ") || tr("history-row-number", { id: h.id })),
         archived_at: h.archived_at ?? h.archivedAt ?? h.created_at ?? "",
         table_name: h.table_name ?? table,
         profile_name: h.profile_name ?? profile,

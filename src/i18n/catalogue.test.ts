@@ -75,9 +75,24 @@ test("every statically referenced translation key exists", () => {
   const missing: string[] = [];
   for (const path of sourceFiles(sourceRoot)) {
     const input = readFileSync(path, "utf8");
-    for (const match of input.matchAll(/\b(?:tr|t)\(\s*["']([a-z][a-z0-9-]*)["']/g)) {
-      if (!english.has(match[1])) missing.push(`${path.slice(sourceRoot.length + 1)}: ${match[1]}`);
-    }
+    const sourceFile = ts.createSourceFile(path, input, ts.ScriptTarget.Latest, true, path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const checkKey = (key: string) => {
+      if (!english.has(key)) missing.push(`${path.slice(sourceRoot.length + 1)}: ${key}`);
+    };
+    const collectKeyLiterals = (node: ts.Node) => {
+      if (ts.isStringLiteral(node) && /^[a-z][a-z0-9-]*$/.test(node.text)) checkKey(node.text);
+      else ts.forEachChild(node, collectKeyLiterals);
+    };
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && (node.expression.text === "tr" || node.expression.text === "t") && node.arguments[0]) {
+        collectKeyLiterals(node.arguments[0]);
+      }
+      if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text.endsWith("Key") && ts.isStringLiteral(node.initializer)) {
+        checkKey(node.initializer.text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
   }
   assert.deepEqual(missing, [], `translation keys are missing from the English catalogue`);
 });

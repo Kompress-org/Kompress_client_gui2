@@ -39,7 +39,7 @@ const SYSTEM_COLS = new Set(["id", "deleted", "created_at", "row_revision"]);
 const ALL_BEHAVIOURS: FieldBehaviour[] = ["unset", "copy", "sticky", "+1", "today", "clear"];
 
 function storageKey(profile: string, table: string) {
-  return tr("ui-form-nav-profile-table", { profile: profile, table: table });
+  return `form_nav:${profile}/${table}`;
 }
 
 function tableProfile(table: any, fallback: string) {

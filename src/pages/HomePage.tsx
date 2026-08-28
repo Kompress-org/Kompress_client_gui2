@@ -16,7 +16,7 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { Database, RefreshCw, Table2, ArrowRight, Layers, History } from "lucide-react";
 
 function recentKey(target: ExactRecordTarget): string {
-  return tr("ui-profile-table-id-value4", { profile: target.profile, table: target.table, id: target.id, value4: target.version ?? "current" });
+  return `${target.profile}\0${target.table}\0${target.id}\0${target.version ?? "current"}`;
 }
 
 export default function HomePage() {

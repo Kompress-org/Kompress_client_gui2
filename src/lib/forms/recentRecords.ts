@@ -1,11 +1,10 @@
-import { translate as tr } from "@/i18n";
 import { exactRecordTarget, normalizeRecordId, type ExactRecordTarget } from "./openExactRecord.ts";
 
 export const RECENT_RECORD_LIMIT = 8;
 export const RECENT_RECORD_STORAGE_LIMIT = 64 * 1024;
 
 function identity(target: ExactRecordTarget): string {
-  return tr("ui-profile-table-id-value4-2", { profile: target.profile, table: target.table, id: target.id, value4: target.version ?? "current" });
+  return `${target.profile}\0${target.table}\0${target.id}\0${target.version ?? "current"}`;
 }
 
 export function normalizeRecentRecords(value: unknown): ExactRecordTarget[] {

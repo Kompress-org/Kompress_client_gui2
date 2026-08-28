@@ -78,7 +78,7 @@ export default function ExportPage() {
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><FileOutput className="h-6 w-6 text-primary" />{tr("export-title")}</h1>
         <p className="text-sm text-muted-foreground">{tr("gui-preview-and-safely-export-the-table-to-a-csv-file-non-o")}</p>
       </div>
-      {error && <Alert variant={error.includes("Choose") || error.includes("required") ? "default" : "destructive"}><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
       {success && <Alert><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{success}</AlertDescription></Alert>}
 
       <Card>

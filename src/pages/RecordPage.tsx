@@ -1524,9 +1524,11 @@ export default function RecordPage() {
                             className="h-8 min-w-0 flex-1 text-sm"
                             autoFocus
                           />
-                          {f.def.linkTargetTable && (
-                            <Button type="button" variant="outline" size="sm" className="h-8 shrink-0 [@media(pointer:coarse)]:min-h-10" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
-                          )}
+                          <div className="record-link-actions">
+                            {f.def.linkTargetTable && (
+                              <Button type="button" variant="outline" size="sm" className="h-8 shrink-0 [@media(pointer:coarse)]:min-h-10" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
+                            )}
+                          </div>
                         </div>
                       ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
                         <div className="space-y-1.5" data-record-field-editor>
@@ -1548,11 +1550,15 @@ export default function RecordPage() {
                       ) : (
                         <div className="flex min-w-0 items-center gap-1.5">
                           <div className={`min-w-0 flex-1 truncate text-sm ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`} title={f.linkDisplay ?? f.displayValue}>{f.linkDisplay ?? f.displayValue}</div>
-                          {isActive && editing && f.def.isLink && !viewingArchived && f.def.linkTargetTable && (
-                            <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 text-xs [@media(pointer:coarse)]:min-h-10" onClick={(event) => { event.stopPropagation(); setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
-                          )}
-                          {isActive && f.def.isLink && !!f.value && (
-                            <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7 shrink-0 text-xs [@media(pointer:coarse)]:min-h-10" onClick={(event) => { event.stopPropagation(); handleGoToDefinition(f); }}>{tr("gui-open")}</Button>
+                          {f.def.isLink && (
+                            <div className="record-link-actions">
+                              {isActive && editing && !viewingArchived && f.def.linkTargetTable && (
+                                <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 text-xs [@media(pointer:coarse)]:min-h-10" onClick={(event) => { event.stopPropagation(); setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
+                              )}
+                              {isActive && !!f.value && (
+                                <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7 shrink-0 text-xs [@media(pointer:coarse)]:min-h-10" onClick={(event) => { event.stopPropagation(); handleGoToDefinition(f); }}>{tr("gui-open")}</Button>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}

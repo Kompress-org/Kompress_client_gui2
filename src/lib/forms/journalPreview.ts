@@ -10,7 +10,7 @@ export type RecordLedgerIdentity = {
 export type JournalPreviewLine = {
   id: string;
   lineNumber: number;
-  side: "Debit" | "Credit" | "Unknown";
+  side: string;
   account: string;
   amount: string;
   description: string;
@@ -55,7 +55,7 @@ export function journalIdFromRecordResponse(response: any): string | null {
 }
 
 export function recordLedgerKey(identity: Omit<RecordLedgerIdentity, "journalId">): string {
-  return tr("ui-profile-table-recordid-rowrevision", { profile: identity.profile, table: identity.table, recordId: identity.recordId, rowRevision: identity.rowRevision });
+  return `${identity.profile}\0${identity.table}\0${identity.recordId}\0${identity.rowRevision}`;
 }
 
 export function canPreviewJournal(identity: RecordLedgerIdentity | null, current: Omit<RecordLedgerIdentity, "journalId">, dirty: boolean, isNew: boolean): boolean {

@@ -197,10 +197,24 @@
 
 .record-field-row {
   grid-template-columns: minmax(96px, 32%) minmax(0, 1fr);
+  height: 60px;
+  min-height: 60px;
+  overflow: hidden;
 }
 
 .record-field-label {
   border-right: 1px solid var(--border);
+}
+
+.record-link-actions {
+  display: flex;
+  flex: 0 0 136px;
+  width: 136px;
+  min-width: 136px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  overflow: hidden;
 }
 
 @container (min-width: 840px) {

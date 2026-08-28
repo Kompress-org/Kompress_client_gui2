@@ -1,4 +1,3 @@
-import { translate as tr } from "@/i18n";
 export const NEW_RECORD_DRAFT_ID = "__new_record__";
 export const DRAFT_SNAPSHOT_VERSION = 1;
 
@@ -21,7 +20,7 @@ export type DraftSnapshot = DraftSnapshotIdentity & {
 type SnapshotStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 function storageKey(identity: DraftSnapshotIdentity): string {
-  return tr("ui-record-draft-v-draft-snapshot-version-value2-value3-val", { DRAFT_SNAPSHOT_VERSION: DRAFT_SNAPSHOT_VERSION, value2: encodeURIComponent(identity.profile), value3: encodeURIComponent(identity.table), value4: encodeURIComponent(identity.recordId) });
+  return `record-draft:v${DRAFT_SNAPSHOT_VERSION}:${encodeURIComponent(identity.profile)}:${encodeURIComponent(identity.table)}:${encodeURIComponent(identity.recordId)}`;
 }
 
 function stringRecord(value: unknown, allowedKeys: Set<string>): value is Record<string, string> {
