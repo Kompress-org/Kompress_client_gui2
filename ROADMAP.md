@@ -76,6 +76,9 @@ its own merge request.
 
 ## Search and navigation
 
+- [x] Make Global Search keyboard-first: move a visible, screen-reader-announced
+  result highlight with Up/Down and open it with Enter through exact freshness
+  validation and archived-version routing.
 - [x] Keep table and search row actions reachable at compact window widths
   without clipping the Open action behind a fixed-width action column. Narrow
   layouts now use visible action cards while desktop tables remain intact.
