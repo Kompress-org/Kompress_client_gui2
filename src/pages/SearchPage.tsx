@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Search, SearchX, Table2, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
+import { directRecordNumber, recordIdFromResponse } from "@/lib/forms/openExactRecord";
 
 const PAGE_SIZE = 50;
 
@@ -42,6 +43,27 @@ export default function SearchPage() {
   async function doSearch(nextOffset = 0, append = false) {
     if (!profile) { setError("Choose a workspace first (Home → Workspace)."); return; }
     if (!q.trim()) { setError("Enter a search query."); return; }
+    const navigationNumber = directRecordNumber(q);
+    if (navigationNumber) {
+      if (tableFilter === "__all__") {
+        setError("Choose a table before opening :number; positions and IDs are table-specific.");
+        return;
+      }
+      setLoading(true);
+      setError("");
+      try {
+        const response = await api.resolveRecordNavigationNumber(profile, tableFilter, navigationNumber);
+        const id = recordIdFromResponse(response);
+        if (!id) throw new Error(`No record resolves from :${navigationNumber} with the configured navigation mode.`);
+        if (!ws.openExactRecord(profile, tableFilter, id)) throw new Error("The resolved record could not be opened.");
+        nav("/record");
+      } catch (e: any) {
+        setError(String(e?.message ?? e));
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -88,7 +110,7 @@ export default function SearchPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Search className="h-6 w-6 text-primary" /> Search</h1>
-        <p className="text-sm text-muted-foreground">Global search across the workspace — same Tantivy index as the related-record picker. Supports free-text plus <code className="text-xs">%column</code>, <code className="text-xs">%data</code>, <code className="text-xs">%order_by</code> modifiers.</p>
+        <p className="text-sm text-muted-foreground">Global search across the workspace — same Tantivy index as the related-record picker. Supports free-text plus <code className="text-xs">%column</code>, <code className="text-xs">%data</code>, <code className="text-xs">%order_by</code> modifiers. With a table selected, <code className="text-xs">:number</code> opens that ID or visible position according to Record navigation settings.</p>
       </div>
 
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
@@ -102,7 +124,7 @@ export default function SearchPage() {
           <div className="flex flex-wrap gap-2">
             <div className="flex-1 min-w-[240px] relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search all tables… e.g. ACME or %status:active" onKeyDown={(e) => e.key === "Enter" && handleSearch()} className="pl-9" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search… e.g. ACME, %status:active, or :6" onKeyDown={(e) => e.key === "Enter" && handleSearch()} className="pl-9" />
             </div>
             <Select value={tableFilter} onValueChange={setTableFilter}>
               <SelectTrigger className="w-[200px]"><SelectValue placeholder="All tables" /></SelectTrigger>

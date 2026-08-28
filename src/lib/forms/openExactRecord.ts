@@ -8,6 +8,20 @@ export type ExactRecordTarget = {
   id: RecordId;
 };
 
+export function directRecordNumber(query: string): RecordId | null {
+  const match = query.trim().match(/^:([1-9]\d*)$/);
+  return match ? normalizeRecordId(match[1]) : null;
+}
+
+export function recordIdFromResponse(response: unknown): RecordId | null {
+  if (!response || typeof response !== "object") return null;
+  const value = response as Record<string, unknown>;
+  const data = value.data && typeof value.data === "object" ? value.data as Record<string, unknown> : null;
+  const row = value.row && typeof value.row === "object" ? value.row as Record<string, unknown> : null;
+  const rowData = row?.data && typeof row.data === "object" ? row.data as Record<string, unknown> : null;
+  return normalizeRecordId(value.resolved_id ?? value.resolvedId ?? data?.id ?? rowData?.id ?? row?.id ?? value.id ?? value.record_id ?? value.recordId);
+}
+
 export function normalizeRecordId(value: unknown): RecordId | null {
   const raw = typeof value === "string"
     ? value.trim()

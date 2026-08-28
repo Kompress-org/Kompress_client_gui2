@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exactRecordNavigation, exactRecordTarget, takeExactRecordTarget } from "./openExactRecord.ts";
+import { directRecordNumber, exactRecordNavigation, exactRecordTarget, recordIdFromResponse, takeExactRecordTarget } from "./openExactRecord.ts";
+
+test("recognizes a strict direct record number", () => {
+  assert.equal(directRecordNumber(":6"), "6");
+  assert.equal(directRecordNumber("  :9223372036854775807  "), "9223372036854775807");
+  assert.equal(directRecordNumber(":0"), null);
+  assert.equal(directRecordNumber(":9223372036854775808"), null);
+  assert.equal(directRecordNumber("invoice:6"), null);
+});
+
+test("reads the exact ID returned by either navigation lookup shape", () => {
+  assert.equal(recordIdFromResponse({ resolved_id: "41" }), "41");
+  assert.equal(recordIdFromResponse({ data: { id: "42" } }), "42");
+  assert.equal(recordIdFromResponse({ row: { data: { id: "43" } } }), "43");
+  assert.equal(recordIdFromResponse({ row: { id: 44 } }), "44");
+  assert.equal(recordIdFromResponse({ data: {} }), null);
+});
 
 test("creates only valid stable row targets", () => {
   assert.deepEqual(exactRecordTarget("acme", "invoices", 42), { profile: "acme", table: "invoices", id: "42" });

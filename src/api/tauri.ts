@@ -30,6 +30,8 @@ export const api = {
   getRecord: (profileName: string, tableName: string, id: RecordId) => invoke<any>("get_record", { profileName, tableName, id: wireRecordId(id) }),
   getRecordForNavigation: (profileName: string, tableName: string, id: RecordId, navigationMode: "id" | "position") =>
     invoke<any>("get_record_for_navigation", { profileName, tableName, id: wireRecordId(id), navigationMode }),
+  resolveRecordNavigationNumber: (profileName: string, tableName: string, number: RecordId) =>
+    invoke<any>("resolve_record_navigation_number", { profileName, tableName, number: wireRecordId(number) }),
   getAdjacentRecord: (profileName: string, tableName: string, anchorId: RecordId, direction: number, navigationMode: "id" | "position", anchorPosition: number) =>
     invoke<any>("get_adjacent_record", { profileName, tableName, anchorId: wireRecordId(anchorId), direction, navigationMode, anchorPosition }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),

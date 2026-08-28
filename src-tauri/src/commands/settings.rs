@@ -105,6 +105,11 @@ pub fn get_record_navigation(table_path: String) -> Result<serde_json::Value, St
   }))
 }
 
+pub(crate) fn effective_record_navigation(table_path: &str) -> Result<String, String> {
+  let config = get_record_navigation(table_path.to_owned())?;
+  config.get("effective").and_then(serde_json::Value::as_str).map(str::to_owned).ok_or_else(|| "Record navigation mode is unavailable".into())
+}
+
 #[tauri::command]
 pub fn set_record_navigation(table_path: String, mode: String) -> Result<serde_json::Value, String> {
   if table_path.trim().is_empty() { return Err("Select a table first".into()); }

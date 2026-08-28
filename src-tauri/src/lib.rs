@@ -36,6 +36,7 @@ pub fn run() {
       commands::record::get_last_record,
       commands::record::get_record,
       commands::record::get_record_for_navigation,
+      commands::record::resolve_record_navigation_number,
       commands::record::get_adjacent_record,
       commands::record::get_record_count,
       commands::record::create_record,

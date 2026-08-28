@@ -64,6 +64,34 @@ pub async fn get_record_for_navigation(state: State<'_, AppState>, profile_name:
 }
 
 #[tauri::command]
+pub async fn resolve_record_navigation_number(state: State<'_, AppState>, profile_name: String, table_name: String, number: String) -> Result<serde_json::Value, String> {
+  let navigation_mode = crate::commands::settings::effective_record_navigation(&format!("{profile_name}/{table_name}"))?;
+  let mode = parse_navigation_mode(&navigation_mode)?;
+  let (channel, token) = {
+    let g = state.grpc.lock().unwrap();
+    let c = g.as_ref().ok_or("not connected")?;
+    (c.channel.clone(), c.auth_token.clone())
+  };
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  client.auth_token = token;
+  let resp = if navigation_mode == "id" {
+    let id = parse_record_id(&number)?;
+    if id <= 0 { return Err("Record ID must be greater than zero".into()); }
+    client.get_table_data_for_navigation(profile_name, table_name, id, mode).await
+  } else {
+    let position = number.trim().parse::<i32>().map_err(|_| format!("Invalid record position: {number}"))?;
+    if position <= 0 { return Err("Record position must be greater than zero".into()); }
+    client.get_table_data_by_position(profile_name, table_name, position).await
+  }.map_err(|e| format!("{e:#}"))?;
+  let resolved_id = resp.data.get("id").cloned().ok_or("Navigation lookup returned no record ID")?;
+  let mut value = serde_json::to_value(resp).map_err(|e| e.to_string())?;
+  let object = value.as_object_mut().ok_or("Navigation lookup returned an invalid response")?;
+  object.insert("resolved_id".into(), serde_json::Value::String(resolved_id));
+  object.insert("navigation_mode".into(), serde_json::Value::String(navigation_mode));
+  Ok(value)
+}
+
+#[tauri::command]
 pub async fn get_adjacent_record(state: State<'_, AppState>, profile_name: String, table_name: String, anchor_id: String, direction: i32, navigation_mode: String, anchor_position: u64) -> Result<serde_json::Value, String> {
   let anchor_id = parse_record_id(&anchor_id)?;
   let (channel, token) = {
