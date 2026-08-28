@@ -69,9 +69,9 @@ type WorkspaceState = {
   setSelectedProfile: (p: string) => void;
   setTables: (t: any[]) => void;
   setSelectedTable: (t: string, profile: string) => void;
-  openExactRecord: (profile: string, table: string, id: unknown) => boolean;
+  openExactRecord: (profile: string, table: string, id: unknown, version?: unknown) => boolean;
   consumeExactRecord: (profile: string, table: string) => RecordId | null;
-  rememberRecord: (profile: string, table: string, id: RecordId) => void;
+  rememberRecord: (profile: string, table: string, id: RecordId, version?: unknown) => void;
   clearRememberedRecord: (profile: string, table: string) => void;
 };
 
@@ -97,7 +97,7 @@ function wsStoredRecord(): ExactRecordTarget | null {
     const raw = localStorage.getItem(WS_RECORD_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ExactRecordTarget>;
-    return exactRecordTarget(String(parsed.profile ?? ""), String(parsed.table ?? ""), parsed.id);
+    return exactRecordTarget(String(parsed.profile ?? ""), String(parsed.table ?? ""), parsed.id, parsed.version);
   } catch {
     return null;
   }
@@ -129,8 +129,8 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
     wsPersistRecord(null);
     set({ selectedTable, selectedProfileForTable, pendingExactRecord: null, lastRecord: null });
   },
-  openExactRecord: (selectedProfileForTable, selectedTable, id) => {
-    const pendingExactRecord = exactRecordTarget(selectedProfileForTable, selectedTable, id);
+  openExactRecord: (selectedProfileForTable, selectedTable, id, version) => {
+    const pendingExactRecord = exactRecordTarget(selectedProfileForTable, selectedTable, id, version);
     if (!pendingExactRecord) return false;
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
@@ -147,8 +147,8 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
     });
     return id;
   },
-  rememberRecord: (profile, table, id) => {
-    const target = exactRecordTarget(profile, table, id);
+  rememberRecord: (profile, table, id, version) => {
+    const target = exactRecordTarget(profile, table, id, version);
     if (target) {
       wsPersistRecord(target);
       set({ lastRecord: target });

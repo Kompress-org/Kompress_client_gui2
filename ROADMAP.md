@@ -44,6 +44,9 @@ its own merge request.
 - [x] Make archived Record versions genuinely read-only: block edit, new,
   save, destructive actions, link mutation, and keyboard re-entry while
   retaining safe navigation and committed Ledger inspection.
+- [x] Hand archived History results to Record with their exact profile, table,
+  row ID, and validated version; reopen that immutable revision after reload
+  instead of silently substituting the current row.
 
 ## Optional spreadsheet workspace
 

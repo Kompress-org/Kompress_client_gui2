@@ -30,7 +30,7 @@ import {
 } from "@/lib/forms/state";
 import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFields } from "@/lib/forms/scripts";
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
-import { exactRecordNavigation, exactRecordTarget, normalizeRecordId, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
+import { exactRecordNavigation, exactRecordTarget, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { adjacentEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
 import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "@/lib/forms/recordFilter";
@@ -242,6 +242,7 @@ export default function RecordPage() {
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
   const [workspacePickerOpen, setWorkspacePickerOpen] = useState(false);
   const [viewingArchived, setViewingArchived] = useState(false);
+  const [archivedVersion, setArchivedVersion] = useState<number | null>(null);
   const [exactPositionKnown, setExactPositionKnown] = useState(true);
   const [pendingExactOpen, setPendingExactOpen] = useState<ExactRecordTarget | null>(null);
   const [conflictState, setConflictState] = useState<ConflictState | null>(null);
@@ -332,8 +333,11 @@ export default function RecordPage() {
     }
   }
 
-  async function loadRecord(exactRecordId?: string) {
+  async function loadRecord(exact?: string | ExactRecordTarget) {
     if (!profile || !table) return;
+    const target = typeof exact === "string" ? exactRecordTarget(profile, table, exact) : exact;
+    const exactRecordId = target?.id;
+    const requestedVersion = target?.version;
     const loadGeneration = ++loadGenerationRef.current;
     setRecordFilter(null);
     setFilterQ("");
@@ -342,11 +346,14 @@ export default function RecordPage() {
     setConflictState(null);
     setConflictReady(false);
     setViewingArchived(false);
+    setArchivedVersion(null);
     setForm(null);
     clearCommittedRowLedger();
     try {
       const [loaded, structure, details, scriptsRes, validationRes] = await Promise.all([
-        exactRecordId ? api.getRecordForNavigation(profile, table, exactRecordId, navigationMode) : api.getLastRecord(profile, table, navigationMode),
+        requestedVersion
+          ? api.getRecordVersion(profile, table, exactRecordId!, requestedVersion)
+          : exactRecordId ? api.getRecordForNavigation(profile, table, exactRecordId, navigationMode) : api.getLastRecord(profile, table, navigationMode),
         api.getTableStructure(profile, table).catch(() => ({ columns: [] }) as any),
         api.getProfileDetails(profile).catch(() => null as any),
         api.getTableScripts(profile, table).catch(() => ({ scripts: [] }) as any),
@@ -358,7 +365,7 @@ export default function RecordPage() {
       // Build validation set — mirrors `UiService::load_table_view` + `build_form_validation_set`
       // Fetch raw validations first to shape defs, then build per-field map once defs are known.
       const rawValidations: FieldValidation[] = (validationRes.fields ?? validationRes.validations ?? []) as any[];
-      const row = exactRecordId ? loaded : (loaded.row ?? loaded.data ?? loaded);
+      const row = loaded.row ?? loaded.data ?? loaded;
       const data: Record<string, string> = row?.data ?? row ?? {};
       const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
       const defs = buildFieldDefinitions(cols, details, table, scripts);
@@ -428,7 +435,7 @@ export default function RecordPage() {
         current: Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 1,
         total: Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0,
       });
-      if (exactRecordId) {
+      if (exactRecordId && !requestedVersion) {
         const exactBounds = exactRecordNavigation(
           next.id || exactRecordId,
           navigationMode,
@@ -438,10 +445,14 @@ export default function RecordPage() {
         next.totalCount = exactBounds.total;
         next.currentPosition = exactBounds.current;
         setExactPositionKnown(exactBounds.positionKnown);
-      } else {
+      } else if (!requestedVersion) {
         next.totalCount = bounds.total;
         next.currentPosition = bounds.current;
         setExactPositionKnown(true);
+      } else {
+        next.totalCount = 0;
+        next.currentPosition = 0;
+        setExactPositionKnown(false);
       }
       if (!next.id) {
         beginNewRow(next);
@@ -458,14 +469,16 @@ export default function RecordPage() {
         ...(next.id ? [{ profile, table, recordId: next.id }] : []),
         { profile, table, recordId: NEW_RECORD_DRAFT_ID },
       ];
-      setRecoverableDrafts(identities.flatMap((identity) => {
+      setRecoverableDrafts(requestedVersion ? [] : identities.flatMap((identity) => {
         const draft = readDraftSnapshot(localStorage, identity, keys);
         return draft ? [draft] : [];
       }));
       setForm(next);
-      setViewingArchived(false);
-      if (next.id) setCommittedRowLedger(loaded, next.id, next.rowRevision);
-      if (next.id) ws.rememberRecord(profile, table, next.id);
+      setViewingArchived(!!requestedVersion);
+      setArchivedVersion(requestedVersion ?? null);
+      if (next.id && !requestedVersion) setCommittedRowLedger(loaded, next.id, next.rowRevision);
+      if (next.id && requestedVersion) ws.rememberRecord(profile, table, next.id, requestedVersion);
+      else if (next.id) ws.rememberRecord(profile, table, next.id);
       setActive(0);
     } catch (e: any) {
       if (loadGeneration === loadGenerationRef.current) {
@@ -545,7 +558,7 @@ export default function RecordPage() {
       : remembered?.profile === profile && remembered.table === table
         ? remembered
         : null;
-    const exactRecordId = handoff?.id ?? null;
+    const exactRecordId = handoff ?? null;
     if (pending?.profile === profile && pending.table === table) ws.consumeExactRecord(profile, table);
     loadRecord(exactRecordId ?? undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -949,6 +962,7 @@ export default function RecordPage() {
 
   async function handlePrevNext(dir: -1 | 1) {
     if (!form || !profile || !table) return;
+    if (viewingArchived) { setError("Archived versions are read only and cannot use record navigation."); return; }
     if (form.hasUnsavedChanges) { setError("Unsaved changes — save or discard first."); return; }
     if (recordFilter) {
       const target = filteredNavigationTarget(recordFilter.ids, form.id, dir);
@@ -1154,9 +1168,10 @@ export default function RecordPage() {
     if (blocked) { setConfirmArchive(false); setError(blocked); return; }
     setBusy(true);
     try {
-      await api.archiveRecord(profile, table, recordId, form?.rowRevision ?? 0);
+      const response: any = await api.archiveRecord(profile, table, recordId, form?.rowRevision ?? 0);
       setConfirmArchive(false);
       setViewingArchived(true);
+      setArchivedVersion(normalizeRecordVersion(response?.archived_version ?? response?.archivedVersion));
       setEditing(false);
       setLinkPickerOpen(false);
       setConfirmDelete(false);
@@ -1173,12 +1188,12 @@ export default function RecordPage() {
   function openExactRecordNow(target: ExactRecordTarget) {
     setPendingExactOpen(null);
     if (target.profile === profile && target.table === table) {
-      void loadRecord(target.id);
+      void loadRecord(target);
     } else {
       // Mask the current row before changing workspace context so a slow
       // cross-table load cannot briefly show old fields under a new title.
       setForm(null);
-      if (!ws.openExactRecord(target.profile, target.table, target.id)) setError("Cannot open the selected record.");
+      if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) setError("Cannot open the selected record.");
     }
   }
 
@@ -1237,7 +1252,9 @@ export default function RecordPage() {
     );
   }
 
-  const positionText = navigationMode === "position" && !exactPositionKnown
+  const positionText = viewingArchived
+    ? `#${form.id}${archivedVersion ? ` · archived v${archivedVersion}` : " · archived"}`
+    : navigationMode === "position" && !exactPositionKnown
     ? `#${form.id} · position unavailable`
     : navigationMode === "id" && !Number.isSafeInteger(Number(form.id))
       ? `#${form.id}`
@@ -1269,13 +1286,13 @@ export default function RecordPage() {
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2">
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, -1) : (navigationMode === "position" && !exactPositionKnown) || (!form.id && form.currentPosition <= 1))} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, 1) : (navigationMode === "position" && !exactPositionKnown) || !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, -1) : (navigationMode === "position" && !exactPositionKnown) || (!form.id && form.currentPosition <= 1))} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">Prev</span></Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, 1) : (navigationMode === "position" && !exactPositionKnown) || !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">Next</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
           <div className="ml-auto flex items-center gap-1.5">
             <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{recordFilter ? filterPositionText : positionText}</span>
             {viewingArchived ? (
-              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Archived · read only</span>
+              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Archived{archivedVersion ? ` v${archivedVersion}` : ""} · read only</span>
             ) : !editing ? (
               <>
                 <Button type="button" size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>

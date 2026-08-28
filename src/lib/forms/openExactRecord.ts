@@ -6,6 +6,7 @@ export type ExactRecordTarget = {
   profile: string;
   table: string;
   id: RecordId;
+  version?: number;
 };
 
 export function directRecordNumber(query: string): RecordId | null {
@@ -20,6 +21,11 @@ export function recordIdFromResponse(response: unknown): RecordId | null {
   const row = value.row && typeof value.row === "object" ? value.row as Record<string, unknown> : null;
   const rowData = row?.data && typeof row.data === "object" ? row.data as Record<string, unknown> : null;
   return normalizeRecordId(value.resolved_id ?? value.resolvedId ?? data?.id ?? rowData?.id ?? row?.id ?? value.id ?? value.record_id ?? value.recordId);
+}
+
+export function normalizeRecordVersion(value: unknown): number | null {
+  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 export function normalizeRecordId(value: unknown): RecordId | null {
@@ -37,9 +43,14 @@ export function normalizeRecordId(value: unknown): RecordId | null {
   }
 }
 
-export function exactRecordTarget(profile: string, table: string, id: unknown): ExactRecordTarget | null {
+export function exactRecordTarget(profile: string, table: string, id: unknown, version?: unknown): ExactRecordTarget | null {
   const normalizedId = normalizeRecordId(id);
   if (!profile.trim() || !table.trim() || !normalizedId) return null;
+  if (version !== undefined) {
+    const normalizedVersion = normalizeRecordVersion(version);
+    if (!normalizedVersion) return null;
+    return { profile, table, id: normalizedId, version: normalizedVersion };
+  }
   return { profile, table, id: normalizedId };
 }
 
