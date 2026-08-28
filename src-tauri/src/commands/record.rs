@@ -1,6 +1,11 @@
 use crate::state::AppState;
 use tauri::State;
 
+// Kept in sync with common/src/grpc_error.rs in the backend repository. The
+// Tauri IPC crate intentionally contains only generated protobuf types.
+const ERROR_REASON_METADATA_KEY: &str = "komp-ac-error-reason";
+const ROW_STALE_REASON: &str = "row-stale";
+
 fn parse_navigation_mode(value: &str) -> Result<common::proto::komp_ac::tables_data::RowNavigationMode, String> {
   match value {
     "id" => Ok(common::proto::komp_ac::tables_data::RowNavigationMode::Id),
@@ -11,6 +16,20 @@ fn parse_navigation_mode(value: &str) -> Result<common::proto::komp_ac::tables_d
 
 fn parse_record_id(value: &str) -> Result<i64, String> {
   value.trim().parse::<i64>().map_err(|_| format!("Invalid record ID: {value}"))
+}
+
+fn record_command_error(error: anyhow::Error) -> String {
+  if let Some(status) = error.chain().find_map(|cause| cause.downcast_ref::<tonic::Status>()) {
+    let reason = status.metadata().get(ERROR_REASON_METADATA_KEY).and_then(|value| value.to_str().ok());
+    if reason == Some(ROW_STALE_REASON) {
+      return serde_json::json!({
+        "kind": ROW_STALE_REASON,
+        "code": "FailedPrecondition",
+        "message": status.message(),
+      }).to_string();
+    }
+  }
+  format!("{error:#}")
 }
 
 fn json_with_string_field<T: serde::Serialize>(response: T, field: &str) -> Result<serde_json::Value, String> {
@@ -116,7 +135,7 @@ pub async fn update_record(state: State<'_, AppState>, profile_name: String, tab
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
   client.auth_token = token;
   let map = json_to_value_map(data)?;
-  let resp = client.put_table_data(profile_name, table_name, id, map, expected_revision).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.put_table_data(profile_name, table_name, id, map, expected_revision).await.map_err(record_command_error)?;
   serde_json::to_value(resp).map_err(|e| e.to_string())
 }
 
@@ -178,4 +197,23 @@ fn json_to_value_map(v: serde_json::Value) -> Result<std::collections::HashMap<S
     out.insert(k.clone(), pv);
   }
   Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::{record_command_error, ERROR_REASON_METADATA_KEY, ROW_STALE_REASON};
+
+  #[test]
+  fn stale_status_is_serialized_for_the_record_ui() {
+    let mut status = tonic::Status::failed_precondition("row changed");
+    status.metadata_mut().insert(
+      ERROR_REASON_METADATA_KEY,
+      tonic::metadata::MetadataValue::from_static(ROW_STALE_REASON),
+    );
+    let encoded = record_command_error(anyhow::Error::new(status).context("PutTableData failed"));
+    let value: serde_json::Value = serde_json::from_str(&encoded).expect("structured error");
+    assert_eq!(value["kind"], ROW_STALE_REASON);
+    assert_eq!(value["code"], "FailedPrecondition");
+    assert_eq!(value["message"], "row changed");
+  }
 }

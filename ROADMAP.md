@@ -14,8 +14,10 @@ its own merge request.
   unsaved draft.
 - [ ] Apply the Record filter field to the table-data request, display the
   active filter context, and keep Prev/Next within that result set.
-- [ ] Add a conflict-resolution surface for stale row revisions with a
-  readable server/client diff before retrying a save.
+- [x] Add a conflict-resolution surface for stale row revisions with a
+  readable server/client diff before retrying a save. The Record form now
+  rebases non-conflicting edits onto the latest revision and requires an
+  explicit Mine/Server choice for divergent fields.
 - [ ] Replace the ledger placeholder with a real, read-only posting preview
   that shows source values, rates, journal lines, and validation failures.
 - [ ] Add recoverable local draft snapshots for crashes and explicit discard.
@@ -45,6 +47,8 @@ its own merge request.
 
 ## Search and navigation
 
+- [ ] Keep table and search row actions reachable at compact window widths
+  without clipping the Open action behind a fixed-width action column.
 - [ ] Add recent tables/records, saved searches, and keyboard-first navigation.
 - [ ] Show stale/archived search hits clearly and refuse to silently open a
   different row when a selected row disappears.
