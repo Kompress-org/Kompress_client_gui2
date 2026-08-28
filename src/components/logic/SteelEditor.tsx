@@ -1,0 +1,462 @@
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CompositionEvent,
+  type KeyboardEvent,
+  type UIEvent,
+} from "react";
+
+import {
+  type SteelDiagnostic,
+  type SteelColumn,
+  type SteelDocumentAnalysis,
+  type SteelToken,
+} from "@/lib/forms/steelEditor";
+import { SteelLanguageServer } from "@/lib/forms/steelLanguageServer";
+import { cn } from "@/lib/utils";
+
+/** Props for the dependency-free Steel source editor. */
+export type SteelEditorProps = {
+  value: string;
+  onChange: (value: string) => void;
+  columns: SteelColumn[];
+  currentTable?: string;
+  targetColumn?: string;
+  disabled?: boolean;
+  id?: string;
+};
+
+function columnKey(column: SteelColumn | string): string {
+  return typeof column === "string" ? `${column}\u0000` : `${column.name}\u0000${column.type ?? ""}`;
+}
+
+function sameContext(
+  previous: { columns?: readonly (SteelColumn | string)[]; currentTable?: string; targetColumn?: string },
+  next: { columns: readonly SteelColumn[]; currentTable?: string; targetColumn?: string },
+): boolean {
+  const previousColumns = previous.columns ?? [];
+  return previous.currentTable === next.currentTable
+    && previous.targetColumn === next.targetColumn
+    && previousColumns.length === next.columns.length
+    && previousColumns.every((column, index) => columnKey(column) === columnKey(next.columns[index]));
+}
+
+const severityPresentation = {
+  error: {
+    icon: "×",
+    label: "Error",
+    text: "text-destructive",
+    border: "border-destructive/35 bg-destructive/5",
+    dot: "bg-destructive",
+  },
+  warning: {
+    icon: "!",
+    label: "Warning",
+    text: "text-amber-700 dark:text-amber-400",
+    border: "border-amber-500/35 bg-amber-500/5",
+    dot: "bg-amber-500",
+  },
+  info: {
+    icon: "i",
+    label: "Info",
+    text: "text-sky-700 dark:text-sky-400",
+    border: "border-sky-500/35 bg-sky-500/5",
+    dot: "bg-sky-500",
+  },
+} as const;
+
+function tokenClass(type: string) {
+  const normalized = type.toLowerCase();
+
+  if (normalized.includes("comment")) return "text-muted-foreground italic";
+  if (normalized.includes("string")) return "text-emerald-700 dark:text-emerald-400";
+  if (normalized.includes("number")) return "text-amber-700 dark:text-amber-400";
+  if (normalized.includes("keyword") || normalized.includes("special")) {
+    return "text-fuchsia-700 dark:text-fuchsia-400 font-semibold";
+  }
+  if (normalized.includes("function") || normalized.includes("builtin")) {
+    return "text-blue-700 dark:text-blue-400";
+  }
+  if (normalized.includes("column") || normalized.includes("field")) {
+    return "text-cyan-700 dark:text-cyan-400";
+  }
+  if (normalized.includes("boolean") || normalized.includes("constant")) {
+    return "text-violet-700 dark:text-violet-400";
+  }
+  if (normalized.includes("paren") || normalized.includes("punctuation")) {
+    return "text-foreground/70";
+  }
+
+  return "text-foreground";
+}
+
+function highlightedSource(
+  source: string,
+  tokens: SteelToken[],
+) {
+  const ordered = [...tokens]
+    .map((token) => ({
+      ...token,
+      start: Math.max(0, Math.min(source.length, token.start)),
+      end: Math.max(0, Math.min(source.length, token.end)),
+    }))
+    .filter((token) => token.end > token.start)
+    .sort((left, right) => left.start - right.start || left.end - right.end);
+  const content = [];
+  let offset = 0;
+
+  for (const token of ordered) {
+    if (token.start < offset) continue;
+    if (token.start > offset) content.push(source.slice(offset, token.start));
+    content.push(
+      <span className={tokenClass(token.kind)} key={`${token.start}:${token.end}:${token.kind}`}>
+        {source.slice(token.start, token.end) || token.text}
+      </span>,
+    );
+    offset = token.end;
+  }
+
+  if (offset < source.length) content.push(source.slice(offset));
+  // A trailing sentinel keeps the final empty line at the same height as the textarea.
+  content.push(<span key="editor-sentinel">{"\u200b"}</span>);
+  return content;
+}
+
+/**
+ * A controlled Steel editor with highlighting, diagnostics, and contextual
+ * completion. The underlying textarea remains the only editable element.
+ */
+export function SteelEditor({
+  value,
+  onChange,
+  columns,
+  currentTable,
+  targetColumn,
+  disabled = false,
+  id,
+}: SteelEditorProps) {
+  const generatedId = useId();
+  const editorId = id ?? `steel-editor-${generatedId.replace(/:/g, "")}`;
+  const descriptionId = `${editorId}-description`;
+  const diagnosticsId = `${editorId}-diagnostics`;
+  const completionId = `${editorId}-completions`;
+  const documentUri = `steel://embedded-editor/${editorId}`;
+  const [languageServer] = useState(() => {
+    const server = new SteelLanguageServer();
+    server.initialize();
+    return server;
+  });
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const highlightRef = useRef<HTMLDivElement>(null);
+  const gutterRef = useRef<HTMLDivElement>(null);
+  const composingRef = useRef(false);
+  const [cursorOffset, setCursorOffset] = useState(0);
+  const [completionOpen, setCompletionOpen] = useState(false);
+  const [activeCompletion, setActiveCompletion] = useState(0);
+  const [hasFocus, setHasFocus] = useState(false);
+
+  const analysis = useMemo(
+    (): SteelDocumentAnalysis => {
+      const context = { columns, currentTable, targetColumn };
+      const previous = languageServer.getDocument(documentUri);
+      if (!previous) {
+        languageServer.didOpen({
+          textDocument: { uri: documentUri, version: 1, text: value, languageId: "steel" },
+          context,
+        });
+      } else if (previous.text !== value || !sameContext(previous.context, context)) {
+        languageServer.didChange({
+          textDocument: { uri: documentUri, version: previous.version + 1 },
+          contentChanges: [{ text: value }],
+          context,
+        });
+      }
+      const result = languageServer.analyzeDocument(documentUri, cursorOffset);
+      if ("code" in result && "message" in result) {
+        return { tokens: [], diagnostics: [], completions: [], validationAuthority: "server" };
+      }
+      return result;
+    },
+    [columns, currentTable, cursorOffset, documentUri, languageServer, targetColumn, value],
+  );
+  const lineCount = Math.max(1, value.split("\n").length);
+  const diagnosticLines = useMemo(() => {
+    const byLine = new Map<number, SteelDiagnostic["severity"]>();
+    const rank = { error: 3, warning: 2, info: 1 } as const;
+    for (const diagnostic of analysis.diagnostics) {
+      const line = diagnostic.startPosition.line;
+      const current = byLine.get(line);
+      if (!current || rank[diagnostic.severity] > rank[current]) {
+        byLine.set(line, diagnostic.severity);
+      }
+    }
+    return byLine;
+  }, [analysis.diagnostics]);
+  const completionVisible =
+    hasFocus && completionOpen && !disabled && analysis.completions.length > 0;
+  const boundedCompletion = Math.min(
+    activeCompletion,
+    Math.max(0, analysis.completions.length - 1),
+  );
+
+  useEffect(() => {
+    if (activeCompletion >= analysis.completions.length) setActiveCompletion(0);
+  }, [activeCompletion, analysis.completions.length]);
+
+  useEffect(() => () => {
+    languageServer.didClose({ textDocument: { uri: documentUri } });
+  }, [documentUri, languageServer]);
+
+  function syncScroll(event: UIEvent<HTMLTextAreaElement>) {
+    const { scrollLeft, scrollTop } = event.currentTarget;
+    if (highlightRef.current) {
+      highlightRef.current.style.transform = `translate(${-scrollLeft}px, ${-scrollTop}px)`;
+    }
+    if (gutterRef.current) {
+      gutterRef.current.style.transform = `translateY(${-scrollTop}px)`;
+    }
+  }
+
+  function updateCursor(textarea: HTMLTextAreaElement, offerCompletions = false) {
+    setCursorOffset(textarea.selectionStart ?? 0);
+    if (offerCompletions && !composingRef.current) {
+      setActiveCompletion(0);
+      setCompletionOpen(true);
+    }
+  }
+
+  function chooseCompletion(index: number) {
+    const completion = analysis.completions[index];
+    if (!completion) return;
+
+    const start = Math.max(0, Math.min(value.length, completion.replacement.start));
+    const end = Math.max(start, Math.min(value.length, completion.replacement.end));
+    const nextValue = `${value.slice(0, start)}${completion.insertText}${value.slice(end)}`;
+    const nextCursor = start + completion.insertText.length;
+    onChange(nextValue);
+    setCursorOffset(nextCursor);
+    setCompletionOpen(false);
+
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      textarea.focus();
+      textarea.setSelectionRange(nextCursor, nextCursor);
+      setCursorOffset(nextCursor);
+    });
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing || composingRef.current) return;
+
+    if ((event.ctrlKey || event.metaKey) && event.code === "Space") {
+      event.preventDefault();
+      setActiveCompletion(0);
+      setCompletionOpen(true);
+      return;
+    }
+
+    if (!completionVisible) {
+      if (event.key === "Escape") setCompletionOpen(false);
+      return;
+    }
+
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      setActiveCompletion((current) =>
+        (current + direction + analysis.completions.length) % analysis.completions.length,
+      );
+      return;
+    }
+
+    if (event.key === "Enter" || event.key === "Tab") {
+      event.preventDefault();
+      chooseCompletion(boundedCompletion);
+      return;
+    }
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setCompletionOpen(false);
+    }
+  }
+
+  function handleCompositionStart() {
+    composingRef.current = true;
+    setCompletionOpen(false);
+  }
+
+  function handleCompositionEnd(event: CompositionEvent<HTMLTextAreaElement>) {
+    composingRef.current = false;
+    updateCursor(event.currentTarget, true);
+  }
+
+  const errorCount = analysis.diagnostics.filter((item) => item.severity === "error").length;
+  const warningCount = analysis.diagnostics.filter((item) => item.severity === "warning").length;
+  const status = analysis.diagnostics.length
+    ? `${errorCount} ${errorCount === 1 ? "error" : "errors"}, ${warningCount} ${warningCount === 1 ? "warning" : "warnings"}.`
+    : "No editor diagnostics.";
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <label className="text-sm font-medium" htmlFor={editorId}>
+          Steel source
+        </label>
+        <span className="text-xs text-muted-foreground">
+          Complete with <kbd className="rounded border bg-muted px-1 font-mono">Ctrl/⌘ Space</kbd>
+        </span>
+      </div>
+      <p className="sr-only" id={descriptionId}>
+        Steel code editor. Suggestions may appear while typing. Use Up and Down Arrow to choose,
+        Enter or Tab to insert, and Escape to close suggestions.
+      </p>
+
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-md border bg-background shadow-xs",
+          "focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
+          disabled && "opacity-60",
+        )}
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-11 overflow-hidden border-r bg-muted/45">
+          <div className="py-3 font-mono text-xs leading-5 text-muted-foreground" ref={gutterRef}>
+            {Array.from({ length: lineCount }, (_, index) => {
+              const line = index + 1;
+              const severity = diagnosticLines.get(line);
+              return (
+                <div className="relative h-5 pr-2 text-right" key={line}>
+                  {severity ? (
+                    <span
+                      className={cn(
+                        "absolute left-1.5 top-[0.45rem] size-1.5 rounded-full",
+                        severityPresentation[severity].dot,
+                      )}
+                    />
+                  ) : null}
+                  {line}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden pl-11">
+          <div
+            className="min-h-full min-w-full whitespace-pre p-3 font-mono text-sm leading-5"
+            ref={highlightRef}
+          >
+            {highlightedSource(value, analysis.tokens)}
+          </div>
+        </div>
+
+        <textarea
+          aria-autocomplete="list"
+          aria-activedescendant={completionVisible ? `${completionId}-${boundedCompletion}` : undefined}
+          aria-controls={completionVisible ? completionId : undefined}
+          aria-describedby={`${descriptionId} ${diagnosticsId}`}
+          aria-expanded={completionVisible}
+          aria-haspopup="listbox"
+          aria-invalid={errorCount > 0}
+          className={cn(
+            "relative z-20 block min-h-52 w-full resize-y overflow-auto bg-transparent py-3 pl-[3.5rem] pr-3",
+            "whitespace-pre font-mono text-sm leading-5 text-transparent caret-foreground outline-none placeholder:text-muted-foreground/60",
+            "selection:bg-primary/25 disabled:cursor-not-allowed",
+          )}
+          disabled={disabled}
+          id={editorId}
+          onBlur={() => {
+            setHasFocus(false);
+            setCompletionOpen(false);
+          }}
+          onChange={(event) => {
+            onChange(event.currentTarget.value);
+            updateCursor(event.currentTarget, true);
+          }}
+          onClick={(event) => updateCursor(event.currentTarget)}
+          onCompositionEnd={handleCompositionEnd}
+          onCompositionStart={handleCompositionStart}
+          onFocus={() => setHasFocus(true)}
+          onKeyDown={handleKeyDown}
+          onKeyUp={(event) => updateCursor(event.currentTarget)}
+          onScroll={syncScroll}
+          onSelect={(event) => updateCursor(event.currentTarget)}
+          ref={textareaRef}
+          spellCheck={false}
+          placeholder={'(+ (steel_get_column "orders" "amount") 1)'}
+          value={value}
+        />
+
+        {completionVisible ? (
+          <div
+            aria-label="Steel completions"
+            className="absolute bottom-2 left-12 right-2 z-30 max-h-48 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+            id={completionId}
+            role="listbox"
+          >
+            {analysis.completions.map((completion, index) => (
+              <button
+                aria-selected={index === boundedCompletion}
+                className={cn(
+                  "flex w-full items-start justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-sm",
+                  "hover:bg-accent hover:text-accent-foreground",
+                  index === boundedCompletion && "bg-accent text-accent-foreground",
+                )}
+                id={`${completionId}-${index}`}
+                key={`${completion.label}:${completion.replacement.start}:${index}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => chooseCompletion(index)}
+                role="option"
+                tabIndex={-1}
+                type="button"
+              >
+                <code className="font-mono font-medium">{completion.label}</code>
+                <span className="truncate text-xs text-muted-foreground">{completion.detail}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="sr-only" id={diagnosticsId} role="status" aria-live="polite">
+        {status}
+      </div>
+
+      <div className="space-y-1" aria-label="Steel diagnostics">
+        {analysis.diagnostics.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No editor diagnostics.</p>
+        ) : (
+          analysis.diagnostics.map((diagnostic, index) => {
+            const presentation = severityPresentation[diagnostic.severity];
+            return (
+              <div
+                className={cn("flex gap-2 rounded border px-2.5 py-2 text-xs", presentation.border)}
+                key={`${diagnostic.start}:${diagnostic.end}:${diagnostic.message}:${index}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "mt-px flex size-4 shrink-0 items-center justify-center rounded-full border font-bold leading-none",
+                    presentation.text,
+                  )}
+                >
+                  {presentation.icon}
+                </span>
+                <p>
+                  <span className={cn("font-medium", presentation.text)}>
+                    {presentation.label} · line {diagnostic.startPosition.line}, column {diagnostic.startPosition.column}
+                  </span>{" "}
+                  <span className="text-foreground/85">{diagnostic.message}</span>
+                </p>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
