@@ -55,19 +55,21 @@ test("divergent edits require an explicit choice", () => {
 });
 
 test("computed and bookkeeping-owned fields are server-refreshed", () => {
-  const fields = [field("computed", { isComputed: true }), field("owned"), field("display"), field("children")];
+  const fields = [field("computed", { isComputed: true }), field("quantity"), field("owned"), field("display"), field("children")];
   const review = reviewStaleSave({
     fields,
-    baselineValues: ["base", "base", "base", "base"],
-    mineValues: ["mine", "mine", "mine", "mine"],
-    serverValues: ["server", "server", "server", "server"],
+    baselineValues: ["base", "base", "base", "base", "base"],
+    mineValues: ["mine", "mine", "mine", "mine", "mine"],
+    serverValues: ["server", "server", "server", "server", "server"],
     latestServerRevision: 4,
-    serverOwnedFields: new Set([1]),
-    referenceDisplayFields: new Set([2]),
-    childReferenceFields: new Set([3]),
+    quantityLedgerFields: new Set([1]),
+    serverOwnedFields: new Set([2]),
+    referenceDisplayFields: new Set([3]),
+    childReferenceFields: new Set([4]),
   });
 
   assert.deepEqual(review.fields.map((item) => item.classification), [
+    "server-refreshed",
     "server-refreshed",
     "server-refreshed",
     "server-refreshed",
@@ -77,8 +79,8 @@ test("computed and bookkeeping-owned fields are server-refreshed", () => {
   const applied = applyStaleSaveReview(review, {});
   assert.deepEqual(applied, {
     ok: true,
-    values: ["server", "server", "server", "server"],
-    baselineValues: ["server", "server", "server", "server"],
+    values: ["server", "server", "server", "server", "server"],
+    baselineValues: ["server", "server", "server", "server", "server"],
     rowRevision: 4,
     hasUnsavedChanges: false,
   });

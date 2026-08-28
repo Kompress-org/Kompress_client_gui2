@@ -18,6 +18,7 @@ export type StaleSaveReviewInput = {
   mineValues: ConflictValueSource;
   serverValues: ConflictValueSource;
   latestServerRevision: number;
+  quantityLedgerFields?: ReadonlySet<number>;
   serverOwnedFields?: ReadonlySet<number>;
   referenceDisplayFields?: ReadonlySet<number>;
   childReferenceFields?: ReadonlySet<number>;
@@ -65,6 +66,7 @@ function valueAt(source: ConflictValueSource, index: number, dataKey: string): s
 function isServerRefreshed(input: StaleSaveReviewInput, field: FieldDefinition, index: number): boolean {
   return (
     field.isComputed ||
+    input.quantityLedgerFields?.has(index) === true ||
     input.serverOwnedFields?.has(index) === true ||
     input.referenceDisplayFields?.has(index) === true ||
     input.childReferenceFields?.has(index) === true

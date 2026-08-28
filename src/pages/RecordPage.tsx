@@ -410,6 +410,7 @@ export default function RecordPage() {
         mineValues: current.values,
         serverValues,
         latestServerRevision: latestRevision,
+        quantityLedgerFields: current.quantityLedgerFields,
         serverOwnedFields: current.serverOwnedFields,
         referenceDisplayFields: current.referenceDisplayFields,
         childReferenceFields: current.childReferenceFields,
