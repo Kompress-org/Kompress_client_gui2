@@ -35,6 +35,7 @@ import { adjacentEditableField, recordKeyboardIntent } from "@/lib/forms/keyboar
 import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
+import { DRAFT_SNAPSHOT_VERSION, NEW_RECORD_DRAFT_ID, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "@/lib/forms/draftSnapshot";
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
 type FieldView = {
@@ -69,6 +70,19 @@ type ConflictState = {
   review: StaleSaveReview;
   choices: Partial<Record<string, ConflictChoice>>;
 };
+
+function snapshotFieldKeys(form: FormStateShape): string[] {
+  return form.fields.flatMap((field, index) => (
+    field.isComputed || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
+      || form.serverOwnedFields.has(index) || form.referenceDisplayFields.has(index) || form.childReferenceFields.has(index)
+      ? [] : [field.dataKey]
+  ));
+}
+
+function keyedValues(form: FormStateShape, source: readonly string[], keys: readonly string[]): Record<string, string> {
+  const allowed = new Set(keys);
+  return Object.fromEntries(form.fields.flatMap((field, index) => allowed.has(field.dataKey) ? [[field.dataKey, source[index] ?? ""]] : []));
+}
 
 function parseRecordCommandError(error: unknown): RecordCommandError | null {
   const object = typeof error === "object" && error !== null ? error as Record<string, unknown> : null;
@@ -190,6 +204,7 @@ function buildFieldDefinitions(columns: any[], profileDetails?: any, tableName?:
 export default function RecordPage() {
   const ws = useWorkspace();
   const ui = useUi();
+  const setUiStatus = useUi((state) => state.setStatus);
   const auth = useAuth();
   const nav = useNavigate();
 
@@ -229,6 +244,7 @@ export default function RecordPage() {
   const [pendingExactOpen, setPendingExactOpen] = useState<ExactRecordTarget | null>(null);
   const [conflictState, setConflictState] = useState<ConflictState | null>(null);
   const [conflictReady, setConflictReady] = useState(false);
+  const [recoverableDrafts, setRecoverableDrafts] = useState<DraftSnapshot[]>([]);
 
   const formRef = useRef<FormStateShape | null>(null);
   formRef.current = form;
@@ -237,6 +253,15 @@ export default function RecordPage() {
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
   const dirty = !!form?.hasUnsavedChanges;
+
+  function draftIdentity(target: FormStateShape): { profile: string; table: string; recordId: string } {
+    return { profile: target.profileName, table: target.tableName, recordId: target.id || NEW_RECORD_DRAFT_ID };
+  }
+
+  function clearDraft(target: FormStateShape) {
+    removeDraftSnapshot(localStorage, draftIdentity(target));
+    setRecoverableDrafts((previous) => previous.filter((draft) => draft.recordId !== (target.id || NEW_RECORD_DRAFT_ID)));
+  }
 
   function setCommittedRowLedger(response: any, id: string, rowRevision: number) {
     journalRequestRef.current += 1;
@@ -259,6 +284,25 @@ export default function RecordPage() {
     document.documentElement.setAttribute("data-dirty", dirty ? "true" : "false");
     return () => document.documentElement.setAttribute("data-dirty", "false");
   }, [dirty]);
+
+  useEffect(() => {
+    if (!form?.hasUnsavedChanges) return;
+    const timer = window.setTimeout(() => {
+      const keys = snapshotFieldKeys(form);
+      const saved = writeDraftSnapshot(localStorage, {
+        version: DRAFT_SNAPSHOT_VERSION,
+        ...draftIdentity(form),
+        fieldKeys: keys,
+        values: keyedValues(form, form.values, keys),
+        baselineValues: keyedValues(form, form.baselineValues, keys),
+        rowRevision: form.rowRevision,
+        stickyValues: Object.fromEntries(Object.entries(form.stickyValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
+        lastRowValues: Object.fromEntries(Object.entries(form.lastRowValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
+      });
+      if (saved) setUiStatus("Draft saved locally");
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [form, setUiStatus]);
 
   const [autocompleteSuggestions, setAutocompleteSuggestions] = useState<any[]>([]);
   const [autocompleteLoading, setAutocompleteLoading] = useState(false);
@@ -404,6 +448,15 @@ export default function RecordPage() {
         recomputeUnsavedChanges(next);
         setEditing(false);
       }
+      const keys = snapshotFieldKeys(next);
+      const identities = [
+        ...(next.id ? [{ profile, table, recordId: next.id }] : []),
+        { profile, table, recordId: NEW_RECORD_DRAFT_ID },
+      ];
+      setRecoverableDrafts(identities.flatMap((identity) => {
+        const draft = readDraftSnapshot(localStorage, identity, keys);
+        return draft ? [draft] : [];
+      }));
       setForm(next);
       if (next.id) setCommittedRowLedger(loaded, next.id, next.rowRevision);
       if (next.id) ws.rememberRecord(profile, table, next.id);
@@ -646,6 +699,8 @@ export default function RecordPage() {
       if (intent === "save") {
         void handleSave();
       } else if (confirmDiscardUnsavedChanges(dirty)) {
+        const current = formRef.current;
+        if (current) clearDraft(current);
         setEditing(false);
         if (dirty) void loadRecord();
       }
@@ -680,6 +735,47 @@ export default function RecordPage() {
     recomputeUnsavedChanges(next);
     setConflictReady(false);
     setForm(next);
+  }
+
+  function restoreDraft(draft: DraftSnapshot) {
+    const current = formRef.current;
+    if (!current || draft.profile !== profile || draft.table !== table) return;
+    if (draft.recordId !== NEW_RECORD_DRAFT_ID && current.id !== draft.recordId) return;
+    const next: FormStateShape = {
+      ...current, values: [...current.values], baselineValues: [...current.baselineValues],
+      stickyValues: { ...draft.stickyValues }, lastRowValues: { ...draft.lastRowValues }, linkDisplayMap: {},
+      carryRules: { ...current.carryRules }, quantityLedgerFields: new Set(current.quantityLedgerFields),
+      serverOwnedFields: new Set(current.serverOwnedFields), referenceDisplayFields: new Set(current.referenceDisplayFields),
+      childReferenceFields: new Set(current.childReferenceFields),
+    };
+    if (draft.recordId === NEW_RECORD_DRAFT_ID) beginNewRow(next);
+    const keys = new Set(snapshotFieldKeys(next));
+    next.fields.forEach((field, index) => {
+      if (!keys.has(field.dataKey)) return;
+      next.values[index] = draft.values[field.dataKey];
+      next.baselineValues[index] = draft.baselineValues[field.dataKey];
+    });
+    next.id = draft.recordId === NEW_RECORD_DRAFT_ID ? "" : draft.recordId;
+    next.rowRevision = draft.rowRevision;
+    recomputeUnsavedChanges(next);
+    setForm(next);
+    setEditing(true);
+    setRecoverableDrafts((previous) => previous.filter((item) => item.recordId !== draft.recordId));
+    void hydrateLinks(next).then(() => setForm((previous) => previous === next ? { ...next, values: [...next.values], linkDisplayMap: { ...next.linkDisplayMap } } : previous));
+  }
+
+  function discardRecoverableDraft(draft: DraftSnapshot) {
+    removeDraftSnapshot(localStorage, draft);
+    setRecoverableDrafts((previous) => previous.filter((item) => item.recordId !== draft.recordId));
+  }
+
+  function discardInline() {
+    const current = formRef.current;
+    if (!current) return;
+    if (!confirmDiscardUnsavedChanges(current.hasUnsavedChanges)) return;
+    clearDraft(current);
+    setEditing(false);
+    if (current.hasUnsavedChanges) void loadRecord(current.id || undefined);
   }
 
   function applyConflictChoices() {
@@ -814,6 +910,7 @@ export default function RecordPage() {
           ws.rememberRecord(profile, table, next.id);
         }
       }
+      clearDraft(form);
       if (opts?.andNext) {
         const next: FormStateShape = {
           ...form,
@@ -836,7 +933,7 @@ export default function RecordPage() {
       } else {
         await loadRecord(savedRecordId || undefined);
       }
-      setEditing(false);
+      setEditing(!!opts?.andNext);
       ui.setStatus("Saved");
     } catch (e: any) {
       const details = parseRecordCommandError(e);
@@ -1075,7 +1172,9 @@ export default function RecordPage() {
   }
 
   function leaveRecord(path: string) {
-    if (confirmDiscardUnsavedChanges()) nav(path);
+    if (!confirmDiscardUnsavedChanges()) return;
+    if (formRef.current?.hasUnsavedChanges) clearDraft(formRef.current);
+    nav(path);
   }
 
   function requestExactRecord(profileName: string, tableName: string, id: unknown) {
@@ -1103,7 +1202,10 @@ export default function RecordPage() {
       requestExactRecord(p, t, target.recordId);
     } else if (target.kind === "newRow") {
       const [p, t] = target.path.split("/");
-      if (confirmDiscardUnsavedChanges()) ws.setSelectedTable(t, p);
+      if (confirmDiscardUnsavedChanges()) {
+        if (formRef.current?.hasUnsavedChanges) clearDraft(formRef.current);
+        ws.setSelectedTable(t, p);
+      }
     }
   }
 
@@ -1187,7 +1289,7 @@ export default function RecordPage() {
               </>
             ) : (
               <>
-                <Button type="button" tabIndex={-1} size="sm" variant="ghost" className="h-7" disabled={busy} onClick={() => { setEditing(false); if (dirty) loadRecord(); }}>{dirty ? "Discard" : "Cancel"}</Button>
+                <Button type="button" tabIndex={-1} size="sm" variant="ghost" className="h-7" disabled={busy} onClick={discardInline}>{dirty ? "Discard" : "Cancel"}</Button>
                 <Button type="button" tabIndex={-1} size="sm" className="h-7" disabled={busy || !dirty} onClick={() => handleSave()}>Save</Button>
                 <Button type="button" tabIndex={-1} size="sm" variant="secondary" className="h-7" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>Save & next</Button>
               </>
@@ -1195,6 +1297,13 @@ export default function RecordPage() {
           </div>
         </div>
       </div>
+
+      {recoverableDrafts.map((draft) => (
+        <Alert key={draft.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <div><AlertTitle className="text-xs">Restore draft?</AlertTitle><AlertDescription className="text-xs">A locally saved {draft.recordId === NEW_RECORD_DRAFT_ID ? "new-row" : `row #${draft.recordId}`} draft is available.</AlertDescription></div>
+          <div className="flex gap-1.5"><Button type="button" size="sm" variant="outline" className="h-7" onClick={() => discardRecoverableDraft(draft)}>Discard</Button><Button type="button" size="sm" className="h-7" onClick={() => restoreDraft(draft)}>Restore</Button></div>
+        </Alert>
+      ))}
 
       {toolsOpen && (
         <div className="rounded-lg border bg-muted/30 p-2 flex flex-wrap gap-1.5">
@@ -1423,14 +1532,17 @@ export default function RecordPage() {
           <DialogHeader>
             <DialogTitle>Discard unsaved changes?</DialogTitle>
             <DialogDescription>
-              Opening another record will replace the current draft. Your unsaved changes will be lost.
+              Opening another record will replace the editor. The local draft snapshot will remain available to restore.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPendingExactOpen(null)}>Keep editing</Button>
             <Button variant="destructive" onClick={() => {
               const target = pendingExactOpen;
-              if (target) openExactRecordNow(target);
+              if (target) {
+                if (formRef.current) clearDraft(formRef.current);
+                openExactRecordNow(target);
+              }
             }}>Discard and open</Button>
           </DialogFooter>
         </DialogContent>
