@@ -1,0 +1,91 @@
+export type RecordLedgerIdentity = {
+  profile: string;
+  table: string;
+  recordId: string;
+  rowRevision: number;
+  journalId: string | null;
+};
+
+export type JournalPreviewLine = {
+  id: string;
+  lineNumber: number;
+  side: "Debit" | "Credit" | "Unknown";
+  account: string;
+  amount: string;
+  description: string;
+  sourceTableName: string;
+  sourceRecordId: string;
+  sourceRowRevision: string;
+  originalAmount: string;
+  originalCurrency: string;
+  conversionEvidenceId: string;
+};
+
+export type JournalPreview = {
+  id: string;
+  name: string;
+  accountingDate: string;
+  currency: string;
+  description: string;
+  totalDebit: string;
+  totalCredit: string;
+  balance: string;
+  closed: boolean;
+  lines: JournalPreviewLine[];
+};
+
+const value = (object: any, snake: string, camel: string = snake) => object?.[snake] ?? object?.[camel];
+const text = (input: unknown) => input == null ? "" : String(input);
+
+function journalSide(input: unknown): JournalPreviewLine["side"] {
+  if (input === 1) return "Debit";
+  if (input === 2) return "Credit";
+  const normalized = text(input).trim().toUpperCase();
+  if (normalized === "1" || normalized === "DEBIT" || normalized === "JOURNAL_SIDE_DEBIT" || normalized === "JOURNALSIDEDEBIT") return "Debit";
+  if (normalized === "2" || normalized === "CREDIT" || normalized === "JOURNAL_SIDE_CREDIT" || normalized === "JOURNALSIDECREDIT") return "Credit";
+  return "Unknown";
+}
+
+export function journalIdFromRecordResponse(response: any): string | null {
+  const row = response?.row ?? response;
+  const raw = value(response, "journal_id", "journalId") ?? value(row, "journal_id", "journalId");
+  const normalized = text(raw).trim();
+  return /^[1-9]\d*$/.test(normalized) ? normalized : null;
+}
+
+export function recordLedgerKey(identity: Omit<RecordLedgerIdentity, "journalId">): string {
+  return `${identity.profile}\u0000${identity.table}\u0000${identity.recordId}\u0000${identity.rowRevision}`;
+}
+
+export function canPreviewJournal(identity: RecordLedgerIdentity | null, current: Omit<RecordLedgerIdentity, "journalId">, dirty: boolean, isNew: boolean): boolean {
+  return !dirty && !isNew && !!identity?.journalId && recordLedgerKey(identity) === recordLedgerKey(current);
+}
+
+export function normalizeJournalResponse(response: any): JournalPreview {
+  const lines = Array.isArray(response?.lines) ? response.lines : [];
+  return {
+    id: text(response?.id),
+    name: text(value(response, "journal_name", "journalName")),
+    accountingDate: text(value(response, "accounting_date", "accountingDate")),
+    currency: text(response?.currency),
+    description: text(response?.description),
+    totalDebit: text(value(response, "total_debit", "totalDebit")),
+    totalCredit: text(value(response, "total_credit", "totalCredit")),
+    balance: text(response?.balance),
+    closed: response?.closed === true,
+    lines: lines.filter((line: any) => line?.deleted !== true).map((line: any) => ({
+      id: text(line?.id),
+      lineNumber: Number(value(line, "line_number", "lineNumber")) || 0,
+      side: journalSide(line?.side),
+      account: text(line?.account),
+      amount: text(line?.amount),
+      description: text(line?.description),
+      sourceTableName: text(value(line, "source_table_name", "sourceTableName")),
+      sourceRecordId: text(value(line, "source_record_id", "sourceRecordId")),
+      sourceRowRevision: text(value(line, "source_row_revision", "sourceRowRevision")),
+      originalAmount: text(value(line, "original_amount", "originalAmount")),
+      originalCurrency: text(value(line, "original_currency", "originalCurrency")),
+      conversionEvidenceId: text(value(line, "conversion_evidence_id", "conversionEvidenceId")),
+    })),
+  };
+}

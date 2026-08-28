@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey } from "./journalPreview.ts";
+
+test("normalizes sides, active lines, totals, and signed balance", () => {
+  const preview = normalizeJournalResponse({ id: "7", journal_name: "SALE", total_debit: "12.50", total_credit: "10.00", balance: "-2.50", lines: [
+    { id: "1", line_number: 1, side: 1, account: "311", amount: "12.50", deleted: false },
+    { id: "2", lineNumber: 2, side: "JOURNAL_SIDE_CREDIT", account: "604", amount: "10.00", deleted: false },
+    { id: "3", side: 1, deleted: true },
+  ] });
+  assert.deepEqual(preview.lines.map(({ side, account }) => ({ side, account })), [
+    { side: "Debit", account: "311" }, { side: "Credit", account: "604" },
+  ]);
+  assert.deepEqual([preview.totalDebit, preview.totalCredit, preview.balance], ["12.50", "10.00", "-2.50"]);
+});
+
+test("preserves original foreign currency and conversion evidence", () => {
+  const line = normalizeJournalResponse({ lines: [{ side: 2, source_table_name: "invoice", source_record_id: "12", source_row_revision: "4", original_amount: "100", original_currency: "USD", conversion_evidence_id: "44" }] }).lines[0];
+  assert.deepEqual([line.sourceTableName, line.sourceRecordId, line.sourceRowRevision, line.originalAmount, line.originalCurrency, line.conversionEvidenceId], ["invoice", "12", "4", "100", "USD", "44"]);
+});
+
+test("maps absent and invalid journal metadata to not posted", () => {
+  assert.equal(journalIdFromRecordResponse({ row: { data: { id: "2" } } }), null);
+  assert.equal(journalIdFromRecordResponse({ row: { journalId: 19 } }), "19");
+  assert.equal(journalIdFromRecordResponse({ journal_id: 0 }), null);
+});
+
+test("preview eligibility requires a clean committed exact current row", () => {
+  const identity = { profile: "p", table: "t", recordId: "9", rowRevision: 3, journalId: "8" };
+  const current = { profile: "p", table: "t", recordId: "9", rowRevision: 3 };
+  assert.equal(canPreviewJournal(identity, current, false, false), true);
+  assert.equal(canPreviewJournal(identity, current, true, false), false);
+  assert.equal(canPreviewJournal(identity, current, false, true), false);
+  assert.equal(canPreviewJournal(identity, { ...current, recordId: "10" }, false, false), false);
+  assert.notEqual(recordLedgerKey(current), recordLedgerKey({ ...current, rowRevision: 4 }));
+});

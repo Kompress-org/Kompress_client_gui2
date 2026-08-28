@@ -47,6 +47,7 @@ pub fn run() {
       commands::search::search_table,
       commands::search::search_versions,
       commands::search::search_journals,
+      commands::accounting::get_journal,
       commands::import_export::preview_csv,
       commands::import_export::import_csv,
       commands::import_export::preview_export,
