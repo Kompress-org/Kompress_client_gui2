@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Search, SearchX, Table2, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
 import { directRecordNumber, recordIdFromResponse } from "@/lib/forms/openExactRecord";
+import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit";
 
 const PAGE_SIZE = 50;
 
@@ -29,6 +30,10 @@ export default function SearchPage() {
   const [totalHint, setTotalHint] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const searchSequence = useRef(0);
+  const validationSequence = useRef(0);
+  const resultsRef = useRef<any[]>([]);
+  resultsRef.current = results;
 
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
 
@@ -41,6 +46,8 @@ export default function SearchPage() {
   }, [profile]);
 
   async function doSearch(nextOffset = 0, append = false) {
+    const requestId = ++searchSequence.current;
+    validationSequence.current += 1;
     if (!profile) { setError("Choose a workspace first (Home → Workspace)."); return; }
     if (!q.trim()) { setError("Enter a search query."); return; }
     const navigationNumber = directRecordNumber(q);
@@ -69,15 +76,19 @@ export default function SearchPage() {
     try {
       const tableName = tableFilter === "__all__" ? null : tableFilter;
       const res: any = await api.search(profile, tableName, q.trim(), PAGE_SIZE, nextOffset);
+      if (requestId !== searchSequence.current) return;
       const hits: any[] = res.hits ?? res.results ?? res ?? [];
       // Tantivy search is same engine as picker — row_display_values is the label
-      const mapped = hits.map((h: any) => ({
-        id: h.id,
+      const mapped = hits.map((h: any, index: number) => ({
+        key: `${requestId}:${nextOffset + index}`,
+        id: assessSearchHit(h).id,
         table_name: h.table_name ?? h.tableName ?? tableName ?? "",
         profile_name: h.profile_name ?? profile,
         label: (h.row_display_values ?? h.rowDisplayValues ?? []).join(" · ") || h.label || String(h.id),
         preview: h.content_json ?? h.preview ?? h.contentJson ?? "",
         raw: h,
+        assessment: assessSearchHit(h),
+        validation: "idle" as "idle" | "validating" | "stale",
       }));
       if (append) setResults((prev) => [...prev, ...mapped]);
       else setResults(mapped);
@@ -87,9 +98,36 @@ export default function SearchPage() {
       if (typeof total === "number") setTotalHint(`${total} total hit(s)`);
       else setTotalHint(mapped.length ? `${mapped.length}${hits.length === PAGE_SIZE ? "+" : ""} hit(s)` : "");
     } catch (e: any) {
+      if (requestId !== searchSequence.current) return;
       setError(String(e?.message ?? e));
     } finally {
-      setLoading(false);
+      if (requestId === searchSequence.current) setLoading(false);
+    }
+  }
+
+  async function openResult(result: any) {
+    const validationId = ++validationSequence.current;
+    if (result.assessment.kind === "stale") {
+      void doSearch(0, false);
+      return;
+    }
+    if (result.assessment.kind === "archived") {
+      if (ws.openExactRecord(result.profile_name, result.table_name, result.assessment.id, result.assessment.version)) nav("/record");
+      else void doSearch(0, false);
+      return;
+    }
+    setResults((current) => current.map((item) => item.key === result.key ? { ...item, validation: "validating" } : item));
+    try {
+      const response = await api.getRecord(result.profile_name, result.table_name, result.assessment.id);
+      if (validationId !== validationSequence.current) return;
+      if (!responseMatchesSearchHit(response, result.assessment.id)) throw new Error("Search hit no longer matches the current row.");
+      if (!resultsRef.current.some((item) => item.key === result.key)) return;
+      if (!ws.openExactRecord(result.profile_name, result.table_name, result.assessment.id)) throw new Error("Search hit has no openable workspace target.");
+      nav("/record");
+    } catch {
+      if (validationId === validationSequence.current) {
+        setResults((current) => current.map((item) => item.key === result.key ? { ...item, validation: "stale" } : item));
+      }
     }
   }
 
@@ -168,15 +206,16 @@ export default function SearchPage() {
             <>
               <ScrollArea className="max-h-[480px] md:hidden">
                 <div className="space-y-2 pr-3">
-                  {results.map((r: any, i: number) => (
-                    <div key={`${r.table_name}:${r.id}:${i}`} className="rounded-md border p-3">
+                  {results.map((r: any) => (
+                    <div key={r.key} className="rounded-md border p-3">
                       <div className="flex min-w-0 items-start justify-between gap-2">
                         <p className="min-w-0 break-words font-medium" title={r.label}>{r.label}</p>
                         <Badge variant="outline" className="shrink-0 font-mono text-xs"><Table2 className="mr-1 h-3 w-3" />{r.table_name}</Badge>
                       </div>
                       <p className="mt-2 break-words text-xs text-muted-foreground" title={r.preview}>{r.preview || "—"}</p>
-                      <Button className="mt-3 w-full" size="sm" variant="secondary" onClick={() => { if (ws.openExactRecord(r.profile_name, r.table_name, r.id)) nav("/record"); }}>
-                        <ExternalLink className="mr-1 h-3 w-3" /> Open
+                      <Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-2">{r.validation === "stale" ? "Stale/unavailable" : r.assessment.label}</Badge>
+                      <Button className="mt-3 w-full" size="sm" variant="secondary" disabled={r.validation === "validating"} onClick={() => openResult(r)}>
+                        <ExternalLink className="mr-1 h-3 w-3" /> {r.validation === "validating" ? "Validating…" : r.validation === "stale" || r.assessment.kind === "stale" ? "Refresh / retry" : "Open"}
                       </Button>
                     </div>
                   ))}
@@ -189,14 +228,14 @@ export default function SearchPage() {
                       <TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead>Preview</TableHead><TableHead className="w-[100px] text-right"></TableHead></TableRow>
                     </TableHeader>
                     <TableBody>
-                      {results.map((r: any, i: number) => (
-                        <TableRow key={`${r.table_name}:${r.id}:${i}`}>
-                          <TableCell className="font-medium max-w-[260px] truncate" title={r.label}>{r.label}</TableCell>
+                      {results.map((r: any) => (
+                        <TableRow key={r.key}>
+                          <TableCell className="font-medium max-w-[260px] truncate" title={r.label}><div>{r.label}</div><Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{r.validation === "stale" ? "Stale/unavailable" : r.assessment.label}</Badge></TableCell>
                           <TableCell><Badge variant="outline" className="font-mono text-xs"><Table2 className="mr-1 h-3 w-3" />{r.table_name}</Badge></TableCell>
                           <TableCell className="text-muted-foreground truncate max-w-[320px] text-xs" title={r.preview}>{r.preview || "—"}</TableCell>
                           <TableCell className="text-right">
-                            <Button size="sm" variant="secondary" onClick={() => { if (ws.openExactRecord(r.profile_name, r.table_name, r.id)) nav("/record"); }}>
-                              <ExternalLink className="mr-1 h-3 w-3" /> Open
+                            <Button size="sm" variant="secondary" disabled={r.validation === "validating"} onClick={() => openResult(r)}>
+                              <ExternalLink className="mr-1 h-3 w-3" /> {r.validation === "validating" ? "Checking…" : r.validation === "stale" || r.assessment.kind === "stale" ? "Retry" : "Open"}
                             </Button>
                           </TableCell>
                         </TableRow>
