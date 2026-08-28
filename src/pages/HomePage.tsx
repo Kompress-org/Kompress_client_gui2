@@ -9,13 +9,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Database, RefreshCw, Table2, ArrowRight, Layers } from "lucide-react";
+import { exactResponseMatchesTarget } from "@/lib/forms/recentRecords";
+import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
+import { Database, RefreshCw, Table2, ArrowRight, Layers, History } from "lucide-react";
+
+function recentKey(target: ExactRecordTarget): string {
+  return `${target.profile}/${target.table}/${target.id}/${target.version ?? "current"}`;
+}
 
 export default function HomePage() {
   const ws = useWorkspace();
   const nav = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [openingRecent, setOpeningRecent] = useState("");
+  const [unavailableRecent, setUnavailableRecent] = useState<Record<string, string>>({});
 
   async function loadProfiles() {
     setLoading(true);
@@ -37,6 +45,29 @@ export default function HomePage() {
   }, []);
 
   const empty = !loading && ws.profiles.length === 0;
+
+  async function openRecent(target: ExactRecordTarget) {
+    const key = recentKey(target);
+    setOpeningRecent(key);
+    setUnavailableRecent((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    try {
+      const response = target.version
+        ? await api.getRecordVersion(target.profile, target.table, target.id, target.version)
+        : await api.getRecord(target.profile, target.table, target.id);
+      if (!exactResponseMatchesTarget(response, target)) throw new Error("The exact record response did not contain the requested row ID.");
+      ws.rememberRecord(target.profile, target.table, target.id, target.version);
+      if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) throw new Error("The saved record metadata is malformed.");
+      nav("/record");
+    } catch (cause: any) {
+      setUnavailableRecent((current) => ({ ...current, [key]: String(cause?.message ?? cause) }));
+    } finally {
+      setOpeningRecent("");
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -94,6 +125,44 @@ export default function HomePage() {
           )}
         </CardContent>
       </Card>
+
+      {ws.recentRecords.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base"><History className="h-4 w-4 text-primary" /> Continue working</CardTitle>
+            <CardDescription>Recently opened exact records on this device.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="divide-y rounded-md border">
+              {ws.recentRecords.slice(0, 8).map((target) => {
+                const key = recentKey(target);
+                const unavailable = unavailableRecent[key];
+                const opening = openingRecent === key;
+                return (
+                  <div key={key} className="flex items-center gap-3 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{target.profile} / {target.table} / #{target.id}</p>
+                      <p className={unavailable ? "text-xs text-destructive" : "text-xs text-muted-foreground"} title={unavailable || undefined}>
+                        {unavailable ? "Unavailable or stale" : target.version ? `Archived v${target.version}` : "Current"}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={unavailable ? "outline" : "ghost"}
+                      disabled={!!openingRecent}
+                      aria-label={`${unavailable ? "Retry" : "Open"} ${target.profile} ${target.table} record ${target.id}${target.version ? ` archived version ${target.version}` : " current"}`}
+                      onClick={() => openRecent(target)}
+                    >
+                      {opening ? "Checking…" : unavailable ? "Retry" : "Open"}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {!empty && !loading && ws.selectedProfile && (
         <Card className="bg-muted/20">

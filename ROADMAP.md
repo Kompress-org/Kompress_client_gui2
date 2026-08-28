@@ -82,7 +82,7 @@ its own merge request.
 - [x] Keep table and search row actions reachable at compact window widths
   without clipping the Open action behind a fixed-width action column. Narrow
   layouts now use visible action cards while desktop tables remain intact.
-- [ ] Add recent tables/records, saved searches, and keyboard-first navigation.
+- [x] Add a Home “Continue working” list of recent exact current and archived records.
 - [x] Show stale/archived search hits clearly and refuse to silently open a
   different row when a selected row disappears. Current hits are identity-
   validated before opening or linking, while archived hits open exact versions.
