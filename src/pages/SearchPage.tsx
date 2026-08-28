@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -15,6 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Search, SearchX, Table2, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
 import { directRecordNumber, recordIdFromResponse } from "@/lib/forms/openExactRecord";
 import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit";
+import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
 
 const PAGE_SIZE = 50;
 
@@ -30,12 +31,20 @@ export default function SearchPage() {
   const [totalHint, setTotalHint] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
+  const resultsId = useId();
   const searchSequence = useRef(0);
   const validationSequence = useRef(0);
   const resultsRef = useRef<any[]>([]);
   resultsRef.current = results;
 
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
+
+  useEffect(() => {
+    if (highlightedIndex === null) return;
+    document.getElementById(`${resultsId}-mobile-result-${highlightedIndex}`)?.scrollIntoView({ block: "nearest" });
+    document.getElementById(`${resultsId}-desktop-result-${highlightedIndex}`)?.scrollIntoView({ block: "nearest" });
+  }, [highlightedIndex, resultsId]);
 
   useEffect(() => {
     if (!profile) return;
@@ -71,6 +80,7 @@ export default function SearchPage() {
       }
       return;
     }
+    if (!append) setHighlightedIndex(null);
     setLoading(true);
     setError("");
     try {
@@ -106,6 +116,7 @@ export default function SearchPage() {
   }
 
   async function openResult(result: any) {
+    if (result.validation === "validating") return;
     const validationId = ++validationSequence.current;
     if (result.assessment.kind === "stale") {
       void doSearch(0, false);
@@ -135,6 +146,21 @@ export default function SearchPage() {
     doSearch(0, false);
   }
 
+  function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (results.length === 0) return;
+      event.preventDefault();
+      setHighlightedIndex((current) => nextPickerIndex(current, results.length, event.key === "ArrowDown" ? 1 : -1));
+    } else if (event.key === "Enter" && highlightedIndex !== null) {
+      event.preventDefault();
+      const result = results[highlightedIndex];
+      if (result) void openResult(result);
+    } else if (event.key === "Enter") {
+      handleSearch();
+    }
+  }
+
   function handleLoadMore() {
     doSearch(offset + PAGE_SIZE, true);
   }
@@ -162,9 +188,23 @@ export default function SearchPage() {
           <div className="flex flex-wrap gap-2">
             <div className="flex-1 min-w-[240px] relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search… e.g. ACME, %status:active, or :6" onKeyDown={(e) => e.key === "Enter" && handleSearch()} className="pl-9" />
+              <Input
+                value={q}
+                onChange={(e) => { setQ(e.target.value); setHighlightedIndex(null); }}
+                placeholder="Search… e.g. ACME, %status:active, or :6"
+                onKeyDown={handleSearchKeyDown}
+                className="pl-9"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={results.length > 0}
+                aria-controls={`${resultsId}-mobile ${resultsId}-desktop`}
+                aria-describedby={`${resultsId}-selection-status`}
+              />
+              <p id={`${resultsId}-selection-status`} className="sr-only" aria-live="polite">
+                {highlightedIndex === null ? "" : `Result ${highlightedIndex + 1} of ${results.length} selected: ${results[highlightedIndex]?.label ?? ""}`}
+              </p>
             </div>
-            <Select value={tableFilter} onValueChange={setTableFilter}>
+            <Select value={tableFilter} onValueChange={(value) => { setTableFilter(value); setHighlightedIndex(null); }}>
               <SelectTrigger className="w-[200px]"><SelectValue placeholder="All tables" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="__all__">All tables</SelectItem>
@@ -204,10 +244,17 @@ export default function SearchPage() {
             </div>
           ) : (
             <>
-              <ScrollArea className="max-h-[480px] md:hidden">
+              <ScrollArea id={`${resultsId}-mobile`} role="listbox" aria-label="Search results" className="max-h-[480px] md:hidden">
                 <div className="space-y-2 pr-3">
-                  {results.map((r: any) => (
-                    <div key={r.key} className="rounded-md border p-3">
+                  {results.map((r: any, index: number) => (
+                    <div
+                      key={r.key}
+                      id={`${resultsId}-mobile-result-${index}`}
+                      role="option"
+                      aria-selected={highlightedIndex === index}
+                      onMouseEnter={() => setHighlightedIndex(index)}
+                      className={`rounded-md border p-3 ${highlightedIndex === index ? "bg-accent ring-2 ring-primary" : ""}`}
+                    >
                       <div className="flex min-w-0 items-start justify-between gap-2">
                         <p className="min-w-0 break-words font-medium" title={r.label}>{r.label}</p>
                         <Badge variant="outline" className="shrink-0 font-mono text-xs"><Table2 className="mr-1 h-3 w-3" />{r.table_name}</Badge>
@@ -221,15 +268,21 @@ export default function SearchPage() {
                   ))}
                 </div>
               </ScrollArea>
-              <div className="hidden rounded-md border overflow-hidden md:block">
+              <div id={`${resultsId}-desktop`} className="hidden rounded-md border overflow-hidden md:block">
                 <ScrollArea className="max-h-[480px]">
                   <Table>
                     <TableHeader className="sticky top-0 bg-card z-10">
                       <TableRow><TableHead>Label</TableHead><TableHead>Table</TableHead><TableHead>Preview</TableHead><TableHead className="w-[100px] text-right"></TableHead></TableRow>
                     </TableHeader>
                     <TableBody>
-                      {results.map((r: any) => (
-                        <TableRow key={r.key}>
+                      {results.map((r: any, index: number) => (
+                        <TableRow
+                          key={r.key}
+                          id={`${resultsId}-desktop-result-${index}`}
+                          aria-selected={highlightedIndex === index}
+                          data-state={highlightedIndex === index ? "selected" : undefined}
+                          onMouseEnter={() => setHighlightedIndex(index)}
+                        >
                           <TableCell className="font-medium max-w-[260px] truncate" title={r.label}><div>{r.label}</div><Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{r.validation === "stale" ? "Stale/unavailable" : r.assessment.label}</Badge></TableCell>
                           <TableCell><Badge variant="outline" className="font-mono text-xs"><Table2 className="mr-1 h-3 w-3" />{r.table_name}</Badge></TableCell>
                           <TableCell className="text-muted-foreground truncate max-w-[320px] text-xs" title={r.preview}>{r.preview || "—"}</TableCell>
