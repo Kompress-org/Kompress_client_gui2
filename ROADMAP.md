@@ -36,6 +36,9 @@ its own merge request.
 - [x] Add versioned, profile/table/row-scoped local draft snapshots with
   explicit Restore and Discard actions, debounced recovery writes, and save
   failure retention for crash-safe Record editing.
+- [x] Make the related-record picker usable without a mouse: ↑/↓ highlight
+  results, Enter selects the highlighted row, empty states are safe, and
+  stale async searches cannot replace a newer query's results.
 
 ## Optional spreadsheet workspace
 
