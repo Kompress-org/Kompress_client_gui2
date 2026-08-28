@@ -26,6 +26,9 @@ its own merge request.
   cover the no-accidental-submit behavior with a regression test. While
   editing, header actions leave the tab sequence; Escape confirms discard;
   Ctrl/Cmd+S saves only a dirty, idle draft.
+- [x] Make Tab/Shift+Tab move through editable Record fields predictably,
+  skipping computed and filter-locked fields without wrapping into tools or
+  destructive actions. Boundaries leave the field sequence without submitting.
 - [ ] Replace the ledger placeholder with a real, read-only posting preview
   that shows source values, rates, journal lines, and validation failures.
 - [ ] Add recoverable local draft snapshots for crashes and explicit discard.
