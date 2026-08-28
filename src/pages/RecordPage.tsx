@@ -32,7 +32,7 @@ import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFiel
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
 import { exactRecordNavigation, exactRecordTarget, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
-import { adjacentEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
+import { adjacentEditableField, firstEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
 import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
@@ -940,7 +940,9 @@ export default function RecordPage() {
         clearCommittedRowLedger();
         setForm(next);
         setViewingArchived(false);
-        setActive(0);
+        setActive(firstEditableField(
+          fieldViews.map((field) => ({ computed: field.def.isComputed, filterLocked: field.filterLocked })),
+        ) ?? 0);
         setEditing(true);
       } else {
         await loadRecord(savedRecordId || undefined);
@@ -1314,7 +1316,9 @@ export default function RecordPage() {
                   clearCommittedRowLedger();
                   setForm(next);
                   setViewingArchived(false);
-                  setActive(0);
+                  setActive(firstEditableField(
+                    fieldViews.map((field) => ({ computed: field.def.isComputed, filterLocked: field.filterLocked })),
+                  ) ?? 0);
                   setEditing(true);
                 }}>New</Button>
               </>
