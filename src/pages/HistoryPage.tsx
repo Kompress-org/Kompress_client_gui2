@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -12,9 +12,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { History, Search, SearchX, Clock, Eye, Database, RefreshCw } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { History, Search, SearchX, Clock, Eye, Database, RefreshCw, ChevronDown } from "lucide-react";
 import { archivedTargetFromHit, archivedVersionFromHit } from "@/lib/forms/historyVersionTarget";
+import { historyPreviewValue, normalizeHistoryPreview, type HistoryPreviewPayload } from "@/lib/forms/historyPreview";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
+
+type PreviewState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "data"; payload: HistoryPreviewPayload };
 
 export default function HistoryPage() {
   const ws = useWorkspace();
@@ -23,16 +31,17 @@ export default function HistoryPage() {
   const table = ws.selectedTable;
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<any[]>([]);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [searchBusy, setSearchBusy] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewJson, setPreviewJson] = useState("");
-  const [previewMeta, setPreviewMeta] = useState("");
+  const [previewState, setPreviewState] = useState<PreviewState>({ status: "idle" });
+  const [previewMeta, setPreviewMeta] = useState<any>(null);
   const [previewTarget, setPreviewTarget] = useState<ExactRecordTarget | null>(null);
+  const previewRequestRef = useRef(0);
 
   async function search() {
-    if (!profile || !table) { setError("Choose a workspace and table first (Home → Tables → Open)."); return; }
-    setBusy(true); setError("");
+    if (!profile || !table) { setSearchError("Choose a workspace and table first (Home → Tables → Open)."); return; }
+    setSearchBusy(true); setSearchError("");
     try {
       const res: any = await api.searchHistory(profile, table, q.trim());
       const hits: any[] = res.hits ?? res.results ?? [];
@@ -45,22 +54,30 @@ export default function HistoryPage() {
         profile_name: h.profile_name ?? profile,
         raw: h,
       })));
-      if (hits.length === 0) setError("");
-    } catch(e:any){ setError(String(e?.message ?? e)); } finally { setBusy(false); }
+      if (hits.length === 0) setSearchError("");
+    } catch(e:any){ setSearchError(String(e?.message ?? e)); } finally { setSearchBusy(false); }
   }
 
   async function openVersion(hit: any) {
     const target = archivedTargetFromHit(hit.raw ?? hit, profile, table);
-    if (!target?.version) { setError("Missing or invalid id or version for this archived row."); return; }
-    setBusy(true); setError("");
+    if (!target?.version) return;
+    const version = target.version;
+    const requestId = ++previewRequestRef.current;
+    setPreviewTarget(target);
+    setPreviewMeta({ ...hit, profile_name: target.profile, table_name: target.table });
+    setPreviewState({ status: "loading" });
+    setPreviewOpen(true);
     try {
-      const data: any = await api.getRecordVersion(target.profile, target.table, target.id, target.version);
-      setPreviewJson(JSON.stringify(data, null, 2));
-      setPreviewMeta(`Archived version ${target.version} of ${target.table} #${target.id} — ${target.profile}`);
-      setPreviewTarget(target);
-      setPreviewOpen(true);
-      // Also navigate on demand is available via button inside dialog
-    } catch(e:any){ setError(String(e?.message ?? e)); } finally { setBusy(false); }
+      const data: any = await api.getRecordVersion(target.profile, target.table, target.id, version);
+      if (requestId !== previewRequestRef.current) return;
+      const payload = normalizeHistoryPreview(data);
+      setPreviewState(payload
+        ? { status: "data", payload }
+        : { status: "error", message: "This archived version returned no readable row payload." });
+    } catch(e:any){
+      if (requestId !== previewRequestRef.current) return;
+      setPreviewState({ status: "error", message: String(e?.message ?? e) });
+    }
   }
 
   if (!profile || !table) {
@@ -91,7 +108,7 @@ export default function HistoryPage() {
         </div>
         <Badge variant="secondary" className="ml-auto">{rows.length} archived row(s)</Badge>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {searchError && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{searchError}</AlertDescription></Alert>}
 
       <Card>
         <CardHeader className="pb-3">
@@ -104,8 +121,8 @@ export default function HistoryPage() {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input value={q} onChange={(e)=>setQ(e.target.value)} placeholder="Search archived… e.g. INV-001 or %status:archived" className="pl-9" onKeyDown={(e)=>e.key==="Enter" && search()} />
             </div>
-            <Button onClick={search} disabled={busy}>{busy?"Searching…":"Search"}</Button>
-            <Button variant="outline" disabled={busy || !q} onClick={() => { setQ(""); setRows([]); }}><RefreshCw className="h-4 w-4" /></Button>
+            <Button onClick={search} disabled={searchBusy}>{searchBusy?"Searching…":"Search"}</Button>
+            <Button variant="outline" disabled={searchBusy || !q} onClick={() => { setQ(""); setRows([]); }}><RefreshCw className="h-4 w-4" /></Button>
           </div>
           <p className="text-xs text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" /> Archived rows are immutable — opening a version shows that revision, not the latest.</p>
         </CardContent>
@@ -115,12 +132,12 @@ export default function HistoryPage() {
         <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
           <div>
             <CardTitle className="text-base">Results</CardTitle>
-            <CardDescription>{busy ? "Searching archived rows…" : rows.length ? `${rows.length} archived row(s)` : "No archived rows yet"}</CardDescription>
+            <CardDescription>{searchBusy ? "Searching archived rows…" : rows.length ? `${rows.length} archived row(s)` : "No archived rows yet"}</CardDescription>
           </div>
-          {busy && <Badge>Working…</Badge>}
+          {searchBusy && <Badge>Working…</Badge>}
         </CardHeader>
         <CardContent>
-          {busy ? (
+          {searchBusy ? (
             <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
           ) : rows.length === 0 ? (
             <div className="py-10 text-center space-y-2">
@@ -136,14 +153,18 @@ export default function HistoryPage() {
                     <TableRow><TableHead>Label</TableHead><TableHead>Version</TableHead><TableHead>Archived</TableHead><TableHead className="w-[140px] text-right"></TableHead></TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rows.map((r:any,i:number)=>(
-                      <TableRow key={`${r.id}:${r.version}:${i}`}>
+                    {rows.map((r:any,i:number)=>{
+                      const target = archivedTargetFromHit(r.raw ?? r, profile, table);
+                      return <TableRow key={`${r.id}:${r.version}:${i}`}>
                         <TableCell className="font-medium max-w-[320px] truncate" title={r.label}>{r.label}</TableCell>
-                        <TableCell><Badge variant="outline" className="font-mono text-xs">v{r.version}</Badge></TableCell>
+                        <TableCell>{target
+                          ? <Badge variant="outline" className="font-mono text-xs">v{target.version}</Badge>
+                          : <span className="text-xs font-medium text-destructive">Unavailable — invalid ID or version</span>}
+                        </TableCell>
                         <TableCell className="text-xs text-muted-foreground truncate max-w-[180px]">{r.archived_at || "—"}</TableCell>
-                        <TableCell className="text-right"><Button size="sm" variant="secondary" onClick={()=>openVersion(r)}><Eye className="mr-1 h-3 w-3" /> Open version</Button></TableCell>
-                      </TableRow>
-                    ))}
+                        <TableCell className="text-right"><Button size="sm" variant="secondary" disabled={!target} onClick={()=>openVersion(r)}><Eye className="mr-1 h-3 w-3" /> Open version</Button></TableCell>
+                      </TableRow>;
+                    })}
                   </TableBody>
                 </Table>
               </ScrollArea>
@@ -156,15 +177,45 @@ export default function HistoryPage() {
         <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>Archived version preview</DialogTitle>
-            <DialogDescription className="whitespace-pre-wrap break-words">{previewMeta}</DialogDescription>
+            <DialogDescription>This is the immutable archived revision, not the current record.</DialogDescription>
           </DialogHeader>
           <Separator />
-          <ScrollArea className="flex-1 min-h-0">
-            <pre className="rounded-lg border bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-words">{previewJson || "No content."}</pre>
+          <div className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-md border bg-muted/40 p-3 text-sm sm:grid-cols-3">
+            <div><p className="text-xs text-muted-foreground">Profile</p><p className="font-medium break-all">{previewMeta?.profile_name ?? "—"}</p></div>
+            <div><p className="text-xs text-muted-foreground">Table</p><p className="font-medium break-all">{previewMeta?.table_name ?? "—"}</p></div>
+            <div><p className="text-xs text-muted-foreground">Row ID</p><p className="font-mono font-medium break-all">{previewTarget?.id ?? "—"}</p></div>
+            <div><p className="text-xs text-muted-foreground">Version</p><p className="font-mono font-medium">{previewTarget ? `v${previewTarget.version}` : "—"}</p></div>
+            <div className="col-span-2"><p className="text-xs text-muted-foreground">Archived at</p><p className="font-medium break-words">{previewMeta?.archived_at || "—"}</p></div>
+          </div>
+          <ScrollArea className="flex-1 min-h-0 pr-3">
+            {previewState.status === "loading" && <div className="space-y-2 py-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>}
+            {previewState.status === "error" && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">Preview unavailable: {previewState.message}</AlertDescription></Alert>}
+            {previewState.status === "data" && <div className="space-y-4 py-2">
+              {previewState.payload.fields.length ? (
+                <div className="rounded-md border">
+                  {previewState.payload.fields.map((field, index) => <div key={field.name} className={`grid gap-1 p-3 sm:grid-cols-[minmax(140px,1fr)_2fr] ${index ? "border-t" : ""}`}>
+                    <div className="text-sm font-medium break-words">{field.name}</div>
+                    <div className="text-sm whitespace-pre-wrap break-words">{historyPreviewValue(field.value)}</div>
+                  </div>)}
+                </div>
+              ) : <p className="rounded-md border p-4 text-sm text-muted-foreground">No business fields are present in this archived payload.</p>}
+              {previewState.payload.systemFields.length > 0 && <div>
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">System fields</p>
+                <div className="rounded-md border bg-muted/30">
+                  {previewState.payload.systemFields.map((field, index) => <div key={field.name} className={`grid grid-cols-[minmax(120px,1fr)_2fr] gap-2 px-3 py-2 text-xs ${index ? "border-t" : ""}`}>
+                    <span className="font-mono font-medium">{field.name}</span><span className="whitespace-pre-wrap break-words">{historyPreviewValue(field.value)}</span>
+                  </div>)}
+                </div>
+              </div>}
+              <Collapsible>
+                <CollapsibleTrigger asChild><Button variant="ghost" size="sm"><ChevronDown className="mr-1 h-4 w-4" /> Raw JSON diagnostics</Button></CollapsibleTrigger>
+                <CollapsibleContent><pre className="mt-2 rounded-lg border bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-words">{JSON.stringify(previewState.payload.raw, null, 2)}</pre></CollapsibleContent>
+              </Collapsible>
+            </div>}
           </ScrollArea>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setPreviewOpen(false)}>Close</Button>
-            <Button disabled={!previewTarget} onClick={() => {
+            <Button disabled={!previewTarget || previewState.status !== "data"} onClick={() => {
               if (!previewTarget || !ws.openExactRecord(previewTarget.profile, previewTarget.table, previewTarget.id, previewTarget.version)) return;
               setPreviewOpen(false);
               nav("/record");
