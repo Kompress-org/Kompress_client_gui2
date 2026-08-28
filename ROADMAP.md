@@ -92,8 +92,12 @@ its own merge request.
 
 ## Steel editor and quality
 
-- [ ] Add Steel syntax highlighting, completion, and diagnostics through an
-  LSP-backed editor surface while preserving server validation.
+- [x] Add Steel syntax highlighting, completion, and diagnostics through an
+  embedded LSP-backed editor surface while preserving server validation. The
+  Logic page now uses a dependency-free language server for token spans,
+  semantic-token ranges, precise structural diagnostics, and schema-aware
+  completions; the server remains authoritative for parsing, links, types,
+  dependencies, and persistence.
 - [ ] Add accessibility checks for keyboard focus, screen-reader labels,
   contrast, and compact/comfortable layouts.
 - [ ] Keep a lightweight Tauri smoke matrix for login, search exact-open,
