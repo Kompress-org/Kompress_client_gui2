@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -210,6 +211,16 @@ export function SteelEditor({
     languageServer.didClose({ textDocument: { uri: documentUri } });
   }, [documentUri, languageServer]);
 
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    // Let the page own vertical scrolling. A fixed-height, overflow-auto editor
+    // creates a second vertical scrollbar beside the page scrollbar.
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.max(288, textarea.scrollHeight)}px`;
+  }, [value]);
+
   function syncScroll(event: UIEvent<HTMLTextAreaElement>) {
     const { scrollLeft, scrollTop } = event.currentTarget;
     if (highlightRef.current) {
@@ -363,7 +374,7 @@ export function SteelEditor({
           aria-haspopup="listbox"
           aria-invalid={errorCount > 0}
           className={cn(
-            "relative z-20 block h-[clamp(18rem,45vh,36rem)] min-h-64 w-full max-w-full resize-y overflow-auto bg-transparent py-3 pl-[3.5rem] pr-3",
+            "relative z-20 block min-h-72 w-full max-w-full resize-none overflow-x-auto overflow-y-hidden bg-transparent py-3 pl-[3.5rem] pr-3",
             "whitespace-pre font-mono text-sm leading-5 text-transparent caret-foreground outline-none placeholder:text-muted-foreground/60",
             "selection:bg-primary/25 disabled:cursor-not-allowed",
           )}
@@ -426,7 +437,7 @@ export function SteelEditor({
         {status}
       </div>
 
-      <div className="max-h-48 space-y-1 overflow-y-auto overscroll-contain pr-1" aria-label="Steel diagnostics">
+      <div className="space-y-1" aria-label="Steel diagnostics">
         {analysis.diagnostics.length === 0 ? (
           <p className="text-xs text-muted-foreground">No editor diagnostics.</p>
         ) : (

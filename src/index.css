@@ -114,8 +114,17 @@
     @apply border-border outline-ring/50;
   }
 
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
+    margin: 0;
     font-family: var(--app-font-family, var(--font-sans));
     font-feature-settings: "rlig" 1, "calt" 1;
   }
