@@ -39,6 +39,8 @@ its own merge request.
 - [x] Make the related-record picker usable without a mouse: ↑/↓ highlight
   results, Enter selects the highlighted row, empty states are safe, and
   stale async searches cannot replace a newer query's results.
+- [x] Keep Save & next anchored to the row that was actually saved, including
+  newly created rows, so copy carry rules work during rapid data entry.
 
 ## Optional spreadsheet workspace
 
