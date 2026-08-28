@@ -439,7 +439,7 @@ export default function SettingsPage() {
               <div className="space-y-2">
                 <Label>{tr("msg-font-size")}</Label>
                 <Select value={String(draft.fontSize)} onValueChange={(value) => updateDraft({ fontSize: Number(value) })}>
-                  <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="w-24"><SelectValue /></SelectTrigger>
                   <SelectContent>{fontSizeOptions.map((fontSize) => <SelectItem key={fontSize} value={String(fontSize)}>{fontSize}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
