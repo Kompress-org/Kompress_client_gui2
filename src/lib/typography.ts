@@ -1,3 +1,5 @@
+import { settingsDraftFromResponse } from "@/lib/settings/config";
+
 const DEFAULT_FONT_SIZE = 14;
 const MIN_FONT_SIZE = 10;
 const MAX_FONT_SIZE = 24;
@@ -7,13 +9,11 @@ export type TypographySettings = {
   fontSize: number;
 };
 
-export function typographyFromSettings(settings: any): TypographySettings {
-  const raw = typeof settings?.raw === "string" ? settings.raw : "";
-  const rawFamily = raw.match(/^\s*font_family\s*=\s*"([^"]*)"/m)?.[1];
-  const rawSize = raw.match(/^\s*font_size\s*=\s*(\d+)/m)?.[1];
+export function typographyFromSettings(settings: unknown): TypographySettings {
+  const draft = settingsDraftFromResponse(settings, "");
   return {
-    fontFamily: settings?.gui?.font_family ?? settings?.font_family ?? rawFamily ?? "",
-    fontSize: Number(settings?.gui?.font_size ?? settings?.font_size ?? rawSize ?? DEFAULT_FONT_SIZE),
+    fontFamily: draft.fontFamily,
+    fontSize: Number.isFinite(draft.fontSize) ? draft.fontSize : DEFAULT_FONT_SIZE,
   };
 }
 

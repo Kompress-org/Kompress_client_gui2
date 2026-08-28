@@ -9,6 +9,7 @@ import { api } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
 import { applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
 import { applyTypography, typographyFromSettings } from "@/lib/typography";
+import { themeFromSettings } from "@/lib/settings/config";
 import {
   canManage,
   canOpenAdmin,
@@ -83,8 +84,8 @@ export default function App() {
 
   useEffect(() => {
     api.getEndpoint().then((e) => conn.setEndpoint(e)).catch(() => {});
-    api.getSettings().then((s: any) => {
-      const theme = s?.theme ?? s?.raw?.match(/theme\s*=\s*"([^"]+)"/)?.[1] ?? "ayu_dark";
+    api.getSettings().then((s) => {
+      const theme = themeFromSettings(s);
       try { localStorage.setItem("app:theme", theme); } catch {}
       applyTheme(themeFor(theme));
       document.documentElement.classList.toggle("dark", isDarkTheme(theme));

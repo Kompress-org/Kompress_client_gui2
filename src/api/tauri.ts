@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
 
 type AuthSession = { token: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string };
 type RecordId = string | number;
@@ -70,8 +71,8 @@ export const api = {
 
   searchHistory: (profileName: string, tableName: string, query: string) => invoke<any>("search_history", { profileName, tableName, query }),
 
-  getSettings: () => invoke<any>("get_settings"),
-  saveSettings: (patch: Record<string, any>) => invoke<any>("save_settings", { patch }),
+  getSettings: () => invoke<SettingsResponse>("get_settings"),
+  saveSettings: (patch: SettingsPatch) => invoke<{ saved: boolean }>("save_settings", { patch }),
   listThemes: () => invoke<string[]>("list_themes"),
   getRecordNavigation: (tablePath: string) => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("get_record_navigation", { tablePath }),
   setRecordNavigation: (tablePath: string, mode: "inherit" | "id" | "position") => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("set_record_navigation", { tablePath, mode }),

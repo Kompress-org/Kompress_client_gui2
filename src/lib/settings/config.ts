@@ -1,0 +1,93 @@
+export type SettingsLanguage = "en" | "sk" | "cs";
+
+export type SettingsDraft = {
+  theme: string;
+  language: SettingsLanguage;
+  fontFamily: string;
+  fontSize: number;
+  gpu: boolean;
+  endpoint: string;
+};
+
+export type SettingsResponse = {
+  colors: { theme: string };
+  gui: {
+    font_family: string;
+    font_size: number;
+    gpu_renderer: boolean;
+  };
+  i18n: { language: SettingsLanguage };
+  connection: { grpc_endpoint: string };
+  source: "defaults" | "config";
+};
+
+export type SettingsPatch = Partial<{
+  "colors.theme": string;
+  "gui.font_family": string;
+  "gui.font_size": number;
+  "gui.gpu_renderer": boolean;
+  "gui.use_gpu_renderer": boolean;
+  "i18n.language": SettingsLanguage;
+  "connection.grpc_endpoint": string;
+}>;
+
+export const DEFAULT_SETTINGS: SettingsDraft = {
+  theme: "ayu_dark",
+  language: "en",
+  fontFamily: "",
+  fontSize: 14,
+  gpu: true,
+  endpoint: "http://[::1]:50051",
+};
+
+type RecordValue = Record<string, unknown>;
+
+function asRecord(value: unknown): RecordValue {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as RecordValue
+    : {};
+}
+
+function stringValue(value: unknown, fallback: string, requireValue = false): string {
+  if (typeof value !== "string") return fallback;
+  return requireValue && value.trim().length === 0 ? fallback : value;
+}
+
+function numberValue(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function booleanValue(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function languageValue(value: unknown, fallback: SettingsLanguage): SettingsLanguage {
+  return value === "en" || value === "sk" || value === "cs" ? value : fallback;
+}
+
+export function settingsDraftFromResponse(response: unknown, runtimeEndpoint: string): SettingsDraft {
+  const root = asRecord(response);
+  const colors = asRecord(root.colors);
+  const gui = asRecord(root.gui);
+  const i18n = asRecord(root.i18n);
+  const connection = asRecord(root.connection);
+  const endpoint = typeof runtimeEndpoint === "string" && runtimeEndpoint.trim().length > 0
+    ? runtimeEndpoint
+    : stringValue(connection.grpc_endpoint, stringValue(root.grpc_endpoint, DEFAULT_SETTINGS.endpoint), true);
+
+  return {
+    theme: stringValue(colors.theme, stringValue(root.theme, DEFAULT_SETTINGS.theme, true), true),
+    language: languageValue(i18n.language, languageValue(root.language, DEFAULT_SETTINGS.language)),
+    fontFamily: stringValue(gui.font_family, stringValue(root.font_family, DEFAULT_SETTINGS.fontFamily)),
+    fontSize: numberValue(gui.font_size, numberValue(root.font_size, DEFAULT_SETTINGS.fontSize)),
+    gpu: booleanValue(
+      gui.gpu_renderer,
+      booleanValue(gui.use_gpu_renderer, booleanValue(root.gpu_renderer, booleanValue(root.use_gpu_renderer, DEFAULT_SETTINGS.gpu))),
+    ),
+    endpoint,
+  };
+}
+
+export function themeFromSettings(response: unknown): string {
+  return settingsDraftFromResponse(response, "").theme;
+}

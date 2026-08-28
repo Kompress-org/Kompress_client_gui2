@@ -15,55 +15,12 @@ import { applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
 import { applyTypography } from "@/lib/typography";
 import { CURATED_THEMES } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
+import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from "@/lib/settings/config";
 
 const settingsTabClassName =
   "px-4 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground";
 const unsavedToastId = "settings-unsaved";
 const sessionDraftKey = "settings:session-draft";
-
-type SettingsDraft = {
-  theme: string;
-  language: string;
-  fontFamily: string;
-  fontSize: number;
-  gpu: boolean;
-  endpoint: string;
-};
-
-const defaultSettings: SettingsDraft = {
-  theme: "ayu_dark",
-  language: "en",
-  fontFamily: "",
-  fontSize: 14,
-  gpu: true,
-  endpoint: "http://[::1]:50051",
-};
-
-function rawString(raw: string, key: string, fallback: string) {
-  return raw.match(new RegExp(`^\\s*${key}\\s*=\\s*"([^"]*)"`, "m"))?.[1] ?? fallback;
-}
-
-function rawNumber(raw: string, key: string, fallback: number) {
-  const value = raw.match(new RegExp(`^\\s*${key}\\s*=\\s*(\\d+)`, "m"))?.[1];
-  return value === undefined ? fallback : Number(value);
-}
-
-function rawBoolean(raw: string, key: string, fallback: boolean) {
-  const value = raw.match(new RegExp(`^\\s*${key}\\s*=\\s*(true|false)`, "m"))?.[1];
-  return value === undefined ? fallback : value === "true";
-}
-
-function hydrateSettings(response: any, runtimeEndpoint: string): SettingsDraft {
-  const raw = response?.raw ?? "";
-  return {
-    theme: response?.colors?.theme ?? response?.theme ?? rawString(raw, "theme", defaultSettings.theme),
-    language: response?.i18n?.language ?? response?.language ?? rawString(raw, "language", defaultSettings.language),
-    fontFamily: response?.gui?.font_family ?? response?.font_family ?? rawString(raw, "font_family", defaultSettings.fontFamily),
-    fontSize: Number(response?.gui?.font_size ?? response?.font_size ?? rawNumber(raw, "font_size", defaultSettings.fontSize)),
-    gpu: response?.gui?.gpu_renderer ?? response?.gpu_renderer ?? rawBoolean(raw, "gpu_renderer", defaultSettings.gpu),
-    endpoint: runtimeEndpoint || response?.connection?.grpc_endpoint || response?.grpc_endpoint || rawString(raw, "grpc_endpoint", defaultSettings.endpoint),
-  };
-}
 
 function sameSettings(left: SettingsDraft, right: SettingsDraft) {
   return left.theme === right.theme
@@ -121,7 +78,7 @@ async function writeSettings(candidate: SettingsDraft) {
       "colors.theme": snapshot.theme,
       "gui.font_family": snapshot.fontFamily,
       "gui.font_size": snapshot.fontSize,
-      "gui.gpu_renderer": snapshot.gpu,
+      "gui.use_gpu_renderer": snapshot.gpu,
       "i18n.language": snapshot.language,
       "connection.grpc_endpoint": snapshot.endpoint,
     });
@@ -149,9 +106,10 @@ export default function SettingsPage() {
   const [recordSettingsBusy, setRecordSettingsBusy] = useState(false);
   const [recordSettingsError, setRecordSettingsError] = useState("");
   const [themes, setThemes] = useState<string[]>([]);
-  const [draft, setDraft] = useState<SettingsDraft>({ ...defaultSettings, endpoint: conn.endpoint });
-  const [saved, setSaved] = useState<SettingsDraft>({ ...defaultSettings, endpoint: conn.endpoint });
+  const [draft, setDraft] = useState<SettingsDraft>({ ...DEFAULT_SETTINGS, endpoint: conn.endpoint });
+  const [saved, setSaved] = useState<SettingsDraft>({ ...DEFAULT_SETTINGS, endpoint: conn.endpoint });
   const [loaded, setLoaded] = useState(false);
+  const [settingsLoadError, setSettingsLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [themeSearch, setThemeSearch] = useState("");
   const [showAllThemes, setShowAllThemes] = useState(false);
@@ -229,13 +187,14 @@ export default function SettingsPage() {
     useUi.getState().setStatus("");
     toast.dismiss(unsavedToastId);
     let cancelled = false;
+    setSettingsLoadError("");
     Promise.all([
-      api.getSettings().catch(() => ({})),
+      api.getSettings(),
       api.getEndpoint().catch(() => conn.endpoint),
       api.listThemes().catch(() => ["ayu_dark", "ayu_light", "catppuccin_mocha"]),
     ]).then(([settings, runtimeEndpoint, availableThemes]) => {
       if (cancelled) return;
-      const configured = hydrateSettings(settings, runtimeEndpoint);
+      const configured = settingsDraftFromResponse(settings, runtimeEndpoint);
       const next = readSessionDraft(configured);
       setDraft(next);
       setSaved(configured);
@@ -245,6 +204,10 @@ export default function SettingsPage() {
       setThemes(availableThemes);
       setLoaded(true);
       if (!sameSettings(next, configured)) applyThemeId(next.theme);
+    }).catch((error: any) => {
+      if (cancelled) return;
+      setLoaded(false);
+      setSettingsLoadError(String(error?.message ?? error));
     });
     return () => { cancelled = true; };
   }, []);
@@ -389,7 +352,7 @@ export default function SettingsPage() {
           <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
           <p className="text-sm text-muted-foreground">Adjust preferences locally, then save them together to config.toml.</p>
           <p className={`mt-1 text-xs ${isDirty ? "font-medium text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
-            {!loaded ? "Loading configuration…" : isDirty ? "Unsaved changes — your current edits have not been written to disk." : "All configuration changes are saved."}
+            {!loaded ? (settingsLoadError ? "Configuration unavailable." : "Loading configuration…") : isDirty ? "Unsaved changes — your current edits have not been written to disk." : "All configuration changes are saved."}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -397,6 +360,8 @@ export default function SettingsPage() {
           <Button disabled={!isDirty || saving} onClick={() => void persistSettings()}>{saving ? "Saving…" : "Save changes"}</Button>
         </div>
       </div>
+
+      {settingsLoadError && <Alert variant="destructive"><AlertDescription>Settings could not be loaded, so no configuration changes are available to save. {settingsLoadError}</AlertDescription></Alert>}
 
       <Tabs value={activeTab} onValueChange={(value) => { setActiveTab(value); setSearchParams(value === "appearance" ? {} : { tab: value }); }} className="w-full">
         <TabsList className="gap-1 border border-border bg-muted/70">
@@ -519,7 +484,7 @@ export default function SettingsPage() {
           <Card>
             <CardHeader><CardTitle>Language</CardTitle><CardDescription>Choose the locale to use after settings are saved.</CardDescription></CardHeader>
             <CardContent className="max-w-md space-y-3">
-              <Select value={draft.language} onValueChange={(language) => updateDraft({ language })}>
+              <Select value={draft.language} onValueChange={(language) => updateDraft({ language: language as SettingsDraft["language"] })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="en">English</SelectItem><SelectItem value="sk">Slovenčina</SelectItem><SelectItem value="cs">Čeština</SelectItem></SelectContent>
               </Select>
