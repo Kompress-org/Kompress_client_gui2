@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -41,7 +41,7 @@ export default function LoginPage() {
       try { (await import("@/stores/app")).useWorkspace.getState().setProfiles(names as any); } catch {}
       nav("/home");
     } catch (err: any) {
-      setError(String(err?.message ?? err));
+      setError(translateError(err));
     } finally { auth.setBusy(false); }
   }
 
@@ -53,7 +53,7 @@ export default function LoginPage() {
       conn.setStatus("ready"); conn.setEndpoint(endpoint);
       setError("");
     } catch (err: any) {
-      conn.setStatus("error", String(err)); setError(String(err));
+      conn.setStatus("error", translateError(err)); setError(translateError(err));
     } finally { conn.setBusy(false); }
   }
 

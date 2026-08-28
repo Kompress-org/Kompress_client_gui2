@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
 import { api } from "@/api/tauri";
 import { Button } from "@/components/ui/button";
@@ -48,7 +48,7 @@ export default function ImportPage() {
       setLines(res.lines ?? []);
       if ((res.rows ?? []).length === 0) setError(tr("msg-preview-is-empty-check-the-csv-and-its-header-rows"));
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
       setHeaders([]);
       setRows([]);
     } finally {
@@ -63,11 +63,11 @@ export default function ImportPage() {
     setResult("");
     try {
       const res: any = await api.importCsv(path.trim());
-      const msg = res.message ?? `Imported ${res.rows_imported ?? res.inserted_rows ?? "?"} row(s) into ${res.profile ?? profile}${res.tables?.length ? ` / ${res.tables.join(", ")}` : ""}.`;
+      const msg = res.message ?? tr("import-completed-summary", { rows: res.rows_imported ?? res.inserted_rows ?? "?", profile: res.profile ?? profile, tables: res.tables?.length ? ` / ${res.tables.join(", ")}` : "" });
       setResult(msg);
       setImported(true);
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
     } finally {
       setBusy(false);
     }

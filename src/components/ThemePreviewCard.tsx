@@ -30,7 +30,7 @@ export function ThemePreviewCard({
         selected && "border-primary ring-1 ring-primary",
         active && "bg-accent",
       )}
-      title={`Preview ${label}`}
+      title={tr("theme-preview", { theme: label })}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 whitespace-normal break-words text-sm font-semibold">{label}</span>

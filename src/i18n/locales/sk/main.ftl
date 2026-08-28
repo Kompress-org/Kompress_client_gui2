@@ -1,5 +1,69 @@
 # ============================================================================
 # Slovak (sk) locale. Keys must stay identical to locales/en/main.ftl.
+record-archived-read-only = Archived versions are read only.
+permission-choose-subject = Choose a role or a user with a current role to inspect access.
+permission-choose-action = Choose an action to inspect access.
+permission-unsupported-action-explanation = This action is not supported by the permission preview.
+permission-unsupported-action = Unavailable — unsupported action
+permission-incomplete-details = The server did not provide complete permission details.
+permission-no-objects-explanation = The server did not expose any inspectable objects for this subject.
+permission-no-objects = Unavailable — no inspectable objects
+permission-choose-object = Choose an object to inspect access.
+permission-object-unavailable = This object is not available to inspect or grant.
+command-palette-title = Command Palette
+command-palette-description = Search for a command to run…
+theme-preview = Preview { $theme }
+admin-shared-global = Shared (global)
+validation-minimum = Minimum
+validation-maximum = Maximum
+validation-warning-threshold = Warning threshold
+logic-dependencies-for = Dependencies for { $column }
+recent-record-retry-current = Retry { $profile } { $table } record { $id }, current
+recent-record-retry-archived = Retry { $profile } { $table } record { $id }, archived version { $version }
+recent-record-open-current = Open { $profile } { $table } record { $id }, current
+recent-record-open-archived = Open { $profile } { $table } record { $id }, archived version { $version }
+record-changed-after-load = This record changed after it was loaded.
+record-field-details = Type: { $type }{ $link }{ $auto }{ $validated }
+record-field-auto-suffix =  [auto]
+record-field-validated-suffix =  · validated
+record-view-label = Record view
+steel-diagnostic-summary = { $errors ->
+    [one] One error
+   *[other] { $errors } errors
+  }, { $warnings ->
+    [one] one warning
+   *[other] { $warnings } warnings
+  }.
+design-type-table-to-confirm = Type { $table } to confirm
+table-editable = Editable
+table-physical-structure = Physical structure
+table-profile-metadata = Profile metadata
+table-actions-for = Actions for { $table }
+table-loading-setup = Loading effective setup for { $table }
+table-navigation-metadata-state = Navigation metadata: { $state }
+rates-never-ran = Never ran
+rates-behind = Behind
+rates-current = Current
+rates-current-explanation = Rates are current.
+rates-no-successful-import = No successful import has been recorded yet.
+rates-days-behind = { $days ->
+    [one] One day behind.
+   *[other] { $days } days behind.
+  }
+rates-import-running-next = Import running; next scheduled at { $time }{ $suffix }
+rates-import-idle-next = Import idle; next scheduled at { $time }{ $suffix }
+rates-relative-suffix =  ({ $relative }).
+rates-import-running = Import running.
+rates-import-idle = Import idle.
+rates-postable-through = transactions { $transactions }, statements { $statements }
+rates-no-conversion = No conversion recorded for this value.
+rates-more-evidence = More evidence exists; narrow the lookup to continue.
+common-roles = roles
+common-users = users
+common-list-and =  and 
+permissions-catalog-refresh-failed = Could not refresh the { $catalogues } catalog. Previously loaded catalog data is still shown.
+common-unknown = Unknown
+import-completed-summary = Imported { $rows } row(s) into { $profile }{ $tables }.
 steel-validation-notice = Editor diagnostics are advisory. The server remains authoritative for Steel syntax, schema links, column types, dependencies, and persistence.
 steel-table-via-anchor = table via anchor
 steel-table-column-via-anchor = table.column via anchor
@@ -2151,3 +2215,5 @@ record-grid-first-limit = prvých { $limit }
 record-grid-row-error = Riadok { $row }: { $message }
 record-grid-save-errors = Nepodarilo sa uložiť riadky: { $count }. Vyberte označený riadok pre podrobnosti.
 record-grid-locked = Zamknuté konfiguráciou overenia
+record-read-mode-help = Režim čítania · Ak chcete meniť polia, zvoľte Upraviť
+record-edit-mode-help = Režim úprav · Kliknutie vyberie · Enter alebo dvojklik upraví · Escape zruší úpravu poľa

@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -64,14 +64,14 @@ export default function PrintPage() {
       setError("");
       if (recordId.trim()) setSuccess(tr("dynamic-preview-rendered-for-profile-table-value3-template-valu", { profile: profile, table: table, value3: recordId.trim(), value4: templatePath.trim() }));
       else setSuccess(tr("dynamic-preview-rendered-template-value1", { value1: templatePath.trim() }));
-    } catch(e:any){ setError(String(e?.message ?? e)); } finally { setBusy(false); }
+    } catch(e:any){ setError(translateError(e)); } finally { setBusy(false); }
   }
   async function doExport() {
     if (!preview) { setError(tr("msg-render-a-preview-first")); return; }
     if (!outputPath.trim()) { setError(tr("msg-choose-an-output-path")); return; }
     setBusy(true);
     setError("");
-    try { await writeTextFile(outputPath.trim(), preview); setSuccess(tr("dynamic-exported-to-value1", { value1: outputPath.trim() })); setError(""); } catch(e:any){ setError(String(e?.message ?? e)); } finally { setBusy(false); }
+    try { await writeTextFile(outputPath.trim(), preview); setSuccess(tr("dynamic-exported-to-value1", { value1: outputPath.trim() })); setError(""); } catch(e:any){ setError(translateError(e)); } finally { setBusy(false); }
   }
 
   return (

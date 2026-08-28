@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -32,7 +32,7 @@ export default function DocumentsPage() {
   async function load() {
     if (!profile || !table) { setError(tr("msg-choose-a-workspace-and-table-first-home-tables-open")); return; }
     setBusy(true); setError("");
-    try { const res = await api.listDocuments(profile, table); setDocs(res.documents ?? res ?? []); } catch(e:any){ setError(String(e?.message ?? e)); } finally { setBusy(false); }
+    try { const res = await api.listDocuments(profile, table); setDocs(res.documents ?? res ?? []); } catch(e:any){ setError(translateError(e)); } finally { setBusy(false); }
   }
 
   useEffect(() => {
@@ -52,7 +52,7 @@ export default function DocumentsPage() {
     try {
       const res = version != null ? await api.getDocumentVersion(id, version) : await api.getDocument(id);
       setContent(JSON.stringify(res, null, 2)); setSelectedId(String(id)); setSelectedVersion(version ?? null);
-    } catch(e:any){ setError(String(e?.message ?? e)); } finally { setOpening(false); }
+    } catch(e:any){ setError(translateError(e)); } finally { setOpening(false); }
   }
 
   async function saveSnapshot() {
@@ -60,7 +60,7 @@ export default function DocumentsPage() {
     try {
       const path = await save({ defaultPath: `document-${selectedId}${selectedVersion != null ? `-v${selectedVersion}` : ""}.json` });
       if (path) await writeTextFile(path, content);
-    } catch(e:any){ setError(String(e?.message ?? e)); }
+    } catch(e:any){ setError(translateError(e)); }
   }
 
   if (!profile || !table) {

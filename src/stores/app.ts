@@ -49,7 +49,7 @@ export const useAuth = create<AuthState>((set) => ({
   phoneCountry: "",
   permissions: [],
   busy: false,
-  statusMessage: "Sign in to continue",
+  statusMessage: "",
   setAuthenticated: (authenticated) => set({ authenticated }),
   setUser: (username, role, timezone = "", phoneCountry = "") => set({ username, role, timezone, phoneCountry }),
   setPermissions: (permissions) => set({ permissions }),

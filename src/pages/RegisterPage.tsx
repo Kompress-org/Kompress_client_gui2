@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -42,7 +42,7 @@ export default function RegisterPage() {
       } catch {}
       nav("/home");
     } catch (err: any) {
-      setError(String(err?.message ?? err));
+      setError(translateError(err));
     } finally { auth.setBusy(false); }
   }
 

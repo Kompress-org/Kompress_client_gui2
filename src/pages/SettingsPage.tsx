@@ -17,7 +17,7 @@ import { getCuratedThemes } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from "@/lib/settings/config";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { setLanguage, translate as tr, useTranslation } from "@/i18n";
+import { setLanguage, translate as tr, translateError, useTranslation } from "@/i18n";
 
 const settingsTabClassName =
   "px-4 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground";
@@ -153,7 +153,7 @@ export default function SettingsPage() {
         setRecordTableMode(config.table_override ?? "inherit");
         setRecordEffectiveMode(config.effective);
       })
-      .catch((error: any) => !cancelled && setRecordSettingsError(String(error?.message ?? error)))
+      .catch((error: any) => !cancelled && setRecordSettingsError(translateError(error)))
       .finally(() => !cancelled && setRecordSettingsBusy(false));
     return () => { cancelled = true; };
   }, [recordPath]);
@@ -171,7 +171,7 @@ export default function SettingsPage() {
       }
       toast.success(tr("msg-record-navigation-updated"));
     } catch (error: any) {
-      setRecordSettingsError(String(error?.message ?? error));
+      setRecordSettingsError(translateError(error));
     } finally {
       setRecordSettingsBusy(false);
     }
@@ -188,7 +188,7 @@ export default function SettingsPage() {
       setRecordEffectiveMode(config.effective);
       toast.success(tr("msg-table-navigation-updated"), { description: tr("dynamic-recordpath-now-uses-effective-navigation", { recordPath: recordPath, effective: config.effective }) });
     } catch (error: any) {
-      setRecordSettingsError(String(error?.message ?? error));
+      setRecordSettingsError(translateError(error));
     } finally {
       setRecordSettingsBusy(false);
     }
@@ -219,7 +219,7 @@ export default function SettingsPage() {
     }).catch((error: any) => {
       if (cancelled) return;
       setLoaded(false);
-      setSettingsLoadError(String(error?.message ?? error));
+      setSettingsLoadError(translateError(error));
     });
     return () => { cancelled = true; };
   }, []);
@@ -251,7 +251,7 @@ export default function SettingsPage() {
             storeSessionDraft(null);
             toast.success(tr("msg-settings-saved"), { description: tr("msg-your-changes-were-written-to-config-toml") });
           })
-          .catch((error: any) => toast.error(tr("msg-settings-were-not-saved"), { description: String(error?.message ?? error) })),
+          .catch((error: any) => toast.error(tr("msg-settings-were-not-saved"), { description: translateError(error) })),
       },
       cancel: { label: tr("msg-dismiss"), onClick: () => {} },
       classNames: {
@@ -310,7 +310,7 @@ export default function SettingsPage() {
       }
       toast.success(tr("msg-settings-saved"), { description: tr("msg-your-changes-were-written-to-config-toml") });
     } catch (error: any) {
-      toast.error(tr("msg-settings-were-not-saved"), { description: String(error?.message ?? error) });
+      toast.error(tr("msg-settings-were-not-saved"), { description: translateError(error) });
     } finally {
       setSaving(false);
     }
@@ -335,7 +335,7 @@ export default function SettingsPage() {
       setConnectionResult(result);
       toast.success(tr("msg-connection-successful"), { description: draft.endpoint.trim() });
     } catch (error: any) {
-      const message = String(error?.message ?? error);
+      const message = translateError(error);
       setConnectionError(message);
       toast.error(tr("msg-connection-failed"), { description: message });
     } finally {
@@ -359,7 +359,7 @@ export default function SettingsPage() {
       setPwNext("");
       setPwConfirm("");
     } catch (error: any) {
-      setPwError(String(error?.message ?? error));
+      setPwError(translateError(error));
     } finally {
       setPwBusy(false);
     }
@@ -413,7 +413,7 @@ export default function SettingsPage() {
                 <div className="space-y-2">
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("gui-all-themes")}</div>
                   <div className="grid max-h-[320px] grid-cols-2 gap-2 overflow-auto p-1 md:grid-cols-4">
-                    {filteredExtra.map((id) => <Button type="button" variant="outline" size="xs" key={id} onClick={() => previewTheme(id)} className={`h-auto justify-start truncate px-2 py-1.5 font-mono ${saved.theme === id ? "border-primary" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-primary" : ""}`} title={`Preview ${id}`}>{id}</Button>)}
+                    {filteredExtra.map((id) => <Button type="button" variant="outline" size="xs" key={id} onClick={() => previewTheme(id)} className={`h-auto justify-start truncate px-2 py-1.5 font-mono ${saved.theme === id ? "border-primary" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-primary" : ""}`} title={tr("theme-preview", { theme: id })}>{id}</Button>)}
                     {filteredExtra.length === 0 && <span className="col-span-full text-xs text-muted-foreground">{tr("gui-no-themes-match")}</span>}
                   </div>
                 </div>

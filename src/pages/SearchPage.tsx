@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -86,7 +86,7 @@ export default function SearchPage() {
         if (!ws.openExactRecord(profile, tableFilter, id)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
         nav("/record");
       } catch (e: any) {
-        setError(String(e?.message ?? e));
+        setError(translateError(e));
       } finally {
         setLoading(false);
       }
@@ -121,7 +121,7 @@ export default function SearchPage() {
       else setTotalHint(mapped.length ? `${mapped.length}${hits.length === PAGE_SIZE ? "+" : ""} hit(s)` : "");
     } catch (e: any) {
       if (requestId !== searchSequence.current) return;
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
     } finally {
       if (requestId === searchSequence.current) setLoading(false);
     }

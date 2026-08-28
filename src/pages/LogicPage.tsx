@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { SteelEditor } from "@/components/logic/SteelEditor";
@@ -145,7 +145,7 @@ export default function LogicPage() {
       setScripts(formScriptsFromResponse(response));
     } catch (cause: any) {
       if (request !== scriptsRequest.current) return;
-      setScriptsError(String(cause?.message ?? cause));
+      setScriptsError(translateError(cause));
       setScripts([]);
     } finally {
       if (request === scriptsRequest.current) setScriptsBusy(false);
@@ -197,7 +197,7 @@ export default function LogicPage() {
       setScript(""); setDescription(""); setEditingScriptId(null);
       await loadScripts(selection);
     } catch (cause: any) {
-      if (request === saveRequest.current && selectedTableRef.current === selection) setError(String(cause?.message ?? cause));
+      if (request === saveRequest.current && selectedTableRef.current === selection) setError(translateError(cause));
     } finally {
       if (request === saveRequest.current) setBusy(false);
     }
@@ -253,7 +253,7 @@ export default function LogicPage() {
                   {editingScriptId === item.id && item.id ? <Badge>{tr("gui-editing")}</Badge> : null}
                   <Button type="button" variant="ghost" size="sm" className="ml-auto h-7 text-xs" onClick={() => editScript(item)} disabled={busy}>{tr("gui-edit")}</Button>
                 </div>
-                {item.dependencies.length > 0 ? <div className="flex flex-wrap gap-1" aria-label={`Dependencies for ${item.targetColumn}`}>{item.dependencies.map((dependency, dependencyIndex) => <Badge key={`${dependencyLabel(dependency)}-${dependencyIndex}`} variant="secondary" className="font-normal">{dependencyLabel(dependency)}</Badge>)}</div> : <p className="text-xs text-muted-foreground">{tr("gui-no-stored-dependencies")}</p>}
+                {item.dependencies.length > 0 ? <div className="flex flex-wrap gap-1" aria-label={tr("logic-dependencies-for", { column: item.targetColumn })}>{item.dependencies.map((dependency, dependencyIndex) => <Badge key={`${dependencyLabel(dependency)}-${dependencyIndex}`} variant="secondary" className="font-normal">{dependencyLabel(dependency)}</Badge>)}</div> : <p className="text-xs text-muted-foreground">{tr("gui-no-stored-dependencies")}</p>}
                 <div className="max-w-full overflow-x-auto rounded border bg-muted/30"><pre className="min-w-max p-2 font-mono text-xs whitespace-pre">{item.script}</pre></div>
               </div>
             ))}</div>

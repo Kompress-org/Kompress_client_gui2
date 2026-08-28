@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -35,7 +35,7 @@ export default function HomePage() {
       ws.setProfiles(profiles);
       if (profiles[0] && !ws.selectedProfile) ws.setSelectedProfile(profiles[0]);
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
     } finally {
       setLoading(false);
     }
@@ -66,7 +66,7 @@ export default function HomePage() {
       if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) throw new Error(tr("msg-the-saved-record-metadata-is-malformed"));
       nav("/record");
     } catch (cause: any) {
-      setUnavailableRecent((current) => ({ ...current, [key]: String(cause?.message ?? cause) }));
+      setUnavailableRecent((current) => ({ ...current, [key]: translateError(cause) }));
     } finally {
       setOpeningRecent("");
     }
@@ -154,7 +154,10 @@ export default function HomePage() {
                       size="sm"
                       variant={unavailable ? "outline" : "ghost"}
                       disabled={!!openingRecent}
-                      aria-label={`${unavailable ? "Retry" : "Open"} ${target.profile} ${target.table} record ${target.id}${target.version ? ` archived version ${target.version}` : " current"}`}
+                      aria-label={tr(unavailable
+                        ? target.version ? "recent-record-retry-archived" : "recent-record-retry-current"
+                        : target.version ? "recent-record-open-archived" : "recent-record-open-current",
+                      { profile: target.profile, table: target.table, id: target.id, version: target.version ?? "" })}
                       onClick={() => openRecent(target)}
                     >
                       {opening ? tr("msg-checking") : unavailable ? tr("msg-retry") : tr("msg-open")}

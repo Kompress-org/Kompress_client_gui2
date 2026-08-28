@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { getLanguage, translate as tr } from "@/i18n";
 // Port of `client/src/pages/forms/state.rs` (ClientFieldSemantic) +
 // `client/src/pages/forms/decimal.rs` + `client/src/pages/forms/phone.rs` +
 // `client/src/pages/forms/cursor.rs` + `common/src/decimal.rs`.
@@ -151,9 +151,9 @@ export function dataFactsFor(
       const phone = parsePhoneNumberFromString(raw, configuredRegion || localeRegion);
       if (!phone) return [];
       return [
-        [tr("ui-country"), phone.country ?? "Unknown"],
+        [tr("ui-country"), phone.country ?? tr("common-unknown")],
         [tr("ui-calling-code"), `+${phone.countryCallingCode}`],
-        [tr("ui-number-type"), phone.getType() ?? "Unknown"],
+        [tr("ui-number-type"), phone.getType() ?? tr("common-unknown")],
       ];
     }
     case "iban": {
@@ -198,10 +198,10 @@ export function dataFactsFor(
         const d = new Date(`${datePart}T00:00:00Z`);
         if (isNaN(d.getTime())) return [];
         const rows: Array<[string, string]> = [
-          [tr("ui-weekday"), new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(d)],
+          [tr("ui-weekday"), new Intl.DateTimeFormat(getLanguage(), { weekday: "long", timeZone: "UTC" }).format(d)],
           [tr("ui-day-of-year"), String(dayOfYear(d))],
         ];
-        if (kind === "jiff-instant") rows.unshift([tr("field-timezone"), preferences.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Unavailable"]);
+        if (kind === "jiff-instant") rows.unshift([tr("field-timezone"), preferences.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || tr("ui-unavailable")]);
         return rows;
       } catch { return []; }
     }

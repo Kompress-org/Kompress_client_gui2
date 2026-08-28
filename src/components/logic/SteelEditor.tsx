@@ -310,8 +310,8 @@ export function SteelEditor({
   const errorCount = analysis.diagnostics.filter((item) => item.severity === "error").length;
   const warningCount = analysis.diagnostics.filter((item) => item.severity === "warning").length;
   const status = analysis.diagnostics.length
-    ? `${errorCount} ${errorCount === 1 ? "error" : "errors"}, ${warningCount} ${warningCount === 1 ? "warning" : "warnings"}.`
-    : "No editor diagnostics.";
+    ? tr("steel-diagnostic-summary", { errors: errorCount, warnings: warningCount })
+    : tr("msg-no-editor-diagnostics");
 
   return (
     <div className="min-w-0 max-w-full space-y-2">

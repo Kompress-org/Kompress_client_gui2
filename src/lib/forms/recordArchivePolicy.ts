@@ -5,7 +5,7 @@ export type RecordArchivePolicyState = {
 };
 
 export function recordMutationGuard(state: Pick<RecordArchivePolicyState, "viewingArchived">): string | null {
-  return state.viewingArchived ? "Archived versions are read only." : null;
+  return state.viewingArchived ? tr("record-archived-read-only") : null;
 }
 
 export function archiveGuard(state: RecordArchivePolicyState): string | null {

@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -80,7 +80,7 @@ export default function ValidationPage() {
       if (!selectedTable && tableList[0]) setSelectedTable(tableList[0]);
       setRuleOptions(ruleNames);
       setSets(setNames);
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 
   function buildValidationPayload() {
@@ -89,10 +89,10 @@ export default function ValidationPage() {
       const n = Number(t); if (!Number.isInteger(n) || n < 0) throw new Error(tr("dynamic-label-must-be-a-non-negative-integer", { label: label }));
       return n;
     };
-    const min = num(minimum, "Minimum") ?? 0;
-    const max = num(maximum, "Maximum") ?? 0;
+    const min = num(minimum, tr("validation-minimum")) ?? 0;
+    const max = num(maximum, tr("validation-maximum")) ?? 0;
     if (max > 0 && min > max) throw new Error(tr("msg-minimum-cannot-exceed-maximum"));
-    const warn = num(warnAt, "Warning threshold");
+    const warn = num(warnAt, tr("validation-warning-threshold"));
     const limits = (min > 0 || max > 0 || warn != null) ? {
       min, max, warn_at: warn,
       count_mode: countMode === "bytes" ? 2 : countMode === "display-width" ? 3 : 1,
@@ -165,19 +165,19 @@ export default function ValidationPage() {
         const res: any = await api.updateFieldValidation(profile, table, key, validation);
         setOk(res.message || (res.success ? tr("ui-validation-saved") : tr("ui-the-validation-was-refused")));
       }
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 
   async function saveRule() {
     const name = ruleName.trim();
     if (!name) { setError(tr("msg-enter-a-rule-name")); return; }
     let validation: any;
-    try { validation = buildValidationPayload(); validation.data_key = ""; } catch (e: any) { setError(String(e)); return; }
+    try { validation = buildValidationPayload(); validation.data_key = ""; } catch (e: any) { setError(translateError(e)); return; }
     setBusy(true); setError(""); setOk("");
     try {
       const res: any = await api.upsertRule({ profile_name: "", rule: { name, description: description.trim() || undefined, validation } });
       setOk(res.message || (res.success ? tr("ui-reusable-rule-saved") : tr("ui-save-failed"))); loadBuilder();
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 
   async function saveSet() {
@@ -195,7 +195,7 @@ export default function ValidationPage() {
         },
       });
       setOk(res.message || (res.success ? tr("ui-validation-set-saved") : tr("ui-save-failed"))); loadBuilder();
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 
   return (

@@ -84,10 +84,10 @@ export function resolvePermissionExplanation(
   object: string,
   action: string,
 ): PermissionExplanation {
-  if (!role) return unavailable("Choose a role or a user with a current role to inspect access.");
-  if (!action) return unavailable("Choose an action to inspect access.");
+  if (!role) return unavailable(tr("permission-choose-subject"));
+  if (!action) return unavailable(tr("permission-choose-action"));
   if (!(PERMISSION_ACTIONS as readonly string[]).includes(action)) {
-    return unavailable("This action is not supported by the permission preview.", "Unavailable — unsupported action");
+    return unavailable(tr("permission-unsupported-action-explanation"), tr("permission-unsupported-action"));
   }
   if (!isRecord(payload)
     || payload.role !== role
@@ -95,16 +95,16 @@ export function resolvePermissionExplanation(
     || !Array.isArray(payload.effective)
     || !payload.permissions.every(isPermission)
     || !payload.effective.every(isPermission)) {
-    return unavailable("The server did not provide complete permission details.");
+    return unavailable(tr("permission-incomplete-details"));
   }
 
   const objects = inspectablePermissionObjects(payload);
   if (objects.length === 0) {
-    return unavailable("The server did not expose any inspectable objects for this subject.", "Unavailable — no inspectable objects");
+    return unavailable(tr("permission-no-objects-explanation"), tr("permission-no-objects"));
   }
-  if (!object) return unavailable("Choose an object to inspect access.");
+  if (!object) return unavailable(tr("permission-choose-object"));
   const selectedObject = objects.find((item) => item.object === object);
-  if (!selectedObject) return unavailable("This object is not available to inspect or grant.");
+  if (!selectedObject) return unavailable(tr("permission-object-unavailable"));
 
   const direct = permissionMatch(payload.permissions as Permission[], object, action);
   if (direct) {

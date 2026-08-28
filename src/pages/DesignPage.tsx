@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -179,7 +179,7 @@ export default function DesignPage() {
         .map((t: any) => String(t.name));
       setLinkTargets(Array.from(new Set(targets)).sort());
     } catch (e: any) {
-      setError(String(e));
+      setError(translateError(e));
     } finally {
       setBusy(false);
     }
@@ -272,7 +272,7 @@ export default function DesignPage() {
             return { generated_name: pair.slice(0, idx).trim(), alias: pair.slice(idx + 1).trim() };
           });
       } catch (e: any) {
-        setError(String(e));
+        setError(translateError(e));
         return;
       }
     }
@@ -299,7 +299,7 @@ export default function DesignPage() {
         } else setError(res.message || res.sql || tr("ui-add-columns-refused"));
       }
     } catch (e: any) {
-      setError(String(e));
+      setError(translateError(e));
     } finally {
       setBusy(false);
     }
@@ -325,7 +325,7 @@ export default function DesignPage() {
         load();
       } else setError(res.message || tr("ui-the-rename-was-refused"));
     } catch (e: any) {
-      setError(String(e));
+      setError(translateError(e));
     } finally {
       setBusy(false);
     }
@@ -348,7 +348,7 @@ export default function DesignPage() {
         load();
       } else setError(res.message || tr("ui-the-reorder-was-refused-the-table-changed-underneath"));
     } catch (e: any) {
-      setError(String(e));
+      setError(translateError(e));
     } finally {
       setBusy(false);
     }
@@ -371,7 +371,7 @@ export default function DesignPage() {
         ws.setSelectedTable("", "");
       } else setError(res.message || tr("ui-the-delete-was-refused"));
     } catch (e: any) {
-      setError(String(e));
+      setError(translateError(e));
     } finally {
       setBusy(false);
     }
@@ -498,7 +498,7 @@ export default function DesignPage() {
                 try {
                   const res: any = await api.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget.trim(), table_names: copyTables.split(",").map((s) => s.trim()).filter(Boolean) });
                   if (res.success) setOk(tr("dynamic-copied-into-value1", { value1: copyTarget.trim() })); else setError(res.message || tr("ui-the-copy-was-refused"));
-                } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+                } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
               }}>{busy ? tr("msg-working") : tr("msg-copy-profile")}</Button>
             </CardContent>
           </Card>
@@ -519,7 +519,7 @@ export default function DesignPage() {
                     const res: any = await api.createFromTemplate({ profile_name: profile, table_name: templateTable.trim(), typst_source: String(src), row_display_columns: templateDisplay.split(",").map((s) => s.trim()).filter(Boolean) });
                     if (res.success) { setOk(tr("msg-invoice-template-tables-generated")); ws.setSelectedTable(templateTable.trim(), profile); }
                     else setError(tr("msg-the-template-was-refused"));
-                  } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+                  } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
                 }}>{busy ? tr("msg-working") : tr("msg-generate")}</Button>
               </div>
             </CardContent>
@@ -527,7 +527,7 @@ export default function DesignPage() {
           <Card className="border-destructive/50">
             <CardHeader><CardTitle className="text-destructive">{tr("gui-danger-zone")}</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={`Type ${table} to confirm`} className="w-full sm:w-[260px]" />
+              <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={tr("design-type-table-to-confirm", { table })} className="w-full sm:w-[260px]" />
               <Button variant="destructive" disabled={busy || deleteConfirmation !== table || !tableIsWritable} onClick={doDelete}>{busy ? tr("msg-deleting") : tr("msg-delete-this-table")}</Button>
             </CardContent>
           </Card>
@@ -557,6 +557,6 @@ export default function DesignPage() {
       const res: any = await api.getColumnHistory(profile, table || undefined);
       const entries: any[] = res.entries ?? res ?? [];
       setHistory(entries.filter((e: any) => !table || (e.table_name ?? e.tableName) === table));
-    } catch (e: any) { setError(String(e)); }
+    } catch (e: any) { setError(translateError(e)); }
   }
 }

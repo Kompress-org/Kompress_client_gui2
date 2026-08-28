@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -71,7 +71,7 @@ function saveCarryRules(profile: string, table: string, rules: Record<string, Fi
 function availableLabel(value: string | boolean | null | undefined, empty = tr("ui-not-configured")) {
   if (value === undefined) return tr("ui-unavailable");
   if (value === null || value === "") return empty;
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "boolean") return value ? tr("common-yes") : tr("common-no");
   return value;
 }
 
@@ -82,7 +82,7 @@ function sourceProblem(label: string, state: SetupSourceState | "none") {
 }
 
 function ColumnSetupCard({ column }: { column: EffectiveSetupColumn }) {
-  const access = column.readOnly === undefined ? "Unavailable" : column.readOnly ? "Read-only" : "Editable";
+  const access = column.readOnly === undefined ? tr("ui-unavailable") : column.readOnly ? tr("gui-read-only") : tr("table-editable");
   return (
     <div className="rounded-md border bg-card p-3 text-xs space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -159,7 +159,7 @@ export default function TablesPage() {
     } catch (e: any) {
       if (!isCurrent()) return;
       ws.setTables([]);
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
     } finally {
       if (isCurrent()) setLoading(false);
     }
@@ -264,8 +264,8 @@ export default function TablesPage() {
       });
       if (setup.sources.structure !== "available" || setup.sources.profileDetails !== "available") {
         const problems = [
-          sourceProblem("Physical structure", setup.sources.structure),
-          sourceProblem("Profile metadata", setup.sources.profileDetails),
+          sourceProblem(tr("table-physical-structure"), setup.sources.structure),
+          sourceProblem(tr("table-profile-metadata"), setup.sources.profileDetails),
         ].filter(Boolean).join("; ");
         setSettingsError(tr("dynamic-carry-settings-unavailable-because-table-metadata-is-in", { problems: problems }));
         setSettingsFields([]);
@@ -297,7 +297,7 @@ export default function TablesPage() {
         Object.entries(loadedRules).filter(([field]) => editable.has(field)),
       ));
     } catch (e: any) {
-      if (isCurrent()) setSettingsError(String(e?.message ?? e));
+      if (isCurrent()) setSettingsError(translateError(e));
     } finally {
       if (isCurrent()) setSettingsBusy(false);
     }
@@ -411,7 +411,7 @@ export default function TablesPage() {
                         </div>
                         <p className="mt-1 break-all text-xs text-muted-foreground">{profile}</p>
                       </div>
-                      <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-3" aria-label={`Actions for ${name}`}>
+                      <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-3" aria-label={tr("table-actions-for", { table: name })}>
                         <Button className="w-full" size="sm" variant="ghost" onClick={() => openSettings(t)} title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}>
                           <Settings2 className="mr-1 h-3.5 w-3.5" /> {tr("nav-settings")}</Button>
                         <Button className="w-full" size="sm" variant="secondary" onClick={() => inspect(t)}><Eye className="mr-1 h-3 w-3" />{tr("gui-inspect")}</Button>
@@ -474,7 +474,7 @@ export default function TablesPage() {
                 {inspectError ? (
                   <Alert variant="destructive"><AlertDescription className="break-words whitespace-pre-wrap text-xs">{inspectError}</AlertDescription></Alert>
                 ) : inspectBusy ? (
-                  <div className="space-y-2" aria-label={`Loading effective setup for ${selected.name}`}>
+                  <div className="space-y-2" aria-label={tr("table-loading-setup", { table: selected.name })}>
                     <Skeleton className="h-16 w-full" />
                     <div className="grid gap-2 sm:grid-cols-2"><Skeleton className="h-28 w-full" /><Skeleton className="h-28 w-full" /></div>
                   </div>
@@ -487,11 +487,11 @@ export default function TablesPage() {
 
                     {(() => {
                       const problems = [
-                        sourceProblem("Physical structure", inspectSetup.sources.structure),
-                        sourceProblem("Profile metadata", inspectSetup.sources.profileDetails),
+                        sourceProblem(tr("table-physical-structure"), inspectSetup.sources.structure),
+                        sourceProblem(tr("table-profile-metadata"), inspectSetup.sources.profileDetails),
                         sourceProblem("Device-local carry rules", inspectSetup.sources.carryRules),
                       ].filter(Boolean);
-                      if (inspectSetup.navigation.state !== "available") problems.push(`Navigation metadata: ${inspectSetup.navigation.state}`);
+                      if (inspectSetup.navigation.state !== "available") problems.push(tr("table-navigation-metadata-state", { state: inspectSetup.navigation.state }));
                       return problems.length > 0 ? (
                         <Alert>
                           <AlertDescription className="text-xs">{tr("msg-some-setup-is-unavailable")}{problems.join(" · ")}.</AlertDescription>

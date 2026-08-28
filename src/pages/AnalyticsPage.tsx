@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -124,7 +124,7 @@ function buildChartOption(columns: string[], rows: string[][], chartType: string
     }
     return { option: null, error: tr("ui-unknown-chart-type-charttype", { chartType: chartType }) };
   } catch (e: any) {
-    return { option: null, error: String(e) };
+    return { option: null, error: translateError(e) };
   }
 }
 
@@ -168,7 +168,7 @@ export default function AnalyticsPage() {
       setCatalog(view.tables);
       setLlmContext(view.llmContext);
       setError("");
-    } catch (e: any) { setError(String(e?.message ?? e)); } finally { setCatalogBusy(false); }
+    } catch (e: any) { setError(translateError(e)); } finally { setCatalogBusy(false); }
   }
 
   async function run() {
@@ -188,7 +188,7 @@ export default function AnalyticsPage() {
       if (chartType !== "table" && cols.length < 2) {
         setChartError(tr("msg-a-chart-needs-at-least-two-columns-category-and-value"));
       }
-    } catch (e: any) { setError(String(e?.message ?? e)); } finally { setBusy(false); }
+    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 
   const chartOption = useMemo(() => {
@@ -239,7 +239,7 @@ export default function AnalyticsPage() {
           window.addEventListener("resize", handleWindowResize);
         }
       } catch (e: any) {
-        setChartError(String(e?.message ?? e));
+        setChartError(translateError(e));
       }
     }
     render();

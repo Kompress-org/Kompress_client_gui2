@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { Button } from "@/components/ui/button";
@@ -187,10 +187,10 @@ export default function PermissionsPage() {
     const roleList = roleResult.status === "fulfilled" ? catalogItems(roleResult.value, "roles") : null;
     const userList = userResult.status === "fulfilled" ? catalogItems(userResult.value, "users") : null;
     const warnings: string[] = [];
-    if (!roleList) warnings.push("roles");
-    if (!userList) warnings.push("users");
+    if (!roleList) warnings.push(tr("common-roles"));
+    if (!userList) warnings.push(tr("common-users"));
     setCatalogWarning(warnings.length > 0
-      ? `Could not refresh the ${warnings.join(" and ")} catalog. Previously loaded catalog data is still shown.`
+      ? tr("permissions-catalog-refresh-failed", { catalogues: warnings.join(tr("common-list-and")) })
       : "");
 
     if (roleList) {
@@ -275,7 +275,7 @@ export default function PermissionsPage() {
       setPermissionRefresh((value) => value + 1);
     } catch (e: any) {
       if (requestId !== grantsRequest.current) return;
-      setGrantsLoadError(String(e));
+      setGrantsLoadError(translateError(e));
       setGrantsLoadState("error");
     }
   }
@@ -320,7 +320,7 @@ export default function PermissionsPage() {
                 <SelectContent><SelectItem value="No access">{tr("gui-no-access")}</SelectItem><SelectItem value="Read-only">{tr("gui-read-only")}</SelectItem><SelectItem value="Full access">{tr("grants-full-access")}</SelectItem></SelectContent>
               </Select>
               <Button disabled={busy || !newRole} onClick={async () => {
-                try { await api.createRole(newRole, newParent, newAccess); setNewRole(""); loadPermissions(); setTab("grants"); } catch (e: any) { setError(String(e)); }
+                try { await api.createRole(newRole, newParent, newAccess); setNewRole(""); loadPermissions(); setTab("grants"); } catch (e: any) { setError(translateError(e)); }
               }}>{busy ? tr("msg-working") : tr("msg-create-role")}</Button>
             </CardContent>
           </Card>
@@ -337,7 +337,7 @@ export default function PermissionsPage() {
                       <TableCell className="break-words text-muted-foreground whitespace-normal">{r.kind}</TableCell>
                       <TableCell className="break-words whitespace-normal">{r.users_text ?? r.usersText ?? "—"}</TableCell>
                       <TableCell className="break-words text-amber-600 text-xs whitespace-normal">{r.reason ?? ""}</TableCell>
-                      <TableCell className="text-right"><Button size="sm" variant="destructive" disabled={!r.removable || busy} onClick={async () => { try { await api.removeRole(r.name); loadPermissions(); } catch (e: any) { setError(String(e)); } }}>{tr("common-remove")}</Button></TableCell>
+                      <TableCell className="text-right"><Button size="sm" variant="destructive" disabled={!r.removable || busy} onClick={async () => { try { await api.removeRole(r.name); loadPermissions(); } catch (e: any) { setError(translateError(e)); } }}>{tr("common-remove")}</Button></TableCell>
                     </TableRow>
                   ))}
                   {roles.length === 0 && <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground">{tr("gui-no-roles")}</TableCell></TableRow>}
@@ -359,7 +359,7 @@ export default function PermissionsPage() {
                       <TableCell>
                         <Select value={u.role} onValueChange={async (role) => {
                           if (role === u.role) return;
-                          try { await api.assignUserRole(u.username, role); loadPermissions(); } catch (e: any) { setError(String(e)); }
+                          try { await api.assignUserRole(u.username, role); loadPermissions(); } catch (e: any) { setError(translateError(e)); }
                         }} disabled={!u.editable || busy}>
                           <SelectTrigger className="w-full min-w-0 sm:w-[200px]"><SelectValue /></SelectTrigger>
                           <SelectContent>{editableRoles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
@@ -384,7 +384,7 @@ export default function PermissionsPage() {
               <Input type="password" value={resetPw} onChange={(e) => setResetPw(e.target.value)} placeholder={tr("field-new-password")} className="w-full sm:max-w-xs" />
               <Input type="password" value={resetPw2} onChange={(e) => setResetPw2(e.target.value)} placeholder={tr("register-confirm-password")} className="w-full sm:max-w-xs" />
               <Button disabled={busy || !resetUser} onClick={async () => {
-                try { await api.resetUserPassword(resetUser, resetPw, resetPw2); setResetPw(""); setResetPw2(""); } catch (e: any) { setError(String(e)); }
+                try { await api.resetUserPassword(resetUser, resetPw, resetPw2); setResetPw(""); setResetPw2(""); } catch (e: any) { setError(translateError(e)); }
               }}>{busy ? tr("msg-working") : tr("msg-reset")}</Button>
             </CardContent>
           </Card>
@@ -399,9 +399,9 @@ export default function PermissionsPage() {
                   <SelectContent>{editableRoles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                 </Select>
                 <div className="flex flex-wrap gap-2 sm:ml-auto">
-                  <Button variant="outline" size="sm" disabled={grantsBusy || !selectedGrantsRole} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "read-everything"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("roles-access-read")}</Button>
-                  <Button variant="outline" size="sm" disabled={grantsBusy || !selectedGrantsRole} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "full-everything"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("grants-full-access")}</Button>
-                  <Button variant="outline" size="sm" disabled={grantsBusy || !hasDirect} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "start-over"); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("gui-start-over")}</Button>
+                  <Button variant="outline" size="sm" disabled={grantsBusy || !selectedGrantsRole} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "read-everything"); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("roles-access-read")}</Button>
+                  <Button variant="outline" size="sm" disabled={grantsBusy || !selectedGrantsRole} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "full-everything"); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-full-access")}</Button>
+                  <Button variant="outline" size="sm" disabled={grantsBusy || !hasDirect} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, "start-over"); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("gui-start-over")}</Button>
                 </div>
               </div>
               {grantsStructural && <p className="text-xs text-amber-600">{tr("gui-structural-role-read-is-the-only-thing-it-may-ever-hold")}</p>}
@@ -471,9 +471,9 @@ export default function PermissionsPage() {
                   <CardTitle className="text-base">{group.title}</CardTitle>
                   {group.global && <Badge variant="secondary">{tr("gui-everything")}</Badge>}
                   <div className="flex flex-wrap gap-1 sm:ml-auto">
-                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("gui-read-only")}</Button>
-                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-full|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("grants-full-access")}</Button>
-                    <Button variant="ghost" size="sm" disabled={grantsBusy || !group.rows.some((r) => r.cells.some((c) => c.direct))} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-clear|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("grants-clear")}</Button>
+                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("gui-read-only")}</Button>
+                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-full|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-full-access")}</Button>
+                    <Button variant="ghost" size="sm" disabled={grantsBusy || !group.rows.some((r) => r.cells.some((c) => c.direct))} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-clear|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-clear")}</Button>
                   </div>
                 </div>
               </CardHeader>
@@ -497,13 +497,13 @@ export default function PermissionsPage() {
                         const cell = row.cells.find((c) => c.action === action);
                         if (!cell) return <span key={action} className="h-7 w-12" />;
                         return <Cell key={cell.action} cell={cell} onToggle={async () => {
-                          try { await api.toggleGrantForRole(selectedGrantsRole, row.object, cell.action); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); }
+                          try { await api.toggleGrantForRole(selectedGrantsRole, row.object, cell.action); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); }
                         }} />;
                       })}
                     </div>
                     <div className="ml-auto flex gap-1">
-                      <Button variant="ghost" size="sm" disabled={grantsBusy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-full|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("grants-all")}</Button>
-                      <Button variant="ghost" size="sm" disabled={grantsBusy || !row.cells.some((c) => c.direct)} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-clear|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(String(e)); } }}>{tr("grants-none")}</Button>
+                      <Button variant="ghost" size="sm" disabled={grantsBusy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-full|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-all")}</Button>
+                      <Button variant="ghost" size="sm" disabled={grantsBusy || !row.cells.some((c) => c.direct)} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-clear|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-none")}</Button>
                     </div>
                       </div>
                     ))}

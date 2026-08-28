@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -114,7 +114,7 @@ export default function App() {
         }
       })
       .finally(() => setReady(true));
-    api.testConnection("").then(() => conn.setStatus("ready")).catch((e) => conn.setStatus("error", String(e)));
+    api.testConnection("").then(() => conn.setStatus("ready")).catch((e) => conn.setStatus("error", translateError(e)));
     // Hydrate effective permissions (Casbin resolved, inheritance included) so
     // nav + route gates match web's authorization_snapshot, not just role name.
     api.getAuthorization().then((snap: any) => {

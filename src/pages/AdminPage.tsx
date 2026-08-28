@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -64,7 +64,7 @@ export default function AdminPage() {
       setSharedProfile(shared);
 
       const profileViews: ProfileView[] = rawProfiles.map((p: any) => ({
-        label: p.name === shared && shared ? "Shared (global)" : p.name,
+        label: p.name === shared && shared ? tr("admin-shared-global") : p.name,
         scope: p.name,
         tableCount: (p.tables ?? []).length,
         global: p.name === shared,
@@ -93,7 +93,7 @@ export default function AdminPage() {
         await selectProfile(initialProfile, rawProfiles);
       }
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
     } finally {
       setLoading(false);
     }
@@ -121,7 +121,7 @@ export default function AdminPage() {
       if (tableViews[0]) await selectTable(tableViews[0].name, scope);
       ws.setSelectedProfile(scope);
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
     }
   }
 
@@ -153,7 +153,7 @@ export default function AdminPage() {
       }
       setColumns(cols);
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
       setColumns([]);
     }
   }

@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { FluentBundle, FluentResource } from "@fluent/bundle";
+import ts from "typescript";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "locales");
+const i18nRoot = dirname(fileURLToPath(import.meta.url));
+const root = resolve(i18nRoot, "locales");
+const sourceRoot = resolve(i18nRoot, "..");
 const languages = ["en", "sk", "cs"] as const;
 
 function source(language: typeof languages[number]) {
@@ -32,6 +36,18 @@ function variables(value: string) {
   return [...new Set([...value.matchAll(/\{\s*\$([a-zA-Z][a-zA-Z0-9_-]*)/g)].map((match) => match[1]))].sort();
 }
 
+function sourceFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = resolve(directory, entry.name);
+    if (entry.isDirectory()) return entry.name === "i18n" ? [] : sourceFiles(path);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+function messageIds(input: string): string[] {
+  return [...input.matchAll(/^([a-z][a-z0-9-]*)\s*=/gm)].map((match) => match[1]);
+}
+
 test("every Fluent locale has the same messages and variables", () => {
   const catalogues = Object.fromEntries(languages.map((language) => [language, messages(source(language))]));
   const expected = [...catalogues.en.keys()].sort();
@@ -42,4 +58,71 @@ test("every Fluent locale has the same messages and variables", () => {
       assert.deepEqual(variables(catalogues[language].get(key)!), variables(catalogues.en.get(key)!), `${language}.${key} variables differ from English`);
     }
   }
+});
+
+test("catalogues parse and do not contain duplicate message IDs", () => {
+  for (const language of languages) {
+    const input = source(language);
+    const ids = messageIds(input);
+    assert.equal(new Set(ids).size, ids.length, `${language} contains duplicate Fluent message IDs`);
+    const bundle = new FluentBundle(language, { useIsolating: false });
+    assert.deepEqual(bundle.addResource(new FluentResource(input)), [], `${language} contains invalid Fluent syntax`);
+  }
+});
+
+test("every statically referenced translation key exists", () => {
+  const english = messages(source("en"));
+  const missing: string[] = [];
+  for (const path of sourceFiles(sourceRoot)) {
+    const input = readFileSync(path, "utf8");
+    for (const match of input.matchAll(/\b(?:tr|t)\(\s*["']([a-z][a-z0-9-]*)["']/g)) {
+      if (!english.has(match[1])) missing.push(`${path.slice(sourceRoot.length + 1)}: ${match[1]}`);
+    }
+  }
+  assert.deepEqual(missing, [], `translation keys are missing from the English catalogue`);
+});
+
+test("translations are not evaluated at module initialization", () => {
+  const violations: string[] = [];
+  for (const path of sourceFiles(sourceRoot)) {
+    const input = readFileSync(path, "utf8");
+    const sourceFile = ts.createSourceFile(path, input, ts.ScriptTarget.Latest, true, path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "tr") {
+        let parent: ts.Node | undefined = node.parent;
+        while (parent && !ts.isFunctionLike(parent)) parent = parent.parent;
+        if (!parent) {
+          const position = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+          violations.push(`${path.slice(sourceRoot.length + 1)}:${position.line + 1}`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+  assert.deepEqual(violations, [], "module-scope translations freeze the startup language; store keys and translate on use");
+});
+
+test("JSX presentation text is routed through Fluent", () => {
+  const violations: string[] = [];
+  const presentationAttributes = new Set(["aria-label", "description", "heading", "placeholder", "title"]);
+  const isPresentationText = (value: string) => /[A-Za-z]{2}/.test(value) && !/^[A-Z0-9_./:+-]{1,8}$/.test(value.trim());
+  for (const path of sourceFiles(sourceRoot)) {
+    const input = readFileSync(path, "utf8");
+    const sourceFile = ts.createSourceFile(path, input, ts.ScriptTarget.Latest, true, path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const report = (node: ts.Node, value: string) => {
+      if (!isPresentationText(value)) return;
+      const position = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+      violations.push(`${path.slice(sourceRoot.length + 1)}:${position.line + 1}: ${JSON.stringify(value.trim())}`);
+    };
+    const visit = (node: ts.Node) => {
+      if (ts.isJsxText(node)) report(node, node.text);
+      if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && presentationAttributes.has(node.name.text) && node.initializer && ts.isStringLiteral(node.initializer)) {
+        report(node, node.initializer.text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+  assert.deepEqual(violations, [], "hardcoded JSX presentation text bypasses Fluent");
 });

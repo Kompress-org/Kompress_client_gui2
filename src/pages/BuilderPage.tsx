@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -86,7 +86,7 @@ export default function BuilderPage() {
       const srcs: string[] = (sources.sources ?? []).map((s: any) => s.id ?? s).sort();
       setRateSources(srcs);
       if (!rateSource && srcs[0]) setRateSource(srcs[0]);
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 
   function stageColumn() {
@@ -127,7 +127,7 @@ export default function BuilderPage() {
           const idx = pair.indexOf("="); if (idx === -1) throw new Error(tr("dynamic-generated-aliases-use-generated-name-display-alias-pair", { pair: pair }));
           return { generated_name: pair.slice(0, idx).trim(), alias: pair.slice(idx + 1).trim() };
         });
-      } catch (e: any) { setError(String(e)); return; }
+      } catch (e: any) { setError(translateError(e)); return; }
     }
     const rowDisplay = rowDisplayColumns.split(",").map((s) => s.trim()).filter(Boolean);
     setBusy(true);
@@ -146,7 +146,7 @@ export default function BuilderPage() {
       });
       if (res.success) { setColumns([]); setTableName(""); setGeneratedAliases(""); setOk(tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" })); }
       else setError(res.sql || tr("ui-the-backend-refused-the-table"));
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 
   return (

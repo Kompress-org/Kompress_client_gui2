@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -52,7 +52,7 @@ export default function ExportPage() {
       if ((res.rows ?? []).length === 0) setSuccess(tr("msg-preview-is-empty-table-has-no-rows"));
       else setSuccess("");
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(translateError(e));
       setPreviewHeaders([]);
       setPreviewRows([]);
     } finally { setBusy(false); }
@@ -67,7 +67,7 @@ export default function ExportPage() {
       const res: any = await api.exportCsv(profileName.trim(), tableName.trim(), directory.trim(), filename.trim(), includeSystem);
       setSuccess(res.message ?? tr("ui-exported-to-path", { path: res.path }));
       setError("");
-    } catch (e: any) { setError(String(e?.message ?? e)); } finally { setBusy(false); }
+    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 
   const hasPreview = previewHeaders.length > 0 || previewRows.length > 0;

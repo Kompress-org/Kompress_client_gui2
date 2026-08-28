@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -57,7 +57,7 @@ export default function HistoryPage() {
         raw: h,
       })));
       if (hits.length === 0) setSearchError("");
-    } catch(e:any){ setSearchError(String(e?.message ?? e)); } finally { setSearchBusy(false); }
+    } catch(e:any){ setSearchError(translateError(e)); } finally { setSearchBusy(false); }
   }
 
   async function openVersion(hit: any) {
@@ -78,7 +78,7 @@ export default function HistoryPage() {
         : { status: "error", message: tr("ui-this-archived-version-returned-no-readable-row-payload") });
     } catch(e:any){
       if (requestId !== previewRequestRef.current) return;
-      setPreviewState({ status: "error", message: String(e?.message ?? e) });
+      setPreviewState({ status: "error", message: translateError(e) });
     }
   }
 

@@ -1,4 +1,4 @@
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState, useRef } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -92,13 +92,13 @@ export default function RatesPage() {
   const [busy, setBusy] = useState(false);
 
   const headline = !verifiedThrough || verifiedThrough === "—"
-    ? (!verifiedThrough ? "Never ran" : "Behind")
-    : healthy ? "Current" : "Behind";
+    ? (!verifiedThrough ? tr("rates-never-ran") : tr("rates-behind"))
+    : healthy ? tr("rates-current") : tr("rates-behind");
   const explanation = healthy
-    ? "Rates are current."
+    ? tr("rates-current-explanation")
     : !verifiedThrough || verifiedThrough === "—"
-      ? "No successful import has been recorded yet."
-      : `${daysBehind} day(s) behind.`;
+      ? tr("rates-no-successful-import")
+      : tr("rates-days-behind", { days: Number(daysBehind) });
   const healthClass = healthy ? "healthy" : "unhealthy";
 
   async function load() {
@@ -118,12 +118,12 @@ export default function RatesPage() {
       if (nextAt) {
         const rel = fromNow(nextAt);
         setImportLine(running
-          ? `Import running; next scheduled at ${moment(nextAt)}${rel ? ` (${rel})` : ""}.`
-          : `Import idle; next scheduled at ${moment(nextAt)}${rel ? ` (${rel})` : ""}.`);
+          ? tr("rates-import-running-next", { time: moment(nextAt), suffix: rel ? tr("rates-relative-suffix", { relative: rel }) : "." })
+          : tr("rates-import-idle-next", { time: moment(nextAt), suffix: rel ? tr("rates-relative-suffix", { relative: rel }) : "." }));
       } else {
-        setImportLine(running ? "Import running." : "Import idle.");
+        setImportLine(running ? tr("rates-import-running") : tr("rates-import-idle"));
       }
-      setPostableThrough(`transactions ${status.transactions_postable_through ?? status.transactionsPostableThrough ?? "?"}, statements ${status.statements_postable_through ?? status.statementsPostableThrough ?? "?"}`);
+      setPostableThrough(tr("rates-postable-through", { transactions: status.transactions_postable_through ?? status.transactionsPostableThrough ?? "?", statements: status.statements_postable_through ?? status.statementsPostableThrough ?? "?" }));
       const coveredList: string[] = [...(status.covered_currencies ?? status.coveredCurrencies ?? [])].sort();
       setCovered(coveredList.join(", "));
       // last success = first succeeded batch's completed_at or started_at, with relative time
@@ -174,7 +174,7 @@ export default function RatesPage() {
         if (!newSource && providers.sources?.[0]) setNewSource(providers.sources[0].id ?? providers.sources[0]);
       }
       setError("");
-    } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 
   const timerRef = useRef<number | null>(null);
@@ -270,7 +270,7 @@ export default function RatesPage() {
               if (newCurrency.length !== 3) { setError(tr("msg-a-currency-is-its-three-letter-iso-4217-code")); return; }
               if (!newSource) { setError(tr("msg-choose-a-rate-provider")); return; }
               setBusy(true);
-              try { await api.addCurrencySource(profile, newCurrency, newSource, newMakeDefault); setNewCurrency(""); load(); } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+              try { await api.addCurrencySource(profile, newCurrency, newSource, newMakeDefault); setNewCurrency(""); load(); } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
             }}>{busy ? tr("msg-working") : tr("msg-enable")}</Button>
           </CardContent>
         </Card>
@@ -292,14 +292,14 @@ export default function RatesPage() {
                 const res: any = await api.listEvidence({ profile_name: profile, table_name: evidenceTable.trim(), record_id: id, column_name: evidenceColumn.trim(), limit: 50 });
                 const hasExchange = res.has_exchange ?? res.hasExchange ?? false;
                 const hasMore = res.has_more ?? res.hasMore ?? false;
-                setEvidenceSummary(!hasExchange ? "No conversion recorded for this value." : hasMore ? "More evidence exists; narrow the lookup to continue." : "");
+                setEvidenceSummary(!hasExchange ? tr("rates-no-conversion") : hasMore ? tr("rates-more-evidence") : "");
                 const ev: any[] = res.evidence ?? [];
                 setEvidenceRows(ev.map((x: any) => ({
                   title: tr("dynamic-value1-value2-value3-value4-value5", { value1: x.evidence_id ?? x.evidenceId, value2: x.original_amount ?? x.originalAmount, value3: x.original_currency ?? x.originalCurrency, value4: x.converted_amount ?? x.convertedAmount, value5: x.accounting_currency ?? x.accountingCurrency }),
                   detail: tr("ui-revision-value1-source-value2-value3-rate-date-value4-r", { value1: x.row_revision ?? x.rowRevision, value2: x.source_id ?? x.sourceId, value3: x.determination_method ?? x.determinationMethod, value4: x.rate_date ?? x.rateDate ?? "?", value5: x.evidence_created_at ?? x.evidenceCreatedAt, value6: x.selection_reason ?? x.selectionReason }),
                 })));
                 setError("");
-              } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
+              } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
             }}>{busy ? tr("msg-working") : tr("msg-find-evidence")}</Button>
           </div>
           {evidenceSummary && <p className="text-xs font-semibold text-muted-foreground">{evidenceSummary}</p>}
