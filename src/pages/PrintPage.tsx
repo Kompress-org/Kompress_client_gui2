@@ -62,8 +62,8 @@ export default function PrintPage() {
         setPreviewTruncated(false);
       }
       setError("");
-      if (recordId.trim()) setSuccess(`Preview rendered for ${profile}/${table} #${recordId.trim()} — template: ${templatePath.trim()}`);
-      else setSuccess(`Preview rendered — template: ${templatePath.trim()}`);
+      if (recordId.trim()) setSuccess(tr("dynamic-preview-rendered-for-profile-table-value3-template-valu", { profile: profile, table: table, value3: recordId.trim(), value4: templatePath.trim() }));
+      else setSuccess(tr("dynamic-preview-rendered-template-value1", { value1: templatePath.trim() }));
     } catch(e:any){ setError(String(e?.message ?? e)); } finally { setBusy(false); }
   }
   async function doExport() {
@@ -71,7 +71,7 @@ export default function PrintPage() {
     if (!outputPath.trim()) { setError(tr("msg-choose-an-output-path")); return; }
     setBusy(true);
     setError("");
-    try { await writeTextFile(outputPath.trim(), preview); setSuccess(`Exported to ${outputPath.trim()}`); setError(""); } catch(e:any){ setError(String(e?.message ?? e)); } finally { setBusy(false); }
+    try { await writeTextFile(outputPath.trim(), preview); setSuccess(tr("dynamic-exported-to-value1", { value1: outputPath.trim() })); setError(""); } catch(e:any){ setError(String(e?.message ?? e)); } finally { setBusy(false); }
   }
 
   return (

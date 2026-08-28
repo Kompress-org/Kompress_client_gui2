@@ -525,7 +525,7 @@ export default function RecordPage() {
         latestData.row_revision ?? latestData.rowRevision ?? row?.row_revision ?? row?.rowRevision ?? latest?.row_revision ?? latest?.rowRevision,
       );
       if (!Number.isFinite(latestRevision) || latestRevision < 1) {
-        throw new Error("The latest server row did not include a valid revision.");
+        throw new Error(tr("msg-the-latest-server-row-did-not-include-a-valid-revision"));
       }
       const serverValues = valuesFromRow(current.fields, latestData);
       const review = reviewStaleSave({
@@ -543,7 +543,7 @@ export default function RecordPage() {
       setConflictReady(false);
       setError("");
     } catch (error: any) {
-      setError(`${staleMessage || "This record changed after it was loaded."} Could not load the latest server values: ${String(error?.message ?? error)}`);
+      setError(tr("dynamic-value1-could-not-load-the-latest-server-values-value2", { value1: staleMessage || "This record changed after it was loaded.", value2: String(error?.message ?? error) }));
     }
   }
 
@@ -716,7 +716,7 @@ export default function RecordPage() {
       const response = await api.getRecord(profile, field.def.linkTargetTable, suggestion.id);
       const stillOffered = autocompleteSuggestions.some((candidate) => candidate.id === suggestion.id);
       if (validation !== autocompleteValidationRef.current || !stillOffered || !responseMatchesSearchHit(response, suggestion.id)) {
-        throw new Error("Stale search hit");
+        throw new Error(tr("msg-stale-search-hit"));
       }
       updateField(field.def.dataKey, suggestion.id);
       setAutocompleteSuggestions([]);
@@ -725,7 +725,7 @@ export default function RecordPage() {
       if (validation === autocompleteValidationRef.current) {
         setAutocompleteSuggestions([]);
         setAutocompleteHighlight(null);
-        setError("That linked record is archived or no longer available. Search again to select a current record.");
+        setError(tr("msg-that-linked-record-is-archived-or-no-longer-available-s"));
       }
     } finally {
       if (validation === autocompleteValidationRef.current) setAutocompleteLoading(false);
@@ -884,7 +884,7 @@ export default function RecordPage() {
     if (!state || !current || current.id !== state.recordId) return;
     const applied = applyStaleSaveReview(state.review, state.choices);
     if (!applied.ok) {
-      setError(`Choose Mine or Server for: ${applied.missingChoices.join(", ")}`);
+      setError(tr("dynamic-choose-mine-or-server-for-value1", { value1: applied.missingChoices.join(", ") }));
       return;
     }
     const next: FormStateShape = {
@@ -959,7 +959,7 @@ export default function RecordPage() {
         if (raw.trim() !== "") {
           const r = parseDecimalExact(raw);
           if (!r.ok) {
-            setError(`Invalid value for '${form.fields[i].originalDisplayName}': ${r.error}`);
+            setError(tr("dynamic-invalid-value-for-originaldisplayname-error", { originalDisplayName: form.fields[i].originalDisplayName, error: r.error }));
             setActive(i);
             return;
           }
@@ -968,7 +968,7 @@ export default function RecordPage() {
         const diags = diagnosticsFor(kind, form.values[i] ?? "");
         const err = diags.find((d) => d.level === "error");
         if (err) {
-          setError(`Invalid value for '${form.fields[i].originalDisplayName}': ${err.message}`);
+          setError(tr("dynamic-invalid-value-for-originaldisplayname-message", { originalDisplayName: form.fields[i].originalDisplayName, message: err.message }));
           setActive(i);
           return;
         }
@@ -994,7 +994,7 @@ export default function RecordPage() {
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
           const insertedRecordId = normalizeRecordId(insertedId);
-          if (!insertedRecordId) throw new Error("The server returned an invalid inserted row ID.");
+          if (!insertedRecordId) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
           savedRecordId = insertedRecordId;
           const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: Number(res.row_revision ?? res.rowRevision ?? 0) } as any;
           next.quantityLedgerFields = new Set(form.quantityLedgerFields);
@@ -1043,8 +1043,8 @@ export default function RecordPage() {
 
   async function handlePrevNext(dir: -1 | 1) {
     if (!form || !profile || !table) return;
-    if (viewingArchived) { setError("Archived versions are read only and cannot use record navigation."); return; }
-    if (form.hasUnsavedChanges) { setError("Unsaved changes — save or discard first."); return; }
+    if (viewingArchived) { setError(tr("msg-archived-versions-are-read-only-and-cannot-use-record-n")); return; }
+    if (form.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
     if (recordFilter) {
       const target = filteredNavigationTarget(recordFilter.ids, form.id, dir);
       if (!target) return;
@@ -1055,7 +1055,7 @@ export default function RecordPage() {
         const row = response?.row ?? response;
         const data: Record<string, string> = row?.data ?? response?.data ?? row ?? {};
         if (!data || Object.keys(data).length === 0) {
-          setError(`Filtered row ${target} is no longer available. Refresh the filter before navigating again.`);
+          setError(tr("dynamic-filtered-row-target-is-no-longer-available-refresh-the-", { target: target }));
           return;
         }
         const targetIndex = recordFilter.ids.indexOf(target);
@@ -1083,7 +1083,7 @@ export default function RecordPage() {
       return;
     }
     if (navigationMode === "position" && !exactPositionKnown) {
-      setError("This row was opened by ID, but its ordinal position is unavailable. Reopen the table normally to use position navigation.");
+      setError(tr("msg-this-row-was-opened-by-id-but-its-ordinal-position-is-u"));
       return;
     }
     // New entry (empty id) sits at currentPosition == totalCount+1; Prev must go back to last saved row
@@ -1214,7 +1214,7 @@ export default function RecordPage() {
   async function applyRecordFilter() {
     const query = normalizeRecordFilterQuery(filterQ);
     if (!query || !profile || !table || !form) return;
-    if (form.hasUnsavedChanges) { setError("Unsaved changes — save or discard before changing the filter."); return; }
+    if (form.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-before-changing-the-fil")); return; }
     setBusy(true);
     setError("");
     try {
@@ -1235,7 +1235,7 @@ export default function RecordPage() {
   }
 
   function clearRecordFilter() {
-    if (!form || form.hasUnsavedChanges) { setError("Unsaved changes — save or discard before clearing the filter."); return; }
+    if (!form || form.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-before-clearing-the-fil")); return; }
     setRecordFilter(null);
     setFilterQ("");
     void loadRecord(form.id || undefined);
@@ -1245,7 +1245,7 @@ export default function RecordPage() {
     if (!recordId) return;
     if (form?.hasUnsavedChanges) {
       setConfirmDelete(false);
-      setError("Unsaved changes — save or discard before deleting this record.");
+      setError(tr("msg-unsaved-changes-save-or-discard-before-deleting-this-re"));
       return;
     }
     if (mutationGuard) { setError(mutationGuard); return; }
@@ -1292,7 +1292,7 @@ export default function RecordPage() {
       // Mask the current row before changing workspace context so a slow
       // cross-table load cannot briefly show old fields under a new title.
       setForm(null);
-      if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) setError("Cannot open the selected record.");
+      if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) setError(tr("msg-cannot-open-the-selected-record"));
     }
   }
 
@@ -1305,7 +1305,7 @@ export default function RecordPage() {
   function requestExactRecord(profileName: string, tableName: string, id: unknown, version?: unknown) {
     const target = exactRecordTarget(profileName, tableName, id, version);
     if (!target) {
-      setError("Cannot open a record without a valid profile, table, and row ID.");
+      setError(tr("msg-cannot-open-a-record-without-a-valid-profile-table-and-"));
       return;
     }
     if (form?.hasUnsavedChanges) {
@@ -1343,7 +1343,7 @@ export default function RecordPage() {
     if (!form) return;
     const target = resolveGoToDefinition(form, view.index);
     if (!target) {
-      setError("Go-to-definition unavailable for this field.");
+      setError(tr("msg-go-to-definition-unavailable-for-this-field"));
       return;
     }
     if (target.kind === "row") {
@@ -1366,7 +1366,7 @@ export default function RecordPage() {
   if (!table) {
     return (
       <div className="p-6 text-sm text-muted-foreground">
-        No table selected. <Button variant="link" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button>
+        {tr("msg-no-table-selected")}<Button variant="link" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button>
       </div>
     );
   }
@@ -1374,7 +1374,7 @@ export default function RecordPage() {
   if (!form) {
     return (
       <div className="space-y-3 p-6 text-sm text-muted-foreground">
-        <div>{busy ? "Loading form…" : "No record loaded."}</div>
+        <div>{busy ? tr("msg-loading-form") : tr("msg-no-record-loaded")}</div>
         {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap break-words text-xs">{error}</AlertDescription></Alert>}
       </div>
     );
@@ -1408,7 +1408,7 @@ export default function RecordPage() {
             <h1 className="min-w-0 break-all text-base font-semibold tracking-tight">{titleText}</h1>
             <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
           </div>
-          {recordFilter && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">FILTERED · {filterPositionText}{recordFilter.limited ? " · first 2,000" : ""}</span>}
+          {recordFilter && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">{tr("msg-filtered")}{filterPositionText}{recordFilter.limited ? tr("msg-first-2-000") : ""}</span>}
           {dirty && <span className="shrink-0 text-[11px] text-amber-600">{tr("gui-unsaved")}</span>}
           {busy && <span className="shrink-0 text-[11px] text-muted-foreground">{tr("gui-working")}</span>}
         </div>
@@ -1416,11 +1416,11 @@ export default function RecordPage() {
         <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2">
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, -1) : (navigationMode === "position" && !exactPositionKnown) || (!form.id && form.currentPosition <= 1))} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">{tr("gui-prev")}</span></Button>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, 1) : (navigationMode === "position" && !exactPositionKnown) || !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">{tr("gui-next")}</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? "Hide" : "More"}</Button>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? tr("msg-hide") : tr("gui-more")}</Button>
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
             <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{recordFilter ? filterPositionText : positionText}</span>
             {viewingArchived ? (
-              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">{tr("gui-archived")}{archivedVersion ? ` v${archivedVersion}` : ""} · read only</span>
+              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">{tr("gui-archived")}{archivedVersion ? tr("dynamic-v-archivedversion", { archivedVersion: archivedVersion }) : ""} {tr("msg-read-only")}</span>
             ) : !editing ? (
               <>
                 <Button type="button" size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>{tr("gui-edit")}</Button>
@@ -1428,7 +1428,7 @@ export default function RecordPage() {
               </>
             ) : (
               <>
-                <Button type="button" tabIndex={-1} size="sm" variant="ghost" className="h-7" disabled={busy} onClick={discardInline}>{dirty ? "Discard" : "Cancel"}</Button>
+                <Button type="button" tabIndex={-1} size="sm" variant="ghost" className="h-7" disabled={busy} onClick={discardInline}>{dirty ? tr("common-discard") : tr("common-cancel")}</Button>
                 <Button type="button" tabIndex={-1} size="sm" className="h-7" disabled={busy || !dirty} onClick={() => handleSave()}>{tr("common-save")}</Button>
                 <Button type="button" tabIndex={-1} size="sm" variant="secondary" className="h-7" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>{tr("gui-save-next")}</Button>
               </>
@@ -1439,7 +1439,7 @@ export default function RecordPage() {
 
       {!viewingArchived && recoverableDrafts.map((draft) => (
         <Alert key={draft.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <div><AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle><AlertDescription className="text-xs">A locally saved {draft.recordId === NEW_RECORD_DRAFT_ID ? "new-row" : `row #${draft.recordId}`} draft is available.</AlertDescription></div>
+          <div><AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle><AlertDescription className="text-xs">{tr("msg-a-locally-saved")}{draft.recordId === NEW_RECORD_DRAFT_ID ? "new-row" : tr("dynamic-row-recordid", { recordId: draft.recordId })} {tr("msg-draft-is-available")}</AlertDescription></div>
           <div className="flex gap-1.5"><Button type="button" size="sm" variant="outline" className="h-7" onClick={() => discardRecoverableDraft(draft)}>{tr("common-discard")}</Button><Button type="button" size="sm" className="h-7" onClick={() => restoreDraft(draft)}>{tr("gui-restore")}</Button></div>
         </Alert>
       ))}
@@ -1452,7 +1452,7 @@ export default function RecordPage() {
             {recordFilter && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="ghost" className="h-7" disabled={busy || dirty} onClick={clearRecordFilter}>{tr("grants-clear")}</Button>}
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={!ledgerActionAvailable} title={dirty || !recordId ? "Save or discard the draft before viewing its committed ledger." : undefined} onClick={() => void openLedgerPreview()}>{tr("gui-ledger-2")}</Button>
+            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={!ledgerActionAvailable} title={dirty || !recordId ? tr("msg-save-or-discard-the-draft-before-viewing-its-committed-") : undefined} onClick={() => void openLedgerPreview()}>{tr("gui-ledger-2")}</Button>
             <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" onClick={() => setWorkspacePickerOpen(true)}>{tr("nav-search")}</Button>
           </div>
           <div className="ml-auto flex gap-1.5">
@@ -1460,7 +1460,7 @@ export default function RecordPage() {
               if (archiveBlockedReason) { setError(archiveBlockedReason); return; }
               setConfirmArchive(true);
             }}>{tr("gui-archive")}</Button>}
-            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="destructive" className="h-7" disabled={busy || dirty || !recordId || confirmDelete} title={dirty ? "Save or discard the draft before deleting this record." : undefined} onClick={() => setConfirmDelete(true)}>{tr("td-tab-delete")}</Button>}
+            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="destructive" className="h-7" disabled={busy || dirty || !recordId || confirmDelete} title={dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined} onClick={() => setConfirmDelete(true)}>{tr("td-tab-delete")}</Button>}
           </div>
         </div>
       )}
@@ -1479,13 +1479,13 @@ export default function RecordPage() {
 
       {confirmDelete && !viewingArchived && (
         <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <div className="text-xs"><AlertTitle className="text-xs">Delete record #{recordId} permanently?</AlertTitle><AlertDescription className="text-xs">{tr("gui-this-cannot-be-undone")}</AlertDescription></div>
+          <div className="text-xs"><AlertTitle className="text-xs">{tr("msg-delete-record")}{recordId} {tr("msg-permanently")}</AlertTitle><AlertDescription className="text-xs">{tr("gui-this-cannot-be-undone")}</AlertDescription></div>
           <div className="flex gap-1.5"><Button type="button" autoFocus variant="outline" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmDelete(false)}>{tr("gui-keep")}</Button><Button type="button" variant="destructive" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" disabled={busy || dirty} onClick={handleDelete}>{tr("td-tab-delete")}</Button></div>
         </Alert>
       )}
       {confirmArchive && !viewingArchived && (
         <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
-          <div className="text-xs"><AlertTitle className="text-xs">Archive version #{recordId}?</AlertTitle><AlertDescription className="text-xs text-amber-900 dark:text-amber-200">{tr("gui-existing-refs-keep-this-version")}</AlertDescription></div>
+          <div className="text-xs"><AlertTitle className="text-xs">{tr("msg-archive-version")}{recordId}?</AlertTitle><AlertDescription className="text-xs text-amber-900 dark:text-amber-200">{tr("gui-existing-refs-keep-this-version")}</AlertDescription></div>
           <div className="flex gap-1.5"><Button type="button" autoFocus variant="outline" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmArchive(false)}>{tr("common-cancel")}</Button><Button type="button" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" disabled={busy} onClick={handleArchive}>{tr("gui-archive")}</Button></div>
         </Alert>
       )}
@@ -1494,7 +1494,7 @@ export default function RecordPage() {
       <Card className="overflow-hidden">
         <CardContent className="p-0">
           {fieldViews.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">{busy ? "Loading…" : "No fields"}</div>
+            <div className="py-10 text-center text-sm text-muted-foreground">{busy ? tr("common-loading") : tr("msg-no-fields")}</div>
           ) : (
             <div className="divide-y">
               {fieldViews.map((f) => {
@@ -1512,7 +1512,7 @@ export default function RecordPage() {
                           {f.def.originalDisplayName}
                           {f.isComputedScript && <span className="ml-1 font-normal text-muted-foreground">{tr("gui-auto")}</span>}
                         </div>
-                        <div className="break-words text-[10px] leading-tight text-muted-foreground">{f.def.dataType}{f.filterLocked ? " · locked" : ""}</div>
+                        <div className="break-words text-[10px] leading-tight text-muted-foreground">{f.def.dataType}{f.filterLocked ? tr("msg-locked") : ""}</div>
                       </div>
                       <div className="ml-auto flex shrink-0 items-center gap-1">
                         {f.modified && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title={tr("gui-modified")} />}
@@ -1612,7 +1612,7 @@ export default function RecordPage() {
                               {(!viewingArchived || !!f.value) && <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-6 text-xs [@media(pointer:coarse)]:min-h-10" onClick={() => {
                                 if (!f.value) { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable ?? ""); setLinkPickerOpen(true); return; }
                                 handleGoToDefinition(f);
-                              }}>{f.value ? "Open" : "New"}</Button>}
+                              }}>{f.value ? tr("gui-open") : tr("gui-new")}</Button>}
                             </div>
                           )}
                           <aside className="overflow-hidden rounded-md border bg-popover text-popover-foreground" aria-label={tr("gui-focused-field-information")}>
@@ -1641,13 +1641,13 @@ export default function RecordPage() {
           )}
         </CardContent>
       </Card>
-      <p className="text-center text-xs text-muted-foreground">{viewingArchived ? "↑↓ focus · archived version is read only" : "↑↓ focus · Enter edit · Tab/Shift+Tab next/previous editable field · Esc cancel · Ctrl/Cmd+S save — validation, scripts, and Steel computed stay active underneath. Carry is configured on Tables → Settings."}</p>
+      <p className="text-center text-xs text-muted-foreground">{viewingArchived ? tr("msg-focus-archived-version-is-read-only") : tr("msg-focus-enter-edit-tab-shift-tab-next-previous-editable-f")}</p>
 
       <Dialog open={showPreview === "ledger"} onOpenChange={(o) => { if (!o) { journalRequestRef.current += 1; setShowPreview(null); setJournalLoading(false); } }}>
         <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
           <DialogHeader>
             <DialogTitle>{tr("gui-ledger-preview")}</DialogTitle>
-            <DialogDescription>Committed posting for {table} record #{recordId}.</DialogDescription>
+            <DialogDescription>{tr("msg-committed-posting-for")}{table} {tr("msg-record")}{recordId}.</DialogDescription>
           </DialogHeader>
           <div className="min-h-0 overflow-y-auto pr-1">{journalLoading ? (
             <div className="rounded-lg border p-4 text-center text-sm text-muted-foreground">{tr("gui-loading-journal")}</div>
@@ -1661,9 +1661,9 @@ export default function RecordPage() {
             <div className="space-y-3 text-xs">
               <div className="rounded-lg border p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold">{journalPreview.name || "Unnamed journal"}</span>
+                  <span className="text-sm font-semibold">{journalPreview.name || tr("msg-unnamed-journal")}</span>
                   <Badge variant="outline">#{journalPreview.id}</Badge>
-                  <Badge variant={journalPreview.closed ? "secondary" : "outline"}>{journalPreview.closed ? "Closed" : "Open"}</Badge>
+                  <Badge variant={journalPreview.closed ? "secondary" : "outline"}>{journalPreview.closed ? tr("msg-closed") : tr("gui-open")}</Badge>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
                   <span className="text-muted-foreground">{tr("gui-accounting-date")}</span><span className="font-medium sm:col-span-2">{journalPreview.accountingDate || "—"}</span>
@@ -1675,8 +1675,8 @@ export default function RecordPage() {
               <div className="space-y-1.5">
                 {journalPreview.lines.map((line) => (
                   <div key={line.id || line.lineNumber} className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] items-start gap-2 rounded-md border px-2.5 py-2">
-                    <Badge variant={line.side === "Debit" ? "secondary" : "outline"} className="text-[10px]">{line.side}</Badge>
-                    <div className="min-w-0"><div className="break-words font-medium" title={line.account}>{line.account || "No account"}</div>{line.description && <div className="break-words text-muted-foreground" title={line.description}>{line.description}</div>}{(line.sourceTableName || line.sourceRecordId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground" title={`${line.sourceTableName} ${line.sourceRecordId}`}>{tr("builder-preview-th-source")}{line.sourceTableName || "record"}{line.sourceRecordId ? ` #${line.sourceRecordId}` : ""}{line.sourceRowRevision ? ` · row rev ${line.sourceRowRevision}` : ""}</div>}{(line.originalCurrency || line.conversionEvidenceId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground">Original {line.originalAmount || "—"} {line.originalCurrency || "—"}{line.conversionEvidenceId ? ` · evidence #${line.conversionEvidenceId}` : ""}</div>}</div>
+                    <Badge variant={line.side === tr("gui-debit") ? "secondary" : "outline"} className="text-[10px]">{line.side}</Badge>
+                    <div className="min-w-0"><div className="break-words font-medium" title={line.account}>{line.account || tr("msg-no-account")}</div>{line.description && <div className="break-words text-muted-foreground" title={line.description}>{line.description}</div>}{(line.sourceTableName || line.sourceRecordId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground" title={`${line.sourceTableName} ${line.sourceRecordId}`}>{tr("builder-preview-th-source")}{line.sourceTableName || "record"}{line.sourceRecordId ? tr("dynamic-sourcerecordid", { sourceRecordId: line.sourceRecordId }) : ""}{line.sourceRowRevision ? tr("dynamic-row-rev-sourcerowrevision", { sourceRowRevision: line.sourceRowRevision }) : ""}</div>}{(line.originalCurrency || line.conversionEvidenceId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground">{tr("msg-original")}{line.originalAmount || "—"} {line.originalCurrency || "—"}{line.conversionEvidenceId ? tr("dynamic-evidence-conversionevidenceid", { conversionEvidenceId: line.conversionEvidenceId }) : ""}</div>}</div>
                     <div className="min-w-0 break-all text-right font-medium tabular-nums">{line.amount} {journalPreview.currency}</div>
                   </div>
                 ))}
@@ -1704,8 +1704,7 @@ export default function RecordPage() {
           <DialogHeader>
             <DialogTitle>{tr("gui-discard-unsaved-changes")}</DialogTitle>
             <DialogDescription>
-              Opening another record will replace the editor. The local draft snapshot will remain available to restore.
-            </DialogDescription>
+              {tr("msg-opening-another-record-will-replace-the-editor-the-loca")}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPendingExactOpen(null)}>{tr("gui-keep-editing")}</Button>

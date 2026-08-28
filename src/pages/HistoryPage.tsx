@@ -137,7 +137,7 @@ export default function HistoryPage() {
         <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
           <div>
             <CardTitle className="text-base">{tr("gui-results")}</CardTitle>
-            <CardDescription>{searchBusy ? tr("msg-searching-archived-rows") : rows.length ? `${rows.length} archived row(s)` : tr("msg-no-archived-rows-yet")}</CardDescription>
+            <CardDescription>{searchBusy ? tr("msg-searching-archived-rows") : rows.length ? tr("dynamic-length-archived-row-s", { length: rows.length }) : tr("msg-no-archived-rows-yet")}</CardDescription>
           </div>
           {searchBusy && <Badge>{tr("gui-working")}</Badge>}
         </CardHeader>
@@ -189,7 +189,7 @@ export default function HistoryPage() {
             <div><p className="text-xs text-muted-foreground">{tr("analytics-profile")}</p><p className="font-medium break-all">{previewMeta?.profile_name ?? "—"}</p></div>
             <div><p className="text-xs text-muted-foreground">{tr("td-col-table")}</p><p className="font-medium break-all">{previewMeta?.table_name ?? "—"}</p></div>
             <div><p className="text-xs text-muted-foreground">{tr("gui-row-id")}</p><p className="font-mono font-medium break-all">{previewTarget?.id ?? "—"}</p></div>
-            <div><p className="text-xs text-muted-foreground">{tr("gui-version")}</p><p className="font-mono font-medium">{previewTarget ? `v${previewTarget.version}` : "—"}</p></div>
+            <div><p className="text-xs text-muted-foreground">{tr("gui-version")}</p><p className="font-mono font-medium">{previewTarget ? tr("dynamic-v-version", { version: previewTarget.version }) : "—"}</p></div>
             <div className="sm:col-span-2"><p className="text-xs text-muted-foreground">{tr("gui-archived-at")}</p><p className="font-medium break-words">{previewMeta?.archived_at || "—"}</p></div>
           </div>
           <ScrollArea className="flex-1 min-h-0 overscroll-contain pr-3 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">

@@ -267,7 +267,7 @@ export default function TablesPage() {
           sourceProblem("Physical structure", setup.sources.structure),
           sourceProblem("Profile metadata", setup.sources.profileDetails),
         ].filter(Boolean).join("; ");
-        setSettingsError(`Carry settings unavailable because table metadata is incomplete. ${problems}`);
+        setSettingsError(tr("dynamic-carry-settings-unavailable-because-table-metadata-is-in", { problems: problems }));
         setSettingsFields([]);
         setSettingsRules({});
         return;
@@ -370,7 +370,7 @@ export default function TablesPage() {
           <CardHeader className="flex flex-col items-stretch gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <CardTitle className="text-base">{tr("gui-catalog")}</CardTitle>
-              <CardDescription>{loading ? tr("msg-loading") : `${filtered.length} table(s)`}{q ? ` · filtered by "${q}"` : ""}</CardDescription>
+              <CardDescription>{loading ? tr("msg-loading") : tr("dynamic-length-table-s", { length: filtered.length })}{q ? tr("dynamic-filtered-by-q", { q: q }) : ""}</CardDescription>
             </div>
             <div className="relative w-full max-w-none sm:max-w-xs">
               <SearchX className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden" />
@@ -389,7 +389,7 @@ export default function TablesPage() {
               <div className="py-10 text-center space-y-2">
                 <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
                 <p className="text-sm font-medium">{tr("gui-no-tables-match")}</p>
-                <p className="text-xs text-muted-foreground">{q ? `No table name contains "${q}".` : tr("msg-this-profile-has-no-tables-yet")}</p>
+                <p className="text-xs text-muted-foreground">{q ? tr("dynamic-no-table-name-contains-q", { q: q }) : tr("msg-this-profile-has-no-tables-yet")}</p>
                 {q ? <Button variant="ghost" size="sm" onClick={() => setQ("")}>{tr("gui-clear-filter")}</Button> : <Button variant="outline" size="sm" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/create-table"); }}>{tr("builder-create-table")}</Button>}
               </div>
             ) : (
@@ -585,7 +585,7 @@ export default function TablesPage() {
         <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-2xl overflow-hidden flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex min-w-0 flex-wrap items-center gap-2 break-all">
-              <Settings2 className="h-4 w-4 shrink-0" /> {tr("msg-table-setup")}{settingsTarget ? `${settingsTarget.profile}/${settingsTarget.name}` : ""}
+              <Settings2 className="h-4 w-4 shrink-0" /> {tr("msg-table-setup")}{settingsTarget ? tr("dynamic-profile-name", { profile: settingsTarget.profile, name: settingsTarget.name }) : ""}
             </DialogTitle>
             <DialogDescription>
               {tr("msg-set-up-how-this-table-behaves-while-working-with-it-car")}<code className="text-xs">{tr("gui-carry")}</code> {tr("msg-in-the-tui-and-the-per-field-carry-on-record-record-sta")}</DialogDescription>

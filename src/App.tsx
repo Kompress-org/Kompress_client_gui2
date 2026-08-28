@@ -41,7 +41,7 @@ import LogicPage from "@/pages/LogicPage";
 import ValidationPage from "@/pages/ValidationPage";
 import RatesPage from "@/pages/RatesPage";
 import AnalyticsPage from "@/pages/AnalyticsPage";
-import { Menu } from "lucide-react";
+import { Menu, PanelLeftOpen } from "lucide-react";
 import { setLanguage, useTranslation } from "@/i18n";
 
 function Protected({ children }: { children: React.ReactNode }) {
@@ -216,10 +216,22 @@ export default function App() {
         )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" inert={mobileNavOpen || undefined}>
           <div className="h-11 shrink-0 border-b bg-card">
-            <div className="mx-auto flex h-full w-full min-w-0 max-w-[1280px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
+            <div className={`mx-auto flex h-full w-full min-w-0 max-w-[1280px] items-center gap-2 px-3 sm:gap-3 sm:px-5 ${ui.sidebarCollapsed ? "md:mx-0 md:max-w-none md:pl-12" : ""}`}>
               <Button ref={mobileMenuButton} variant="outline" size="icon" className="h-8 w-8 shrink-0 md:hidden" aria-label={t("nav-open")} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>
                 <Menu className="h-4 w-4" />
               </Button>
+              {ui.sidebarCollapsed && (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="fixed left-2 top-1.5 z-50 hidden h-8 w-8 bg-background shadow-sm md:inline-flex"
+                  aria-label={t("nav-expand-sidebar")}
+                  title={t("nav-expand-sidebar")}
+                  onClick={() => ui.toggleSidebar()}
+                >
+                  <PanelLeftOpen className="h-4 w-4" />
+                </Button>
+              )}
               <CommandPalette shortcutDisabled={mobileNavOpen} />
               {auth.username && (
                 <div className="ml-auto hidden min-w-0 max-w-[45%] items-center gap-2 overflow-hidden text-xs sm:flex">

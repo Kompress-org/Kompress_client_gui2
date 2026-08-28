@@ -282,7 +282,7 @@ export default function AnalyticsPage() {
           <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
         </Select>
         <Button variant="outline" onClick={loadCatalog} disabled={catalogBusy}>{catalogBusy ? tr("msg-loading") : tr("msg-load-catalog")}</Button>
-        <span className="text-xs text-muted-foreground self-center">{catalog.length ? `${catalog.length} table(s)` : ""}</span>
+        <span className="text-xs text-muted-foreground self-center">{catalog.length ? tr("dynamic-length-table-s", { length: catalog.length }) : ""}</span>
       </div>
 
       {catalog.length > 0 && (
@@ -301,7 +301,7 @@ export default function AnalyticsPage() {
                       <Button type="button" variant="ghost" className="h-auto min-w-0 flex-1 flex-wrap justify-start whitespace-normal px-2 py-1 text-left">
                         <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
                         <code className="min-w-0 break-all text-sm font-semibold">{table.name}</code>
-                        <span className="min-w-0 break-words text-xs text-muted-foreground">{table.columns.length} {tr("msg-columns")}{table.links.length ? ` · ${table.links.length} link(s)` : ""}</span>
+                        <span className="min-w-0 break-words text-xs text-muted-foreground">{table.columns.length} {tr("msg-columns")}{table.links.length ? tr("dynamic-length-link-s", { length: table.links.length }) : ""}</span>
                       </Button>
                     </CollapsibleTrigger>
                     <Button size="sm" variant="ghost" className="h-auto min-h-6 whitespace-normal text-xs" onClick={() => { setSql(table.starterQuery); sqlRef.current?.focus(); }}>{tr("analytics-use-starter")}</Button>
@@ -388,7 +388,7 @@ export default function AnalyticsPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>{tr("gui-results")}</CardTitle><CardDescription>{rows.length} {tr("msg-row-s")}{columns.length} {tr("msg-column-s")}{chartType !== "table" && chartOption ? ` · ${chartType} chart` : ""}</CardDescription></CardHeader>
+        <CardHeader><CardTitle>{tr("gui-results")}</CardTitle><CardDescription>{rows.length} {tr("msg-row-s")}{columns.length} {tr("msg-column-s")}{chartType !== "table" && chartOption ? tr("dynamic-charttype-chart", { chartType: chartType }) : ""}</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           {chartType !== "table" && chartOption && (
             <>

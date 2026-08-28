@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 import type { FieldDefinition } from "./state.ts";
 
 export type ConflictClassification =
@@ -87,7 +88,7 @@ function classify(baseValue: string, mineValue: string, serverValue: string): Ex
 export function reviewStaleSave(input: StaleSaveReviewInput): StaleSaveReview {
   const seenKeys = new Set<string>();
   const fields = input.fields.map((field, index): StaleSaveReviewField => {
-    if (seenKeys.has(field.dataKey)) throw new Error(`Duplicate conflict-review dataKey: ${field.dataKey}`);
+    if (seenKeys.has(field.dataKey)) throw new Error(tr("dynamic-duplicate-conflict-review-datakey-datakey", { dataKey: field.dataKey }));
     seenKeys.add(field.dataKey);
 
     const baseValue = valueAt(input.baselineValues, index, field.dataKey);

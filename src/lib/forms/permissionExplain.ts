@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 export const PERMISSION_ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
 
 export type PermissionAction = typeof PERMISSION_ACTIONS[number];
@@ -109,7 +110,7 @@ export function resolvePermissionExplanation(
   if (direct) {
     return {
       state: "direct",
-      label: "Allowed directly by this role",
+      label: tr("dynamic-allowed-directly-by-this-role"),
       explanation: `Allowed directly by this role through ${direct.object}.`,
       matchedObject: direct.object,
     };
@@ -119,7 +120,7 @@ export function resolvePermissionExplanation(
   if (effective) {
     return {
       state: "inherited",
-      label: "Allowed through inherited role",
+      label: tr("dynamic-allowed-through-inherited-role"),
       explanation: `Allowed through an inherited effective grant matching ${effective.object}; the source role is not exposed in this preview.`,
       matchedObject: effective.object,
     };
@@ -127,7 +128,7 @@ export function resolvePermissionExplanation(
 
   return {
     state: "denied",
-    label: "Denied — no effective grant",
+    label: tr("dynamic-denied-no-effective-grant"),
     explanation: "Denied — no effective grant matches this object and action.",
   };
 }

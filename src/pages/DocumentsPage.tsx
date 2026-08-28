@@ -124,8 +124,8 @@ export default function DocumentsPage() {
                       <Button type="button" variant="ghost" key={id || d.label} onClick={()=>openDoc(Number(d.id ?? d.document_id), d.version != null ? Number(d.version ?? d.row_version) : undefined)} className={`h-auto min-w-0 w-full justify-start rounded-none px-3 py-2.5 text-left ${isSelected?"bg-accent":""}`}>
                         <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium truncate">{d.label ?? `Document #${d.id}`}</div>
-                          <div className="flex min-w-0 flex-wrap gap-x-2 whitespace-normal break-all [overflow-wrap:anywhere] text-xs text-muted-foreground">{tr("msg-v")}{d.version ?? d.row_version ?? 0} · {d.updated_at ?? d.created_at ?? ""} {d.table_name ? `· ${d.table_name}` : ""}</div>
+                          <div className="text-sm font-medium truncate">{d.label ?? tr("dynamic-document-id", { id: d.id })}</div>
+                          <div className="flex min-w-0 flex-wrap gap-x-2 whitespace-normal break-all [overflow-wrap:anywhere] text-xs text-muted-foreground">{tr("msg-v")}{d.version ?? d.row_version ?? 0} · {d.updated_at ?? d.created_at ?? ""} {d.table_name ? tr("dynamic-table-name", { table_name: d.table_name }) : ""}</div>
                         </div>
                         <Eye className="h-3 w-3 text-muted-foreground shrink-0" />
                       </Button>
@@ -140,7 +140,7 @@ export default function DocumentsPage() {
         <Card className="flex min-w-0 flex-col">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
-              <CardTitle className="text-base">{tr("msg-snapshot")}{selectedId ? `#${selectedId}${selectedVersion != null ? ` v${selectedVersion}` : ""}` : ""}</CardTitle>
+              <CardTitle className="text-base">{tr("msg-snapshot")}{selectedId ? tr("dynamic-selectedid-value2", { selectedId: selectedId, value2: selectedVersion != null ? ` v${selectedVersion}` : "" }) : ""}</CardTitle>
               {selectedId && <Badge variant="outline" className="ml-auto font-mono text-xs">{tr("gui-json")}</Badge>}
             </div>
             <CardDescription>{tr("gui-exact-snapshot-version-json-non-overwriting-file-export")}</CardDescription>
@@ -152,7 +152,7 @@ export default function DocumentsPage() {
             <div className="flex flex-wrap gap-2">
               <Button disabled={!selectedId} onClick={saveSnapshot}><Download className="mr-2 h-4 w-4" />{tr("gui-save-snapshot")}</Button>
               <Button variant="outline" disabled={!selectedId} onClick={async()=>{ if(!selectedId) return; const path=await save({defaultPath:`document-${selectedId}.json`}); if(path) await writeTextFile(path, content); }}><Download className="mr-2 h-4 w-4" />{tr("gui-export")}</Button>
-              <span className="text-xs text-muted-foreground self-center ml-auto">{content ? `${content.length} chars` : ""}</span>
+              <span className="text-xs text-muted-foreground self-center ml-auto">{content ? tr("dynamic-length-chars", { length: content.length }) : ""}</span>
             </div>
           </CardContent>
         </Card>

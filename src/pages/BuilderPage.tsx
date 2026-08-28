@@ -97,7 +97,7 @@ export default function BuilderPage() {
     if (!name || !/^[a-z][a-z0-9_]*$/.test(name) || ["id","deleted","created_at","row_revision"].includes(name)) {
       setError(tr("msg-column-names-start-with-a-lowercase-letter-and-contain-")); return;
     }
-    if (columns.some((c) => c.name === name)) { setError(`Column '${name}' is already in the draft.`); return; }
+    if (columns.some((c) => c.name === name)) { setError(tr("dynamic-column-name-is-already-in-the-draft", { name: name })); return; }
     const fieldType = t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : t;
     if (t === "link" && (!pendingLinkTarget || pendingLinkTarget === tableName)) { setError(tr("msg-choose-another-table-as-the-link-target")); return; }
     const currency = pendingCurrency.trim().toUpperCase();
@@ -105,7 +105,7 @@ export default function BuilderPage() {
     if (requiresCurrency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { setError(tr("msg-money-and-accounting-columns-require-a-three-letter-cur")); return; }
     if (!requiresCurrency && currency) { setError(tr("msg-only-money-and-accounting-columns-take-a-currency")); return; }
     const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
-    if (pendingQuantityLedger && !allowsQL) { setError(`${t.toUpperCase()} columns cannot post to the quantity ledger.`); return; }
+    if (pendingQuantityLedger && !allowsQL) { setError(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
       name, field_type: fieldType, indexed: !isCompound && t !== "link" && pendingIndexed, quantity_ledger: pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: requiresCurrency && pendingRounded, currency,
     }]);
@@ -124,7 +124,7 @@ export default function BuilderPage() {
     if (generatedAliases.trim()) {
       try {
         aliases = generatedAliases.split("\n").map((s) => s.trim()).filter(Boolean).map((pair) => {
-          const idx = pair.indexOf("="); if (idx === -1) throw new Error(`Generated aliases use generated_name=Display alias: ${pair}`);
+          const idx = pair.indexOf("="); if (idx === -1) throw new Error(tr("dynamic-generated-aliases-use-generated-name-display-alias-pair", { pair: pair }));
           return { generated_name: pair.slice(0, idx).trim(), alias: pair.slice(idx + 1).trim() };
         });
       } catch (e: any) { setError(String(e)); return; }
@@ -144,7 +144,7 @@ export default function BuilderPage() {
         rate_source_id: newProfile ? rateSource.trim().toLowerCase() : "",
         foreign_currencies: newProfile ? foreignCurrencies.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) : [],
       });
-      if (res.success) { setColumns([]); setTableName(""); setGeneratedAliases(""); setOk(`Table '${tableName.trim()}' created. ${res.sql ?? ""}`); }
+      if (res.success) { setColumns([]); setTableName(""); setGeneratedAliases(""); setOk(tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" })); }
       else setError(res.sql || "The backend refused the table.");
     } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
   }

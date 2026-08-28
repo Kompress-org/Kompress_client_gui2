@@ -86,7 +86,7 @@ export default function ValidationPage() {
   function buildValidationPayload() {
     const num = (v: string, label: string) => {
       const t = v.trim(); if (!t) return undefined;
-      const n = Number(t); if (!Number.isInteger(n) || n < 0) throw new Error(`${label} must be a non-negative integer.`);
+      const n = Number(t); if (!Number.isInteger(n) || n < 0) throw new Error(tr("dynamic-label-must-be-a-non-negative-integer", { label: label }));
       return n;
     };
     const min = num(minimum, "Minimum") ?? 0;
@@ -111,7 +111,7 @@ export default function ValidationPage() {
     let pattern: any = undefined;
     if (patternRules.trim()) {
       const rules = patternRules.split("\n").map((s) => s.trim()).filter(Boolean).map((line, idx) => {
-        const sep = line.indexOf("|"); if (sep === -1) throw new Error(`Pattern line ${idx + 1} needs 'position | constraint'.`);
+        const sep = line.indexOf("|"); if (sep === -1) throw new Error(tr("dynamic-pattern-line-value1-needs-position-constraint", { value1: idx + 1 }));
         const posRaw = line.slice(0, sep).trim();
         const consRaw = line.slice(sep + 1).trim();
         // position
@@ -129,7 +129,7 @@ export default function ValidationPage() {
         else if (low.startsWith("exact=")) constraint = { kind: 4, exact: consRaw.slice(6) };
         else if (low.startsWith("one-of=")) constraint = { kind: 5, one_of: consRaw.slice(7).split(",").map((s) => s.trim()).filter(Boolean) };
         else if (low.startsWith("regex=")) constraint = { kind: 6, regex: consRaw.slice(6) };
-        else throw new Error(`Invalid pattern constraint '${consRaw}'.`);
+        else throw new Error(tr("dynamic-invalid-pattern-constraint-consraw", { consRaw: consRaw }));
         return { position, constraint };
       });
       pattern = { rules, description: patternDescription.trim() || undefined };

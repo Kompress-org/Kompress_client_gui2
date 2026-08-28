@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 import { normalizeRecordId, normalizeRecordVersion, type RecordId } from "./openExactRecord.ts";
 
 export type SearchHitAssessment =
@@ -33,18 +34,18 @@ function archivedMarker(hit: UnknownRecord): boolean | null {
 export function assessSearchHit(value: unknown): SearchHitAssessment {
   const hit = record(value);
   const id = normalizeRecordId(first(hit, ["id", "record_id", "recordId", "row_id", "rowId"]));
-  if (!id) return { kind: "stale", id: null, label: "Stale/unavailable" };
+  if (!id) return { kind: "stale", id: null, label: tr("dynamic-stale-unavailable") };
 
   const archived = archivedMarker(hit);
   if (archived === true) {
     const version = normalizeRecordVersion(first(hit, ["version", "row_version", "rowVersion", "version_number", "versionNumber", "archived_version", "archivedVersion"]));
     return version
-      ? { kind: "archived", id, version, label: `Archived v${version}` }
-      : { kind: "stale", id, label: "Stale/unavailable" };
+      ? { kind: "archived", id, version, label: tr("dynamic-archived-v-version", { version: version }) }
+      : { kind: "stale", id, label: tr("dynamic-stale-unavailable") };
   }
   // A version is not evidence that a search hit is archived: current rows can
   // carry revision/version metadata too.
-  return { kind: "current", id, label: "Current" };
+  return { kind: "current", id, label: tr("dynamic-current") };
 }
 
 export function extractSearchResponseRecordId(value: unknown): RecordId | null {

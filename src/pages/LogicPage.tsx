@@ -179,7 +179,7 @@ export default function LogicPage() {
     const source = script.trim();
     if (!column) { setError(tr("msg-choose-a-target-column")); return; }
     const structuralIssue = obviousSteelIssue(source);
-    if (structuralIssue) { setError(`${structuralIssue} Fix the local structural error before asking the server to validate the script.`); return; }
+    if (structuralIssue) { setError(tr("dynamic-structuralissue-fix-the-local-structural-error-before-a", { structuralIssue: structuralIssue })); return; }
     const request = ++saveRequest.current;
     setBusy(true); setError(""); setOk("");
     try {
@@ -263,7 +263,7 @@ export default function LogicPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2"><Plus className="h-4 w-4" /> {editingScriptId ? `Edit script #${editingScriptId}` : existingTarget ? `Replace ${targetColumn} logic` : tr("msg-create-logic")}</CardTitle>
+          <CardTitle className="flex flex-wrap items-center gap-2"><Plus className="h-4 w-4" /> {editingScriptId ? tr("dynamic-edit-script-editingscriptid", { editingScriptId: editingScriptId }) : existingTarget ? tr("dynamic-replace-targetcolumn-logic", { targetColumn: targetColumn }) : tr("msg-create-logic")}</CardTitle>
           <CardDescription>{tr("gui-editor-diagnostics-and-completions-provide-fast-feedbac")}</CardDescription>
         </CardHeader>
         <CardContent className="min-w-0">

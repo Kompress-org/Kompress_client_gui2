@@ -173,20 +173,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
     [auth.permissions],
   );
 
-  if (variant === "desktop" && collapsed) {
-    return (
-      <Button
-        variant="outline"
-        size="icon"
-        aria-label={t("nav-expand-sidebar")}
-        title={t("nav-expand-sidebar")}
-        className="fixed left-2 top-1.5 z-50 hidden h-8 w-8 bg-background shadow-sm md:inline-flex"
-        onClick={() => ui.toggleSidebar()}
-      >
-        <PanelLeftOpen className="h-4 w-4" />
-      </Button>
-    );
-  }
+  if (variant === "desktop" && collapsed) return null;
 
   return (
     <aside

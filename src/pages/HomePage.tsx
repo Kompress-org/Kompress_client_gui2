@@ -146,7 +146,7 @@ export default function HomePage() {
                     <div className="min-w-0 flex-1">
                       <p className="break-all text-sm font-medium">{target.profile} / {target.table} / #{target.id}</p>
                       <p className={unavailable ? tr("msg-text-xs-text-destructive") : tr("msg-text-xs-text-muted-foreground")} title={unavailable || undefined}>
-                        {unavailable ? tr("msg-unavailable-or-stale") : target.version ? `Archived v${target.version}` : tr("msg-current")}
+                        {unavailable ? tr("msg-unavailable-or-stale") : target.version ? tr("dynamic-archived-v-version", { version: target.version }) : tr("msg-current")}
                       </p>
                     </div>
                     <Button

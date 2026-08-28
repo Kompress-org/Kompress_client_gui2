@@ -81,7 +81,7 @@ export default function SearchPage() {
       try {
         const response = await api.resolveRecordNavigationNumber(profile, tableFilter, navigationNumber);
         const id = recordIdFromResponse(response);
-        if (!id) throw new Error(`No record resolves from :${navigationNumber} with the configured navigation mode.`);
+        if (!id) throw new Error(tr("dynamic-no-record-resolves-from-navigationnumber-with-the-confi", { navigationNumber: navigationNumber }));
         if (!confirmDiscardUnsavedChanges()) return;
         if (!ws.openExactRecord(profile, tableFilter, id)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
         nav("/record");
@@ -216,7 +216,7 @@ export default function SearchPage() {
                 aria-describedby={`${resultsId}-selection-status`}
               />
               <p id={`${resultsId}-selection-status`} className="sr-only" aria-live="polite">
-                {highlightedIndex === null ? "" : `Result ${highlightedIndex + 1} of ${results.length} selected: ${results[highlightedIndex]?.label ?? ""}`}
+                {highlightedIndex === null ? "" : tr("dynamic-result-value1-of-length-selected-value3", { value1: highlightedIndex + 1, length: results.length, value3: results[highlightedIndex]?.label ?? "" })}
               </p>
             </div>
             <Select value={tableFilter} onValueChange={(value) => { setTableFilter(value); setHighlightedIndex(null); }}>
@@ -241,7 +241,7 @@ export default function SearchPage() {
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
           <div>
             <CardTitle className="text-base">{tr("gui-results")}</CardTitle>
-            <CardDescription>{loading ? tr("msg-searching") : results.length ? `${results.length}${hasMore ? "+" : ""} hit(s)${offset ? ` · offset ${offset}` : ""}` : tr("msg-no-query-yet")}</CardDescription>
+            <CardDescription>{loading ? tr("msg-searching") : results.length ? tr("dynamic-length-value2-hit-s-value3", { length: results.length, value2: hasMore ? "+" : "", value3: offset ? ` · offset ${offset}` : "" }) : tr("msg-no-query-yet")}</CardDescription>
           </div>
           <div className="flex gap-1">
             <Button variant="outline" size="sm" disabled={loading || offset === 0} onClick={handlePrevPage}><ChevronLeft className="h-4 w-4" />{tr("gui-prev")}</Button>

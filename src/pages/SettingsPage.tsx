@@ -185,7 +185,7 @@ export default function SettingsPage() {
       setRecordGlobalMode(config.global);
       setRecordTableMode(config.table_override ?? "inherit");
       setRecordEffectiveMode(config.effective);
-      toast.success(tr("msg-table-navigation-updated"), { description: `${recordPath} now uses ${config.effective} navigation.` });
+      toast.success(tr("msg-table-navigation-updated"), { description: tr("dynamic-recordpath-now-uses-effective-navigation", { recordPath: recordPath, effective: config.effective }) });
     } catch (error: any) {
       setRecordSettingsError(String(error?.message ?? error));
     } finally {
@@ -396,7 +396,7 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Input placeholder={tr("gui-search-themes")} value={themeSearch} onChange={(event) => setThemeSearch(event.target.value)} className="w-full min-w-0 sm:max-w-xs" />
-                <span className="min-w-0 break-words text-xs text-muted-foreground">{tr("msg-showing")}{filteredCurated.length} {tr("msg-featured")}{showAllThemes ? ` + ${filteredExtra.length} more` : ""} {tr("msg-saved-2")}<span className="break-all font-medium text-foreground">{saved.theme}</span></span>
+                <span className="min-w-0 break-words text-xs text-muted-foreground">{tr("msg-showing")}{filteredCurated.length} {tr("msg-featured")}{showAllThemes ? tr("dynamic-length-more", { length: filteredExtra.length }) : ""} {tr("msg-saved-2")}<span className="break-all font-medium text-foreground">{saved.theme}</span></span>
               </div>
               {themeChanged && <Alert><AlertDescription>{tr("gui-previewing")}<span className="font-medium">{draft.theme}</span>{tr("gui-save-changes-to-keep-it-or-discard-to-return-to")}<span className="font-medium">{saved.theme}</span>.</AlertDescription></Alert>}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
@@ -404,7 +404,7 @@ export default function SettingsPage() {
               </div>
               {filteredCurated.length === 0 && <p className="text-sm text-muted-foreground">{tr("msg-no-featured-themes-match")}{themeSearch}”.</p>}
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>{showAllThemes ? tr("msg-hide-all-themes") : `Show all themes (${extraThemes.length})`}</Button>
+                <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>{showAllThemes ? tr("msg-hide-all-themes") : tr("dynamic-show-all-themes-length", { length: extraThemes.length })}</Button>
                 <span className="text-xs text-muted-foreground">{tr("gui-additional-themes-from-your-local-theme-directory")}</span>
               </div>
               {showAllThemes && (

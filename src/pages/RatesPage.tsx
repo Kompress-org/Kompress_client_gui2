@@ -204,7 +204,7 @@ export default function RatesPage() {
             <div className="ml-auto h-3 w-3 rounded-full" style={{ background: !verifiedThrough || verifiedThrough === "—" ? "var(--muted-foreground)" : healthy ? "hsl(142 76% 36%)" : "hsl(0 84% 60%)" }} />
           </div>
           <CardDescription>{explanation}</CardDescription>
-          <p className="text-xs text-muted-foreground">{verifiedThrough && verifiedThrough !== "—" ? `Rates verified through ${verifiedThrough} · ${daysBehind} day(s) behind` : tr("msg-provider-status-has-not-been-loaded-yet")}</p>
+          <p className="text-xs text-muted-foreground">{verifiedThrough && verifiedThrough !== "—" ? tr("dynamic-rates-verified-through-verifiedthrough-daysbehind-day-s", { verifiedThrough: verifiedThrough, daysBehind: daysBehind }) : tr("msg-provider-status-has-not-been-loaded-yet")}</p>
           <p className="text-xs text-muted-foreground">{importLine}</p>
           {lastSuccess && <p className="text-xs text-muted-foreground">{tr("msg-last-success")}{lastSuccess}</p>}
           {covered && <p className="text-xs text-muted-foreground">{tr("msg-covered-currencies")}{covered}</p>}
@@ -218,7 +218,7 @@ export default function RatesPage() {
                   <div className="flex flex-wrap gap-2 text-xs">
                     <span className="font-semibold">#{b.batch_id}</span>
                     <Badge variant={b.status === "succeeded" ? "default" : b.status === "failed" ? "destructive" : "secondary"}>{b.status}</Badge>
-                    <span className="w-full break-words text-muted-foreground sm:ml-auto sm:w-auto">{b.started_at}{b.finished_at ? ` → ${b.finished_at}` : ""}{b.took ? ` · ${b.took}` : ""}</span>
+                    <span className="w-full break-words text-muted-foreground sm:ml-auto sm:w-auto">{b.started_at}{b.finished_at ? tr("dynamic-finished-at", { finished_at: b.finished_at }) : ""}{b.took ? tr("dynamic-took", { took: b.took }) : ""}</span>
                     <span className="text-muted-foreground">{b.observations}</span>
                   </div>
                   <div className="text-xs text-muted-foreground">{b.window} {tr("msg-verified")}{b.verified_through}</div>
@@ -295,7 +295,7 @@ export default function RatesPage() {
                 setEvidenceSummary(!hasExchange ? "No conversion recorded for this value." : hasMore ? "More evidence exists; narrow the lookup to continue." : "");
                 const ev: any[] = res.evidence ?? [];
                 setEvidenceRows(ev.map((x: any) => ({
-                  title: `#${x.evidence_id ?? x.evidenceId} · ${x.original_amount ?? x.originalAmount} ${x.original_currency ?? x.originalCurrency} → ${x.converted_amount ?? x.convertedAmount} ${x.accounting_currency ?? x.accountingCurrency}`,
+                  title: tr("dynamic-value1-value2-value3-value4-value5", { value1: x.evidence_id ?? x.evidenceId, value2: x.original_amount ?? x.originalAmount, value3: x.original_currency ?? x.originalCurrency, value4: x.converted_amount ?? x.convertedAmount, value5: x.accounting_currency ?? x.accountingCurrency }),
                   detail: `revision ${x.row_revision ?? x.rowRevision} · source ${x.source_id ?? x.sourceId} · ${x.determination_method ?? x.determinationMethod} · rate date ${x.rate_date ?? x.rateDate ?? "?"} · recorded ${x.evidence_created_at ?? x.evidenceCreatedAt} · ${x.selection_reason ?? x.selectionReason}`,
                 })));
                 setError("");

@@ -1,3 +1,4 @@
+import { translate as tr } from "@/i18n";
 const discardHandlers = new Set<() => void>();
 
 export function registerUnsavedDiscardHandler(handler: () => void): () => void {
@@ -8,7 +9,7 @@ export function registerUnsavedDiscardHandler(handler: () => void): () => void {
 export function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): boolean {
   const dirty = dirtyOverride ?? document.querySelector("[data-dirty='true']") !== null;
   if (!dirty) return true;
-  if (!window.confirm("You have unsaved changes. Leave this record and discard them?")) return false;
+  if (!window.confirm(tr("dynamic-you-have-unsaved-changes-leave-this-record-and-discard-"))) return false;
   discardHandlers.forEach((handler) => handler());
   return true;
 }

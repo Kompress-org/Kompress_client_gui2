@@ -103,7 +103,7 @@ export default function ImportPage() {
             <div className="flex flex-wrap gap-2 text-xs">
               {profileHeader.length > 0 && <Badge variant="secondary" className="max-w-full whitespace-normal break-all">{tr("grants-profile-prefix")}{profileHeader.join(" · ")}</Badge>}
               {tableHeaders.length > 0 && <Badge variant="outline" className="max-w-full whitespace-normal break-all">{tr("msg-tables-2")}{tableHeaders.join(" · ")}</Badge>}
-              {tables.length > 0 && <Badge variant="outline" className="max-w-full whitespace-normal break-all">{tables.length} {tr("msg-table-s-detected")}{profile ? ` · ${profile}` : ""}</Badge>}
+              {tables.length > 0 && <Badge variant="outline" className="max-w-full whitespace-normal break-all">{tables.length} {tr("msg-table-s-detected")}{profile ? tr("dynamic-profile", { profile: profile }) : ""}</Badge>}
               {headers.length > 0 && <Badge variant="secondary">{headers.length} {tr("msg-columns")}</Badge>}
             </div>
           )}

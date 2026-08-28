@@ -461,7 +461,7 @@ export default function PermissionsPage() {
           </Card>
 
           {grantsLoadState === "loading" && <Alert><AlertDescription>{tr("msg-loading-the-grant-matrix-for")}{selectedGrantsRole || tr("msg-the-current-role")}…</AlertDescription></Alert>}
-          {grantsLoadState === "error" && <Alert variant="destructive"><AlertDescription>{tr("msg-could-not-load-the-grant-matrix")}{selectedGrantsRole ? ` for ${selectedGrantsRole}` : ""}: {grantsLoadError}</AlertDescription></Alert>}
+          {grantsLoadState === "error" && <Alert variant="destructive"><AlertDescription>{tr("msg-could-not-load-the-grant-matrix")}{selectedGrantsRole ? tr("dynamic-for-selectedgrantsrole", { selectedGrantsRole: selectedGrantsRole }) : ""}: {grantsLoadError}</AlertDescription></Alert>}
           {grantsLoadState === "idle" && !selectedGrantsRole && <Alert><AlertDescription>{tr("gui-no-role-is-available-for-grant-inspection")}</AlertDescription></Alert>}
 
           {grantsLoadState === "ready" && groups.map((group) => (

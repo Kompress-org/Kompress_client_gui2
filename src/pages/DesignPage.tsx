@@ -127,7 +127,7 @@ export default function DesignPage() {
       ]);
       const detail = (details.tables ?? []).find((t: any) => t.name === table);
       if (!detail) {
-        setError(`Table '${table}' was not found in '${profile}'.`);
+        setError(tr("dynamic-table-table-was-not-found-in-profile", { table: table, profile: profile }));
         return;
       }
       setRowVersion(detail.row_version ?? detail.rowVersion ?? detail.row_version ?? detail.rowVersion ?? 0);
@@ -211,7 +211,7 @@ export default function DesignPage() {
       return;
     }
     if (staged.some((c) => c.name === name) || columns.some((c) => c.name === name)) {
-      setError(`Column '${name}' already exists or is already staged.`);
+      setError(tr("dynamic-column-name-already-exists-or-is-already-staged", { name: name }));
       return;
     }
     setStaged((prev) => [
@@ -268,7 +268,7 @@ export default function DesignPage() {
           .filter(Boolean)
           .map((pair) => {
             const idx = pair.indexOf("=");
-            if (idx === -1) throw new Error(`Generated aliases use generated_name=Display alias: ${pair}`);
+            if (idx === -1) throw new Error(tr("dynamic-generated-aliases-use-generated-name-display-alias-pair", { pair: pair }));
             return { generated_name: pair.slice(0, idx).trim(), alias: pair.slice(idx + 1).trim() };
           });
       } catch (e: any) {
@@ -356,7 +356,7 @@ export default function DesignPage() {
 
   async function doDelete() {
     if (deleteConfirmation !== table) {
-      setError(`Type '${table}' to confirm deletion.`);
+      setError(tr("dynamic-type-table-to-confirm-deletion", { table: table }));
       return;
     }
     if (!tableIsWritable) {
@@ -367,7 +367,7 @@ export default function DesignPage() {
     try {
       const res: any = await api.deleteTable(profile, table);
       if (res.success) {
-        setOk(`Table '${table}' deleted.`);
+        setOk(tr("dynamic-table-table-deleted", { table: table }));
         ws.setSelectedTable("", "");
       } else setError(res.message || "The delete was refused.");
     } catch (e: any) {
@@ -435,7 +435,7 @@ export default function DesignPage() {
                 return (
                   <div key={col.column_id} className="flex flex-col items-start gap-3 rounded-lg border p-2 md:flex-row md:items-center">
                     <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[200px]">{col.name}</span>
-                    <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:flex-1">{col.field_type}{col.sql_type ? ` · ${col.sql_type}` : ""}</span>
+                    <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:flex-1">{col.field_type}{col.sql_type ? tr("dynamic-sql-type", { sql_type: col.sql_type }) : ""}</span>
                     <span className="flex max-w-full flex-wrap gap-1 md:max-w-[260px]">{flags.map((f) => <Badge key={f} variant="secondary" className="text-[10px]">{f}</Badge>)}{col.required && <Badge variant="secondary">{tr("column-flag-required")}</Badge>}</span>
                     <Label className="flex items-center gap-2 text-xs shrink-0">
                       <Checkbox checked={col.selected_for_removal} disabled={!col.removable || hasData || !canAdjustDefinition} onCheckedChange={() => {
@@ -497,7 +497,7 @@ export default function DesignPage() {
                 setBusy(true);
                 try {
                   const res: any = await api.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget.trim(), table_names: copyTables.split(",").map((s) => s.trim()).filter(Boolean) });
-                  if (res.success) setOk(`Copied into '${copyTarget.trim()}'.`); else setError(res.message || "The copy was refused.");
+                  if (res.success) setOk(tr("dynamic-copied-into-value1", { value1: copyTarget.trim() })); else setError(res.message || "The copy was refused.");
                 } catch (e: any) { setError(String(e)); } finally { setBusy(false); }
               }}>{busy ? tr("msg-working") : tr("msg-copy-profile")}</Button>
             </CardContent>
@@ -513,7 +513,7 @@ export default function DesignPage() {
                 <Input value={templateDisplay} onChange={(e) => setTemplateDisplay(e.target.value)} placeholder={tr("gui-row-display-columns-comma-separated")} className="min-w-0 basis-full sm:flex-1" />
                 <Button disabled={busy} onClick={async () => {
                   if (!templateTable.trim()) { setError(tr("msg-table-name-required")); return; }
-                  const src = await api.renderTemplate(templatePath.trim()).catch((e: any) => { throw new Error(`Could not read '${templatePath.trim()}': ${e}`); });
+                  const src = await api.renderTemplate(templatePath.trim()).catch((e: any) => { throw new Error(tr("dynamic-could-not-read-value1-e", { value1: templatePath.trim(), e: e })); });
                   setBusy(true);
                   try {
                     const res: any = await api.createFromTemplate({ profile_name: profile, table_name: templateTable.trim(), typst_source: String(src), row_display_columns: templateDisplay.split(",").map((s) => s.trim()).filter(Boolean) });
