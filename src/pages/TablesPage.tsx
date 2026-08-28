@@ -256,7 +256,36 @@ export default function TablesPage() {
                 {q ? <Button variant="ghost" size="sm" onClick={() => setQ("")}>Clear filter</Button> : <Button variant="outline" size="sm" onClick={() => nav("/create-table")}>Create table</Button>}
               </div>
             ) : (
-              <div className="rounded-md border overflow-hidden">
+              <>
+                <div className="space-y-2 md:hidden">
+                {filtered.map((t: any, i: number) => {
+                  const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
+                  const profile = t.profile_name ?? ws.selectedProfile;
+                  const isSystem = (t.table_kind ?? t.tableKind) === "system";
+                  const isGlobal = !!t.global;
+                  const isSelected = selected?.name === name && selected?.profile === profile;
+                  return (
+                    <div key={`${profile}.${name}`} className={`rounded-md border p-3 ${isSelected ? "bg-muted/60" : ""}`}>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 font-medium">
+                          <span className="break-all">{name}</span>
+                          {isGlobal && <Badge variant="secondary" className="text-[10px]">global</Badge>}
+                          {isSystem && <Badge variant="outline" className="text-[10px]">system</Badge>}
+                        </div>
+                        <p className="mt-1 break-all text-xs text-muted-foreground">{profile}</p>
+                      </div>
+                      <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-3" aria-label={`Actions for ${name}`}>
+                        <Button className="w-full" size="sm" variant="ghost" onClick={() => openSettings(t)} title="Configure how this table behaves in Record (carry rules)">
+                          <Settings2 className="mr-1 h-3.5 w-3.5" /> Settings
+                        </Button>
+                        <Button className="w-full" size="sm" variant="secondary" onClick={() => inspect(t)}><Eye className="mr-1 h-3 w-3" /> Inspect</Button>
+                        <Button className="w-full" size="sm" onClick={() => openRecord(t)}><ExternalLink className="mr-1 h-3 w-3" /> Open</Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="hidden rounded-md border overflow-hidden md:block">
                 <Table>
                   <TableHeader>
                     <TableRow><TableHead>Table</TableHead><TableHead>Profile</TableHead><TableHead className="w-[300px] text-right">Actions</TableHead></TableRow>
@@ -292,7 +321,8 @@ export default function TablesPage() {
                     })}
                   </TableBody>
                 </Table>
-              </div>
+                </div>
+              </>
             )}
 
             {selected && (

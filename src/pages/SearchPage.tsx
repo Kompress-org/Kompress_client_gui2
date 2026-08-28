@@ -166,7 +166,23 @@ export default function SearchPage() {
             </div>
           ) : (
             <>
-              <div className="rounded-md border overflow-hidden">
+              <ScrollArea className="max-h-[480px] md:hidden">
+                <div className="space-y-2 pr-3">
+                  {results.map((r: any, i: number) => (
+                    <div key={`${r.table_name}:${r.id}:${i}`} className="rounded-md border p-3">
+                      <div className="flex min-w-0 items-start justify-between gap-2">
+                        <p className="min-w-0 break-words font-medium" title={r.label}>{r.label}</p>
+                        <Badge variant="outline" className="shrink-0 font-mono text-xs"><Table2 className="mr-1 h-3 w-3" />{r.table_name}</Badge>
+                      </div>
+                      <p className="mt-2 break-words text-xs text-muted-foreground" title={r.preview}>{r.preview || "—"}</p>
+                      <Button className="mt-3 w-full" size="sm" variant="secondary" onClick={() => { if (ws.openExactRecord(r.profile_name, r.table_name, r.id)) nav("/record"); }}>
+                        <ExternalLink className="mr-1 h-3 w-3" /> Open
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+              <div className="hidden rounded-md border overflow-hidden md:block">
                 <ScrollArea className="max-h-[480px]">
                   <Table>
                     <TableHeader className="sticky top-0 bg-card z-10">
