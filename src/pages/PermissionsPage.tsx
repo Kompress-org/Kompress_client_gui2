@@ -387,27 +387,30 @@ export default function PermissionsPage() {
                       <TableCell className="break-all whitespace-normal"><div className="font-medium">{u.username}</div><div className="break-words text-xs text-muted-foreground">{u.email}</div></TableCell>
                       <TableCell>
                         <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-                          <div className="min-w-0 space-y-1">
-                            <Select
-                              value={userRoleDrafts[u.username] ?? u.role}
-                              onValueChange={(role) => setUserRoleDrafts((drafts) => ({ ...drafts, [u.username]: role }))}
-                              disabled={!u.editable || busy || savingUsername === u.username}
-                            >
-                              <SelectTrigger className="w-full min-w-0 sm:w-[200px]"><SelectValue /></SelectTrigger>
-                              <SelectContent>{editableRoles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
-                            </Select>
-                            <div className="h-4 break-words text-xs leading-4 text-muted-foreground">
-                              {(userRoleDrafts[u.username] ?? u.role) !== u.role
-                                ? tr("permissions-previous-role", { role: u.role })
-                                : null}
-                            </div>
-                          </div>
+                          <Select
+                            value={userRoleDrafts[u.username] ?? u.role}
+                            onValueChange={(role) => setUserRoleDrafts((drafts) => ({ ...drafts, [u.username]: role }))}
+                            disabled={!u.editable || busy || savingUsername === u.username}
+                          >
+                            <SelectTrigger className="w-full min-w-0 sm:w-[200px]"><SelectValue /></SelectTrigger>
+                            <SelectContent>{editableRoles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
+                          </Select>
+                          <span
+                            className={`hidden w-32 min-w-0 truncate text-xs text-muted-foreground sm:inline ${(userRoleDrafts[u.username] ?? u.role) === u.role ? "invisible" : ""}`}
+                            title={tr("permissions-previous-role", { role: u.role })}
+                            aria-hidden={(userRoleDrafts[u.username] ?? u.role) === u.role}
+                          >
+                            {tr("permissions-previous-role", { role: u.role })}
+                          </span>
                           <div className="flex flex-wrap gap-2">
                             <Button
                               type="button"
                               size="sm"
                               variant="outline"
-                              disabled={!u.editable || busy || !!savingUsername || (userRoleDrafts[u.username] ?? u.role) === u.role}
+                              className={(userRoleDrafts[u.username] ?? u.role) === u.role ? "invisible pointer-events-none" : ""}
+                              aria-hidden={(userRoleDrafts[u.username] ?? u.role) === u.role}
+                              tabIndex={(userRoleDrafts[u.username] ?? u.role) === u.role ? -1 : 0}
+                              disabled={!u.editable || busy || !!savingUsername}
                               onClick={() => setUserRoleDrafts((drafts) => ({ ...drafts, [u.username]: u.role }))}
                             >
                               {tr("common-revert")}
