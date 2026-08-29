@@ -136,9 +136,20 @@
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 
-  html {
-    font-size: var(--app-font-scale, 100%);
-  }
+html {
+  font-size: var(--app-font-scale, 100%);
+}
+}
+
+/* Arbitrary pixel text utilities predate the application font-size setting.
+   Keep their visual proportions at 100%, but express them in rem so every
+   piece of UI text follows the user's selected scale. */
+.text-\[10px\] {
+  font-size: 0.625rem;
+}
+
+.text-\[11px\] {
+  font-size: 0.6875rem;
 }
 
 ::-webkit-scrollbar {
@@ -203,9 +214,12 @@
    remains stable when the application font scale or sidebar width increases. */
 .record-form-container {
   container-type: inline-size;
+  gap: 0;
+  padding-block: 0;
 }
 
 .record-form-layout {
+  align-items: start;
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -250,12 +264,10 @@
   }
 
   .record-ledger-panel {
-    position: sticky;
-    top: 0;
     align-self: start;
-    height: min(540px, calc(100dvh - 14rem));
+    height: min(680px, calc(100dvh - 210px));
     min-height: 320px;
-    max-height: calc(100dvh - 14rem);
+    max-height: calc(100dvh - 210px);
     border-top: 0;
     border-left: 1px solid var(--border);
   }

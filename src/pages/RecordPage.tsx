@@ -1313,7 +1313,7 @@ export default function RecordPage() {
 
   if (viewMode === "grid") {
     return (
-      <div className="mx-auto min-w-0 max-w-full space-y-3">
+      <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
         <div className="sticky top-0 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
           <Button type="button" variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label={tr("gui-back-to-tables")}><ArrowLeft className="h-4 w-4" /></Button>
           <div className="min-w-0 flex-1">
@@ -1370,7 +1370,7 @@ export default function RecordPage() {
   const titleText = form?.activeFilter ? tr("record-title-filtered", { table }) : (table ?? "");
 
   return (
-    <div className="mx-auto min-w-0 max-w-full space-y-3">
+    <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
       <div className="sticky top-0 z-20 rounded-lg border bg-card/95 px-3 py-1.5 shadow-sm backdrop-blur">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label={tr("gui-back-to-tables")}><ArrowLeft className="h-4 w-4" /></Button>

@@ -249,7 +249,7 @@ export default function App() {
             </div>
           )}
           <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-muted/30">
-            <div className="mx-auto w-full min-w-0 max-w-[1280px] p-3 sm:p-5">
+            <div className="mx-auto w-full min-w-0 max-w-[1280px] px-3 py-[8px]">
               <Routes>
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
