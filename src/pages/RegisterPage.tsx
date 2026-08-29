@@ -47,7 +47,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-dvh items-start justify-center overflow-y-auto bg-muted/40 p-3 sm:p-6">
+    <div className="flex h-dvh items-start justify-center overflow-y-auto bg-muted/40 p-3 sm:p-6">
       <Card className="w-full max-w-[640px]">
         <CardHeader>
           <CardTitle className="text-2xl">{t("register-title")}</CardTitle>

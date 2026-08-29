@@ -58,7 +58,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh min-w-0 items-start justify-center overflow-y-auto bg-muted/40 p-3 sm:p-6">
+    <div className="flex h-dvh min-w-0 items-start justify-center overflow-y-auto bg-muted/40 p-3 sm:p-6">
       <div className="flex min-w-0 w-full max-w-5xl gap-6">
         <Card className="hidden w-[42%] flex-col justify-between bg-sidebar text-sidebar-foreground md:flex">
           <CardHeader className="space-y-4 pt-10">
