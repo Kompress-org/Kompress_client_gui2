@@ -1595,28 +1595,44 @@ export default function RecordPage() {
                         </div>
                       )}
 
-                      <div className="divide-y border-y">
-                        {journalPreview.lines.map((line) => (
-                          <div key={line.id || line.lineNumber} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 py-1.5">
-                            <span className={`w-4 text-center text-[10px] font-semibold ${line.side === tr("gui-debit") ? "text-primary" : "text-muted-foreground"}`} title={line.side}>{line.side === tr("gui-debit") ? tr("record-ledger-debit-short") : tr("record-ledger-credit-short")}</span>
-                            <div className="min-w-0">
-                              <div className="truncate font-medium" title={line.account}>{line.account || tr("msg-no-account")}</div>
-                              {line.description && <div className="truncate text-[10px] text-muted-foreground" title={line.description}>{line.description}</div>}
-                            </div>
-                            <div className="whitespace-nowrap text-right font-medium tabular-nums">{line.amount} {journalPreview.currency}</div>
-                          </div>
-                        ))}
-                        {journalPreview.lines.length === 0 && <div className="py-8 text-center text-muted-foreground">{tr("gui-no-active-lines")}</div>}
+                      <div className="border-y">
+                        <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] gap-3 border-b bg-muted/20 px-2 py-1.5 font-medium text-muted-foreground">
+                          <span>{tr("record-ledger-account")}</span>
+                          <span className="text-right">{tr("gui-debit")}</span>
+                          <span className="text-right">{tr("gui-credit")}</span>
+                        </div>
+                        <div className="divide-y">
+                          {journalPreview.lines.map((line) => {
+                            const debit = line.side === tr("gui-debit");
+                            return (
+                              <div key={line.id || line.lineNumber} className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3 px-2 py-1.5">
+                                <div className="min-w-0">
+                                  <div className="truncate font-medium" title={line.account}>{line.account || tr("msg-no-account")}</div>
+                                  {line.description && <div className="truncate text-[10px] text-muted-foreground" title={line.description}>{line.description}</div>}
+                                </div>
+                                <div className="whitespace-nowrap text-right font-medium tabular-nums">{debit ? `${line.amount} ${journalPreview.currency}` : ""}</div>
+                                <div className="whitespace-nowrap text-right font-medium tabular-nums">{debit ? "" : `${line.amount} ${journalPreview.currency}`}</div>
+                              </div>
+                            );
+                          })}
+                          {journalPreview.lines.length === 0 && <div className="py-8 text-center text-muted-foreground">{tr("gui-no-active-lines")}</div>}
+                        </div>
                       </div>
                     </div>
                   )}
                 </div>
 
                 {journalPreview && ledgerMatchesCurrent && !journalLoading && !journalError && (
-                  <div className="grid grid-cols-3 gap-2 border-t bg-muted/20 px-4 py-3 text-center text-xs tabular-nums">
-                    <div><div className="text-[10px] text-muted-foreground">{tr("gui-debit")}</div><div className="font-semibold">{journalPreview.totalDebit}</div></div>
-                    <div><div className="text-[10px] text-muted-foreground">{tr("gui-credit")}</div><div className="font-semibold">{journalPreview.totalCredit}</div></div>
-                    <div><div className="text-[10px] text-muted-foreground">{tr("gui-balance-cd")}</div><div className="font-semibold">{journalPreview.balance}</div></div>
+                  <div className="border-t bg-muted/20 px-6 py-2.5 text-xs tabular-nums">
+                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3">
+                      <div className="font-semibold">{tr("record-ledger-total")}</div>
+                      <div className="whitespace-nowrap text-right font-semibold">{journalPreview.totalDebit} {journalPreview.currency}</div>
+                      <div className="whitespace-nowrap text-right font-semibold">{journalPreview.totalCredit} {journalPreview.currency}</div>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between border-t pt-2">
+                      <span className="text-muted-foreground">{tr("gui-balance-cd")}</span>
+                      <span className="font-semibold">{journalPreview.balance} {journalPreview.currency}</span>
+                    </div>
                   </div>
                 )}
               </aside>

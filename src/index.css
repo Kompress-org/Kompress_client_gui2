@@ -260,7 +260,7 @@ html {
 
 @container (min-width: 840px) {
   .record-form-layout {
-    grid-template-columns: minmax(0, 42%) minmax(0, 58%);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .record-ledger-panel {
