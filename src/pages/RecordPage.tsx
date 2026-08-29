@@ -1371,28 +1371,21 @@ export default function RecordPage() {
 
   return (
     <div className="mx-auto min-w-0 max-w-full space-y-3">
-      <div className="sticky top-0 z-20 rounded-lg border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="sticky top-0 z-20 rounded-lg border bg-card/95 px-3 py-1.5 shadow-sm backdrop-blur">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label={tr("gui-back-to-tables")}><ArrowLeft className="h-4 w-4" /></Button>
-          <div className="flex min-w-0 flex-1 items-baseline gap-2">
+          <div className="mr-1 flex min-w-[120px] flex-1 items-baseline gap-2">
             <h1 className="min-w-0 break-all text-base font-semibold tracking-tight">{titleText}</h1>
             <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
           </div>
-          <div className="inline-flex rounded-md border bg-muted/40 p-0.5" aria-label={tr("record-view-label")}>
-            <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">{tr("record-view-form")}</Button>
-            <Button type="button" size="sm" variant="ghost" className="h-7 rounded-sm px-3" onClick={() => setRecordView("grid")}>{tr("record-view-grid")}</Button>
-          </div>
-          {recordFilter && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">{tr("msg-filtered")}{filterPositionText}{recordFilter.limited ? tr("msg-first-2-000") : ""}</span>}
-          {dirty && <span className="shrink-0 text-[11px] text-amber-600">{tr("gui-unsaved")}</span>}
-          {busy && <span className="shrink-0 text-[11px] text-muted-foreground">{tr("gui-working")}</span>}
-        </div>
-
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2">
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, -1) : (navigationMode === "position" && !exactPositionKnown) || (!form.id && form.currentPosition <= 1))} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">{tr("gui-prev")}</span></Button>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, 1) : (navigationMode === "position" && !exactPositionKnown) || !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">{tr("gui-next")}</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
+          <span className="shrink-0 px-1 font-mono text-xs text-muted-foreground tabular-nums">{recordFilter ? filterPositionText : positionText}</span>
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? tr("msg-hide") : tr("gui-more")}</Button>
+          {recordFilter && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">{tr("msg-filtered")}{recordFilter.limited ? tr("msg-first-2-000") : ""}</span>}
+          {dirty && <span className="shrink-0 text-[11px] text-amber-600">{tr("gui-unsaved")}</span>}
+          {busy && <span className="shrink-0 text-[11px] text-muted-foreground">{tr("gui-working")}</span>}
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
-            <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{recordFilter ? filterPositionText : positionText}</span>
             {viewingArchived ? (
               <span className="text-xs font-medium text-amber-700 dark:text-amber-300">{tr("gui-archived")}{archivedVersion ? tr("dynamic-v-archivedversion", { archivedVersion: archivedVersion }) : ""} {tr("msg-read-only")}</span>
             ) : !editing ? (
@@ -1420,6 +1413,10 @@ export default function RecordPage() {
 
       {toolsOpen && (
         <div className="rounded-lg border bg-muted/30 p-2 flex flex-wrap gap-1.5">
+          <div className="inline-flex shrink-0 rounded-md border bg-background p-0.5" aria-label={tr("record-view-label")}>
+            <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">{tr("record-view-form")}</Button>
+            <Button type="button" size="sm" variant="ghost" className="h-7 rounded-sm px-3" onClick={() => setRecordView("grid")}>{tr("record-view-grid")}</Button>
+          </div>
           <div className="flex flex-1 min-w-[180px] gap-1.5">
             <Input tabIndex={editing ? -1 : undefined} value={filterQ} onChange={(e) => setFilterQ(e.target.value)} placeholder={tr("gui-search-backed-filter")} className="h-7 flex-1" onKeyDown={(e) => { if (e.key === "Enter") void applyRecordFilter(); }} />
             <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={!filterQ.trim() || busy || dirty} onClick={() => void applyRecordFilter()}>{tr("gui-filter")}</Button>
@@ -1600,7 +1597,7 @@ export default function RecordPage() {
 
                       <div className="divide-y border-y">
                         {journalPreview.lines.map((line) => (
-                          <div key={line.id || line.lineNumber} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-2.5">
+                          <div key={line.id || line.lineNumber} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 py-1.5">
                             <span className={`w-4 text-center text-[10px] font-semibold ${line.side === tr("gui-debit") ? "text-primary" : "text-muted-foreground"}`} title={line.side}>{line.side === tr("gui-debit") ? tr("record-ledger-debit-short") : tr("record-ledger-credit-short")}</span>
                             <div className="min-w-0">
                               <div className="truncate font-medium" title={line.account}>{line.account || tr("msg-no-account")}</div>

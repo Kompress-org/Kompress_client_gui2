@@ -209,6 +209,16 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.record-ledger-panel {
+  height: min(68dvh, 520px);
+}
+
+.record-ledger-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
 .record-field-row {
   grid-template-columns: minmax(96px, 32%) minmax(0, 1fr);
   height: 60px;
@@ -236,10 +246,16 @@
 
 @container (min-width: 840px) {
   .record-form-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 42%) minmax(0, 58%);
   }
 
   .record-ledger-panel {
+    position: sticky;
+    top: 4.25rem;
+    align-self: start;
+    height: min(580px, calc(100dvh - 12.5rem));
+    min-height: 320px;
+    max-height: calc(100dvh - 12.5rem);
     border-top: 0;
     border-left: 1px solid var(--border);
   }
