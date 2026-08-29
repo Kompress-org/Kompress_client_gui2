@@ -156,6 +156,7 @@ export default function RecordPage() {
   const [journalError, setJournalError] = useState("");
   const [ledgerFullscreen, setLedgerFullscreen] = useState(false);
   const [ledgerSearch, setLedgerSearch] = useState("");
+  const [tableHasLedger, setTableHasLedger] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -288,6 +289,9 @@ export default function RecordPage() {
     setViewingArchived(false);
     setArchivedVersion(null);
     setForm(null);
+    setTableHasLedger(false);
+    setLedgerFullscreen(false);
+    setLedgerSearch("");
     clearCommittedRowLedger();
     try {
       const loadSelectedRecord = async () => {
@@ -353,6 +357,11 @@ export default function RecordPage() {
         });
       } catch {}
       const tableDetail = (details?.tables ?? []).find((t: any) => t.name === table);
+      const metadataHasLedger = (tableDetail?.columns ?? []).some((column: any) => {
+        const fieldType = String(column.field_type ?? column.fieldType ?? "").trim().toUpperCase();
+        return fieldType === "ACCOUNTING" || fieldType === "ACCOUNTING_TRANSFER";
+      });
+      setTableHasLedger(metadataHasLedger || journalIdFromRecordResponse(loaded) !== null);
       if (tableDetail?.global) {
         next.isGlobal = true;
         next.ownerProfile = tableDetail.profile_name ?? tableDetail.profileName ?? profile;
@@ -1470,7 +1479,7 @@ export default function RecordPage() {
         </Alert>
       )}
 
-      {ledgerFullscreen && <button type="button" className="fixed inset-0 z-50 bg-black/35" aria-label={tr("record-ledger-exit-fullscreen")} onClick={() => setLedgerFullscreen(false)} />}
+      {tableHasLedger && ledgerFullscreen && <button type="button" className="fixed inset-0 z-50 bg-black/35" aria-label={tr("record-ledger-exit-fullscreen")} onClick={() => setLedgerFullscreen(false)} />}
 
       {/* Compact property sheet + persistent record/field inspector. */}
       <Card data-ledger-fullscreen={ledgerFullscreen || undefined} className="record-form-container overflow-hidden shadow-sm">
@@ -1478,7 +1487,7 @@ export default function RecordPage() {
           {fieldViews.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">{busy ? tr("common-loading") : tr("msg-no-fields")}</div>
           ) : (
-            <div className="record-form-layout grid">
+            <div data-has-ledger={tableHasLedger || undefined} className="record-form-layout grid">
               <section className="min-w-0">
                 <div className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-inspector-heading")}</div>
                 <div className="divide-y">
@@ -1575,7 +1584,7 @@ export default function RecordPage() {
                 </div>
               </section>
 
-              <aside data-fullscreen={ledgerFullscreen || undefined} className="record-ledger-panel flex min-h-0 flex-col border-t bg-card" aria-label={tr("gui-ledger-2")}>
+              {tableHasLedger && <aside data-fullscreen={ledgerFullscreen || undefined} className="record-ledger-panel flex min-h-0 flex-col border-t bg-card" aria-label={tr("gui-ledger-2")}>
                 <div className="flex min-h-9 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2">
                   <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("gui-ledger-2")}</h2>
                   {ledgerFullscreen && (
@@ -1675,7 +1684,7 @@ export default function RecordPage() {
                     </div>
                   </div>
                 )}
-              </aside>
+              </aside>}
             </div>
           )}
         </CardContent>
