@@ -2367,3 +2367,6 @@ record-grid-save-errors = Nepodarilo sa uložiť riadky: { $count }. Vyberte ozn
 record-grid-locked = Zamknuté konfiguráciou overenia
 record-read-mode-help = Režim čítania · Ak chcete meniť polia, zvoľte Upraviť
 record-edit-mode-help = Režim úprav · Kliknutie vyberie · Enter alebo dvojklik upraví · Escape zruší úpravu poľa
+record-buffers-label = Otvorené záznamy
+record-buffer-unsaved = Neuložené zmeny
+record-buffer-close = Zavrieť { $record }

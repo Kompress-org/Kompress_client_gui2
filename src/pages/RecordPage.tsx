@@ -2,7 +2,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
-import { useAuth, useWorkspace, useUi } from "@/stores/app";
+import { useAuth, useWorkspace, useUi, type RecordBuffer } from "@/stores/app";
 import { LinkPicker, WorkspacePicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2, X } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { diagnosticsFor, semanticKindFor, dataFactsFor, parseDecimalExact } from "@/lib/forms/semantics";
@@ -120,15 +120,20 @@ function navigationBounds(response: any, fallback: { current: number; total: num
   return navigationBoundsFromResponse(response) ?? fallback;
 }
 
-export default function RecordPage() {
+type RecordEditorProps = {
+  buffer: RecordBuffer;
+  isActive: boolean;
+};
+
+function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const ws = useWorkspace();
   const ui = useUi();
   const setUiStatus = useUi((state) => state.setStatus);
   const auth = useAuth();
   const nav = useNavigate();
 
-  const table = ws.selectedTable;
-  const profile = ws.selectedProfileForTable || ws.selectedProfile;
+  const table = buffer.table;
+  const profile = buffer.profile;
   const initialView = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("view") === "grid" ? "grid" : "form";
   const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
   const [gridDirty, setGridDirty] = useState(false);
@@ -167,7 +172,6 @@ export default function RecordPage() {
   const [viewingArchived, setViewingArchived] = useState(false);
   const [archivedVersion, setArchivedVersion] = useState<number | null>(null);
   const [exactPositionKnown, setExactPositionKnown] = useState(true);
-  const [pendingExactOpen, setPendingExactOpen] = useState<ExactRecordTarget | null>(null);
   const [conflictState, setConflictState] = useState<ConflictState | null>(null);
   const [conflictReady, setConflictReady] = useState(false);
   const [recoverableDrafts, setRecoverableDrafts] = useState<DraftSnapshot[]>([]);
@@ -191,6 +195,19 @@ export default function RecordPage() {
   const archiveBlockedReason = archiveGuard({ viewingArchived, dirty });
 
   const handleGridDirtyChange = useCallback((nextDirty: boolean) => setGridDirty(nextDirty), []);
+
+  useEffect(() => {
+    ws.updateRecordBuffer(buffer.key, { dirty: viewMode === "grid" ? gridDirty : dirty });
+  }, [buffer.key, dirty, gridDirty, viewMode, ws.updateRecordBuffer]);
+
+  useEffect(() => {
+    if (!form) return;
+    ws.updateRecordBuffer(buffer.key, {
+      id: recordId || undefined,
+      version: viewingArchived ? archivedVersion ?? undefined : undefined,
+      newRecord: !recordId,
+    });
+  }, [archivedVersion, buffer.key, form, recordId, viewingArchived, ws.updateRecordBuffer]);
 
   function setRecordView(nextView: RecordViewMode) {
     if (nextView === viewMode) return;
@@ -231,9 +248,10 @@ export default function RecordPage() {
   }
 
   useEffect(() => {
+    if (!isActive) return;
     document.documentElement.setAttribute("data-dirty", dirty ? "true" : "false");
     return () => document.documentElement.setAttribute("data-dirty", "false");
-  }, [dirty]);
+  }, [dirty, isActive]);
 
   useEffect(() => {
     if (!form?.hasUnsavedChanges) return;
@@ -523,16 +541,11 @@ export default function RecordPage() {
     // Capture the target from this render. React StrictMode may run this
     // effect setup twice; both setups must load the same row, never one exact
     // row followed by the table's last row.
-    const pending = ws.pendingExactRecord;
-    const remembered = ws.lastRecord;
-    const handoff = pending?.profile === profile && pending.table === table
-      ? pending
-      : remembered?.profile === profile && remembered.table === table
-        ? remembered
-        : null;
-    const exactRecordId = handoff ?? null;
-    if (pending?.profile === profile && pending.table === table) ws.consumeExactRecord(profile, table);
-    loadRecord(exactRecordId ?? undefined);
+    if (buffer.newRecord) pendingNewRowRef.current = `${profile}/${table}`;
+    const initialTarget = buffer.id
+      ? exactRecordTarget(profile, table, buffer.id, buffer.version)
+      : undefined;
+    loadRecord(initialTarget ?? undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [table, profile, navigationMode, navigationConfigPath]);
 
@@ -696,7 +709,7 @@ export default function RecordPage() {
   }, [editing]);
 
   useEffect(() => {
-    if (!confirmDelete && !confirmArchive) return;
+    if (!isActive || (!confirmDelete && !confirmArchive)) return;
     const dismissConfirmation = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -706,10 +719,10 @@ export default function RecordPage() {
     };
     window.addEventListener("keydown", dismissConfirmation);
     return () => window.removeEventListener("keydown", dismissConfirmation);
-  }, [confirmDelete, confirmArchive]);
+  }, [confirmDelete, confirmArchive, isActive]);
 
   useEffect(() => {
-    if (editing) return;
+    if (!isActive || editing) return;
     const handler = (event: KeyboardEvent) => {
       if (!form || fieldViews.length === 0) return;
       const target = event.target as HTMLElement | null;
@@ -724,9 +737,10 @@ export default function RecordPage() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [editing, form, fieldViews]);
+  }, [editing, form, fieldViews, isActive]);
 
   useEffect(() => {
+    if (!isActive) return;
     const handler = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const target = event.target;
@@ -786,7 +800,7 @@ export default function RecordPage() {
     return () => window.removeEventListener("keydown", handler);
     // The state dependencies refresh the handler with the current save/load closures.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, fieldEditing, busy, dirty, active, fieldViews]);
+  }, [editing, fieldEditing, busy, dirty, active, fieldViews, isActive]);
 
   function updateField(dataKey: string, value: string) {
     if (!editing || !form || mutationGuard) return;
@@ -1264,15 +1278,7 @@ export default function RecordPage() {
   }
 
   function openExactRecordNow(target: ExactRecordTarget) {
-    setPendingExactOpen(null);
-    if (target.profile === profile && target.table === table) {
-      void loadRecord(target);
-    } else {
-      // Mask the current row before changing workspace context so a slow
-      // cross-table load cannot briefly show old fields under a new title.
-      setForm(null);
-      if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) setError(tr("msg-cannot-open-the-selected-record"));
-    }
+    if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) setError(tr("msg-cannot-open-the-selected-record"));
   }
 
   function leaveRecord(path: string) {
@@ -1285,10 +1291,6 @@ export default function RecordPage() {
     const target = exactRecordTarget(profileName, tableName, id, version);
     if (!target) {
       setError(tr("msg-cannot-open-a-record-without-a-valid-profile-table-and-"));
-      return;
-    }
-    if (form?.hasUnsavedChanges) {
-      setPendingExactOpen(target);
       return;
     }
     openExactRecordNow(target);
@@ -1332,15 +1334,7 @@ export default function RecordPage() {
       requestExactRecord(p, t, target.recordId);
     } else if (target.kind === "newRow") {
       const [p, t] = target.path.split("/");
-      if (confirmDiscardUnsavedChanges()) {
-        if (formRef.current?.hasUnsavedChanges) clearDraft(formRef.current);
-        if (p === profile && t === table) {
-          startNewRow(form);
-        } else {
-          pendingNewRowRef.current = `${p}/${t}`;
-          ws.setSelectedTable(t, p);
-        }
-      }
+      ws.openRecordBuffer(p, t, true);
     }
   }
 
@@ -1355,7 +1349,7 @@ export default function RecordPage() {
   if (viewMode === "grid") {
     return (
       <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
-        <div className="sticky top-0 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
+        <div className="sticky top-10 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
           <Button type="button" variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label={tr("gui-back-to-tables")}><ArrowLeft className="h-4 w-4" /></Button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold tracking-tight">{table}</h1>
@@ -1412,7 +1406,7 @@ export default function RecordPage() {
 
   return (
     <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
-      <div className="sticky top-0 z-20 rounded-lg border bg-card/95 px-3 py-1.5 shadow-sm backdrop-blur">
+      <div className="sticky top-10 z-20 rounded-lg border bg-card/95 px-3 py-1.5 shadow-sm backdrop-blur">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label={tr("gui-back-to-tables")}><ArrowLeft className="h-4 w-4" /></Button>
           <div className="mr-1 flex min-w-[120px] flex-1 items-baseline gap-2">
@@ -1714,32 +1708,12 @@ export default function RecordPage() {
       </Card>
       <p className="text-center text-xs text-muted-foreground">{viewingArchived ? tr("msg-focus-archived-version-is-read-only") : editing ? tr("record-edit-mode-help") : tr("record-read-mode-help")}</p>
 
-      <LinkPicker open={editing && !viewingArchived && linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id) => updateField(linkPickerField, id)} />
-      <WorkspacePicker open={workspacePickerOpen} onOpenChange={setWorkspacePickerOpen} onSelect={(p, t, id, version) => {
+      <LinkPicker open={isActive && editing && !viewingArchived && linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id) => updateField(linkPickerField, id)} />
+      <WorkspacePicker open={isActive && workspacePickerOpen} onOpenChange={setWorkspacePickerOpen} onSelect={(p, t, id, version) => {
         requestExactRecord(p, t, id, version);
       }} />
 
-      <Dialog open={pendingExactOpen !== null} onOpenChange={(open) => !open && setPendingExactOpen(null)}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{tr("gui-discard-unsaved-changes")}</DialogTitle>
-            <DialogDescription>
-              {tr("msg-opening-another-record-will-replace-the-editor-the-loca")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingExactOpen(null)}>{tr("gui-keep-editing")}</Button>
-            <Button variant="destructive" onClick={() => {
-              const target = pendingExactOpen;
-              if (target) {
-                if (formRef.current) clearDraft(formRef.current);
-                openExactRecordNow(target);
-              }
-            }}>{tr("gui-discard-and-open")}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={conflictState !== null} onOpenChange={(open) => {
+      <Dialog open={isActive && conflictState !== null} onOpenChange={(open) => {
         if (!open) setConflictState(null);
       }}>
         <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-4xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
@@ -1797,6 +1771,105 @@ export default function RecordPage() {
       </Dialog>
 
       {viewingArchived && <Alert className="border-amber-500/30 bg-amber-500/10"><AlertDescription className="text-xs">{tr("gui-archived-version-read-only")}</AlertDescription></Alert>}
+    </div>
+  );
+}
+
+function bufferLabel(buffer: RecordBuffer): string {
+  const record = buffer.newRecord ? tr("gui-new") : buffer.id ? `#${buffer.id}` : "…";
+  const version = buffer.version ? ` · v${buffer.version}` : "";
+  return `${buffer.profile}/${buffer.table} · ${record}${version}`;
+}
+
+export default function RecordPage() {
+  const ws = useWorkspace();
+  const nav = useNavigate();
+  const initialized = useRef(false);
+
+  useEffect(() => {
+    if (initialized.current) return;
+    initialized.current = true;
+    if (ws.recordBuffers.length === 0 && ws.selectedTable) {
+      const profile = ws.selectedProfileForTable || ws.selectedProfile;
+      const remembered = ws.pendingExactRecord ?? ws.lastRecord;
+      if (remembered?.profile === profile && remembered.table === ws.selectedTable) {
+        ws.openExactRecord(remembered.profile, remembered.table, remembered.id, remembered.version);
+      } else {
+        ws.openRecordBuffer(profile, ws.selectedTable);
+      }
+    }
+  }, [ws]);
+
+  useEffect(() => {
+    const switchBuffer = (event: KeyboardEvent) => {
+      const direction = event.key === "PageDown" || (event.key === "Tab" && !event.shiftKey)
+        ? 1
+        : event.key === "PageUp" || (event.key === "Tab" && event.shiftKey)
+          ? -1
+          : 0;
+      if (!event.ctrlKey || direction === 0 || ws.recordBuffers.length < 2) return;
+      event.preventDefault();
+      const current = ws.recordBuffers.findIndex((buffer) => buffer.key === ws.activeRecordBufferKey);
+      const next = (current + direction + ws.recordBuffers.length) % ws.recordBuffers.length;
+      ws.activateRecordBuffer(ws.recordBuffers[next].key);
+    };
+    window.addEventListener("keydown", switchBuffer);
+    return () => window.removeEventListener("keydown", switchBuffer);
+  }, [ws.recordBuffers, ws.activeRecordBufferKey, ws.activateRecordBuffer]);
+
+  function closeBuffer(buffer: RecordBuffer) {
+    if (!confirmDiscardUnsavedChanges(buffer.dirty)) return;
+    ws.closeRecordBuffer(buffer.key);
+  }
+
+  if (ws.recordBuffers.length === 0) {
+    return (
+      <div className="space-y-3 p-6 text-sm text-muted-foreground">
+        <div>{tr("msg-no-record-loaded")}</div>
+        <Button variant="outline" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-w-0">
+      <div className="sticky top-0 z-30 mb-2 flex h-9 min-w-0 items-end overflow-x-auto border-b bg-background/95 px-1 backdrop-blur" role="tablist" aria-label={tr("record-buffers-label")}>
+        {ws.recordBuffers.map((buffer) => {
+          const active = buffer.key === ws.activeRecordBufferKey;
+          return (
+            <div
+              key={buffer.key}
+              className={`group flex h-8 max-w-64 shrink-0 items-center border-x border-t text-xs transition-colors ${active ? "rounded-t-md bg-card font-medium text-foreground" : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground"}`}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={active}
+                title={`${buffer.profile}/${buffer.table}${buffer.id ? ` #${buffer.id}` : ""}`}
+                className="flex min-w-0 items-center gap-2 py-2 pl-3"
+                onClick={() => ws.activateRecordBuffer(buffer.key)}
+              >
+                {buffer.dirty && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-label={tr("record-buffer-unsaved")} />}
+                <span className="truncate">{bufferLabel(buffer)}</span>
+              </button>
+              <button
+                type="button"
+                className="mx-1 rounded p-0.5 opacity-60 hover:bg-muted hover:opacity-100"
+                aria-label={tr("record-buffer-close", { record: bufferLabel(buffer) })}
+                onClick={() => closeBuffer(buffer)}
+              ><X className="h-3 w-3" /></button>
+            </div>
+          );
+        })}
+      </div>
+      {ws.recordBuffers.map((buffer) => {
+        const active = buffer.key === ws.activeRecordBufferKey;
+        return (
+          <div key={buffer.key} role="tabpanel" hidden={!active}>
+            <RecordEditor buffer={buffer} isActive={active} />
+          </div>
+        );
+      })}
     </div>
   );
 }

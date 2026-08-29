@@ -245,6 +245,7 @@ export default function TablesPage() {
     const profile = profileResolution.profile;
     if (!confirmDiscardUnsavedChanges()) return;
     ws.setSelectedTable(name, profile);
+    ws.openRecordBuffer(profile, name);
     nav("/record");
   }
 
@@ -492,7 +493,11 @@ export default function TablesPage() {
                   <div className="ml-0 flex flex-wrap gap-1.5 sm:ml-auto">
                     <Button size="sm" variant="outline" disabled={!!inspectError} onClick={() => openSettings({ name: selected.name, profile_name: selected.profile })}>
                       <Settings2 className="mr-1 h-3 w-3" /> {tr("nav-settings")}</Button>
-                    <Button size="sm" disabled={!!inspectError} onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/record"); }}>{tr("gui-open-form")}</Button>
+                    <Button size="sm" disabled={!!inspectError} onClick={() => {
+                      if (!confirmDiscardUnsavedChanges() || !selected) return;
+                      ws.openRecordBuffer(selected.profile, selected.name);
+                      nav("/record");
+                    }}>{tr("gui-open-form")}</Button>
                   </div>
                 </div>
                 {inspectError ? (

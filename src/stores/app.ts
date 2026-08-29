@@ -67,16 +67,48 @@ type WorkspaceState = {
   pendingExactRecord: ExactRecordTarget | null;
   lastRecord: ExactRecordTarget | null;
   recentRecords: ExactRecordTarget[];
+  recordBuffers: RecordBuffer[];
+  activeRecordBufferKey: string;
   setProfiles: (p: string[]) => void;
   setSelectedProfile: (p: string) => void;
   setTables: (t: any[]) => void;
   setSelectedTable: (t: string, profile: string) => void;
   openExactRecord: (profile: string, table: string, id: unknown, version?: unknown) => boolean;
+  openRecordBuffer: (profile: string, table: string, newRecord?: boolean) => boolean;
+  activateRecordBuffer: (key: string) => void;
+  updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord">>) => void;
+  closeRecordBuffer: (key: string) => void;
   consumeExactRecord: (profile: string, table: string) => RecordId | null;
   rememberRecord: (profile: string, table: string, id: RecordId, version?: unknown) => void;
   reconcileRecentRecords: (availableProfiles: ReadonlySet<string>, availableTablesByProfile: ReadonlyMap<string, ReadonlySet<string>>) => void;
   clearRememberedRecord: (profile: string, table: string) => void;
 };
+
+export type RecordBuffer = {
+  key: string;
+  profile: string;
+  table: string;
+  id?: RecordId;
+  version?: number;
+  dirty: boolean;
+  newRecord: boolean;
+};
+
+let nextRecordBufferKey = 1;
+
+function recordBufferKey(): string {
+  return `record-buffer-${nextRecordBufferKey++}`;
+}
+
+function sameRecordBuffer(buffer: RecordBuffer, target: ExactRecordTarget): boolean {
+  return buffer.profile === target.profile && buffer.table === target.table
+    && buffer.id === target.id && buffer.version === target.version;
+}
+
+function persistRecordBufferSelection(buffer: RecordBuffer) {
+  wsPersist(WS_TABLE_KEY, buffer.table);
+  wsPersist(WS_TABLE_PROFILE_KEY, buffer.profile);
+}
 
 const WS_PROFILE_KEY = "workspace:selectedProfile";
 const WS_TABLE_KEY = "workspace:selectedTable";
@@ -138,6 +170,8 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   pendingExactRecord: wsStoredRecord(),
   lastRecord: wsStoredRecord(),
   recentRecords: wsStoredRecentRecords(),
+  recordBuffers: [],
+  activeRecordBufferKey: "",
   setProfiles: (profiles) => set({ profiles }),
   setSelectedProfile: (selectedProfile) => {
     wsPersist(WS_PROFILE_KEY, selectedProfile);
@@ -156,9 +190,96 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
     wsPersistRecord(pendingExactRecord);
-    set({ selectedTable, selectedProfileForTable, pendingExactRecord, lastRecord: pendingExactRecord });
+    set((state) => {
+      const existing = state.recordBuffers.find((buffer) => sameRecordBuffer(buffer, pendingExactRecord));
+      if (existing) {
+        return {
+          selectedTable,
+          selectedProfileForTable,
+          pendingExactRecord,
+          lastRecord: pendingExactRecord,
+          activeRecordBufferKey: existing.key,
+        };
+      }
+      const buffer: RecordBuffer = {
+        key: recordBufferKey(),
+        profile: selectedProfileForTable,
+        table: selectedTable,
+        id: pendingExactRecord.id,
+        version: pendingExactRecord.version,
+        dirty: false,
+        newRecord: false,
+      };
+      return {
+        selectedTable,
+        selectedProfileForTable,
+        pendingExactRecord,
+        lastRecord: pendingExactRecord,
+        recordBuffers: [...state.recordBuffers, buffer],
+        activeRecordBufferKey: buffer.key,
+      };
+    });
     return true;
   },
+  openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false) => {
+    if (!selectedProfileForTable || !selectedTable) return false;
+    wsPersist(WS_TABLE_KEY, selectedTable);
+    wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
+    set((state) => {
+      const matching = !newRecord
+        ? state.recordBuffers.filter((buffer) => buffer.profile === selectedProfileForTable
+          && buffer.table === selectedTable && !buffer.newRecord)
+        : [];
+      const existing = matching.find((buffer) => buffer.key === state.activeRecordBufferKey)
+        ?? matching[matching.length - 1];
+      if (existing) return { selectedTable, selectedProfileForTable, activeRecordBufferKey: existing.key };
+      const buffer: RecordBuffer = {
+        key: recordBufferKey(),
+        profile: selectedProfileForTable,
+        table: selectedTable,
+        dirty: false,
+        newRecord,
+      };
+      return {
+        selectedTable,
+        selectedProfileForTable,
+        pendingExactRecord: null,
+        recordBuffers: [...state.recordBuffers, buffer],
+        activeRecordBufferKey: buffer.key,
+      };
+    });
+    return true;
+  },
+  activateRecordBuffer: (key) => set((state) => {
+    const buffer = state.recordBuffers.find((candidate) => candidate.key === key);
+    if (!buffer) return {};
+    persistRecordBufferSelection(buffer);
+    return {
+      activeRecordBufferKey: key,
+      selectedTable: buffer.table,
+      selectedProfileForTable: buffer.profile,
+      pendingExactRecord: null,
+    };
+  }),
+  updateRecordBuffer: (key, update) => set((state) => ({
+    recordBuffers: state.recordBuffers.map((buffer) => buffer.key === key ? { ...buffer, ...update } : buffer),
+  })),
+  closeRecordBuffer: (key) => set((state) => {
+    const closingIndex = state.recordBuffers.findIndex((buffer) => buffer.key === key);
+    if (closingIndex < 0) return {};
+    const recordBuffers = state.recordBuffers.filter((buffer) => buffer.key !== key);
+    if (state.activeRecordBufferKey !== key) return { recordBuffers };
+    const next = recordBuffers[Math.max(0, closingIndex - 1)] ?? recordBuffers[0];
+    if (!next) return { recordBuffers, activeRecordBufferKey: "" };
+    persistRecordBufferSelection(next);
+    return {
+      recordBuffers,
+      activeRecordBufferKey: next.key,
+      selectedTable: next.table,
+      selectedProfileForTable: next.profile,
+      pendingExactRecord: null,
+    };
+  }),
   consumeExactRecord: (profile, table) => {
     let id: RecordId | null = null;
     set((state) => {

@@ -2356,3 +2356,6 @@ record-grid-save-errors = { $count } row(s) could not be saved. Select a marked 
 record-grid-locked = Locked by validation configuration
 record-read-mode-help = Read mode · Select Edit to change fields
 record-edit-mode-help = Edit mode · Click selects · Enter or double-click edits · Escape cancels the field edit
+record-buffers-label = Open records
+record-buffer-unsaved = Unsaved changes
+record-buffer-close = Close { $record }
