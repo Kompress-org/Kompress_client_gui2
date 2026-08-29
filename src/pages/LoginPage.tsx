@@ -77,7 +77,7 @@ export default function LoginPage() {
                   <Input aria-label={tr("gui-grpc-endpoint")} value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder={tr("gui-grpc-endpoint")} disabled={conn.busy} className="h-auto min-h-[44px] min-w-0 py-[6px]" />
                   <Button onClick={retryConnection} disabled={conn.busy} variant="secondary" className="h-auto min-h-[44px] whitespace-normal py-[6px] text-center">{conn.busy ? t("login-connecting") : t("common-retry")}</Button>
                 </div>
-                {conn.error && <div className="break-all text-sm leading-normal text-destructive">{conn.error}</div>}
+                {conn.error && <div role="alert" className="break-all rounded-md border border-destructive/40 bg-destructive-surface px-3 py-2 text-sm leading-normal text-destructive-surface-foreground">{conn.error}</div>}
                 <div className="break-all text-xs leading-normal text-muted-foreground">{t("login-server", { endpoint: conn.endpoint, status: conn.status })}</div>
               </div>
             )}
