@@ -251,11 +251,11 @@
 
   .record-ledger-panel {
     position: sticky;
-    top: 4.25rem;
+    top: 0;
     align-self: start;
-    height: min(580px, calc(100dvh - 12.5rem));
+    height: min(540px, calc(100dvh - 14rem));
     min-height: 320px;
-    max-height: calc(100dvh - 12.5rem);
+    max-height: calc(100dvh - 14rem);
     border-top: 0;
     border-left: 1px solid var(--border);
   }

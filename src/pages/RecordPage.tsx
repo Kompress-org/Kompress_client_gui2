@@ -1466,7 +1466,7 @@ export default function RecordPage() {
           {fieldViews.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">{busy ? tr("common-loading") : tr("msg-no-fields")}</div>
           ) : (
-            <div className="record-form-layout grid min-h-[560px]">
+            <div className="record-form-layout grid">
               <section className="min-w-0">
                 <div className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-inspector-heading")}</div>
                 <div className="divide-y">
