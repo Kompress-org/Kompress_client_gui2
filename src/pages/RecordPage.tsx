@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, ExternalLink, Info } from "lucide-react";
+import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, ExternalLink } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { diagnosticsFor, semanticKindFor, dataFactsFor, parseDecimalExact } from "@/lib/forms/semantics";
@@ -35,7 +35,7 @@ import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleS
 import { adjacentEditableField, firstEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
 import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
-import { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
+import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { DRAFT_SNAPSHOT_VERSION, NEW_RECORD_DRAFT_ID, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
@@ -150,7 +150,6 @@ export default function RecordPage() {
   const [error, setError] = useState("");
   const [filterQ, setFilterQ] = useState("");
   const [recordFilter, setRecordFilter] = useState<ActiveRecordFilter | null>(null);
-  const [showPreview, setShowPreview] = useState<null | "ledger">(null);
   const [committedLedger, setCommittedLedger] = useState<RecordLedgerIdentity | null>(null);
   const [journalPreview, setJournalPreview] = useState<JournalPreview | null>(null);
   const [journalLoading, setJournalLoading] = useState(false);
@@ -225,7 +224,6 @@ export default function RecordPage() {
     setJournalPreview(null);
     setJournalLoading(false);
     setJournalError("");
-    setShowPreview(null);
   }
 
   useEffect(() => {
@@ -577,35 +575,35 @@ export default function RecordPage() {
     });
   }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry]);
 
-  const activeView = fieldViews[active];
-  const validationDiagnostics = fieldViews.filter((field) => field.diagnostic);
   const currentLedgerIdentity = { profile, table, recordId, rowRevision: form?.rowRevision ?? 0 };
-  const ledgerEligible = canPreviewJournal(committedLedger, currentLedgerIdentity, dirty, !recordId);
-  const ledgerNotPosted = !dirty && !!recordId && committedLedger !== null
-    && recordLedgerKey(committedLedger) === recordLedgerKey(currentLedgerIdentity) && !committedLedger.journalId;
-  const ledgerActionAvailable = !busy && !dirty && !!recordId && committedLedger !== null
-    && recordLedgerKey(committedLedger) === recordLedgerKey(currentLedgerIdentity);
+  const currentLedgerKey = recordLedgerKey(currentLedgerIdentity);
+  const committedLedgerKey = committedLedger ? recordLedgerKey(committedLedger) : "";
+  const ledgerMatchesCurrent = !!recordId && committedLedger !== null && committedLedgerKey === currentLedgerKey;
+  const ledgerNotPosted = ledgerMatchesCurrent && !committedLedger?.journalId;
 
-  async function openLedgerPreview() {
-    setShowPreview("ledger");
+  useEffect(() => {
+    if (!ledgerMatchesCurrent || !committedLedger?.journalId) return;
+    const request = ++journalRequestRef.current;
+    const requestedKey = committedLedgerKey;
     setJournalPreview(null);
     setJournalError("");
-    if (!ledgerEligible || !committedLedger?.journalId) return;
-    const request = ++journalRequestRef.current;
-    const requestedKey = recordLedgerKey(committedLedger);
     setJournalLoading(true);
-    try {
-      const response = await api.getJournal(profile, committedLedger.journalId);
+    void api.getJournal(profile, committedLedger.journalId).then((response) => {
       const current = formRef.current;
       const activeIdentity = current ? { profile, table, recordId: current.id, rowRevision: current.rowRevision } : null;
-      if (request !== journalRequestRef.current || !activeIdentity || recordLedgerKey(activeIdentity) !== requestedKey || current?.hasUnsavedChanges) return;
+      if (request !== journalRequestRef.current || !activeIdentity || recordLedgerKey(activeIdentity) !== requestedKey) return;
       setJournalPreview(normalizeJournalResponse(response));
-    } catch (error: any) {
+    }).catch((error: any) => {
       if (request === journalRequestRef.current) setJournalError(translateError(error));
-    } finally {
+    }).finally(() => {
       if (request === journalRequestRef.current) setJournalLoading(false);
-    }
-  }
+    });
+    return () => {
+      if (request === journalRequestRef.current) journalRequestRef.current += 1;
+    };
+  }, [committedLedger, committedLedgerKey, ledgerMatchesCurrent, profile, table]);
+
+  const ledgerBalanced = !!journalPreview && /^-?0(?:\.0+)?$/.test(journalPreview.balance.trim());
 
   function beginFieldEdit(field: FieldView | undefined) {
     const current = formRef.current;
@@ -1354,12 +1352,10 @@ export default function RecordPage() {
 
   const positionText = viewingArchived
     ? archivedVersion
-      ? tr("record-position-archived-version", { id: form.id, version: archivedVersion })
-      : tr("record-position-archived", { id: form.id })
+      ? tr("dynamic-v-archivedversion", { archivedVersion })
+      : tr("gui-archived")
     : navigationMode === "position" && !exactPositionKnown
-    ? tr("record-position-unavailable", { id: form.id })
-    : navigationMode === "id" && !Number.isSafeInteger(Number(form.id))
-      ? `#${form.id}`
+    ? `—/${form.totalCount}`
     : `${form.currentPosition}/${form.totalCount}`;
   const filterIndex = recordFilter ? recordFilter.ids.indexOf(form.id) : -1;
   const filterPositionText = recordFilter
@@ -1430,7 +1426,6 @@ export default function RecordPage() {
             {recordFilter && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="ghost" className="h-7" disabled={busy || dirty} onClick={clearRecordFilter}>{tr("grants-clear")}</Button>}
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={!ledgerActionAvailable} title={dirty || !recordId ? tr("msg-save-or-discard-the-draft-before-viewing-its-committed-") : undefined} onClick={() => void openLedgerPreview()}>{tr("gui-ledger-2")}</Button>
             <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" onClick={() => setWorkspacePickerOpen(true)}>{tr("nav-search")}</Button>
           </div>
           <div className="ml-auto flex gap-1.5">
@@ -1476,7 +1471,7 @@ export default function RecordPage() {
           ) : (
             <div className="record-form-layout grid min-h-[560px]">
               <section className="min-w-0">
-                <div className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-fields-heading")}</div>
+                <div className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-inspector-heading")}</div>
                 <div className="divide-y">
                 {fieldViews.map((f) => {
                 const isActive = f.index === active;
@@ -1571,120 +1566,68 @@ export default function RecordPage() {
                 </div>
               </section>
 
-              <aside className="record-form-inspector border-t bg-muted/10" aria-label={tr("gui-focused-field-information")}>
-                <div className="record-form-inspector-inner divide-y">
-                  <section className="p-4">
-                    <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-inspector-heading")}</h2>
-                    <dl className="mt-3 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
-                      <dt className="text-muted-foreground">ID</dt><dd className="truncate font-mono font-medium">{recordId ? `#${recordId}` : tr("record-state-new")}</dd>
-                      <dt className="text-muted-foreground">{tr("record-inspector-position")}</dt><dd className="font-medium tabular-nums">{recordFilter ? filterPositionText : positionText}</dd>
-                      <dt className="text-muted-foreground">{tr("record-inspector-revision")}</dt><dd className="font-medium tabular-nums">{form.rowRevision || "—"}</dd>
-                      <dt className="text-muted-foreground">{tr("record-inspector-state")}</dt><dd className={dirty ? "font-medium text-amber-700 dark:text-amber-300" : "font-medium"}>{viewingArchived ? tr("record-state-read-only") : dirty ? tr("record-state-modified") : tr("record-state-saved")}</dd>
-                    </dl>
-                  </section>
+              <aside className="record-ledger-panel flex min-h-0 flex-col border-t bg-muted/10" aria-label={tr("gui-ledger-2")}>
+                <div className="flex min-h-9 items-center gap-2 border-b bg-muted/20 px-4 py-2">
+                  <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("gui-ledger-2")}</h2>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    {dirty && journalPreview && <Badge variant="outline" className="text-[10px]">{tr("record-ledger-saved")}</Badge>}
+                    {ledgerBalanced && <Badge variant="secondary" className="text-[10px] text-emerald-700 dark:text-emerald-300">{tr("record-ledger-balanced")}</Badge>}
+                  </div>
+                </div>
 
-                  <section className="p-4">
-                    <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-validation-heading")}</h2>
-                    {validationDiagnostics.length === 0 ? (
-                      <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">{tr("record-all-fields-valid")}</p>
-                    ) : (
-                      <div className="mt-2 space-y-2">
-                        {validationDiagnostics.slice(0, 4).map((field) => (
-                          <button type="button" key={field.def.dataKey} onClick={() => setActive(field.index)} className="block w-full rounded text-left text-xs hover:bg-muted">
-                            <span className={field.diagnosticLevel === "warning" ? "text-amber-600" : "text-destructive"}>● </span>
-                            <span className="font-medium">{field.def.originalDisplayName}</span>
-                            <span className="mt-0.5 block line-clamp-2 text-[10px] text-muted-foreground">{field.diagnostic}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-
-                  {activeView && (
-                    <section className="p-4">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <Info className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                        <h2 className="min-w-0 truncate text-xs font-semibold">{activeView.def.originalDisplayName}</h2>
-                      </div>
-                      <dl className="mt-3 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
-                        <dt className="text-muted-foreground">{tr("td-col-type")}</dt>
-                        <dd className="break-words font-medium">{activeView.def.dataType}</dd>
-                        {activeView.facts.map(([label, value]) => (
-                          <div key={label} className="contents">
-                            <dt className="break-words text-muted-foreground">{label}</dt>
-                            <dd className="break-words font-medium tabular-nums">{value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                      {activeView.def.isComputed && <Badge variant="secondary" className="mt-3 text-[10px]">{tr("record-calculated")}</Badge>}
-                      {activeView.def.isLink && activeView.def.linkTargetTable && <p className="mt-3 text-[10px] text-muted-foreground">{tr("record-related-table", { table: activeView.def.linkTargetTable })}</p>}
-                      {activeView.def.isLink && (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {editing && fieldEditing !== activeView.index && !viewingArchived && activeView.def.linkTargetTable && (
-                            <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => { setLinkPickerField(activeView.def.dataKey); setLinkPickerTarget(activeView.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
-                          )}
+                <div className="record-ledger-content min-h-0 flex-1 p-4">
+                  {journalLoading ? (
+                    <div className="py-10 text-center text-xs text-muted-foreground">{tr("gui-loading-journal")}</div>
+                  ) : journalError ? (
+                    <Alert variant="destructive"><AlertDescription className="break-words text-xs">{journalError}</AlertDescription></Alert>
+                  ) : ledgerNotPosted ? (
+                    <div className="py-10 text-center">
+                      <Badge variant="secondary">{tr("gui-not-posted")}</Badge>
+                      <p className="mt-2 text-xs text-muted-foreground">{tr("gui-this-committed-row-has-no-journal")}</p>
+                    </div>
+                  ) : !ledgerMatchesCurrent || !journalPreview ? (
+                    <div className="py-10 text-center text-xs text-muted-foreground">{tr("record-ledger-after-save")}</div>
+                  ) : (
+                    <div className="space-y-4 text-xs">
+                      {(journalPreview.name || journalPreview.accountingDate || journalPreview.currency) && (
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                          {journalPreview.name && <span className="truncate font-medium text-foreground">{journalPreview.name}</span>}
+                          {journalPreview.accountingDate && <span>{journalPreview.accountingDate}</span>}
+                          {journalPreview.currency && <span>{journalPreview.currency}</span>}
+                          {journalPreview.closed && <Badge variant="outline" className="text-[10px]">{tr("msg-closed")}</Badge>}
                         </div>
                       )}
-                    </section>
+
+                      <div className="divide-y border-y">
+                        {journalPreview.lines.map((line) => (
+                          <div key={line.id || line.lineNumber} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-2.5">
+                            <span className={`w-4 text-center text-[10px] font-semibold ${line.side === tr("gui-debit") ? "text-primary" : "text-muted-foreground"}`} title={line.side}>{line.side === tr("gui-debit") ? tr("record-ledger-debit-short") : tr("record-ledger-credit-short")}</span>
+                            <div className="min-w-0">
+                              <div className="truncate font-medium" title={line.account}>{line.account || tr("msg-no-account")}</div>
+                              {line.description && <div className="truncate text-[10px] text-muted-foreground" title={line.description}>{line.description}</div>}
+                            </div>
+                            <div className="whitespace-nowrap text-right font-medium tabular-nums">{line.amount} {journalPreview.currency}</div>
+                          </div>
+                        ))}
+                        {journalPreview.lines.length === 0 && <div className="py-8 text-center text-muted-foreground">{tr("gui-no-active-lines")}</div>}
+                      </div>
+                    </div>
                   )}
                 </div>
+
+                {journalPreview && ledgerMatchesCurrent && !journalLoading && !journalError && (
+                  <div className="grid grid-cols-3 gap-2 border-t bg-muted/20 px-4 py-3 text-center text-xs tabular-nums">
+                    <div><div className="text-[10px] text-muted-foreground">{tr("gui-debit")}</div><div className="font-semibold">{journalPreview.totalDebit}</div></div>
+                    <div><div className="text-[10px] text-muted-foreground">{tr("gui-credit")}</div><div className="font-semibold">{journalPreview.totalCredit}</div></div>
+                    <div><div className="text-[10px] text-muted-foreground">{tr("gui-balance-cd")}</div><div className="font-semibold">{journalPreview.balance}</div></div>
+                  </div>
+                )}
               </aside>
             </div>
           )}
         </CardContent>
       </Card>
       <p className="text-center text-xs text-muted-foreground">{viewingArchived ? tr("msg-focus-archived-version-is-read-only") : editing ? tr("record-edit-mode-help") : tr("record-read-mode-help")}</p>
-
-      <Dialog open={showPreview === "ledger"} onOpenChange={(o) => { if (!o) { journalRequestRef.current += 1; setShowPreview(null); setJournalLoading(false); } }}>
-        <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
-          <DialogHeader>
-            <DialogTitle>{tr("gui-ledger-preview")}</DialogTitle>
-            <DialogDescription>{tr("msg-committed-posting-for")}{table} {tr("msg-record")}{recordId}.</DialogDescription>
-          </DialogHeader>
-          <div className="min-h-0 overflow-y-auto pr-1">{journalLoading ? (
-            <div className="rounded-lg border p-4 text-center text-sm text-muted-foreground">{tr("gui-loading-journal")}</div>
-          ) : journalError ? (
-            <Alert variant="destructive"><AlertDescription className="text-xs">{journalError}</AlertDescription></Alert>
-          ) : ledgerNotPosted ? (
-            <div className="rounded-lg border border-dashed p-5 text-center"><Badge variant="secondary">{tr("gui-not-posted")}</Badge><p className="mt-2 text-xs text-muted-foreground">{tr("gui-this-committed-row-has-no-journal")}</p></div>
-          ) : !ledgerEligible || !journalPreview ? (
-            <div className="rounded-lg border p-4 text-sm text-muted-foreground">{tr("gui-save-or-discard-changes-before-viewing-the-committed-le")}</div>
-          ) : (
-            <div className="space-y-3 text-xs">
-              <div className="rounded-lg border p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold">{journalPreview.name || tr("msg-unnamed-journal")}</span>
-                  <Badge variant="outline">#{journalPreview.id}</Badge>
-                  <Badge variant={journalPreview.closed ? "secondary" : "outline"}>{journalPreview.closed ? tr("msg-closed") : tr("gui-open")}</Badge>
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
-                  <span className="text-muted-foreground">{tr("gui-accounting-date")}</span><span className="font-medium sm:col-span-2">{journalPreview.accountingDate || "—"}</span>
-                  <span className="text-muted-foreground">{tr("td-currency")}</span><span className="font-medium sm:col-span-2">{journalPreview.currency || "—"}</span>
-                  <span className="text-muted-foreground">{tr("td-col-description")}</span><span className="break-words font-medium sm:col-span-2">{journalPreview.description || "—"}</span>
-                </div>
-                <div className="mt-2 border-t pt-2 text-[10px] text-muted-foreground">{tr("gui-source-row")}<span className="font-medium text-foreground">{table} #{recordId}</span></div>
-              </div>
-              <div className="space-y-1.5">
-                {journalPreview.lines.map((line) => (
-                  <div key={line.id || line.lineNumber} className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] items-start gap-2 rounded-md border px-2.5 py-2">
-                    <Badge variant={line.side === tr("gui-debit") ? "secondary" : "outline"} className="text-[10px]">{line.side}</Badge>
-                    <div className="min-w-0"><div className="break-words font-medium" title={line.account}>{line.account || tr("msg-no-account")}</div>{line.description && <div className="break-words text-muted-foreground" title={line.description}>{line.description}</div>}{(line.sourceTableName || line.sourceRecordId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground" title={`${line.sourceTableName} ${line.sourceRecordId}`}>{tr("builder-preview-th-source")}{line.sourceTableName || tr("msg-record-2")}{line.sourceRecordId ? tr("dynamic-sourcerecordid", { sourceRecordId: line.sourceRecordId }) : ""}{line.sourceRowRevision ? tr("dynamic-row-rev-sourcerowrevision", { sourceRowRevision: line.sourceRowRevision }) : ""}</div>}{(line.originalCurrency || line.conversionEvidenceId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground">{tr("msg-original")}{line.originalAmount || "—"} {line.originalCurrency || "—"}{line.conversionEvidenceId ? tr("dynamic-evidence-conversionevidenceid", { conversionEvidenceId: line.conversionEvidenceId }) : ""}</div>}</div>
-                    <div className="min-w-0 break-all text-right font-medium tabular-nums">{line.amount} {journalPreview.currency}</div>
-                  </div>
-                ))}
-                {journalPreview.lines.length === 0 && <div className="rounded-md border border-dashed p-3 text-center text-muted-foreground">{tr("gui-no-active-lines")}</div>}
-              </div>
-              <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-2.5 text-center tabular-nums">
-                <div><div className="text-[10px] text-muted-foreground">{tr("gui-debit")}</div><div className="font-semibold">{journalPreview.totalDebit}</div></div>
-                <div><div className="text-[10px] text-muted-foreground">{tr("gui-credit")}</div><div className="font-semibold">{journalPreview.totalCredit}</div></div>
-                <div><div className="text-[10px] text-muted-foreground">{tr("gui-balance-cd")}</div><div className="font-semibold">{journalPreview.balance}</div></div>
-              </div>
-              {validationDiagnostics.length > 0 && <Alert><TriangleAlert className="h-4 w-4" /><AlertTitle className="text-xs">{tr("gui-record-diagnostics")}</AlertTitle><AlertDescription><ul className="mt-1 space-y-1">{validationDiagnostics.map((field) => <li key={field.def.dataKey}><span className="font-medium">{field.def.originalDisplayName}:</span> {field.diagnostic}</li>)}</ul></AlertDescription></Alert>}
-            </div>
-          )}</div>
-          <DialogFooter><Button onClick={() => setShowPreview(null)}>{tr("import-progress-done-close")}</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <LinkPicker open={editing && !viewingArchived && linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id) => updateField(linkPickerField, id)} />
       <WorkspacePicker open={workspacePickerOpen} onOpenChange={setWorkspacePickerOpen} onSelect={(p, t, id, version) => {

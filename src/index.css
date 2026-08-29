@@ -236,16 +236,11 @@
 
 @container (min-width: 840px) {
   .record-form-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(220px, 28%);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .record-form-inspector {
+  .record-ledger-panel {
     border-top: 0;
     border-left: 1px solid var(--border);
-  }
-
-  .record-form-inspector-inner {
-    position: sticky;
-    top: 0;
   }
 }
