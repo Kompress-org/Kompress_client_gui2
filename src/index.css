@@ -218,6 +218,10 @@ html {
   padding-block: 0;
 }
 
+.record-form-container[data-ledger-fullscreen="true"] {
+  container-type: normal;
+}
+
 .record-form-layout {
   align-items: start;
   grid-template-columns: minmax(0, 1fr);
@@ -271,4 +275,19 @@ html {
     border-top: 0;
     border-left: 1px solid var(--border);
   }
+}
+
+.record-ledger-panel[data-fullscreen="true"] {
+  position: fixed;
+  inset: 12px auto auto 12px;
+  z-index: 60;
+  align-self: auto;
+  width: calc(100dvw - 24px);
+  height: calc(100dvh - 24px);
+  min-height: 0 !important;
+  max-height: calc(100dvh - 24px) !important;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.28);
+  overflow: hidden;
 }

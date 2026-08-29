@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, ExternalLink } from "lucide-react";
+import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { diagnosticsFor, semanticKindFor, dataFactsFor, parseDecimalExact } from "@/lib/forms/semantics";
@@ -154,6 +154,8 @@ export default function RecordPage() {
   const [journalPreview, setJournalPreview] = useState<JournalPreview | null>(null);
   const [journalLoading, setJournalLoading] = useState(false);
   const [journalError, setJournalError] = useState("");
+  const [ledgerFullscreen, setLedgerFullscreen] = useState(false);
+  const [ledgerSearch, setLedgerSearch] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -604,6 +606,14 @@ export default function RecordPage() {
   }, [committedLedger, committedLedgerKey, ledgerMatchesCurrent, profile, table]);
 
   const ledgerBalanced = !!journalPreview && /^-?0(?:\.0+)?$/.test(journalPreview.balance.trim());
+  const normalizedLedgerSearch = ledgerFullscreen ? ledgerSearch.trim().toLocaleLowerCase() : "";
+  const visibleJournalLines = journalPreview?.lines.filter((line) => !normalizedLedgerSearch || [
+    line.account,
+    line.description,
+    line.amount,
+    line.originalAmount,
+    line.originalCurrency,
+  ].some((value) => value.toLocaleLowerCase().includes(normalizedLedgerSearch))) ?? [];
 
   function beginFieldEdit(field: FieldView | undefined) {
     const current = formRef.current;
@@ -1460,8 +1470,10 @@ export default function RecordPage() {
         </Alert>
       )}
 
+      {ledgerFullscreen && <button type="button" className="fixed inset-0 z-50 bg-black/35" aria-label={tr("record-ledger-exit-fullscreen")} onClick={() => setLedgerFullscreen(false)} />}
+
       {/* Compact property sheet + persistent record/field inspector. */}
-      <Card className="record-form-container overflow-hidden shadow-sm">
+      <Card data-ledger-fullscreen={ledgerFullscreen || undefined} className="record-form-container overflow-hidden shadow-sm">
         <CardContent className="p-0">
           {fieldViews.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">{busy ? tr("common-loading") : tr("msg-no-fields")}</div>
@@ -1563,12 +1575,32 @@ export default function RecordPage() {
                 </div>
               </section>
 
-              <aside className="record-ledger-panel flex min-h-0 flex-col border-t bg-muted/10" aria-label={tr("gui-ledger-2")}>
-                <div className="flex min-h-9 items-center gap-2 border-b bg-muted/20 px-4 py-2">
+              <aside data-fullscreen={ledgerFullscreen || undefined} className="record-ledger-panel flex min-h-0 flex-col border-t bg-card" aria-label={tr("gui-ledger-2")}>
+                <div className="flex min-h-9 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2">
                   <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("gui-ledger-2")}</h2>
+                  {ledgerFullscreen && (
+                    <Input
+                      value={ledgerSearch}
+                      onChange={(event) => setLedgerSearch(event.target.value)}
+                      placeholder={tr("record-ledger-search")}
+                      className="h-8 min-w-[14rem] flex-1 sm:max-w-md"
+                      autoFocus
+                    />
+                  )}
                   <div className="ml-auto flex items-center gap-1.5">
                     {dirty && journalPreview && <Badge variant="outline" className="text-[10px]">{tr("record-ledger-saved")}</Badge>}
                     {ledgerBalanced && <Badge variant="secondary" className="text-[10px] text-emerald-700 dark:text-emerald-300">{tr("record-ledger-balanced")}</Badge>}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="h-7 w-7"
+                      aria-label={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
+                      title={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
+                      onClick={() => setLedgerFullscreen((open) => !open)}
+                    >
+                      {ledgerFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                    </Button>
                   </div>
                 </div>
 
@@ -1602,20 +1634,28 @@ export default function RecordPage() {
                           <span className="text-right">{tr("gui-credit")}</span>
                         </div>
                         <div className="divide-y">
-                          {journalPreview.lines.map((line) => {
+                          {visibleJournalLines.map((line) => {
                             const debit = line.side === tr("gui-debit");
+                            const foreignCurrency = !!line.originalCurrency
+                              && line.originalCurrency.toUpperCase() !== journalPreview.currency.toUpperCase();
+                            const amount = (
+                              <div className="whitespace-nowrap text-right tabular-nums">
+                                <div className="font-medium">{line.amount}</div>
+                                {foreignCurrency && <div className="text-[10px] text-muted-foreground">{line.originalAmount || "—"} {line.originalCurrency}</div>}
+                              </div>
+                            );
                             return (
                               <div key={line.id || line.lineNumber} className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3 px-2 py-1.5">
                                 <div className="min-w-0">
                                   <div className="truncate font-medium" title={line.account}>{line.account || tr("msg-no-account")}</div>
                                   {line.description && <div className="truncate text-[10px] text-muted-foreground" title={line.description}>{line.description}</div>}
                                 </div>
-                                <div className="whitespace-nowrap text-right font-medium tabular-nums">{debit ? `${line.amount} ${journalPreview.currency}` : ""}</div>
-                                <div className="whitespace-nowrap text-right font-medium tabular-nums">{debit ? "" : `${line.amount} ${journalPreview.currency}`}</div>
+                                <div>{debit ? amount : null}</div>
+                                <div>{debit ? null : amount}</div>
                               </div>
                             );
                           })}
-                          {journalPreview.lines.length === 0 && <div className="py-8 text-center text-muted-foreground">{tr("gui-no-active-lines")}</div>}
+                          {visibleJournalLines.length === 0 && <div className="py-8 text-center text-muted-foreground">{normalizedLedgerSearch ? tr("record-ledger-no-search-results") : tr("gui-no-active-lines")}</div>}
                         </div>
                       </div>
                     </div>
@@ -1626,12 +1666,12 @@ export default function RecordPage() {
                   <div className="border-t bg-muted/20 px-6 py-2.5 text-xs tabular-nums">
                     <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3">
                       <div className="font-semibold">{tr("record-ledger-total")}</div>
-                      <div className="whitespace-nowrap text-right font-semibold">{journalPreview.totalDebit} {journalPreview.currency}</div>
-                      <div className="whitespace-nowrap text-right font-semibold">{journalPreview.totalCredit} {journalPreview.currency}</div>
+                      <div className="whitespace-nowrap text-right font-semibold">{journalPreview.totalDebit}</div>
+                      <div className="whitespace-nowrap text-right font-semibold">{journalPreview.totalCredit}</div>
                     </div>
                     <div className="mt-2 flex items-center justify-between border-t pt-2">
                       <span className="text-muted-foreground">{tr("gui-balance-cd")}</span>
-                      <span className="font-semibold">{journalPreview.balance} {journalPreview.currency}</span>
+                      <span className="font-semibold">{journalPreview.balance}</span>
                     </div>
                   </div>
                 )}
