@@ -93,6 +93,8 @@ export default function PermissionsPage() {
   const [tab, setTab] = useState("roles");
   const [roles, setRoles] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [userRoleDrafts, setUserRoleDrafts] = useState<Record<string, string>>({});
+  const [savingUsername, setSavingUsername] = useState("");
   const [groups, setGroups] = useState<GrantGroup[]>([]);
   const [editableRoles, setEditableRoles] = useState<string[]>([]);
   const [editableUsernames, setEditableUsernames] = useState<string[]>([]);
@@ -248,6 +250,7 @@ export default function PermissionsPage() {
       const mappedUsers = userList.map((x: any) => ({ ...x, editable: true }));
       usersCatalog.current = mappedUsers;
       setUsers(mappedUsers);
+      setUserRoleDrafts(Object.fromEntries(mappedUsers.map((user: any) => [user.username, user.role])));
       setEditableUsernames(userList.map((x: any) => x.username));
     }
     setPermissionRefresh((value) => value + 1);
@@ -383,13 +386,55 @@ export default function PermissionsPage() {
                     <TableRow key={u.username}>
                       <TableCell className="break-all whitespace-normal"><div className="font-medium">{u.username}</div><div className="break-words text-xs text-muted-foreground">{u.email}</div></TableCell>
                       <TableCell>
-                        <Select value={u.role} onValueChange={async (role) => {
-                          if (role === u.role) return;
-                          try { await api.assignUserRole(u.username, role); loadPermissions(); } catch (e: any) { setError(translateError(e)); }
-                        }} disabled={!u.editable || busy}>
-                          <SelectTrigger className="w-full min-w-0 sm:w-[200px]"><SelectValue /></SelectTrigger>
-                          <SelectContent>{editableRoles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
-                        </Select>
+                        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+                          <div className="min-w-0 space-y-1">
+                            <Select
+                              value={userRoleDrafts[u.username] ?? u.role}
+                              onValueChange={(role) => setUserRoleDrafts((drafts) => ({ ...drafts, [u.username]: role }))}
+                              disabled={!u.editable || busy || savingUsername === u.username}
+                            >
+                              <SelectTrigger className="w-full min-w-0 sm:w-[200px]"><SelectValue /></SelectTrigger>
+                              <SelectContent>{editableRoles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
+                            </Select>
+                            <div className="h-4 break-words text-xs leading-4 text-muted-foreground">
+                              {(userRoleDrafts[u.username] ?? u.role) !== u.role
+                                ? tr("permissions-previous-role", { role: u.role })
+                                : null}
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={!u.editable || busy || !!savingUsername || (userRoleDrafts[u.username] ?? u.role) === u.role}
+                              onClick={() => setUserRoleDrafts((drafts) => ({ ...drafts, [u.username]: u.role }))}
+                            >
+                              {tr("common-revert")}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={!u.editable || busy || !!savingUsername || (userRoleDrafts[u.username] ?? u.role) === u.role}
+                              onClick={async () => {
+                                const role = userRoleDrafts[u.username] ?? u.role;
+                                if (role === u.role) return;
+                                setSavingUsername(u.username);
+                                setError("");
+                                try {
+                                  await api.assignUserRole(u.username, role);
+                                  await loadPermissions();
+                                } catch (e: any) {
+                                  setError(translateError(e));
+                                } finally {
+                                  setSavingUsername("");
+                                }
+                              }}
+                            >
+                              {savingUsername === u.username ? tr("msg-working") : tr("common-save")}
+                            </Button>
+                          </div>
+                        </div>
                       </TableCell>
                       <TableCell className="break-words whitespace-normal text-xs text-muted-foreground">{!u.editable ? tr("msg-you-do-not-outrank-this-user") : ""}</TableCell>
                     </TableRow>
