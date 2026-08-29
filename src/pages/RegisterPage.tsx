@@ -27,7 +27,7 @@ export default function RegisterPage() {
     e.preventDefault();
     if (!username.trim() || !/^[a-zA-Z0-9_.-]{3,}$/.test(username.trim())) { setError(tr("msg-username-must-be-at-least-3-characters-letters-digits")); return; }
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError(tr("msg-enter-a-valid-email-address")); return; }
-    if (password.length < 8) { setError(tr("msg-password-must-be-at-least-8-characters")); return; }
+    if (password.length > 0 && password.length < 8) { setError(tr("msg-password-must-be-at-least-8-characters")); return; }
     if (password !== confirmation) { setError(tr("msg-passwords-do-not-match")); return; }
     if (!timezone.trim()) { setError(tr("msg-timezone-is-required-e-g-europe-bratislava")); return; }
     auth.setBusy(true); setError("");
@@ -68,8 +68,8 @@ export default function RegisterPage() {
                 <Input id="register-email" className="h-auto min-h-[44px] py-[6px]" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={tr("gui-you-example-com")} autoComplete="email" />
               </div>
               <div className="min-w-0 space-y-[4px]">
-                <Label htmlFor="register-password" className="h-auto whitespace-normal break-words leading-normal">{t("login-password")}</Label>
-                <Input id="register-password" className="h-auto min-h-[44px] py-[6px]" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("login-password")} autoComplete="new-password" />
+                <Label htmlFor="register-password" className="h-auto whitespace-normal break-words leading-normal">{t("login-password")} <span className="font-normal text-muted-foreground">{t("login-optional")}</span></Label>
+                <Input id="register-password" className="h-auto min-h-[44px] py-[6px]" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("login-password-placeholder")} autoComplete="new-password" />
               </div>
               <div className="min-w-0 space-y-[4px]">
                 <Label htmlFor="register-confirmation" className="h-auto whitespace-normal break-words leading-normal">{t("register-confirm-password")}</Label>

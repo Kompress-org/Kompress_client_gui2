@@ -53,7 +53,9 @@ pub async fn register(
   state: State<'_, AppState>,
   username: String, email: String, password: String, confirmation: String, timezone: String, phone_country: String,
 ) -> Result<AuthResponse, String> {
-  validate_password_change(&password, &confirmation)?;
+  if !password.is_empty() || !confirmation.is_empty() {
+    validate_password_change(&password, &confirmation)?;
+  }
   let endpoint = state.endpoint.lock().unwrap().clone();
   let channel = crate::grpc::channel_for(&endpoint).await.map_err(|e| format!("{e:#}"))?;
   let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(|e| format!("{e:#}"))?;
