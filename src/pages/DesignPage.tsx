@@ -36,12 +36,12 @@ type DetailColumn = {
 function flagsFor(col: DetailColumn): string[] {
   const flags: string[] = [];
   if (col.currency) flags.push(col.currency);
-  if (col.rounded) flags.push("half-up");
-  if (col.quantity_ledger) flags.push("quantity-ledger");
-  if (col.read_only) flags.push("read only");
-  if (col.generated_from) flags.push(`generated from ${col.generated_from}`);
-  else if (col.generated) flags.push("generated");
-  if (col.system) flags.push("system");
+  if (col.rounded) flags.push(tr("column-flag-half-up"));
+  if (col.quantity_ledger) flags.push(tr("column-flag-quantity-ledger"));
+  if (col.read_only) flags.push(tr("column-flag-read-only"));
+  if (col.generated_from) flags.push(tr("column-flag-generated-from", { source: col.generated_from }));
+  else if (col.generated) flags.push(tr("column-flag-generated"));
+  if (col.system) flags.push(tr("column-flag-system"));
   return flags;
 }
 
@@ -288,7 +288,7 @@ export default function DesignPage() {
           setOk(res.sql || tr("ui-structural-changes-applied"));
           if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
           load();
-        } else setError(res.sql || res.message || tr("ui-the-structural-change-was-refused"));
+        } else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-structural-change-was-refused")));
       } else {
         const res: any = await api.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, indexes, generated_aliases: aliases });
         if (res.success) {
@@ -296,7 +296,7 @@ export default function DesignPage() {
           setGeneratedAliases("");
           setOk(res.sql || tr("ui-columns-added"));
           load();
-        } else setError(res.message || res.sql || tr("ui-add-columns-refused"));
+        } else setError((res.message ? translateError(res.message) : "") || res.sql || tr("ui-add-columns-refused"));
       }
     } catch (e: any) {
       setError(translateError(e));
@@ -323,7 +323,7 @@ export default function DesignPage() {
       if (res.success) {
         setOk(tr("msg-saved"));
         load();
-      } else setError(res.message || tr("ui-the-rename-was-refused"));
+      } else setError(res.message ? translateError(res.message) : tr("ui-the-rename-was-refused"));
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -346,7 +346,7 @@ export default function DesignPage() {
       if (res.success) {
         setOk(tr("msg-order-saved"));
         load();
-      } else setError(res.message || tr("ui-the-reorder-was-refused-the-table-changed-underneath"));
+      } else setError(res.message ? translateError(res.message) : tr("ui-the-reorder-was-refused-the-table-changed-underneath"));
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -369,7 +369,7 @@ export default function DesignPage() {
       if (res.success) {
         setOk(tr("dynamic-table-table-deleted", { table: table }));
         ws.setSelectedTable("", "");
-      } else setError(res.message || tr("ui-the-delete-was-refused"));
+      } else setError(res.message ? translateError(res.message) : tr("ui-the-delete-was-refused"));
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -497,7 +497,7 @@ export default function DesignPage() {
                 setBusy(true);
                 try {
                   const res: any = await api.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget.trim(), table_names: copyTables.split(",").map((s) => s.trim()).filter(Boolean) });
-                  if (res.success) setOk(tr("dynamic-copied-into-value1", { value1: copyTarget.trim() })); else setError(res.message || tr("ui-the-copy-was-refused"));
+                  if (res.success) setOk(tr("dynamic-copied-into-value1", { value1: copyTarget.trim() })); else setError(res.message ? translateError(res.message) : tr("ui-the-copy-was-refused"));
                 } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
               }}>{busy ? tr("msg-working") : tr("msg-copy-profile")}</Button>
             </CardContent>

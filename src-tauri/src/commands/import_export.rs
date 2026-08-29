@@ -494,7 +494,7 @@ pub async fn export_csv(state: State<'_, AppState>, profile_name: String, table_
 
     // resolve output path — non-overwriting safe export (create_new guard)
     let dir = if directory.trim().is_empty() { default_output_dir() } else { PathBuf::from(directory.trim()) };
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create export directory '{}': {e}", dir.display()))?;
     if filename.trim().is_empty() { return Err("Filename is required".into()); }
     let safe = sanitise(filename.trim());
     if safe != filename.trim() { return Err(format!("Filename '{}' is not portable", filename)); }
@@ -525,12 +525,7 @@ pub async fn export_csv(state: State<'_, AppState>, profile_name: String, table_
         }
         write_csv_record(&mut writer, &values).map_err(|e| format!("{e:#}"))?;
     }
-    writer.flush().map_err(|e| e.to_string())?;
+    writer.flush().map_err(|e| format!("Failed to finish export file '{}': {e}", path.display()))?;
 
-    let message = if multi_table {
-        format!("Exported {} data row(s) from {} table(s) to {}", max_count, tables.len(), path.display())
-    } else {
-        format!("Exported {} row(s) to {}", max_count, path.display())
-    };
-    Ok(serde_json::json!({"path": path.to_string_lossy(), "message": message, "rows": max_count }))
+    Ok(serde_json::json!({"path": path.to_string_lossy(), "rows": max_count, "tables": tables.len()}))
 }

@@ -55,7 +55,7 @@ export default function PrintPage() {
       // If a specific record is targeted, the backend's render can be scoped via the file's
       // embedded profile/table; for now we just render the template as-is and show a hint.
       if (t.length > 8000) {
-        setPreview(t.slice(0, 8000) + "\n… (preview truncated — export to see full output)");
+        setPreview(t.slice(0, 8000) + "\n" + tr("print-preview-truncated-suffix"));
         setPreviewTruncated(true);
       } else {
         setPreview(t);

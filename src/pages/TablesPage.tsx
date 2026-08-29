@@ -47,7 +47,7 @@ function tableProfile(table: any, fallback: string) {
 }
 
 function profileMetadataError(name: string, resolution: ReturnType<typeof resolveProfileAlias>) {
-  const fields = resolution.conflict ? "profile_name and profileName disagree" : "profile metadata is invalid";
+  const fields = resolution.conflict ? tr("table-profile-alias-conflict") : tr("table-profile-metadata-invalid");
   return tr("ui-cannot-open-name-malformed-table-metadata-fields", { name: name, fields: fields });
 }
 function loadCarryRules(profile: string, table: string): Record<string, FieldBehaviour> {
@@ -78,7 +78,31 @@ function availableLabel(value: string | boolean | null | undefined, empty = tr("
 function sourceProblem(label: string, state: SetupSourceState | "none") {
   if (state === "available" || state === "none") return null;
   if (state === "not-found") return tr("ui-label-selected-table-was-not-present", { label: label });
-  return tr("ui-label-state", { label: label, state: state });
+  return tr("ui-label-state", { label: label, state: setupStateLabel(state) });
+}
+
+function setupStateLabel(state: string) {
+  if (state === "malformed") return tr("table-setup-state-malformed");
+  if (state === "unavailable") return tr("ui-unavailable");
+  return state;
+}
+
+function navigationModeLabel(mode: string) {
+  if (mode === "id") return tr("table-navigation-mode-id");
+  if (mode === "position") return tr("record-inspector-position");
+  return mode;
+}
+
+function navigationSourceLabel(source: string) {
+  if (source === "table override") return tr("gui-table-override");
+  if (source === "global default") return tr("gui-global-default");
+  return source;
+}
+
+function tableKindLabel(kind: string | undefined) {
+  if (kind === "system") return tr("table-kind-system");
+  if (kind === "user") return tr("table-kind-user");
+  return availableLabel(kind);
 }
 
 function ColumnSetupCard({ column }: { column: EffectiveSetupColumn }) {
@@ -279,7 +303,7 @@ export default function TablesPage() {
           const isComputed = !isCarryEligibleColumn(column);
           return {
             name: column.name,
-            dataType: column.physicalType ?? column.logicalType ?? "type unavailable",
+            dataType: column.physicalType ?? column.logicalType ?? tr("msg-type-unavailable"),
             isComputed,
             readOnly: isComputed,
           };
@@ -489,7 +513,7 @@ export default function TablesPage() {
                       const problems = [
                         sourceProblem(tr("table-physical-structure"), inspectSetup.sources.structure),
                         sourceProblem(tr("table-profile-metadata"), inspectSetup.sources.profileDetails),
-                        sourceProblem("Device-local carry rules", inspectSetup.sources.carryRules),
+                        sourceProblem(tr("table-device-local-carry-rules"), inspectSetup.sources.carryRules),
                       ].filter(Boolean);
                       if (inspectSetup.navigation.state !== "available") problems.push(tr("table-navigation-metadata-state", { state: inspectSetup.navigation.state }));
                       return problems.length > 0 ? (
@@ -503,7 +527,7 @@ export default function TablesPage() {
                       <section className="rounded-md border bg-card p-3 space-y-1">
                         <h5 className="font-medium">{tr("gui-table-and-ownership")}</h5>
                         <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-muted-foreground">
-                          <dt>{tr("roles-th-kind")}</dt><dd className="text-foreground">{availableLabel(inspectSetup.tableKind)}</dd>
+                          <dt>{tr("roles-th-kind")}</dt><dd className="text-foreground">{tableKindLabel(inspectSetup.tableKind)}</dd>
                           <dt>{tr("admin-global-label")}</dt><dd className="text-foreground">{availableLabel(inspectSetup.global)}</dd>
                           <dt>{tr("gui-actual-owner")}</dt><dd className="text-foreground break-all">{availableLabel(inspectSetup.ownerProfile)}</dd>
                           <dt>{tr("gui-lookup-scope")}</dt><dd className="text-foreground break-all">{inspectSetup.selectedProfile}</dd>
@@ -530,13 +554,13 @@ export default function TablesPage() {
                         <h5 className="font-medium">{tr("gui-record-navigation")}</h5>
                         {inspectSetup.navigation.state === "available" ? (
                           <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-muted-foreground">
-                            <dt>{tr("gui-global-default")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.globalMode}</dd>
-                            <dt>{tr("gui-table-override")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.tableOverride ?? tr("msg-inherit")}</dd>
-                            <dt>{tr("gui-effective")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.effectiveMode}</dd>
-                            <dt>{tr("builder-preview-th-source")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.source}</dd>
+                            <dt>{tr("gui-global-default")}</dt><dd className="font-medium text-foreground">{navigationModeLabel(inspectSetup.navigation.globalMode)}</dd>
+                            <dt>{tr("gui-table-override")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.tableOverride ? navigationModeLabel(inspectSetup.navigation.tableOverride) : tr("msg-inherit")}</dd>
+                            <dt>{tr("gui-effective")}</dt><dd className="font-medium text-foreground">{navigationModeLabel(inspectSetup.navigation.effectiveMode)}</dd>
+                            <dt>{tr("builder-preview-th-source")}</dt><dd className="font-medium text-foreground">{navigationSourceLabel(inspectSetup.navigation.source)}</dd>
                           </dl>
                         ) : (
-                          <p className="text-muted-foreground">{tr("msg-unavailable-navigation-metadata-was")}{inspectSetup.navigation.state}.</p>
+                          <p className="text-muted-foreground">{tr("msg-unavailable-navigation-metadata-was", { state: setupStateLabel(inspectSetup.navigation.state) })}</p>
                         )}
                       </section>
                     </div>
@@ -627,7 +651,7 @@ export default function TablesPage() {
                           <SelectTrigger className="h-8 w-full min-w-0 sm:w-[160px]"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             {ALL_BEHAVIOURS.map((b) => (
-                              <SelectItem key={b} value={b}>{b} — {b === "unset" ? "nothing" : b}</SelectItem>
+                              <SelectItem key={b} value={b}>{b} — {describeFieldBehaviour(b)}</SelectItem>
                             ))}
                           </SelectContent>
                         </Select>

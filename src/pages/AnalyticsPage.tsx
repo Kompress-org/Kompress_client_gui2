@@ -32,11 +32,11 @@ function catalogViewFromResponse(res: any): { tables: CatalogTableView[]; llmCon
     const starterQuery = `SELECT *\nFROM ${quoteIdentifier(name)}\nLIMIT 100;`;
     const columns: CatalogColumnView[] = (table.columns ?? []).map((col: any) => {
       let details: string = col.field_type ?? col.fieldType ?? col.data_type ?? "text";
-      if (col.is_system ?? col.isSystem) details += ", system";
+      if (col.is_system ?? col.isSystem) details += `, ${tr("column-flag-system")}`;
       const rounding: string = col.rounding ?? "";
-      if (rounding) details += `, rounding ${rounding}`;
+      if (rounding) details += `, ${tr("analytics-column-rounding", { rounding: rounding })}`;
       const currency: string = col.currency ?? "";
-      if (currency) details += `, currency ${currency}`;
+      if (currency) details += `, ${tr("analytics-column-currency", { currency: currency })}`;
       return { name: col.name ?? "", insertText: quoteIdentifier(col.name ?? ""), details };
     });
     const links: CatalogLinkView[] = (table.links ?? []).map((link: any) => ({
@@ -46,33 +46,35 @@ function catalogViewFromResponse(res: any): { tables: CatalogTableView[]; llmCon
     }));
     return { name, starterQuery, columns, links };
   });
-  // build_llm_context — same text as loader.rs
-  let llmContext =
-    `Write one read-only PostgreSQL SELECT query for the komp_ac analytics API.\n` +
-    `Profile: ${profileName}\n\n` +
-    `Rules:\n` +
-    `- Return only the SQL query, without Markdown fences or explanation.\n` +
-    `- Use exactly one read-only SELECT statement.\n` +
-    `- Use only the public table and column aliases listed below.\n` +
-    `- Physical database column names are not visible through this API.\n` +
-    `- Add a reasonable LIMIT unless the query is an aggregate with a naturally small result.\n` +
-    `- For a chart, put the category or x-axis column first and numeric value columns after it.\n\n` +
-    `AVAILABLE ANALYTICS SCHEMA\n`;
+  let llmContext = [
+    tr("analytics-llm-prompt-intro"),
+    tr("analytics-llm-prompt-profile", { profile: profileName }),
+    "",
+    tr("analytics-llm-prompt-rules"),
+    tr("analytics-llm-prompt-only-sql"),
+    tr("analytics-llm-prompt-one-select"),
+    tr("analytics-llm-prompt-public-aliases"),
+    tr("analytics-llm-prompt-no-physical-columns"),
+    tr("analytics-llm-prompt-limit"),
+    tr("analytics-llm-prompt-chart-order"),
+    "",
+    tr("analytics-llm-prompt-schema"),
+  ].join("\n") + "\n";
   for (const table of rawTables) {
-    llmContext += `\nTABLE ${quoteIdentifier(table.name ?? "")}\n  Columns:\n`;
+    llmContext += `\n${tr("analytics-llm-prompt-table", { table: quoteIdentifier(table.name ?? "") })}\n  ${tr("analytics-llm-prompt-columns")}\n`;
     for (const col of table.columns ?? []) {
       llmContext += `  - ${quoteIdentifier(col.name ?? "")}: ${col.field_type ?? col.fieldType ?? "text"}`;
-      if (col.is_system ?? col.isSystem) llmContext += " [system]";
+      if (col.is_system ?? col.isSystem) llmContext += ` [${tr("analytics-llm-prompt-system")}]`;
       const rounding: string = col.rounding ?? "";
-      if (rounding) llmContext += ` [rounding: ${rounding}]`;
+      if (rounding) llmContext += ` [${tr("analytics-llm-prompt-rounding", { rounding: rounding })}]`;
       const currency: string = col.currency ?? "";
-      if (currency) llmContext += ` [currency: ${currency}]`;
+      if (currency) llmContext += ` [${tr("analytics-llm-prompt-currency", { currency: currency })}]`;
       llmContext += "\n";
     }
     if ((table.links ?? []).length > 0) {
-      llmContext += "  Links:\n";
+      llmContext += `  ${tr("analytics-llm-prompt-links")}\n`;
       for (const link of table.links ?? []) {
-        llmContext += `  - ${quoteIdentifier(link.source_column ?? link.sourceColumn ?? "")} references ${quoteIdentifier(link.linked_table ?? link.linkedTable ?? "")} (${link.required ? "required" : "optional"})\n`;
+        llmContext += `  - ${tr("analytics-llm-prompt-reference", { source: quoteIdentifier(link.source_column ?? link.sourceColumn ?? ""), target: quoteIdentifier(link.linked_table ?? link.linkedTable ?? ""), requirement: tr(link.required ? "analytics-required" : "gui-optional") })}\n`;
       }
     }
   }
@@ -184,7 +186,7 @@ export default function AnalyticsPage() {
       const truncated = !!res.truncated;
       const count = res.row_count ?? res.rowCount ?? res.rows?.length ?? 0;
       const elapsed = res.elapsed_ms ?? res.elapsedMs ?? 0;
-      setStatus(tr("ui-count-rows-in-elapsed-ms-value3", { count: count, elapsed: elapsed, value3: truncated ? " (truncated)" : "" }));
+      setStatus(tr(truncated ? "analytics-result-meta-truncated" : "analytics-result-meta", { rows: count, elapsed: elapsed }));
       if (chartType !== "table" && cols.length < 2) {
         setChartError(tr("msg-a-chart-needs-at-least-two-columns-category-and-value"));
       }
@@ -316,7 +318,7 @@ export default function AnalyticsPage() {
                           type="button"
                           onClick={() => insertAtCursor(col.insertText)}
                           className="h-auto max-w-full whitespace-normal break-words bg-muted/30 px-2 py-1 text-left font-mono"
-                          title={`${col.details} — click to insert ${col.insertText}`}
+                          title={tr("analytics-column-insert-title", { details: col.details, value: col.insertText })}
                         >
                           <span className="min-w-0 break-all font-semibold">{col.name}</span>
                           <span className="min-w-0 break-words text-muted-foreground sm:ml-2">{col.details}</span>

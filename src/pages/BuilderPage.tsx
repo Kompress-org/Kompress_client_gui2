@@ -145,7 +145,7 @@ export default function BuilderPage() {
         foreign_currencies: newProfile ? foreignCurrencies.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) : [],
       });
       if (res.success) { setColumns([]); setTableName(""); setGeneratedAliases(""); setOk(tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" })); }
-      else setError(res.sql || tr("ui-the-backend-refused-the-table"));
+      else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-backend-refused-the-table")));
     } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 
@@ -223,7 +223,7 @@ export default function BuilderPage() {
             <div key={idx} className="flex flex-col items-start gap-2 rounded-lg bg-muted p-2 sm:flex-row sm:items-center">
               <span className="min-w-0 w-full break-words font-semibold text-sm sm:w-[170px]">{col.name}</span>
               <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:w-[180px]">{col.field_type}</span>
-              <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:flex-1">{[col.required && "required", col.indexed && "indexed", col.quantity_ledger && "quantity ledger", col.currency].filter(Boolean).join(" · ")}</span>
+              <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:flex-1">{[col.required && tr("column-flag-required"), col.indexed && tr("builder-option-indexed"), col.quantity_ledger && tr("column-flag-quantity-ledger"), col.currency].filter(Boolean).join(" · ")}</span>
               <div className="flex flex-wrap gap-1">
                 <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
                 <Button size="icon" variant="ghost" disabled={idx === columns.length - 1} onClick={() => setColumns((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>

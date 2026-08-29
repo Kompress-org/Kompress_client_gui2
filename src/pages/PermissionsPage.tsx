@@ -20,11 +20,37 @@ import {
 } from "@/lib/forms/permissionExplain";
 
 const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
+const NO_PARENT = "__no_parent__";
 
 type GrantCell = { action: string; allowed: boolean; direct: boolean; inherited: boolean };
-type GrantRow = { object: string; label: string; note: string; wildcard: boolean; cells: GrantCell[] };
+type GrantRow = { object: string; label: string; note?: string; wildcard: boolean; cells: GrantCell[] };
 type GrantGroup = { title: string; global: boolean; rows: GrantRow[] };
 type LoadState = "idle" | "loading" | "ready" | "error";
+
+function permissionActionLabel(action: string) {
+  const key = `permission-action-${action}`;
+  return ["read", "insert", "update", "delete", "export", "import"].includes(action) ? tr(key) : action;
+}
+
+function roleKindLabel(kind: string) {
+  if (kind === "data") return tr("roles-kind-data");
+  if (kind === "structural") return tr("roles-kind-structural");
+  return kind;
+}
+
+function grantGroupTitle(group: GrantGroup) {
+  return group.global ? tr("grants-everything-title") : group.title;
+}
+
+function grantRowPresentation(row: GrantRow) {
+  if (row.object === "data:*") return { label: tr("grants-label-all-tables"), note: tr("grants-note-all-tables") };
+  if (row.object === "journal:*") return { label: tr("grants-label-all-journals"), note: tr("grants-note-all-journals") };
+  if (row.object === "exchange-rates:*") return { label: tr("grants-label-all-rates"), note: tr("grants-note-all-rates") };
+  if (row.wildcard && row.object.startsWith("data:")) return { label: tr("grants-label-all-tables"), note: tr("grants-note-profile-tables") };
+  if (row.object.startsWith("journal:")) return { label: tr("grants-label-journal"), note: tr("grants-note-journal") };
+  if (row.object.startsWith("exchange-rates:")) return { label: tr("grants-label-rates"), note: tr("grants-note-rates") };
+  return { label: row.label, note: tr("grants-note-table") };
+}
 
 function catalogItems(payload: unknown, key: string): any[] | null {
   if (Array.isArray(payload)) return payload;
@@ -58,7 +84,7 @@ function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
       className={`h-7 w-12 text-xs ${bg}`}
       title={cell.inherited ? tr("msg-inherited-cannot-toggle-here") : cell.allowed ? tr("msg-click-to-toggle") : tr("msg-not-grantable")}
     >
-      {cell.action}
+      {permissionActionLabel(cell.action)}
     </Toggle>
   );
 }
@@ -70,14 +96,14 @@ export default function PermissionsPage() {
   const [groups, setGroups] = useState<GrantGroup[]>([]);
   const [editableRoles, setEditableRoles] = useState<string[]>([]);
   const [editableUsernames, setEditableUsernames] = useState<string[]>([]);
-  const [parentOptions, setParentOptions] = useState<string[]>([tr("ui-no-inheritance")]);
+  const [parentOptions, setParentOptions] = useState<string[]>([]);
   const [selectedGrantsRole, setSelectedGrantsRole] = useState("");
   const [grantsParent, setGrantsParent] = useState("");
   const [grantsStructural, setGrantsStructural] = useState(false);
   const [hasDirect, setHasDirect] = useState(false);
   const [newRole, setNewRole] = useState("");
-  const [newParent, setNewParent] = useState("(no inheritance)");
-  const [newAccess, setNewAccess] = useState("No access");
+  const [newParent, setNewParent] = useState(NO_PARENT);
+  const [newAccess, setNewAccess] = useState("none");
   const [resetUser, setResetUser] = useState("");
   const [resetPw, setResetPw] = useState("");
   const [resetPw2, setResetPw2] = useState("");
@@ -216,7 +242,7 @@ export default function PermissionsPage() {
       rolesCatalog.current = mappedRoles;
       setRoles(mappedRoles);
       setEditableRoles(roleList.map((x: any) => x.name));
-      setParentOptions([tr("ui-no-inheritance"), ...roleList.filter((x: any) => x.kind === "data").map((x: any) => x.name)]);
+      setParentOptions(roleList.filter((x: any) => x.kind === "data").map((x: any) => x.name));
     }
     if (userList) {
       const mappedUsers = userList.map((x: any) => ({ ...x, editable: true }));
@@ -313,14 +339,14 @@ export default function PermissionsPage() {
               <Input value={newRole} onChange={(e) => setNewRole(e.target.value)} placeholder={tr("gui-role-name")} className="w-full sm:max-w-xs" />
               <Select value={newParent} onValueChange={setNewParent}>
                 <SelectTrigger className="w-full sm:w-[220px]"><SelectValue /></SelectTrigger>
-                <SelectContent>{parentOptions.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                <SelectContent><SelectItem value={NO_PARENT}>{tr("ui-no-inheritance")}</SelectItem>{parentOptions.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
               </Select>
               <Select value={newAccess} onValueChange={setNewAccess}>
                 <SelectTrigger className="w-full sm:w-[160px]"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="No access">{tr("gui-no-access")}</SelectItem><SelectItem value="Read-only">{tr("gui-read-only")}</SelectItem><SelectItem value="Full access">{tr("grants-full-access")}</SelectItem></SelectContent>
+                <SelectContent><SelectItem value="none">{tr("gui-no-access")}</SelectItem><SelectItem value="read">{tr("gui-read-only")}</SelectItem><SelectItem value="full">{tr("grants-full-access")}</SelectItem></SelectContent>
               </Select>
               <Button disabled={busy || !newRole} onClick={async () => {
-                try { await api.createRole(newRole, newParent, newAccess); setNewRole(""); loadPermissions(); setTab("grants"); } catch (e: any) { setError(translateError(e)); }
+                try { await api.createRole(newRole, newParent === NO_PARENT ? "" : newParent, newAccess); setNewRole(""); loadPermissions(); setTab("grants"); } catch (e: any) { setError(translateError(e)); }
               }}>{busy ? tr("msg-working") : tr("msg-create-role")}</Button>
             </CardContent>
           </Card>
@@ -334,7 +360,7 @@ export default function PermissionsPage() {
                   {roles.map((r: any) => (
                     <TableRow key={r.name}>
                       <TableCell className="break-all font-semibold whitespace-normal">{r.name} {r.built_in && <Badge variant="secondary" className="ml-2">{tr("gui-built-in")}</Badge>} {r.parent && <span className="ml-2 text-xs text-muted-foreground">{tr("msg-inherits")}{r.parent}</span>}</TableCell>
-                      <TableCell className="break-words text-muted-foreground whitespace-normal">{r.kind}</TableCell>
+                      <TableCell className="break-words text-muted-foreground whitespace-normal">{roleKindLabel(r.kind)}</TableCell>
                       <TableCell className="break-words whitespace-normal">{r.users_text ?? r.usersText ?? "—"}</TableCell>
                       <TableCell className="break-words text-amber-600 text-xs whitespace-normal">{r.reason ?? ""}</TableCell>
                       <TableCell className="text-right"><Button size="sm" variant="destructive" disabled={!r.removable || busy} onClick={async () => { try { await api.removeRole(r.name); loadPermissions(); } catch (e: any) { setError(translateError(e)); } }}>{tr("common-remove")}</Button></TableCell>
@@ -439,7 +465,7 @@ export default function PermissionsPage() {
                   <label htmlFor="permission-action" className="text-xs font-medium text-muted-foreground">{tr("gui-action")}</label>
                   <Select value={permissionAction} onValueChange={(value) => setPermissionAction(value as PermissionAction)}>
                     <SelectTrigger id="permission-action" className="w-full" aria-label={tr("gui-permission-action")}><SelectValue /></SelectTrigger>
-                    <SelectContent>{ACTIONS.map((action) => <SelectItem key={action} value={action}>{action}</SelectItem>)}</SelectContent>
+                    <SelectContent>{ACTIONS.map((action) => <SelectItem key={action} value={action}>{permissionActionLabel(action)}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
               </div>
@@ -468,7 +494,7 @@ export default function PermissionsPage() {
             <Card key={group.title}>
               <CardHeader className="pb-2">
                 <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
-                  <CardTitle className="text-base">{group.title}</CardTitle>
+                  <CardTitle className="text-base">{grantGroupTitle(group)}</CardTitle>
                   {group.global && <Badge variant="secondary">{tr("gui-everything")}</Badge>}
                   <div className="flex flex-wrap gap-1 sm:ml-auto">
                     <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("gui-read-only")}</Button>
@@ -483,30 +509,33 @@ export default function PermissionsPage() {
                     {/* column header row like web/tests: read insert update delete export import */}
                     <div className="flex gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
                       <span className="w-[150px] shrink-0" />
-                      {ACTIONS.map((a) => <span key={a} className="w-12 text-center">{a}</span>)}
+                      {ACTIONS.map((a) => <span key={a} className="w-12 text-center">{permissionActionLabel(a)}</span>)}
                       <span className="ml-auto" />
                     </div>
-                    {group.rows.map((row) => (
-                      <div key={row.object} className="flex items-center gap-2">
-                      <div className="w-[150px] shrink-0 break-words">
-                      <div className="break-words text-sm font-medium">{row.label}{row.wildcard && <span className="ml-1 text-xs text-muted-foreground">*</span>}</div>
-                      <div className="break-words text-xs text-muted-foreground">{row.note}</div>
-                    </div>
-                    <div className="flex gap-1">
-                      {ACTIONS.map((action) => {
-                        const cell = row.cells.find((c) => c.action === action);
-                        if (!cell) return <span key={action} className="h-7 w-12" />;
-                        return <Cell key={cell.action} cell={cell} onToggle={async () => {
-                          try { await api.toggleGrantForRole(selectedGrantsRole, row.object, cell.action); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); }
-                        }} />;
-                      })}
-                    </div>
-                    <div className="ml-auto flex gap-1">
-                      <Button variant="ghost" size="sm" disabled={grantsBusy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-full|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-all")}</Button>
-                      <Button variant="ghost" size="sm" disabled={grantsBusy || !row.cells.some((c) => c.direct)} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-clear|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-none")}</Button>
-                    </div>
-                      </div>
-                    ))}
+                    {group.rows.map((row) => {
+                      const presentation = grantRowPresentation(row);
+                      return (
+                        <div key={row.object} className="flex items-center gap-2">
+                          <div className="w-[150px] shrink-0 break-words">
+                            <div className="break-words text-sm font-medium">{presentation.label}{row.wildcard && <span className="ml-1 text-xs text-muted-foreground">*</span>}</div>
+                            <div className="break-words text-xs text-muted-foreground">{presentation.note}</div>
+                          </div>
+                          <div className="flex gap-1">
+                            {ACTIONS.map((action) => {
+                              const cell = row.cells.find((c) => c.action === action);
+                              if (!cell) return <span key={action} className="h-7 w-12" />;
+                              return <Cell key={cell.action} cell={cell} onToggle={async () => {
+                                try { await api.toggleGrantForRole(selectedGrantsRole, row.object, cell.action); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); }
+                              }} />;
+                            })}
+                          </div>
+                          <div className="ml-auto flex gap-1">
+                            <Button variant="ghost" size="sm" disabled={grantsBusy} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-full|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-all")}</Button>
+                            <Button variant="ghost" size="sm" disabled={grantsBusy || !row.cells.some((c) => c.direct)} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `row-clear|${row.object}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-none")}</Button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </CardContent>

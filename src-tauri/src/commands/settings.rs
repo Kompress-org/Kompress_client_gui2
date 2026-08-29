@@ -329,7 +329,7 @@ pub fn set_record_navigation(table_path: String, mode: String) -> Result<serde_j
   if table_path.trim().is_empty() { return Err("Select a table first".into()); }
   if !matches!(mode.as_str(), "inherit" | "id" | "position") { return Err("Navigation mode must be inherit, id, or position".into()); }
   let path = form_navigation_file()?;
-  if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+  if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|error| format!("Failed to create config directory: {error}"))?; }
   let text = std::fs::read_to_string(&path).unwrap_or_default();
   let mut doc: DocumentMut = text.parse().map_err(|error| format!("Invalid form_navigation.toml: {error}"))?;
   if doc.get("unfiltered_navigation").is_none() { doc["unfiltered_navigation"] = toml_edit::value("id"); }
@@ -346,7 +346,7 @@ pub fn set_record_navigation(table_path: String, mode: String) -> Result<serde_j
     if doc["tables"].get(&table_path).is_none() { doc["tables"][&table_path] = Item::Table(toml_edit::Table::new()); }
     doc["tables"][&table_path]["unfiltered_navigation"] = toml_edit::value(mode);
   }
-  std::fs::write(&path, doc.to_string()).map_err(|error| error.to_string())?;
+  std::fs::write(&path, doc.to_string()).map_err(|error| format!("Failed to write form_navigation.toml: {error}"))?;
   get_record_navigation(table_path)
 }
 
@@ -354,11 +354,11 @@ pub fn set_record_navigation(table_path: String, mode: String) -> Result<serde_j
 pub fn set_default_record_navigation(mode: String) -> Result<serde_json::Value, String> {
   if !valid_navigation_mode(&mode) { return Err("Navigation mode must be id or position".into()); }
   let path = form_navigation_file()?;
-  if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+  if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|error| format!("Failed to create config directory: {error}"))?; }
   let text = std::fs::read_to_string(&path).unwrap_or_default();
   let mut doc: DocumentMut = text.parse().map_err(|error| format!("Invalid form_navigation.toml: {error}"))?;
   doc["unfiltered_navigation"] = toml_edit::value(mode);
-  std::fs::write(&path, doc.to_string()).map_err(|error| error.to_string())?;
+  std::fs::write(&path, doc.to_string()).map_err(|error| format!("Failed to write form_navigation.toml: {error}"))?;
   Ok(serde_json::json!({ "saved": true }))
 }
 

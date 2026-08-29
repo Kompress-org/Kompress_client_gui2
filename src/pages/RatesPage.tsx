@@ -39,7 +39,7 @@ function coarse(seconds: number): string {
   if (hours > 0) return tr("ui-hours-h-minutes-m", { hours: hours, minutes: minutes });
   if (minutes > 0) return tr("ui-minutes-m-value2-s", { minutes: minutes, value2: s % 60 });
   if (s > 0) return tr("ui-s-s", { s: s });
-  return "<1s";
+  return tr("ecb-less-than-one-second");
 }
 function elapsedBetween(from: string, to: string): string | null {
   const a = new Date(from).getTime();
@@ -165,7 +165,7 @@ export default function RatesPage() {
           currency: c.currency ?? "",
           default_source: c.default_source_id ?? c.defaultSourceId ?? "",
           sources: (c.sources ?? []).map((s: any) => {
-            const coverage = s.coverage_complete ? "complete" : "partial";
+            const coverage = tr(s.coverage_complete ? "ecb-coverage-complete" : "ecb-coverage-partial");
             const through = s.verified_through_date ?? s.verifiedThroughDate ?? "?";
             const from = s.verified_from_date ?? s.verifiedFromDate ?? "?";
             return tr("ui-value1-coverage-from-through", { value1: s.source_id ?? s.sourceId, coverage: coverage, from: from, through: through });
@@ -217,13 +217,13 @@ export default function RatesPage() {
                 <div key={b.batch_id} className="rounded-lg border p-3 space-y-1">
                   <div className="flex flex-wrap gap-2 text-xs">
                     <span className="font-semibold">#{b.batch_id}</span>
-                    <Badge variant={b.status === "succeeded" ? "default" : b.status === "failed" ? "destructive" : "secondary"}>{b.status}</Badge>
+                    <Badge variant={b.status === "succeeded" ? "default" : b.status === "failed" ? "destructive" : "secondary"}>{b.status === "succeeded" ? tr("ecb-batch-succeeded") : b.status === "failed" ? tr("ecb-batch-failed") : b.status === "running" ? tr("ecb-batch-running") : b.status}</Badge>
                     <span className="w-full break-words text-muted-foreground sm:ml-auto sm:w-auto">{b.started_at}{b.finished_at ? tr("dynamic-finished-at", { finished_at: b.finished_at }) : ""}{b.took ? tr("dynamic-took", { took: b.took }) : ""}</span>
                     <span className="text-muted-foreground">{b.observations}</span>
                   </div>
                   <div className="text-xs text-muted-foreground">{b.window} {tr("msg-verified")}{b.verified_through}</div>
                   <div className="break-all text-xs text-muted-foreground">{b.endpoint}</div>
-                  {b.error && <div className="text-xs text-destructive whitespace-pre-wrap">{b.error}</div>}
+                  {b.error && <div className="text-xs text-destructive whitespace-pre-wrap">{translateError(b.error)}</div>}
                 </div>
               ))}
             </div>

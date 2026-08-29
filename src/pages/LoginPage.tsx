@@ -1,6 +1,6 @@
 import { translate as tr, translateError } from "@/i18n";
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -58,56 +58,52 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex h-dvh min-w-0 items-start justify-center overflow-y-auto bg-muted/40 p-3 sm:p-6">
-      <div className="flex min-w-0 w-full max-w-5xl gap-6">
-        <Card className="hidden w-[42%] flex-col justify-between bg-sidebar text-sidebar-foreground md:flex">
-          <CardHeader className="space-y-4 pt-10">
-            <div className="text-3xl font-bold tracking-tight">{tr("gui-komp-ac")}</div>
-            <CardTitle className="text-2xl leading-tight">{t("login-hero-title")}</CardTitle>
-            <CardDescription className="text-sidebar-foreground/70">{t("login-hero-description")}</CardDescription>
+    <div className="h-dvh min-w-0 overflow-y-auto bg-muted/30">
+      <div className="mx-auto flex min-h-full w-full max-w-[1120px] items-center p-[10px]">
+        <Card className="my-auto w-full min-w-0 gap-[16px] py-[16px]">
+          <CardHeader className="min-w-0 gap-[4px] px-[24px]">
+            <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>
+            <CardTitle className="break-words text-2xl leading-tight">{t("login-welcome")}</CardTitle>
+            <CardDescription className="break-words">{t("login-description")}</CardDescription>
           </CardHeader>
-          <CardContent className="pb-10"><div className="text-xs opacity-60">{tr("gui-theme-shadcn")}</div></CardContent>
-        </Card>
-
-        <Card className="min-w-0 flex-1">
-          <CardHeader>
-            <CardTitle className="text-2xl">{t("login-welcome")}</CardTitle>
-            <CardDescription>{t("login-description")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="h-1 rounded-full bg-primary" />
-
+          <CardContent className={`min-w-0 px-[24px] ${conn.status !== "ready" ? "grid gap-[20px] lg:grid-cols-2 lg:items-start" : "mx-auto w-full max-w-[620px]"}`}>
             {conn.status !== "ready" && (
-              <div className="rounded-lg bg-amber-500/10 p-3 space-y-2 border">
-                <div className="text-sm font-semibold">{t("login-backend")}</div>
-                <div className="text-xs text-muted-foreground">{conn.status === "connecting" ? t("login-connecting-server") : t("login-server-unreachable")}</div>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder={tr("gui-grpc-endpoint")} disabled={conn.busy} className="min-w-0" />
-                  <Button onClick={retryConnection} disabled={conn.busy} variant="secondary">{conn.busy ? t("login-connecting") : t("common-retry")}</Button>
+              <div className="min-w-0 space-y-[12px] rounded-lg border bg-muted/40 p-[16px]">
+                <div className="space-y-[4px]">
+                  <div className="break-words text-sm font-semibold leading-normal">{t("login-backend")}</div>
+                  <div className="break-words text-sm leading-normal text-muted-foreground">{conn.status === "connecting" ? t("login-connecting-server") : t("login-server-unreachable")}</div>
                 </div>
-                {conn.error && <div className="break-all text-xs text-destructive">{conn.error}</div>}
+                <div className="flex min-w-0 flex-col gap-[8px] sm:flex-row sm:items-start">
+                  <Input aria-label={tr("gui-grpc-endpoint")} value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder={tr("gui-grpc-endpoint")} disabled={conn.busy} className="h-auto min-h-[44px] min-w-0 py-[6px]" />
+                  <Button onClick={retryConnection} disabled={conn.busy} variant="secondary" className="h-auto min-h-[44px] whitespace-normal py-[6px] text-center">{conn.busy ? t("login-connecting") : t("common-retry")}</Button>
+                </div>
+                {conn.error && <div className="break-all text-sm leading-normal text-destructive">{conn.error}</div>}
+                <div className="break-all text-xs leading-normal text-muted-foreground">{t("login-server", { endpoint: conn.endpoint, status: conn.status })}</div>
               </div>
             )}
 
-            {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+            <div className="min-w-0 space-y-[14px]">
+              {error && error !== conn.error && <Alert variant="destructive"><AlertDescription className="break-words leading-normal">{error}</AlertDescription></Alert>}
 
-            <form onSubmit={onLogin} className="space-y-4">
-              <div className="space-y-2">
-                <Label>{t("login-username-or-email")}</Label>
-                <Input placeholder={tr("gui-you-example-com")} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
-              </div>
-              <div className="space-y-2">
-                <Label>{t("login-password")} <span className="text-muted-foreground font-normal">{t("login-optional")}</span></Label>
-                <Input type="password" placeholder={t("login-password-placeholder")} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={auth.busy}>{auth.busy ? t("login-signing-in") : t("login-title")}</Button>
-                <Button type="button" variant="outline" disabled={auth.busy} onClick={() => nav("/register")}>{t("login-create-account")}</Button>
-              </div>
-            </form>
+              <form onSubmit={onLogin} className="space-y-[14px]">
+                <div className="min-w-0 space-y-[4px]">
+                  <Label htmlFor="login-identifier" className="h-auto whitespace-normal break-words leading-normal">{t("login-username-or-email")}</Label>
+                  <Input id="login-identifier" className="h-auto min-h-[44px] py-[6px]" placeholder={tr("gui-you-example-com")} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
+                </div>
+                <div className="min-w-0 space-y-[4px]">
+                  <Label htmlFor="login-password" className="h-auto whitespace-normal break-words leading-normal">{t("login-password")} <span className="font-normal text-muted-foreground">{t("login-optional")}</span></Label>
+                  <Input id="login-password" className="h-auto min-h-[44px] py-[6px]" type="password" placeholder={t("login-password-placeholder")} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+                </div>
+                <Button type="submit" className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center" disabled={auth.busy}>{auth.busy ? t("login-signing-in") : t("login-title")}</Button>
+              </form>
 
-            <Separator />
-            <div className="break-all text-xs text-muted-foreground">{t("login-server", { endpoint: conn.endpoint, status: conn.status })}</div>
+              <Separator />
+              <div className="space-y-[8px]">
+                <p className="break-words text-center text-sm leading-normal text-muted-foreground">{t("login-no-account")}</p>
+                <Button type="button" className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center" variant="outline" disabled={auth.busy} onClick={() => nav("/register")}>{t("login-create-account")}</Button>
+              </div>
+              {conn.status === "ready" && <div className="break-all text-center text-xs leading-normal text-muted-foreground">{t("login-server", { endpoint: conn.endpoint, status: conn.status })}</div>}
+            </div>
           </CardContent>
         </Card>
       </div>

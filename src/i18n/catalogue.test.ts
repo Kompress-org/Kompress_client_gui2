@@ -65,7 +65,7 @@ test("the untranslated catalogue backlog does not grow", () => {
   // Some technical labels and proper names are intentionally identical. These
   // ceilings track the current backlog while allowing it to shrink in follow-up
   // translation passes; adding English-only UI copy must not silently grow it.
-  const ceilings = { sk: 1001, cs: 1004 } as const;
+  const ceilings = { sk: 106, cs: 109 } as const;
   for (const language of languages.slice(1)) {
     const copied = [...catalogues.en].filter(([key, value]) => value.trim() !== "" && catalogues[language].get(key) === value);
     assert.ok(

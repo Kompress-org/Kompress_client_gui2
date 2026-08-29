@@ -31,6 +31,13 @@ function settingsTabFromQuery(value: string | null): SettingsTab {
   return settingsTabs.includes(value as SettingsTab) ? value as SettingsTab : "appearance";
 }
 
+function recordNavigationModeLabel(mode: string) {
+  if (mode === "id") return tr("table-navigation-mode-id");
+  if (mode === "position") return tr("record-inspector-position");
+  if (mode === "inherit") return tr("msg-inherit");
+  return mode;
+}
+
 function sameSettings(left: SettingsDraft, right: SettingsDraft) {
   return left.theme === right.theme
     && left.language === right.language
@@ -478,12 +485,12 @@ export default function SettingsPage() {
                     <Select value={recordTableMode} disabled={recordSettingsBusy} onValueChange={(value: "inherit" | "id" | "position") => void updateTableRecordMode(value)}>
                       <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="inherit">{tr("msg-use-default")}{recordGlobalMode})</SelectItem>
+                        <SelectItem value="inherit">{tr("msg-use-default")}{recordNavigationModeLabel(recordGlobalMode)})</SelectItem>
                         <SelectItem value="id">{tr("gui-id-stable-row-ids")}</SelectItem>
                         <SelectItem value="position">{tr("gui-position-contiguous-visible-rows")}</SelectItem>
                       </SelectContent>
                     </Select>
-                    <p className="text-xs text-muted-foreground">{tr("gui-effective-mode")}<span className="font-medium text-foreground">{recordEffectiveMode}</span>{tr("gui-reopen-the-record-page-to-use-the-updated-mode")}</p>
+                    <p className="text-xs text-muted-foreground">{tr("gui-effective-mode")}<span className="font-medium text-foreground">{recordNavigationModeLabel(recordEffectiveMode)}</span>{tr("gui-reopen-the-record-page-to-use-the-updated-mode")}</p>
                   </>
                 ) : <p className="text-sm text-muted-foreground">{tr("gui-select-a-table-first-then-return-here-to-set-its-overri")}</p>}
               </div>

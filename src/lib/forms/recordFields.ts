@@ -1,5 +1,6 @@
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";
+import { translate as tr } from "@/i18n";
 
 const SYSTEM_COLUMNS = new Set(["id", "deleted", "created_at", "row_revision"]);
 
@@ -40,7 +41,7 @@ export function buildRecordFieldDefinitions(
     const isComputed = !!column.read_only || !!column.generated || isComputedScript;
     definitions.push({
       originalDisplayName: column.name,
-      displayName: isComputed ? `${column.name} [auto]` : column.name,
+      displayName: isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
       dataKey: column.name,
       dataType: column.data_type ?? logicalType ?? "text",
       isLink,
@@ -57,7 +58,7 @@ export function buildRecordFieldDefinitions(
       const columnType = (targetDetail?.columns ?? []).find((column: any) => column.name === columnName)?.field_type ?? "text";
       definitions.push({
         originalDisplayName: `${definition.linkTargetTable}.${columnName}`,
-        displayName: `${definition.linkTargetTable}.${columnName} [auto]`,
+        displayName: `${definition.linkTargetTable}.${columnName}${tr("record-field-auto-suffix")}`,
         dataKey: `__link_display_${definition.dataKey}_${index}`,
         dataType: columnType,
         isLink: false,
@@ -76,7 +77,7 @@ export function buildRecordFieldDefinitions(
       if (definitions.some((definition) => definition.dataKey === dataKey)) continue;
       definitions.push({
         originalDisplayName: childTable,
-        displayName: `${childTable} [children]`,
+        displayName: `${childTable}${tr("record-field-children-suffix")}`,
         dataKey,
         dataType: "count",
         isLink: false,

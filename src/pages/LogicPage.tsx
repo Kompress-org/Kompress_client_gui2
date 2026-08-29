@@ -56,14 +56,14 @@ function obviousSteelIssue(source: string): string | null {
     "unterminated-comment",
   ]);
   const issue = diagnoseSteel(source).find((diagnostic) => blocking.has(diagnostic.code));
-  return issue ? `${issue.message} (line ${issue.startPosition.line}, column ${issue.startPosition.column})` : null;
+  return issue ? tr("logic-diagnostic-location", { message: issue.message, line: issue.startPosition.line, column: issue.startPosition.column }) : null;
 }
 
 function dependencyLabel(dependency: FormScriptDependency): string {
   if (dependency.kind.kind === "columnAccess") return tr("ui-value1-column", { value1: dependency.targetTable ? `${dependency.targetTable}.` : "", column: dependency.kind.column });
   if (dependency.kind.kind === "relatedAggregate") return tr("ui-operation-value2-via-viatable", { operation: dependency.kind.operation, value2: dependency.kind.column ? ` ${dependency.kind.column}` : "", viaTable: dependency.kind.viaTable });
   if (dependency.kind.kind === "quantityEffect") return tr("ui-operation-column", { operation: dependency.kind.operation, column: dependency.kind.column });
-  return dependency.kind.dependencyType || "unsupported dependency";
+  return dependency.kind.dependencyType || tr("logic-unsupported-dependency");
 }
 
 export default function LogicPage() {
@@ -128,8 +128,8 @@ export default function LogicPage() {
     const nextColumns = columnsFromResponses(structure.status === "fulfilled" ? structure.value : undefined, details.status === "fulfilled" ? details.value : undefined, parts.table);
     setColumns(nextColumns);
     setTargetColumn((current) => nextColumns.some((column) => column.name === current) ? current : (nextColumns[0]?.name ?? ""));
-    const failures = [structure.status === "rejected" ? "physical structure" : "", details.status === "rejected" ? "profile metadata" : ""].filter(Boolean);
-    setColumnsError(failures.length ? tr("ui-could-not-load-value1-you-can-still-enter-a-target-colu", { value1: failures.join(" and ") }) : "");
+    const failures = [structure.status === "rejected" ? tr("table-physical-structure") : "", details.status === "rejected" ? tr("table-profile-metadata") : ""].filter(Boolean);
+    setColumnsError(failures.length ? tr("ui-could-not-load-value1-you-can-still-enter-a-target-colu", { value1: failures.join(" · ") }) : "");
     setColumnsBusy(false);
   }
 

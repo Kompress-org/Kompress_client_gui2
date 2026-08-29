@@ -62,19 +62,10 @@ fn build_groups(
   let mut rows_per_group: Vec<Vec<serde_json::Value>> = vec![];
   for obj in objects {
     let global = obj.profile.is_empty();
-    let title = if global { "Everything".to_string() } else { obj.profile.clone() };
+    let title = if global { "__global__".to_string() } else { obj.profile.clone() };
     let idx = match titles.iter().position(|(t,_)| t == &title) {
       Some(i) => i,
       None => { titles.push((title.clone(), global)); rows_per_group.push(vec![]); titles.len()-1 }
-    };
-    let (label, note) = match obj.kind.as_str() {
-      "global_data" => ("All tables","Covers every table, present and future"),
-      "global_journal" => ("All journals","Every profile's journal"),
-      "global_exchange_rates" => ("All rates","Every rate"),
-      "profile" => ("All tables","Every table in this profile"),
-      "journal" => ("Journal","This profile's journal"),
-      "exchange_rates" => ("Rates","This profile's rates"),
-      _ => (obj.table.as_str(), "Table"),
     };
     let cells: Vec<serde_json::Value> = ACTIONS.iter().map(|action| {
       let held = direct.iter().any(|p| p.object == obj.object && p.action == *action);
@@ -83,7 +74,7 @@ fn build_groups(
       });
       serde_json::json!({"action": action, "allowed": obj.allowed_actions.iter().any(|a| a==action), "direct": held, "inherited": inherited })
     }).collect();
-    rows_per_group[idx].push(serde_json::json!({"object": obj.object, "label": label, "note": note, "wildcard": obj.table.is_empty(), "cells": cells}));
+    rows_per_group[idx].push(serde_json::json!({"object": obj.object, "label": obj.table, "wildcard": obj.table.is_empty(), "cells": cells}));
   }
   titles.into_iter().zip(rows_per_group).map(|((title,global),rows)| serde_json::json!({"title": title, "global": global, "rows": rows})).collect()
 }

@@ -63,7 +63,7 @@ export default function ImportPage() {
     setResult("");
     try {
       const res: any = await api.importCsv(path.trim());
-      const msg = res.message ?? tr("import-completed-summary", { rows: res.rows_imported ?? res.inserted_rows ?? "?", profile: res.profile ?? profile, tables: res.tables?.length ? ` / ${res.tables.join(", ")}` : "" });
+      const msg = tr("import-completed-summary", { rows: res.rows_imported ?? res.inserted_rows ?? "?", profile: res.profile ?? profile, tables: res.tables?.length ? ` / ${res.tables.join(", ")}` : "" });
       setResult(msg);
       setImported(true);
     } catch (e: any) {

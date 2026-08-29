@@ -117,8 +117,8 @@ export default function SearchPage() {
       setHasMore(hits.length === PAGE_SIZE);
       setOffset(nextOffset);
       const total = res.total_hits ?? res.totalHits;
-      if (typeof total === "number") setTotalHint(`${total} total hit(s)`);
-      else setTotalHint(mapped.length ? `${mapped.length}${hits.length === PAGE_SIZE ? "+" : ""} hit(s)` : "");
+      if (typeof total === "number") setTotalHint(tr("search-total-hits", { count: total }));
+      else setTotalHint(mapped.length ? tr("search-hit-count", { count: mapped.length, suffix: hits.length === PAGE_SIZE ? "+" : "" }) : "");
     } catch (e: any) {
       if (requestId !== searchSequence.current) return;
       setError(translateError(e));

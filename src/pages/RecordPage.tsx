@@ -901,7 +901,7 @@ export default function RecordPage() {
         if (raw.trim() !== "") {
           const r = parseDecimalExact(raw);
           if (!r.ok) {
-            setError(tr("dynamic-invalid-value-for-originaldisplayname-error", { originalDisplayName: form.fields[i].originalDisplayName, error: r.error }));
+            setError(tr("dynamic-invalid-value-for-originaldisplayname-error", { originalDisplayName: form.fields[i].originalDisplayName, error: translateError(r.error) }));
             setActive(i);
             return;
           }
@@ -910,7 +910,7 @@ export default function RecordPage() {
         const diags = diagnosticsFor(kind, form.values[i] ?? "");
         const err = diags.find((d) => d.level === "error");
         if (err) {
-          setError(tr("dynamic-invalid-value-for-originaldisplayname-message", { originalDisplayName: form.fields[i].originalDisplayName, message: err.message }));
+          setError(tr("dynamic-invalid-value-for-originaldisplayname-message", { originalDisplayName: form.fields[i].originalDisplayName, message: translateError(err.message) }));
           setActive(i);
           return;
         }
@@ -973,7 +973,7 @@ export default function RecordPage() {
     } catch (e: any) {
       const details = parseRecordCommandError(e);
       if (details?.kind === "row-stale") {
-        await openConflictReview(details.message ?? tr("record-changed-after-load"));
+        await openConflictReview(tr("record-changed-after-load"));
         return;
       }
       const msg = translateError(e);
@@ -1416,7 +1416,7 @@ export default function RecordPage() {
 
       {!viewingArchived && recoverableDrafts.map((draft) => (
         <Alert key={draft.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <div><AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle><AlertDescription className="text-xs">{tr("msg-a-locally-saved")}{draft.recordId === NEW_RECORD_DRAFT_ID ? "new-row" : tr("dynamic-row-recordid", { recordId: draft.recordId })} {tr("msg-draft-is-available")}</AlertDescription></div>
+          <div><AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle><AlertDescription className="text-xs">{tr("msg-a-locally-saved")}{draft.recordId === NEW_RECORD_DRAFT_ID ? tr("record-grid-new-row") : tr("dynamic-row-recordid", { recordId: draft.recordId })} {tr("msg-draft-is-available")}</AlertDescription></div>
           <div className="flex gap-1.5"><Button type="button" size="sm" variant="outline" className="h-7" onClick={() => discardRecoverableDraft(draft)}>{tr("common-discard")}</Button><Button type="button" size="sm" className="h-7" onClick={() => restoreDraft(draft)}>{tr("gui-restore")}</Button></div>
         </Alert>
       ))}
@@ -1667,7 +1667,7 @@ export default function RecordPage() {
                 {journalPreview.lines.map((line) => (
                   <div key={line.id || line.lineNumber} className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] items-start gap-2 rounded-md border px-2.5 py-2">
                     <Badge variant={line.side === tr("gui-debit") ? "secondary" : "outline"} className="text-[10px]">{line.side}</Badge>
-                    <div className="min-w-0"><div className="break-words font-medium" title={line.account}>{line.account || tr("msg-no-account")}</div>{line.description && <div className="break-words text-muted-foreground" title={line.description}>{line.description}</div>}{(line.sourceTableName || line.sourceRecordId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground" title={`${line.sourceTableName} ${line.sourceRecordId}`}>{tr("builder-preview-th-source")}{line.sourceTableName || "record"}{line.sourceRecordId ? tr("dynamic-sourcerecordid", { sourceRecordId: line.sourceRecordId }) : ""}{line.sourceRowRevision ? tr("dynamic-row-rev-sourcerowrevision", { sourceRowRevision: line.sourceRowRevision }) : ""}</div>}{(line.originalCurrency || line.conversionEvidenceId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground">{tr("msg-original")}{line.originalAmount || "—"} {line.originalCurrency || "—"}{line.conversionEvidenceId ? tr("dynamic-evidence-conversionevidenceid", { conversionEvidenceId: line.conversionEvidenceId }) : ""}</div>}</div>
+                    <div className="min-w-0"><div className="break-words font-medium" title={line.account}>{line.account || tr("msg-no-account")}</div>{line.description && <div className="break-words text-muted-foreground" title={line.description}>{line.description}</div>}{(line.sourceTableName || line.sourceRecordId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground" title={`${line.sourceTableName} ${line.sourceRecordId}`}>{tr("builder-preview-th-source")}{line.sourceTableName || tr("msg-record-2")}{line.sourceRecordId ? tr("dynamic-sourcerecordid", { sourceRecordId: line.sourceRecordId }) : ""}{line.sourceRowRevision ? tr("dynamic-row-rev-sourcerowrevision", { sourceRowRevision: line.sourceRowRevision }) : ""}</div>}{(line.originalCurrency || line.conversionEvidenceId) && <div className="mt-0.5 break-words text-[10px] text-muted-foreground">{tr("msg-original")}{line.originalAmount || "—"} {line.originalCurrency || "—"}{line.conversionEvidenceId ? tr("dynamic-evidence-conversionevidenceid", { conversionEvidenceId: line.conversionEvidenceId }) : ""}</div>}</div>
                     <div className="min-w-0 break-all text-right font-medium tabular-nums">{line.amount} {journalPreview.currency}</div>
                   </div>
                 ))}

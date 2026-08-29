@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { useTranslation } from "@/i18n";
 
 export default function RegisterPage() {
@@ -47,34 +47,53 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex h-dvh items-start justify-center overflow-y-auto bg-muted/40 p-3 sm:p-6">
-      <Card className="w-full max-w-[640px]">
-        <CardHeader>
-          <CardTitle className="text-2xl">{t("register-title")}</CardTitle>
-          <CardDescription>{t("register-description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-          <form onSubmit={onRegister} className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-2"><Label>{t("field-username")}</Label><Input value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t("field-username")} /></div>
-              <div className="space-y-2"><Label>{t("field-email")}</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder={tr("gui-you-example-com")} /></div>
+    <div className="h-dvh min-w-0 overflow-y-auto bg-muted/30">
+      <div className="mx-auto flex min-h-full w-full max-w-[1120px] items-center p-[10px]">
+        <Card className="my-auto w-full min-w-0 gap-[16px] py-[16px]">
+          <CardHeader className="min-w-0 gap-[4px] px-[24px]">
+            <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>
+            <CardTitle className="break-words text-2xl leading-tight">{t("register-title")}</CardTitle>
+            <CardDescription className="break-words">{t("register-description")}</CardDescription>
+          </CardHeader>
+          <CardContent className="min-w-0 space-y-[14px] px-[24px]">
+            {error && <Alert variant="destructive"><AlertDescription className="break-words">{error}</AlertDescription></Alert>}
+
+            <form onSubmit={onRegister} className="grid grid-cols-1 gap-x-[20px] gap-y-[12px] md:grid-cols-2">
+              <div className="min-w-0 space-y-[4px]">
+                <Label htmlFor="register-username" className="h-auto whitespace-normal break-words leading-normal">{t("field-username")}</Label>
+                <Input id="register-username" className="h-auto min-h-[44px] py-[6px]" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t("field-username")} autoComplete="username" autoFocus />
+              </div>
+              <div className="min-w-0 space-y-[4px]">
+                <Label htmlFor="register-email" className="h-auto whitespace-normal break-words leading-normal">{t("field-email")}</Label>
+                <Input id="register-email" className="h-auto min-h-[44px] py-[6px]" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={tr("gui-you-example-com")} autoComplete="email" />
+              </div>
+              <div className="min-w-0 space-y-[4px]">
+                <Label htmlFor="register-password" className="h-auto whitespace-normal break-words leading-normal">{t("login-password")}</Label>
+                <Input id="register-password" className="h-auto min-h-[44px] py-[6px]" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("login-password")} autoComplete="new-password" />
+              </div>
+              <div className="min-w-0 space-y-[4px]">
+                <Label htmlFor="register-confirmation" className="h-auto whitespace-normal break-words leading-normal">{t("register-confirm-password")}</Label>
+                <Input id="register-confirmation" className="h-auto min-h-[44px] py-[6px]" type="password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} placeholder={t("register-confirm-password")} autoComplete="new-password" />
+              </div>
+              <div className="min-w-0 space-y-[4px]">
+                <Label htmlFor="register-timezone" className="h-auto whitespace-normal break-words leading-normal">{t("field-timezone")}</Label>
+                <Input id="register-timezone" className="h-auto min-h-[44px] py-[6px]" value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder={tr("gui-europe-bratislava")} autoComplete="off" />
+              </div>
+              <div className="min-w-0 space-y-[4px]">
+                <Label htmlFor="register-phone-country" className="h-auto whitespace-normal break-words leading-normal">{t("field-phone-country")}</Label>
+                <Input id="register-phone-country" className="h-auto min-h-[44px] py-[6px] uppercase" value={phoneCountry} onChange={(e) => setPhoneCountry(e.target.value.toUpperCase())} placeholder={tr("gui-sk")} autoComplete="country" maxLength={2} />
+              </div>
+              <Button type="submit" className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center md:col-span-2" disabled={auth.busy}>{auth.busy ? t("register-creating") : t("register-button")}</Button>
+            </form>
+
+            <Separator />
+            <div className="flex min-w-0 flex-col gap-[8px] md:flex-row md:items-center md:justify-between">
+              <p className="break-words text-sm leading-normal text-muted-foreground">{t("register-have-account")}</p>
+              <Button type="button" className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center md:w-auto" variant="outline" disabled={auth.busy} onClick={() => nav("/login")}>{t("register-back-login")}</Button>
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-2"><Label>{t("login-password")}</Label><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("login-password")} /></div>
-              <div className="space-y-2"><Label>{t("register-confirm-password")}</Label><Input type="password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} placeholder={t("register-confirm-password")} /></div>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-2"><Label>{t("field-timezone")}</Label><Input value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder={tr("gui-europe-bratislava")} /></div>
-              <div className="space-y-2"><Label>{t("field-phone-country")}</Label><Input value={phoneCountry} onChange={(e) => setPhoneCountry(e.target.value.toUpperCase())} placeholder={tr("gui-sk")} /></div>
-            </div>
-            <div className="flex flex-wrap gap-2 pt-2">
-              <Button type="submit" disabled={auth.busy}>{auth.busy ? t("register-creating") : t("register-button")}</Button>
-              <Button type="button" variant="outline" disabled={auth.busy} onClick={() => nav("/login")}>{t("register-back-login")}</Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

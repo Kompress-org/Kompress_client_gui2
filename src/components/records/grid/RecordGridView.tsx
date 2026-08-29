@@ -11,7 +11,7 @@ import {
 import { Columns3, ExternalLink, Plus, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 
 import { api } from "@/api/tauri";
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -177,7 +177,7 @@ export function RecordGridView({ profile, table, onDirtyChange, onOpenForm }: Pr
           .map((column: any) => column.name),
       );
       const nextFields = buildRecordFieldDefinitions(columns, details, table, scripts).map((field) => protectedFields.has(field.dataKey)
-        ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} [auto]` }
+        ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} ${tr("gui-auto")}` }
         : field);
       const rawValidations: FieldValidation[] = validationResponse?.fields ?? validationResponse?.validations ?? [];
       const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
@@ -192,7 +192,7 @@ export function RecordGridView({ profile, table, onDirtyChange, onOpenForm }: Pr
       setRowErrors(new Map());
       setSelectedKey("");
     } catch (loadError: any) {
-      setError(String(loadError?.message ?? loadError));
+      setError(translateError(loadError));
     } finally {
       setLoading(false);
     }

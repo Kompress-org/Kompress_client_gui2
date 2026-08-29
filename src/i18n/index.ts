@@ -64,6 +64,7 @@ const rawErrorKeys: Record<string, string> = {
   "not connected": "error-not-connected",
   "not connected: run login first": "error-not-connected",
   "not authenticated": "error-not-authenticated",
+  "session expired": "error-session-expired",
   "Passwords do not match": "msg-passwords-do-not-match",
   "Password must be at least 8 characters": "msg-password-must-be-at-least-8-characters",
   "Record ID must be greater than zero": "error-record-id-positive",
@@ -73,6 +74,8 @@ const rawErrorKeys: Record<string, string> = {
   "data must be object": "error-data-object-required",
   "CSV path is required": "error-csv-path-required",
   "CSV file is empty": "error-csv-empty",
+  "CSV record has unterminated quote": "error-csv-unterminated-quote",
+  "CSV is missing the column header row": "error-csv-column-header-missing",
   "CSV is missing table/column header after profile header": "error-csv-missing-header",
   "CSV is missing table/column header after profile": "error-csv-missing-header",
   "CSV header does not match any profile/table. Select a profile/table before importing or include a profile header row.": "error-csv-header-no-match",
@@ -87,6 +90,13 @@ const rawErrorKeys: Record<string, string> = {
   "invalid journal id": "error-journal-id-invalid",
   "Settings patch must be an object.": "error-settings-object-required",
   "no config directory": "error-config-directory-unavailable",
+  "no config dir": "error-config-directory-unavailable",
+  "Authentication required": "error-auth-required",
+  "Failed to encode auth header": "error-auth-required",
+  "GRPC_ENDPOINT is not a valid URI": "error-grpc-endpoint-invalid",
+  "invalid endpoint": "error-grpc-endpoint-invalid",
+  "Failed to create gRPC channel": "error-grpc-connect",
+  "gRPC connect failed": "error-grpc-connect",
   "Record navigation mode is unavailable": "error-navigation-mode-unavailable",
   "Select a table first": "error-select-table-first",
   "Navigation mode must be inherit, id, or position": "error-navigation-mode-override",
@@ -105,6 +115,103 @@ function translateRawError(message: string): string | null {
   if (position) return translate("error-record-position-invalid", { value: position[1] });
   const mode = /^Unknown record navigation mode: (.+)$/.exec(message);
   if (mode) return translate("error-navigation-mode-unknown", { value: mode[1] });
+  const selectedProfile = /^Selected profile '(.+)' is not available$/.exec(message);
+  if (selectedProfile) return translate("error-profile-unavailable", { profile: selectedProfile[1] });
+  const openCsv = /^Failed to open CSV '(.+)': (.+)$/.exec(message);
+  if (openCsv) return translate("error-csv-open-failed", { path: openCsv[1], detail: openCsv[2] });
+  const ambiguousCsv = /^CSV header is ambiguous\. Matches: (.+)\. Select profile\/table before importing\.$/.exec(message);
+  if (ambiguousCsv) return translate("error-csv-header-ambiguous", { matches: ambiguousCsv[1] });
+  const portableFilename = /^Filename '(.+)' is not portable$/.exec(message);
+  if (portableFilename) return translate("error-filename-portable", { filename: portableFilename[1] });
+  const overwrite = /^Refusing to overwrite existing file '(.+)'$/.exec(message);
+  if (overwrite) return translate("error-file-exists", { path: overwrite[1] });
+  const createExport = /^Failed to create export file '(.+)': (.+)$/.exec(message);
+  if (createExport) return translate("error-export-file-create", { path: createExport[1], detail: createExport[2] });
+  const previewLimit = /^Cannot preview (\d+) rows from '(.+)': limit is (\d+)$/.exec(message);
+  if (previewLimit) return translate("error-preview-row-limit", { count: Number(previewLimit[1]), table: previewLimit[2], limit: Number(previewLimit[3]) });
+  const exportLimit = /^Cannot export (\d+) rows from '(.+)': row positions limited to (\d+)$/.exec(message);
+  if (exportLimit) return translate("error-export-row-limit", { count: Number(exportLimit[1]), table: exportLimit[2], limit: Number(exportLimit[3]) });
+  const rowPosition = /^Row position (\d+) exceeds supported range$/.exec(message);
+  if (rowPosition) return translate("error-row-position-range", { position: Number(rowPosition[1]) });
+  const unknownShortcut = /^Unknown shortcut '(.+)'$/.exec(message);
+  if (unknownShortcut) return translate("error-shortcut-unknown", { shortcut: unknownShortcut[1] });
+  const invalidBoolean = /^Invalid boolean value '(.+)': (.+)$/.exec(message);
+  if (invalidBoolean) return translate("error-boolean-invalid", { value: invalidBoolean[1] });
+  const invalidInteger = /^Invalid (?:64|32)-bit integer '(.+)'(?:: .+)?$/.exec(message);
+  if (invalidInteger) return translate("error-integer-invalid", { value: invalidInteger[1] });
+  const invalidDecimal = /^Invalid decimal '(.+)': (.+)$/.exec(message);
+  if (invalidDecimal) {
+    const detailKeys: Record<string, string> = {
+      "Decimal must contain between 1 and 128 characters": "ui-decimal-must-contain-between-1-and-128-characters",
+      "Decimal must contain digits": "ui-decimal-must-contain-digits",
+      "Decimal must use canonical base-10 notation": "ui-decimal-must-use-canonical-base-10-notation",
+    };
+    return translate("error-decimal-invalid", { value: invalidDecimal[1], detail: detailKeys[invalidDecimal[2]] ? translate(detailKeys[invalidDecimal[2]]) : invalidDecimal[2] });
+  }
+  const importDescriptor = /^Failed to load import descriptor for '(.+)'(?:: (.+))?$/.exec(message);
+  if (importDescriptor) return translate("error-import-descriptor-load", { table: importDescriptor[1], detail: importDescriptor[2] ?? "" });
+  const importStage = /^Failed to stage chunk for table '(.+)'(?:: (.+))?$/.exec(message);
+  if (importStage) return translate("error-import-stage", { table: importStage[1], detail: importStage[2] ?? "" });
+  const partialRole = /^Role '(.+)' was created, but granting (.+) on (.+) failed: (.+)$/.exec(message);
+  if (partialRole) return translate("error-role-grant-partial", { role: partialRole[1], action: partialRole[2], object: partialRole[3], detail: partialRole[4] });
+  const configSetting = /^Invalid config setting '(.+)': expected (a string|an integer|an integer from 10 to 24|true or false|en, sk, or cs)\.$/.exec(message);
+  if (configSetting) {
+    const expectationKeys: Record<string, string> = {
+      "a string": "error-setting-string",
+      "an integer": "error-setting-integer",
+      "an integer from 10 to 24": "error-setting-font-size",
+      "true or false": "error-setting-boolean",
+      "en, sk, or cs": "error-setting-language",
+    };
+    return translate(expectationKeys[configSetting[2]], { path: configSetting[1] });
+  }
+  const invalidConfigSetting = /^Invalid config setting '(.+)': (.+)\.$/.exec(message);
+  if (invalidConfigSetting) return translate("error-setting-detail-invalid", { path: invalidConfigSetting[1], detail: invalidConfigSetting[2] });
+  const settingsPatch = /^Invalid settings patch '(.+)': expected (a string|a non-empty string|an integer from 10 to 24|true or false|en, sk, or cs|a valid HTTP or HTTPS endpoint)\.$/.exec(message);
+  if (settingsPatch) return translate("error-settings-value-invalid", { path: settingsPatch[1] });
+  const unsupportedSetting = /^Unsupported settings key '(.+)'\.$/.exec(message);
+  if (unsupportedSetting) return translate("error-settings-key-unsupported", { path: unsupportedSetting[1] });
+  const configFile = /^(Failed to read|Failed to parse|Failed to write|Failed to replace) config\.toml: (.+)$/.exec(message);
+  if (configFile) return translate("error-config-file-operation", { detail: configFile[2] });
+  const configDirectory = /^Failed to create config directory: (.+)$/.exec(message);
+  if (configDirectory) return translate("error-config-directory-create", { detail: configDirectory[1] });
+  const navigationFile = /^Invalid form_navigation\.toml: (.+)$/.exec(message);
+  if (navigationFile) return translate("error-navigation-config-invalid", { detail: navigationFile[1] });
+  const navigationWrite = /^Failed to write form_navigation\.toml: (.+)$/.exec(message);
+  if (navigationWrite) return translate("error-navigation-config-write", { detail: navigationWrite[1] });
+  const invalidEndpoint = /^Invalid endpoint: (.+)$/.exec(message);
+  if (invalidEndpoint) return translate("error-grpc-endpoint-invalid");
+  const templateRead = /^Failed to read template '(.+)': (.+)$/.exec(message);
+  if (templateRead) return translate("error-template-read", { path: templateRead[1], detail: templateRead[2] });
+  const exportDirectory = /^Failed to create export directory '(.+)': (.+)$/.exec(message);
+  if (exportDirectory) return translate("error-export-directory-create", { path: exportDirectory[1], detail: exportDirectory[2] });
+  const exportFinish = /^Failed to finish export file '(.+)': (.+)$/.exec(message);
+  if (exportFinish) return translate("error-export-file-finish", { path: exportFinish[1], detail: exportFinish[2] });
+  if (/^(?:missing field|invalid type|unknown variant|unknown field|expected )/i.test(message)) return translate("error-invalid-server-data");
+  const grpcStatus = /status: ([A-Za-z]+), message:/.exec(message);
+  if (grpcStatus && current !== "en") {
+    const statusKeys: Record<string, string> = {
+      InvalidArgument: "error-server-invalid-argument",
+      FailedPrecondition: "error-server-failed-precondition",
+      NotFound: "error-server-not-found",
+      AlreadyExists: "error-server-already-exists",
+      PermissionDenied: "error-server-permission-denied",
+      Unauthenticated: "error-server-unauthenticated",
+      Aborted: "error-server-conflict",
+      Unavailable: "error-server-unavailable",
+      DeadlineExceeded: "error-server-timeout",
+      ResourceExhausted: "error-server-resource-exhausted",
+      Cancelled: "error-server-cancelled",
+      Unimplemented: "error-server-unimplemented",
+      OutOfRange: "error-server-out-of-range",
+      DataLoss: "error-server-data-loss",
+      Internal: "error-server-internal",
+      Unknown: "error-server-unknown-status",
+    };
+    return translate(statusKeys[grpcStatus[1]] ?? "error-server-unknown-status");
+  }
+  const grpcOperation = /^([A-Z][A-Za-z0-9]+) failed: (.+)$/.exec(message);
+  if (grpcOperation) return translate("error-server-operation-failed", { operation: grpcOperation[1], detail: grpcOperation[2] });
   return null;
 }
 
