@@ -38,7 +38,11 @@ export function buildRecordFieldDefinitions(
     if (isLink && column.name === "segment") continue;
     const linkTargetTable = isLink ? logicalType.trim().slice(5, -1).toLowerCase() : undefined;
     const isComputedScript = computedTargets.has(column.name);
-    const isComputed = !!column.read_only || !!column.generated || isComputedScript;
+    // `generated` means a compound logical type created this physical column
+    // (for example ACCOUNTING creates account/debit/credit). It does not mean
+    // the value is server-owned. Only the explicit read_only signal and
+    // computed scripts make a record field non-editable.
+    const isComputed = !!(column.read_only ?? column.readOnly) || isComputedScript;
     definitions.push({
       originalDisplayName: column.name,
       displayName: isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,

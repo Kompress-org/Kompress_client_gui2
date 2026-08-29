@@ -177,6 +177,7 @@ export default function RecordPage() {
   const loadGenerationRef = useRef(0);
   const journalRequestRef = useRef(0);
   const pendingNewRowRef = useRef("");
+  const pendingFieldEditorRef = useRef<number | null>(null);
   const fieldEditBaselineRef = useRef<{
     index: number;
     values: string[];
@@ -641,6 +642,25 @@ export default function RecordPage() {
   function finishFieldEdit() {
     fieldEditBaselineRef.current = null;
     setFieldEditing(null);
+  }
+
+  useEffect(() => {
+    const index = pendingFieldEditorRef.current;
+    if (!editing || index === null || !fieldViews[index]) return;
+    pendingFieldEditorRef.current = null;
+    beginFieldEdit(fieldViews[index]);
+  }, [editing, fieldViews]);
+
+  function enterEditMode() {
+    if (!form || viewingArchived) return;
+    const index = firstEditableField(
+      form.fields.map((field, fieldIndex) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(form, fieldIndex) })),
+    );
+    if (index !== null) {
+      setActive(index);
+      pendingFieldEditorRef.current = index;
+    }
+    setEditing(true);
   }
 
   function cancelFieldEdit() {
@@ -1292,9 +1312,11 @@ export default function RecordPage() {
     clearCommittedRowLedger();
     setForm(next);
     setViewingArchived(false);
-    setActive(firstEditableField(
+    const firstEditable = firstEditableField(
       next.fields.map((field, index) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(next, index) })),
-    ) ?? 0);
+    ) ?? 0;
+    setActive(firstEditable);
+    pendingFieldEditorRef.current = firstEditable;
     setEditing(true);
   }
 
@@ -1409,7 +1431,7 @@ export default function RecordPage() {
               <span className="text-xs font-medium text-amber-700 dark:text-amber-300">{tr("gui-archived")}{archivedVersion ? tr("dynamic-v-archivedversion", { archivedVersion: archivedVersion }) : ""} {tr("msg-read-only")}</span>
             ) : !editing ? (
               <>
-                <Button type="button" size="sm" className="h-7" disabled={busy} onClick={() => setEditing(true)}>{tr("gui-edit")}</Button>
+                <Button type="button" size="sm" className="h-7" disabled={busy} onClick={enterEditMode}>{tr("gui-edit")}</Button>
                 <Button type="button" size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => startNewRow(form)}>{tr("gui-new")}</Button>
               </>
             ) : (
@@ -1499,6 +1521,7 @@ export default function RecordPage() {
                     onClick={() => {
                       if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
                       setActive(f.index);
+                      if (editing) beginFieldEdit(f);
                     }}
                     onDoubleClick={() => beginFieldEdit(f)}
                     className={`record-field-row group grid cursor-pointer grid-cols-1 text-left ${isActive ? "bg-accent/55 shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted/30"} ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
