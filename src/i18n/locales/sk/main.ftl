@@ -1,100 +1,103 @@
 # ============================================================================
 # Slovak (sk) locale. Keys must stay identical to locales/en/main.ftl.
-history-row-number = Row #{ $id }
-role-reason-outranks-you = outranks you
-role-reason-built-in = built-in
-role-reason-still-assigned = still assigned
-steel-document-not-open = Document is not open: { $uri }
-steel-full-document-change-required = A full-document content change is required.
-steel-language-server-not-initialized = Steel language server is not initialized.
-steel-language-server-shutting-down = Steel language server is shutting down.
-steel-method-not-found = Method not found: { $method }
-record-archived-read-only = Archived versions are read only.
-permission-choose-subject = Choose a role or a user with a current role to inspect access.
-permission-choose-action = Choose an action to inspect access.
-permission-unsupported-action-explanation = This action is not supported by the permission preview.
-permission-unsupported-action = Unavailable — unsupported action
-permission-incomplete-details = The server did not provide complete permission details.
-permission-no-objects-explanation = The server did not expose any inspectable objects for this subject.
-permission-no-objects = Unavailable — no inspectable objects
-permission-choose-object = Choose an object to inspect access.
-permission-object-unavailable = This object is not available to inspect or grant.
-command-palette-title = Command Palette
-command-palette-description = Search for a command to run…
-theme-preview = Preview { $theme }
-admin-shared-global = Shared (global)
+history-row-number = Riadok č. { $id }
+role-reason-outranks-you = má vyššie oprávnenia než vy
+role-reason-built-in = vstavaná
+role-reason-still-assigned = stále priradená
+steel-document-not-open = Dokument nie je otvorený: { $uri }
+steel-full-document-change-required = Vyžaduje sa zmena celého obsahu dokumentu.
+steel-language-server-not-initialized = Jazykový server Steel nie je inicializovaný.
+steel-language-server-shutting-down = Jazykový server Steel sa vypína.
+steel-method-not-found = Metóda sa nenašla: { $method }
+record-archived-read-only = Archivované verzie sú iba na čítanie.
+permission-choose-subject = Vyberte rolu alebo používateľa s aktuálnou rolou, ktorého prístup chcete skontrolovať.
+permission-choose-action = Vyberte akciu, ktorej prístup chcete skontrolovať.
+permission-unsupported-action-explanation = Náhľad oprávnení túto akciu nepodporuje.
+permission-unsupported-action = Nedostupné — nepodporovaná akcia
+permission-incomplete-details = Server neposkytol úplné podrobnosti o oprávneniach.
+permission-no-objects-explanation = Server pre tento subjekt neposkytol žiadne objekty, ktoré možno skontrolovať.
+permission-no-objects = Nedostupné — žiadne kontrolovateľné objekty
+permission-choose-object = Vyberte objekt, ktorého prístup chcete skontrolovať.
+permission-object-unavailable = Tento objekt nemožno skontrolovať ani k nemu udeliť prístup.
+command-palette-title = Paleta príkazov
+command-palette-description = Vyhľadajte príkaz, ktorý chcete spustiť…
+theme-preview = Náhľad motívu { $theme }
+admin-shared-global = Zdieľané (globálne)
 validation-minimum = Minimum
 validation-maximum = Maximum
-validation-warning-threshold = Warning threshold
-logic-dependencies-for = Dependencies for { $column }
-recent-record-retry-current = Retry { $profile } { $table } record { $id }, current
-recent-record-retry-archived = Retry { $profile } { $table } record { $id }, archived version { $version }
-recent-record-open-current = Open { $profile } { $table } record { $id }, current
-recent-record-open-archived = Open { $profile } { $table } record { $id }, archived version { $version }
-record-changed-after-load = This record changed after it was loaded.
-record-field-details = Type: { $type }{ $link }{ $auto }{ $validated }
-record-field-auto-suffix = { " [auto]" }
-record-field-validated-suffix = { " · validated" }
-record-view-label = Record view
+validation-warning-threshold = Hranica upozornenia
+logic-dependencies-for = Závislosti pre { $column }
+recent-record-retry-current = Znova načítať aktuálny záznam { $id } v { $profile } { $table }
+recent-record-retry-archived = Znova načítať archivovanú verziu { $version } záznamu { $id } v { $profile } { $table }
+recent-record-open-current = Otvoriť aktuálny záznam { $id } v { $profile } { $table }
+recent-record-open-archived = Otvoriť archivovanú verziu { $version } záznamu { $id } v { $profile } { $table }
+record-changed-after-load = Tento záznam sa po načítaní zmenil.
+record-field-details = Typ: { $type }{ $link }{ $auto }{ $validated }
+record-field-auto-suffix = { " [automatické]" }
+record-field-validated-suffix = { " · overované" }
+record-view-label = Zobrazenie záznamu
 steel-diagnostic-summary = { $errors ->
-    [one] One error
-   *[other] { $errors } errors
+    [one] Jedna chyba
+    [few] { $errors } chyby
+   *[other] { $errors } chýb
   }, { $warnings ->
-    [one] one warning
-   *[other] { $warnings } warnings
+    [one] jedno upozornenie
+    [few] { $warnings } upozornenia
+   *[other] { $warnings } upozornení
   }.
-design-type-table-to-confirm = Type { $table } to confirm
-table-editable = Editable
-table-physical-structure = Physical structure
-table-profile-metadata = Profile metadata
-table-actions-for = Actions for { $table }
-table-loading-setup = Loading effective setup for { $table }
-table-navigation-metadata-state = Navigation metadata: { $state }
-rates-never-ran = Never ran
-rates-behind = Behind
-rates-current = Current
-rates-current-explanation = Rates are current.
-rates-no-successful-import = No successful import has been recorded yet.
+design-type-table-to-confirm = Potvrďte zadaním { $table }
+table-editable = Upraviteľná
+table-physical-structure = Fyzická štruktúra
+table-profile-metadata = Metadáta profilu
+table-actions-for = Akcie pre { $table }
+table-loading-setup = Načítava sa platné nastavenie pre { $table }
+table-navigation-metadata-state = Metadáta navigácie: { $state }
+rates-never-ran = Ešte neprebehol
+rates-behind = Neaktuálne
+rates-current = Aktuálne
+rates-current-explanation = Kurzy sú aktuálne.
+rates-no-successful-import = Zatiaľ nebol zaznamenaný žiadny úspešný import.
 rates-days-behind = { $days ->
-    [one] One day behind.
-   *[other] { $days } days behind.
+    [one] Oneskorenie jeden deň.
+    [few] Oneskorenie { $days } dni.
+   *[other] Oneskorenie { $days } dní.
   }
-rates-import-running-next = Import running; next scheduled at { $time }{ $suffix }
-rates-import-idle-next = Import idle; next scheduled at { $time }{ $suffix }
+rates-import-running-next = Import prebieha; ďalší je naplánovaný na { $time }{ $suffix }
+rates-import-idle-next = Import je nečinný; ďalší je naplánovaný na { $time }{ $suffix }
 rates-relative-suffix = { " (" }{ $relative }).
-rates-import-running = Import running.
-rates-import-idle = Import idle.
-rates-postable-through = transactions { $transactions }, statements { $statements }
-rates-no-conversion = No conversion recorded for this value.
-common-roles = roles
-common-users = users
-common-list-and = { " and " }
-permissions-catalog-refresh-failed = Could not refresh the { $catalogues } catalog. Previously loaded catalog data is still shown.
-common-unknown = Unknown
-import-completed-summary = Imported { $rows } row(s) into { $profile }{ $tables }.
-steel-validation-notice = Editor diagnostics are advisory. The server remains authoritative for Steel syntax, schema links, column types, dependencies, and persistence.
-steel-table-via-anchor = table via anchor
-steel-table-column-via-anchor = table.column via anchor
-steel-aggregate-expects = { $aggregate } expects { $expected }.
-steel-aggregate-requires-anchor = { $aggregate } requires a via anchor clause.
-steel-form-needs-operator = A Steel form needs an operator or form name after '('.
-steel-first-item-must-be-operator = The first item in a Steel form must be an operator or form name.
-steel-form-expects = { $form } expects { $expected }.
-steel-get-column-arguments = steel_get_column expects exactly two string arguments: table and column.
-steel-arity-condition-branches = a condition, true expression, and false expression
-steel-arity-one-argument = one argument
-steel-arity-two-arguments = two arguments
-steel-arity-name-value = a name and a value
-steel-arity-bindings-expression = bindings or parameters followed by an expression
-steel-enter-expression = Enter a Steel expression.
-steel-script-must-start-with-list = A persisted Steel script must start with '('.
-steel-unterminated-comment = Block comment is not terminated with |#.
-steel-unterminated-string = String is not terminated before the end of the line.
-steel-unexpected-token = Unexpected '{ $token }'.
-steel-missing-close-token = Missing '{ $close }' for '{ $open }'.
-steel-one-top-level-expression = Use one top-level Steel expression per script.
-steel-current-table-column = Current table column
-steel-current-table-column-type = Current table column · { $type }
+rates-import-running = Import prebieha.
+rates-import-idle = Import je nečinný.
+rates-postable-through = transakcie { $transactions }, výpisy { $statements }
+rates-no-conversion = Pre túto hodnotu nie je zaznamenaný žiadny prepočet.
+common-roles = roly
+common-users = používatelia
+common-list-and = { " a " }
+permissions-catalog-refresh-failed = Katalóg { $catalogues } sa nepodarilo obnoviť. Naďalej sa zobrazujú predtým načítané údaje.
+common-unknown = Neznáme
+import-completed-summary = Importovaných riadkov: { $rows } do { $profile }{ $tables }.
+steel-validation-notice = Diagnostika editora je iba informatívna. Pre syntax Steel, prepojenia schémy, typy stĺpcov, závislosti a uloženie je rozhodujúci server.
+steel-table-via-anchor = tabuľka cez väzbu
+steel-table-column-via-anchor = tabuľka.stĺpec cez väzbu
+steel-aggregate-expects = { $aggregate } očakáva { $expected }.
+steel-aggregate-requires-anchor = { $aggregate } vyžaduje klauzulu väzby via.
+steel-form-needs-operator = Formulár Steel potrebuje za „(“ operátor alebo názov formulára.
+steel-first-item-must-be-operator = Prvá položka formulára Steel musí byť operátor alebo názov formulára.
+steel-form-expects = { $form } očakáva { $expected }.
+steel-get-column-arguments = steel_get_column očakáva presne dva textové argumenty: tabuľku a stĺpec.
+steel-arity-condition-branches = podmienku, výraz pre pravdivú vetvu a výraz pre nepravdivú vetvu
+steel-arity-one-argument = jeden argument
+steel-arity-two-arguments = dva argumenty
+steel-arity-name-value = názov a hodnotu
+steel-arity-bindings-expression = väzby alebo parametre nasledované výrazom
+steel-enter-expression = Zadajte výraz Steel.
+steel-script-must-start-with-list = Uložený skript Steel musí začínať znakom „(“.
+steel-unterminated-comment = Blokový komentár nie je ukončený znakmi |#.
+steel-unterminated-string = Textový reťazec nie je ukončený pred koncom riadka.
+steel-unexpected-token = Neočakávaný token „{ $token }“.
+steel-missing-close-token = Pre „{ $open }“ chýba ukončovací token „{ $close }“.
+steel-one-top-level-expression = V každom skripte použite jeden výraz najvyššej úrovne.
+steel-current-table-column = Aktuálny stĺpec tabuľky
+steel-current-table-column-type = Aktuálny stĺpec tabuľky · { $type }
 # Only the values (right of "=") are translated.
 # ============================================================================
 

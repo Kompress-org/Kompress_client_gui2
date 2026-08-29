@@ -60,6 +60,21 @@ test("every Fluent locale has the same messages and variables", () => {
   }
 });
 
+test("the untranslated catalogue backlog does not grow", () => {
+  const catalogues = Object.fromEntries(languages.map((language) => [language, messages(source(language))]));
+  // Some technical labels and proper names are intentionally identical. These
+  // ceilings track the current backlog while allowing it to shrink in follow-up
+  // translation passes; adding English-only UI copy must not silently grow it.
+  const ceilings = { sk: 1001, cs: 1004 } as const;
+  for (const language of languages.slice(1)) {
+    const copied = [...catalogues.en].filter(([key, value]) => value.trim() !== "" && catalogues[language].get(key) === value);
+    assert.ok(
+      copied.length <= ceilings[language],
+      `${language} has ${copied.length} English-copy messages (maximum ${ceilings[language]}): ${copied.slice(0, 10).map(([key]) => key).join(", ")}`,
+    );
+  }
+});
+
 test("catalogues parse and do not contain duplicate message IDs", () => {
   for (const language of languages) {
     const input = source(language);

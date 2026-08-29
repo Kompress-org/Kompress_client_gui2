@@ -86,6 +86,10 @@ impl GrpcClient {
     let req = self.authenticated_request(common::proto::komp_ac::table_structure::GetTableStructureRequest{ profile_name, table_names })?;
     Ok(self.table_structure.get_table_structure(req).await.context("GetTableStructure failed")?.into_inner())
   }
+  pub async fn get_table_import_descriptor(&mut self, profile_name: String, table_name: String) -> Result<common::proto::komp_ac::table_structure::GetTableImportDescriptorResponse> {
+    let req = self.authenticated_request(common::proto::komp_ac::table_structure::GetTableImportDescriptorRequest { profile_name, table_name })?;
+    Ok(self.table_structure.get_table_import_descriptor(req).await.context("GetTableImportDescriptor failed")?.into_inner())
+  }
   // ---- table_definition ----
   pub async fn get_profile_tree(&mut self) -> Result<common::proto::komp_ac::table_definition::ProfileTreeResponse> {
     let req = self.authenticated_request(common::proto::komp_ac::common::Empty{})?;

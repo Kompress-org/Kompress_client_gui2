@@ -78,11 +78,6 @@ fn write_csv_record(writer: &mut impl Write, fields: &[String]) -> Result<()> {
 // ---------------------------------------------------------------------------
 // schema helpers – port of `common/schema.rs` + `data_converter.rs` bits
 // ---------------------------------------------------------------------------
-fn importable_columns(schema: &TableStructureResponse) -> HashSet<String> {
-    schema.columns.iter()
-        .filter(|c| !c.is_primary_key && c.name != "id" && c.name != "created_at" && c.name != "row_revision" && !c.read_only)
-        .map(|c| c.name.clone()).collect()
-}
 fn exportable_columns(schema: &TableStructureResponse) -> Vec<String> {
     schema.columns.iter()
         .filter(|c| !c.is_primary_key && c.name != "id" && c.name != "deleted" && c.name != "created_at" && c.name != "row_revision")
@@ -90,9 +85,6 @@ fn exportable_columns(schema: &TableStructureResponse) -> Vec<String> {
 }
 fn all_columns(schema: &TableStructureResponse) -> Vec<String> {
     schema.columns.iter().filter(|c| c.name != "created_at").map(|c| c.name.clone()).collect()
-}
-fn column_type_map(schema: &TableStructureResponse) -> HashMap<String,String> {
-    schema.columns.iter().map(|c| (c.name.clone(), c.data_type.clone())).collect()
 }
 const BOOLEAN_VOCAB: &str = "must be one of true/t/yes/y/1 or false/f/no/n/0, in any case";
 fn parse_bool(raw: &str) -> Option<bool> {
@@ -139,7 +131,13 @@ fn default_output_dir() -> PathBuf {
 // import helpers
 // ---------------------------------------------------------------------------
 #[derive(Debug)]
-struct ImportTable { name: String, columns: Vec<String>, type_map: HashMap<String,String> }
+struct ImportTable {
+    name: String,
+    columns: Vec<String>,
+    type_map: HashMap<String, String>,
+    link_columns: HashSet<String>,
+    revision: i64,
+}
 #[derive(Debug)]
 struct ImportHeader { table_headers: Vec<String>, columns: Vec<String> }
 
@@ -151,12 +149,15 @@ fn parse_target_tables(s: &str) -> Vec<String> { s.split(',').map(|x| x.trim().t
 async fn load_import_tables_for_profile(profile: String, client: &mut crate::grpc::GrpcClient, names: &[String]) -> Result<Vec<ImportTable>> {
     let mut out = Vec::new();
     for name in names {
-        let schema = client.get_table_structure(profile.clone(), name.clone()).await.with_context(|| format!("Failed to load structure for '{name}'"))?;
-        let writable = importable_columns(&schema);
+        let descriptor = client.get_table_import_descriptor(profile.clone(), name.clone()).await
+            .with_context(|| format!("Failed to load import descriptor for '{name}'"))?;
+        let writable = descriptor.fields.iter().filter(|field| field.writable).collect::<Vec<_>>();
         out.push(ImportTable{
             name: name.clone(),
-            columns: schema.columns.iter().filter(|c| writable.contains(&c.name)).map(|c| c.name.clone()).collect(),
-            type_map: column_type_map(&schema),
+            columns: writable.iter().map(|field| field.name.clone()).collect(),
+            type_map: writable.iter().map(|field| (field.name.clone(), field.storage_type.clone())).collect(),
+            link_columns: writable.iter().filter(|field| field.link.is_some()).map(|field| field.name.clone()).collect(),
+            revision: descriptor.table_revision,
         });
     }
     Ok(out)
@@ -388,14 +389,24 @@ fn row_to_table_data(table: &ImportTable, header: &ImportHeader, row: &[String])
         if !table.columns.contains(col) { continue; }
         let dtype = match table.type_map.get(col) { Some(d) => d, None => continue };
         let raw = row.get(idx).map(String::as_str).unwrap_or("");
-        data.insert(col.clone(), csv_value_to_proto(raw, dtype)?);
+        let value = if table.link_columns.contains(col) && !raw.is_empty() {
+            Value { kind: Some(Kind::StringValue(raw.to_string())) }
+        } else {
+            csv_value_to_proto(raw, dtype)?
+        };
+        data.insert(col.clone(), value);
     }
     Ok(TableDataImportRow{ data })
 }
 async fn stage_chunk(client: &mut crate::grpc::GrpcClient, import_id: &str, tables: &[ImportTable], header: &ImportHeader, rows: Vec<Vec<String>>) -> Result<()> {
     for table in tables {
         let table_rows = rows.iter().map(|r| row_to_table_data(table, header, r)).collect::<Result<Vec<_>>>()?;
-        let req = common::proto::komp_ac::tables_data::StageTableDataImportRequest{ import_id: import_id.to_string(), table_name: table.name.clone(), rows: table_rows };
+        let req = common::proto::komp_ac::tables_data::StageTableDataImportRequest {
+            import_id: import_id.to_string(),
+            table_name: table.name.clone(),
+            rows: table_rows,
+            expected_table_revision: table.revision,
+        };
         client.stage_table_data_import(req).await.with_context(|| format!("Failed to stage chunk for table '{}'", table.name))?;
     }
     Ok(())

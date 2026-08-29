@@ -206,15 +206,18 @@
   border-right: 1px solid var(--border);
 }
 
-.record-link-actions {
-  display: flex;
-  flex: 0 0 136px;
-  width: 136px;
-  min-width: 136px;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.25rem;
-  overflow: hidden;
+.record-field-label,
+.record-field-value {
+  min-height: 0;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+
+.record-field-row input,
+.record-field-row button {
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
 }
 
 @container (min-width: 840px) {
