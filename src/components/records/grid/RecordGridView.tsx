@@ -44,6 +44,7 @@ type GridRow = Record<string, string> & {
 type Props = {
   profile: string;
   table: string;
+  openedRecordId: string;
   onDirtyChange: (dirty: boolean) => void;
   onOpenForm: (recordId: string) => void;
 };
@@ -127,7 +128,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, onDirtyChange, onOpenForm }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onOpenForm }: Props) {
   const gridRef = useRef<AgGridReact<GridRow>>(null);
   const baselineRef = useRef(new Map<string, GridRow>());
   const rowsRef = useRef<GridRow[]>([]);
@@ -216,6 +217,17 @@ export function RecordGridView({ profile, table, onDirtyChange, onOpenForm }: Pr
   useEffect(() => registerUnsavedDiscardHandler(() => discardRef.current()), []);
   useEffect(() => onDirtyChange(dirtyKeys.size > 0), [dirtyKeys, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+  useEffect(() => {
+    if (!openedRecordId || rows.length === 0) return;
+    const frame = requestAnimationFrame(() => {
+      let openedRowIndex: number | null = null;
+      gridRef.current?.api.forEachNode((node) => {
+        if (node.data?.__id === openedRecordId) openedRowIndex = node.rowIndex;
+      });
+      if (openedRowIndex !== null) gridRef.current?.api.ensureIndexVisible(openedRowIndex, "middle");
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [openedRecordId, rows]);
 
   const fieldIndexByKey = useMemo(() => new Map(fields.map((field, index) => [field.dataKey, index])), [fields]);
 
@@ -414,7 +426,7 @@ export function RecordGridView({ profile, table, onDirtyChange, onOpenForm }: Pr
       {error && <div className="border-b bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</div>}
       {selectedError && <div className="border-b bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{tr("record-grid-row-error", { row: selectedRow?.__id || tr("record-state-new"), message: selectedError })}</div>}
 
-      <div className="min-h-0 flex-1">
+      <div className="h-[calc(100dvh-15rem)] min-h-[360px] flex-1">
         <AgGridReact<GridRow>
           ref={gridRef}
           theme={isDark ? darkGridTheme : lightGridTheme}
@@ -432,7 +444,14 @@ export function RecordGridView({ profile, table, onDirtyChange, onOpenForm }: Pr
           loading={loading}
           onCellValueChanged={handleCellChange}
           onRowClicked={(event: RowClickedEvent<GridRow>) => event.data && setSelectedKey(event.data.__key)}
-          getRowClass={(params) => params.data && rowErrors.has(params.data.__key) ? "record-grid-row-error" : params.data && dirtyKeys.has(params.data.__key) ? "record-grid-row-dirty" : undefined}
+          getRowClass={(params) => {
+            if (!params.data) return undefined;
+            return [
+              rowErrors.has(params.data.__key) ? "record-grid-row-error" : "",
+              dirtyKeys.has(params.data.__key) ? "record-grid-row-dirty" : "",
+              openedRecordId && params.data.__id === openedRecordId ? "record-grid-row-opened" : "",
+            ].filter(Boolean).join(" ") || undefined;
+          }}
         />
       </div>
 

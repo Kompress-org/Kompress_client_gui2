@@ -1331,6 +1331,7 @@ export default function RecordPage() {
         <RecordGridView
           profile={profile}
           table={table}
+          openedRecordId={recordId}
           onDirtyChange={handleGridDirtyChange}
           onOpenForm={(id) => {
             setViewMode("form");
