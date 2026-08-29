@@ -1,5 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
@@ -26,18 +26,42 @@ export default function HomePage() {
   const [error, setError] = useState("");
   const [openingRecent, setOpeningRecent] = useState("");
   const [unavailableRecent, setUnavailableRecent] = useState<Record<string, string>>({});
+  const profileRequest = useRef(0);
 
   async function loadProfiles() {
+    const request = ++profileRequest.current;
     setLoading(true);
     setError("");
     try {
       const profiles: string[] = await api.listProfiles();
+      if (request !== profileRequest.current) return;
       ws.setProfiles(profiles);
       if (profiles[0] && !ws.selectedProfile) ws.setSelectedProfile(profiles[0]);
+
+      const availableProfiles = new Set(profiles);
+      const recentProfiles = Array.from(new Set(
+        useWorkspace.getState().recentRecords
+          .map((target) => target.profile)
+          .filter((profile) => availableProfiles.has(profile)),
+      ));
+      const catalogs = await Promise.allSettled(recentProfiles.map((profile) => api.getTableCatalog(profile)));
+      if (request !== profileRequest.current) return;
+      const availableTablesByProfile = new Map<string, Set<string>>();
+      catalogs.forEach((result, index) => {
+        if (result.status !== "fulfilled") return;
+        const rawTables = result.value?.tables ?? result.value;
+        if (!Array.isArray(rawTables)) return;
+        const names = rawTables
+          .map((table: any) => typeof table === "string" ? table : table?.name ?? table?.table_name ?? table?.tableName)
+          .filter((name: unknown): name is string => typeof name === "string" && name.length > 0);
+        availableTablesByProfile.set(recentProfiles[index], new Set(names));
+      });
+      useWorkspace.getState().reconcileRecentRecords(availableProfiles, availableTablesByProfile);
     } catch (e: any) {
+      if (request !== profileRequest.current) return;
       setError(translateError(e));
     } finally {
-      setLoading(false);
+      if (request === profileRequest.current) setLoading(false);
     }
   }
 
@@ -129,7 +153,7 @@ export default function HomePage() {
         </CardContent>
       </Card>
 
-      {ws.recentRecords.length > 0 && (
+      {!loading && ws.recentRecords.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base"><History className="h-4 w-4 text-primary" />{tr("gui-continue-working")}</CardTitle>

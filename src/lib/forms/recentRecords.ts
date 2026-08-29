@@ -43,6 +43,20 @@ export function rememberRecentRecord(current: readonly ExactRecordTarget[], reop
   return normalizeRecentRecords([reopened, ...current]);
 }
 
+export function reconcileRecentRecords(
+  current: readonly ExactRecordTarget[],
+  availableProfiles: ReadonlySet<string>,
+  availableTablesByProfile: ReadonlyMap<string, ReadonlySet<string>>,
+): ExactRecordTarget[] {
+  return normalizeRecentRecords(current.filter((target) => {
+    if (!availableProfiles.has(target.profile)) return false;
+    const availableTables = availableTablesByProfile.get(target.profile);
+    // Keep the entry when its catalog could not be loaded. A transient backend or
+    // permission error is not evidence that the table was removed.
+    return !availableTables || availableTables.has(target.table);
+  }));
+}
+
 export function exactResponseMatchesTarget(response: unknown, target: ExactRecordTarget): boolean {
   if (!response || typeof response !== "object") return false;
   const outer = response as Record<string, unknown>;

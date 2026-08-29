@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/lib/forms/openExactRecord";
-import { parseRecentRecords, rememberRecentRecord } from "@/lib/forms/recentRecords";
+import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/lib/forms/recentRecords";
 
 type ConnectionState = {
   endpoint: string;
@@ -74,6 +74,7 @@ type WorkspaceState = {
   openExactRecord: (profile: string, table: string, id: unknown, version?: unknown) => boolean;
   consumeExactRecord: (profile: string, table: string) => RecordId | null;
   rememberRecord: (profile: string, table: string, id: RecordId, version?: unknown) => void;
+  reconcileRecentRecords: (availableProfiles: ReadonlySet<string>, availableTablesByProfile: ReadonlyMap<string, ReadonlySet<string>>) => void;
   clearRememberedRecord: (profile: string, table: string) => void;
 };
 
@@ -113,8 +114,8 @@ function wsPersistRecord(target: ExactRecordTarget | null) {
 }
 function wsStoredRecentRecords(): ExactRecordTarget[] {
   try {
-    const recent = parseRecentRecords(localStorage.getItem(WS_RECENT_RECORDS_KEY));
-    if (recent.length > 0) return recent;
+    const raw = localStorage.getItem(WS_RECENT_RECORDS_KEY);
+    if (raw !== null) return parseRecentRecords(raw);
     const legacy = wsStoredRecord();
     return legacy ? [legacy] : [];
   } catch {
@@ -177,6 +178,13 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
         return { lastRecord: target, recentRecords };
       });
     }
+  },
+  reconcileRecentRecords: (availableProfiles, availableTablesByProfile) => {
+    set((state) => {
+      const recentRecords = reconcileRecentRecords(state.recentRecords, availableProfiles, availableTablesByProfile);
+      wsPersistRecentRecords(recentRecords);
+      return { recentRecords };
+    });
   },
   clearRememberedRecord: (profile, table) => {
     const remembered = wsStoredRecord();
