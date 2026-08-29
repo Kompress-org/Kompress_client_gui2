@@ -19,8 +19,6 @@ import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from 
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { setLanguage, translate as tr, translateError, useTranslation } from "@/i18n";
 
-const settingsTabClassName =
-  "px-4 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground";
 const unsavedToastId = "settings-unsaved";
 const sessionDraftKey = "settings:session-draft";
 const fontSizeOptions = Array.from({ length: 15 }, (_, index) => index + 10);
@@ -391,12 +389,12 @@ export default function SettingsPage() {
       {settingsLoadError && <Alert variant="destructive"><AlertDescription className="break-words">{tr("msg-settings-could-not-be-loaded-so-no-configuration-change")}{settingsLoadError}</AlertDescription></Alert>}
 
       <Tabs value={activeTab} onValueChange={(value) => { const tab = settingsTabFromQuery(value); setActiveTab(tab); setSearchParams(tab === "appearance" ? {} : { tab }); }} className="w-full">
-        <TabsList className="h-auto max-w-full flex-wrap gap-1 border border-border bg-muted/70">
-          <TabsTrigger value="appearance" className={settingsTabClassName}>{t("settings-tab-appearance")}</TabsTrigger>
-          <TabsTrigger value="record" className={settingsTabClassName}>{t("settings-tab-record")}</TabsTrigger>
-          <TabsTrigger value="connection" className={settingsTabClassName}>{t("settings-tab-connection")}</TabsTrigger>
-          <TabsTrigger value="language" className={settingsTabClassName}>{t("settings-tab-language")}</TabsTrigger>
-          <TabsTrigger value="account" className={settingsTabClassName}>{t("settings-tab-account")}</TabsTrigger>
+        <TabsList className="h-auto max-w-full flex-wrap">
+          <TabsTrigger value="appearance">{t("settings-tab-appearance")}</TabsTrigger>
+          <TabsTrigger value="record">{t("settings-tab-record")}</TabsTrigger>
+          <TabsTrigger value="connection">{t("settings-tab-connection")}</TabsTrigger>
+          <TabsTrigger value="language">{t("settings-tab-language")}</TabsTrigger>
+          <TabsTrigger value="account">{t("settings-tab-account")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="appearance" className="space-y-4">
