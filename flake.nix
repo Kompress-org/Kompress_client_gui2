@@ -36,6 +36,7 @@
             dbus
             fontconfig
             gdk-pixbuf
+            gsettings-desktop-schemas
             glib
             glib-networking
             gst_all_1.gstreamer
@@ -50,6 +51,10 @@
         in
         {
           default = pkgs.mkShell ({
+            nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+              pkgs.wrapGAppsHook3
+            ];
+
             packages = [
               rust
               pkgs.nodejs_22
@@ -68,6 +73,9 @@
             shellHook = ''
               export CC=clang
               export CXX=clang++
+              ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+                export XDG_DATA_DIRS="''${GSETTINGS_SCHEMAS_PATH}:''${XDG_DATA_DIRS:-}"
+              ''}
 
               echo "komp_ac Tauri development shell"
               echo "Run: yarn install && yarn tauri dev"
