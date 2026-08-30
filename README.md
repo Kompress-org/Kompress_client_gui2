@@ -11,13 +11,13 @@ Tauri 2 + shadcn/ui port of `komp_ac/client-gui` (Slint).
 
 ## Flake (codex-style)
 
-`flake.nix` mirrors `github.com/openai/codex` flake: `rust-overlay` (stable + rust-src/clippy), `nixpkgs` unstable, `flake-utils` eachDefaultSystem. Adds Tauri Linux deps (`webkitgtk_4_1`, `libsoup_3`, `gtk3`, …) plus `nodejs_20`, `pnpm`, `protobuf`, `postgresql` for service interop.
+`flake.nix` mirrors `github.com/openai/codex` flake: `rust-overlay` (stable + rust-src/clippy), `nixpkgs` unstable, `flake-utils` eachDefaultSystem. Adds Tauri Linux deps (`webkitgtk_4_1`, `libsoup_3`, `gtk3`, …) plus `nodejs_20`, `yarn`, `protobuf`, `postgresql` for service interop.
 
 ```sh
 nix develop
-pnpm install
-pnpm tauri dev   # vite on :1420 + tauri
-pnpm build && pnpm tauri build
+yarn install --frozen-lockfile
+yarn tauri dev   # vite on :1420 + tauri
+yarn build && yarn tauri build
 ```
 
 ## Routes (1:1 with `client-gui/gui/*` + `src/gui_app/*`)

@@ -49,3 +49,5 @@ nucleo = "0.5"
 unicode-segmentation = "1.13"
 unicode-width = "0.2"
 strum = { version = "0.28", features = ["derive"] }
+
+[workspace]
