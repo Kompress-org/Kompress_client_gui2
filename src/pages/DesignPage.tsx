@@ -220,7 +220,8 @@ export default function DesignPage() {
   }
 
   async function applyReviewedTemplateMapping(mapping: ApplyInvoiceTemplateMapping) {
-    if (!profile || !templateMapping) return;
+    if (!profile) throw new Error(tr("error-profile-required"));
+    if (!templateMapping) return;
     setBusy(true); setError(""); setOk("");
     try {
       let versionId = templateMapping.templateVersionId;
@@ -251,7 +252,7 @@ export default function DesignPage() {
   }
 
   async function load() {
-    if (!profile || !table) return;
+    if (!profile) return;
     setBusy(true);
     setError("");
     try {
@@ -260,7 +261,25 @@ export default function DesignPage() {
         api.listColumnTypes(),
         api.getTableCatalog(profile),
       ]);
-      const detail = (details.tables ?? []).find((t: any) => t.name === table);
+      const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
+      const filtered = typeList.filter((t: any) => t.declarable !== false && !t.creation_only && !t.creationOnly).map((t: any) => t.name ?? t);
+      setColumnTypes(filtered.length ? filtered : ["text", "integer", "decimal", "date", "boolean", "money", "link"]);
+      const detail = table ? (details.tables ?? []).find((t: any) => t.name === table) : null;
+      const targets: string[] = (catalog.tables ?? [])
+        .filter((t: any) => t.name !== table && t.name !== "ledger_accounts")
+        .filter((t: any) => {
+          if (detail?.global && !(t.global || t.table_kind === "system" || t.tableKind === "system")) return false;
+          return true;
+        })
+        .map((t: any) => String(t.name));
+      setLinkTargets(Array.from(new Set(targets)).sort());
+      if (!table) {
+        setColumns([]);
+        setHasData(false);
+        setIsSystemTable(false);
+        setNewTableName("");
+        return;
+      }
       if (!detail) {
         setError(tr("dynamic-table-table-was-not-found-in-profile", { table: table, profile: profile }));
         return;
@@ -304,18 +323,6 @@ export default function DesignPage() {
         for (const c of cols) next[c.column_id] = prev[c.column_id] ?? c.name;
         return next;
       });
-      const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
-      const filtered = typeList.filter((t: any) => t.declarable !== false && !t.creation_only && !t.creationOnly).map((t: any) => t.name ?? t);
-      setColumnTypes(filtered.length ? filtered : ["text", "integer", "decimal", "date", "boolean", "money", "link"]);
-      // eligible_link_target: not self, not ledger_accounts, and for global tables only global/system targets
-      const targets: string[] = (catalog.tables ?? [])
-        .filter((t: any) => t.name !== table && t.name !== "ledger_accounts")
-        .filter((t: any) => {
-          if (detail.global && !(t.global || t.table_kind === "system" || t.tableKind === "system")) return false;
-          return true;
-        })
-        .map((t: any) => String(t.name));
-      setLinkTargets(Array.from(new Set(targets)).sort());
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -332,6 +339,10 @@ export default function DesignPage() {
     }).catch(() => setTypstStatus(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, table]);
+
+  useEffect(() => {
+    if (!table && tab !== "documents" && tab !== "profile") setTab("documents");
+  }, [table, tab]);
 
   function stageColumn() {
     const name = newName.trim();
@@ -551,27 +562,25 @@ export default function DesignPage() {
     }
   }
 
-  if (!table) return <Alert><AlertDescription>{tr("gui-choose-a-table-on-tables-open-to-edit-its-design")}</AlertDescription></Alert>;
-
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("nav-design")}</h1>
-        <p className="text-sm text-muted-foreground">
+        {table ? <p className="text-sm text-muted-foreground">
           {tr("msg-designing")}<span className="break-all font-medium text-foreground">{table}</span>{tr("gui-in")}<span className="break-all font-medium text-foreground">{profile}</span> · {columnCountsLabel} · {hasData ? tr("msg-contains-rows-append-only") : tr("msg-empty-table")} {isSystemTable && tr("msg-system-table-read-only")}
-        </p>
+        </p> : <p className="text-sm text-muted-foreground">{tr("design-documents-without-table")}</p>}
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
       {ok && <Alert><AlertDescription className="whitespace-pre-wrap">{ok}</AlertDescription></Alert>}
-      {!tableIsWritable && <Alert><AlertDescription className="flex gap-2"><ShieldAlert className="h-4 w-4 shrink-0" />{tr("gui-system-table-structural-writes-are-refused-by-the-serve")}</AlertDescription></Alert>}
+      {table && !tableIsWritable && <Alert><AlertDescription className="flex gap-2"><ShieldAlert className="h-4 w-4 shrink-0" />{tr("gui-system-table-structural-writes-are-refused-by-the-serve")}</AlertDescription></Alert>}
 
       <Tabs value={tab} onValueChange={(v) => { setTab(v); if (v === "history") loadHistory(); }}>
         <TabsList className="h-auto max-w-full flex-wrap">
-          <TabsTrigger value="columns" className="whitespace-normal"><Columns3 className="mr-1 h-4 w-4" />{tr("admin-columns")}</TabsTrigger>
-          <TabsTrigger value="presentation" className="whitespace-normal"><Wrench className="mr-1 h-4 w-4" />{tr("td-tab-presentation")}</TabsTrigger>
+          <TabsTrigger value="columns" disabled={!table} className="whitespace-normal"><Columns3 className="mr-1 h-4 w-4" />{tr("admin-columns")}</TabsTrigger>
+          <TabsTrigger value="presentation" disabled={!table} className="whitespace-normal"><Wrench className="mr-1 h-4 w-4" />{tr("td-tab-presentation")}</TabsTrigger>
           <TabsTrigger value="profile" className="whitespace-normal">{tr("analytics-profile")}</TabsTrigger>
           <TabsTrigger value="documents" className="whitespace-normal"><FileText className="mr-1 h-4 w-4" />{tr("nav-documents")}</TabsTrigger>
-          <TabsTrigger value="history" className="whitespace-normal"><History className="mr-1 h-4 w-4" />{tr("nav-history")}</TabsTrigger>
+          <TabsTrigger value="history" disabled={!table} className="whitespace-normal"><History className="mr-1 h-4 w-4" />{tr("nav-history")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="columns" className="space-y-4">
@@ -685,13 +694,13 @@ export default function DesignPage() {
               }}>{busy ? tr("msg-working") : tr("msg-copy-profile")}</Button>
             </CardContent>
           </Card>
-          <Card className="border-destructive/50">
+          {table && <Card className="border-destructive/50">
             <CardHeader><CardTitle className="text-destructive">{tr("gui-danger-zone")}</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={tr("design-type-table-to-confirm", { table })} className="w-full sm:w-[260px]" />
               <Button variant="destructive" disabled={busy || deleteConfirmation !== table || !tableIsWritable} onClick={doDelete}>{busy ? tr("msg-deleting") : tr("msg-delete-this-table")}</Button>
             </CardContent>
-          </Card>
+          </Card>}
         </TabsContent>
 
         <TabsContent value="documents" className="space-y-4">
@@ -719,7 +728,7 @@ export default function DesignPage() {
                 <Input value={templateName} onChange={(e) => { setTemplateName(e.target.value); clearTemplatePreview(); }} placeholder={tr("invoice-template-name-placeholder")} className="w-full sm:w-[200px]" />
                 <Input value={templateTable} onChange={(e) => { setTemplateTable(e.target.value); clearTemplatePreview(); }} placeholder={tr("invoice-input-table-placeholder")} className="w-full sm:w-[200px]" />
                 <Input value={templatePath} onChange={(e) => { setTemplatePath(e.target.value); clearTemplatePreview(); }} placeholder={tr("gui-path-to-template-typ")} className="min-w-0 basis-full sm:flex-1" />
-                <Button type="button" variant="outline" onClick={pickInvoiceTemplate}>{tr("gui-browse")}</Button>
+                <Button type="button" variant="outline" onClick={pickInvoiceTemplate}>{tr("invoice-import-typst-file")}</Button>
               </div>
               <div className="space-y-2 rounded-lg border p-3">
                 <div><Label htmlFor="invoice-template-sample">{tr("invoice-template-sample-data")}</Label><p className="text-xs text-muted-foreground">{tr("invoice-template-sample-data-description")}</p></div>
