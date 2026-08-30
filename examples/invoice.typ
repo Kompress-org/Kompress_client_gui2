@@ -1,5 +1,7 @@
 // Minimal render-capable invoice template for client-gui.
 // Publish it from Design with input table name "invoice".
+// File-format rule: komp_ac_fields must be the first meaningful declaration;
+// only whitespace and comments may precede this literal tuple of field paths.
 #let komp_ac_fields = (
   "number",
   "issued_at",

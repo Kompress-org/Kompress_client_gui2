@@ -38,6 +38,8 @@
             gdk-pixbuf
             glib
             glib-networking
+            gst_all_1.gstreamer
+            gst_all_1.gst-plugins-base
             gtk3
             librsvg
             libsoup_3
