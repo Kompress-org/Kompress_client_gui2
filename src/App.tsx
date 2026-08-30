@@ -8,9 +8,10 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { CommandPalette } from "@/components/CommandPalette";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
-import { applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
+import { applyResolvedTheme, applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
 import { applyTypography, typographyFromSettings } from "@/lib/typography";
 import { themeFromSettings } from "@/lib/settings/config";
+import { configureKeybindings } from "@/lib/keybindings";
 import {
   canManage,
   canOpenAdmin,
@@ -97,6 +98,8 @@ export default function App() {
       try { localStorage.setItem("app:theme", theme); } catch {}
       applyTheme(themeFor(theme));
       document.documentElement.classList.toggle("dark", isDarkTheme(theme));
+      api.resolveTheme(theme).then(applyResolvedTheme).catch(() => {});
+      configureKeybindings(s.keybindings);
       applyTypography(typographyFromSettings(s));
       setLanguage(s?.i18n?.language);
     }).catch(() => {});

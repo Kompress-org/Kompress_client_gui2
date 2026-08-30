@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use directories::ProjectDirs;
 use std::path::PathBuf;
 
 pub const APP_NAME: &str = "komp_ac_client_gui";
@@ -19,7 +20,11 @@ pub fn token_file() -> Result<PathBuf> {
 }
 
 pub fn config_file() -> Result<PathBuf> {
-  // reuse komp_ac client config location: XDG_CONFIG_HOME / komp_ac / config.toml fallback
-  let cfg = dirs::config_dir().context("no config dir")?;
-  Ok(cfg.join("komp_ac").join("config.toml"))
+  Ok(shared_config_dir()?.join("config.toml"))
+}
+
+pub fn shared_config_dir() -> Result<PathBuf> {
+  ProjectDirs::from("com", "komp-ac", "komp_ac_client")
+    .map(|project| project.config_dir().to_path_buf())
+    .context("no shared client config directory")
 }

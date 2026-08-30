@@ -2,8 +2,9 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/stores/app";
 import { api } from "@/api/tauri";
-import { applyTheme, themeFor } from "@/lib/theme";
+import { applyResolvedTheme, applyTheme, themeFor } from "@/lib/theme";
 import { themeFromSettings } from "@/lib/settings/config";
+import { configureKeybindings } from "@/lib/keybindings";
 
 export function useBootstrap() {
   const auth = useAuth();
@@ -15,6 +16,8 @@ export function useBootstrap() {
       const theme = themeFromSettings(s);
       applyTheme(themeFor(theme));
       document.documentElement.classList.toggle("dark", theme.toLowerCase().includes("dark") || theme.toLowerCase().includes("mocha") || theme.toLowerCase().includes("night"));
+      api.resolveTheme(theme).then(applyResolvedTheme).catch(() => {});
+      configureKeybindings(s.keybindings);
     }).catch(() => {});
 
     api.restoreSession().then((sess) => {

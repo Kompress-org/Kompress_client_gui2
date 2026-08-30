@@ -30,6 +30,7 @@ dotenvy = "0.15.7"
 tonic = { version = "0.14", features = ["tls-webpki-roots", "transport"] }
 common = { path = "../../common" }
 komp-app = { path = "../../komp-app" }
+ux-config = { path = "../../tui-pages/ux-config" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 regex = "1"

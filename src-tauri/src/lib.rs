@@ -61,6 +61,7 @@ pub fn run() {
       commands::settings::get_settings,
       commands::settings::save_settings,
       commands::settings::list_themes,
+      commands::ux::resolve_theme,
       commands::settings::get_record_navigation,
       commands::settings::set_record_navigation,
       commands::settings::set_default_record_navigation,

@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
+import { applyResolvedTheme, applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
 import { applyTypography } from "@/lib/typography";
 import { getCuratedThemes } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
@@ -48,6 +48,7 @@ function sameSettings(left: SettingsDraft, right: SettingsDraft) {
 function applyThemeId(theme: string) {
   applyTheme(themeFor(theme));
   document.documentElement.classList.toggle("dark", isDarkTheme(theme));
+  api.resolveTheme(theme).then(applyResolvedTheme).catch(() => {});
 }
 
 function readSessionDraft(fallback: SettingsDraft): SettingsDraft {

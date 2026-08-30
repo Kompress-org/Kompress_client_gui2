@@ -30,6 +30,11 @@ export function applyTheme(vars: ThemeVars) {
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, `hsl(${v})`);
 }
 
+export function applyResolvedTheme(theme: { variables: ThemeVars; dark: boolean }) {
+  applyTheme(theme.variables);
+  document.documentElement.classList.toggle("dark", theme.dark);
+}
+
 // Map common theme names (ayu, catppuccin, gruvbox, etc.) to CSS var overrides.
 // Full mapping lives in the Rust ThemeManager; this is the web fallback so the
 // shell never flashes before the Tauri `get_settings` response arrives.

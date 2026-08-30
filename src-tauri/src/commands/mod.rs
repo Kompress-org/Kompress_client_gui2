@@ -17,3 +17,4 @@ pub mod search;
 pub mod settings;
 pub mod auth;
 pub mod validation;
+pub mod ux;

@@ -3,6 +3,7 @@ import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
 
 type AuthSession = { token: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string };
 type RecordId = string | number;
+export type ResolvedTheme = { name: string; variables: Record<string, string>; dark: boolean };
 export type SearchHit = { id: string; position?: number | string | null; [key: string]: unknown };
 export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits?: number };
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
@@ -74,6 +75,7 @@ export const api = {
   getSettings: () => invoke<SettingsResponse>("get_settings"),
   saveSettings: (patch: SettingsPatch) => invoke<{ saved: boolean }>("save_settings", { patch }),
   listThemes: () => invoke<string[]>("list_themes"),
+  resolveTheme: (name: string) => invoke<ResolvedTheme>("resolve_theme", { name }),
   getRecordNavigation: (tablePath: string) => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("get_record_navigation", { tablePath }),
   setRecordNavigation: (tablePath: string, mode: "inherit" | "id" | "position") => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("set_record_navigation", { tablePath, mode }),
   setDefaultRecordNavigation: (mode: "id" | "position") => invoke<{ saved: boolean }>("set_default_record_navigation", { mode }),

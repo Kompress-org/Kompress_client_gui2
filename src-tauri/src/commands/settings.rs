@@ -4,7 +4,8 @@ use std::path::Path;
 use toml_edit::{DocumentMut, Item};
 use komp_app::transport::DEFAULT_GRPC_ENDPOINT;
 
-const DEFAULT_THEME: &str = "ayu_dark";
+const DEFAULT_CONFIG: &str = include_str!("../../../../client/default_config.toml");
+const DEFAULT_THEME: &str = "catppuccin_frappe";
 const DEFAULT_LANGUAGE: &str = "en";
 const DEFAULT_FONT_SIZE: i64 = 14;
 const DEFAULT_GPU_RENDERER: bool = true;
@@ -14,6 +15,7 @@ pub struct SettingsResponse {
   pub gui: GuiSettings,
   pub i18n: I18nSettings,
   pub connection: ConnectionSettings,
+  pub keybindings: KeybindingsSettings,
   pub source: &'static str,
 }
 
@@ -39,6 +41,33 @@ pub struct ConnectionSettings {
   pub grpc_endpoint: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+pub struct KeybindingsSettings {
+  pub sections: Vec<KeybindingSection>,
+  pub conflicts: Vec<KeybindingConflict>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct KeybindingSection {
+  pub name: String,
+  pub mode: String,
+  pub bindings: Vec<Keybinding>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Keybinding {
+  pub name: String,
+  pub keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct KeybindingConflict {
+  pub mode: String,
+  pub key: String,
+  pub first_action: String,
+  pub second_action: String,
+}
+
 fn defaults(source: &'static str) -> SettingsResponse {
   SettingsResponse {
     colors: ColorsSettings { theme: DEFAULT_THEME.to_string() },
@@ -49,8 +78,35 @@ fn defaults(source: &'static str) -> SettingsResponse {
     },
     i18n: I18nSettings { language: DEFAULT_LANGUAGE.to_string() },
     connection: ConnectionSettings { grpc_endpoint: DEFAULT_GRPC_ENDPOINT.to_string() },
+    keybindings: KeybindingsSettings::default(),
     source,
   }
+}
+
+fn read_keybindings(doc: &DocumentMut) -> Result<KeybindingsSettings, String> {
+  let parsed = komp_app::keybindings::parse_config(&doc.to_string())
+    .map_err(|error| format!("Invalid keybindings TOML: {error}"))?;
+  if !parsed.issues.is_empty() {
+    return Err(format!(
+      "Invalid keybindings: {}",
+      parsed.issues.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
+    ));
+  }
+  let conflicts = parsed.document.conflicts().into_iter().map(|conflict| KeybindingConflict {
+    mode: conflict.mode,
+    key: conflict.key,
+    first_action: conflict.first_action,
+    second_action: conflict.second_action,
+  }).collect();
+  let sections = parsed.document.sections.into_iter().map(|section| KeybindingSection {
+    name: section.name,
+    mode: section.mode,
+    bindings: section.bindings.into_iter().map(|binding| Keybinding {
+      name: binding.name,
+      keys: binding.keys,
+    }).collect(),
+  }).collect();
+  Ok(KeybindingsSettings { sections, conflicts })
 }
 
 fn find_setting<'a>(doc: &'a DocumentMut, candidates: &[(&str, &str)]) -> Option<(&'a Item, String)> {
@@ -124,16 +180,27 @@ fn settings_from_document(doc: &DocumentMut, source: &'static str) -> Result<Set
   result.i18n.language = validate_language(language, "i18n.language")?;
   let endpoint = read_string(doc, &[("connection", "grpc_endpoint"), ("", "grpc_endpoint")], DEFAULT_GRPC_ENDPOINT)?;
   result.connection.grpc_endpoint = validate_endpoint(&endpoint)?;
+  result.keybindings = read_keybindings(doc)?;
   Ok(result)
 }
 
+fn default_document() -> Result<DocumentMut, String> {
+  DEFAULT_CONFIG.parse().map_err(|error| format!("Failed to parse bundled default config.toml: {error}"))
+}
+
 #[tauri::command]
-pub fn get_settings() -> Result<SettingsResponse, String> {
+pub fn get_settings(app: tauri::AppHandle) -> Result<SettingsResponse, String> {
   let path = crate::storage::config_file().map_err(|e| e.to_string())?;
-  if !path.exists() { return Ok(defaults("defaults")); }
-  let text = std::fs::read_to_string(&path).map_err(|error| format!("Failed to read config.toml: {error}"))?;
-  let doc: DocumentMut = text.parse().map_err(|error| format!("Failed to parse config.toml: {error}"))?;
-  settings_from_document(&doc, "config")
+  let (doc, source) = if path.exists() {
+    let text = std::fs::read_to_string(&path).map_err(|error| format!("Failed to read config.toml: {error}"))?;
+    let doc = text.parse().map_err(|error| format!("Failed to parse config.toml: {error}"))?;
+    (doc, "config")
+  } else {
+    (default_document()?, "defaults")
+  };
+  let settings = settings_from_document(&doc, source)?;
+  super::ux::validate_theme(&app, &settings.colors.theme)?;
+  Ok(settings)
 }
 
 fn invalid_patch_type(key: &str, expected: &str) -> String {
@@ -233,20 +300,21 @@ fn write_document(path: &Path, doc: &DocumentMut) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn save_settings(patch: Value) -> Result<serde_json::Value, String> {
+pub fn save_settings(app: tauri::AppHandle, patch: Value) -> Result<serde_json::Value, String> {
   let path = crate::storage::config_file().map_err(|e| e.to_string())?;
   let mut doc: DocumentMut = if path.exists() {
     let text = std::fs::read_to_string(&path).map_err(|error| format!("Failed to read config.toml: {error}"))?;
     text.parse().map_err(|error| format!("Failed to parse config.toml: {error}"))?
   } else {
-    DocumentMut::new()
+    default_document()?
   };
 
   apply_settings_patch(&mut doc, &patch)?;
   // An otherwise valid TOML file can still contain a malformed supported
   // value. Refuse to rewrite it until the complete resulting settings view is
   // valid; this keeps a partial repair from hiding another broken setting.
-  settings_from_document(&doc, "config")?;
+  let settings = settings_from_document(&doc, "config")?;
+  super::ux::validate_theme(&app, &settings.colors.theme)?;
   if let Some(parent) = path.parent() {
     std::fs::create_dir_all(parent).map_err(|error| format!("Failed to create config directory: {error}"))?;
   }
@@ -255,35 +323,14 @@ pub fn save_settings(patch: Value) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-pub fn list_themes() -> Result<Vec<String>, String> {
-  let mut names = std::collections::BTreeSet::new();
-  // bundled themes from komp_ac client runtime if available
-  if let Ok(dir) = crate::storage::state_dir().map(|d| d.join("themes")) {
-    if let Ok(entries) = std::fs::read_dir(dir) {
-      for e in entries.flatten() {
-        if e.path().extension().and_then(|x| x.to_str()) == Some("toml") {
-          if let Some(stem) = e.path().file_stem().and_then(|s| s.to_str()) { names.insert(stem.to_string()); }
-        }
-      }
-    }
-  }
-  // helix themes dir
-  if let Ok(dir) = std::env::var("XDG_CONFIG_HOME").map(|p| std::path::PathBuf::from(p).join("helix/themes")).or_else(|_| std::env::var("HOME").map(|h| std::path::PathBuf::from(h).join(".config/helix/themes"))) {
-    if let Ok(entries) = std::fs::read_dir(dir) {
-      for e in entries.flatten() {
-        if e.path().extension().and_then(|x| x.to_str()) == Some("toml") {
-          if let Some(stem) = e.path().file_stem().and_then(|s| s.to_str()) { names.insert(stem.to_string()); }
-        }
-      }
-    }
-  }
-  if names.is_empty() { names.insert("ayu_dark".into()); names.insert("ayu_light".into()); }
-  Ok(names.into_iter().collect())
+pub fn list_themes(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+  Ok(super::ux::theme_names(&app))
 }
 
 fn form_navigation_file() -> Result<std::path::PathBuf, String> {
-  let config = dirs::config_dir().ok_or("no config directory")?;
-  Ok(config.join("komp_ac").join("form_navigation.toml"))
+  crate::storage::shared_config_dir()
+    .map(|directory| directory.join("form_navigation.toml"))
+    .map_err(|error| error.to_string())
 }
 
 fn valid_navigation_mode(value: &str) -> bool {

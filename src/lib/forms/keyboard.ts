@@ -1,3 +1,5 @@
+import { matchesConfiguredAction } from "@/lib/keybindings";
+
 export type RecordKeyboardIntent = "cancel" | "save" | null;
 
 export type RecordKeyboardEvent = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
@@ -25,13 +27,7 @@ export function recordKeyboardIntent(
   state: { editing: boolean; busy: boolean; dirty: boolean },
 ): RecordKeyboardIntent {
   if (!state.editing || state.busy) return null;
-  if (event.key === "Escape") return "cancel";
-  if (
-    event.key.toLowerCase() === "s"
-    && (event.ctrlKey || event.metaKey)
-    && !event.altKey
-    && !event.shiftKey
-    && state.dirty
-  ) return "save";
+  if (matchesConfiguredAction(event, "exit", ["general", "common"], ["esc"])) return "cancel";
+  if (state.dirty && matchesConfiguredAction(event, "save", ["common", "general"], ["ctrl+s", "meta+s"])) return "save";
   return null;
 }

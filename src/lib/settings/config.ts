@@ -18,7 +18,22 @@ export type SettingsResponse = {
   };
   i18n: { language: SettingsLanguage };
   connection: { grpc_endpoint: string };
+  keybindings: KeybindingsSettings;
   source: "defaults" | "config";
+};
+
+export type KeybindingsSettings = {
+  sections: Array<{
+    name: string;
+    mode: string;
+    bindings: Array<{ name: string; keys: string[] }>;
+  }>;
+  conflicts: Array<{
+    mode: string;
+    key: string;
+    first_action: string;
+    second_action: string;
+  }>;
 };
 
 export type SettingsPatch = Partial<{
@@ -32,7 +47,7 @@ export type SettingsPatch = Partial<{
 }>;
 
 export const DEFAULT_SETTINGS: SettingsDraft = {
-  theme: "ayu_dark",
+  theme: "catppuccin_frappe",
   language: "en",
   fontFamily: "",
   fontSize: 14,
