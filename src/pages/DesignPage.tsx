@@ -12,10 +12,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ArrowUp, ArrowDown, ShieldAlert, Wrench, History, Columns3 } from "lucide-react";
+import { ArrowUp, ArrowDown, ShieldAlert, Wrench, History, Columns3, FileText } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
+import { InvoiceTemplateMappingEditor } from "@/components/invoices/InvoiceTemplateMappingEditor";
+import type { ApplyInvoiceTemplateMapping } from "@/lib/invoiceTemplateMapping";
 
 type DetailColumn = {
   column_id: string;
@@ -112,7 +114,6 @@ export default function DesignPage() {
   const [templatePath, setTemplatePath] = useState("");
   const [templateCompilerVersion, setTemplateCompilerVersion] = useState("");
   const [typstStatus, setTypstStatus] = useState<{ available: boolean; version: string; error: string } | null>(null);
-  const [templateDisplay, setTemplateDisplay] = useState("");
   const [templateSampleJson, setTemplateSampleJson] = useState('{\n  "number": "INV-2026-001",\n  "issued_at": "2026-08-30",\n  "customer_name": "Example customer",\n  "items": []\n}');
   const [templatePreviewUrl, setTemplatePreviewUrl] = useState("");
   const [templatePreviewCompiler, setTemplatePreviewCompiler] = useState("");
@@ -122,6 +123,7 @@ export default function DesignPage() {
   const [templateCatalogueError, setTemplateCatalogueError] = useState("");
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [stagedAliases, setStagedAliases] = useState<Record<string, string>>({});
+  const [templateMapping, setTemplateMapping] = useState<{ fieldPaths: string[]; templateVersionId: string; versionLabel: string; candidate: boolean } | null>(null);
 
   const canAdjustDefinition = useMemo(() => !isSystemTable && !hasData, [isSystemTable, hasData]);
   const tableIsWritable = useMemo(() => !isSystemTable, [isSystemTable]);
@@ -140,6 +142,7 @@ export default function DesignPage() {
     setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
     setTemplatePreviewCompiler("");
     setReviewedTemplateSignature("");
+    setTemplateMapping(null);
   }
 
   useEffect(() => () => { if (templatePreviewUrl) URL.revokeObjectURL(templatePreviewUrl); }, [templatePreviewUrl]);
@@ -159,18 +162,11 @@ export default function DesignPage() {
     }
   }
 
-  async function enableInvoiceTemplate(name: string) {
-    if (!profile || !name) return;
+  async function reviewPublishedTemplate(template: InvoiceTemplateSummary) {
     setBusy(true); setError(""); setOk("");
     try {
-      const template = templateCatalogue.find((candidate) => candidate.templateName === name);
-      const res: any = await api.createFromTemplate({ profile_name: profile, template_name: name, row_display_columns: templateDisplay.split(",").map((value) => value.trim()).filter(Boolean) });
-      const root = (res.tables ?? []).find((generated: any) => !(generated.collection_path ?? generated.collectionPath));
-      const rootTable = root?.table_name ?? root?.tableName ?? template?.inputTableName ?? templateTable.trim();
-      if (!res.success) { setError(tr("msg-the-template-was-refused")); return; }
-      setOk(tr("msg-invoice-template-tables-generated"));
-      await loadInvoiceCatalogue();
-      if (rootTable) ws.setSelectedTable(rootTable, profile);
+      const fieldPaths = await api.parseInvoiceTemplateContract(template.sourceCode);
+      setTemplateMapping({ fieldPaths, templateVersionId: template.templateVersionId, versionLabel: `v${template.version}`, candidate: false });
     } catch (cause: any) { setError(translateError(cause)); } finally { setBusy(false); }
   }
 
@@ -184,7 +180,7 @@ export default function DesignPage() {
   }
 
   async function preflightInvoiceTemplate() {
-    if (!templatePath.trim()) throw new Error(tr("invoice-template-fields-required"));
+    if (!templateName.trim() || !templateTable.trim() || !templatePath.trim()) throw new Error(tr("invoice-template-fields-required"));
     const source = await api.renderTemplate(templatePath.trim()).catch((cause: any) => {
       throw new Error(tr("dynamic-could-not-read-value1-e", { value1: templatePath.trim(), e: cause }));
     });
@@ -204,7 +200,8 @@ export default function DesignPage() {
     if (!compilerVersion) throw new Error(tr("invoice-template-compiler-version-missing"));
     setTemplatePreviewCompiler(compilerVersion);
     setTemplateCompilerVersion(compilerVersion);
-    return { source: String(source), compilerVersion, signature: `${templateName.trim().toLocaleLowerCase()}\n${templateTable.trim().toLocaleLowerCase()}\n${compilerVersion}\n${JSON.stringify(sample)}\n${String(source)}` };
+    const fieldPaths = await api.parseInvoiceTemplateContract(String(source));
+    return { source: String(source), compilerVersion, fieldPaths, signature: `${templateName.trim().toLocaleLowerCase()}\n${templateTable.trim().toLocaleLowerCase()}\n${compilerVersion}\n${JSON.stringify(sample)}\n${String(source)}` };
   }
 
   async function previewInvoiceTemplate() {
@@ -212,10 +209,42 @@ export default function DesignPage() {
     try {
       const candidate = await preflightInvoiceTemplate();
       setReviewedTemplateSignature(candidate.signature);
+      setTemplateMapping({ fieldPaths: candidate.fieldPaths, templateVersionId: "", versionLabel: tr("invoice-mapping-new-version"), candidate: true });
       setOk(tr("invoice-template-preflight-ready"));
     } catch (cause: any) {
       clearTemplatePreview();
       setError(translateError(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyReviewedTemplateMapping(mapping: ApplyInvoiceTemplateMapping) {
+    if (!profile || !templateMapping) return;
+    setBusy(true); setError(""); setOk("");
+    try {
+      let versionId = templateMapping.templateVersionId;
+      if (templateMapping.candidate) {
+        if (isInvoiceTemplateEnabled(templateName)) throw new Error(tr("invoice-mapping-already-enabled"));
+        const candidate = await preflightInvoiceTemplate();
+        if (candidate.signature !== reviewedTemplateSignature) throw new Error(tr("invoice-template-review-required"));
+        const registered: any = await api.registerInvoiceTemplate(templateName.trim(), templateTable.trim(), candidate.source, candidate.compilerVersion);
+        const version = registered.template_version ?? registered.templateVersion;
+        versionId = String(version?.id ?? version?.template_version_id ?? version?.templateVersionId ?? "");
+      }
+      if (!versionId || !/^\d+$/.test(versionId) || versionId === "0") throw new Error(tr("print-invoice-template-version-missing"));
+      const response: any = await api.applyInvoiceTemplateTable(profile, templateName.trim(), versionId, mapping.tables, mapping.fieldBindings);
+      if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
+      const root = (response.tables ?? []).find((generated: any) => !(generated.collection_path ?? generated.collectionPath));
+      const rootTable = root?.table_name ?? root?.tableName ?? templateTable.trim();
+      setOk(tr("msg-invoice-template-tables-generated"));
+      setTemplateMapping(null);
+      await loadInvoiceCatalogue();
+      if (rootTable) ws.setSelectedTable(rootTable, profile);
+    } catch (cause: any) {
+      const message = translateError(cause);
+      setError(message);
+      throw new Error(message);
     } finally {
       setBusy(false);
     }
@@ -541,6 +570,7 @@ export default function DesignPage() {
           <TabsTrigger value="columns" className="whitespace-normal"><Columns3 className="mr-1 h-4 w-4" />{tr("admin-columns")}</TabsTrigger>
           <TabsTrigger value="presentation" className="whitespace-normal"><Wrench className="mr-1 h-4 w-4" />{tr("td-tab-presentation")}</TabsTrigger>
           <TabsTrigger value="profile" className="whitespace-normal">{tr("analytics-profile")}</TabsTrigger>
+          <TabsTrigger value="documents" className="whitespace-normal"><FileText className="mr-1 h-4 w-4" />{tr("nav-documents")}</TabsTrigger>
           <TabsTrigger value="history" className="whitespace-normal"><History className="mr-1 h-4 w-4" />{tr("nav-history")}</TabsTrigger>
         </TabsList>
 
@@ -655,6 +685,16 @@ export default function DesignPage() {
               }}>{busy ? tr("msg-working") : tr("msg-copy-profile")}</Button>
             </CardContent>
           </Card>
+          <Card className="border-destructive/50">
+            <CardHeader><CardTitle className="text-destructive">{tr("gui-danger-zone")}</CardTitle></CardHeader>
+            <CardContent className="flex flex-wrap gap-2">
+              <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={tr("design-type-table-to-confirm", { table })} className="w-full sm:w-[260px]" />
+              <Button variant="destructive" disabled={busy || deleteConfirmation !== table || !tableIsWritable} onClick={doDelete}>{busy ? tr("msg-deleting") : tr("msg-delete-this-table")}</Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="documents" className="space-y-4">
           <Card>
             <CardHeader><CardTitle>{tr("gui-table-from-invoice-template")}</CardTitle><CardDescription>{tr("gui-generates-a-table-family-from-a-typst-invoice-template-")}</CardDescription></CardHeader>
             <CardContent className="space-y-3">
@@ -669,7 +709,7 @@ export default function DesignPage() {
                     <SelectTrigger className="min-w-0 flex-1"><SelectValue placeholder={tr("invoice-select-published-template")} /></SelectTrigger>
                     <SelectContent>{templateCatalogue.map((template) => <SelectItem key={template.templateName} value={template.templateName}>{template.templateName} · v{template.version} · {template.inputTableName}</SelectItem>)}</SelectContent>
                   </Select>
-                  <Button variant="secondary" disabled={busy || !selectedCatalogueTemplate || isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName)} onClick={() => selectedCatalogueTemplate && enableInvoiceTemplate(selectedCatalogueTemplate.templateName)}>{selectedCatalogueTemplate && isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? tr("invoice-template-enabled") : tr("invoice-enable-for-profile")}</Button>
+                  <Button variant="secondary" disabled={busy || !selectedCatalogueTemplate || isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName)} onClick={() => selectedCatalogueTemplate && reviewPublishedTemplate(selectedCatalogueTemplate)}>{selectedCatalogueTemplate && isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? tr("invoice-template-enabled") : tr("invoice-review-mapping")}</Button>
                 </div>
                 {selectedCatalogueTemplate && <div className="flex flex-wrap gap-1.5 text-xs"><Badge variant={isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? "default" : "outline"}>{isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? tr("invoice-template-enabled") : tr("invoice-template-not-enabled")}</Badge><Badge variant="outline">{selectedCatalogueTemplate.compilerVersion || tr("invoice-compiler-unspecified")}</Badge>{selectedCatalogueTemplate.sourceSha256 && <Badge variant="outline">SHA-256 {selectedCatalogueTemplate.sourceSha256.slice(0, 12)}…</Badge>}{selectedCatalogueTemplate.createdAt && <span className="self-center text-muted-foreground">{selectedCatalogueTemplate.createdAt}</span>}</div>}
                 {selectedCatalogueTemplate && <details className="rounded-md border bg-background p-2 text-xs"><summary className="cursor-pointer font-medium">{tr("invoice-current-published-source", { version: String(selectedCatalogueTemplate.version) })}</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words"><code>{selectedCatalogueTemplate.sourceCode}</code></pre></details>}
@@ -689,45 +729,25 @@ export default function DesignPage() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <Input value={templateCompilerVersion} readOnly placeholder={tr("invoice-typst-version-placeholder")} className="w-full sm:w-[200px]" />
-                <Input value={templateDisplay} onChange={(e) => setTemplateDisplay(e.target.value)} placeholder={tr("gui-row-display-columns-comma-separated")} className="min-w-0 basis-full sm:flex-1" />
-                <Button disabled={busy} onClick={async () => {
-                  if (!templateName.trim() || !templateTable.trim() || !templatePath.trim()) { setError(tr("invoice-template-fields-required")); return; }
-                  setBusy(true);
-                  try {
-                    const wasEnabled = isInvoiceTemplateEnabled(templateName);
-                    const candidate = await preflightInvoiceTemplate();
-                    if (candidate.signature !== reviewedTemplateSignature) {
-                      setError(tr("invoice-template-review-required"));
-                      return;
-                    }
-                    if (selectedCatalogueTemplate && !window.confirm(tr("invoice-template-rollout-confirm", { name: selectedCatalogueTemplate.templateName, version: String(selectedCatalogueTemplate.version) }))) return;
-                    await api.registerInvoiceTemplate(templateName.trim(), templateTable.trim(), candidate.source, candidate.compilerVersion);
-                    if (wasEnabled) {
-                      setOk(tr("invoice-template-version-published"));
-                      await loadInvoiceCatalogue();
-                      return;
-                    }
-                    const res: any = await api.createFromTemplate({ profile_name: profile, template_name: templateName.trim(), row_display_columns: templateDisplay.split(",").map((s) => s.trim()).filter(Boolean) });
-                    const root = (res.tables ?? []).find((generated: any) => !(generated.collection_path ?? generated.collectionPath));
-                    const rootTable = root?.table_name ?? root?.tableName ?? templateTable.trim();
-                    if (res.success) { setOk(tr("msg-invoice-template-tables-generated")); await loadInvoiceCatalogue(); ws.setSelectedTable(rootTable, profile); }
-                    else setError(tr("msg-the-template-was-refused"));
-                  } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
-                }}>{busy ? tr("msg-working") : tr("invoice-publish-template")}</Button>
               </div>
               <p className="text-xs text-muted-foreground">{tr("invoice-template-publish-description")}</p>
-              {selectedCatalogueTemplate && <p className="text-xs text-amber-700 dark:text-amber-400">{tr("invoice-template-rollout-warning", { name: selectedCatalogueTemplate.templateName, version: String(selectedCatalogueTemplate.version) })}</p>}
               {typstStatus && <p className={`text-xs ${typstStatus.available ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>{typstStatus.available ? tr("invoice-typst-ready", { version: typstStatus.version }) : tr("invoice-typst-unavailable", { error: typstStatus.error })}</p>}
-              <pre className="overflow-x-auto rounded-lg border bg-muted/40 p-3 text-xs"><code>#let komp_ac_render(data) = [&#10;  = Invoice #data.number&#10;]</code></pre>
+              <pre className="overflow-x-auto rounded-lg border bg-muted/40 p-3 text-xs"><code>#let komp_ac_fields = (&#10;  &quot;invoice.number&quot;,&#10;  &quot;items[].description&quot;,&#10;)&#10;&#10;#let komp_ac_render(data) = [&#10;  = Invoice #data.number&#10;]</code></pre>
             </CardContent>
           </Card>
-          <Card className="border-destructive/50">
-            <CardHeader><CardTitle className="text-destructive">{tr("gui-danger-zone")}</CardTitle></CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={tr("design-type-table-to-confirm", { table })} className="w-full sm:w-[260px]" />
-              <Button variant="destructive" disabled={busy || deleteConfirmation !== table || !tableIsWritable} onClick={doDelete}>{busy ? tr("msg-deleting") : tr("msg-delete-this-table")}</Button>
-            </CardContent>
-          </Card>
+          {templateMapping && <InvoiceTemplateMappingEditor
+            key={`${templateName}:${templateTable}:${templateMapping.versionLabel}:${templateMapping.fieldPaths.join("|")}`}
+            profileName={profile}
+            templateName={templateName.trim()}
+            inputTableName={templateTable.trim()}
+            templateVersionLabel={templateMapping.versionLabel}
+            fieldPaths={templateMapping.fieldPaths}
+            columnTypes={columnTypes}
+            linkTargets={linkTargets}
+            busy={busy}
+            submitLabel={templateMapping.candidate ? tr("invoice-publish-and-apply") : tr("invoice-apply-mapping")}
+            onSubmit={applyReviewedTemplateMapping}
+          />}
         </TabsContent>
 
         <TabsContent value="history" className="space-y-3">

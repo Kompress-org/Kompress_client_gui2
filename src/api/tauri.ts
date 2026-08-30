@@ -102,12 +102,14 @@ export const api = {
   applyGrantShortcut: (role: string, shortcut: string) => invoke<any>("apply_grant_shortcut", { role, shortcut }),
 
   getTableDefinition: (profileName: string, tableName: string) => invoke<any>("get_table_definition", { profileName, tableName }),
+  parseInvoiceTemplateContract: (typstSource: string) => invoke<string[]>("parse_invoice_template_contract", { typstSource }),
+  applyInvoiceTemplateTable: (profileName: string, templateName: string, templateVersionId: RecordId, tables: any[], fieldBindings: any[]) =>
+    invoke<any>("apply_invoice_template_table", { profileName, templateName, templateVersionId: wireRecordId(templateVersionId), tables, fieldBindings }),
   putTableDefinition: (payload: any) => invoke<any>("put_table_definition", { payload }),
   addTableColumns: (payload: any) => invoke<any>("add_table_columns", { payload }),
   deleteTable: (profileName: string, tableName: string) => invoke<any>("delete_table", { profileName, tableName }),
   copyProfile: (payload: any) => invoke<any>("copy_profile", { payload }),
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
-  createFromTemplate: (payload: any) => invoke<any>("create_from_template", { payload }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
   setColumnFormVisibility: (payload: any) => invoke<any>("set_column_form_visibility", { payload }),
   createTable: (payload: any) => invoke<any>("create_table", { payload }),

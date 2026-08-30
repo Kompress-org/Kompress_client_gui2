@@ -2,6 +2,49 @@ use crate::state::AppState;
 use tauri::State;
 
 #[tauri::command]
+pub fn parse_invoice_template_contract(typst_source: String) -> Result<Vec<String>, String> {
+  komp_app::typst::parse_contract(&typst_source)
+    .map(|contract| contract.field_paths)
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn apply_invoice_template_table(
+  state: State<'_, AppState>,
+  profile_name: String,
+  template_name: String,
+  template_version_id: String,
+  tables: serde_json::Value,
+  field_bindings: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+  let template_version_id = template_version_id.trim().parse::<i64>()
+    .map_err(|_| format!("Invalid template version ID: {template_version_id}"))?;
+  if template_version_id <= 0 { return Err("Template version ID must be greater than zero".into()); }
+  let tables = serde_json::from_value(tables).map_err(|error| error.to_string())?;
+  let field_bindings = serde_json::from_value(field_bindings).map_err(|error| error.to_string())?;
+  let (channel, token) = {
+    let g = state.grpc.lock().unwrap();
+    let c = g.as_ref().ok_or("not connected")?;
+    (c.channel.clone(), c.auth_token.clone())
+  };
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|error| format!("{error:#}"))?;
+  client.auth_token = token;
+  let request = common::proto::komp_ac::table_definition::ApplyInvoiceTemplateTableRequest {
+    profile_name,
+    template_name,
+    tables,
+    field_bindings,
+    template_version_id,
+  };
+  let response = client.apply_invoice_template_table(request).await.map_err(|error| format!("{error:#}"))?;
+  let mut value = serde_json::to_value(response).map_err(|error| error.to_string())?;
+  if let Some(object) = value.as_object_mut() {
+    object.insert("template_version_id".into(), template_version_id.to_string().into());
+  }
+  Ok(value)
+}
+
+#[tauri::command]
 pub async fn get_table_definition(state: State<'_, AppState>, profile_name: String, table_name: String) -> Result<serde_json::Value, String> {
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
@@ -88,20 +131,6 @@ pub async fn get_column_history(state: State<'_, AppState>, profile_name: String
   };
   let req = common::proto::komp_ac::table_definition::GetColumnAliasRenameHistoryRequest { profile_name, table_definition_id };
   let resp = client.get_column_alias_rename_history(req).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn create_from_template(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
-  client.auth_token = token;
-  let req: common::proto::komp_ac::table_definition::CreateInvoiceTemplateTableRequest = serde_json::from_value(payload).map_err(|e| e.to_string())?;
-  let resp = client.create_invoice_template_table(req).await.map_err(|e| format!("{e:#}"))?;
   serde_json::to_value(resp).map_err(|e| e.to_string())
 }
 

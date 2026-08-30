@@ -534,7 +534,6 @@ dependencies = [
  "prost",
  "prost-build",
  "prost-types",
- "regex",
  "rust_decimal",
  "rusty-money",
  "serde",
