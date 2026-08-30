@@ -23,6 +23,7 @@ type Props = {
   templateName: string;
   inputTableName: string;
   templateVersionLabel: string;
+  heading: string;
   fieldPaths: string[];
   columnTypes: string[];
   linkTargets: string[];
@@ -103,7 +104,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
     <Card className="border-primary/40">
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2">
-          <CardTitle>{tr("invoice-mapping-heading")}</CardTitle>
+          <CardTitle>{props.heading}</CardTitle>
           <Badge variant="secondary">{props.templateVersionLabel}</Badge>
           <Badge variant="outline">{tr("invoice-mapping-field-count", { count: String(props.fieldPaths.length) })}</Badge>
         </div>
