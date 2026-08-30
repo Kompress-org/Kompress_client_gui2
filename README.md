@@ -1,4 +1,4 @@
-# client-gui-alt
+# client-gui2
 
 Tauri 2 + shadcn/ui port of `komp_ac/client-gui` (Slint).
 

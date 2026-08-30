@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-  client_gui_alt_lib::run()
+  client_gui2_lib::run()
 }
