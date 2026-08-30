@@ -2,13 +2,12 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 use toml_edit::{DocumentMut, Item};
+use komp_app::transport::DEFAULT_GRPC_ENDPOINT;
 
 const DEFAULT_THEME: &str = "ayu_dark";
 const DEFAULT_LANGUAGE: &str = "en";
 const DEFAULT_FONT_SIZE: i64 = 14;
 const DEFAULT_GPU_RENDERER: bool = true;
-const DEFAULT_GRPC_ENDPOINT: &str = "http://[::1]:50051";
-
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SettingsResponse {
   pub colors: ColorsSettings,
@@ -99,17 +98,8 @@ fn validate_language(value: String, path: &str) -> Result<String, String> {
 }
 
 fn validate_endpoint(value: &str) -> Result<String, String> {
-  let endpoint = value.trim();
-  if endpoint.is_empty() {
-    return Err("Invalid config setting 'connection.grpc_endpoint': endpoint cannot be empty.".into());
-  }
-  let scheme = endpoint.split_once("://").map(|(scheme, _)| scheme.to_ascii_lowercase());
-  if !matches!(scheme.as_deref(), Some("http") | Some("https")) {
-    return Err("Invalid config setting 'connection.grpc_endpoint': expected an HTTP or HTTPS endpoint.".into());
-  }
-  tonic::transport::Endpoint::from_shared(endpoint.to_string())
-    .map(|_| endpoint.to_string())
-    .map_err(|error| format!("Invalid config setting 'connection.grpc_endpoint': {error}."))
+  komp_app::transport::normalize_endpoint(value)
+    .map_err(|error| format!("Invalid config setting 'connection.grpc_endpoint': {error:#}."))
 }
 
 fn settings_from_document(doc: &DocumentMut, source: &'static str) -> Result<SettingsResponse, String> {
@@ -297,7 +287,7 @@ fn form_navigation_file() -> Result<std::path::PathBuf, String> {
 }
 
 fn valid_navigation_mode(value: &str) -> bool {
-  matches!(value, "id" | "position")
+  komp_app::navigation::UnfilteredNavigationMode::parse(value).is_some()
 }
 
 #[tauri::command]

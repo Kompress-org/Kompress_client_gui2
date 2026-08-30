@@ -13,7 +13,7 @@ impl AppState {
     let endpoint = std::env::var("GRPC_ENDPOINT")
       .ok()
       .or_else(configured_endpoint)
-      .unwrap_or_else(|| "http://[::1]:50051".into());
+      .unwrap_or_else(|| komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
     Self {
       grpc: Arc::new(Mutex::new(None)),
       endpoint: Arc::new(Mutex::new(endpoint)),

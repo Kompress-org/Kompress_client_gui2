@@ -1,9 +1,7 @@
 use crate::{grpc::GrpcClient, state::AppState};
-use serde::{Deserialize, Serialize};
+use komp_app::session::StoredAuthData;
+use serde::Serialize;
 use tauri::State;
-
-#[derive(Serialize, Deserialize, Clone)]
-pub struct LoginPayload { pub username: String, pub password: String }
 
 #[derive(Serialize, Clone)]
 pub struct AuthResponse {
@@ -13,12 +11,6 @@ pub struct AuthResponse {
   pub permissions_len: usize,
   pub timezone: String,
   pub phone_country: String,
-}
-
-fn validate_password_change(password: &str, confirmation: &str) -> Result<(), String> {
-  if password != confirmation { return Err("Passwords do not match".into()); }
-  if password.len() < 8 { return Err("Password must be at least 8 characters".into()); }
-  Ok(())
 }
 
 #[tauri::command]
@@ -53,13 +45,10 @@ pub async fn register(
   state: State<'_, AppState>,
   username: String, email: String, password: String, confirmation: String, timezone: String, phone_country: String,
 ) -> Result<AuthResponse, String> {
-  if !password.is_empty() || !confirmation.is_empty() {
-    validate_password_change(&password, &confirmation)?;
-  }
   let endpoint = state.endpoint.lock().unwrap().clone();
   let channel = crate::grpc::channel_for(&endpoint).await.map_err(|e| format!("{e:#}"))?;
   let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(|e| format!("{e:#}"))?;
-  let _ = auth.register(username.clone(), email, password.clone(), confirmation, timezone, phone_country).await.map_err(|e| format!("{e:#}"))?;
+  let _ = auth.register(username.clone(), email, Some(password.clone()), Some(confirmation), timezone, phone_country).await.map_err(|e| format!("{e:#}"))?;
   // auto-login after register
   login(state, username, password).await
 }
@@ -83,11 +72,11 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn change_password(state: State<'_, AppState>, current: String, replacement: String, confirmation: String) -> Result<(), String> {
-  validate_password_change(&replacement, &confirmation)?;
   let token = state.auth_token.lock().unwrap().clone().ok_or("not authenticated")?;
   let ch = state.grpc.lock().unwrap().as_ref().map(|c| c.channel.clone()).ok_or("not connected")?;
   let mut auth = crate::auth_client::AuthClient::with_channel(ch).await.map_err(|e| e.to_string())?;
-  auth.change_password(&token, current, replacement, confirmation).await.map_err(|e| format!("{e:#}"))
+  auth.change_password(&token, current, replacement, confirmation).await.map_err(|e| format!("{e:#}"))?;
+  Ok(())
 }
 
 #[tauri::command]
@@ -95,11 +84,11 @@ pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthRe
   let path = crate::storage::token_file().map_err(|e| e.to_string())?;
   if !path.exists() { return Ok(None); }
   let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-  let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-  let token = v.get("access_token").and_then(|x| x.as_str()).unwrap_or("").to_string();
-  let username = v.get("username").and_then(|x| x.as_str()).unwrap_or("").to_string();
-  let timezone = v.get("timezone").and_then(|x| x.as_str()).unwrap_or("").to_string();
-  let phone_country = v.get("phone_country").and_then(|x| x.as_str()).unwrap_or("").to_string();
+  let stored: StoredAuthData = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+  let token = stored.access_token;
+  let username = stored.username;
+  let timezone = stored.timezone;
+  let phone_country = stored.phone_country;
   if token.is_empty() { return Ok(None); }
   // validate token still good, refresh authorization
   let endpoint = state.endpoint.lock().unwrap().clone();
@@ -116,16 +105,16 @@ pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthRe
 fn persist_auth_full(resp: &common::proto::komp_ac::auth::LoginResponse, token: &str) -> anyhow::Result<()> {
   let path = crate::storage::token_file()?;
   std::fs::create_dir_all(path.parent().unwrap())?;
-  let v = serde_json::json!({
-    "access_token": token,
-    "user_id": resp.user_id,
-    "role": resp.role,
-    "username": resp.username,
-    "timezone": resp.timezone,
-    "phone_country": resp.phone_country,
-    "selected_profile": serde_json::Value::Null,
-  });
-  std::fs::write(&path, serde_json::to_string(&v)?)?;
+  let stored = StoredAuthData {
+    access_token: token.to_string(),
+    user_id: resp.user_id.clone(),
+    role: resp.role.clone(),
+    username: resp.username.clone(),
+    timezone: resp.timezone.clone(),
+    phone_country: resp.phone_country.clone(),
+    selected_profile: None,
+  };
+  std::fs::write(&path, serde_json::to_string(&stored)?)?;
   #[cfg(unix)] {
     use std::os::unix::fs::PermissionsExt;
     let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));

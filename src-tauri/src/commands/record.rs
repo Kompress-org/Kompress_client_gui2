@@ -1,17 +1,11 @@
 use crate::state::AppState;
+use common::grpc_error::{ERROR_REASON_METADATA_KEY, ROW_STALE_REASON};
 use tauri::State;
 
-// Kept in sync with common/src/grpc_error.rs in the backend repository. The
-// Tauri IPC crate intentionally contains only generated protobuf types.
-const ERROR_REASON_METADATA_KEY: &str = "komp-ac-error-reason";
-const ROW_STALE_REASON: &str = "row-stale";
-
 fn parse_navigation_mode(value: &str) -> Result<common::proto::komp_ac::tables_data::RowNavigationMode, String> {
-  match value {
-    "id" => Ok(common::proto::komp_ac::tables_data::RowNavigationMode::Id),
-    "position" => Ok(common::proto::komp_ac::tables_data::RowNavigationMode::Position),
-    _ => Err(format!("Unknown record navigation mode: {value}")),
-  }
+  komp_app::navigation::UnfilteredNavigationMode::parse(value)
+    .map(Into::into)
+    .ok_or_else(|| format!("Unknown record navigation mode: {value}"))
 }
 
 fn parse_record_id(value: &str) -> Result<i64, String> {
@@ -146,9 +140,11 @@ pub async fn create_record(state: State<'_, AppState>, profile_name: String, tab
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
   client.auth_token = token;
-  let map = json_to_value_map(data)?;
-  let op = crate::grpc::PostOperationLike::new();
-  let resp = client.post_table_data(profile_name, table_name, map, op.into()).await.map_err(|e| format!("{e:#}"))?;
+  let schema = client.get_table_structure(profile_name.clone(), table_name.clone()).await.map_err(|e| format!("{e:#}"))?;
+  let raw = json_to_string_map(data)?;
+  let map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(|e| format!("{e:#}"))?;
+  let operation = crate::grpc::PostOperation::new();
+  let resp = client.post_table_data(profile_name, table_name, map, operation).await.map_err(|e| format!("{e:#}"))?;
   json_with_string_field(resp, "inserted_id")
 }
 
@@ -162,7 +158,9 @@ pub async fn update_record(state: State<'_, AppState>, profile_name: String, tab
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
   client.auth_token = token;
-  let map = json_to_value_map(data)?;
+  let schema = client.get_table_structure(profile_name.clone(), table_name.clone()).await.map_err(|e| format!("{e:#}"))?;
+  let raw = json_to_string_map(data)?;
+  let map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(|e| format!("{e:#}"))?;
   let resp = client.put_table_data(profile_name, table_name, id, map, expected_revision).await.map_err(record_command_error)?;
   serde_json::to_value(resp).map_err(|e| e.to_string())
 }
@@ -210,19 +208,18 @@ pub async fn get_record_version(state: State<'_, AppState>, profile_name: String
   serde_json::to_value(resp).map_err(|e| e.to_string())
 }
 
-fn json_to_value_map(v: serde_json::Value) -> Result<std::collections::HashMap<String, common::proto::google::protobuf::Value>, String> {
-  use common::proto::google::protobuf::{Value, value::Kind};
+fn json_to_string_map(v: serde_json::Value) -> Result<std::collections::HashMap<String, String>, String> {
   let obj = v.as_object().ok_or("data must be object")?;
   let mut out = std::collections::HashMap::new();
   for (k, val) in obj {
-    let pv = match val {
-      serde_json::Value::String(s) => Value { kind: Some(Kind::StringValue(s.clone())) },
-      serde_json::Value::Number(n) => Value { kind: Some(Kind::StringValue(n.to_string())) },
-      serde_json::Value::Bool(b) => Value { kind: Some(Kind::BoolValue(*b)) },
-      serde_json::Value::Null => Value { kind: Some(Kind::NullValue(0)) },
-      _ => Value { kind: Some(Kind::StringValue(val.to_string())) },
+    let raw = match val {
+      serde_json::Value::String(value) => value.clone(),
+      serde_json::Value::Number(value) => value.to_string(),
+      serde_json::Value::Bool(value) => value.to_string(),
+      serde_json::Value::Null => String::new(),
+      _ => return Err(format!("Record field '{k}' must be a scalar value")),
     };
-    out.insert(k.clone(), pv);
+    out.insert(k.clone(), raw);
   }
   Ok(out)
 }

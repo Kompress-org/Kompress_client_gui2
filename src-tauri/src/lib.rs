@@ -1,6 +1,5 @@
 
 mod auth_client;
-mod authz;
 mod commands;
 mod grpc;
 mod state;

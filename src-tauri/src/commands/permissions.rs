@@ -133,7 +133,6 @@ pub async fn assign_user_role(state: State<'_, AppState>, username: String, role
 
 #[tauri::command]
 pub async fn reset_user_password(state: State<'_, AppState>, username: String, password: String, confirmation: String) -> Result<serde_json::Value, String> {
-  if password != confirmation { return Err("Passwords do not match".into()); }
   if username.trim().is_empty() { return Err("A username is required".into()); }
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();

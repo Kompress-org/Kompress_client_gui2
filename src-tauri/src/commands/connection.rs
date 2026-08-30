@@ -8,7 +8,7 @@ pub fn get_endpoint(state: State<AppState>) -> String {
 
 #[tauri::command]
 pub fn set_endpoint(state: State<AppState>, endpoint: String) -> Result<String, String> {
-  tonic::transport::Endpoint::from_shared(endpoint.clone()).map_err(|e| format!("Invalid endpoint: {e}"))?;
+  let endpoint = komp_app::transport::normalize_endpoint(&endpoint).map_err(|e| format!("Invalid endpoint: {e:#}"))?;
   *state.endpoint.lock().unwrap() = endpoint.clone();
   Ok(endpoint)
 }

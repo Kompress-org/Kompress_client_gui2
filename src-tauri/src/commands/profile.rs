@@ -1,9 +1,5 @@
 use crate::state::AppState;
-use serde::Serialize;
 use tauri::State;
-
-#[derive(Serialize)]
-pub struct ProfileTree { pub profiles: Vec<String> }
 
 #[tauri::command]
 pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<String>, String> {
