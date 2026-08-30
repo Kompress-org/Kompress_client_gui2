@@ -1,5 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -7,132 +7,373 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { open, save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { Printer, FileText, Eye, Download, RefreshCw } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { save } from "@tauri-apps/plugin-dialog";
+import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { Archive, Database, Download, Eye, FileCheck2, FileDown, FileJson, Printer, RefreshCw } from "lucide-react";
+import { invoiceCollectionScopes, rowFromSearchHit } from "@/lib/invoiceHydration";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
+import { invoiceFileStem } from "@/lib/invoiceIdentity";
+import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
+
+type InvoiceSource = { table_name: string; record_id: string };
+type HydrationSummary = { collections: number; linkedRecords: number; sourceRecords: number; warnings: string[] };
+
+function recordDataFromResponse(response: any): Record<string, unknown> | null {
+  const row = response?.row ?? response?.data ?? response;
+  const data = row?.data ?? row;
+  return data && typeof data === "object" && !Array.isArray(data) ? data : null;
+}
 
 export default function PrintPage() {
   const ws = useWorkspace();
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
   const table = ws.selectedTable;
-  const [templates, setTemplates] = useState<string[]>([]);
-  const [templatePath, setTemplatePath] = useState("");
-  const [recordId, setRecordId] = useState("");
-  const [outputPath, setOutputPath] = useState("");
-  const [preview, setPreview] = useState("");
-  const [previewTruncated, setPreviewTruncated] = useState(false);
+  const activeRecord = ws.recordBuffers.find((buffer) => buffer.key === ws.activeRecordBufferKey);
+  const initialRecordId = activeRecord?.profile === profile && activeRecord.table === table && !activeRecord.version
+    ? String(activeRecord.id ?? "")
+    : "";
+  const [templates, setTemplates] = useState<InvoiceTemplateSummary[]>([]);
+  const [templateName, setTemplateName] = useState("");
+  const [recordId, setRecordId] = useState(initialRecordId);
+  const [invoiceJson, setInvoiceJson] = useState("");
+  const [savedInvoiceJson, setSavedInvoiceJson] = useState("");
+  const [loadedRecordId, setLoadedRecordId] = useState("");
+  const [loadedTemplateVersion, setLoadedTemplateVersion] = useState<number | null>(null);
+  const [additionalSources, setAdditionalSources] = useState<InvoiceSource[]>([]);
+  const [hydrationSummary, setHydrationSummary] = useState<HydrationSummary | null>(null);
+  const [warningsAcknowledged, setWarningsAcknowledged] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [generatedDocumentId, setGeneratedDocumentId] = useState("");
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [loadingRecord, setLoadingRecord] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [rendering, setRendering] = useState(false);
+  const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
+  const [pdfUrl, setPdfUrl] = useState("");
+  const [compilerVersion, setCompilerVersion] = useState("");
+  const [compilerMismatch, setCompilerMismatch] = useState("");
+
+  const compatibleTemplates = useMemo(
+    () => templates.filter((template) => template.inputTableName === table),
+    [table, templates],
+  );
+  const selectedTemplate = compatibleTemplates.find((template) => template.templateName === templateName);
+  const invoiceReviewData = useMemo(() => {
+    try {
+      const data = JSON.parse(invoiceJson);
+      return data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : null;
+    } catch { return null; }
+  }, [invoiceJson]);
+
+  function clearPdfPreview() {
+    setPdfBytes(null);
+    setPdfUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return "";
+    });
+    setCompilerVersion("");
+    setCompilerMismatch("");
+  }
+
+  useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
+
+  async function loadTemplates() {
+    if (!profile) return;
+    setLoadingTemplates(true);
+    setError("");
+    try {
+      const response = await api.listEnabledDocumentTemplates(profile);
+      const next = invoiceTemplatesFromResponse(response);
+      const compatible = next.filter((template) => template.inputTableName === table);
+      setTemplates(next);
+      setTemplateName((current) => compatible.some((template) => template.templateName === current)
+        ? current
+        : compatible[0]?.templateName ?? "");
+    } catch (cause: any) {
+      setTemplates([]);
+      setTemplateName("");
+      setError(translateError(cause));
+    } finally {
+      setLoadingTemplates(false);
+    }
+  }
 
   useEffect(() => {
-    // Discover available templates via known backend list if provided
-    // Fallback: leave empty and let user browse
-    api.getTableScripts(profile || "", table || "").catch(() => null);
-  }, [profile, table]);
-
-  async function pickTemplate() {
-    const p = await open({ filters: [{ name: "Typst", extensions: ["typ", "txt", "html"] }] });
-    if (typeof p === "string") setTemplatePath(p);
-  }
-  async function pickOutput() {
-    const p = await save({ defaultPath: "output.pdf" });
-    if (typeof p === "string") setOutputPath(p);
-  }
-  async function render() {
-    if (!templatePath.trim()) { setError(tr("msg-choose-a-template-file")); return; }
-    setBusy(true);
-    setError("");
+    setRecordId(initialRecordId);
+    setInvoiceJson("");
+    setSavedInvoiceJson("");
+    setLoadedRecordId("");
+    setLoadedTemplateVersion(null);
+    setAdditionalSources([]);
+    setHydrationSummary(null);
+    setWarningsAcknowledged(false);
+    clearPdfPreview();
     setSuccess("");
+    setGeneratedDocumentId("");
+    if (profile) void loadTemplates();
+    else { setTemplates([]); setTemplateName(""); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, table, initialRecordId]);
+
+  async function loadRecord() {
+    const normalizedId = recordId.trim();
+    if (!profile || !table || !normalizedId) { setError(tr("print-invoice-record-required")); return; }
+    if (!confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
+    setLoadingRecord(true); setError(""); setSuccess("");
+    setGeneratedDocumentId("");
+    setWarningsAcknowledged(false);
     try {
-      // Backend renderTemplate reads the Typst source and hydrates current/linked/related context
-      // like the TUI text-template does. We pass the path; backend resolves profile/table/record.
-      let t: string = await api.renderTemplate(templatePath.trim());
-      // If a specific record is targeted, the backend's render can be scoped via the file's
-      // embedded profile/table; for now we just render the template as-is and show a hint.
-      if (t.length > 8000) {
-        setPreview(t.slice(0, 8000) + "\n" + tr("print-preview-truncated-suffix"));
-        setPreviewTruncated(true);
-      } else {
-        setPreview(t);
-        setPreviewTruncated(false);
+      if (!selectedTemplate) throw new Error(tr("print-invoice-template-required"));
+      const [response, details] = await Promise.all([
+        api.getRecord(profile, table, normalizedId),
+        api.getProfileDetails(profile),
+      ]);
+      const data = recordDataFromResponse(response);
+      if (!data) throw new Error(tr("print-invoice-record-malformed"));
+      const actualId = String(data.id ?? response?.row?.id ?? normalizedId);
+      const tableDetails = new Map<string, any>((details?.tables ?? []).map((detail: any) => [String(detail.name), detail]));
+      const rawCache = new Map<string, Promise<Record<string, unknown> | null>>();
+      const sources = new Map<string, InvoiceSource>();
+      const warnings: string[] = [];
+      let linkedRecords = 0;
+
+      const loadRaw = (targetTable: string, targetId: string) => {
+        const key = `${targetTable}:${targetId}`;
+        const existing = rawCache.get(key);
+        if (existing) return existing;
+        const pending = api.getRecord(profile, targetTable, targetId)
+          .then(recordDataFromResponse)
+          .catch((cause: any) => {
+            warnings.push(tr("print-invoice-linked-load-failed", { table: targetTable, id: targetId, error: translateError(cause) }));
+            return null;
+          });
+        rawCache.set(key, pending);
+        return pending;
+      };
+
+      const hydrateLinks = async (
+        row: Record<string, unknown>,
+        rowTable: string,
+        ignoredTarget: string | null,
+        depth: number,
+        ancestry: ReadonlySet<string>,
+      ): Promise<Record<string, unknown>> => {
+        const hydrated = { ...row };
+        const definition = tableDetails.get(rowTable);
+        const columns: any[] = definition?.columns ?? [];
+        for (const column of columns) {
+          const fieldType = String(column?.field_type ?? column?.fieldType ?? "");
+          const link = /^link\(([^()]+)\)$/i.exec(fieldType)?.[1]?.trim();
+          if (!link) continue;
+          if (link === ignoredTarget) { delete hydrated[column.name]; continue; }
+          const linkedId = String(row[column.name] ?? "").trim();
+          if (!linkedId || linkedId === "0" || depth >= 4) continue;
+          const key = `${link}:${linkedId}`;
+          if (ancestry.has(key)) continue;
+          const linked = await loadRaw(link, linkedId);
+          if (!linked) continue;
+          linkedRecords += 1;
+          sources.set(key, { table_name: link, record_id: linkedId });
+          hydrated[column.name] = await hydrateLinks(linked, link, null, depth + 1, new Set([...ancestry, key]));
+        }
+        return hydrated;
+      };
+
+      const root = await hydrateLinks(data, table, null, 0, new Set([`${table}:${actualId}`]));
+      const scopes = invoiceCollectionScopes(selectedTemplate.sourceCode, table);
+      const rowsByScope = new Map<string, Array<Record<string, unknown>>>();
+      let collectionRows = 0;
+      for (const scope of scopes) {
+        if (!tableDetails.has(scope.tableName)) {
+          warnings.push(tr("print-invoice-child-table-missing", { table: scope.tableName }));
+          continue;
+        }
+        const parents = scope.parentCollectionPath ? rowsByScope.get(scope.parentCollectionPath) ?? [] : [root];
+        const scopeRows: Array<Record<string, unknown>> = [];
+        for (const parent of parents) {
+          const parentId = String(parent.id ?? "").trim();
+          if (!parentId) continue;
+          try {
+            const result: any = await api.searchTableByColumn(profile, scope.tableName, scope.parentTableName, parentId, 501);
+            const hits: any[] = result?.hits ?? [];
+            const total = Number(result?.total_count ?? result?.totalCount ?? hits.length);
+            if (total > 500) warnings.push(tr("print-invoice-child-limit", { table: scope.tableName, count: String(total) }));
+            const children = (await Promise.all(hits.slice(0, 500).map(async (hit) => {
+              const child = rowFromSearchHit(hit);
+              if (!child) return null;
+              const childId = String(child.id ?? hit.id ?? "").trim();
+              if (childId) sources.set(`${scope.tableName}:${childId}`, { table_name: scope.tableName, record_id: childId });
+              return hydrateLinks(child, scope.tableName, scope.parentTableName, 0, new Set([`${scope.tableName}:${childId}`]));
+            }))).filter((child): child is Record<string, unknown> => child !== null);
+            parent[scope.collectionKey] = children;
+            scopeRows.push(...children);
+            collectionRows += children.length;
+          } catch (cause: any) {
+            warnings.push(tr("print-invoice-child-load-failed", { table: scope.tableName, error: translateError(cause) }));
+          }
+        }
+        rowsByScope.set(scope.collectionPath, scopeRows);
       }
-      setError("");
-      if (recordId.trim()) setSuccess(tr("dynamic-preview-rendered-for-profile-table-value3-template-valu", { profile: profile, table: table, value3: recordId.trim(), value4: templatePath.trim() }));
-      else setSuccess(tr("dynamic-preview-rendered-template-value1", { value1: templatePath.trim() }));
-    } catch(e:any){ setError(translateError(e)); } finally { setBusy(false); }
+      const hydratedJson = JSON.stringify(root, null, 2);
+      setInvoiceJson(hydratedJson);
+      setSavedInvoiceJson(hydratedJson);
+      clearPdfPreview();
+      setAdditionalSources([...sources.values()]);
+      setHydrationSummary({ collections: collectionRows, linkedRecords, sourceRecords: sources.size + 1, warnings });
+      setLoadedRecordId(actualId);
+      setLoadedTemplateVersion(selectedTemplate.version);
+      setRecordId(actualId);
+    } catch (cause: any) {
+      setLoadedRecordId("");
+      setLoadedTemplateVersion(null);
+      setInvoiceJson("");
+      setSavedInvoiceJson("");
+      clearPdfPreview();
+      setAdditionalSources([]);
+      setHydrationSummary(null);
+      setError(translateError(cause));
+    } finally { setLoadingRecord(false); }
   }
-  async function doExport() {
-    if (!preview) { setError(tr("msg-render-a-preview-first")); return; }
-    if (!outputPath.trim()) { setError(tr("msg-choose-an-output-path")); return; }
-    setBusy(true);
-    setError("");
-    try { await writeTextFile(outputPath.trim(), preview); setSuccess(tr("dynamic-exported-to-value1", { value1: outputPath.trim() })); setError(""); } catch(e:any){ setError(translateError(e)); } finally { setBusy(false); }
+
+  async function generateInvoice() {
+    if (!profile || !table || !selectedTemplate) { setError(tr("print-invoice-template-required")); return; }
+    if (!loadedRecordId || loadedRecordId !== recordId.trim()) { setError(tr("print-invoice-load-record-first")); return; }
+    if (loadedTemplateVersion !== selectedTemplate.version) { setError(tr("print-invoice-template-changed")); return; }
+    if (hydrationSummary?.warnings.length && !warningsAcknowledged) { setError(tr("print-invoice-warnings-required")); return; }
+    let data: unknown;
+    try {
+      data = JSON.parse(invoiceJson);
+      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error();
+    } catch { setError(tr("print-invoice-json-invalid")); return; }
+
+    setGenerating(true); setError(""); setSuccess("");
+    try {
+      await compilePdf(JSON.stringify(data));
+      if (!selectedTemplate.templateVersionId) throw new Error(tr("print-invoice-template-version-missing"));
+      const response: any = await api.generateInvoiceDocument(profile, table, loadedRecordId, selectedTemplate.templateName, selectedTemplate.templateVersionId, JSON.stringify(data), additionalSources);
+      const documentId = response?.document_id ?? response?.documentId;
+      const version = response?.version_number ?? response?.versionNumber;
+      setSuccess(tr("print-invoice-generated", { documentId: String(documentId ?? "?"), version: String(version ?? 1) }));
+      setGeneratedDocumentId(String(documentId ?? ""));
+      setSavedInvoiceJson(invoiceJson);
+    } catch (cause: any) {
+      setError(translateError(cause));
+    } finally { setGenerating(false); }
+  }
+
+  async function exportJson() {
+    if (!invoiceJson) return;
+    try {
+      const path = await save({ defaultPath: `${invoiceFileStem(table || "invoice", loadedRecordId, invoiceJson)}.json` });
+      if (path) await writeTextFile(path, invoiceJson);
+    } catch (cause: any) { setError(translateError(cause)); }
+  }
+
+  async function renderPdf() {
+    if (!selectedTemplate || !invoiceJson) return;
+    setRendering(true); setError("");
+    try {
+      await compilePdf(invoiceJson);
+    } catch (cause: any) {
+      clearPdfPreview();
+      setError(translateError(cause));
+    } finally { setRendering(false); }
+  }
+
+  async function compilePdf(dataJson: string) {
+    if (!selectedTemplate) throw new Error(tr("print-invoice-template-required"));
+    const response = await api.renderInvoicePdf(selectedTemplate.sourceCode, dataJson);
+    const bytes = response.pdf instanceof Uint8Array ? response.pdf : Uint8Array.from(response.pdf);
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    setPdfUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
+    setPdfBytes(bytes);
+    setCompilerVersion(response.compiler_version);
+    setCompilerMismatch(selectedTemplate.compilerVersion && !response.compiler_version.includes(selectedTemplate.compilerVersion)
+      ? tr("print-invoice-compiler-mismatch", { expected: selectedTemplate.compilerVersion, actual: response.compiler_version })
+      : "");
+  }
+
+  async function savePdf() {
+    if (!pdfBytes) return;
+    try {
+      const path = await save({ defaultPath: `${invoiceFileStem(table || "invoice", loadedRecordId, invoiceJson)}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+      if (path) await writeFile(path, pdfBytes);
+    } catch (cause: any) { setError(translateError(cause)); }
+  }
+
+  if (!profile || !table) {
+    return (
+      <div className="space-y-4">
+        <div><h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><Printer className="h-6 w-6 text-primary" />{tr("nav-print")}</h1><p className="text-sm text-muted-foreground">{tr("print-invoice-subtitle")}</p></div>
+        <Card className="border-dashed"><CardContent className="space-y-2 py-10 text-center"><Database className="mx-auto h-8 w-8 text-muted-foreground" /><p className="text-sm font-medium">{tr("gui-no-table-selected")}</p><Button size="sm" variant="outline" onClick={() => window.location.hash = "#/tables"}>{tr("gui-go-to-tables")}</Button></CardContent></Card>
+      </div>
+    );
   }
 
   return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
+    <div data-dirty={invoiceJson !== savedInvoiceJson ? "true" : undefined} className="min-w-0 max-w-6xl space-y-4 overflow-x-hidden">
       <div className="flex flex-wrap items-end gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Printer className="h-6 w-6 text-primary" />{tr("nav-print")}</h1>
-          <p className="text-sm text-muted-foreground">{tr("gui-text-template-preview-and-export-with-current-linked-an")}</p>
-        </div>
-        {(profile || table) && <Badge variant="secondary" className="ml-auto">{profile || "—"} / {table || "—"}</Badge>}
+        <div><h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><Printer className="h-6 w-6 text-primary" />{tr("print-invoice-title")}</h1><p className="text-sm text-muted-foreground">{tr("print-invoice-subtitle")}</p></div>
+        <Badge variant="secondary" className="ml-auto">{profile} / {table}</Badge>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
-      {success && <Alert><AlertDescription className="whitespace-pre-wrap">{success}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertTitle>{tr("msg-error")}</AlertTitle><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {success && <Alert><FileCheck2 className="h-4 w-4" /><AlertTitle>{tr("print-invoice-ready")}</AlertTitle><AlertDescription className="flex flex-wrap items-center gap-3"><span>{success}</span>{generatedDocumentId && <Button size="sm" variant="outline" onClick={() => window.location.hash = `#/documents?document=${encodeURIComponent(generatedDocumentId)}`}><Archive className="mr-2 h-4 w-4" />{tr("print-invoice-open-archive")}</Button>}</AlertDescription></Alert>}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><FileText className="h-4 w-4" />{tr("gui-template")}</CardTitle>
-          <CardDescription>{tr("gui-typst-template-rendering-backend-hydrates-the-template-")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2">
-            <div className="space-y-1">
-              <Label>{tr("gui-template-file")}</Label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input value={templatePath} onChange={(e)=>setTemplatePath(e.target.value)} placeholder={tr("gui-template-path-e-g-path-to-invoice-typ")} className="flex-1 font-mono text-xs" />
-                <Button variant="outline" onClick={pickTemplate}>{tr("gui-browse")}</Button>
-              </div>
+      <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(20rem,0.8fr)_minmax(0,1.2fr)]">
+        <Card>
+          <CardHeader><CardTitle>{tr("print-invoice-source-heading")}</CardTitle><CardDescription>{tr("print-invoice-source-description")}</CardDescription></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2"><Label htmlFor="invoice-template">{tr("print-invoice-template")}</Label><Button className="ml-auto h-7 px-2" size="sm" variant="ghost" onClick={loadTemplates} disabled={loadingTemplates}><RefreshCw className={`mr-1 h-3.5 w-3.5 ${loadingTemplates ? "animate-spin" : ""}`} />{tr("gui-refresh")}</Button></div>
+              <Select value={templateName} onValueChange={(value) => { if (!confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return; setTemplateName(value); setLoadedRecordId(""); setLoadedTemplateVersion(null); setInvoiceJson(""); setSavedInvoiceJson(""); setAdditionalSources([]); setHydrationSummary(null); setWarningsAcknowledged(false); clearPdfPreview(); setSuccess(""); setGeneratedDocumentId(""); }} disabled={loadingTemplates || compatibleTemplates.length === 0}>
+                <SelectTrigger id="invoice-template"><SelectValue placeholder={tr("print-invoice-template-placeholder")} /></SelectTrigger>
+                <SelectContent>{compatibleTemplates.map((template) => <SelectItem key={template.templateName} value={template.templateName}>{template.templateName} · v{template.version}</SelectItem>)}</SelectContent>
+              </Select>
+              {!loadingTemplates && compatibleTemplates.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-400">{tr("print-invoice-no-compatible-template")}</p>}
             </div>
-            <div className="space-y-1">
-              <Label>{tr("gui-record-optional")}</Label>
-              <Input value={recordId} onChange={(e)=>setRecordId(e.target.value)} placeholder={tr("gui-record-id-e-g-42")} className="w-full font-mono text-xs md:w-40" />
+            <div className="space-y-1.5">
+              <Label htmlFor="invoice-record-id">{tr("print-invoice-record")}</Label>
+              <div className="flex gap-2"><Input id="invoice-record-id" value={recordId} onChange={(event) => { setRecordId(event.target.value); setWarningsAcknowledged(false); setSuccess(""); setGeneratedDocumentId(""); }} placeholder={tr("gui-record-id-e-g-42")} className="font-mono" /><Button variant="secondary" onClick={loadRecord} disabled={loadingRecord || !recordId.trim()}><FileJson className="mr-2 h-4 w-4" />{loadingRecord ? tr("msg-loading") : tr("print-invoice-load-record")}</Button></div>
+              <p className="text-xs text-muted-foreground">{tr("print-invoice-current-record-hint")}</p>
             </div>
-          </div>
+            {hydrationSummary && <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+              <div className="flex flex-wrap gap-1.5"><Badge variant="secondary">{tr("print-invoice-collection-count", { count: String(hydrationSummary.collections) })}</Badge><Badge variant="secondary">{tr("print-invoice-linked-count", { count: String(hydrationSummary.linkedRecords) })}</Badge><Badge variant="outline">{tr("print-invoice-source-count", { count: String(hydrationSummary.sourceRecords) })}</Badge></div>
+              {hydrationSummary.warnings.map((warning, index) => <p key={`${index}:${warning}`} className="text-xs text-amber-700 dark:text-amber-400">{warning}</p>)}
+              {hydrationSummary.warnings.length > 0 && <Label className="flex items-start gap-2 text-xs font-medium"><Checkbox checked={warningsAcknowledged} onCheckedChange={(value) => setWarningsAcknowledged(!!value)} /><span>{tr("print-invoice-warnings-acknowledge")}</span></Label>}
+            </div>}
+            {loadedRecordId && selectedTemplate && loadedTemplateVersion !== selectedTemplate.version && <p className="text-xs text-amber-700 dark:text-amber-400">{tr("print-invoice-template-changed")}</p>}
+            <Separator />
+            <Button className="w-full" onClick={generateInvoice} disabled={generating || !!success || !selectedTemplate || !loadedRecordId || !invoiceJson || loadedTemplateVersion !== selectedTemplate.version || (!!hydrationSummary?.warnings.length && !warningsAcknowledged)}><FileCheck2 className="mr-2 h-4 w-4" />{generating ? tr("print-invoice-generating") : tr("print-invoice-generate")}</Button>
+            <p className="text-xs text-muted-foreground">{tr("print-invoice-generate-description")}</p>
+          </CardContent>
+        </Card>
 
-          <div className="space-y-1">
-            <Label>{tr("gui-output-path")}</Label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input value={outputPath} onChange={(e)=>setOutputPath(e.target.value)} placeholder={tr("gui-output-path-e-g-tmp-output-pdf")} className="flex-1 font-mono text-xs" />
-              <Button variant="outline" onClick={pickOutput}>{tr("gui-choose")}</Button>
+        <Card className="min-w-0">
+          <CardHeader>
+            <div className="flex flex-wrap items-center gap-2"><CardTitle>{tr("print-invoice-data-heading")}</CardTitle>{loadedRecordId && <Badge variant="outline" className="font-mono">#{loadedRecordId}</Badge>}<Button className="ml-auto" size="sm" variant="outline" onClick={exportJson} disabled={!invoiceJson}><Download className="mr-2 h-4 w-4" />{tr("print-invoice-export-json")}</Button></div>
+            <CardDescription>{tr("print-invoice-data-description")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {invoiceReviewData && <details open className="space-y-2"><summary className="cursor-pointer text-sm font-medium">{tr("invoice-readable-review")}</summary><InvoiceDataReview data={invoiceReviewData} /></details>}
+            <Label htmlFor="invoice-json-editor">{tr("invoice-exact-json")}</Label>
+            <Textarea id="invoice-json-editor" value={invoiceJson} onChange={(event) => { setInvoiceJson(event.target.value); clearPdfPreview(); setSuccess(""); setGeneratedDocumentId(""); }} placeholder={tr("print-invoice-data-placeholder")} spellCheck={false} className="h-[clamp(18rem,40vh,30rem)] resize-y whitespace-pre font-mono text-xs" />
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={renderPdf} disabled={rendering || !selectedTemplate || !invoiceJson}><Eye className="mr-2 h-4 w-4" />{rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf")}</Button>
+              <Button variant="outline" onClick={savePdf} disabled={!pdfBytes}><FileDown className="mr-2 h-4 w-4" />{tr("print-invoice-save-pdf")}</Button>
+              {compilerVersion && <span className="ml-auto self-center text-xs text-muted-foreground">{compilerVersion}</span>}
             </div>
-          </div>
-
-          <Separator />
-
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={render} disabled={busy || !templatePath.trim()}><Eye className="mr-2 h-4 w-4" /> {busy ? tr("msg-rendering") : tr("msg-render-preview")}</Button>
-            <Button onClick={doExport} disabled={busy || !preview}><Download className="mr-2 h-4 w-4" />{tr("gui-export-output")}</Button>
-            <Button variant="ghost" size="sm" className="ml-auto" onClick={() => { setPreview(""); setError(""); setSuccess(""); setPreviewTruncated(false); }}>{tr("gui-clear-preview")}</Button>
-          </div>
-
-          {previewTruncated && <p className="text-xs text-amber-600">{tr("gui-preview-truncated-to-8-000-chars-export-to-see-the-full")}</p>}
-
-          <div className="space-y-1">
-            <Label>{tr("gui-preview")}</Label>
-            <div className="max-w-full overflow-hidden rounded-lg border bg-muted/30">
-              <Textarea value={preview} onChange={(e)=>setPreview(e.target.value)} placeholder={tr("gui-preview-will-appear-here-after-rendering-edit-locally-b")} className="h-[clamp(20rem,50vh,34rem)] min-h-0 max-w-full resize-y overflow-auto border-0 bg-transparent font-mono text-xs focus-visible:ring-0" />
-            </div>
-            <p className="text-xs text-muted-foreground">{tr("gui-the-backend-renders-the-template-with-the-same-steel-co")}</p>
-          </div>
-        </CardContent>
-      </Card>
+            {compilerMismatch && <p className="text-xs text-amber-700 dark:text-amber-400">{compilerMismatch}</p>}
+            {pdfUrl && <div className="overflow-hidden rounded-lg border bg-muted/20"><object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full"><p className="p-4 text-sm text-muted-foreground">{tr("print-invoice-preview-unavailable")}</p></object></div>}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

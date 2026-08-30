@@ -55,6 +55,7 @@
               pkgs.pkg-config
               pkgs.cmake
               pkgs.protobuf
+              pkgs.typst
               pkgs.llvmPackages.clang
               pkgs.llvmPackages.libclang.lib
             ] ++ tauriLibraries;

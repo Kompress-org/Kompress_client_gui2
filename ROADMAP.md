@@ -51,6 +51,54 @@ its own merge request.
   archive identity, labeled field values, isolated loading and error states,
   and optional raw JSON diagnostics.
 
+## Invoice workflow
+
+- [x] Let administrators publish a versioned Typst invoice template from a
+  local source file, enable it for a profile, and provision its complete table
+  family in one guided action.
+- [x] Show administrators the authoritative published template catalogue and
+  per-profile enablement state, with safe first-time enablement and automatic
+  rollout of newly published immutable versions.
+- [x] Require the exact candidate Typst source to render successfully with
+  editable representative JSON before an administrator can publish or roll it
+  out, with an in-app PDF review surface.
+- [x] Generate an immutable invoice-data snapshot from an exact committed row
+  and the profile's enabled template, preserving 64-bit row and document IDs
+  across the JavaScript/native boundary.
+- [x] Pin generation to the immutable template version the accountant loaded,
+  rejecting an administrator rollout race instead of archiving against an
+  unreviewed version.
+- [x] Make the document archive show the actual invoice JSON and authoritative
+  source/version metadata, export exact versions, and save corrections as new
+  immutable snapshot versions.
+- [x] Open the exact newly generated document from the generation success handoff
+  instead of making accountants locate it again in the archive list.
+- [x] Let accountants open every archived invoice source record directly from
+  its provenance metadata without losing unsaved correction work.
+- [x] Scope archive queries on the server before applying their result limit,
+  so busy installations do not silently hide a table's older invoices.
+- [x] Let accountants switch safely between a current-table archive and the
+  complete profile invoice archive without discarding unsaved corrections.
+- [x] Make the archive searchable by invoice number, payload, source record, or
+  document ID, and use recognizable invoice numbers in labels and portable
+  JSON/PDF filenames.
+- [x] Navigate exact historical document versions, reproduce each with its
+  original stored template, and keep historical JSON read-only so a correction
+  cannot accidentally fork stale invoice data.
+- [x] Render current and archived invoice data through the exact stored Typst
+  source into an isolated compiler workspace, with in-app PDF preview, export,
+  compiler-version warnings, and explicit compiler diagnostics.
+- [ ] Smoke-test PDF rendering in packaged Linux/macOS builds, including font
+  availability, embedded-viewer fallback, and the configured Typst executable.
+- [x] Hydrate linked records and nested generated child-table collections into
+  invoice data with exact relationship filters, source provenance, bounded-row
+  warnings, and a reviewable JSON surface instead of requiring manual assembly.
+- [x] Present generated and archived invoice data as a bounded, readable nested
+  review while retaining the exact JSON editor/export for precision and audit.
+- [x] Require accountants to acknowledge incomplete hydration explicitly, and
+  compile the exact PDF before archiving either a generated invoice or a
+  corrected immutable version.
+
 ## Optional spreadsheet workspace
 
 - [ ] Add a per-table setting for an optional spreadsheet-like view while

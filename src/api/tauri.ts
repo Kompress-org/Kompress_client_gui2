@@ -53,6 +53,8 @@ export const api = {
     invoke<SearchResponse>("search", { profileName, tableName, freeQuery, limit, offset }),
   searchTable: (profileName: string, tableName: string, textQuery: string, limit?: number) =>
     invoke<SearchTableResponse>("search_table", { profileName, tableName, textQuery, limit }),
+  searchTableByColumn: (profileName: string, tableName: string, columnName: string, value: string, limit?: number) =>
+    invoke<SearchTableResponse>("search_table_by_column", { profileName, tableName, columnName, value, limit }),
   searchVersions: (profileName: string, tableName: string | null, freeQuery: string, limit?: number, offset?: number, versionScope?: number) =>
     invoke<any>("search_versions", { profileName, tableName, freeQuery, limit, offset, versionScope }),
   searchJournals: (profileName: string, nameQuery: string, pageSize: number, pageToken: string) =>
@@ -64,11 +66,18 @@ export const api = {
   previewExport: (profileName: string, tableName: string, includeSystem?: boolean) => invoke<any>("preview_export", { profileName, tableName, includeSystem }),
   exportCsv: (profileName: string, tableName: string, directory: string, filename: string, includeSystem?: boolean) => invoke<any>("export_csv", { profileName, tableName, directory, filename, includeSystem }),
 
-  listDocuments: (profileName: string, tableName: string) => invoke<any>("list_documents", { profileName, tableName }),
-  getDocument: (id: number) => invoke<any>("get_document", { id }),
-  getDocumentVersion: (id: number, version: number) => invoke<any>("get_document_version", { id, version }),
+  listDocuments: (profileName: string, tableName: string | null) => invoke<any>("list_documents", { profileName, tableName }),
+  listEnabledDocumentTemplates: (profileName: string) => invoke<any>("list_enabled_document_templates", { profileName }),
+  listDocumentTemplates: (search = "") => invoke<any>("list_document_templates", { search }),
+  registerInvoiceTemplate: (templateName: string, inputTableName: string, typstSource: string, typstCompilerVersion: string) =>
+    invoke<any>("register_invoice_template", { templateName, inputTableName, typstSource, typstCompilerVersion }),
+  generateInvoiceDocument: (profileName: string, tableName: string, recordId: RecordId, templateName: string, expectedTemplateVersionId: RecordId, dataJson: string, additionalSources: Array<{ table_name: string; record_id: string }>) =>
+    invoke<any>("generate_invoice_document", { profileName, tableName, recordId: wireRecordId(recordId), templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), dataJson, additionalSources }),
+  getDocument: (id: RecordId) => invoke<any>("get_document", { id: wireRecordId(id) }),
+  getDocumentVersion: (id: RecordId, version: number) => invoke<any>("get_document_version", { id: wireRecordId(id), version }),
+  getDocumentTemplate: (documentId: RecordId, templateVersionId: RecordId) => invoke<any>("get_document_template", { documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
   saveDocument: (payload: any) => invoke<any>("save_document", { payload }),
-  updateDocument: (payload: any) => invoke<any>("update_document", { payload }),
+  updateDocument: (documentId: RecordId, dataJson: string) => invoke<any>("update_document", { documentId: wireRecordId(documentId), dataJson }),
 
   searchHistory: (profileName: string, tableName: string, query: string) => invoke<any>("search_history", { profileName, tableName, query }),
 
@@ -124,4 +133,6 @@ export const api = {
   getAnalyticsCatalog: (profileName: string) => invoke<any>("get_catalog", { profileName }),
   executeQuery: (profileName: string, sql: string, maxRows: number) => invoke<any>("execute_query", { profileName, sql, maxRows }),
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
+  getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
+  renderInvoicePdf: (templateSource: string, dataJson: string) => invoke<{ pdf: number[]; compiler_version: string }>("render_invoice_pdf", { templateSource, dataJson }),
 };

@@ -45,6 +45,7 @@ pub fn run() {
       commands::record::get_record_version,
       commands::search::search,
       commands::search::search_table,
+      commands::search::search_table_by_column,
       commands::search::search_versions,
       commands::search::search_journals,
       commands::accounting::get_journal,
@@ -53,8 +54,13 @@ pub fn run() {
       commands::import_export::preview_export,
       commands::import_export::export_csv,
       commands::documents::list_documents,
+      commands::documents::list_enabled_document_templates,
+      commands::documents::list_document_templates,
+      commands::documents::register_invoice_template,
+      commands::documents::generate_invoice_document,
       commands::documents::get_document,
       commands::documents::get_document_version,
+      commands::documents::get_document_template,
       commands::documents::save_document,
       commands::documents::update_document,
       commands::history::search_history,
@@ -105,6 +111,8 @@ pub fn run() {
       commands::analytics::get_catalog,
       commands::analytics::execute_query,
       commands::print::render_template,
+      commands::print::get_typst_status,
+      commands::print::render_invoice_pdf,
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");

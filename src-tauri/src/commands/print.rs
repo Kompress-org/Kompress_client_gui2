@@ -1,7 +1,134 @@
 use crate::state::AppState;
 use tauri::State;
 
+#[derive(serde::Serialize)]
+pub struct RenderedInvoicePdf {
+  pdf: Vec<u8>,
+  compiler_version: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct TypstStatus {
+  available: bool,
+  version: String,
+  error: String,
+}
+
+struct RenderWorkspace(std::path::PathBuf);
+
+impl Drop for RenderWorkspace {
+  fn drop(&mut self) {
+    let _ = std::fs::remove_dir_all(&self.0);
+  }
+}
+
+fn render_workspace() -> Result<RenderWorkspace, String> {
+  use std::sync::atomic::{AtomicU64, Ordering};
+  static NEXT_WORKSPACE: AtomicU64 = AtomicU64::new(1);
+  let nonce = NEXT_WORKSPACE.fetch_add(1, Ordering::Relaxed);
+  let timestamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+  let path = std::env::temp_dir().join(format!("komp-ac-typst-{}-{timestamp}-{nonce}", std::process::id()));
+  std::fs::create_dir(&path).map_err(|e| format!("Failed to create isolated Typst workspace: {e}"))?;
+  Ok(RenderWorkspace(path))
+}
+
+fn typst_executable() -> std::ffi::OsString {
+  std::env::var_os("KOMP_AC_TYPST").filter(|value| !value.is_empty()).unwrap_or_else(|| "typst".into())
+}
+
 #[tauri::command]
-pub async fn render_template(state: State<'_, AppState>, path: String) -> Result<String, String> {
+pub async fn get_typst_status() -> TypstStatus {
+  tokio::task::spawn_blocking(typst_status_blocking).await.unwrap_or_else(|error| TypstStatus {
+    available: false,
+    version: String::new(),
+    error: format!("Failed to inspect the Typst compiler: {error}"),
+  })
+}
+
+fn typst_status_blocking() -> TypstStatus {
+  match std::process::Command::new(typst_executable()).arg("--version").output() {
+    Ok(output) if output.status.success() => TypstStatus {
+      available: true,
+      version: String::from_utf8_lossy(&output.stdout).trim().to_string(),
+      error: String::new(),
+    },
+    Ok(output) => TypstStatus {
+      available: false,
+      version: String::new(),
+      error: String::from_utf8_lossy(&output.stderr).trim().to_string(),
+    },
+    Err(error) => TypstStatus {
+      available: false,
+      version: String::new(),
+      error: format!("Install 'typst' or set KOMP_AC_TYPST to its executable path: {error}"),
+    },
+  }
+}
+
+#[tauri::command]
+pub async fn render_template(_state: State<'_, AppState>, path: String) -> Result<String, String> {
   std::fs::read_to_string(&path).map_err(|e| format!("Failed to read template '{}': {e}", path))
+}
+
+#[tauri::command]
+pub async fn render_invoice_pdf(template_source: String, data_json: String) -> Result<RenderedInvoicePdf, String> {
+  tokio::task::spawn_blocking(move || render_invoice_pdf_blocking(template_source, data_json))
+    .await
+    .map_err(|error| format!("Typst rendering task failed: {error}"))?
+}
+
+fn render_invoice_pdf_blocking(template_source: String, data_json: String) -> Result<RenderedInvoicePdf, String> {
+  if !regex::Regex::new(r"(?m)#let\s+komp_ac_render\s*\(").expect("static render-contract regex").is_match(&template_source) {
+    return Err("This template does not expose '#let komp_ac_render(data) = ...'. Publish a render-capable template version before creating a PDF.".into());
+  }
+  let data: serde_json::Value = serde_json::from_str(&data_json).map_err(|e| format!("Invoice data is not valid JSON: {e}"))?;
+  if !data.is_object() { return Err("Invoice data must be a JSON object".into()); }
+
+  let workspace = render_workspace()?;
+  let template_path = workspace.0.join("template.typ");
+  let data_path = workspace.0.join("invoice-data.json");
+  let main_path = workspace.0.join("main.typ");
+  let output_path = workspace.0.join("invoice.pdf");
+  std::fs::write(&template_path, template_source).map_err(|e| format!("Failed to prepare the Typst template: {e}"))?;
+  std::fs::write(&data_path, data_json).map_err(|e| format!("Failed to prepare invoice data: {e}"))?;
+  std::fs::write(&main_path, "#import \"template.typ\": komp_ac_render\n#let komp_ac_data = json(\"invoice-data.json\")\n#komp_ac_render(komp_ac_data)\n")
+    .map_err(|e| format!("Failed to prepare the Typst render entrypoint: {e}"))?;
+
+  let executable = typst_executable();
+  let output = std::process::Command::new(&executable)
+    .current_dir(&workspace.0)
+    .arg("compile")
+    .arg("--root")
+    .arg(&workspace.0)
+    .arg(&main_path)
+    .arg(&output_path)
+    .output()
+    .map_err(|e| format!("Could not start the Typst compiler. Install 'typst' or set KOMP_AC_TYPST to its executable path: {e}"))?;
+  if !output.status.success() {
+    let diagnostics = String::from_utf8_lossy(&output.stderr);
+    return Err(format!("Typst could not render this invoice:\n{}", diagnostics.chars().take(8000).collect::<String>()));
+  }
+  let pdf = std::fs::read(&output_path).map_err(|e| format!("Typst reported success but its PDF could not be read: {e}"))?;
+  if !pdf.starts_with(b"%PDF-") { return Err("Typst output was not a valid PDF".into()); }
+  let version = std::process::Command::new(&executable).arg("--version").output().ok()
+    .filter(|result| result.status.success())
+    .map(|result| String::from_utf8_lossy(&result.stdout).trim().to_string())
+    .filter(|value| !value.is_empty())
+    .unwrap_or_else(|| "typst".to_string());
+  Ok(RenderedInvoicePdf { pdf, compiler_version: version })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::render_workspace;
+
+  #[test]
+  fn render_workspace_is_isolated_and_removed_on_drop() {
+    let path = {
+      let workspace = render_workspace().expect("workspace");
+      assert!(workspace.0.starts_with(std::env::temp_dir()));
+      workspace.0.clone()
+    };
+    assert!(!path.exists());
+  }
 }

@@ -1,0 +1,96 @@
+export type InvoiceCollectionScope = {
+  collectionPath: string;
+  collectionKey: string;
+  tableName: string;
+  parentTableName: string;
+  parentCollectionPath: string | null;
+  depth: number;
+};
+
+export function hasInvoiceRenderFunction(source: string): boolean {
+  return /#let\s+komp_ac_render\s*\(/m.test(source);
+}
+
+export function invoiceContractPaths(source: string): string[] {
+  const declaration = /#let\s+komp_ac_fields\s*=/.exec(source);
+  if (!declaration) return [];
+  let offset = declaration.index + declaration[0].length;
+  while (/\s/.test(source[offset] ?? "")) offset += 1;
+  if (source[offset] !== "(") return [];
+  offset += 1;
+  const paths: string[] = [];
+  let depth = 1;
+  while (offset < source.length && depth > 0) {
+    const character = source[offset];
+    if (character === '"') {
+      const start = offset;
+      offset += 1;
+      let escaped = false;
+      while (offset < source.length) {
+        const next = source[offset++];
+        if (escaped) escaped = false;
+        else if (next === "\\") escaped = true;
+        else if (next === '"') break;
+      }
+      try {
+        const path = JSON.parse(source.slice(start, offset));
+        if (typeof path === "string" && path.trim()) paths.push(path.trim());
+      } catch { return []; }
+      continue;
+    }
+    if (character === "/" && source[offset + 1] === "/") {
+      offset = source.indexOf("\n", offset + 2);
+      if (offset < 0) break;
+      continue;
+    }
+    if (character === "/" && source[offset + 1] === "*") {
+      const end = source.indexOf("*/", offset + 2);
+      if (end < 0) return [];
+      offset = end + 2;
+      continue;
+    }
+    if (character === "(") depth += 1;
+    else if (character === ")") depth -= 1;
+    offset += 1;
+  }
+  return depth === 0 ? paths : [];
+}
+
+export function invoiceCollectionScopes(source: string, rootTable: string): InvoiceCollectionScope[] {
+  const scopes = new Map<string, InvoiceCollectionScope>();
+  for (const path of invoiceContractPaths(source)) {
+    const segments = path.split(".");
+    const collections: string[] = [];
+    for (const segment of segments) {
+      if (!segment.endsWith("[]")) continue;
+      collections.push(segment.slice(0, -2));
+      const collectionPath = collections.map((name) => `${name}[]`).join(".");
+      if (scopes.has(collectionPath)) continue;
+      const parentCollections = collections.slice(0, -1);
+      scopes.set(collectionPath, {
+        collectionPath,
+        collectionKey: collections[collections.length - 1],
+        tableName: [rootTable, ...collections].join("_"),
+        parentTableName: [rootTable, ...parentCollections].join("_"),
+        parentCollectionPath: parentCollections.length
+          ? parentCollections.map((name) => `${name}[]`).join(".")
+          : null,
+        depth: collections.length,
+      });
+    }
+  }
+  return [...scopes.values()].sort((left, right) => left.depth - right.depth);
+}
+
+export function rowFromSearchHit(hit: any): Record<string, unknown> | null {
+  try {
+    const row = typeof hit?.content_json === "string"
+      ? JSON.parse(hit.content_json)
+      : typeof hit?.contentJson === "string"
+        ? JSON.parse(hit.contentJson)
+        : hit?.data;
+    if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+    if (row.id == null && hit?.id != null) row.id = String(hit.id);
+    return row;
+  } catch { return null; }
+}
