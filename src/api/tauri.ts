@@ -100,6 +100,7 @@ export const api = {
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
   createFromTemplate: (payload: any) => invoke<any>("create_from_template", { payload }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
+  setColumnFormVisibility: (payload: any) => invoke<any>("set_column_form_visibility", { payload }),
   createTable: (payload: any) => invoke<any>("create_table", { payload }),
   listColumnTypes: () => invoke<any>("list_column_types"),
 

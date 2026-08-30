@@ -165,6 +165,12 @@ column-flag-half-up = zaokrúhlené nahor
 column-flag-read-only = len na čítanie
 column-flag-generated = generovaný
 column-flag-generated-from = generovaný z { $source }
+column-flag-hidden-from-forms = skrytý vo formulároch
+td-hide-from-forms = Skryť vo formulároch
+td-show-in-forms = Zobraziť vo formulároch
+msg-required-columns-cannot-be-hidden-from-forms = Povinné stĺpce nemožno skryť vo formulároch.
+msg-row-display-columns-cannot-be-hidden-from-forms = Stĺpce zobrazujúce riadok nemožno skryť vo formulároch.
+ui-the-visibility-change-was-refused = Zmenu viditeľnosti server odmietol.
 
 # --- Prihlásenie / registrácia / zmena hesla -------------------------------
 login-title = Prihlásenie

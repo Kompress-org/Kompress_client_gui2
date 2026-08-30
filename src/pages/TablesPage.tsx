@@ -113,6 +113,7 @@ function ColumnSetupCard({ column }: { column: EffectiveSetupColumn }) {
         <span className="font-mono text-sm font-semibold break-all">{column.name}</span>
         {column.quantityLedger === true && <Badge variant="secondary" className="text-[10px]">{tr("column-flag-quantity-ledger")}</Badge>}
         {column.generated === true && <Badge variant="outline" className="text-[10px]">{tr("column-flag-generated")}</Badge>}
+        {column.hiddenFromForms === true && <Badge variant="outline" className="text-[10px]">{tr("column-flag-hidden-from-forms")}</Badge>}
         {column.carryRule && <Badge variant="outline" className="text-[10px]">{tr("gui-carry-device-local")}</Badge>}
       </div>
       <dl className="grid grid-cols-[minmax(88px,auto)_1fr] gap-x-2 gap-y-1 text-muted-foreground">

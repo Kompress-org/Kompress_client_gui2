@@ -25,6 +25,7 @@ export type EffectiveSetupColumn = {
   currency?: string | null;
   linkTarget?: string;
   carryRule?: FieldBehaviour;
+  hiddenFromForms?: boolean;
 };
 
 export type EffectiveTableSetup = {
@@ -53,7 +54,7 @@ export type EffectiveTableSetupInput = {
 };
 
 export function isCarryEligibleColumn(column: EffectiveSetupColumn): boolean {
-  return column.readOnly === false;
+  return column.readOnly === false && column.hiddenFromForms !== true;
 }
 
 export type ProfileAliasResolution = {
@@ -279,7 +280,7 @@ function normalizeBehaviorMap(detail: unknown): { behaviors: UnknownRecord; malf
   for (const [name, value] of Object.entries(behaviors)) {
     const behavior = record(value)!;
     const normalized = { ...behavior };
-    const booleanFields = ["generated", "read_only", "readOnly", "quantity_ledger", "quantityLedger", "renameable"];
+    const booleanFields = ["generated", "read_only", "readOnly", "quantity_ledger", "quantityLedger", "renameable", "hidden_from_forms", "hiddenFromForms"];
     const stringFields = ["generated_from", "generatedFrom"];
     const numberFields = ["column_id", "columnId"];
     for (const field of booleanFields) {
@@ -303,6 +304,7 @@ function normalizeBehaviorMap(detail: unknown): { behaviors: UnknownRecord; malf
     }
     if (aliasMalformed(behavior, ["read_only", "readOnly"], "boolean")
       || aliasMalformed(behavior, ["quantity_ledger", "quantityLedger"], "boolean")
+      || aliasMalformed(behavior, ["hidden_from_forms", "hiddenFromForms"], "boolean")
       || aliasMalformed(behavior, ["generated_from", "generatedFrom"], "string")
       || aliasMalformed(behavior, ["column_id", "columnId"], "number")) {
       malformed = true;
@@ -409,6 +411,7 @@ export function effectiveTableSetup(input: EffectiveTableSetupInput): EffectiveT
     const metadataSources = [physicalColumn, behavior, logicalColumn];
     const logicalType = aliasString(logicalColumn, ["field_type", "fieldType"]);
     const generatedFrom = conservativeGeneratedFrom(metadataSources);
+    const hiddenFromForms = conservativeBoolean([behavior], ["hidden_from_forms", "hiddenFromForms"]);
     return {
       name,
       logicalType,
@@ -422,6 +425,7 @@ export function effectiveTableSetup(input: EffectiveTableSetupInput): EffectiveT
       currency: optionalString(read(logicalColumn, ["currency"])),
       linkTarget: linkTarget(logicalType),
       carryRule: carry.rules[name],
+      ...(hiddenFromForms === undefined ? {} : { hiddenFromForms }),
     };
   });
 

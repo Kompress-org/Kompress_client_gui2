@@ -167,6 +167,12 @@ column-flag-half-up = half-up
 column-flag-read-only = read only
 column-flag-generated = generated
 column-flag-generated-from = generated from { $source }
+column-flag-hidden-from-forms = hidden from forms
+td-hide-from-forms = Hide from forms
+td-show-in-forms = Show in forms
+msg-required-columns-cannot-be-hidden-from-forms = Required columns cannot be hidden from forms.
+msg-row-display-columns-cannot-be-hidden-from-forms = Row-display columns cannot be hidden from forms.
+ui-the-visibility-change-was-refused = The visibility change was refused.
 
 # --- Login / register / change password ------------------------------------
 login-title = Sign in

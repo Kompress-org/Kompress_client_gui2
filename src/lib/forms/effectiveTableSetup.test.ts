@@ -77,6 +77,20 @@ test("reports global ownership from metadata without substituting the selected p
   assert.equal(missingOwner.ownerProfile, undefined);
 });
 
+test("normalizes form visibility and excludes hidden columns from carry settings", () => {
+  const result = setup({
+    structure: { columns: [{ name: "obsolete", data_type: "TEXT", read_only: false }] },
+    profileDetails: { tables: [{
+      name: "invoices",
+      columns: [{ name: "obsolete", field_type: "text" }],
+      column_behaviors: { obsolete: { read_only: false, hidden_from_forms: true } },
+    }] },
+  });
+
+  assert.equal(result.columns[0].hiddenFromForms, true);
+  assert.equal(isCarryEligibleColumn(result.columns[0]), false);
+});
+
 test("resolves profile aliases without choosing between conflicting owners", () => {
   assert.deepEqual(resolveProfileAlias({ profile_name: "", profileName: "__global" }, "branch"), {
     profile: "__global",

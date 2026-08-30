@@ -31,6 +31,8 @@ type DetailColumn = {
   removable: boolean;
   selected_for_removal: boolean;
   system: boolean;
+  hidden_from_forms: boolean;
+  row_display: boolean;
 };
 
 function flagsFor(col: DetailColumn): string[] {
@@ -42,6 +44,7 @@ function flagsFor(col: DetailColumn): string[] {
   if (col.generated_from) flags.push(tr("column-flag-generated-from", { source: col.generated_from }));
   else if (col.generated) flags.push(tr("column-flag-generated"));
   if (col.system) flags.push(tr("column-flag-system"));
+  if (col.hidden_from_forms) flags.push(tr("column-flag-hidden-from-forms"));
   return flags;
 }
 
@@ -135,6 +138,7 @@ export default function DesignPage() {
       setIsSystemTable((detail.table_kind ?? detail.tableKind) === "system");
       setNewTableName(detail.name ?? table);
       const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
+      const rowDisplayColumns = new Set<string>(detail.row_display_columns ?? detail.rowDisplayColumns ?? []);
       const rawCols: any[] = detail.columns ?? [];
       const cols: DetailColumn[] = rawCols.map((col: any, idx: number) => {
         const b = behaviors[col.name] ?? {};
@@ -155,6 +159,8 @@ export default function DesignPage() {
           position: idx,
           removable: !b.read_only && !b.readOnly && !b.generated && !b.system,
           selected_for_removal: false,
+          hidden_from_forms: !!(b.hidden_from_forms ?? b.hiddenFromForms),
+          row_display: rowDisplayColumns.has(col.name),
         };
       });
       setColumns(cols);
@@ -354,6 +360,37 @@ export default function DesignPage() {
     }
   }
 
+  async function setColumnFormVisibility(col: DetailColumn) {
+    const hiddenFromForms = !col.hidden_from_forms;
+    if (hiddenFromForms && (col.required || col.row_display)) {
+      setError(col.required
+        ? tr("msg-required-columns-cannot-be-hidden-from-forms")
+        : tr("msg-row-display-columns-cannot-be-hidden-from-forms"));
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const res: any = await api.setColumnFormVisibility({
+        profile_name: profile,
+        table_name: table,
+        column_id: Number(col.column_id),
+        hidden_from_forms: hiddenFromForms,
+        expected_row_version: rowVersion,
+      });
+      if (res.success) {
+        setOk(tr("msg-saved"));
+        await load();
+      } else {
+        setError(res.message ? translateError(res.message) : tr("ui-the-visibility-change-was-refused"));
+      }
+    } catch (e: any) {
+      setError(translateError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function doDelete() {
     if (deleteConfirmation !== table) {
       setError(tr("dynamic-type-table-to-confirm-deletion", { table: table }));
@@ -478,6 +515,14 @@ export default function DesignPage() {
               <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">{col.field_type}</span>
               <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder={tr("gui-alias")} className="w-full md:w-[180px]" disabled={!col.renameable || !tableIsWritable} />
               <Button size="sm" disabled={!col.renameable || !tableIsWritable || (stagedAliases[col.column_id] ?? col.name) === col.name || !(stagedAliases[col.column_id] ?? col.name).trim()} onClick={() => renameColumn(col.column_id, stagedAliases[col.column_id] ?? col.name)}>{tr("td-rename-button")}</Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !tableIsWritable || (!col.hidden_from_forms && (col.required || col.row_display))}
+                onClick={() => setColumnFormVisibility(col)}
+              >
+                {col.hidden_from_forms ? tr("td-show-in-forms") : tr("td-hide-from-forms")}
+              </Button>
               <div className="flex flex-wrap gap-1 md:ml-auto">
                 <Button size="icon" variant="ghost" disabled={idx === 0 || !tableIsWritable} onClick={() => moveColumn(col.column_id, -1)}><ArrowUp className="h-4 w-4" /></Button>
                 <Button size="icon" variant="ghost" disabled={idx === columns.length - 1 || !tableIsWritable} onClick={() => moveColumn(col.column_id, 1)}><ArrowDown className="h-4 w-4" /></Button>

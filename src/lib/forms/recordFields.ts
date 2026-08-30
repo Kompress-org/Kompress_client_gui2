@@ -32,6 +32,9 @@ export function buildRecordFieldDefinitions(
   const definitions: FieldDefinition[] = [];
 
   for (const column of columns) {
+    const behavior = columnBehaviors[column.name];
+    const hiddenFromForms = behavior?.hidden_from_forms ?? behavior?.hiddenFromForms ?? false;
+    if (hiddenFromForms) continue;
     if (SYSTEM_COLUMNS.has(column.name) || projections.has(column.name)) continue;
     const logicalType = currentTypes[column.name] ?? "";
     const isLink = logicalType.toLowerCase().startsWith("link(");
