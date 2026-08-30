@@ -43,3 +43,4 @@ pnpm-debug.log*
 Thumbs.db
 
 scripts/
+/TECHNICAL_DEBT_REVIEW.md
