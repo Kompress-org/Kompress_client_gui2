@@ -2,7 +2,7 @@ use crate::state::AppState;
 use common::proto::komp_ac::{
   backup::{
     BackupType, CreateDatabaseRequest, DatabaseInfo, DatabaseRequest,
-    GetOperationStatusRequest, StartBackupRequest,
+    GetOperationStatusRequest, RestoreDatabaseRequest, StartBackupRequest,
     backup_service_client::BackupServiceClient,
   },
   common::Empty,
@@ -43,6 +43,7 @@ fn database_json(database: DatabaseInfo) -> serde_json::Value {
     "migration_dirty": database.migration_dirty,
     "application_database": database.application_database,
     "status": database.status,
+    "empty": database.empty,
   })
 }
 
@@ -162,6 +163,36 @@ pub async fn run_server_database_migrations(state: State<'_, AppState>, database
   let mut client = BackupServiceClient::new(channel);
   let database = client
     .run_database_migrations(authenticated_request(Some(&token), DatabaseRequest { database_name })
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  Ok(database_json(database))
+}
+
+#[tauri::command]
+pub async fn list_server_database_dumps(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+  let (channel, token, _) = connection(&state)?;
+  let mut client = BackupServiceClient::new(channel);
+  let response = client
+    .list_database_dumps(authenticated_request(Some(&token), Empty {})
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  Ok(serde_json::json!(response.dumps.into_iter().map(|dump| serde_json::json!({
+    "file_name": dump.file_name,
+    "size_bytes": dump.size_bytes,
+    "modified_at_unix_seconds": dump.modified_at_unix_seconds,
+  })).collect::<Vec<_>>()))
+}
+
+#[tauri::command]
+pub async fn restore_server_database(state: State<'_, AppState>, database_name: String, dump_file_name: String) -> Result<serde_json::Value, String> {
+  let (channel, token, _) = connection(&state)?;
+  let mut client = BackupServiceClient::new(channel);
+  let database = client
+    .restore_database(authenticated_request(Some(&token), RestoreDatabaseRequest { database_name, dump_file_name })
       .map_err(|error| format!("{error:#}"))?)
     .await
     .map_err(|error| error.to_string())?

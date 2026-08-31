@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Database, DatabaseBackup, FileArchive, HeartPulse, ServerCog, Workflow } from "lucide-react";
 
@@ -41,6 +42,13 @@ type DatabaseInfo = {
   migration_dirty: boolean;
   application_database: boolean;
   status: string;
+  empty: boolean;
+};
+
+type DumpInfo = {
+  file_name: string;
+  size_bytes: number;
+  modified_at_unix_seconds: number;
 };
 
 function isManagedDatabaseName(name: string) {
@@ -74,6 +82,11 @@ export default function ServerPage() {
   const [databaseMode, setDatabaseMode] = useState("");
   const [newDatabase, setNewDatabase] = useState("");
   const [databaseBusy, setDatabaseBusy] = useState("");
+  const [serverDumps, setServerDumps] = useState<DumpInfo[]>([]);
+  const [restoreDumpFile, setRestoreDumpFile] = useState("");
+  const [restoreDatabase, setRestoreDatabase] = useState("");
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreMessage, setRestoreMessage] = useState("");
   const pollTimer = useRef<number | null>(null);
 
   async function loadHealth() {
@@ -92,6 +105,15 @@ export default function ServerPage() {
       const response = await api.listServerDatabases();
       setDatabaseMode(response.mode ?? "");
       setDatabases(Array.isArray(response.databases) ? response.databases : []);
+    } catch (cause) {
+      setError(translateError(cause));
+    }
+  }
+
+  async function loadServerDumps() {
+    try {
+      const response = await api.listServerDatabaseDumps();
+      setServerDumps(Array.isArray(response) ? response : []);
     } catch (cause) {
       setError(translateError(cause));
     }
@@ -127,6 +149,25 @@ export default function ServerPage() {
     }
   }
 
+  async function restoreDump() {
+    if (!restoreDumpFile || !restoreDatabase) return;
+    if (!window.confirm(tr("server-confirm-restore", { database: restoreDatabase }))) return;
+    setRestoreBusy(true);
+    setRestoreMessage("");
+    setError("");
+    try {
+      await api.restoreServerDatabase(restoreDatabase, restoreDumpFile);
+      setRestoreMessage(tr("server-restore-succeeded", { database: restoreDatabase }));
+      setRestoreDumpFile("");
+      setRestoreDatabase("");
+      await loadDatabases();
+    } catch (cause) {
+      setError(translateError(cause));
+    } finally {
+      setRestoreBusy(false);
+    }
+  }
+
   async function pollOperation(operationId: string) {
     try {
       const next = await api.getBackupOperation(operationId);
@@ -136,6 +177,7 @@ export default function ServerPage() {
       } else {
         setBusy(false);
         void loadHealth();
+        if (next.kind === 3) void loadServerDumps();
       }
     } catch (cause) {
       setBusy(false);
@@ -160,6 +202,7 @@ export default function ServerPage() {
   useEffect(() => {
     void loadHealth();
     void loadDatabases();
+    void loadServerDumps();
     return () => { if (pollTimer.current !== null) window.clearTimeout(pollTimer.current); };
   }, []);
 
@@ -202,7 +245,7 @@ export default function ServerPage() {
             <CardHeader><CardTitle className="text-base">{tr("server-create-database")}</CardTitle><CardDescription>{tr("server-create-database-help")}</CardDescription></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               <Input className="w-full sm:max-w-sm" value={newDatabase} onChange={(event) => setNewDatabase(event.target.value.toLowerCase())} placeholder={tr("server-database-name")} />
-              <Button disabled={!!databaseBusy || !isManagedDatabaseName(newDatabase)} onClick={() => void createDatabase()}>{tr("server-create-database")}</Button>
+              <Button disabled={!!databaseBusy || restoreBusy || !isManagedDatabaseName(newDatabase)} onClick={() => void createDatabase()}>{tr("server-create-database")}</Button>
             </CardContent>
           </Card>
           <Card>
@@ -227,7 +270,7 @@ export default function ServerPage() {
             <CardContent className="space-y-2">
               {databases.filter((database) => database.database_name !== "postgres").map((database) => <div key={database.database_name} className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1"><div className="font-medium">{database.database_name}</div><div className="text-xs text-muted-foreground">{tr("server-migration-counts", { applied: database.applied_migrations, pending: database.pending_migrations })} · {database.status}</div></div>
-                <Button disabled={!isManagedDatabaseName(database.database_name) || database.active || !database.connectable || database.migration_dirty || database.pending_migrations === 0 || !!databaseBusy} onClick={() => void migrateDatabase(database)}>{databaseBusy === database.database_name ? tr("msg-working") : tr("server-run-migrations")}</Button>
+                <Button disabled={!isManagedDatabaseName(database.database_name) || database.active || !database.connectable || database.migration_dirty || database.pending_migrations === 0 || !!databaseBusy || restoreBusy} onClick={() => void migrateDatabase(database)}>{databaseBusy === database.database_name ? tr("msg-working") : tr("server-run-migrations")}</Button>
               </div>)}
             </CardContent>
           </Card>
@@ -237,10 +280,10 @@ export default function ServerPage() {
           <Card>
             <CardHeader><CardTitle className="flex items-center gap-2 text-base"><DatabaseBackup className="h-4 w-4" />{tr("server-pgbackrest-operations")}</CardTitle><CardDescription>{tr("server-pgbackrest-description")}</CardDescription></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              <Button disabled={busy} onClick={() => void start(() => api.startBackup("full"), tr("server-confirm-full"))}>{tr("server-full-backup")}</Button>
-              <Button disabled={busy} variant="outline" onClick={() => void start(() => api.startBackup("diff"), tr("server-confirm-diff"))}>{tr("server-diff-backup")}</Button>
-              <Button disabled={busy} variant="outline" onClick={() => void start(() => api.startBackup("incr"), tr("server-confirm-incr"))}>{tr("server-incr-backup")}</Button>
-              <Button disabled={busy} variant="secondary" onClick={() => void start(api.startBackupCheck, tr("server-confirm-check"))}>{tr("server-check-backup")}</Button>
+              <Button disabled={busy || restoreBusy} onClick={() => void start(() => api.startBackup("full"), tr("server-confirm-full"))}>{tr("server-full-backup")}</Button>
+              <Button disabled={busy || restoreBusy} variant="outline" onClick={() => void start(() => api.startBackup("diff"), tr("server-confirm-diff"))}>{tr("server-diff-backup")}</Button>
+              <Button disabled={busy || restoreBusy} variant="outline" onClick={() => void start(() => api.startBackup("incr"), tr("server-confirm-incr"))}>{tr("server-incr-backup")}</Button>
+              <Button disabled={busy || restoreBusy} variant="secondary" onClick={() => void start(api.startBackupCheck, tr("server-confirm-check"))}>{tr("server-check-backup")}</Button>
             </CardContent>
           </Card>
           {operation && operation.kind !== 3 && <OperationCard operation={operation} />}
@@ -250,9 +293,24 @@ export default function ServerPage() {
         <TabsContent value="dumps" className="space-y-4">
           <Card>
             <CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileArchive className="h-4 w-4" />{tr("server-dump-operations")}</CardTitle><CardDescription>{tr("server-dump-description")}</CardDescription></CardHeader>
-            <CardContent><Button disabled={busy} onClick={() => void start(api.startDatabaseDump, tr("server-confirm-dump"))}>{tr("server-create-dump")}</Button></CardContent>
+            <CardContent><Button disabled={busy || restoreBusy} onClick={() => void start(api.startDatabaseDump, tr("server-confirm-dump"))}>{tr("server-create-dump")}</Button></CardContent>
           </Card>
           {operation && operation.kind === 3 && <OperationCard operation={operation} />}
+          <Card>
+            <CardHeader><CardTitle className="text-base">{tr("server-restore-dump")}</CardTitle><CardDescription>{tr("server-restore-description")}</CardDescription></CardHeader>
+            <CardContent className="space-y-3">
+              <Select value={restoreDatabase} onValueChange={setRestoreDatabase} disabled={restoreBusy || busy}>
+                <SelectTrigger className="w-full sm:max-w-sm"><SelectValue placeholder={tr("server-select-empty-database")} /></SelectTrigger>
+                <SelectContent>{databases.filter((database) => database.empty && !database.active && database.connectable).map((database) => <SelectItem key={database.database_name} value={database.database_name}>{database.database_name}</SelectItem>)}</SelectContent>
+              </Select>
+              <Select value={restoreDumpFile} onValueChange={setRestoreDumpFile} disabled={restoreBusy || busy}>
+                <SelectTrigger className="w-full sm:max-w-lg"><SelectValue placeholder={tr("server-select-server-dump")} /></SelectTrigger>
+                <SelectContent>{serverDumps.map((dump) => <SelectItem key={dump.file_name} value={dump.file_name}>{dump.file_name} · {formatBytes(dump.size_bytes)}</SelectItem>)}</SelectContent>
+              </Select>
+              <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={restoreBusy || busy} onClick={() => void loadServerDumps()}>{tr("gui-refresh")}</Button><Button disabled={restoreBusy || busy || !restoreDatabase || !restoreDumpFile} onClick={() => void restoreDump()}>{restoreBusy ? tr("msg-working") : tr("server-restore-dump")}</Button></div>
+              {restoreMessage && <Alert><AlertDescription>{restoreMessage}</AlertDescription></Alert>}
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
     </div>
