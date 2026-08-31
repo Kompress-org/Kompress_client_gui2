@@ -46,6 +46,7 @@ type Props = {
   table: string;
   openedRecordId: string;
   onDirtyChange: (dirty: boolean) => void;
+  onSaveStateChange: (saving: boolean, error: string) => void;
   onOpenForm: (recordId: string) => void;
 };
 
@@ -128,7 +129,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onOpenForm }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm }: Props) {
   const gridRef = useRef<AgGridReact<GridRow>>(null);
   const baselineRef = useRef(new Map<string, GridRow>());
   const rowsRef = useRef<GridRow[]>([]);
@@ -192,12 +193,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       setCellErrors(new Map());
       setRowErrors(new Map());
       setSelectedKey("");
+      onSaveStateChange(false, "");
     } catch (loadError: any) {
       setError(translateError(loadError));
     } finally {
       setLoading(false);
     }
-  }, [profile, table, query]);
+  }, [profile, table, query, onSaveStateChange]);
 
   useEffect(() => {
     void loadRows("");
@@ -211,7 +213,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setDirtyKeys(new Set());
     setCellErrors(new Map());
     setRowErrors(new Map());
-  }, []);
+    setError("");
+    onSaveStateChange(false, "");
+  }, [onSaveStateChange]);
   discardRef.current = discardChanges;
 
   useEffect(() => registerUnsavedDiscardHandler(() => discardRef.current()), []);
@@ -337,6 +341,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (pending.length === 0) return;
     setSaving(true);
     setError("");
+    onSaveStateChange(true, "");
     const failed = new Map<string, string>();
     const saved = new Map<string, GridRow>();
 
@@ -383,8 +388,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     }
     setDirtyKeys(new Set(failed.keys()));
     setRowErrors(failed);
-    if (failed.size > 0) setError(tr("record-grid-save-errors", { count: failed.size }));
+    const saveError = failed.size > 0 ? tr("record-grid-save-errors", { count: failed.size }) : "";
+    setError(saveError);
     setSaving(false);
+    onSaveStateChange(false, saveError);
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);

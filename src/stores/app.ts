@@ -76,7 +76,7 @@ type WorkspaceState = {
   openExactRecord: (profile: string, table: string, id: unknown, version?: unknown) => boolean;
   openRecordBuffer: (profile: string, table: string, newRecord?: boolean) => boolean;
   activateRecordBuffer: (key: string) => void;
-  updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord">>) => void;
+  updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord" | "saving" | "saveError">>) => void;
   closeRecordBuffer: (key: string) => void;
   consumeExactRecord: (profile: string, table: string) => RecordId | null;
   rememberRecord: (profile: string, table: string, id: RecordId, version?: unknown) => void;
@@ -92,6 +92,8 @@ export type RecordBuffer = {
   version?: number;
   dirty: boolean;
   newRecord: boolean;
+  saving: boolean;
+  saveError: string;
 };
 
 let nextRecordBufferKey = 1;
@@ -209,6 +211,8 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
         version: pendingExactRecord.version,
         dirty: false,
         newRecord: false,
+        saving: false,
+        saveError: "",
       };
       return {
         selectedTable,
@@ -239,6 +243,8 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
         table: selectedTable,
         dirty: false,
         newRecord,
+        saving: false,
+        saveError: "",
       };
       return {
         selectedTable,

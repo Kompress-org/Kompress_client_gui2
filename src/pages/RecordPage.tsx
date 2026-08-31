@@ -198,6 +198,14 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const archiveBlockedReason = archiveGuard({ viewingArchived, dirty });
 
   const handleGridDirtyChange = useCallback((nextDirty: boolean) => setGridDirty(nextDirty), []);
+  const handleSaveStateChange = useCallback((saving: boolean, saveError: string) => {
+    ws.updateRecordBuffer(buffer.key, { saving, saveError });
+  }, [buffer.key, ws.updateRecordBuffer]);
+
+  function showSaveError(message: string) {
+    setError(message);
+    ws.updateRecordBuffer(buffer.key, { saveError: message });
+  }
 
   useEffect(() => {
     ws.updateRecordBuffer(buffer.key, { dirty: viewMode === "grid" ? gridDirty : dirty });
@@ -218,6 +226,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     if (!confirmDiscardUnsavedChanges(hasUnsaved)) return;
     if (viewMode === "form" && form) {
       clearDraft(form);
+      ws.updateRecordBuffer(buffer.key, { saveError: "" });
       setEditing(false);
       if (form.hasUnsavedChanges) void loadRecord(form.id || undefined);
     }
@@ -790,6 +799,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       } else if (confirmDiscardUnsavedChanges(dirty)) {
         const current = formRef.current;
         if (current) clearDraft(current);
+        ws.updateRecordBuffer(buffer.key, { saveError: "" });
         setEditing(false);
         if (dirty) void loadRecord();
       }
@@ -887,6 +897,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     if (!current) return;
     if (!confirmDiscardUnsavedChanges(current.hasUnsavedChanges)) return;
     clearDraft(current);
+    ws.updateRecordBuffer(buffer.key, { saveError: "" });
     setEditing(false);
     if (current.hasUnsavedChanges) void loadRecord(current.id || undefined);
   }
@@ -936,13 +947,14 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     const id = conflictState?.recordId;
     setConflictState(null);
     setConflictReady(false);
+    ws.updateRecordBuffer(buffer.key, { saveError: "" });
     setEditing(false);
     if (id) void loadRecord(id);
   }
 
   async function handleSave(opts?: { andNext?: boolean }) {
     if (!form || !profile || !table) return;
-    if (mutationGuard) { setError(mutationGuard); return; }
+    if (mutationGuard) { showSaveError(mutationGuard); return; }
     // 1) Server-driven validation first — mirrors `validate_form_before_save` (validation.rs)
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
@@ -957,7 +969,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         const idx = form.fields.findIndex((f) => f.dataKey === dataKey);
         if (idx >= 0) setActive(idx);
       }
-      setError(validationError);
+      showSaveError(validationError);
       return;
     }
     // 2) Hard semantic checks (decimal strict, etc.) — always enforced
@@ -973,7 +985,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         if (raw.trim() !== "") {
           const r = parseDecimalExact(raw);
           if (!r.ok) {
-            setError(tr("dynamic-invalid-value-for-originaldisplayname-error", { originalDisplayName: form.fields[i].originalDisplayName, error: translateError(r.error) }));
+            showSaveError(tr("dynamic-invalid-value-for-originaldisplayname-error", { originalDisplayName: form.fields[i].originalDisplayName, error: translateError(r.error) }));
             setActive(i);
             return;
           }
@@ -982,7 +994,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         const diags = diagnosticsFor(kind, form.values[i] ?? "");
         const err = diags.find((d) => d.level === "error");
         if (err) {
-          setError(tr("dynamic-invalid-value-for-originaldisplayname-message", { originalDisplayName: form.fields[i].originalDisplayName, message: translateError(err.message) }));
+          showSaveError(tr("dynamic-invalid-value-for-originaldisplayname-message", { originalDisplayName: form.fields[i].originalDisplayName, message: translateError(err.message) }));
           setActive(i);
           return;
         }
@@ -990,6 +1002,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     }
     setBusy(true);
     setError("");
+    ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
       const data: Record<string, string> = {};
       form.fields.forEach((f, idx) => {
@@ -1045,13 +1058,15 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     } catch (e: any) {
       const details = parseRecordCommandError(e);
       if (details?.kind === "row-stale") {
+        ws.updateRecordBuffer(buffer.key, { saveError: tr("record-changed-after-load") });
         await openConflictReview(tr("record-changed-after-load"));
         return;
       }
       const msg = translateError(e);
-      setError(msg);
+      showSaveError(msg);
     } finally {
       setBusy(false);
+      ws.updateRecordBuffer(buffer.key, { saving: false });
     }
   }
 
@@ -1387,6 +1402,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           table={table}
           openedRecordId={recordId}
           onDirtyChange={handleGridDirtyChange}
+          onSaveStateChange={handleSaveStateChange}
           onOpenForm={(id) => {
             setViewMode("form");
             nav("/record?view=form", { replace: true });
