@@ -45,10 +45,17 @@ function sameSettings(left: SettingsDraft, right: SettingsDraft) {
     && left.endpoint === right.endpoint;
 }
 
+let themeRequest = 0;
+
 function applyThemeId(theme: string) {
-  applyTheme(themeFor(theme));
-  document.documentElement.classList.toggle("dark", isDarkTheme(theme));
-  api.resolveTheme(theme).then(applyResolvedTheme).catch(() => {});
+  const request = ++themeRequest;
+  api.resolveTheme(theme).then((resolved) => {
+    if (request === themeRequest) applyResolvedTheme(resolved);
+  }).catch(() => {
+    if (request !== themeRequest) return;
+    applyTheme(themeFor(theme));
+    document.documentElement.classList.toggle("dark", isDarkTheme(theme));
+  });
 }
 
 function readSessionDraft(fallback: SettingsDraft): SettingsDraft {
