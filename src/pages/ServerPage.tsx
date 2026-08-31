@@ -20,6 +20,19 @@ type Health = {
   ecb_status: string;
   backup_healthy: boolean;
   backup_output: string;
+  dump_directory: string;
+  dump_directory_exists: boolean;
+  dump_directory_readable: boolean;
+  dump_directory_writable: boolean;
+  dump_directory_permissions: string;
+  dump_directory_owner: string;
+  postgres_data_directory: string;
+  database_user: string;
+  database_owner: string;
+  database_user_owns_database: boolean;
+  database_user_can_connect: boolean;
+  database_user_can_create_database: boolean;
+  database_default_tablespace: string;
 };
 
 type Operation = {
@@ -49,6 +62,9 @@ type DumpInfo = {
   file_name: string;
   size_bytes: number;
   modified_at_unix_seconds: number;
+  readable: boolean;
+  permissions: string;
+  owner: string;
 };
 
 function isManagedDatabaseName(name: string) {
@@ -66,6 +82,11 @@ function formatBytes(bytes: number) {
 function HealthBadge({ healthy }: { healthy: boolean | undefined }) {
   if (healthy === undefined) return <Badge variant="secondary">{tr("msg-loading")}</Badge>;
   return <Badge variant={healthy ? "default" : "destructive"}>{healthy ? tr("server-healthy") : tr("server-unhealthy")}</Badge>;
+}
+
+function AccessBadge({ allowed }: { allowed: boolean | undefined }) {
+  if (allowed === undefined) return <Badge variant="secondary">—</Badge>;
+  return <Badge variant={allowed ? "default" : "destructive"}>{allowed ? tr("server-yes") : tr("server-no")}</Badge>;
 }
 
 function OperationCard({ operation }: { operation: Operation }) {
@@ -206,6 +227,8 @@ export default function ServerPage() {
     return () => { if (pollTimer.current !== null) window.clearTimeout(pollTimer.current); };
   }, []);
 
+  const selectedDump = serverDumps.find((dump) => dump.file_name === restoreDumpFile);
+
   return (
     <div className="min-w-0 space-y-4">
       <div>
@@ -292,6 +315,34 @@ export default function ServerPage() {
 
         <TabsContent value="dumps" className="space-y-4">
           <Card>
+            <CardHeader><CardTitle className="text-base">{tr("server-storage-diagnostics")}</CardTitle><CardDescription>{tr("server-storage-description")}</CardDescription></CardHeader>
+            <CardContent className="grid gap-3 lg:grid-cols-2">
+              <div className="space-y-3 rounded-md border p-3">
+                <div><div className="text-sm font-medium">{tr("server-dump-directory")}</div><code className="break-all text-xs">{health?.dump_directory || "—"}</code></div>
+                <div className="flex flex-wrap gap-2">
+                  <span className="flex items-center gap-1 text-xs">{tr("server-exists")} <AccessBadge allowed={health?.dump_directory_exists} /></span>
+                  <span className="flex items-center gap-1 text-xs">{tr("server-readable")} <AccessBadge allowed={health?.dump_directory_readable} /></span>
+                  <span className="flex items-center gap-1 text-xs">{tr("server-writable")} <AccessBadge allowed={health?.dump_directory_writable} /></span>
+                </div>
+                <div className="text-xs text-muted-foreground">{tr("server-permissions")}: {health?.dump_directory_permissions || "—"} · {tr("server-owner")}: {health?.dump_directory_owner || "—"}</div>
+              </div>
+              <div className="space-y-3 rounded-md border p-3">
+                <div><div className="text-sm font-medium">{tr("server-postgres-data-directory")}</div><code className="break-all text-xs">{health?.postgres_data_directory || "—"}</code></div>
+                <div className="grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                  <span>{tr("server-database-user")}: <strong className="text-foreground">{health?.database_user || "—"}</strong></span>
+                  <span>{tr("server-database-owner")}: <strong className="text-foreground">{health?.database_owner || "—"}</strong></span>
+                  <span>{tr("server-default-tablespace")}: <strong className="text-foreground">{health?.database_default_tablespace || "—"}</strong></span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <span className="flex items-center gap-1 text-xs">{tr("server-owns-active-database")} <AccessBadge allowed={health?.database_user_owns_database} /></span>
+                  <span className="flex items-center gap-1 text-xs">{tr("server-can-connect")} <AccessBadge allowed={health?.database_user_can_connect} /></span>
+                  <span className="flex items-center gap-1 text-xs">{tr("server-can-create-databases")} <AccessBadge allowed={health?.database_user_can_create_database} /></span>
+                </div>
+                <div className="text-xs text-muted-foreground">{tr("server-postgres-location-help")}</div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
             <CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileArchive className="h-4 w-4" />{tr("server-dump-operations")}</CardTitle><CardDescription>{tr("server-dump-description")}</CardDescription></CardHeader>
             <CardContent><Button disabled={busy || restoreBusy} onClick={() => void start(api.startDatabaseDump, tr("server-confirm-dump"))}>{tr("server-create-dump")}</Button></CardContent>
           </Card>
@@ -307,7 +358,8 @@ export default function ServerPage() {
                 <SelectTrigger className="w-full sm:max-w-lg"><SelectValue placeholder={tr("server-select-server-dump")} /></SelectTrigger>
                 <SelectContent>{serverDumps.map((dump) => <SelectItem key={dump.file_name} value={dump.file_name}>{dump.file_name} · {formatBytes(dump.size_bytes)}</SelectItem>)}</SelectContent>
               </Select>
-              <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={restoreBusy || busy} onClick={() => void loadServerDumps()}>{tr("gui-refresh")}</Button><Button disabled={restoreBusy || busy || !restoreDatabase || !restoreDumpFile} onClick={() => void restoreDump()}>{restoreBusy ? tr("msg-working") : tr("server-restore-dump")}</Button></div>
+              {selectedDump && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>{tr("server-selected-dump-permissions")}: {selectedDump.permissions || "—"}</span><span>· {tr("server-owner")}: {selectedDump.owner || "—"}</span><span className="flex items-center gap-1">· {tr("server-readable")} <AccessBadge allowed={selectedDump.readable} /></span></div>}
+              <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={restoreBusy || busy} onClick={() => void loadServerDumps()}>{tr("gui-refresh")}</Button><Button disabled={restoreBusy || busy || !restoreDatabase || !restoreDumpFile || !selectedDump?.readable} onClick={() => void restoreDump()}>{restoreBusy ? tr("msg-working") : tr("server-restore-dump")}</Button></div>
               {restoreMessage && <Alert><AlertDescription>{restoreMessage}</AlertDescription></Alert>}
             </CardContent>
           </Card>

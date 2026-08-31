@@ -67,6 +67,19 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
     "ecb_status": response.ecb_status,
     "backup_healthy": response.success,
     "backup_output": response.output,
+    "dump_directory": response.dump_directory,
+    "dump_directory_exists": response.dump_directory_exists,
+    "dump_directory_readable": response.dump_directory_readable,
+    "dump_directory_writable": response.dump_directory_writable,
+    "dump_directory_permissions": response.dump_directory_permissions,
+    "dump_directory_owner": response.dump_directory_owner,
+    "postgres_data_directory": response.postgres_data_directory,
+    "database_user": response.database_user,
+    "database_owner": response.database_owner,
+    "database_user_owns_database": response.database_user_owns_database,
+    "database_user_can_connect": response.database_user_can_connect,
+    "database_user_can_create_database": response.database_user_can_create_database,
+    "database_default_tablespace": response.database_default_tablespace,
   }))
 }
 
@@ -184,6 +197,9 @@ pub async fn list_server_database_dumps(state: State<'_, AppState>) -> Result<se
     "file_name": dump.file_name,
     "size_bytes": dump.size_bytes,
     "modified_at_unix_seconds": dump.modified_at_unix_seconds,
+    "readable": dump.readable,
+    "permissions": dump.permissions,
+    "owner": dump.owner,
   })).collect::<Vec<_>>()))
 }
 
