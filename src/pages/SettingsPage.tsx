@@ -21,7 +21,7 @@ import { setLanguage, translate as tr, translateError, useTranslation } from "@/
 
 const unsavedToastId = "settings-unsaved";
 const sessionDraftKey = "settings:session-draft";
-const fontSizeOptions = Array.from({ length: 15 }, (_, index) => index + 10);
+const fontSizeOptions = Array.from({ length: 15 }, (_, index) => 24 - index);
 const settingsTabs = ["appearance", "record", "connection", "language", "account"] as const;
 type SettingsTab = typeof settingsTabs[number];
 
