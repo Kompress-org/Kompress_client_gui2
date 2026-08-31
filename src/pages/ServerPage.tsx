@@ -5,10 +5,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Database, DatabaseBackup, FileArchive, HeartPulse, ServerCog, Workflow } from "lucide-react";
+import { ChevronDown, Database, DatabaseBackup, FileArchive, HeartPulse, ServerCog, Workflow } from "lucide-react";
 
 type Health = {
   endpoint: string;
@@ -89,6 +90,11 @@ function AccessBadge({ allowed }: { allowed: boolean | undefined }) {
   return <Badge variant={allowed ? "default" : "destructive"}>{allowed ? tr("server-yes") : tr("server-no")}</Badge>;
 }
 
+function ReadyBadge({ ready }: { ready: boolean | undefined }) {
+  if (ready === undefined) return <Badge variant="secondary">{tr("msg-loading")}</Badge>;
+  return <Badge variant={ready ? "default" : "destructive"}>{ready ? tr("server-ready") : tr("server-needs-attention")}</Badge>;
+}
+
 function OperationCard({ operation }: { operation: Operation }) {
   return <Card><CardHeader><CardTitle className="text-base">{tr("server-latest-operation")}</CardTitle><CardDescription>{operation.message}</CardDescription></CardHeader><CardContent className="space-y-3"><Badge variant={operation.status === 3 ? "destructive" : operation.status === 2 ? "default" : "secondary"}>{operation.status === 1 ? tr("server-running") : operation.status === 2 ? tr("server-succeeded") : tr("server-failed")}</Badge>{operation.artifact_path && <div className="text-sm"><div className="font-medium">{tr("server-artifact-path")}</div><code className="break-all text-xs">{operation.artifact_path}</code></div>}{operation.artifact_sha256 && <div className="text-sm"><div className="font-medium">SHA-256</div><code className="break-all text-xs">{operation.artifact_sha256}</code></div>}{operation.output && <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{operation.output}</pre>}</CardContent></Card>;
 }
@@ -108,6 +114,7 @@ export default function ServerPage() {
   const [restoreDatabase, setRestoreDatabase] = useState("");
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState("");
+  const [storageDetailsOpen, setStorageDetailsOpen] = useState(false);
   const pollTimer = useRef<number | null>(null);
 
   async function loadHealth() {
@@ -228,6 +235,8 @@ export default function ServerPage() {
   }, []);
 
   const selectedDump = serverDumps.find((dump) => dump.file_name === restoreDumpFile);
+  const dumpStorageReady = !!health && health.dump_directory_exists && health.dump_directory_readable && health.dump_directory_writable;
+  const databaseManagementReady = !!health && health.database_user_owns_database && health.database_user_can_connect && health.database_user_can_create_database;
 
   return (
     <div className="min-w-0 space-y-4">
@@ -316,30 +325,49 @@ export default function ServerPage() {
         <TabsContent value="dumps" className="space-y-4">
           <Card>
             <CardHeader><CardTitle className="text-base">{tr("server-storage-diagnostics")}</CardTitle><CardDescription>{tr("server-storage-description")}</CardDescription></CardHeader>
-            <CardContent className="grid gap-3 lg:grid-cols-2">
-              <div className="space-y-3 rounded-md border p-3">
-                <div><div className="text-sm font-medium">{tr("server-dump-directory")}</div><code className="break-all text-xs">{health?.dump_directory || "—"}</code></div>
-                <div className="flex flex-wrap gap-2">
-                  <span className="flex items-center gap-1 text-xs">{tr("server-exists")} <AccessBadge allowed={health?.dump_directory_exists} /></span>
-                  <span className="flex items-center gap-1 text-xs">{tr("server-readable")} <AccessBadge allowed={health?.dump_directory_readable} /></span>
-                  <span className="flex items-center gap-1 text-xs">{tr("server-writable")} <AccessBadge allowed={health?.dump_directory_writable} /></span>
+            <CardContent className="space-y-3">
+              <div className="grid gap-3 lg:grid-cols-2">
+                <div className="space-y-2 rounded-md border p-3">
+                  <div className="flex items-center justify-between gap-3"><div className="text-sm font-medium">{tr("server-dump-storage-ready")}</div><ReadyBadge ready={health ? dumpStorageReady : undefined} /></div>
+                  <code className="block break-all text-xs">{health?.dump_directory || "—"}</code>
+                  <div className="text-xs text-muted-foreground">{health ? tr(dumpStorageReady ? "server-dump-storage-ready-help" : "server-dump-storage-not-ready-help") : tr("msg-loading")}</div>
                 </div>
-                <div className="text-xs text-muted-foreground">{tr("server-permissions")}: {health?.dump_directory_permissions || "—"} · {tr("server-owner")}: {health?.dump_directory_owner || "—"}</div>
+                <div className="space-y-2 rounded-md border p-3">
+                  <div className="flex items-center justify-between gap-3"><div className="text-sm font-medium">{tr("server-database-management-ready")}</div><ReadyBadge ready={health ? databaseManagementReady : undefined} /></div>
+                  <div className="text-xs"><span className="font-medium">{health?.database_name || "—"}</span> · {health?.database_user || "—"}</div>
+                  <div className="text-xs text-muted-foreground">{health ? tr(databaseManagementReady ? "server-database-management-ready-help" : "server-database-management-not-ready-help") : tr("msg-loading")}</div>
+                </div>
               </div>
-              <div className="space-y-3 rounded-md border p-3">
-                <div><div className="text-sm font-medium">{tr("server-postgres-data-directory")}</div><code className="break-all text-xs">{health?.postgres_data_directory || "—"}</code></div>
-                <div className="grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
-                  <span>{tr("server-database-user")}: <strong className="text-foreground">{health?.database_user || "—"}</strong></span>
-                  <span>{tr("server-database-owner")}: <strong className="text-foreground">{health?.database_owner || "—"}</strong></span>
-                  <span>{tr("server-default-tablespace")}: <strong className="text-foreground">{health?.database_default_tablespace || "—"}</strong></span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <span className="flex items-center gap-1 text-xs">{tr("server-owns-active-database")} <AccessBadge allowed={health?.database_user_owns_database} /></span>
-                  <span className="flex items-center gap-1 text-xs">{tr("server-can-connect")} <AccessBadge allowed={health?.database_user_can_connect} /></span>
-                  <span className="flex items-center gap-1 text-xs">{tr("server-can-create-databases")} <AccessBadge allowed={health?.database_user_can_create_database} /></span>
-                </div>
-                <div className="text-xs text-muted-foreground">{tr("server-postgres-location-help")}</div>
-              </div>
+              <Collapsible open={storageDetailsOpen} onOpenChange={setStorageDetailsOpen}>
+                <CollapsibleTrigger asChild><Button type="button" variant="ghost" size="sm" className="px-2"><ChevronDown className={`mr-1 h-4 w-4 transition-transform ${storageDetailsOpen ? "" : "-rotate-90"}`} />{tr(storageDetailsOpen ? "server-hide-storage-details" : "server-show-storage-details")}</Button></CollapsibleTrigger>
+                <CollapsibleContent className="pt-2">
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    <div className="space-y-3 rounded-md border p-3">
+                      <div><div className="text-sm font-medium">{tr("server-dump-directory")}</div><code className="break-all text-xs">{health?.dump_directory || "—"}</code></div>
+                      <div className="flex flex-wrap gap-2">
+                        <span className="flex items-center gap-1 text-xs">{tr("server-exists")} <AccessBadge allowed={health?.dump_directory_exists} /></span>
+                        <span className="flex items-center gap-1 text-xs">{tr("server-readable")} <AccessBadge allowed={health?.dump_directory_readable} /></span>
+                        <span className="flex items-center gap-1 text-xs">{tr("server-writable")} <AccessBadge allowed={health?.dump_directory_writable} /></span>
+                      </div>
+                      <div className="text-xs text-muted-foreground">{tr("server-permissions")}: {health?.dump_directory_permissions || "—"} · {tr("server-owner")}: {health?.dump_directory_owner || "—"}</div>
+                    </div>
+                    <div className="space-y-3 rounded-md border p-3">
+                      <div><div className="text-sm font-medium">{tr("server-postgres-data-directory")}</div>{health?.postgres_data_directory ? <code className="break-all text-xs">{health.postgres_data_directory}</code> : <div className="text-xs text-muted-foreground">{tr("server-postgres-location-restricted")}</div>}</div>
+                      <div className="grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                        <span>{tr("server-database-user")}: <strong className="text-foreground">{health?.database_user || "—"}</strong></span>
+                        <span>{tr("server-database-owner")}: <strong className="text-foreground">{health?.database_owner || "—"}</strong></span>
+                        <span>{tr("server-default-tablespace")}: <strong className="text-foreground">{health?.database_default_tablespace || "—"}</strong></span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <span className="flex items-center gap-1 text-xs">{tr("server-owns-active-database")} <AccessBadge allowed={health?.database_user_owns_database} /></span>
+                        <span className="flex items-center gap-1 text-xs">{tr("server-can-connect")} <AccessBadge allowed={health?.database_user_can_connect} /></span>
+                        <span className="flex items-center gap-1 text-xs">{tr("server-can-create-databases")} <AccessBadge allowed={health?.database_user_can_create_database} /></span>
+                      </div>
+                      <div className="text-xs text-muted-foreground">{tr("server-postgres-location-help")}</div>
+                    </div>
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
             </CardContent>
           </Card>
           <Card>
