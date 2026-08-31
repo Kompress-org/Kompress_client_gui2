@@ -44,6 +44,7 @@ import RatesPage from "@/pages/RatesPage";
 import AnalyticsPage from "@/pages/AnalyticsPage";
 import { Menu, PanelLeftOpen } from "lucide-react";
 import { setLanguage, useTranslation } from "@/i18n";
+import { hasUnsavedWorkspaceChanges } from "@/lib/unsaved";
 
 function Protected({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
@@ -134,7 +135,7 @@ export default function App() {
     window.addEventListener("focus", onFocus);
     // unsaved guard – mirrors `gui/app.slint:581` confirm-navigation
     const handler = (e: BeforeUnloadEvent) => {
-      if (document.querySelector("[data-dirty='true']")) { e.preventDefault(); e.returnValue = ""; }
+      if (hasUnsavedWorkspaceChanges()) { e.preventDefault(); e.returnValue = ""; }
     };
     window.addEventListener("beforeunload", handler);
     return () => { window.removeEventListener("beforeunload", handler); window.removeEventListener("focus", onFocus); };

@@ -30,7 +30,7 @@ import {
   validateFormBeforeSave,
   type FieldValidation,
 } from "@/lib/forms/validation";
-import { registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { registerRecordBufferDiscardHandler } from "@/lib/unsaved";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -48,6 +48,9 @@ type Props = {
   onDirtyChange: (dirty: boolean) => void;
   onSaveStateChange: (saving: boolean, error: string) => void;
   onOpenForm: (recordId: string) => void;
+  canInsert: boolean;
+  canUpdate: boolean;
+  bufferKey: string;
 };
 
 const GRID_LIMIT = 2000;
@@ -129,7 +132,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
 }
 
-export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm }: Props) {
+export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, canInsert, canUpdate, bufferKey }: Props) {
   const gridRef = useRef<AgGridReact<GridRow>>(null);
   const baselineRef = useRef(new Map<string, GridRow>());
   const rowsRef = useRef<GridRow[]>([]);
@@ -218,7 +221,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }, [onSaveStateChange]);
   discardRef.current = discardChanges;
 
-  useEffect(() => registerUnsavedDiscardHandler(() => discardRef.current()), []);
+  useEffect(() => registerRecordBufferDiscardHandler(bufferKey, () => discardRef.current()), [bufferKey]);
   useEffect(() => onDirtyChange(dirtyKeys.size > 0), [dirtyKeys, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
   useEffect(() => {
@@ -268,7 +271,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         hide: hiddenColumns.has(field.dataKey),
         minWidth: type.includes("text") ? 180 : 130,
         flex: type.includes("text") ? 1.3 : 1,
-        editable: !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked,
+        editable: (params) => !field.isComputed && !field.dataKey.startsWith("__") && !validations[validationIndex]?.locked
+          && (params.data?.__new === "true" ? canInsert : canUpdate),
         filter: true,
         sortable: true,
         cellEditor: type.includes("bool") ? "agSelectCellEditor" : undefined,
@@ -289,7 +293,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [cellErrors, fieldIndexByKey, fields, hiddenColumns, validations]);
+  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;
@@ -322,6 +326,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   function addRow() {
+    if (!canInsert) { setError(tr("record-permission-insert-required")); return; }
     const key = `new-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const row: GridRow = { __key: key, __id: "", __rowRevision: "0", __new: "true" };
     for (const field of fields) row[field.dataKey] = "";
@@ -346,6 +351,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const saved = new Map<string, GridRow>();
 
     for (const row of pending) {
+      if (row.__new === "true" ? !canInsert : !canUpdate) {
+        failed.set(row.__key, row.__new === "true" ? tr("record-permission-insert-required") : tr("record-permission-update-required"));
+        continue;
+      }
       const values = fields.map((field) => row[field.dataKey] ?? "");
       const validationError = validateFormBeforeSave(fields, values, validations)
         ?? fields.map((field, index) => fieldError(field, values[index], validations[index])).find(Boolean)
@@ -427,10 +436,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         <Button variant="outline" size="sm" className="h-8" onClick={() => setDensity((value) => value === "compact" ? "comfortable" : "compact")}>
           <SlidersHorizontal className="h-3.5 w-3.5" /> {density === "compact" ? tr("record-grid-compact") : tr("record-grid-comfortable")}
         </Button>
-        <Button size="sm" className="h-8" onClick={addRow} disabled={loading || saving}><Plus className="h-3.5 w-3.5" /> {tr("record-grid-new-row")}</Button>
+        <Button size="sm" className="h-8" onClick={addRow} disabled={loading || saving || !canInsert} title={!canInsert ? tr("record-permission-insert-required") : undefined}><Plus className="h-3.5 w-3.5" /> {tr("record-grid-new-row")}</Button>
       </div>
 
       {error && <div className="border-b bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</div>}
+      {(!canInsert || !canUpdate) && <div className="border-b bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+        {[!canInsert ? tr("record-permission-insert-required") : "", !canUpdate ? tr("record-permission-update-required") : ""].filter(Boolean).join(" ")}
+      </div>}
       {selectedError && <div className="border-b bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{tr("record-grid-row-error", { row: selectedRow?.__id || tr("record-state-new"), message: selectedError })}</div>}
 
       <div className="h-[calc(100dvh-15rem)] min-h-[360px] flex-1">

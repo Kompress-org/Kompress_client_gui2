@@ -34,15 +34,16 @@ import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, isL
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { adjacentEditableField, firstEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
 import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "@/lib/forms/recordFilter";
-import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/lib/unsaved";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
-import { DRAFT_SNAPSHOT_VERSION, NEW_RECORD_DRAFT_ID, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "@/lib/forms/draftSnapshot";
+import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots, newRecordDraftId, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot, type DraftSnapshotIdentity } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { RecordGridView } from "@/components/records/grid/RecordGridView";
 import { RecordTabs } from "@/components/records/RecordTabs";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
+import { tableCapabilities } from "@/lib/authz";
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
 type FieldView = {
@@ -137,6 +138,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   const table = buffer.table;
   const profile = buffer.profile;
+  const newDraftRecordId = newRecordDraftId(buffer.draftId);
   const initialView = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("view") === "grid" ? "grid" : "form";
   const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
   const [gridDirty, setGridDirty] = useState(false);
@@ -196,6 +198,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const dirty = !!form?.hasUnsavedChanges;
   const mutationGuard = recordMutationGuard({ viewingArchived });
   const archiveBlockedReason = archiveGuard({ viewingArchived, dirty });
+  const recordAccess = tableCapabilities(auth.permissions, profile, table);
 
   const handleGridDirtyChange = useCallback((nextDirty: boolean) => setGridDirty(nextDirty), []);
   const handleSaveStateChange = useCallback((saving: boolean, saveError: string) => {
@@ -224,6 +227,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     if (nextView === viewMode) return;
     const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
     if (!confirmDiscardUnsavedChanges(hasUnsaved)) return;
+    if (hasUnsaved) discardRecordBuffer(buffer.key);
     if (viewMode === "form" && form) {
       clearDraft(form);
       ws.updateRecordBuffer(buffer.key, { saveError: "" });
@@ -234,13 +238,13 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     nav(`/record?view=${nextView}`, { replace: true });
   }
 
-  function draftIdentity(target: FormStateShape): { profile: string; table: string; recordId: string } {
-    return { profile: target.profileName, table: target.tableName, recordId: target.id || NEW_RECORD_DRAFT_ID };
+  function draftIdentity(target: FormStateShape): DraftSnapshotIdentity {
+    return { user: auth.username, profile: target.profileName, table: target.tableName, recordId: target.id || newDraftRecordId };
   }
 
   function clearDraft(target: FormStateShape) {
     removeDraftSnapshot(localStorage, draftIdentity(target));
-    setRecoverableDrafts((previous) => previous.filter((draft) => draft.recordId !== (target.id || NEW_RECORD_DRAFT_ID)));
+    setRecoverableDrafts((previous) => previous.filter((draft) => draft.recordId !== (target.id || newDraftRecordId)));
   }
 
   function setCommittedRowLedger(response: any, id: string, rowRevision: number) {
@@ -266,7 +270,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }, [dirty, isActive]);
 
   useEffect(() => {
-    if (!form?.hasUnsavedChanges) return;
+    if (!form?.hasUnsavedChanges || !auth.username) return;
     const timer = window.setTimeout(() => {
       const keys = snapshotFieldKeys(form);
       const saved = writeDraftSnapshot(localStorage, {
@@ -282,7 +286,15 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       if (saved) setUiStatus(tr("ui-draft-saved-locally"));
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [form, setUiStatus]);
+  }, [auth.username, buffer.draftId, form, setUiStatus]);
+
+  useEffect(() => registerRecordBufferDiscardHandler(buffer.key, () => {
+    const current = formRef.current;
+    if (current?.hasUnsavedChanges && auth.username) {
+      removeDraftSnapshot(localStorage, draftIdentity(current));
+      setRecoverableDrafts([]);
+    }
+  }), [auth.username, buffer.draftId, buffer.key]);
 
   async function hydrateLinks(next: FormStateShape) {
     const pendings = pendingLinkHydrations(next);
@@ -450,10 +462,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         pendingNewRowRef.current = "";
         beginNewRow(next);
         clearCommittedRowLedger();
-        setEditing(true);
+        setEditing(recordAccess.canInsert);
       } else if (!next.id) {
         beginNewRow(next);
-        setEditing(true);
+        setEditing(recordAccess.canInsert);
       } else {
         syncBaseline(next);
         await hydrateLinks(next);
@@ -462,14 +474,17 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         setEditing(false);
       }
       const keys = snapshotFieldKeys(next);
-      const identities = [
-        ...(next.id ? [{ profile, table, recordId: next.id }] : []),
-        { profile, table, recordId: NEW_RECORD_DRAFT_ID },
-      ];
-      setRecoverableDrafts(requestedVersion ? [] : identities.flatMap((identity) => {
+      const identities: DraftSnapshotIdentity[] = auth.username && next.id
+        ? [{ user: auth.username, profile, table, recordId: next.id }]
+        : [];
+      const existingDrafts = identities.flatMap((identity) => {
         const draft = readDraftSnapshot(localStorage, identity, keys);
         return draft ? [draft] : [];
-      }));
+      });
+      const newDrafts = auth.username
+        ? listNewRecordDraftSnapshots(localStorage, { user: auth.username, profile, table }, keys)
+        : [];
+      setRecoverableDrafts(requestedVersion ? [] : [...existingDrafts, ...newDrafts]);
       setForm(next);
       setViewingArchived(!!requestedVersion);
       setArchivedVersion(requestedVersion ?? null);
@@ -647,7 +662,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   function beginFieldEdit(field: FieldView | undefined) {
     const current = formRef.current;
-    if (!editing || viewingArchived || !current || !field || field.def.isComputed || field.filterLocked) return;
+    if (!editing || viewingArchived || !current || !field || field.def.isComputed || field.filterLocked
+      || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     if (fieldEditing === field.index) return;
     fieldEditBaselineRef.current = {
       index: field.index,
@@ -673,6 +689,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   function enterEditMode() {
     if (!form || viewingArchived) return;
+    if (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) {
+      setError(form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"));
+      return;
+    }
     const index = firstEditableField(
       form.fields.map((field, fieldIndex) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(form, fieldIndex) })),
     );
@@ -811,7 +831,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }, [editing, fieldEditing, busy, dirty, active, fieldViews, isActive]);
 
   function updateField(dataKey: string, value: string) {
-    if (!editing || !form || mutationGuard) return;
+    if (!editing || !form || mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     const idx = form.fields.findIndex((f) => f.dataKey === dataKey);
     if (idx < 0) return;
     const next: FormStateShape = {
@@ -863,7 +883,11 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     if (mutationGuard) { setError(mutationGuard); return; }
     const current = formRef.current;
     if (!current || draft.profile !== profile || draft.table !== table) return;
-    if (draft.recordId !== NEW_RECORD_DRAFT_ID && current.id !== draft.recordId) return;
+    if (isNewRecordDraftId(draft.recordId) ? !recordAccess.canInsert : !recordAccess.canUpdate) {
+      setError(isNewRecordDraftId(draft.recordId) ? tr("record-permission-insert-required") : tr("record-permission-update-required"));
+      return;
+    }
+    if (draft.user !== auth.username || (!isNewRecordDraftId(draft.recordId) && current.id !== draft.recordId)) return;
     const next: FormStateShape = {
       ...current, values: [...current.values], baselineValues: [...current.baselineValues],
       stickyValues: { ...draft.stickyValues }, lastRowValues: { ...draft.lastRowValues }, linkDisplayMap: {},
@@ -871,18 +895,22 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       serverOwnedFields: new Set(current.serverOwnedFields), referenceDisplayFields: new Set(current.referenceDisplayFields),
       childReferenceFields: new Set(current.childReferenceFields),
     };
-    if (draft.recordId === NEW_RECORD_DRAFT_ID) beginNewRow(next);
+    if (isNewRecordDraftId(draft.recordId)) beginNewRow(next);
     const keys = new Set(snapshotFieldKeys(next));
     next.fields.forEach((field, index) => {
       if (!keys.has(field.dataKey)) return;
       next.values[index] = draft.values[field.dataKey];
       next.baselineValues[index] = draft.baselineValues[field.dataKey];
     });
-    next.id = draft.recordId === NEW_RECORD_DRAFT_ID ? "" : draft.recordId;
+    next.id = isNewRecordDraftId(draft.recordId) ? "" : draft.recordId;
     next.rowRevision = draft.rowRevision;
     recomputeUnsavedChanges(next);
     setForm(next);
     setEditing(true);
+    if (isNewRecordDraftId(draft.recordId) && draft.recordId !== newDraftRecordId) {
+      writeDraftSnapshot(localStorage, { ...draft, recordId: newDraftRecordId });
+      removeDraftSnapshot(localStorage, draft);
+    }
     setRecoverableDrafts((previous) => previous.filter((item) => item.recordId !== draft.recordId));
     void hydrateLinks(next).then(() => setForm((previous) => previous === next ? { ...next, values: [...next.values], linkDisplayMap: { ...next.linkDisplayMap } } : previous));
   }
@@ -954,6 +982,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   async function handleSave(opts?: { andNext?: boolean }) {
     if (!form || !profile || !table) return;
+    if (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) {
+      showSaveError(form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"));
+      return;
+    }
     if (mutationGuard) { showSaveError(mutationGuard); return; }
     // 1) Server-driven validation first — mirrors `validate_form_before_save` (validation.rs)
     const validationError = validateFormBeforeSave(
@@ -1272,6 +1304,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   async function handleDelete() {
     if (!recordId) return;
+    if (!recordAccess.canDelete) { setConfirmDelete(false); setError(tr("record-permission-delete-required")); return; }
     if (form?.hasUnsavedChanges) {
       setConfirmDelete(false);
       setError(tr("msg-unsaved-changes-save-or-discard-before-deleting-this-re"));
@@ -1292,6 +1325,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   async function handleArchive() {
     if (!recordId) return;
+    if (!recordAccess.canArchive) { setConfirmArchive(false); setError(tr("record-permission-archive-required")); return; }
     const blocked = archiveGuard({ viewingArchived, dirty: !!form?.hasUnsavedChanges });
     if (blocked) { setConfirmArchive(false); setError(blocked); return; }
     setBusy(true);
@@ -1333,6 +1367,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }
 
   function startNewRow(current: FormStateShape) {
+    if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
     const next: FormStateShape = {
       ...current,
       values: [...current.values],
@@ -1403,6 +1438,9 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           openedRecordId={recordId}
           onDirtyChange={handleGridDirtyChange}
           onSaveStateChange={handleSaveStateChange}
+          canInsert={recordAccess.canInsert}
+          canUpdate={recordAccess.canUpdate}
+          bufferKey={buffer.key}
           onOpenForm={(id) => {
             setViewMode("form");
             nav("/record?view=form", { replace: true });
@@ -1462,23 +1500,29 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
               <span className="text-xs font-medium text-amber-700 dark:text-amber-300">{tr("gui-archived")}{archivedVersion ? tr("dynamic-v-archivedversion", { archivedVersion: archivedVersion }) : ""} {tr("msg-read-only")}</span>
             ) : !editing ? (
               <>
-                <Button type="button" size="sm" className="h-7" disabled={busy} onClick={enterEditMode}>{tr("gui-edit")}</Button>
-                <Button type="button" size="sm" variant="outline" className="h-7" disabled={busy} onClick={() => startNewRow(form)}>{tr("gui-new")}</Button>
+                <Button type="button" size="sm" className="h-7" disabled={busy || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)} title={form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined)} onClick={enterEditMode}>{tr("gui-edit")}</Button>
+                <Button type="button" size="sm" variant="outline" className="h-7" disabled={busy || !recordAccess.canInsert} title={!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined} onClick={() => startNewRow(form)}>{tr("gui-new")}</Button>
               </>
             ) : (
               <>
                 <Button type="button" tabIndex={-1} size="sm" variant="ghost" className="h-7" disabled={busy} onClick={discardInline}>{dirty ? tr("common-discard") : tr("common-cancel")}</Button>
-                <Button type="button" tabIndex={-1} size="sm" className="h-7" disabled={busy || !dirty} onClick={() => handleSave()}>{tr("common-save")}</Button>
-                <Button type="button" tabIndex={-1} size="sm" variant="secondary" className="h-7" disabled={busy || !dirty} onClick={() => handleSave({ andNext: true })}>{tr("gui-save-next")}</Button>
+                <Button type="button" tabIndex={-1} size="sm" className="h-7" disabled={busy || !dirty || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)} title={form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined)} onClick={() => handleSave()}>{tr("common-save")}</Button>
+                <Button type="button" tabIndex={-1} size="sm" variant="secondary" className="h-7" disabled={busy || !dirty || !recordAccess.canInsert || (form.id ? !recordAccess.canUpdate : false)} title={!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined} onClick={() => handleSave({ andNext: true })}>{tr("gui-save-next")}</Button>
               </>
             )}
           </div>
         </div>
       </div>
 
+      {!viewingArchived && (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) && (
+        <Alert className="border-amber-500/30 bg-amber-500/10"><AlertDescription className="text-xs">
+          {form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required")}
+        </AlertDescription></Alert>
+      )}
+
       {!viewingArchived && recoverableDrafts.map((draft) => (
         <Alert key={draft.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <div><AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle><AlertDescription className="text-xs">{tr("msg-a-locally-saved")}{draft.recordId === NEW_RECORD_DRAFT_ID ? tr("record-grid-new-row") : tr("dynamic-row-recordid", { recordId: draft.recordId })} {tr("msg-draft-is-available")}</AlertDescription></div>
+          <div><AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle><AlertDescription className="text-xs">{tr("msg-a-locally-saved")}{isNewRecordDraftId(draft.recordId) ? tr("record-grid-new-row") : tr("dynamic-row-recordid", { recordId: draft.recordId })} {tr("msg-draft-is-available")}</AlertDescription></div>
           <div className="flex gap-1.5"><Button type="button" size="sm" variant="outline" className="h-7" onClick={() => discardRecoverableDraft(draft)}>{tr("common-discard")}</Button><Button type="button" size="sm" className="h-7" onClick={() => restoreDraft(draft)}>{tr("gui-restore")}</Button></div>
         </Alert>
       ))}
@@ -1498,11 +1542,11 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" onClick={() => setWorkspacePickerOpen(true)}>{tr("nav-search")}</Button>
           </div>
           <div className="ml-auto flex gap-1.5">
-            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={busy || !recordId || confirmArchive || !!archiveBlockedReason} title={archiveBlockedReason ?? undefined} onClick={() => {
+            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={busy || !recordId || confirmArchive || !!archiveBlockedReason || !recordAccess.canArchive} title={!recordAccess.canArchive ? tr("record-permission-archive-required") : archiveBlockedReason ?? undefined} onClick={() => {
               if (archiveBlockedReason) { setError(archiveBlockedReason); return; }
               setConfirmArchive(true);
             }}>{tr("gui-archive")}</Button>}
-            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="destructive" className="h-7" disabled={busy || dirty || !recordId || confirmDelete} title={dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined} onClick={() => setConfirmDelete(true)}>{tr("td-tab-delete")}</Button>}
+            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="destructive" className="h-7" disabled={busy || dirty || !recordId || confirmDelete || !recordAccess.canDelete} title={!recordAccess.canDelete ? tr("record-permission-delete-required") : dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined} onClick={() => setConfirmDelete(true)}>{tr("td-tab-delete")}</Button>}
           </div>
         </div>
       )}

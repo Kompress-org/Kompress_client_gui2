@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { CircleAlert, LoaderCircle, X } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
-import { confirmUnsavedChanges } from "@/lib/unsaved";
+import { confirmUnsavedChanges, discardRecordBuffer } from "@/lib/unsaved";
 import { recordTabCanClose, recordTabStatus, type RecordTabStatus } from "@/lib/forms/recordTabStatus";
 import { useWorkspace, type RecordBuffer } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -72,6 +72,7 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
   function closeBuffer(buffer: RecordBuffer) {
     if (!recordTabCanClose(buffer)) return;
     if (!confirmUnsavedChanges(buffer.dirty)) return;
+    discardRecordBuffer(buffer.key);
     ws.closeRecordBuffer(buffer.key);
   }
 

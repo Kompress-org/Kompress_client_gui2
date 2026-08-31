@@ -12,8 +12,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileInput, Upload, Eye, CheckCircle2, AlertTriangle, FileText } from "lucide-react";
+import { useAuth } from "@/stores/app";
+import { unauthorizedImportTables } from "@/lib/authz";
 
 export default function ImportPage() {
+  const auth = useAuth();
   const [path, setPath] = useState("");
   const [headers, setHeaders] = useState<string[]>([]);
   const [tableHeaders, setTableHeaders] = useState<string[]>([]);
@@ -27,9 +30,21 @@ export default function ImportPage() {
   const [busy, setBusy] = useState(false);
   const [imported, setImported] = useState(false);
 
+  function clearPreview() {
+    setHeaders([]);
+    setTableHeaders([]);
+    setProfileHeader([]);
+    setRows([]);
+    setTables([]);
+    setProfile("");
+    setLines([]);
+    setImported(false);
+    setResult("");
+  }
+
   async function pick() {
     const selected = await open({ filters: [{ name: "CSV", extensions: ["csv"] }] });
-    if (typeof selected === "string") { setPath(selected); setImported(false); setResult(""); setError(""); }
+    if (typeof selected === "string") { setPath(selected); clearPreview(); setError(""); }
   }
 
   async function preview() {
@@ -43,14 +58,13 @@ export default function ImportPage() {
       setTableHeaders(res.table_headers ?? res.tableHeaders ?? []);
       setProfileHeader(res.profile_header ?? res.profileHeader ?? []);
       setRows(res.rows ?? []);
-      setTables(res.tables ?? []);
+      setTables((res.tables?.length ? res.tables : [...new Set((res.table_headers ?? res.tableHeaders ?? []).filter(Boolean))]) ?? []);
       setProfile(res.profile ?? "");
       setLines(res.lines ?? []);
       if ((res.rows ?? []).length === 0) setError(tr("msg-preview-is-empty-check-the-csv-and-its-header-rows"));
     } catch (e: any) {
       setError(translateError(e));
-      setHeaders([]);
-      setRows([]);
+      clearPreview();
     } finally {
       setBusy(false);
     }
@@ -58,6 +72,9 @@ export default function ImportPage() {
 
   async function doImport() {
     if (!path.trim()) { setError(tr("msg-choose-a-csv-file-first")); return; }
+    if (!hasPreview || !profile || tables.length === 0) { setError(tr("import-preview-targets-required")); return; }
+    const unauthorized = unauthorizedImportTables(auth.permissions, profile, tables);
+    if (unauthorized.length > 0) { setError(tr("import-permission-required", { tables: unauthorized.join(", ") })); return; }
     setBusy(true);
     setError("");
     setResult("");
@@ -74,6 +91,12 @@ export default function ImportPage() {
   }
 
   const hasPreview = headers.length > 0 || rows.length > 0;
+  const unauthorizedTables = profile ? unauthorizedImportTables(auth.permissions, profile, tables) : [];
+  const importBlockedReason = !hasPreview || !profile || tables.length === 0
+    ? tr("import-preview-targets-required")
+    : unauthorizedTables.length > 0
+      ? tr("import-permission-required", { tables: unauthorizedTables.join(", ") })
+      : "";
 
   return (
     <div className="space-y-4">
@@ -94,7 +117,7 @@ export default function ImportPage() {
           <div className="space-y-2">
             <Label>{tr("gui-csv-path")}</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder={tr("gui-path-to-csv-e-g-tmp-export-csv")} className="min-w-0 flex-1 font-mono text-xs" />
+              <Input value={path} onChange={(e) => { setPath(e.target.value); clearPreview(); }} placeholder={tr("gui-path-to-csv-e-g-tmp-export-csv")} className="min-w-0 flex-1 font-mono text-xs" />
               <Button variant="outline" onClick={pick} className="w-full sm:w-auto"><Upload className="mr-2 h-4 w-4" />{tr("gui-browse")}</Button>
             </div>
           </div>
@@ -110,8 +133,10 @@ export default function ImportPage() {
 
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={!path.trim() || busy} onClick={preview}><Eye className="mr-2 h-4 w-4" /> {busy ? tr("msg-working") : tr("msg-preview")}</Button>
-            <Button disabled={!path.trim() || busy} onClick={doImport}><Upload className="mr-2 h-4 w-4" /> {busy ? tr("msg-importing") : tr("msg-import-atomically")}</Button>
+            <Button disabled={!path.trim() || busy || !!importBlockedReason} title={importBlockedReason || undefined} onClick={doImport}><Upload className="mr-2 h-4 w-4" /> {busy ? tr("msg-importing") : tr("msg-import-atomically")}</Button>
           </div>
+
+          {hasPreview && importBlockedReason && <p className="flex gap-2 text-xs text-amber-700 dark:text-amber-300"><AlertTriangle className="h-4 w-4 shrink-0" />{importBlockedReason}</p>}
 
           {hasPreview && (
             <div className="space-y-2">

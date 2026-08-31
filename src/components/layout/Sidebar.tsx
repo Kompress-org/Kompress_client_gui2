@@ -261,6 +261,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
               if (!confirmDiscardUnsavedChanges()) return;
               await api.logout();
               auth.clear();
+              ws.clearRecordBuffers();
               ws.setSelectedProfile("");
               ws.setSelectedTable("", "");
               ws.setTables([]);

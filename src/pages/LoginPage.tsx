@@ -2,7 +2,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
-import { useAuth, useConnection } from "@/stores/app";
+import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,7 @@ export default function LoginPage() {
     auth.setBusy(true); setError("");
     try {
       const res = await api.login(username.trim(), password || "");
+      useWorkspace.getState().clearRecordBuffers();
       auth.setAuthenticated(true);
       auth.setUser(res.username, res.role, res.timezone, res.phone_country);
       try {

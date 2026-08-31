@@ -1,9 +1,33 @@
 import { translate as tr } from "@/i18n";
+import { useWorkspace } from "@/stores/app";
+import { hasSavingRecordBuffer, pendingRecordBufferCount } from "@/lib/workspaceUnsaved";
 const discardHandlers = new Set<() => void>();
+const recordDiscardHandlers = new Map<string, Set<() => void>>();
 
 export function registerUnsavedDiscardHandler(handler: () => void): () => void {
   discardHandlers.add(handler);
   return () => discardHandlers.delete(handler);
+}
+
+export function registerRecordBufferDiscardHandler(bufferKey: string, handler: () => void): () => void {
+  const handlers = recordDiscardHandlers.get(bufferKey) ?? new Set<() => void>();
+  handlers.add(handler);
+  recordDiscardHandlers.set(bufferKey, handlers);
+  return () => {
+    const current = recordDiscardHandlers.get(bufferKey);
+    current?.delete(handler);
+    if (current?.size === 0) recordDiscardHandlers.delete(bufferKey);
+  };
+}
+
+export function discardRecordBuffer(bufferKey: string): void {
+  recordDiscardHandlers.get(bufferKey)?.forEach((handler) => handler());
+  useWorkspace.getState().updateRecordBuffer(bufferKey, { dirty: false, saveError: "" });
+}
+
+export function hasUnsavedWorkspaceChanges(): boolean {
+  return pendingRecordBufferCount(useWorkspace.getState().recordBuffers) > 0
+    || document.querySelector("[data-dirty='true']") !== null;
 }
 
 export function confirmUnsavedChanges(dirty: boolean): boolean {
@@ -11,9 +35,19 @@ export function confirmUnsavedChanges(dirty: boolean): boolean {
 }
 
 export function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): boolean {
-  const dirty = dirtyOverride ?? document.querySelector("[data-dirty='true']") !== null;
+  const buffers = useWorkspace.getState().recordBuffers;
+  if (dirtyOverride === undefined && hasSavingRecordBuffer(buffers)) {
+    window.alert(tr("record-buffer-wait-for-save"));
+    return false;
+  }
+  const dirty = dirtyOverride ?? hasUnsavedWorkspaceChanges();
   if (!dirty) return true;
   if (!confirmUnsavedChanges(dirty)) return false;
   discardHandlers.forEach((handler) => handler());
+  if (dirtyOverride !== undefined) return true;
+  recordDiscardHandlers.forEach((handlers) => handlers.forEach((handler) => handler()));
+  useWorkspace.setState((state) => ({
+    recordBuffers: state.recordBuffers.map((buffer) => ({ ...buffer, dirty: false, saveError: "" })),
+  }));
   return true;
 }

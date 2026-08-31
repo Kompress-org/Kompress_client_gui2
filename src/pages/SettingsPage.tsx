@@ -527,7 +527,7 @@ export default function SettingsPage() {
         <TabsContent value="account" className="space-y-4">
           <Card>
             <CardHeader><CardTitle>{t("settings-account")}</CardTitle><CardDescription>{t("settings-account-description", { username: auth.username, role: auth.role })}</CardDescription></CardHeader>
-            <CardContent className="space-y-3"><Button variant="destructive" onClick={async () => { if (!confirmDiscardUnsavedChanges()) return; await api.logout(); auth.setAuthenticated(false); window.location.hash = "#/login"; }}>{t("nav-sign-out")}</Button></CardContent>
+            <CardContent className="space-y-3"><Button variant="destructive" onClick={async () => { if (!confirmDiscardUnsavedChanges()) return; await api.logout(); auth.clear(); ws.clearRecordBuffers(); window.location.hash = "#/login"; }}>{t("nav-sign-out")}</Button></CardContent>
           </Card>
           <Card>
             <CardHeader><CardTitle>{t("settings-change-password")}</CardTitle><CardDescription>{t("settings-change-password-description")}</CardDescription></CardHeader>

@@ -78,6 +78,7 @@ type WorkspaceState = {
   activateRecordBuffer: (key: string) => void;
   updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord" | "saving" | "saveError">>) => void;
   closeRecordBuffer: (key: string) => void;
+  clearRecordBuffers: () => void;
   consumeExactRecord: (profile: string, table: string) => RecordId | null;
   rememberRecord: (profile: string, table: string, id: RecordId, version?: unknown) => void;
   reconcileRecentRecords: (availableProfiles: ReadonlySet<string>, availableTablesByProfile: ReadonlyMap<string, ReadonlySet<string>>) => void;
@@ -86,6 +87,7 @@ type WorkspaceState = {
 
 export type RecordBuffer = {
   key: string;
+  draftId: string;
   profile: string;
   table: string;
   id?: RecordId;
@@ -203,8 +205,10 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
           activeRecordBufferKey: existing.key,
         };
       }
+      const key = recordBufferKey();
       const buffer: RecordBuffer = {
-        key: recordBufferKey(),
+        key,
+        draftId: key,
         profile: selectedProfileForTable,
         table: selectedTable,
         id: pendingExactRecord.id,
@@ -237,8 +241,10 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
       const existing = matching.find((buffer) => buffer.key === state.activeRecordBufferKey)
         ?? matching[matching.length - 1];
       if (existing) return { selectedTable, selectedProfileForTable, activeRecordBufferKey: existing.key };
+      const key = recordBufferKey();
       const buffer: RecordBuffer = {
-        key: recordBufferKey(),
+        key,
+        draftId: key,
         profile: selectedProfileForTable,
         table: selectedTable,
         dirty: false,
@@ -286,6 +292,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
       pendingExactRecord: null,
     };
   }),
+  clearRecordBuffers: () => set({ recordBuffers: [], activeRecordBufferKey: "" }),
   consumeExactRecord: (profile, table) => {
     let id: RecordId | null = null;
     set((state) => {
