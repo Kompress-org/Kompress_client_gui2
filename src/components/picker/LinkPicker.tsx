@@ -21,7 +21,7 @@ export function LinkPicker({
   onOpenChange: (v: boolean) => void;
   fieldName: string;
   targetTable: string;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, displayValues: string[]) => void;
 }) {
   const ws = useWorkspace();
   const [q, setQ] = useState("");
@@ -51,6 +51,7 @@ export function LinkPicker({
         key: `${requestId}:${offset + index}`,
         id: assessSearchHit(h).id,
         label: h.row_display_values?.join(" · ") || h.content_json?.slice(0, 80) || String(h.id),
+        displayValues: (h.row_display_values ?? h.rowDisplayValues ?? []).map(String),
         table: h.table_name ?? targetTable,
         preview: h.content_json ?? "",
         assessment: assessSearchHit(h),
@@ -111,7 +112,7 @@ export function LinkPicker({
       if (!profile) throw new Error(tr("msg-workspace-unavailable"));
       const response = await api.getRecord(profile, result.table, result.assessment.id);
       if (validationId !== validationSequence.current || !resultsRef.current.some((item) => item.key === result.key) || !responseMatchesSearchHit(response, result.assessment.id)) throw new Error(tr("msg-stale-search-hit"));
-      onSelect(result.assessment.id);
+      onSelect(result.assessment.id, result.displayValues);
       onOpenChange(false);
     } catch {
       if (validationId === validationSequence.current) setResults((current) => current.map((item) => item.key === result.key ? { ...item, validation: "stale" } : item));

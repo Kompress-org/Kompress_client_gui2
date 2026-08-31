@@ -1,5 +1,6 @@
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";
+import { isAccountingAccountPath } from "./accountSuggestions";
 import { translate as tr } from "@/i18n";
 
 const SYSTEM_COLUMNS = new Set(["id", "deleted", "created_at", "row_revision"]);
@@ -44,11 +45,13 @@ export function buildRecordFieldDefinitions(
     // path (for example 4000/15). The server resolves that text to account_id;
     // treating it as an ordinary link would leak the internal ID and make the
     // form depend on search access to ledger_accounts.
-    const isAccountPath = isLink
-      && logicalType.trim().toLowerCase() === "link(ledger_accounts)"
-      && String(generatedFrom ?? "").toLowerCase() === "accounting";
+    const isAccountPath = isLink && isAccountingAccountPath(logicalType, generatedFrom);
     if (isLink && column.name === "segment") continue;
     const linkTargetTable = isLink && !isAccountPath ? logicalType.trim().slice(5, -1).toLowerCase() : undefined;
+    const linkTargetDetail = linkTargetTable
+      ? (profileDetails?.tables ?? []).find((table: any) => table.name === linkTargetTable)
+      : undefined;
+    const linkDisplayColumns: string[] = linkTargetDetail?.row_display_columns ?? linkTargetDetail?.rowDisplayColumns ?? [];
     const isComputedScript = computedTargets.has(column.name);
     // `generated` means a compound logical type created this physical column
     // (for example ACCOUNTING creates account/debit/credit). It does not mean
@@ -64,12 +67,13 @@ export function buildRecordFieldDefinitions(
       isAccountPath,
       isComputed,
       linkTargetTable,
+      ...(isLink && !isAccountPath ? { linkDisplayColumns } : {}),
     });
   }
 
   for (const definition of [...definitions].filter((field) => field.isLink)) {
     const targetDetail = (profileDetails?.tables ?? []).find((table: any) => table.name === definition.linkTargetTable);
-    const displayColumns: string[] = targetDetail?.row_display_columns ?? targetDetail?.rowDisplayColumns ?? [];
+    const displayColumns = definition.linkDisplayColumns ?? [];
     for (let index = 1; index < displayColumns.length; index += 1) {
       const columnName = displayColumns[index];
       const columnType = (targetDetail?.columns ?? []).find((column: any) => column.name === columnName)?.field_type ?? "text";

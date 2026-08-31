@@ -15,6 +15,7 @@ import {
 import { diagnosticsFor, semanticKindFor, type Diagnostic } from "./semantics.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
 import { carrySourceFromSavedRow } from "./carrySource.ts";
+import { linkDisplayValue, linkProjectionUpdates } from "./linkSuggestions.ts";
 
 export type FieldDefinition = {
   originalDisplayName: string;
@@ -25,6 +26,7 @@ export type FieldDefinition = {
   isAccountPath?: boolean;
   isComputed: boolean;
   linkTargetTable?: string;
+  linkDisplayColumns?: string[];
 };
 
 export type FormFilter = {
@@ -56,7 +58,7 @@ export type FormStateShape = {
   carryRules: Record<string, FieldBehaviour>;
   stickyValues: Record<string, string>; // last typed per dataKey
   lastRowValues: Record<string, string>; // last saved row left
-  linkDisplayMap: Record<number, string>; // fieldIndex -> "Display (id)"
+  linkDisplayMap: Record<number, string>; // fieldIndex -> joined Row display column values
   // server-owned / computed bookkeeping that gates carry
   quantityLedgerFields: Set<number>;
   serverOwnedFields: Set<number>;
@@ -249,9 +251,13 @@ export function pendingLinkHydrations(state: FormStateShape): PendingLinkHydrati
     .filter((x): x is PendingLinkHydration => x !== null);
 }
 
-export function applyLinkHydration(state: FormStateShape, fieldIndex: number, parts: string[], id: string): void {
-  const primary = parts[0] ?? id;
-  state.linkDisplayMap[fieldIndex] = `${primary} (#${id})`;
+export function applyLinkHydration(state: FormStateShape, fieldIndex: number, parts: string[]): void {
+  state.linkDisplayMap[fieldIndex] = linkDisplayValue(parts);
+  const linkKey = state.fields[fieldIndex]?.dataKey;
+  if (!linkKey) return;
+  for (const [index, value] of linkProjectionUpdates(state.fields.map((field) => field.dataKey), linkKey, parts)) {
+    state.values[index] = value;
+  }
 }
 
 // ── diagnostics helper — mirrors FieldSemantic::diagnostics per field ──────

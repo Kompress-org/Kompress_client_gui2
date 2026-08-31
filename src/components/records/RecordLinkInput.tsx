@@ -1,0 +1,171 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { api } from "@/api/tauri";
+import { translate as tr, translateError } from "@/i18n";
+import { linkSuggestionsFromResponse, type LinkSuggestion } from "@/lib/forms/linkSuggestions";
+import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+
+export function RecordLinkInput({
+  profile,
+  targetTable,
+  displayColumns,
+  selected,
+  selectedDisplay,
+  onClearSelection,
+  onSelect,
+  placeholder,
+  autoFocus,
+}: {
+  profile: string;
+  targetTable: string;
+  displayColumns: string[];
+  selected: boolean;
+  selectedDisplay: string;
+  onClearSelection: () => void;
+  onSelect: (id: string, displayValues: string[]) => void;
+  placeholder?: string;
+  autoFocus?: boolean;
+}) {
+  const listId = useId();
+  const [query, setQuery] = useState(selectedDisplay);
+  const [focused, setFocused] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [columns, setColumns] = useState<string[]>(displayColumns);
+  const [suggestions, setSuggestions] = useState<LinkSuggestion[]>([]);
+  const [highlighted, setHighlighted] = useState<number | null>(null);
+  const requestSequence = useRef(0);
+
+  useEffect(() => {
+    if (!focused) setQuery(selectedDisplay);
+  }, [focused, selectedDisplay]);
+
+  useEffect(() => {
+    if (!focused || dismissed || !profile || !targetTable) return;
+    const requestId = ++requestSequence.current;
+    setBusy(true);
+    setError("");
+    const timer = window.setTimeout(async () => {
+      try {
+        const backendQuery = query.trim().split(/\s+/)[0] ?? "";
+        const response = await api.searchTable(profile, targetTable, backendQuery, 60);
+        if (requestId !== requestSequence.current) return;
+        const normalized = linkSuggestionsFromResponse(response, displayColumns, query);
+        setColumns(normalized.columns);
+        setSuggestions(normalized.suggestions);
+        setHighlighted(null);
+      } catch (cause) {
+        if (requestId !== requestSequence.current) return;
+        setColumns(displayColumns);
+        setSuggestions([]);
+        setHighlighted(null);
+        setError(translateError(cause));
+      } finally {
+        if (requestId === requestSequence.current) setBusy(false);
+      }
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [dismissed, displayColumns, focused, profile, query, targetTable]);
+
+  function choose(suggestion: LinkSuggestion) {
+    setQuery(suggestion.display);
+    setDismissed(true);
+    setHighlighted(null);
+    onSelect(suggestion.id, suggestion.values);
+  }
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      setDismissed(true);
+      setHighlighted(null);
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (suggestions.length === 0) return;
+      event.preventDefault();
+      setDismissed(false);
+      setHighlighted((current) => nextPickerIndex(current, suggestions.length, event.key === "ArrowDown" ? 1 : -1));
+      return;
+    }
+    if (event.key === "Enter" && highlighted !== null) {
+      event.preventDefault();
+      choose(suggestions[highlighted]);
+    }
+  }
+
+  const open = focused && !dismissed;
+  return (
+    <Popover open={open}>
+      <PopoverAnchor asChild>
+        <Input
+          value={query}
+          onChange={(event) => {
+            if (selected) onClearSelection();
+            setQuery(event.target.value);
+            setDismissed(false);
+          }}
+          onFocus={(event) => {
+            setFocused(true);
+            setDismissed(false);
+            if (selectedDisplay) event.currentTarget.select();
+          }}
+          onBlur={() => window.setTimeout(() => setFocused(false), 0)}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          className="h-8 min-w-0 flex-1 text-sm"
+          autoFocus={autoFocus}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-activedescendant={highlighted === null ? undefined : `${listId}-option-${highlighted}`}
+        />
+      </PopoverAnchor>
+      <PopoverContent
+        id={listId}
+        role="listbox"
+        align="start"
+        sideOffset={4}
+        className="w-auto min-w-[var(--radix-popover-trigger-width)] max-w-[min(48rem,calc(100vw-2rem))] overflow-hidden p-0"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+      >
+        <div className="max-h-72 overflow-auto">
+          {columns.length > 0 && suggestions.length > 0 && (
+            <div className="sticky top-0 grid border-b bg-muted/95 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(9rem, 1fr))` }}>
+              {columns.map((column) => <div key={column} className="px-3 py-2">{column}</div>)}
+            </div>
+          )}
+          {suggestions.map((suggestion, index) => (
+            <button
+              key={suggestion.id}
+              id={`${listId}-option-${index}`}
+              type="button"
+              role="option"
+              aria-selected={highlighted === index}
+              data-state={highlighted === index ? "selected" : undefined}
+              className="grid w-full border-b text-left text-sm last:border-b-0 hover:bg-accent data-[state=selected]:bg-accent"
+              style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(9rem, 1fr))` }}
+              onMouseEnter={() => setHighlighted(index)}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                choose(suggestion);
+              }}
+            >
+              {(suggestion.values.length > 0 ? suggestion.values : [suggestion.display]).map((value, valueIndex) => (
+                <span key={`${columns[valueIndex] ?? valueIndex}`} className="truncate px-3 py-2.5" title={value}>{value || "—"}</span>
+              ))}
+            </button>
+          ))}
+          {suggestions.length === 0 && (
+            <div className={`px-3 py-5 text-center text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>
+              {busy ? tr("msg-searching") : error || tr("msg-no-results-2")}
+            </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

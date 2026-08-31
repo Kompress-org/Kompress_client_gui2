@@ -41,6 +41,8 @@ import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePoli
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { RecordGridView } from "@/components/records/grid/RecordGridView";
 import { RecordTabs } from "@/components/records/RecordTabs";
+import { AccountPathInput } from "@/components/records/AccountPathInput";
+import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
 type FieldView = {
@@ -279,15 +281,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       try {
         const res: any = await api.getRecord(profile, p.tableName, p.id);
         const data: Record<string, string> = res.row?.data ?? res.data ?? {};
-        const parts: string[] = res.row_display_values ?? res.rowDisplayValues ?? Object.values(data).slice(0, 2).map(String);
-        applyLinkHydration(next, p.fieldIndex, parts.length ? parts : [p.id], p.id);
-        for (let i = 0; i < next.fields.length; i++) {
-          const dk = next.fields[i].dataKey;
-          if (dk.startsWith(`__link_display_${next.fields[p.fieldIndex].dataKey}_`)) {
-            const pos = Number(dk.split("_").pop() ?? "0");
-            next.values[i] = parts[pos] ?? "";
-          }
-        }
+        const configuredColumns = next.fields[p.fieldIndex].linkDisplayColumns ?? [];
+        const parts: string[] = res.row_display_values ?? res.rowDisplayValues
+          ?? configuredColumns.map((column) => String(data[column] ?? ""));
+        applyLinkHydration(next, p.fieldIndex, parts.length ? parts : [p.id]);
       } catch {
         // leave as bare id — same as TUI fallback
       }
@@ -824,6 +821,29 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     // Clear transitive Steel dependents — mirrors client/src/pages/forms/scripts.rs::clear_dependent_script_fields
     clearDependentScriptFields(next, idx, tableScriptsRef.current);
     // Re-derive dirty after clearing dependents (cleared values are not dirty)
+    recomputeUnsavedChanges(next);
+    setConflictReady(false);
+    setForm(next);
+  }
+
+  function updateLinkField(fieldIndex: number, id: string, displayValues: string[]) {
+    if (!editing || !form || mutationGuard) return;
+    const next: FormStateShape = {
+      ...form,
+      values: [...form.values],
+      baselineValues: [...form.baselineValues],
+      stickyValues: { ...form.stickyValues },
+      lastRowValues: { ...form.lastRowValues },
+      linkDisplayMap: { ...form.linkDisplayMap },
+      carryRules: { ...form.carryRules },
+      quantityLedgerFields: new Set(form.quantityLedgerFields),
+      serverOwnedFields: new Set(form.serverOwnedFields),
+      referenceDisplayFields: new Set(form.referenceDisplayFields),
+      childReferenceFields: new Set(form.childReferenceFields),
+    };
+    setFieldValue(next, fieldIndex, id, true);
+    applyLinkHydration(next, fieldIndex, displayValues);
+    clearDependentScriptFields(next, fieldIndex, tableScriptsRef.current);
     recomputeUnsavedChanges(next);
     setConflictReady(false);
     setForm(next);
@@ -1547,13 +1567,27 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                     </div>
 
                     <div className="record-field-value min-w-0 space-y-1.5 px-3 sm:px-4">
-                      {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
+                      {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isAccountPath ? (
                         <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
-                          <Input
+                          <AccountPathInput
+                            profile={profile}
                             value={f.value}
-                            onChange={(event) => updateField(f.def.dataKey, event.target.value)}
+                            onChange={(value) => updateField(f.def.dataKey, value)}
                             placeholder={f.def.originalDisplayName}
-                            className="h-8 min-w-0 flex-1 text-sm"
+                            autoFocus
+                          />
+                        </div>
+                      ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
+                        <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
+                          <RecordLinkInput
+                            profile={profile}
+                            targetTable={f.def.linkTargetTable!}
+                            displayColumns={f.def.linkDisplayColumns ?? []}
+                            selected={!!f.value}
+                            selectedDisplay={f.linkDisplay ?? ""}
+                            onClearSelection={() => updateField(f.def.dataKey, "")}
+                            onSelect={(id, displayValues) => updateLinkField(f.index, id, displayValues)}
+                            placeholder={f.def.originalDisplayName}
                             autoFocus
                           />
                           {f.def.linkTargetTable && (
@@ -1709,7 +1743,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       </Card>
       <p className="text-center text-xs text-muted-foreground">{viewingArchived ? tr("msg-focus-archived-version-is-read-only") : editing ? tr("record-edit-mode-help") : tr("record-read-mode-help")}</p>
 
-      <LinkPicker open={isActive && editing && !viewingArchived && linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id) => updateField(linkPickerField, id)} />
+      <LinkPicker open={isActive && editing && !viewingArchived && linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id, displayValues) => {
+        const fieldIndex = form?.fields.findIndex((field) => field.dataKey === linkPickerField) ?? -1;
+        if (fieldIndex >= 0) updateLinkField(fieldIndex, id, displayValues);
+      }} />
       <WorkspacePicker open={isActive && workspacePickerOpen} onOpenChange={setWorkspacePickerOpen} onSelect={(p, t, id, version) => {
         requestExactRecord(p, t, id, version);
       }} />
