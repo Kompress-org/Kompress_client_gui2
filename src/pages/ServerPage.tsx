@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Database, DatabaseBackup, HeartPulse, ServerCog, Workflow } from "lucide-react";
+import { Database, DatabaseBackup, FileArchive, HeartPulse, ServerCog, Workflow } from "lucide-react";
 
 type Health = {
   endpoint: string;
@@ -58,6 +58,10 @@ function formatBytes(bytes: number) {
 function HealthBadge({ healthy }: { healthy: boolean | undefined }) {
   if (healthy === undefined) return <Badge variant="secondary">{tr("msg-loading")}</Badge>;
   return <Badge variant={healthy ? "default" : "destructive"}>{healthy ? tr("server-healthy") : tr("server-unhealthy")}</Badge>;
+}
+
+function OperationCard({ operation }: { operation: Operation }) {
+  return <Card><CardHeader><CardTitle className="text-base">{tr("server-latest-operation")}</CardTitle><CardDescription>{operation.message}</CardDescription></CardHeader><CardContent className="space-y-3"><Badge variant={operation.status === 3 ? "destructive" : operation.status === 2 ? "default" : "secondary"}>{operation.status === 1 ? tr("server-running") : operation.status === 2 ? tr("server-succeeded") : tr("server-failed")}</Badge>{operation.artifact_path && <div className="text-sm"><div className="font-medium">{tr("server-artifact-path")}</div><code className="break-all text-xs">{operation.artifact_path}</code></div>}{operation.artifact_sha256 && <div className="text-sm"><div className="font-medium">SHA-256</div><code className="break-all text-xs">{operation.artifact_sha256}</code></div>}{operation.output && <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{operation.output}</pre>}</CardContent></Card>;
 }
 
 export default function ServerPage() {
@@ -173,7 +177,8 @@ export default function ServerPage() {
           <TabsTrigger value="health"><HeartPulse className="mr-1 h-4 w-4" />{tr("server-category-health")}</TabsTrigger>
           <TabsTrigger value="databases"><Database className="mr-1 h-4 w-4" />{tr("server-category-databases")}</TabsTrigger>
           <TabsTrigger value="sqlx"><Workflow className="mr-1 h-4 w-4" />{tr("server-category-sqlx")}</TabsTrigger>
-          <TabsTrigger value="backups"><DatabaseBackup className="mr-1 h-4 w-4" />{tr("server-category-backups")}</TabsTrigger>
+          <TabsTrigger value="pgbackrest"><DatabaseBackup className="mr-1 h-4 w-4" />{tr("server-category-pgbackrest")}</TabsTrigger>
+          <TabsTrigger value="dumps"><FileArchive className="mr-1 h-4 w-4" />{tr("server-category-dumps")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="health">
@@ -186,7 +191,7 @@ export default function ServerPage() {
               <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-database")}</div><HealthBadge healthy={health?.database_healthy} /><div className="mt-1 break-all text-xs text-muted-foreground">{health?.database_name || "—"}</div></div>
               <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-search")}</div><HealthBadge healthy={health?.search_healthy} /></div>
               <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-ecb")}</div><HealthBadge healthy={health?.ecb_healthy} /><div className="mt-1 text-xs text-muted-foreground">{health?.ecb_status || "—"}</div></div>
-              <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-backups")}</div><HealthBadge healthy={health?.backup_healthy} /></div>
+              <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-pgbackrest")}</div><HealthBadge healthy={health?.backup_healthy} /></div>
             </CardContent>
             <CardContent className="pt-0"><Button variant="outline" size="sm" disabled={loading || busy} onClick={() => void loadHealth()}>{tr("gui-refresh")}</Button></CardContent>
           </Card>
@@ -228,19 +233,26 @@ export default function ServerPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="backups" className="space-y-4">
+        <TabsContent value="pgbackrest" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2 text-base"><DatabaseBackup className="h-4 w-4" />{tr("server-backup-operations")}</CardTitle><CardDescription>{tr("server-backup-description")}</CardDescription></CardHeader>
+            <CardHeader><CardTitle className="flex items-center gap-2 text-base"><DatabaseBackup className="h-4 w-4" />{tr("server-pgbackrest-operations")}</CardTitle><CardDescription>{tr("server-pgbackrest-description")}</CardDescription></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               <Button disabled={busy} onClick={() => void start(() => api.startBackup("full"), tr("server-confirm-full"))}>{tr("server-full-backup")}</Button>
               <Button disabled={busy} variant="outline" onClick={() => void start(() => api.startBackup("diff"), tr("server-confirm-diff"))}>{tr("server-diff-backup")}</Button>
               <Button disabled={busy} variant="outline" onClick={() => void start(() => api.startBackup("incr"), tr("server-confirm-incr"))}>{tr("server-incr-backup")}</Button>
               <Button disabled={busy} variant="secondary" onClick={() => void start(api.startBackupCheck, tr("server-confirm-check"))}>{tr("server-check-backup")}</Button>
-              <Button disabled={busy} variant="secondary" onClick={() => void start(api.startDatabaseDump, tr("server-confirm-dump"))}>{tr("server-create-dump")}</Button>
             </CardContent>
           </Card>
-          {operation && <Card><CardHeader><CardTitle className="text-base">{tr("server-latest-operation")}</CardTitle><CardDescription>{operation.message}</CardDescription></CardHeader><CardContent className="space-y-3"><Badge variant={operation.status === 3 ? "destructive" : operation.status === 2 ? "default" : "secondary"}>{operation.status === 1 ? tr("server-running") : operation.status === 2 ? tr("server-succeeded") : tr("server-failed")}</Badge>{operation.artifact_path && <div className="text-sm"><div className="font-medium">{tr("server-artifact-path")}</div><code className="break-all text-xs">{operation.artifact_path}</code></div>}{operation.artifact_sha256 && <div className="text-sm"><div className="font-medium">SHA-256</div><code className="break-all text-xs">{operation.artifact_sha256}</code></div>}{operation.output && <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{operation.output}</pre>}</CardContent></Card>}
+          {operation && operation.kind !== 3 && <OperationCard operation={operation} />}
           {health?.backup_output && <Card><CardHeader><CardTitle className="text-base">pgBackRest info</CardTitle></CardHeader><CardContent><pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{health.backup_output}</pre></CardContent></Card>}
+        </TabsContent>
+
+        <TabsContent value="dumps" className="space-y-4">
+          <Card>
+            <CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileArchive className="h-4 w-4" />{tr("server-dump-operations")}</CardTitle><CardDescription>{tr("server-dump-description")}</CardDescription></CardHeader>
+            <CardContent><Button disabled={busy} onClick={() => void start(api.startDatabaseDump, tr("server-confirm-dump"))}>{tr("server-create-dump")}</Button></CardContent>
+          </Card>
+          {operation && operation.kind === 3 && <OperationCard operation={operation} />}
         </TabsContent>
       </Tabs>
     </div>
