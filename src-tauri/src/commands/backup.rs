@@ -1,7 +1,8 @@
 use crate::state::AppState;
 use common::proto::komp_ac::{
   backup::{
-    BackupType, GetOperationStatusRequest, StartBackupRequest,
+    BackupType, CreateDatabaseRequest, DatabaseInfo, DatabaseRequest,
+    GetOperationStatusRequest, StartBackupRequest,
     backup_service_client::BackupServiceClient,
   },
   common::Empty,
@@ -28,6 +29,20 @@ fn operation_json(operation: common::proto::komp_ac::backup::BackupOperationResp
     "finished_at_unix_seconds": operation.finished_at_unix_seconds,
     "artifact_path": operation.artifact_path,
     "artifact_sha256": operation.artifact_sha256,
+  })
+}
+
+fn database_json(database: DatabaseInfo) -> serde_json::Value {
+  serde_json::json!({
+    "database_name": database.database_name,
+    "active": database.active,
+    "connectable": database.connectable,
+    "size_bytes": database.size_bytes,
+    "applied_migrations": database.applied_migrations,
+    "pending_migrations": database.pending_migrations,
+    "migration_dirty": database.migration_dirty,
+    "application_database": database.application_database,
+    "status": database.status,
   })
 }
 
@@ -110,4 +125,68 @@ pub async fn get_backup_operation(state: State<'_, AppState>, operation_id: Stri
     .map_err(|error| error.to_string())?
     .into_inner();
   Ok(operation_json(operation))
+}
+
+#[tauri::command]
+pub async fn list_server_databases(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+  let (channel, token, _) = connection(&state)?;
+  let mut client = BackupServiceClient::new(channel);
+  let response = client
+    .list_databases(authenticated_request(Some(&token), Empty {})
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  Ok(serde_json::json!({
+    "mode": response.mode,
+    "databases": response.databases.into_iter().map(database_json).collect::<Vec<_>>(),
+  }))
+}
+
+#[tauri::command]
+pub async fn create_server_database(state: State<'_, AppState>, database_name: String) -> Result<serde_json::Value, String> {
+  let (channel, token, _) = connection(&state)?;
+  let mut client = BackupServiceClient::new(channel);
+  let database = client
+    .create_database(authenticated_request(Some(&token), CreateDatabaseRequest { database_name })
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  Ok(database_json(database))
+}
+
+#[tauri::command]
+pub async fn run_server_database_migrations(state: State<'_, AppState>, database_name: String) -> Result<serde_json::Value, String> {
+  let (channel, token, _) = connection(&state)?;
+  let mut client = BackupServiceClient::new(channel);
+  let database = client
+    .run_database_migrations(authenticated_request(Some(&token), DatabaseRequest { database_name })
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  Ok(database_json(database))
+}
+
+#[tauri::command]
+pub async fn activate_server_database(state: State<'_, AppState>, database_name: String) -> Result<serde_json::Value, String> {
+  let (channel, token, _) = connection(&state)?;
+  let mut client = BackupServiceClient::new(channel);
+  let response = client
+    .activate_database(authenticated_request(Some(&token), DatabaseRequest { database_name })
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  if response.switching {
+    *state.auth_token.lock().unwrap() = None;
+    if let Some(client) = state.grpc.lock().unwrap().as_mut() { client.auth_token = None; }
+    if let Ok(path) = crate::storage::token_file() { let _ = std::fs::remove_file(path); }
+  }
+  Ok(serde_json::json!({
+    "database_name": response.database_name,
+    "switching": response.switching,
+    "message": response.message,
+  }))
 }

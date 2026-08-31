@@ -18,6 +18,10 @@ export const api = {
   startBackupCheck: () => invoke<any>("start_backup_check"),
   startDatabaseDump: () => invoke<any>("start_database_dump"),
   getBackupOperation: (operationId: string) => invoke<any>("get_backup_operation", { operationId }),
+  listServerDatabases: () => invoke<any>("list_server_databases"),
+  createServerDatabase: (databaseName: string) => invoke<any>("create_server_database", { databaseName }),
+  runServerDatabaseMigrations: (databaseName: string) => invoke<any>("run_server_database_migrations", { databaseName }),
+  activateServerDatabase: (databaseName: string) => invoke<any>("activate_server_database", { databaseName }),
 
   login: (username: string, password: string) => invoke<AuthSession>("login", { username, password }),
   register: (p: { username: string; email: string; password: string; confirmation: string; timezone: string; phoneCountry: string }) =>

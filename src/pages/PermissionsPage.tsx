@@ -429,6 +429,7 @@ export default function PermissionsPage() {
                                 setError("");
                                 try {
                                   await api.assignUserRole(u.username, role);
+                                  setSessionNotice(u.username);
                                   await loadPermissions();
                                 } catch (e: any) {
                                   setError(translateError(e));

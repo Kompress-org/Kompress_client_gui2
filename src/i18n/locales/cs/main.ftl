@@ -1708,6 +1708,25 @@ users-sessions = Relace
 users-force-sign-out = Vynutit odhlášení
 users-confirm-revoke-sessions = Zrušit všechny aktivní relace uživatele { $username }?
 users-sessions-revoked = Všechny aktivní relace uživatele { $username } byly zrušeny. Uživatel se musí znovu přihlásit.
+server-category-health = Stav
+server-category-databases = Databáze
+server-category-sqlx = SQLx
+server-category-backups = Zálohy
+server-create-database = Vytvořit databázi
+server-create-database-help = Vytvoří novou prázdnou PostgreSQL databázi. Existující databáze ani jejich data se nikdy nenahradí ani neodstraní.
+server-database-name = Název databáze
+server-databases = PostgreSQL databáze
+server-mode = Režim PostgreSQL: { $mode }
+server-selection-persistence = Aktivace databáze uloží výběr na serveru pro budoucí restarty.
+server-active = Aktivní
+server-activate = Aktivovat
+server-no-delete = Odstranění databáze záměrně není dostupné. Aktivace nikdy neodstraní ani nepřepíše žádnou databázi.
+server-sqlx-migrations = SQLx migrace
+server-sqlx-help = Zkontrolujte a aplikujte vestavěné dopředné migrace na neaktivní databáze. SQLx odmítne neprázdnou databázi, která ještě není rozpoznána jako Komp databáze.
+server-migration-counts = { $applied } aplikovaných, { $pending } čekajících
+server-run-migrations = Spustit migrace
+server-confirm-migrate = Aplikovat čekající dopředné SQLx migrace na { $database }?
+server-confirm-activate = Přepnout běžící server na { $database }? Budete odhlášeni a musíte se přihlásit do této databáze.
 
 app-loading = Načítá se…
 
