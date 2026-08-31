@@ -22,6 +22,7 @@ export type FieldDefinition = {
   dataKey: string;
   dataType: string;
   isLink: boolean;
+  isAccountPath?: boolean;
   isComputed: boolean;
   linkTargetTable?: string;
 };

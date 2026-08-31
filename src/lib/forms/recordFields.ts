@@ -38,8 +38,17 @@ export function buildRecordFieldDefinitions(
     if (SYSTEM_COLUMNS.has(column.name) || projections.has(column.name)) continue;
     const logicalType = currentTypes[column.name] ?? "";
     const isLink = logicalType.toLowerCase().startsWith("link(");
+    const generatedFrom = behavior?.generated_from ?? behavior?.generatedFrom
+      ?? column.generated_from ?? column.generatedFrom;
+    // ACCOUNTING exposes its managed account relationship as a public account
+    // path (for example 4000/15). The server resolves that text to account_id;
+    // treating it as an ordinary link would leak the internal ID and make the
+    // form depend on search access to ledger_accounts.
+    const isAccountPath = isLink
+      && logicalType.trim().toLowerCase() === "link(ledger_accounts)"
+      && String(generatedFrom ?? "").toLowerCase() === "accounting";
     if (isLink && column.name === "segment") continue;
-    const linkTargetTable = isLink ? logicalType.trim().slice(5, -1).toLowerCase() : undefined;
+    const linkTargetTable = isLink && !isAccountPath ? logicalType.trim().slice(5, -1).toLowerCase() : undefined;
     const isComputedScript = computedTargets.has(column.name);
     // `generated` means a compound logical type created this physical column
     // (for example ACCOUNTING creates account/debit/credit). It does not mean
@@ -51,7 +60,8 @@ export function buildRecordFieldDefinitions(
       displayName: isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
       dataKey: column.name,
       dataType: column.data_type ?? logicalType ?? "text",
-      isLink,
+      isLink: isLink && !isAccountPath,
+      isAccountPath,
       isComputed,
       linkTargetTable,
     });
