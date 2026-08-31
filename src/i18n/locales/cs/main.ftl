@@ -1677,6 +1677,37 @@ nav-open = Otevřít navigaci
 nav-close = Zavřít navigaci
 
 nav-item-settings = Nastavení: { $item }
+nav-server = Operace serveru
+server-page-description = Sledujte stav serveru a spouštějte chráněné databázové zálohy.
+server-health = Stav serveru
+server-version = verze
+server-healthy = V pořádku
+server-unhealthy = Problém
+server-database = Databáze
+server-search = Vyhledávací index
+server-ecb = Kurzy ECB
+server-backups = Úložiště záloh
+server-backup-operations = Operace zálohování
+server-backup-description = Současně může běžet jen jedna záloha, kontrola nebo dump.
+server-full-backup = Úplná záloha
+server-diff-backup = Rozdílová záloha
+server-incr-backup = Přírůstková záloha
+server-check-backup = Zkontrolovat zálohy
+server-create-dump = Vytvořit dump databáze
+server-confirm-full = Spustit úplnou fyzickou zálohu?
+server-confirm-diff = Spustit rozdílovou fyzickou zálohu?
+server-confirm-incr = Spustit přírůstkovou fyzickou zálohu?
+server-confirm-check = Spustit kontrolu integrity záloh?
+server-confirm-dump = Vytvořit ověřený logický dump celé databáze?
+server-latest-operation = Poslední operace
+server-running = Probíhá
+server-succeeded = Úspěšná
+server-failed = Selhala
+server-artifact-path = Soubor na serveru
+users-sessions = Relace
+users-force-sign-out = Vynutit odhlášení
+users-confirm-revoke-sessions = Zrušit všechny aktivní relace uživatele { $username }?
+users-sessions-revoked = Všechny aktivní relace uživatele { $username } byly zrušeny. Uživatel se musí znovu přihlásit.
 
 app-loading = Načítá se…
 

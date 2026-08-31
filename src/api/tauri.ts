@@ -13,6 +13,11 @@ export const api = {
   getEndpoint: () => invoke<string>("get_endpoint"),
   setEndpoint: (endpoint: string) => invoke<string>("set_endpoint", { endpoint }),
   testConnection: (endpoint: string) => invoke<string>("test_connection", { endpoint }),
+  getServerHealth: () => invoke<any>("get_server_health"),
+  startBackup: (backupType: "full" | "diff" | "incr") => invoke<any>("start_backup", { backupType }),
+  startBackupCheck: () => invoke<any>("start_backup_check"),
+  startDatabaseDump: () => invoke<any>("start_database_dump"),
+  getBackupOperation: (operationId: string) => invoke<any>("get_backup_operation", { operationId }),
 
   login: (username: string, password: string) => invoke<AuthSession>("login", { username, password }),
   register: (p: { username: string; email: string; password: string; confirmation: string; timezone: string; phoneCountry: string }) =>
@@ -97,6 +102,7 @@ export const api = {
   assignUserRole: (username: string, role: string) => invoke<any>("assign_user_role", { username, role }),
   resetUserPassword: (username: string, password: string, confirmation: string) =>
     invoke<any>("reset_user_password", { username, password, confirmation }),
+  revokeUserSessions: (username: string) => invoke<any>("revoke_user_sessions", { username }),
   toggleGrant: (object: string, action: string) => invoke<any>("toggle_grant", { object, action }),
   toggleGrantForRole: (role: string, object: string, action: string) => invoke<any>("toggle_grant_for_role", { role, object, action }),
   applyGrantShortcut: (role: string, shortcut: string) => invoke<any>("apply_grant_shortcut", { role, shortcut }),

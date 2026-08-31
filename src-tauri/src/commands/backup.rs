@@ -1,0 +1,113 @@
+use crate::state::AppState;
+use common::proto::komp_ac::{
+  backup::{
+    BackupType, GetOperationStatusRequest, StartBackupRequest,
+    backup_service_client::BackupServiceClient,
+  },
+  common::Empty,
+};
+use komp_app::transport::authenticated_request;
+use tauri::State;
+
+fn connection(state: &State<'_, AppState>) -> Result<(tonic::transport::Channel, String, String), String> {
+  let endpoint = state.endpoint.lock().unwrap().clone();
+  let grpc = state.grpc.lock().unwrap();
+  let client = grpc.as_ref().ok_or("not connected")?;
+  let token = client.auth_token.clone().ok_or("not authenticated")?;
+  Ok((client.channel.clone(), token, endpoint))
+}
+
+fn operation_json(operation: common::proto::komp_ac::backup::BackupOperationResponse) -> serde_json::Value {
+  serde_json::json!({
+    "operation_id": operation.operation_id,
+    "kind": operation.kind,
+    "status": operation.status,
+    "message": operation.message,
+    "output": operation.output,
+    "started_at_unix_seconds": operation.started_at_unix_seconds,
+    "finished_at_unix_seconds": operation.finished_at_unix_seconds,
+    "artifact_path": operation.artifact_path,
+    "artifact_sha256": operation.artifact_sha256,
+  })
+}
+
+#[tauri::command]
+pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+  let (channel, token, endpoint) = connection(&state)?;
+  let mut client = BackupServiceClient::new(channel);
+  let response = client
+    .get_backup_info(authenticated_request(Some(&token), Empty {})
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  Ok(serde_json::json!({
+    "endpoint": endpoint,
+    "server_version": response.server_version,
+    "database_name": response.database_name,
+    "database_healthy": response.database_healthy,
+    "search_healthy": response.search_healthy,
+    "ecb_healthy": response.ecb_healthy,
+    "ecb_status": response.ecb_status,
+    "backup_healthy": response.success,
+    "backup_output": response.output,
+  }))
+}
+
+#[tauri::command]
+pub async fn start_backup(state: State<'_, AppState>, backup_type: String) -> Result<serde_json::Value, String> {
+  let kind = match backup_type.as_str() {
+    "full" => BackupType::Full,
+    "diff" => BackupType::Diff,
+    "incr" => BackupType::Incr,
+    _ => return Err("Backup type must be full, diff, or incr".into()),
+  };
+  let (channel, token, _) = connection(&state)?;
+  let mut client = BackupServiceClient::new(channel);
+  let operation = client
+    .start_backup(authenticated_request(Some(&token), StartBackupRequest { backup_type: kind as i32 })
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  Ok(operation_json(operation))
+}
+
+#[tauri::command]
+pub async fn start_backup_check(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+  let (channel, token, _) = connection(&state)?;
+  let mut client = BackupServiceClient::new(channel);
+  let operation = client
+    .start_check(authenticated_request(Some(&token), Empty {})
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  Ok(operation_json(operation))
+}
+
+#[tauri::command]
+pub async fn start_database_dump(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+  let (channel, token, _) = connection(&state)?;
+  let mut client = BackupServiceClient::new(channel);
+  let operation = client
+    .start_dump(authenticated_request(Some(&token), Empty {})
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  Ok(operation_json(operation))
+}
+
+#[tauri::command]
+pub async fn get_backup_operation(state: State<'_, AppState>, operation_id: String) -> Result<serde_json::Value, String> {
+  let (channel, token, _) = connection(&state)?;
+  let mut client = BackupServiceClient::new(channel);
+  let operation = client
+    .get_operation_status(authenticated_request(Some(&token), GetOperationStatusRequest { operation_id })
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  Ok(operation_json(operation))
+}

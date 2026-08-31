@@ -1,6 +1,7 @@
 pub mod analytics;
 pub mod accounting;
 pub mod builder;
+pub mod backup;
 pub mod catalog;
 pub mod connection;
 pub mod design;

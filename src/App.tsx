@@ -16,6 +16,7 @@ import {
   canManage,
   canOpenAdmin,
   canOpenPermissions,
+  canManageBackup,
   canReadExchangeRates,
   canTransferAnything,
   STRUCT_TABLE,
@@ -42,6 +43,7 @@ import LogicPage from "@/pages/LogicPage";
 import ValidationPage from "@/pages/ValidationPage";
 import RatesPage from "@/pages/RatesPage";
 import AnalyticsPage from "@/pages/AnalyticsPage";
+import ServerPage from "@/pages/ServerPage";
 import { Menu, PanelLeftOpen } from "lucide-react";
 import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges } from "@/lib/unsaved";
@@ -273,6 +275,7 @@ export default function App() {
                 <Route path="/validation" element={<Require check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />
                 <Route path="/exchange-rates" element={<Require check={canReadExchangeRates}><RatesPage /></Require>} />
                 <Route path="/analytics" element={<Require check={(p) => p.some((x) => x.object.startsWith("data:") && x.action === "read")}><AnalyticsPage /></Require>} />
+                <Route path="/server" element={<Require check={canManageBackup}><ServerPage /></Require>} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
             </div>

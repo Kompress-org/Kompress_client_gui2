@@ -1665,6 +1665,37 @@ nav-open = Open navigation
 nav-close = Close navigation
 
 nav-item-settings = { $item } settings
+nav-server = Server operations
+server-page-description = Monitor server health and run protected database backup operations.
+server-health = Server health
+server-version = version
+server-healthy = Healthy
+server-unhealthy = Unhealthy
+server-database = Database
+server-search = Search index
+server-ecb = ECB rates
+server-backups = Backup repository
+server-backup-operations = Backup operations
+server-backup-description = Only one backup, check, or dump can run at a time.
+server-full-backup = Full backup
+server-diff-backup = Differential backup
+server-incr-backup = Incremental backup
+server-check-backup = Check backups
+server-create-dump = Create database dump
+server-confirm-full = Start a full physical backup?
+server-confirm-diff = Start a differential physical backup?
+server-confirm-incr = Start an incremental physical backup?
+server-confirm-check = Run the backup integrity check?
+server-confirm-dump = Create a verified logical dump containing the complete database?
+server-latest-operation = Latest operation
+server-running = Running
+server-succeeded = Succeeded
+server-failed = Failed
+server-artifact-path = File on server
+users-sessions = Sessions
+users-force-sign-out = Force sign out
+users-confirm-revoke-sessions = Revoke every active session for { $username }?
+users-sessions-revoked = Every active session for { $username } was revoked. The user must sign in again.
 
 app-loading = Loading…
 

@@ -22,6 +22,7 @@ export const STRUCT_VALIDATION = "struct:validation";
 export const STRUCT_ROLE = "struct:role";
 export const STRUCT_USER = "struct:user";
 export const STRUCT_ACCOUNTING = "struct:accounting";
+export const STRUCT_BACKUP = "struct:backup";
 
 export function canManage(perms: Permission[], area: string): boolean {
   return permissionsPermit(perms, area, "manage");
@@ -34,6 +35,10 @@ export function canOpenAdmin(perms: Permission[]): boolean {
 
 export function canOpenPermissions(perms: Permission[]): boolean {
   return canManage(perms, STRUCT_ROLE) || canManage(perms, STRUCT_USER);
+}
+
+export function canManageBackup(perms: Permission[]): boolean {
+  return canManage(perms, STRUCT_BACKUP);
 }
 
 export function canTransferAnything(perms: Permission[], action: "import" | "export"): boolean {
@@ -90,6 +95,7 @@ export const ADMIN_ROUTES = new Set([
   "/validation",
   "/exchange-rates",
   "/analytics",
+  "/server",
   "/import",
   "/export",
 ]);

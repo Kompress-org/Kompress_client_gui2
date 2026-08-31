@@ -145,6 +145,19 @@ pub async fn reset_user_password(state: State<'_, AppState>, username: String, p
 }
 
 #[tauri::command]
+pub async fn revoke_user_sessions(state: State<'_, AppState>, username: String) -> Result<serde_json::Value, String> {
+  if username.trim().is_empty() { return Err("A username is required".into()); }
+  let (channel, token) = {
+    let g = state.grpc.lock().unwrap();
+    let c = g.as_ref().ok_or("not connected")?;
+    (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
+  };
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
+  auth.revoke_user_sessions(&token, username.clone()).await.map_err(|e| format!("{e:#}"))?;
+  Ok(serde_json::json!({"revoked": username}))
+}
+
+#[tauri::command]
 pub async fn toggle_grant(state: State<'_, AppState>, object: String, action: String) -> Result<serde_json::Value, String> {
   // Need selected role from frontend – caller passes `object` as GrantableObject.object; role is stored client-side.
   // Frontend will call with the right role; we need to know which role to toggle. Use list_grants payload.

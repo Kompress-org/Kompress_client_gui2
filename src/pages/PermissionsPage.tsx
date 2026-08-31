@@ -95,6 +95,8 @@ export default function PermissionsPage() {
   const [users, setUsers] = useState<any[]>([]);
   const [userRoleDrafts, setUserRoleDrafts] = useState<Record<string, string>>({});
   const [savingUsername, setSavingUsername] = useState("");
+  const [revokingUsername, setRevokingUsername] = useState("");
+  const [sessionNotice, setSessionNotice] = useState("");
   const [groups, setGroups] = useState<GrantGroup[]>([]);
   const [editableRoles, setEditableRoles] = useState<string[]>([]);
   const [editableUsernames, setEditableUsernames] = useState<string[]>([]);
@@ -377,10 +379,11 @@ export default function PermissionsPage() {
         </TabsContent>
 
         <TabsContent value="users" className="space-y-4">
+          {sessionNotice && <Alert><AlertDescription>{tr("users-sessions-revoked", { username: sessionNotice })}</AlertDescription></Alert>}
           <Card>
             <CardContent className="pt-4">
               <Table>
-                <TableHeader><TableRow><TableHead>{tr("users-th-user")}</TableHead><TableHead>{tr("roles-th-role")}</TableHead><TableHead></TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>{tr("users-th-user")}</TableHead><TableHead>{tr("roles-th-role")}</TableHead><TableHead>{tr("users-sessions")}</TableHead><TableHead></TableHead></TableRow></TableHeader>
                 <TableBody>
                   {users.map((u: any) => (
                     <TableRow key={u.username}>
@@ -439,10 +442,34 @@ export default function PermissionsPage() {
                           </div>
                         </div>
                       </TableCell>
+                      <TableCell>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={!u.editable || busy || !!revokingUsername}
+                          onClick={async () => {
+                            if (!window.confirm(tr("users-confirm-revoke-sessions", { username: u.username }))) return;
+                            setRevokingUsername(u.username);
+                            setSessionNotice("");
+                            setError("");
+                            try {
+                              await api.revokeUserSessions(u.username);
+                              setSessionNotice(u.username);
+                            } catch (e: any) {
+                              setError(translateError(e));
+                            } finally {
+                              setRevokingUsername("");
+                            }
+                          }}
+                        >
+                          {revokingUsername === u.username ? tr("msg-working") : tr("users-force-sign-out")}
+                        </Button>
+                      </TableCell>
                       <TableCell className="break-words whitespace-normal text-xs text-muted-foreground">{!u.editable ? tr("msg-you-do-not-outrank-this-user") : ""}</TableCell>
                     </TableRow>
                   ))}
-                  {users.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{tr("gui-no-users")}</TableCell></TableRow>}
+                  {users.length === 0 && <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">{tr("gui-no-users")}</TableCell></TableRow>}
                 </TableBody>
               </Table>
             </CardContent>
