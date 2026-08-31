@@ -1701,20 +1701,17 @@ server-category-databases = Databases
 server-category-sqlx = SQLx
 server-category-backups = Backups
 server-create-database = Create database
-server-create-database-help = Creates a new empty PostgreSQL database. Existing databases and their data are never replaced or deleted.
+server-create-database-help = Creates a new empty PostgreSQL database owned by the backend user configured on the server. Existing databases and their data are never replaced or deleted.
 server-database-name = Database name
 server-databases = PostgreSQL databases
 server-mode = PostgreSQL mode: { $mode }
-server-selection-persistence = Activating a database saves the selection on the server for future restarts.
 server-active = Active
-server-activate = Activate
-server-no-delete = Database deletion is intentionally unavailable. Activation never deletes or overwrites either database.
+server-no-delete = Database deletion is intentionally unavailable.
 server-sqlx-migrations = SQLx migrations
 server-sqlx-help = Inspect and apply built-in forward migrations to inactive databases. SQLx is refused for a non-empty database that is not already recognized as a Komp database.
 server-migration-counts = { $applied } applied, { $pending } pending
 server-run-migrations = Run migrations
 server-confirm-migrate = Apply pending forward SQLx migrations to { $database }?
-server-confirm-activate = Switch the running server to { $database }? You will be signed out and must log in to that database.
 
 app-loading = Loading…
 

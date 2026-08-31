@@ -35,7 +35,6 @@ pub fn run() {
       commands::backup::list_server_databases,
       commands::backup::create_server_database,
       commands::backup::run_server_database_migrations,
-      commands::backup::activate_server_database,
       commands::profile::list_profiles,
       commands::profile::get_profile_tree,
       commands::catalog::get_table_catalog,

@@ -168,25 +168,3 @@ pub async fn run_server_database_migrations(state: State<'_, AppState>, database
     .into_inner();
   Ok(database_json(database))
 }
-
-#[tauri::command]
-pub async fn activate_server_database(state: State<'_, AppState>, database_name: String) -> Result<serde_json::Value, String> {
-  let (channel, token, _) = connection(&state)?;
-  let mut client = BackupServiceClient::new(channel);
-  let response = client
-    .activate_database(authenticated_request(Some(&token), DatabaseRequest { database_name })
-      .map_err(|error| format!("{error:#}"))?)
-    .await
-    .map_err(|error| error.to_string())?
-    .into_inner();
-  if response.switching {
-    *state.auth_token.lock().unwrap() = None;
-    if let Some(client) = state.grpc.lock().unwrap().as_mut() { client.auth_token = None; }
-    if let Ok(path) = crate::storage::token_file() { let _ = std::fs::remove_file(path); }
-  }
-  Ok(serde_json::json!({
-    "database_name": response.database_name,
-    "switching": response.switching,
-    "message": response.message,
-  }))
-}

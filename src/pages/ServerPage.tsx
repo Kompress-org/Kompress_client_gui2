@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAuth } from "@/stores/app";
 import { Database, DatabaseBackup, HeartPulse, ServerCog, Workflow } from "lucide-react";
 
 type Health = {
@@ -124,22 +123,6 @@ export default function ServerPage() {
     }
   }
 
-  async function activateDatabase(database: DatabaseInfo) {
-    if (!window.confirm(tr("server-confirm-activate", { database: database.database_name }))) return;
-    setDatabaseBusy(database.database_name);
-    setError("");
-    try {
-      const response = await api.activateServerDatabase(database.database_name);
-      if (response.switching) {
-        useAuth.getState().clear();
-        window.location.hash = "#/login";
-      }
-    } catch (cause) {
-      setError(translateError(cause));
-      setDatabaseBusy("");
-    }
-  }
-
   async function pollOperation(operationId: string) {
     try {
       const next = await api.getBackupOperation(operationId);
@@ -218,14 +201,13 @@ export default function ServerPage() {
             </CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle className="text-base">{tr("server-databases")}</CardTitle><CardDescription>{tr("server-mode", { mode: databaseMode || "—" })} · {tr("server-selection-persistence")}</CardDescription></CardHeader>
+            <CardHeader><CardTitle className="text-base">{tr("server-databases")}</CardTitle><CardDescription>{tr("server-mode", { mode: databaseMode || "—" })}</CardDescription></CardHeader>
             <CardContent className="space-y-2">
               {databases.map((database) => <div key={database.database_name} className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2"><span className="break-all font-medium">{database.database_name}</span>{database.active && <Badge>{tr("server-active")}</Badge>}{database.application_database && <Badge variant="secondary">Komp</Badge>}</div>
                   <div className="text-xs text-muted-foreground">{formatBytes(database.size_bytes)} · {database.status}</div>
                 </div>
-                <Button variant="outline" disabled={!isManagedDatabaseName(database.database_name) || database.active || !database.connectable || !database.application_database || database.pending_migrations !== 0 || database.migration_dirty || !!databaseBusy} onClick={() => void activateDatabase(database)}>{tr("server-activate")}</Button>
               </div>)}
               {databases.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground">{tr("msg-loading")}</div>}
               <Button variant="outline" size="sm" disabled={!!databaseBusy} onClick={() => void loadDatabases()}>{tr("gui-refresh")}</Button>

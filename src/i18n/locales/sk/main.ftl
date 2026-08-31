@@ -1711,20 +1711,17 @@ server-category-databases = Databázy
 server-category-sqlx = SQLx
 server-category-backups = Zálohy
 server-create-database = Vytvoriť databázu
-server-create-database-help = Vytvorí novú prázdnu PostgreSQL databázu. Existujúce databázy ani ich dáta sa nikdy nenahradia ani neodstránia.
+server-create-database-help = Vytvorí novú prázdnu PostgreSQL databázu vlastnenú používateľom backendu nastaveným na serveri. Existujúce databázy ani ich dáta sa nikdy nenahradia ani neodstránia.
 server-database-name = Názov databázy
 server-databases = PostgreSQL databázy
 server-mode = Režim PostgreSQL: { $mode }
-server-selection-persistence = Aktivácia databázy uloží výber na serveri pre budúce reštarty.
 server-active = Aktívna
-server-activate = Aktivovať
-server-no-delete = Odstránenie databázy zámerne nie je dostupné. Aktivácia nikdy neodstráni ani neprepíše žiadnu databázu.
+server-no-delete = Odstránenie databázy zámerne nie je dostupné.
 server-sqlx-migrations = SQLx migrácie
 server-sqlx-help = Skontrolujte a aplikujte vstavané dopredné migrácie na neaktívne databázy. SQLx odmietne neprázdnu databázu, ktorá ešte nie je rozpoznaná ako Komp databáza.
 server-migration-counts = { $applied } aplikovaných, { $pending } čakajúcich
 server-run-migrations = Spustiť migrácie
 server-confirm-migrate = Aplikovať čakajúce dopredné SQLx migrácie na { $database }?
-server-confirm-activate = Prepnúť bežiaci server na { $database }? Budete odhlásení a musíte sa prihlásiť do tejto databázy.
 
 app-loading = Načítava sa…
 
