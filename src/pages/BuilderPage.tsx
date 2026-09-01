@@ -35,6 +35,7 @@ const TYPE_DISPLAY_ORDER = [
 ];
 
 const PROFILE_ONLY_TYPES = ["account", "accounting", "accounting_transfer"];
+const ACCOUNTING_TYPES = ["account", "accounting", "accounting_transfer", "account_group", "account_balance_side", "account_statement_class"];
 
 export default function BuilderPage() {
   const ws = useWorkspace();
@@ -76,11 +77,12 @@ export default function BuilderPage() {
   }, [ws.selectedProfile]);
 
   useEffect(() => {
-    if (!global || !PROFILE_ONLY_TYPES.includes(pendingType)) return;
-    setPendingType("text");
-    setPendingGroupType("");
+    if (!global) return;
+    if (PROFILE_ONLY_TYPES.includes(pendingGroupType)) setPendingGroupType("");
+    else if (!(typeGroups[pendingType]?.length) && PROFILE_ONLY_TYPES.includes(pendingType)) setPendingType("text");
+    else return;
     setPendingCurrency("");
-  }, [global, pendingType]);
+  }, [global, pendingType, pendingGroupType, typeGroups]);
 
   useEffect(() => {
     if (global) return;
@@ -108,13 +110,15 @@ export default function BuilderPage() {
       const offered = new Set<string>();
       colTypes.forEach((t: any) => {
         const name = String(t.name ?? "").trim().toLowerCase();
-        const group = String(t.group ?? "").trim().toLowerCase();
+        const catalogGroup = String(t.group ?? "").trim().toLowerCase();
         if (!name) return;
         meta[name] = t;
         if (!t.declarable) return;
+        const group = ACCOUNTING_TYPES.includes(name) ? "accounting" : catalogGroup;
         offered.add(group || name);
         if (group) groups[group] = [...(groups[group] ?? []), name];
       });
+      if (groups.accounting) groups.accounting.sort((left, right) => ACCOUNTING_TYPES.indexOf(left) - ACCOUNTING_TYPES.indexOf(right));
       setTypeMeta(meta);
       setTypeGroups(groups);
       setTypes(Array.from(offered).sort((left, right) => {
@@ -235,10 +239,15 @@ export default function BuilderPage() {
   }
 
   const rowDisplayCandidates = rowDisplayNamesFor(columns);
-  const visibleTypes = global ? types.filter((type) => !PROFILE_ONLY_TYPES.includes(type)) : types;
-  const pendingGroupMembers = typeGroups[pendingType] ?? [];
+  const visibleTypes = global ? types.filter((type) => {
+    const members = typeGroups[type] ?? [];
+    return members.length ? members.some((member) => !PROFILE_ONLY_TYPES.includes(member)) : !PROFILE_ONLY_TYPES.includes(type);
+  }) : types;
+  const pendingGroupMembers = (typeGroups[pendingType] ?? []).filter((member) => !global || !PROFILE_ONLY_TYPES.includes(member));
   const pendingConcreteType = pendingGroupMembers.length ? pendingGroupType : pendingType;
   const pendingMeta = typeMeta[pendingConcreteType] ?? {};
+  const pendingGroupLabel = pendingType === "gtin" ? tr("td-gtin-type") : pendingType === "accounting" ? tr("td-accounting-type") : tr("td-temporal-type");
+  const pendingGroupPlaceholder = pendingType === "gtin" ? tr("td-choose-gtin-length") : pendingType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
 
   return (
     <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden pb-6">
@@ -311,9 +320,9 @@ export default function BuilderPage() {
             </div>
             {pendingGroupMembers.length > 0 && (
               <div className="space-y-2">
-                <Label>{pendingType === "gtin" ? tr("td-gtin-type") : tr("td-temporal-type")}</Label>
+                <Label>{pendingGroupLabel}</Label>
                 <Select value={pendingGroupType} onValueChange={setPendingGroupType}>
-                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={pendingType === "gtin" ? tr("td-choose-gtin-length") : tr("td-choose-temporal-type")} /></SelectTrigger>
+                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={pendingGroupPlaceholder} /></SelectTrigger>
                   <SelectContent>{pendingGroupMembers.map((member) => <SelectItem key={member} value={member}>{pendingType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
