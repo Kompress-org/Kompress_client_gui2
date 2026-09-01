@@ -254,8 +254,8 @@ export default function App() {
               <Button variant="link" size="xs" className="h-auto shrink-0 self-center p-0 text-current opacity-80 hover:opacity-100" onClick={() => { ui.setStatus(""); if (conn.status === "error") conn.setStatus("ready", ""); }}>{t("common-dismiss")}</Button>
             </div>
           )}
-          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-muted/30">
-            <div className="mx-auto w-full min-w-0 max-w-[1280px] px-3 py-[8px]">
+          <main className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted/30 ${loc.pathname === "/admin" ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden" : "overflow-y-auto"}`}>
+            <div className={`mx-auto w-full min-w-0 px-3 py-[8px] ${loc.pathname === "/admin" ? "max-w-none lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : "max-w-[1280px]"}`}>
               <Routes>
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />

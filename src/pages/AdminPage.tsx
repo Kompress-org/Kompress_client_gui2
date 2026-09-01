@@ -176,7 +176,7 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
+    <div className="flex min-w-0 max-w-full flex-col gap-4 overflow-x-hidden lg:min-h-0 lg:flex-1 lg:overflow-y-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Settings2 className="h-6 w-6 text-primary" />{tr("nav-admin")}</h1>
         <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
@@ -189,23 +189,23 @@ export default function AdminPage() {
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
 
       {loading ? (
-        <Skeleton className="h-[320px] w-full" />
+        <Skeleton className="min-h-[320px] w-full flex-1 lg:min-h-0" />
       ) : (
-        <Card className="grid grid-cols-1 gap-0 overflow-hidden py-0 lg:grid-cols-3">
+        <Card className="grid min-h-[480px] flex-1 grid-cols-1 gap-0 overflow-hidden py-0 lg:min-h-0 lg:grid-cols-[0.8fr_1fr_1.2fr]">
           {/* Profiles */}
-          <section className="flex min-w-0 flex-col gap-6 py-6">
-            <CardHeader className="pb-2">
+          <section className="flex min-h-0 min-w-0 flex-col gap-4 py-4">
+            <CardHeader className="px-4 pb-2">
               <CardTitle className="text-base flex items-center gap-2"><Layers className="h-4 w-4" />{tr("admin-profiles")}</CardTitle>
               <CardDescription>{profiles.length} {tr("msg-profile-s")}{sharedProfile ? tr("dynamic-shared-sharedprofile", { sharedProfile: sharedProfile }) : tr("msg-no-shared-profile-detected")}</CardDescription>
             </CardHeader>
-            <CardContent className="flex-1 min-h-0 space-y-2">
-              <ScrollArea className="h-[360px] rounded-md border">
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-4">
+              <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
                 <div className="divide-y">
                   {profiles.map((p) => (
                     <button
                       key={p.scope}
                       onClick={() => selectProfile(p.scope)}
-                      className={`flex min-w-0 w-full flex-wrap items-center gap-2 px-3 py-2.5 text-left hover:bg-accent ${selectedProfile === p.scope ? "bg-accent" : ""}`}
+                      className={`flex min-w-0 w-full flex-wrap items-center gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedProfile === p.scope ? "bg-accent" : ""}`}
                     >
                       {p.global ? <Globe className="h-4 w-4 text-primary shrink-0" /> : <Database className="h-4 w-4 text-muted-foreground shrink-0" />}
                       <span className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary" : ""}`}>{p.label}</span>
@@ -223,22 +223,22 @@ export default function AdminPage() {
           </section>
 
           {/* Tables */}
-          <section className="flex min-w-0 flex-col gap-6 border-t py-6 lg:border-l lg:border-t-0">
-            <CardHeader className="pb-2">
+          <section className="flex min-h-0 min-w-0 flex-col gap-4 border-t py-4 lg:border-l lg:border-t-0">
+            <CardHeader className="px-4 pb-2">
               <CardTitle className="text-base flex items-center gap-2"><Table2 className="h-4 w-4" />{tr("admin-tables-heading")}</CardTitle>
               <CardDescription>{selectedProfile ? tr("dynamic-length-table-s-in-selectedprofile", { length: tables.length, selectedProfile: selectedProfile }) : tr("msg-select-a-profile")}</CardDescription>
             </CardHeader>
-            <CardContent className="flex-1 min-h-0 space-y-2">
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-4">
               {!selectedProfile ? (
-                <div className="py-10 text-center text-sm text-muted-foreground">{tr("gui-select-a-profile-to-browse-its-tables")}</div>
+                <div className="flex min-h-[240px] flex-1 items-center justify-center text-center text-sm text-muted-foreground">{tr("gui-select-a-profile-to-browse-its-tables")}</div>
               ) : (
-                <ScrollArea className="h-[360px] rounded-md border">
+                <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
                   <div className="divide-y">
                     {tables.map((t) => (
                       <button
                         key={t.name}
                         onClick={() => selectTable(t.name)}
-                        className={`flex min-w-0 w-full flex-wrap items-start gap-2 px-3 py-2.5 text-left hover:bg-accent ${selectedTable === t.name ? "bg-accent" : ""}`}
+                        className={`flex min-w-0 w-full flex-wrap items-start gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedTable === t.name ? "bg-accent" : ""}`}
                       >
                         <div className="flex-1 min-w-0">
                           <div className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary" : ""}`}>
@@ -265,12 +265,13 @@ export default function AdminPage() {
           </section>
 
           {/* Columns */}
-          <section className="flex min-w-0 flex-col gap-6 border-t py-6 lg:border-l lg:border-t-0">
-            <CardHeader className="pb-2">
+          <section className="flex min-h-0 min-w-0 flex-col gap-4 border-t py-4 lg:border-l lg:border-t-0">
+            <CardHeader className="px-4 pb-2">
               <CardTitle className="text-base flex items-center gap-2"><Wrench className="h-4 w-4" />{tr("admin-columns")}</CardTitle>
               <CardDescription>{selectedTable ? tr("dynamic-length-user-length-2-system", { length: userColumns.length, length_2: systemColumns.length }) : tr("msg-select-a-table")}</CardDescription>
             </CardHeader>
-            <CardContent className="flex-1 min-h-0 space-y-3">
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-3 px-4">
+              <div className="min-h-0 flex-1 overflow-y-auto">
               {!selectedTable ? (
                 <div className="py-10 text-center text-sm text-muted-foreground">{tr("admin-select-table-inspect")}</div>
               ) : columns.length === 0 ? (
@@ -280,7 +281,7 @@ export default function AdminPage() {
                   {userColumns.length > 0 && (
                     <div className="space-y-1.5">
                       <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("gui-user-columns")}</div>
-                      <div className="rounded-md border divide-y max-h-[180px] overflow-auto">
+                      <div className="max-h-[180px] divide-y overflow-auto rounded-md border">
                         {userColumns.map((c) => (
                           <div key={c.name} className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5">
                             <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
@@ -298,7 +299,7 @@ export default function AdminPage() {
                   {systemColumns.length > 0 && (
                     <div className="space-y-1.5">
                       <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("gui-system-columns")}</div>
-                      <div className="rounded-md border divide-y max-h-[120px] overflow-auto bg-muted/20">
+                      <div className="max-h-[120px] divide-y overflow-auto rounded-md border bg-muted/20">
                         {systemColumns.map((c) => (
                           <div key={c.name} className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5">
                             <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
@@ -312,16 +313,15 @@ export default function AdminPage() {
                   {userColumns.length === 0 && systemColumns.length === 0 && <div className="py-6 text-center text-xs text-muted-foreground">{tr("gui-no-columns-to-display")}</div>}
                 </>
               )}
+              </div>
 
               <Separator />
 
-              <div className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-3">
                 <Button size="sm" variant="outline" disabled={!selectedTable || !selectedProfile || !caps.canImport} onClick={() => nav("/import")}><Users className="mr-1 h-3 w-3" />{tr("nav-import")}</Button>
                 <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canExport} onClick={() => nav("/export")}>{tr("nav-export")}</Button>
-                <Button size="sm" variant="outline" disabled={!caps.canExchangeRates} onClick={() => nav("/exchange-rates")}>{tr("nav-rates")}</Button>
                 <Button size="sm" variant="outline" onClick={() => nav("/search")}>{tr("nav-search")}</Button>
               </div>
-              <p className="text-xs text-muted-foreground">{tr("gui-actions-respect-the-same-grants-as-web-import-needs")}<code>{tr("gui-insert")}</code>{tr("gui-export-needs")}<code>{tr("gui-read")}</code>{tr("gui-rates-needs")}<code>{tr("gui-exchange-rates-read")}</code>.</p>
             </CardContent>
           </section>
         </Card>
