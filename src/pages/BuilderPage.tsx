@@ -23,7 +23,7 @@ export default function BuilderPage() {
   const [accountingCurrency, setAccountingCurrency] = useState("EUR");
   const [rateSource, setRateSource] = useState("");
   const [foreignCurrencies, setForeignCurrencies] = useState("");
-  const [rowDisplayColumns, setRowDisplayColumns] = useState("");
+  const [rowDisplayColumns, setRowDisplayColumns] = useState<string[]>([]);
   const [columns, setColumns] = useState<any[]>([]);
   const [pendingName, setPendingName] = useState("");
   const [pendingType, setPendingType] = useState("text");
@@ -106,8 +106,45 @@ export default function BuilderPage() {
     if (pendingQuantityLedger && !allowsQL) { setError(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
       name, field_type: fieldType, indexed: !isCompound && t !== "link" && pendingIndexed, quantity_ledger: pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: requiresCurrency && pendingRounded, currency,
+      compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
     }]);
     setPendingName(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); setError(""); setOk(tr("msg-column-staged"));
+  }
+
+  function rowDisplayNamesFor(draftColumns: any[]) {
+    const names: string[] = [];
+    draftColumns.forEach((column) => {
+      if (!column.compound) names.push(column.name);
+      const fieldType = String(column.field_type ?? "").toLowerCase();
+      const baseType = fieldType.startsWith("link(") ? "link" : fieldType;
+      const generated: any[] = column.generated_columns ?? typeMeta[baseType]?.generated_columns ?? typeMeta[baseType]?.generatedColumns ?? [];
+      const defaultPrefix = `${baseType}_`;
+      const generatedNames: string[] = [];
+      generated.forEach((generatedColumn) => {
+        const generatedName = String(generatedColumn.name ?? "");
+        if (!generatedName) return;
+        const resolvedName = generatedName.startsWith(defaultPrefix) ? `${column.name}_${generatedName.slice(defaultPrefix.length)}` : generatedName;
+        generatedNames.push(resolvedName);
+        names.push(resolvedName);
+      });
+      if (baseType === "accounting" && !generatedNames.includes("account")) names.push("account");
+    });
+    return Array.from(new Set(names));
+  }
+
+  function toggleRowDisplay(name: string) {
+    if (name === "id") {
+      setRowDisplayColumns([]);
+      return;
+    }
+    setRowDisplayColumns((current) => current.includes(name) ? current.filter((column) => column !== name) : [...current, name]);
+  }
+
+  function removeColumn(index: number) {
+    const nextColumns = columns.filter((_, columnIndex) => columnIndex !== index);
+    const available = new Set(rowDisplayNamesFor(nextColumns));
+    setColumns(nextColumns);
+    setRowDisplayColumns((current) => current.filter((column) => available.has(column)));
   }
 
   async function create() {
@@ -118,7 +155,6 @@ export default function BuilderPage() {
     const acctCurr = accountingCurrency.trim().toUpperCase();
     if (newProfile && (acctCurr.length !== 3 || !/^[A-Z]{3}$/.test(acctCurr))) { setError(tr("msg-a-new-profile-requires-a-three-letter-accounting-curren")); return; }
     if (global && columns.some((c) => ["account","accounting","accounting_transfer"].includes((c.field_type ?? "").toLowerCase()))) { setError(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
-    const rowDisplay = rowDisplayColumns.split(",").map((s) => s.trim()).filter(Boolean);
     setBusy(true);
     try {
       const res: any = await api.createTable({
@@ -126,16 +162,18 @@ export default function BuilderPage() {
         columns: columns.map((c) => ({ name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 : 0 })),
         indexes: columns.filter((c) => c.indexed).map((c) => c.name),
         profile_name: effProfile,
-        row_display_columns: rowDisplay,
+        row_display_columns: rowDisplayColumns,
         accounting_currency: newProfile ? acctCurr : "",
         global,
         rate_source_id: newProfile ? rateSource.trim().toLowerCase() : "",
         foreign_currencies: newProfile ? foreignCurrencies.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) : [],
       });
-      if (res.success) { setColumns([]); setTableName(""); setOk(tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" })); }
+      if (res.success) { setColumns([]); setRowDisplayColumns([]); setTableName(""); setOk(tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" })); }
       else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-backend-refused-the-table")));
     } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
+
+  const rowDisplayCandidates = rowDisplayNamesFor(columns);
 
   return (
     <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden pb-6">
@@ -153,7 +191,7 @@ export default function BuilderPage() {
             <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"><Checkbox checked={global} onCheckedChange={(v) => { setGlobal(!!v); if (v) setNewProfile(false); setPendingLinkTarget(""); }} />{tr("gui-shared-globally")}</Label>
             <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"><Checkbox checked={newProfile} onCheckedChange={(v) => { setNewProfile(!!v); if (v) setGlobal(false); setPendingLinkTarget(""); }} />{tr("gui-create-a-new-profile")}</Label>
           </div>
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-5 md:grid-cols-2">
             {!global && !newProfile && (
               <div className="space-y-2">
                 <Label>{tr("analytics-profile")}</Label>
@@ -167,10 +205,6 @@ export default function BuilderPage() {
             <div className="space-y-2">
               <Label htmlFor="builder-table-name">{tr("label-table-name")}</Label>
               <Input id="builder-table-name" value={tableName} onChange={(e) => setTableName(e.target.value)} placeholder={tr("label-table-name")} className="h-10" />
-            </div>
-            <div className="space-y-2 md:col-span-2 xl:col-span-1">
-              <Label htmlFor="builder-row-display">{tr("gui-row-label-columns-comma-separated-optional")}</Label>
-              <Input id="builder-row-display" value={rowDisplayColumns} onChange={(e) => setRowDisplayColumns(e.target.value)} placeholder={tr("gui-row-label-columns-comma-separated-optional")} className="h-10" />
             </div>
           </div>
           {!global && newProfile && (
@@ -244,10 +278,35 @@ export default function BuilderPage() {
               <div className="flex flex-wrap gap-2">
                 <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
                 <Button size="icon" variant="ghost" disabled={idx === columns.length - 1} onClick={() => setColumns((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
-                <Button size="sm" variant="ghost" onClick={() => setColumns((p) => p.filter((_, i) => i !== idx))}>{tr("common-remove")}</Button>
+                <Button size="sm" variant="ghost" onClick={() => removeColumn(idx)}>{tr("common-remove")}</Button>
               </div>
             </div>
           ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-5">
+          <CardTitle>{tr("builder-row-display")}</CardTitle>
+          <p className="text-sm leading-relaxed text-muted-foreground">{tr("builder-row-display-hint").replace(/<\/?code>/g, "")}</p>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+              <Checkbox checked={rowDisplayColumns.length === 0} onCheckedChange={() => toggleRowDisplay("id")} />
+              <code className="font-mono font-semibold">id</code>
+            </Label>
+            {rowDisplayCandidates.map((name) => {
+              const position = rowDisplayColumns.indexOf(name);
+              return (
+                <Label key={name} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+                  <Checkbox checked={position !== -1} onCheckedChange={() => toggleRowDisplay(name)} />
+                  <code className="min-w-0 flex-1 truncate font-mono font-semibold" title={name}>{name}</code>
+                  {position !== -1 && <Badge variant="secondary" className="tabular-nums">{position + 1}</Badge>}
+                </Label>
+              );
+            })}
+          </div>
         </CardContent>
       </Card>
 
