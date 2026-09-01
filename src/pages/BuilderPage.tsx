@@ -111,22 +111,25 @@ export default function BuilderPage() {
     setPendingName(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); setError(""); setOk(tr("msg-column-staged"));
   }
 
+  function generatedColumnsFor(column: any) {
+    const fieldType = String(column.field_type ?? "").toLowerCase();
+    const baseType = fieldType.startsWith("link(") ? "link" : fieldType;
+    const generated: any[] = column.generated_columns ?? typeMeta[baseType]?.generated_columns ?? typeMeta[baseType]?.generatedColumns ?? [];
+    const defaultPrefix = `${baseType}_`;
+    return generated.map((generatedColumn) => {
+      const generatedName = String(generatedColumn.name ?? "");
+      const resolvedName = generatedName.startsWith(defaultPrefix) ? `${column.name}_${generatedName.slice(defaultPrefix.length)}` : generatedName;
+      return { ...generatedColumn, name: resolvedName };
+    }).filter((generatedColumn) => generatedColumn.name);
+  }
+
   function rowDisplayNamesFor(draftColumns: any[]) {
     const names: string[] = [];
     draftColumns.forEach((column) => {
       if (!column.compound) names.push(column.name);
-      const fieldType = String(column.field_type ?? "").toLowerCase();
-      const baseType = fieldType.startsWith("link(") ? "link" : fieldType;
-      const generated: any[] = column.generated_columns ?? typeMeta[baseType]?.generated_columns ?? typeMeta[baseType]?.generatedColumns ?? [];
-      const defaultPrefix = `${baseType}_`;
-      const generatedNames: string[] = [];
-      generated.forEach((generatedColumn) => {
-        const generatedName = String(generatedColumn.name ?? "");
-        if (!generatedName) return;
-        const resolvedName = generatedName.startsWith(defaultPrefix) ? `${column.name}_${generatedName.slice(defaultPrefix.length)}` : generatedName;
-        generatedNames.push(resolvedName);
-        names.push(resolvedName);
-      });
+      const baseType = String(column.field_type ?? "").toLowerCase();
+      const generatedNames = generatedColumnsFor(column).map((generatedColumn) => generatedColumn.name);
+      names.push(...generatedNames);
       if (baseType === "accounting" && !generatedNames.includes("account")) names.push("account");
     });
     return Array.from(new Set(names));
@@ -145,6 +148,13 @@ export default function BuilderPage() {
     const available = new Set(rowDisplayNamesFor(nextColumns));
     setColumns(nextColumns);
     setRowDisplayColumns((current) => current.filter((column) => available.has(column)));
+  }
+
+  function toggleColumnIndex(index: number) {
+    setColumns((current) => current.map((column, columnIndex) => {
+      if (columnIndex !== index || column.compound || String(column.field_type).toLowerCase().startsWith("link(")) return column;
+      return { ...column, indexed: !column.indexed };
+    }));
   }
 
   async function create() {
@@ -268,20 +278,42 @@ export default function BuilderPage() {
       </Card>
 
       <Card>
-        <CardHeader className="pb-5"><CardTitle>{tr("msg-columns-2")}{columns.length})</CardTitle></CardHeader>
+        <CardHeader className="pb-5"><CardTitle>{tr("msg-columns-2")}{columns.length})</CardTitle>{columns.length > 0 && <p className="text-sm text-muted-foreground">{tr("builder-columns-order-hint")}</p>}</CardHeader>
         <CardContent className="space-y-3">
-          {columns.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-add-at-least-one-column")}</p> : columns.map((col, idx) => (
-            <div key={idx} className="flex flex-col items-start gap-3 rounded-lg border bg-muted/30 p-4 sm:flex-row sm:items-center">
-              <span className="min-w-0 w-full break-words text-sm font-semibold sm:w-[220px]">{col.name}</span>
-              <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[220px]">{col.field_type}</span>
-              <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:flex-1">{[col.required && tr("column-flag-required"), col.indexed && tr("builder-option-indexed"), col.quantity_ledger && tr("column-flag-quantity-ledger"), col.currency].filter(Boolean).join(" · ")}</span>
-              <div className="flex flex-wrap gap-2">
-                <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
-                <Button size="icon" variant="ghost" disabled={idx === columns.length - 1} onClick={() => setColumns((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
-                <Button size="sm" variant="ghost" onClick={() => removeColumn(idx)}>{tr("common-remove")}</Button>
+          {columns.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-add-at-least-one-column")}</p> : columns.map((col, idx) => {
+            const isLink = String(col.field_type).toLowerCase().startsWith("link(");
+            const indexable = !col.compound && !isLink;
+            const generatedColumns = generatedColumnsFor(col);
+            return (
+            <div key={idx} className="overflow-hidden rounded-lg border bg-muted/30">
+              <div className="flex flex-col items-start gap-3 p-4 sm:flex-row sm:items-center">
+                <span className="min-w-0 w-full break-words text-sm font-semibold sm:w-[200px]">{col.name}</span>
+                <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[200px]">{col.field_type}</span>
+                <div className="flex w-full items-center sm:w-[170px]">
+                  {indexable ? <Label className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={!!col.indexed} onCheckedChange={() => toggleColumnIndex(idx)} />{tr("builder-th-indexed")}</Label> : isLink ? <Badge variant="secondary">{tr("td-indexed-automatically-tag")}</Badge> : <span className="text-sm text-muted-foreground">—</span>}
+                </div>
+                <div className="flex min-w-0 w-full flex-1 flex-wrap gap-2">
+                  {col.required && <Badge variant="outline">{tr("column-flag-required")}</Badge>}
+                  {col.quantity_ledger && <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>}
+                  {col.currency && <Badge variant="outline">{col.currency}, {col.rounded ? tr("td-money-half-up") : tr("td-money-exact")}</Badge>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="icon" variant="ghost" disabled={idx === 0} aria-label={tr("builder-move-up", { name: col.name })} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
+                  <Button size="icon" variant="ghost" disabled={idx === columns.length - 1} aria-label={tr("builder-move-down", { name: col.name })} onClick={() => setColumns((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
+                  <Button size="sm" variant="ghost" onClick={() => removeColumn(idx)}>{tr("common-remove")}</Button>
+                </div>
               </div>
+              {generatedColumns.map((generated) => (
+                <div key={generated.name} className="flex flex-col gap-2 border-t bg-muted/20 px-4 py-3 text-sm sm:flex-row sm:items-center sm:pl-10">
+                  <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">↳ {generated.name}</span>
+                  <span className="min-w-0 w-full break-words text-muted-foreground sm:w-[200px]">{generated.field_type ?? generated.fieldType}</span>
+                  <span className="text-muted-foreground sm:w-[170px]">—</span>
+                  <div className="flex flex-1 flex-wrap gap-2"><Badge variant="secondary">{tr("column-flag-generated-from", { source: col.field_type })}</Badge>{(generated.inherits_currency ?? generated.inheritsCurrency) && col.currency && <Badge variant="outline">{col.currency}, {col.rounded ? tr("td-money-half-up") : tr("td-money-exact")}</Badge>}</div>
+                </div>
+              ))}
+              {String(col.field_type).toLowerCase() === "accounting" && <div className="flex flex-col gap-2 border-t bg-muted/20 px-4 py-3 text-sm sm:flex-row sm:items-center sm:pl-10"><span className="min-w-0 w-full break-words font-mono sm:w-[190px]">↳ account_id</span><span className="min-w-0 w-full text-muted-foreground sm:w-[200px]">BIGINT</span><span className="sm:w-[170px]"><Badge variant="secondary">{tr("td-indexed-automatically-tag")}</Badge></span><Badge variant="outline">{tr("column-flag-system")}</Badge></div>}
             </div>
-          ))}
+          );})}
         </CardContent>
       </Card>
 
