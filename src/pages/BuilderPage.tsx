@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,7 +11,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Textarea } from "@/components/ui/textarea";
 import { ArrowUp, ArrowDown } from "lucide-react";
 
 export default function BuilderPage() {
@@ -34,7 +33,6 @@ export default function BuilderPage() {
   const [pendingQuantityLedger, setPendingQuantityLedger] = useState(false);
   const [pendingRequired, setPendingRequired] = useState(false);
   const [pendingRounded, setPendingRounded] = useState(false);
-  const [generatedAliases, setGeneratedAliases] = useState("");
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
@@ -120,15 +118,6 @@ export default function BuilderPage() {
     const acctCurr = accountingCurrency.trim().toUpperCase();
     if (newProfile && (acctCurr.length !== 3 || !/^[A-Z]{3}$/.test(acctCurr))) { setError(tr("msg-a-new-profile-requires-a-three-letter-accounting-curren")); return; }
     if (global && columns.some((c) => ["account","accounting","accounting_transfer"].includes((c.field_type ?? "").toLowerCase()))) { setError(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
-    let aliases: any[] = [];
-    if (generatedAliases.trim()) {
-      try {
-        aliases = generatedAliases.split("\n").map((s) => s.trim()).filter(Boolean).map((pair) => {
-          const idx = pair.indexOf("="); if (idx === -1) throw new Error(tr("dynamic-generated-aliases-use-generated-name-display-alias-pair", { pair: pair }));
-          return { generated_name: pair.slice(0, idx).trim(), alias: pair.slice(idx + 1).trim() };
-        });
-      } catch (e: any) { setError(translateError(e)); return; }
-    }
     const rowDisplay = rowDisplayColumns.split(",").map((s) => s.trim()).filter(Boolean);
     setBusy(true);
     try {
@@ -140,91 +129,119 @@ export default function BuilderPage() {
         row_display_columns: rowDisplay,
         accounting_currency: newProfile ? acctCurr : "",
         global,
-        generated_aliases: aliases,
         rate_source_id: newProfile ? rateSource.trim().toLowerCase() : "",
         foreign_currencies: newProfile ? foreignCurrencies.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) : [],
       });
-      if (res.success) { setColumns([]); setTableName(""); setGeneratedAliases(""); setOk(tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" })); }
+      if (res.success) { setColumns([]); setTableName(""); setOk(tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" })); }
       else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-backend-refused-the-table")));
     } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden pb-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("builder-create-table")}</h1>
-        <p className="text-sm text-muted-foreground">{tr("gui-port-of-the-slint-builder-shared-global-new-profile-and")}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{tr("gui-port-of-the-slint-builder-shared-global-new-profile-and")}</p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
 
       <Card>
-        <CardHeader><CardTitle>{tr("builder-table-details")}</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex flex-wrap gap-4">
-            <Label className="flex items-center gap-2 text-sm"><Checkbox checked={global} onCheckedChange={(v) => { setGlobal(!!v); if (v) setNewProfile(false); setPendingLinkTarget(""); }} />{tr("gui-shared-globally")}</Label>
-            <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newProfile} disabled={global} onCheckedChange={(v) => { setNewProfile(!!v); setPendingLinkTarget(""); }} />{tr("gui-create-a-new-profile")}</Label>
+        <CardHeader className="pb-5"><CardTitle>{tr("builder-table-details")}</CardTitle></CardHeader>
+        <CardContent className="space-y-6">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"><Checkbox checked={global} onCheckedChange={(v) => { setGlobal(!!v); if (v) setNewProfile(false); setPendingLinkTarget(""); }} />{tr("gui-shared-globally")}</Label>
+            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"><Checkbox checked={newProfile} onCheckedChange={(v) => { setNewProfile(!!v); if (v) setGlobal(false); setPendingLinkTarget(""); }} />{tr("gui-create-a-new-profile")}</Label>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
             {!global && !newProfile && (
-              <Select value={profile} onValueChange={setProfile}>
-                <SelectTrigger className="w-full sm:w-[220px]"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
-                <SelectContent>{profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
-              </Select>
+              <div className="space-y-2">
+                <Label>{tr("analytics-profile")}</Label>
+                <Select value={profile} onValueChange={setProfile}>
+                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
+                  <SelectContent>{profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
             )}
-            {!global && newProfile && <Input value={newProfileName} onChange={(e) => setNewProfileName(e.target.value)} placeholder={tr("td-new-profile-name")} className="w-full sm:w-[220px]" />}
-            <Input value={tableName} onChange={(e) => setTableName(e.target.value)} placeholder={tr("label-table-name")} className="w-full sm:w-[220px]" />
-            <Input value={rowDisplayColumns} onChange={(e) => setRowDisplayColumns(e.target.value)} placeholder={tr("gui-row-label-columns-comma-separated-optional")} className="min-w-0 basis-full sm:flex-1" />
+            {!global && newProfile && <div className="space-y-2"><Label htmlFor="builder-profile-name">{tr("td-new-profile-name")}</Label><Input id="builder-profile-name" value={newProfileName} onChange={(e) => setNewProfileName(e.target.value)} placeholder={tr("td-new-profile-name")} className="h-10" /></div>}
+            <div className="space-y-2">
+              <Label htmlFor="builder-table-name">{tr("label-table-name")}</Label>
+              <Input id="builder-table-name" value={tableName} onChange={(e) => setTableName(e.target.value)} placeholder={tr("label-table-name")} className="h-10" />
+            </div>
+            <div className="space-y-2 md:col-span-2 xl:col-span-1">
+              <Label htmlFor="builder-row-display">{tr("gui-row-label-columns-comma-separated-optional")}</Label>
+              <Input id="builder-row-display" value={rowDisplayColumns} onChange={(e) => setRowDisplayColumns(e.target.value)} placeholder={tr("gui-row-label-columns-comma-separated-optional")} className="h-10" />
+            </div>
           </div>
           {!global && newProfile && (
-            <div className="flex flex-wrap gap-2">
-              <Input value={accountingCurrency} onChange={(e) => setAccountingCurrency(e.target.value.toUpperCase())} placeholder={tr("builder-accounting-currency")} className="w-full sm:w-[130px]" />
-              <Select value={rateSource} onValueChange={setRateSource}>
-                <SelectTrigger className="w-full sm:w-[210px]"><SelectValue placeholder={tr("gui-rate-source")} /></SelectTrigger>
-                <SelectContent>{rateSources.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-              </Select>
-              <Input value={foreignCurrencies} onChange={(e) => setForeignCurrencies(e.target.value)} placeholder={tr("gui-initial-foreign-currencies-comma-separated")} className="min-w-0 basis-full sm:flex-1" />
+            <div className="grid gap-5 border-t pt-6 md:grid-cols-2 xl:grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="builder-accounting-currency">{tr("builder-accounting-currency")}</Label>
+                <Input id="builder-accounting-currency" value={accountingCurrency} onChange={(e) => setAccountingCurrency(e.target.value.toUpperCase())} placeholder={tr("builder-accounting-currency")} className="h-10" />
+              </div>
+              <div className="space-y-2">
+                <Label>{tr("gui-rate-source")}</Label>
+                <Select value={rateSource} onValueChange={setRateSource}>
+                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("gui-rate-source")} /></SelectTrigger>
+                  <SelectContent>{rateSources.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2 md:col-span-2 xl:col-span-1">
+                <Label htmlFor="builder-foreign-currencies">{tr("gui-initial-foreign-currencies-comma-separated")}</Label>
+                <Input id="builder-foreign-currencies" value={foreignCurrencies} onChange={(e) => setForeignCurrencies(e.target.value)} placeholder={tr("gui-initial-foreign-currencies-comma-separated")} className="h-10" />
+              </div>
             </div>
           )}
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>{tr("gui-stage-a-column")}</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            <Input value={pendingName} onChange={(e) => setPendingName(e.target.value)} placeholder={tr("gui-column-name")} className="w-full sm:w-[180px]" disabled={typeMeta[pendingType]?.compound} />
-            <Select value={pendingType} onValueChange={setPendingType}>
-              <SelectTrigger className="w-full sm:w-[190px]"><SelectValue /></SelectTrigger>
-              <SelectContent>{types.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
-            </Select>
-            {pendingType === "link" && (
-              <Select value={pendingLinkTarget} onValueChange={setPendingLinkTarget}>
-                <SelectTrigger className="w-full sm:w-[190px]"><SelectValue placeholder={tr("import-target-tables")} /></SelectTrigger>
-                <SelectContent>{linkTargets.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+        <CardHeader className="pb-5"><CardTitle>{tr("gui-stage-a-column")}</CardTitle></CardHeader>
+        <CardContent className="space-y-6">
+          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+            <div className="space-y-2">
+              <Label htmlFor="builder-column-name">{tr("gui-column-name")}</Label>
+              <Input id="builder-column-name" value={pendingName} onChange={(e) => setPendingName(e.target.value)} placeholder={tr("gui-column-name")} className="h-10" disabled={typeMeta[pendingType]?.compound} />
+            </div>
+            <div className="space-y-2">
+              <Label>{tr("td-column-type")}</Label>
+              <Select value={pendingType} onValueChange={setPendingType}>
+                <SelectTrigger className="h-10 w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{types.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
               </Select>
+            </div>
+            {pendingType === "link" && (
+              <div className="space-y-2">
+                <Label>{tr("import-target-tables")}</Label>
+                <Select value={pendingLinkTarget} onValueChange={setPendingLinkTarget}>
+                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("import-target-tables")} /></SelectTrigger>
+                  <SelectContent>{linkTargets.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
             )}
-            {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <Input value={pendingCurrency} onChange={(e) => setPendingCurrency(e.target.value.toUpperCase())} placeholder={tr("td-currency")} className="w-full sm:w-[110px]" />}
+            {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <div className="space-y-2"><Label htmlFor="builder-column-currency">{tr("td-currency")}</Label><Input id="builder-column-currency" value={pendingCurrency} onChange={(e) => setPendingCurrency(e.target.value.toUpperCase())} placeholder={tr("td-currency")} className="h-10" /></div>}
           </div>
-          <div className="flex flex-wrap gap-4">
-            <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingType === "link" || typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} />{tr("td-col-indexed")}</Label>
-            <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingQuantityLedger} onCheckedChange={(v) => setPendingQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>
-            <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingRequired} disabled={!!typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>
-            {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <Label className="flex items-center gap-2 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
-            <Button size="sm" disabled={busy} onClick={stageColumn} className="w-full sm:ml-auto sm:w-auto">{tr("gui-add-to-draft")}</Button>
+          <div className="flex flex-col gap-5 rounded-lg border bg-muted/20 p-4 xl:flex-row xl:items-center">
+            <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingType === "link" || typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} />{tr("td-col-indexed")}</Label>
+              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingQuantityLedger} onCheckedChange={(v) => setPendingQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>
+              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRequired} disabled={!!typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>
+              {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
+            </div>
+            <Button disabled={busy} onClick={stageColumn} className="w-full px-6 xl:w-auto">{tr("gui-add-to-draft")}</Button>
           </div>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>{tr("msg-columns-2")}{columns.length})</CardTitle></CardHeader>
-        <CardContent className="space-y-2">
+        <CardHeader className="pb-5"><CardTitle>{tr("msg-columns-2")}{columns.length})</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
           {columns.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-add-at-least-one-column")}</p> : columns.map((col, idx) => (
-            <div key={idx} className="flex flex-col items-start gap-2 rounded-lg bg-muted p-2 sm:flex-row sm:items-center">
-              <span className="min-w-0 w-full break-words font-semibold text-sm sm:w-[170px]">{col.name}</span>
-              <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:w-[180px]">{col.field_type}</span>
-              <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:flex-1">{[col.required && tr("column-flag-required"), col.indexed && tr("builder-option-indexed"), col.quantity_ledger && tr("column-flag-quantity-ledger"), col.currency].filter(Boolean).join(" · ")}</span>
-              <div className="flex flex-wrap gap-1">
+            <div key={idx} className="flex flex-col items-start gap-3 rounded-lg border bg-muted/30 p-4 sm:flex-row sm:items-center">
+              <span className="min-w-0 w-full break-words text-sm font-semibold sm:w-[220px]">{col.name}</span>
+              <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[220px]">{col.field_type}</span>
+              <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:flex-1">{[col.required && tr("column-flag-required"), col.indexed && tr("builder-option-indexed"), col.quantity_ledger && tr("column-flag-quantity-ledger"), col.currency].filter(Boolean).join(" · ")}</span>
+              <div className="flex flex-wrap gap-2">
                 <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
                 <Button size="icon" variant="ghost" disabled={idx === columns.length - 1} onClick={() => setColumns((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
                 <Button size="sm" variant="ghost" onClick={() => setColumns((p) => p.filter((_, i) => i !== idx))}>{tr("common-remove")}</Button>
@@ -234,13 +251,9 @@ export default function BuilderPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader><CardTitle>{tr("gui-generated-column-aliases")}</CardTitle><CardDescription>{tr("gui-optional-one-generated-name-display-alias-pair-per-line")}</CardDescription></CardHeader>
-        <CardContent className="space-y-3">
-          <Textarea value={generatedAliases} onChange={(e) => setGeneratedAliases(e.target.value)} placeholder={tr("gui-tax-point-date-tax-point-date")} className="min-h-[84px]" />
-          <Button disabled={busy || columns.length === 0 || !tableName.trim()} onClick={create}>{busy ? tr("msg-creating") : tr("msg-create-table")}</Button>
-        </CardContent>
-      </Card>
+      <div className="flex justify-end">
+        <Button size="lg" disabled={busy || columns.length === 0 || !tableName.trim()} onClick={create} className="w-full px-8 sm:w-auto sm:min-w-44">{busy ? tr("msg-creating") : tr("msg-create-table")}</Button>
+      </div>
     </div>
   );
 }

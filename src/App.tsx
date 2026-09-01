@@ -222,7 +222,7 @@ export default function App() {
         )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" inert={mobileNavOpen || undefined}>
           <div className="h-11 shrink-0 border-b bg-card">
-            <div className={`mx-auto flex h-full w-full min-w-0 max-w-[1280px] items-center gap-2 px-3 sm:gap-3 sm:px-5 ${ui.sidebarCollapsed ? "md:mx-0 md:max-w-none md:pl-12" : ""}`}>
+            <div className={`mx-auto flex h-full w-full min-w-0 max-w-none items-center gap-2 px-3 sm:gap-3 sm:px-5 ${ui.sidebarCollapsed ? "md:mx-0 md:pl-12" : ""}`}>
               <Button ref={mobileMenuButton} variant="outline" size="icon" className="h-8 w-8 shrink-0 md:hidden" aria-label={t("nav-open")} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>
                 <Menu className="h-4 w-4" />
               </Button>
@@ -255,7 +255,7 @@ export default function App() {
             </div>
           )}
           <main className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted/30 ${loc.pathname === "/admin" ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden" : "overflow-y-auto"}`}>
-            <div className={`mx-auto w-full min-w-0 px-3 py-[8px] ${loc.pathname === "/admin" ? "max-w-none lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : "max-w-[1280px]"}`}>
+            <div className={`mx-auto w-full min-w-0 max-w-none px-3 py-[8px] ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
               <Routes>
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
