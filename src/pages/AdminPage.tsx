@@ -1,6 +1,6 @@
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -19,11 +19,12 @@ import { ShieldCheck, Database, Table2, Layers, Settings2, Users, ArrowRight, Gl
 // with system vs user columns, table_kind, global flag, and permission-based actions.
 
 type ProfileView = { label: string; scope: string; tableCount: number; global: boolean };
-type TableView = { name: string; dependsOn: string[]; rowDisplayColumns: string[]; tableKind: string; global: boolean };
+type TableView = { name: string; dependsOn: string[]; rowDisplayColumns: string[]; tableKind: string; global: boolean; ownerProfile: string };
 type ColumnView = { name: string; dataType: string; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
 
 export default function AdminPage() {
   const nav = useNavigate();
+  const [searchParams] = useSearchParams();
   const auth = useAuth();
   const ws = useWorkspace();
   const [profiles, setProfiles] = useState<ProfileView[]>([]);
@@ -42,33 +43,30 @@ export default function AdminPage() {
     setLoading(true);
     setError("");
     try {
-      const [tree, authz] = await Promise.all([
+      const [tree, catalog, authz] = await Promise.all([
         api.getProfileTree() as any,
+        api.getTableCatalog(undefined) as any,
         api.getAuthorization().catch(() => null as any),
       ]);
 
-      // Derive shared profile: the one that holds most global tables, or first with global flag
       const rawProfiles: any[] = tree.profiles ?? [];
-      let shared = "";
-      let maxGlobal = -1;
-      for (const p of rawProfiles) {
-        const globalCount = (p.tables ?? []).filter((t: any) => t.global).length;
-        if (globalCount > maxGlobal) {
-          maxGlobal = globalCount;
-          shared = globalCount > 0 ? p.name : shared;
-        }
-      }
-      // Fallback: if server exposes shared_profile directly
-      if (tree.shared_profile) shared = tree.shared_profile;
-      if (tree.sharedProfile) shared = tree.sharedProfile;
+      const shared = tree.shared_profile_name ?? tree.sharedProfileName ?? "";
+      const globalByName = new Map<string, any>();
+      (catalog.tables ?? []).filter((table: any) => !!table.global).forEach((table: any) => globalByName.set(String(table.name), table));
+      const globalTables = Array.from(globalByName.values());
       setSharedProfile(shared);
 
-      const profileViews: ProfileView[] = rawProfiles.map((p: any) => ({
-        label: p.name === shared && shared ? tr("admin-shared-global") : p.name,
+      const profileViews: ProfileView[] = [{
+        label: tr("admin-global-label"),
+        scope: shared,
+        tableCount: globalTables.length,
+        global: true,
+      }, ...rawProfiles.map((p: any) => ({
+        label: p.name,
         scope: p.name,
-        tableCount: (p.tables ?? []).length,
-        global: p.name === shared,
-      }));
+        tableCount: (p.tables ?? []).filter((table: any) => !table.global).length,
+        global: false,
+      }))].filter((profile) => !!profile.scope);
       setProfiles(profileViews);
 
       // Determine caps from authorization if available; fallback to role
@@ -87,10 +85,13 @@ export default function AdminPage() {
         setCaps({ canManageTables: isAdmin, canManageScripts: isAdmin, canManageValidations: isAdmin, canImport: isAdmin, canExport: isAdmin, canExchangeRates: isAdmin });
       }
 
-      // Auto-select first profile if none
-      const initialProfile = selectedProfile ?? profileViews[0]?.scope ?? null;
+      const requestedProfile = searchParams.get("profile") ?? "";
+      const requestedTable = searchParams.get("table") ?? "";
+      const rememberedProfile = ws.selectedProfileForTable || ws.selectedProfile;
+      const initialProfile = (profileViews.some((profile) => profile.scope === requestedProfile) ? requestedProfile : null) ?? selectedProfile ?? (profileViews.some((profile) => profile.scope === rememberedProfile) ? rememberedProfile : profileViews[0]?.scope) ?? null;
       if (initialProfile) {
-        await selectProfile(initialProfile, rawProfiles);
+        const rememberedTable = initialProfile === requestedProfile && requestedTable ? requestedTable : initialProfile === (ws.selectedProfileForTable || ws.selectedProfile) ? (selectedTable ?? ws.selectedTable) : null;
+        await selectProfile(initialProfile, rawProfiles, rememberedTable, shared, globalTables);
       }
     } catch (e: any) {
       setError(translateError(e));
@@ -99,7 +100,7 @@ export default function AdminPage() {
     }
   }
 
-  async function selectProfile(scope: string, rawProfilesOverride?: any[]) {
+  async function selectProfile(scope: string, rawProfilesOverride?: any[], preferredTable?: string | null, sharedProfileOverride?: string, globalTablesOverride?: any[]) {
     setSelectedProfile(scope);
     setSelectedTable(null);
     setColumns([]);
@@ -109,16 +110,21 @@ export default function AdminPage() {
         const tree: any = await api.getProfileTree();
         rawProfiles = tree.profiles ?? [];
       }
+      const sharedScope = sharedProfileOverride ?? sharedProfile;
       const prof = (rawProfiles as any[]).find((p: any) => p.name === scope);
-      const tableViews: TableView[] = (prof?.tables ?? []).map((t: any) => ({
+      const scopedTables = scope === sharedScope ? (globalTablesOverride ?? []) : (prof?.tables ?? []).filter((table: any) => !table.global);
+      const tableViews: TableView[] = scopedTables.map((t: any) => ({
         name: t.name,
         dependsOn: (t.depends_on ?? t.dependsOn ?? []).map((d: any) => typeof d === "string" ? d : d.table_name ?? d.tableName ?? ""),
         rowDisplayColumns: t.row_display_columns ?? t.rowDisplayColumns ?? [],
         tableKind: t.table_kind ?? t.tableKind ?? "user",
         global: !!t.global,
+        ownerProfile: t.profile_name ?? t.profileName ?? scope,
       }));
       setTables(tableViews);
-      if (tableViews[0]) await selectTable(tableViews[0].name, scope);
+      const targetTable = tableViews.find((table) => table.name === preferredTable) ?? tableViews[0];
+      if (targetTable) await selectTable(targetTable.name, scope);
+      else ws.setSelectedTable("", scope);
       ws.setSelectedProfile(scope);
     } catch (e: any) {
       setError(translateError(e));
@@ -161,7 +167,7 @@ export default function AdminPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [searchParams.toString()]);
 
   const userColumns = columns.filter((c) => !c.system);
   const systemColumns = columns.filter((c) => c.system);
@@ -196,7 +202,6 @@ export default function AdminPage() {
           <section className="flex min-h-0 min-w-0 flex-col gap-4 py-4">
             <CardHeader className="px-4 pb-2">
               <CardTitle className="text-base flex items-center gap-2"><Layers className="h-4 w-4" />{tr("admin-profiles")}</CardTitle>
-              <CardDescription>{profiles.length} {tr("msg-profile-s")}{sharedProfile ? tr("dynamic-shared-sharedprofile", { sharedProfile: sharedProfile }) : tr("msg-no-shared-profile-detected")}</CardDescription>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-4">
               <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
@@ -204,11 +209,12 @@ export default function AdminPage() {
                   {profiles.map((p) => (
                     <button
                       key={p.scope}
-                      onClick={() => selectProfile(p.scope)}
+                      onClick={() => nav(`/admin?profile=${encodeURIComponent(p.scope)}`)}
                       className={`flex min-w-0 w-full flex-wrap items-center gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedProfile === p.scope ? "bg-accent" : ""}`}
                     >
                       {p.global ? <Globe className="h-4 w-4 text-primary shrink-0" /> : <Database className="h-4 w-4 text-muted-foreground shrink-0" />}
                       <span className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary" : ""}`}>{p.label}</span>
+                      {p.global && <Badge variant="secondary" className="text-[10px]">{tr("admin-shared-by-every-profile")}</Badge>}
                       <span className="ml-auto break-words text-xs text-muted-foreground">{p.tableCount} {tr("msg-tables")}</span>
                     </button>
                   ))}
@@ -237,12 +243,12 @@ export default function AdminPage() {
                     {tables.map((t) => (
                       <button
                         key={t.name}
-                        onClick={() => selectTable(t.name)}
+                        onClick={() => nav(`/admin?profile=${encodeURIComponent(selectedProfile)}&table=${encodeURIComponent(t.name)}`)}
                         className={`flex min-w-0 w-full flex-wrap items-start gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedTable === t.name ? "bg-accent" : ""}`}
                       >
                         <div className="flex-1 min-w-0">
                           <div className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary" : ""}`}>
-                            {t.name} {t.global && <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge>} {t.tableKind === "system" && <Badge variant="outline" className="text-[10px]">{tr("column-flag-system")}</Badge>}
+                            {t.name} {t.global ? <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge> : <Badge variant="outline" className="text-[10px]">{tr("grants-profile-prefix")} {t.ownerProfile}</Badge>} {t.tableKind === "system" && <Badge variant="outline" className="text-[10px]">{tr("column-flag-system")}</Badge>}
                           </div>
                           <div className="break-words text-xs text-muted-foreground">
                             {t.dependsOn.length ? tr("dynamic-value1", { value1: t.dependsOn.join(", ") }) : tr("msg-no-dependencies")}

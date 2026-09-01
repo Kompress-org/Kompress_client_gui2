@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { AdminBreadcrumbs } from "@/components/layout/AdminBreadcrumbs";
 import { CommandPalette } from "@/components/CommandPalette";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
@@ -256,6 +257,7 @@ export default function App() {
           )}
           <main className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted/30 ${loc.pathname === "/admin" ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden" : "overflow-y-auto"}`}>
             <div className={`mx-auto w-full min-w-0 max-w-none px-3 py-[8px] ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
+              <AdminBreadcrumbs />
               <Routes>
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
