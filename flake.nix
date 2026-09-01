@@ -79,7 +79,7 @@
 
               echo "komp_ac Tauri development shell"
               echo "Run: yarn install && yarn tauri dev"
-              echo "Build: yarn tauri build"
+              echo "yarn tauri build --bundles appimage"
             '';
           } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath tauriLibraries;

@@ -292,7 +292,7 @@ export default function PrintPage() {
   async function compilePdf(dataJson: string) {
     if (!selectedTemplate) throw new Error(tr("print-invoice-template-required"));
     const response = await api.renderInvoicePdf(selectedTemplate.sourceCode, dataJson);
-    const bytes = response.pdf instanceof Uint8Array ? response.pdf : Uint8Array.from(response.pdf);
+    const bytes = Uint8Array.from(response.pdf);
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     setPdfUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
     setPdfBytes(bytes);

@@ -185,7 +185,7 @@ export default function DocumentsPage() {
     const source = String(template?.source_code ?? template?.sourceCode ?? "");
     if (!source) throw new Error(tr("documents-template-version-missing"));
     const response = await api.renderInvoicePdf(source, content);
-    const bytes = response.pdf instanceof Uint8Array ? response.pdf : Uint8Array.from(response.pdf);
+    const bytes = Uint8Array.from(response.pdf);
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     setPdfUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
     setPdfBytes(bytes);
@@ -232,7 +232,7 @@ export default function DocumentsPage() {
         <div className="ml-auto flex gap-2">
           <Button variant={scope === "profile" ? "secondary" : "outline"} size="sm" disabled={busy} onClick={() => changeScope("profile")}>{tr("documents-whole-profile")}</Button>
           {table && <Button variant={scope === "table" ? "secondary" : "outline"} size="sm" disabled={busy} onClick={() => changeScope("table")}>{tr("documents-current-table")}</Button>}
-          <Button variant="outline" size="sm" onClick={load} disabled={busy}><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />{tr("gui-refresh")}</Button>
+          <Button variant="outline" size="sm" onClick={() => void load()} disabled={busy}><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />{tr("gui-refresh")}</Button>
         </div>
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
@@ -252,7 +252,7 @@ export default function DocumentsPage() {
           </CardHeader>
           <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
             <div className="flex gap-2">
-              <Button onClick={load} disabled={busy} size="sm" className="w-full"><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} /> {busy ? tr("msg-loading") : tr("msg-load-documents")}</Button>
+              <Button onClick={() => void load()} disabled={busy} size="sm" className="w-full"><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} /> {busy ? tr("msg-loading") : tr("msg-load-documents")}</Button>
             </div>
             <Separator />
             {busy ? (

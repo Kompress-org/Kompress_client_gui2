@@ -215,10 +215,10 @@ export default function DesignPage() {
       throw new Error(tr("invoice-template-sample-json-invalid"));
     }
     const rendered = await api.renderInvoicePdf(templateSource, JSON.stringify(sample));
-    const bytes = rendered.pdf instanceof Uint8Array ? rendered.pdf : Uint8Array.from(rendered.pdf);
+    const bytes = Uint8Array.from(rendered.pdf);
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
-    const compilerVersion = String(rendered.compiler_version ?? rendered.compilerVersion ?? "").replace(/^typst\s+/i, "").trim();
+    const compilerVersion = String(rendered.compiler_version ?? "").replace(/^typst\s+/i, "").trim();
     if (!compilerVersion) throw new Error(tr("invoice-template-compiler-version-missing"));
     setTemplatePreviewCompiler(compilerVersion);
     setTemplateCompilerVersion(compilerVersion);

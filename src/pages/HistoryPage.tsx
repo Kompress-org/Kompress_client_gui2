@@ -189,7 +189,7 @@ export default function HistoryPage() {
             <div><p className="text-xs text-muted-foreground">{tr("analytics-profile")}</p><p className="font-medium break-all">{previewMeta?.profile_name ?? "—"}</p></div>
             <div><p className="text-xs text-muted-foreground">{tr("td-col-table")}</p><p className="font-medium break-all">{previewMeta?.table_name ?? "—"}</p></div>
             <div><p className="text-xs text-muted-foreground">{tr("gui-row-id")}</p><p className="font-mono font-medium break-all">{previewTarget?.id ?? "—"}</p></div>
-            <div><p className="text-xs text-muted-foreground">{tr("gui-version")}</p><p className="font-mono font-medium">{previewTarget ? tr("dynamic-v-version", { version: previewTarget.version }) : "—"}</p></div>
+            <div><p className="text-xs text-muted-foreground">{tr("gui-version")}</p><p className="font-mono font-medium">{previewTarget?.version !== undefined ? tr("dynamic-v-version", { version: previewTarget.version }) : "—"}</p></div>
             <div className="sm:col-span-2"><p className="text-xs text-muted-foreground">{tr("gui-archived-at")}</p><p className="font-medium break-words">{previewMeta?.archived_at || "—"}</p></div>
           </div>
           <ScrollArea className="flex-1 min-h-0 overscroll-contain pr-3 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">

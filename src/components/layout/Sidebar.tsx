@@ -114,7 +114,8 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
     </Tooltip>
   );
   if (!collapsed) {
-    if (!item.settingsTo) return link;
+    const settingsTo = item.settingsTo;
+    if (!settingsTo) return link;
     return (
       <div className="group flex items-center gap-0.5">
         <div className="min-w-0 flex-1">{link}</div>
@@ -127,7 +128,7 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
           title={t("nav-item-settings", { item: label })}
           onClick={() => {
             if (confirmDiscardUnsavedChanges()) {
-              nav(item.settingsTo);
+              nav(settingsTo);
               onNavigate?.();
             }
           }}

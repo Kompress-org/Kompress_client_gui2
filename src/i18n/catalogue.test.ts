@@ -66,7 +66,7 @@ test("the untranslated catalogue backlog does not grow", () => {
   // ceilings track the current backlog while allowing it to shrink in follow-up
   // translation passes; adding English-only UI copy must not silently grow it.
   const ceilings = { sk: 106, cs: 109 } as const;
-  for (const language of languages.slice(1)) {
+  for (const language of ["sk", "cs"] as const) {
     const copied = [...catalogues.en].filter(([key, value]) => value.trim() !== "" && catalogues[language].get(key) === value);
     assert.ok(
       copied.length <= ceilings[language],
