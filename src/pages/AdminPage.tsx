@@ -1,5 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
@@ -22,6 +22,22 @@ type ProfileView = { label: string; scope: string; tableCount: number; global: b
 type TableView = { name: string; dependsOn: string[]; rowDisplayColumns: string[]; tableKind: string; global: boolean; ownerProfile: string };
 type ColumnView = { name: string; dataType: string; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
 
+function columnsForTable(detail: any): ColumnView[] {
+  const columns: ColumnView[] = (detail.columns ?? []).map((column: any) => ({
+    name: column.name,
+    dataType: column.field_type ?? column.fieldType ?? column.data_type ?? column.dataType ?? "text",
+    nullable: !(column.required ?? false),
+    primaryKey: !!(column.primary_key ?? column.primaryKey ?? column.is_primary_key ?? false),
+    quantityLedger: !!(column.quantity_ledger ?? column.quantityLedger ?? false),
+    system: !!(column.system ?? false),
+  }));
+  const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
+  for (const column of columns) {
+    if (behaviors[column.name]?.system) column.system = true;
+  }
+  return columns;
+}
+
 export default function AdminPage() {
   const nav = useNavigate();
   const [searchParams] = useSearchParams();
@@ -35,12 +51,20 @@ export default function AdminPage() {
   const [columns, setColumns] = useState<ColumnView[]>([]);
   const [caps, setCaps] = useState({ canManageTables: false, canManageScripts: false, canManageValidations: false, canImport: false, canExport: false, canExchangeRates: false });
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [columnsLoading, setColumnsLoading] = useState(false);
+  const [catalogVersion, setCatalogVersion] = useState(0);
   const [error, setError] = useState("");
+  const tablesByProfile = useRef<Record<string, TableView[]>>({});
+  const columnCache = useRef<Record<string, ColumnView[]>>({});
+  const columnRequest = useRef(0);
+  const initialLoadStarted = useRef(false);
 
   const isAdmin = auth.role === "admin" || auth.role === "superadmin";
 
   async function load() {
-    setLoading(true);
+    if (catalogVersion === 0) setLoading(true);
+    else setRefreshing(true);
     setError("");
     try {
       const [tree, catalog, authz] = await Promise.all([
@@ -69,6 +93,23 @@ export default function AdminPage() {
       }))].filter((profile) => !!profile.scope);
       setProfiles(profileViews);
 
+      const nextTablesByProfile: Record<string, TableView[]> = {};
+      for (const profile of profileViews) {
+        const rawTables = profile.global
+          ? globalTables
+          : (rawProfiles.find((candidate: any) => candidate.name === profile.scope)?.tables ?? []).filter((table: any) => !table.global);
+        nextTablesByProfile[profile.scope] = rawTables.map((table: any) => ({
+          name: table.name,
+          dependsOn: (table.depends_on ?? table.dependsOn ?? []).map((dependency: any) => typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? ""),
+          rowDisplayColumns: table.row_display_columns ?? table.rowDisplayColumns ?? [],
+          tableKind: table.table_kind ?? table.tableKind ?? "user",
+          global: !!table.global,
+          ownerProfile: table.profile_name ?? table.profileName ?? profile.scope,
+        }));
+      }
+      tablesByProfile.current = nextTablesByProfile;
+      columnCache.current = {};
+
       // Determine caps from authorization if available; fallback to role
       if (authz?.permissions) {
         const has = (object: string, action: string) => (authz.permissions as any[]).some((perm: any) => perm.object === object && perm.action === action);
@@ -85,49 +126,28 @@ export default function AdminPage() {
         setCaps({ canManageTables: isAdmin, canManageScripts: isAdmin, canManageValidations: isAdmin, canImport: isAdmin, canExport: isAdmin, canExchangeRates: isAdmin });
       }
 
-      const requestedProfile = searchParams.get("profile") ?? "";
-      const requestedTable = searchParams.get("table") ?? "";
-      const rememberedProfile = ws.selectedProfileForTable || ws.selectedProfile;
-      const initialProfile = (profileViews.some((profile) => profile.scope === requestedProfile) ? requestedProfile : null) ?? selectedProfile ?? (profileViews.some((profile) => profile.scope === rememberedProfile) ? rememberedProfile : profileViews[0]?.scope) ?? null;
-      if (initialProfile) {
-        const rememberedTable = initialProfile === requestedProfile && requestedTable ? requestedTable : initialProfile === (ws.selectedProfileForTable || ws.selectedProfile) ? (selectedTable ?? ws.selectedTable) : null;
-        await selectProfile(initialProfile, rawProfiles, rememberedTable, shared, globalTables);
-      }
+      setCatalogVersion((version) => version + 1);
     } catch (e: any) {
       setError(translateError(e));
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }
 
-  async function selectProfile(scope: string, rawProfilesOverride?: any[], preferredTable?: string | null, sharedProfileOverride?: string, globalTablesOverride?: any[]) {
+  async function selectProfile(scope: string, preferredTable?: string | null) {
     setSelectedProfile(scope);
-    setSelectedTable(null);
-    setColumns([]);
-    try {
-      let rawProfiles = rawProfilesOverride;
-      if (!rawProfiles) {
-        const tree: any = await api.getProfileTree();
-        rawProfiles = tree.profiles ?? [];
-      }
-      const sharedScope = sharedProfileOverride ?? sharedProfile;
-      const prof = (rawProfiles as any[]).find((p: any) => p.name === scope);
-      const scopedTables = scope === sharedScope ? (globalTablesOverride ?? []) : (prof?.tables ?? []).filter((table: any) => !table.global);
-      const tableViews: TableView[] = scopedTables.map((t: any) => ({
-        name: t.name,
-        dependsOn: (t.depends_on ?? t.dependsOn ?? []).map((d: any) => typeof d === "string" ? d : d.table_name ?? d.tableName ?? ""),
-        rowDisplayColumns: t.row_display_columns ?? t.rowDisplayColumns ?? [],
-        tableKind: t.table_kind ?? t.tableKind ?? "user",
-        global: !!t.global,
-        ownerProfile: t.profile_name ?? t.profileName ?? scope,
-      }));
-      setTables(tableViews);
-      const targetTable = tableViews.find((table) => table.name === preferredTable) ?? tableViews[0];
-      if (targetTable) await selectTable(targetTable.name, scope);
-      else ws.setSelectedTable("", scope);
-      ws.setSelectedProfile(scope);
-    } catch (e: any) {
-      setError(translateError(e));
+    const scopedTables = tablesByProfile.current[scope] ?? [];
+    setTables(scopedTables);
+    const targetTable = scopedTables.find((table) => table.name === preferredTable) ?? scopedTables[0];
+    ws.setSelectedProfile(scope);
+    if (targetTable) await selectTable(targetTable.name, scope);
+    else {
+      columnRequest.current += 1;
+      setSelectedTable(null);
+      setColumns([]);
+      setColumnsLoading(false);
+      ws.setSelectedTable("", scope);
     }
   }
 
@@ -136,38 +156,59 @@ export default function AdminPage() {
     if (!scope) return;
     setSelectedTable(tableName);
     ws.setSelectedTable(tableName, scope);
+    const cacheKey = `${scope}\u0000${tableName}`;
+    const cached = columnCache.current[cacheKey];
+    if (cached) {
+      columnRequest.current += 1;
+      setColumns(cached);
+      setColumnsLoading(false);
+      return;
+    }
+    const request = ++columnRequest.current;
+    setColumns([]);
+    setColumnsLoading(true);
     try {
       const details: any = await api.getProfileDetails(scope);
-      const detail = (details.tables ?? []).find((t: any) => t.name === tableName);
-      if (!detail) {
+      if (request !== columnRequest.current) return;
+      for (const tableDetail of details.tables ?? []) {
+        columnCache.current[`${scope}\u0000${tableDetail.name}`] = columnsForTable(tableDetail);
+      }
+      const loadedColumns = columnCache.current[cacheKey];
+      if (!loadedColumns) {
         setColumns([]);
         return;
       }
-      const cols: ColumnView[] = (detail.columns ?? []).map((c: any) => ({
-        name: c.name,
-        dataType: c.field_type ?? c.fieldType ?? c.data_type ?? c.dataType ?? "text",
-        nullable: !(c.required ?? false),
-        primaryKey: !!(c.primary_key ?? c.primaryKey ?? c.is_primary_key ?? false),
-        quantityLedger: !!(c.quantity_ledger ?? c.quantityLedger ?? false),
-        system: !!(c.system ?? false),
-      }));
-      // Also merge column_behaviors system flag if present
-      const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
-      for (const col of cols) {
-        const beh = behaviors[col.name];
-        if (beh?.system) col.system = true;
-      }
-      setColumns(cols);
+      setColumns(loadedColumns);
     } catch (e: any) {
+      if (request !== columnRequest.current) return;
       setError(translateError(e));
       setColumns([]);
+    } finally {
+      if (request === columnRequest.current) setColumnsLoading(false);
     }
   }
 
   useEffect(() => {
-    load();
+    if (initialLoadStarted.current) return;
+    initialLoadStarted.current = true;
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams.toString()]);
+  }, []);
+
+  useEffect(() => {
+    if (catalogVersion === 0 || profiles.length === 0) return;
+    const requestedProfile = searchParams.get("profile") ?? "";
+    const requestedTable = searchParams.get("table") ?? "";
+    const rememberedProfile = ws.selectedProfileForTable || ws.selectedProfile;
+    const nextProfile = profiles.some((profile) => profile.scope === requestedProfile)
+      ? requestedProfile
+      : profiles.some((profile) => profile.scope === rememberedProfile) ? rememberedProfile : profiles[0].scope;
+    const rememberedTable = nextProfile === requestedProfile && requestedTable
+      ? requestedTable
+      : nextProfile === rememberedProfile ? ws.selectedTable : null;
+    void selectProfile(nextProfile, rememberedTable);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogVersion, searchParams.toString()]);
 
   const userColumns = columns.filter((c) => !c.system);
   const systemColumns = columns.filter((c) => c.system);
@@ -223,7 +264,7 @@ export default function AdminPage() {
               </ScrollArea>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" onClick={() => nav("/create-table")}>{tr("builder-create-table")}</Button>
-                <Button size="sm" variant="ghost" onClick={load}>{tr("gui-refresh")}</Button>
+                <Button size="sm" variant="ghost" disabled={refreshing} onClick={() => void load()}>{tr("gui-refresh")}</Button>
               </div>
             </CardContent>
           </section>
@@ -278,7 +319,9 @@ export default function AdminPage() {
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-3 px-4">
               <div className="min-h-0 flex-1 overflow-y-auto">
-              {!selectedTable ? (
+              {columnsLoading ? (
+                <Skeleton className="min-h-[180px] w-full" />
+              ) : !selectedTable ? (
                 <div className="py-10 text-center text-sm text-muted-foreground">{tr("admin-select-table-inspect")}</div>
               ) : columns.length === 0 ? (
                 <div className="py-10 text-center text-sm text-muted-foreground">{tr("gui-no-columns")}</div>

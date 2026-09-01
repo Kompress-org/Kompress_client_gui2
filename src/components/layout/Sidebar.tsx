@@ -74,6 +74,7 @@ const admin: NavItem[] = [
 
 function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?: () => void }) {
   const ws = useWorkspace();
+  const nav = useNavigate();
   const location = useLocation();
   const disabled = !!item.needTable && !ws.selectedTable;
   const Icon = item.icon;
@@ -126,7 +127,7 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
           title={t("nav-item-settings", { item: label })}
           onClick={() => {
             if (confirmDiscardUnsavedChanges()) {
-              window.location.hash = `#${item.settingsTo}`;
+              nav(item.settingsTo);
               onNavigate?.();
             }
           }}

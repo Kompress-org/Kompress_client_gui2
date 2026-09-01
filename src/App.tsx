@@ -56,6 +56,7 @@ function Protected({ children }: { children: React.ReactNode }) {
 }
 function Require({ check, fallback = "/home", children }: { check: (perms: { object: string; action: string }[]) => boolean; fallback?: string; children: React.ReactNode }) {
   const auth = useAuth();
+  const nav = useNavigate();
   const { t } = useTranslation();
   if (!auth.authenticated) return <Navigate to="/login" replace />;
   // Web gates every admin surface on permissions, not role name. Accountant
@@ -69,9 +70,9 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
           <div className="pt-2 text-xs font-mono text-muted-foreground">{t("app-role-permissions", { role: auth.role || "—", count: auth.permissions.length })}</div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="link" size="sm" className="h-auto p-0"><a href="#/home">{t("app-go-home")}</a></Button>
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => nav(fallback)}>{t("app-go-home")}</Button>
           <span className="text-sm text-muted-foreground">·</span>
-          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => (window.location.hash = "#/home")}>{tr("common-retry")}</Button>
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => nav(fallback, { replace: true })}>{tr("common-retry")}</Button>
         </div>
       </div>
     );

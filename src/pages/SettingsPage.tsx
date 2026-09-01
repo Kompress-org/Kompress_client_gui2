@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
@@ -118,6 +118,7 @@ export default function SettingsPage() {
   const auth = useAuth();
   const conn = useConnection();
   const ws = useWorkspace();
+  const nav = useNavigate();
   const { language, t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
@@ -534,7 +535,7 @@ export default function SettingsPage() {
         <TabsContent value="account" className="space-y-4">
           <Card>
             <CardHeader><CardTitle>{t("settings-account")}</CardTitle><CardDescription>{t("settings-account-description", { username: auth.username, role: auth.role })}</CardDescription></CardHeader>
-            <CardContent className="space-y-3"><Button variant="destructive" onClick={async () => { if (!confirmDiscardUnsavedChanges()) return; await api.logout(); auth.clear(); ws.clearRecordBuffers(); window.location.hash = "#/login"; }}>{t("nav-sign-out")}</Button></CardContent>
+            <CardContent className="space-y-3"><Button variant="destructive" onClick={async () => { if (!confirmDiscardUnsavedChanges()) return; await api.logout(); auth.clear(); ws.clearRecordBuffers(); nav("/login", { replace: true }); }}>{t("nav-sign-out")}</Button></CardContent>
           </Card>
           <Card>
             <CardHeader><CardTitle>{t("settings-change-password")}</CardTitle><CardDescription>{t("settings-change-password-description")}</CardDescription></CardHeader>

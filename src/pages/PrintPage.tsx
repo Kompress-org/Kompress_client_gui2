@@ -1,5 +1,6 @@
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ function recordDataFromResponse(response: any): Record<string, unknown> | null {
 
 export default function PrintPage() {
   const ws = useWorkspace();
+  const nav = useNavigate();
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
   const table = ws.selectedTable;
   const activeRecord = ws.recordBuffers.find((buffer) => buffer.key === ws.activeRecordBufferKey);
@@ -312,7 +314,7 @@ export default function PrintPage() {
     return (
       <div className="space-y-4">
         <div><h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><Printer className="h-6 w-6 text-primary" />{tr("nav-print")}</h1><p className="text-sm text-muted-foreground">{tr("print-invoice-subtitle")}</p></div>
-        <Card className="border-dashed"><CardContent className="space-y-2 py-10 text-center"><Database className="mx-auto h-8 w-8 text-muted-foreground" /><p className="text-sm font-medium">{tr("gui-no-table-selected")}</p><Button size="sm" variant="outline" onClick={() => window.location.hash = "#/tables"}>{tr("gui-go-to-tables")}</Button></CardContent></Card>
+        <Card className="border-dashed"><CardContent className="space-y-2 py-10 text-center"><Database className="mx-auto h-8 w-8 text-muted-foreground" /><p className="text-sm font-medium">{tr("gui-no-table-selected")}</p><Button size="sm" variant="outline" onClick={() => nav("/tables")}>{tr("gui-go-to-tables")}</Button></CardContent></Card>
       </div>
     );
   }
@@ -324,7 +326,7 @@ export default function PrintPage() {
         <Badge variant="secondary" className="ml-auto">{profile} / {table}</Badge>
       </div>
       {error && <Alert variant="destructive"><AlertTitle>{tr("msg-error")}</AlertTitle><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
-      {success && <Alert><FileCheck2 className="h-4 w-4" /><AlertTitle>{tr("print-invoice-ready")}</AlertTitle><AlertDescription className="flex flex-wrap items-center gap-3"><span>{success}</span>{generatedDocumentId && <Button size="sm" variant="outline" onClick={() => window.location.hash = `#/documents?document=${encodeURIComponent(generatedDocumentId)}`}><Archive className="mr-2 h-4 w-4" />{tr("print-invoice-open-archive")}</Button>}</AlertDescription></Alert>}
+      {success && <Alert><FileCheck2 className="h-4 w-4" /><AlertTitle>{tr("print-invoice-ready")}</AlertTitle><AlertDescription className="flex flex-wrap items-center gap-3"><span>{success}</span>{generatedDocumentId && <Button size="sm" variant="outline" onClick={() => nav(`/documents?document=${encodeURIComponent(generatedDocumentId)}`)}><Archive className="mr-2 h-4 w-4" />{tr("print-invoice-open-archive")}</Button>}</AlertDescription></Alert>}
 
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(20rem,0.8fr)_minmax(0,1.2fr)]">
         <Card>

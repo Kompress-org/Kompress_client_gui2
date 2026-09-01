@@ -1,6 +1,6 @@
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace, useUi, type RecordBuffer } from "@/stores/app";
 import { LinkPicker, WorkspacePicker } from "@/components/picker/LinkPicker";
@@ -135,11 +135,12 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const setUiStatus = useUi((state) => state.setStatus);
   const auth = useAuth();
   const nav = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const table = buffer.table;
   const profile = buffer.profile;
   const newDraftRecordId = newRecordDraftId(buffer.draftId);
-  const initialView = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("view") === "grid" ? "grid" : "form";
+  const initialView = searchParams.get("view") === "grid" ? "grid" : "form";
   const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
   const [gridDirty, setGridDirty] = useState(false);
   const [navigationMode, setNavigationMode] = useState<NavigationMode>("id");

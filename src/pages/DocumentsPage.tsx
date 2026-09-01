@@ -17,7 +17,7 @@ import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { Files, FileText, Download, Eye, RefreshCw, SearchX, Database, ChevronLeft, ChevronRight, FileDown, Save, ExternalLink } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceFileStem, invoiceIdentifier } from "@/lib/invoiceIdentity";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
 
 function prettyDocumentData(value: unknown): string {
@@ -27,6 +27,7 @@ function prettyDocumentData(value: unknown): string {
 
 export default function DocumentsPage() {
   const ws = useWorkspace();
+  const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedDocumentId = searchParams.get("document") ?? "";
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
@@ -147,7 +148,7 @@ export default function DocumentsPage() {
       setError(tr("documents-source-record-invalid"));
       return;
     }
-    window.location.hash = "#/record";
+    nav("/record");
   }
 
   async function saveAdjustment() {
@@ -214,7 +215,7 @@ export default function DocumentsPage() {
           <CardContent className="py-10 text-center space-y-2">
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
             <p className="text-sm font-medium">{tr("msg-choose-a-profile")}</p>
-            <Button size="sm" variant="outline" onClick={() => window.location.hash = "#/home"}>{tr("nav-home")}</Button>
+            <Button size="sm" variant="outline" onClick={() => nav("/home")}>{tr("nav-home")}</Button>
           </CardContent>
         </Card>
       </div>
