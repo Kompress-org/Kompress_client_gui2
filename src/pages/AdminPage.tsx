@@ -179,21 +179,21 @@ export default function AdminPage() {
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Settings2 className="h-6 w-6 text-primary" />{tr("nav-admin")}</h1>
-        <p className="break-words text-sm text-muted-foreground">{tr("gui-profile-tables-columns-shared-tables-live-in")}<span className="break-all font-medium text-foreground">{sharedProfile ? tr("dynamic-sharedprofile-global", { sharedProfile: sharedProfile }) : tr("msg-the-shared-profile")}</span>{tr("gui-and-are-visible-from-every-profile")}</p>
+        <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
+          <span>{tr("gui-profile-tables-columns-shared-tables-live-in")}</span>
+          <span className="break-all font-medium text-foreground">{sharedProfile ? tr("dynamic-sharedprofile-global", { sharedProfile: sharedProfile }) : tr("msg-the-shared-profile")}</span>
+          <span>{tr("gui-and-are-visible-from-every-profile")}</span>
+        </p>
       </div>
 
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
 
       {loading ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <Skeleton className="h-[320px] w-full" />
-          <Skeleton className="h-[320px] w-full" />
-          <Skeleton className="h-[320px] w-full" />
-        </div>
+        <Skeleton className="h-[320px] w-full" />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Card className="grid grid-cols-1 gap-0 overflow-hidden py-0 lg:grid-cols-3">
           {/* Profiles */}
-          <Card className="flex flex-col">
+          <section className="flex min-w-0 flex-col gap-6 py-6">
             <CardHeader className="pb-2">
               <CardTitle className="text-base flex items-center gap-2"><Layers className="h-4 w-4" />{tr("admin-profiles")}</CardTitle>
               <CardDescription>{profiles.length} {tr("msg-profile-s")}{sharedProfile ? tr("dynamic-shared-sharedprofile", { sharedProfile: sharedProfile }) : tr("msg-no-shared-profile-detected")}</CardDescription>
@@ -220,10 +220,10 @@ export default function AdminPage() {
                 <Button size="sm" variant="ghost" onClick={load}>{tr("gui-refresh")}</Button>
               </div>
             </CardContent>
-          </Card>
+          </section>
 
           {/* Tables */}
-          <Card className="flex flex-col">
+          <section className="flex min-w-0 flex-col gap-6 border-t py-6 lg:border-l lg:border-t-0">
             <CardHeader className="pb-2">
               <CardTitle className="text-base flex items-center gap-2"><Table2 className="h-4 w-4" />{tr("admin-tables-heading")}</CardTitle>
               <CardDescription>{selectedProfile ? tr("dynamic-length-table-s-in-selectedprofile", { length: tables.length, selectedProfile: selectedProfile }) : tr("msg-select-a-profile")}</CardDescription>
@@ -262,10 +262,10 @@ export default function AdminPage() {
                 <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageValidations} onClick={() => nav("/validation")}>{tr("nav-validations")}</Button>
               </div>
             </CardContent>
-          </Card>
+          </section>
 
           {/* Columns */}
-          <Card className="flex flex-col">
+          <section className="flex min-w-0 flex-col gap-6 border-t py-6 lg:border-l lg:border-t-0">
             <CardHeader className="pb-2">
               <CardTitle className="text-base flex items-center gap-2"><Wrench className="h-4 w-4" />{tr("admin-columns")}</CardTitle>
               <CardDescription>{selectedTable ? tr("dynamic-length-user-length-2-system", { length: userColumns.length, length_2: systemColumns.length }) : tr("msg-select-a-table")}</CardDescription>
@@ -323,17 +323,9 @@ export default function AdminPage() {
               </div>
               <p className="text-xs text-muted-foreground">{tr("gui-actions-respect-the-same-grants-as-web-import-needs")}<code>{tr("gui-insert")}</code>{tr("gui-export-needs")}<code>{tr("gui-read")}</code>{tr("gui-rates-needs")}<code>{tr("gui-exchange-rates-read")}</code>.</p>
             </CardContent>
-          </Card>
-        </div>
+          </section>
+        </Card>
       )}
-
-      <Card className="bg-muted/20">
-        <CardContent className="py-3 flex flex-wrap items-center gap-2 text-xs">
-          <Users className="h-4 w-4 text-muted-foreground" />
-          <span>{tr("gui-need-to-change-who-can-do-what")}<span className="font-medium">{tr("gui-permissions-roles-grants")}</span>{tr("gui-is-the-same-matrix-as-web")}</span>
-          <Button size="sm" variant="ghost" className="w-full sm:ml-auto sm:w-auto" onClick={() => nav("/permissions")}>{tr("gui-open-permissions")}<ArrowRight className="ml-1 h-3 w-3" /></Button>
-        </CardContent>
-      </Card>
     </div>
   );
 }
