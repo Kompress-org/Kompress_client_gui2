@@ -799,8 +799,8 @@ export default function DesignPage() {
               {history.map((e: any, i: number) => (
                 <div key={i} className="flex flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:flex-wrap">
                   <span className="min-w-0 w-full break-words font-semibold sm:w-[140px]">{e.table_name ?? e.tableName}</span>
-                  <span className="min-w-0 basis-full break-words text-primary sm:flex-1">{e.old_column_name ?? e.oldColumnName} → {e.new_column_name ?? e.newColumnName}</span>
-                  <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:w-[190px]">{e.created_at ?? e.createdAt}</span>
+                  <span className="min-w-0 basis-full break-words text-primary sm:flex-1">{e.old_alias} → {e.new_alias}</span>
+                  <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:w-[190px]">{e.changed_at}</span>
                 </div>
               ))}
             </div>

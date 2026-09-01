@@ -129,8 +129,15 @@ pub async fn get_column_history(state: State<'_, AppState>, profile_name: String
   } else {
     None
   };
-  let req = common::proto::komp_ac::table_definition::GetColumnAliasRenameHistoryRequest { profile_name, table_definition_id };
-  let resp = client.get_column_alias_rename_history(req).await.map_err(|e| format!("{e:#}"))?;
+  let req = common::proto::komp_ac::table_definition::GetAliasChangeHistoryRequest {
+    profile_name,
+    table_definition_id,
+    column_id: None,
+    alias_kind: common::proto::komp_ac::table_definition::AliasChangeKind::Column as i32,
+    option_value: None,
+    limit: 0,
+  };
+  let resp = client.get_alias_change_history(req).await.map_err(|e| format!("{e:#}"))?;
   serde_json::to_value(resp).map_err(|e| e.to_string())
 }
 
