@@ -13,6 +13,29 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { ArrowUp, ArrowDown } from "lucide-react";
 
+const TYPE_DISPLAY_ORDER = [
+  "text",
+  "boolean",
+  "money",
+  "account",
+  "accounting",
+  "accounting_transfer",
+  "int",
+  "bigint",
+  "numeric",
+  "temporal",
+  "duration",
+  "period",
+  "phone",
+  "iban",
+  "email_address",
+  "credit_card",
+  "gtin",
+  "link",
+];
+
+const PROFILE_ONLY_TYPES = ["account", "accounting", "accounting_transfer"];
+
 export default function BuilderPage() {
   const ws = useWorkspace();
   const [tableName, setTableName] = useState("");
@@ -27,6 +50,7 @@ export default function BuilderPage() {
   const [columns, setColumns] = useState<any[]>([]);
   const [pendingName, setPendingName] = useState("");
   const [pendingType, setPendingType] = useState("text");
+  const [pendingGroupType, setPendingGroupType] = useState("");
   const [pendingLinkTarget, setPendingLinkTarget] = useState("");
   const [pendingCurrency, setPendingCurrency] = useState("");
   const [pendingIndexed, setPendingIndexed] = useState(false);
@@ -38,6 +62,7 @@ export default function BuilderPage() {
   const [busy, setBusy] = useState(false);
   const [types, setTypes] = useState<string[]>([]);
   const [typeMeta, setTypeMeta] = useState<Record<string, any>>({});
+  const [typeGroups, setTypeGroups] = useState<Record<string, string[]>>({});
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [rateSources, setRateSources] = useState<string[]>([]);
   const [profiles, setProfiles] = useState<string[]>([]);
@@ -49,6 +74,13 @@ export default function BuilderPage() {
   useEffect(() => {
     if (ws.selectedProfile && !profile && !global && !newProfile) setProfile(ws.selectedProfile);
   }, [ws.selectedProfile]);
+
+  useEffect(() => {
+    if (!global || !PROFILE_ONLY_TYPES.includes(pendingType)) return;
+    setPendingType("text");
+    setPendingGroupType("");
+    setPendingCurrency("");
+  }, [global, pendingType]);
 
   useEffect(() => {
     if (global) return;
@@ -72,10 +104,27 @@ export default function BuilderPage() {
       ]);
       const colTypes: any[] = typesRes.column_types ?? typesRes.columnTypes ?? [];
       const meta: Record<string, any> = {};
-      colTypes.forEach((t: any) => { meta[t.name] = t; });
+      const groups: Record<string, string[]> = {};
+      const offered = new Set<string>();
+      colTypes.forEach((t: any) => {
+        const name = String(t.name ?? "").trim().toLowerCase();
+        const group = String(t.group ?? "").trim().toLowerCase();
+        if (!name) return;
+        meta[name] = t;
+        if (!t.declarable) return;
+        offered.add(group || name);
+        if (group) groups[group] = [...(groups[group] ?? []), name];
+      });
       setTypeMeta(meta);
-      const declarable = colTypes.filter((t: any) => t.declarable).map((t: any) => t.name);
-      setTypes(declarable.length ? declarable : ["text","integer","decimal","date","boolean","money","link"]);
+      setTypeGroups(groups);
+      setTypes(Array.from(offered).sort((left, right) => {
+        const leftIndex = TYPE_DISPLAY_ORDER.indexOf(left);
+        const rightIndex = TYPE_DISPLAY_ORDER.indexOf(right);
+        if (leftIndex === -1 && rightIndex === -1) return left.localeCompare(right);
+        if (leftIndex === -1) return 1;
+        if (rightIndex === -1) return -1;
+        return leftIndex - rightIndex;
+      }));
       const profs: string[] = (tree.profiles ?? []).map((p: any) => p.name).sort();
       setProfiles(profs);
       if (!profile && profs[0]) setProfile(profs[0]);
@@ -88,8 +137,10 @@ export default function BuilderPage() {
   }
 
   function stageColumn() {
-    const t = pendingType.trim().toLowerCase();
-    const meta = typeMeta[t] ?? typeMeta[pendingType] ?? {};
+    const selectedType = pendingType.trim().toLowerCase();
+    const t = (typeGroups[selectedType]?.length ? pendingGroupType : selectedType).trim().toLowerCase();
+    if (!t) { setError(tr("schema-err-both-name-type")); return; }
+    const meta = typeMeta[t] ?? {};
     const isCompound = !!meta.compound;
     const name = isCompound ? t : pendingName.trim();
     if (!name || !/^[a-z][a-z0-9_]*$/.test(name) || ["id","deleted","created_at","row_revision"].includes(name)) {
@@ -184,6 +235,10 @@ export default function BuilderPage() {
   }
 
   const rowDisplayCandidates = rowDisplayNamesFor(columns);
+  const visibleTypes = global ? types.filter((type) => !PROFILE_ONLY_TYPES.includes(type)) : types;
+  const pendingGroupMembers = typeGroups[pendingType] ?? [];
+  const pendingConcreteType = pendingGroupMembers.length ? pendingGroupType : pendingType;
+  const pendingMeta = typeMeta[pendingConcreteType] ?? {};
 
   return (
     <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden pb-6">
@@ -245,15 +300,24 @@ export default function BuilderPage() {
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
             <div className="space-y-2">
               <Label htmlFor="builder-column-name">{tr("gui-column-name")}</Label>
-              <Input id="builder-column-name" value={pendingName} onChange={(e) => setPendingName(e.target.value)} placeholder={tr("gui-column-name")} className="h-10" disabled={typeMeta[pendingType]?.compound} />
+              <Input id="builder-column-name" value={pendingName} onChange={(e) => setPendingName(e.target.value)} placeholder={tr("gui-column-name")} className="h-10" disabled={pendingMeta.compound} />
             </div>
             <div className="space-y-2">
               <Label>{tr("td-column-type")}</Label>
-              <Select value={pendingType} onValueChange={setPendingType}>
-                <SelectTrigger className="h-10 w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>{types.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+              <Select value={pendingType} onValueChange={(value) => { setPendingType(value); setPendingGroupType(""); setPendingLinkTarget(""); setPendingCurrency(""); }}>
+                <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-choose-type")} /></SelectTrigger>
+                <SelectContent>{visibleTypes.map((t) => <SelectItem key={t} value={t}>{t === "link" ? tr("td-fk-link") : t}</SelectItem>)}</SelectContent>
               </Select>
             </div>
+            {pendingGroupMembers.length > 0 && (
+              <div className="space-y-2">
+                <Label>{pendingType === "gtin" ? tr("td-gtin-type") : tr("td-temporal-type")}</Label>
+                <Select value={pendingGroupType} onValueChange={setPendingGroupType}>
+                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={pendingType === "gtin" ? tr("td-choose-gtin-length") : tr("td-choose-temporal-type")} /></SelectTrigger>
+                  <SelectContent>{pendingGroupMembers.map((member) => <SelectItem key={member} value={member}>{pendingType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            )}
             {pendingType === "link" && (
               <div className="space-y-2">
                 <Label>{tr("import-target-tables")}</Label>
@@ -263,14 +327,14 @@ export default function BuilderPage() {
                 </Select>
               </div>
             )}
-            {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <div className="space-y-2"><Label htmlFor="builder-column-currency">{tr("td-currency")}</Label><Input id="builder-column-currency" value={pendingCurrency} onChange={(e) => setPendingCurrency(e.target.value.toUpperCase())} placeholder={tr("td-currency")} className="h-10" /></div>}
+            {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <div className="space-y-2"><Label htmlFor="builder-column-currency">{tr("td-currency")}</Label><Input id="builder-column-currency" value={pendingCurrency} onChange={(e) => setPendingCurrency(e.target.value.toUpperCase())} placeholder={tr("td-currency")} className="h-10" /></div>}
           </div>
           <div className="flex flex-col gap-5 rounded-lg border bg-muted/20 p-4 xl:flex-row xl:items-center">
             <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingType === "link" || typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} />{tr("td-col-indexed")}</Label>
+              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingType === "link" || pendingMeta.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} />{tr("td-col-indexed")}</Label>
               <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingQuantityLedger} onCheckedChange={(v) => setPendingQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>
-              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRequired} disabled={!!typeMeta[pendingType]?.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>
-              {(typeMeta[pendingType]?.requires_currency || typeMeta[pendingType]?.requiresCurrency) && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
+              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRequired} disabled={!!pendingMeta.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>
+              {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
             </div>
             <Button disabled={busy} onClick={stageColumn} className="w-full px-6 xl:w-auto">{tr("gui-add-to-draft")}</Button>
           </div>
