@@ -38,6 +38,7 @@ type DetailColumn = {
   system: boolean;
   hidden_from_forms: boolean;
   row_display: boolean;
+  option_value_aliases: Array<{ value: string; alias: string }>;
 };
 
 function flagsFor(col: DetailColumn): string[] {
@@ -126,6 +127,7 @@ export default function DesignPage() {
   const [templateCatalogueError, setTemplateCatalogueError] = useState("");
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [stagedAliases, setStagedAliases] = useState<Record<string, string>>({});
+  const [stagedOptionAliases, setStagedOptionAliases] = useState<Record<string, Record<string, string>>>({});
   const [templateMapping, setTemplateMapping] = useState<{ fieldPaths: string[]; templateVersionId: string; versionLabel: string; templateName: string; inputTableName: string; candidate: boolean } | null>(null);
 
   const canAdjustDefinition = useMemo(() => !isSystemTable && !hasData, [isSystemTable, hasData]);
@@ -313,6 +315,7 @@ export default function DesignPage() {
       const rawCols: any[] = detail.columns ?? [];
       const cols: DetailColumn[] = rawCols.map((col: any, idx: number) => {
         const b = behaviors[col.name] ?? {};
+        const optionValueAliases: any[] = b.option_value_aliases ?? b.optionValueAliases ?? [];
         return {
           column_id: String(b.column_id ?? b.columnId ?? col.column_id ?? col.columnId ?? idx + 1),
           name: col.name,
@@ -332,6 +335,10 @@ export default function DesignPage() {
           selected_for_removal: false,
           hidden_from_forms: !!(b.hidden_from_forms ?? b.hiddenFromForms),
           row_display: rowDisplayColumns.has(col.name),
+          option_value_aliases: optionValueAliases.map((option: any) => ({
+            value: String(option.value),
+            alias: String(option.alias),
+          })),
         };
       });
       setColumns(cols);
@@ -343,6 +350,10 @@ export default function DesignPage() {
         for (const c of cols) next[c.column_id] = prev[c.column_id] ?? c.name;
         return next;
       });
+      setStagedOptionAliases(Object.fromEntries(cols.map((col) => [
+        col.column_id,
+        Object.fromEntries(col.option_value_aliases.map((option) => [option.value, option.alias])),
+      ])));
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -528,6 +539,38 @@ export default function DesignPage() {
     }
   }
 
+  async function saveOptionAliases(col: DetailColumn) {
+    const aliases = col.option_value_aliases.map((option) => ({
+      value: option.value,
+      alias: (stagedOptionAliases[col.column_id]?.[option.value] ?? option.alias).trim(),
+    }));
+    if (aliases.some((option) => !option.alias)) {
+      setError(tr("option-alias-empty"));
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const res: any = await api.setColumnOptionAliases({
+        profile_name: profile,
+        table_name: table,
+        column_id: Number(col.column_id),
+        aliases,
+        expected_row_version: rowVersion,
+      });
+      if (res.success) {
+        setOk(tr("option-aliases-saved"));
+        await load();
+      } else {
+        setError(res.message ? translateError(res.message) : tr("option-aliases-refused"));
+      }
+    } catch (e: any) {
+      setError(translateError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function setColumnFormVisibility(col: DetailColumn) {
     const hiddenFromForms = !col.hidden_from_forms;
     if (hiddenFromForms && (col.required || col.row_display)) {
@@ -586,8 +629,16 @@ export default function DesignPage() {
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("nav-design")}</h1>
-        {table ? <p className="text-sm text-muted-foreground">
-          {tr("msg-designing")}<span className="break-all font-medium text-foreground">{table}</span>{tr("gui-in")}<span className="break-all font-medium text-foreground">{profile}</span> · {columnCountsLabel} · {hasData ? tr("msg-contains-rows-append-only") : tr("msg-empty-table")} {isSystemTable && tr("msg-system-table-read-only")}
+        {table ? <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
+          <span>{tr("msg-designing")}</span>
+          <span className="break-all font-medium text-foreground">{table}</span>
+          <span>{tr("gui-in")}</span>
+          <span className="break-all font-medium text-foreground">{profile}</span>
+          <span aria-hidden="true">·</span>
+          <span>{columnCountsLabel}</span>
+          <span aria-hidden="true">·</span>
+          <span>{hasData ? tr("msg-contains-rows-append-only") : tr("msg-empty-table")}</span>
+          {isSystemTable && <span>{tr("msg-system-table-read-only")}</span>}
         </p> : <p className="text-sm text-muted-foreground">{tr("design-documents-without-table")}</p>}
       </div>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
@@ -677,7 +728,7 @@ export default function DesignPage() {
         <TabsContent value="presentation" className="space-y-3">
           <p className="text-xs text-muted-foreground">{tr("gui-renaming-a-column-and-reordering-columns-are-separate-w")}</p>
           {columns.map((col, idx) => (
-            <div key={col.column_id} className="flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:items-center">
+            <div key={col.column_id} className="flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:flex-wrap md:items-center">
               <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[160px]">{col.name}</span>
               <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">{col.field_type}</span>
               <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder={tr("gui-alias")} className="w-full md:w-[180px]" disabled={!col.renameable || !tableIsWritable} />
@@ -694,6 +745,33 @@ export default function DesignPage() {
                 <Button size="icon" variant="ghost" disabled={idx === 0 || !tableIsWritable} onClick={() => moveColumn(col.column_id, -1)}><ArrowUp className="h-4 w-4" /></Button>
                 <Button size="icon" variant="ghost" disabled={idx === columns.length - 1 || !tableIsWritable} onClick={() => moveColumn(col.column_id, 1)}><ArrowDown className="h-4 w-4" /></Button>
               </div>
+              {col.option_value_aliases.length > 0 && (
+                <div className="w-full space-y-2 border-t pt-3">
+                  <div><p className="text-sm font-medium">{tr("option-value-aliases")}</p><p className="text-xs text-muted-foreground">{tr("option-value-aliases-description")}</p></div>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {col.option_value_aliases.map((option) => (
+                      <div key={option.value} className="flex min-w-0 items-center gap-2">
+                        <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs" title={option.value}>{option.value}</code>
+                        <Input
+                          value={stagedOptionAliases[col.column_id]?.[option.value] ?? option.alias}
+                          onChange={(e) => setStagedOptionAliases((current) => ({
+                            ...current,
+                            [col.column_id]: { ...current[col.column_id], [option.value]: e.target.value },
+                          }))}
+                          aria-label={tr("option-alias-for-value", { value: option.value })}
+                          className="min-w-0 flex-1"
+                          disabled={!tableIsWritable}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={busy || !tableIsWritable || !col.option_value_aliases.some((option) => (stagedOptionAliases[col.column_id]?.[option.value] ?? option.alias).trim() !== option.alias)}
+                    onClick={() => saveOptionAliases(col)}
+                  >{tr("save-option-aliases")}</Button>
+                </div>
+              )}
             </div>
           ))}
         </TabsContent>

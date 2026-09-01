@@ -113,6 +113,7 @@ pub fn run() {
       commands::validation::list_validation_rules,
       commands::validation::list_validation_sets,
       commands::design::set_column_presentation,
+      commands::design::set_column_option_aliases,
       commands::design::set_column_form_visibility,
       commands::rates::get_profile_rate_settings,
       commands::rates::add_currency_source,

@@ -468,6 +468,13 @@ gui-column-name = column_name
 gui-generated-aliases-one-generated-display-alias-per-line = Generated aliases: one generated=Display alias per line
 gui-new-table-name-optional = New table name (optional)
 gui-alias = Alias
+option-value-aliases = Option value aliases
+option-value-aliases-description = Keep the stable value on the left and set the public label and input name on the right.
+option-alias-for-value = Alias for { $value }
+save-option-aliases = Save option aliases
+option-aliases-saved = Option aliases saved.
+option-aliases-refused = The option aliases were refused.
+option-alias-empty = Option aliases cannot be empty. Use the stable value to remove an override.
 gui-target-profile-name = Target profile name
 gui-tables-comma-separated-optional = Tables, comma separated (optional)
 gui-new-table-name = New table name

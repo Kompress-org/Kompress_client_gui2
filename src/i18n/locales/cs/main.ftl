@@ -466,6 +466,13 @@ gui-column-name = column_name
 gui-generated-aliases-one-generated-display-alias-per-line = Aliasy generovaných sloupců: jeden pár generovaný=Zobrazovaný alias na řádek
 gui-new-table-name-optional = Nový název tabulky (volitelné)
 gui-alias = Alias
+option-value-aliases = Aliasy hodnot možností
+option-value-aliases-description = Vlevo zůstává stabilní hodnota, vpravo nastavte veřejný název používaný také při zadávání.
+option-alias-for-value = Alias pro { $value }
+save-option-aliases = Uložit aliasy možností
+option-aliases-saved = Aliasy možností byly uloženy.
+option-aliases-refused = Aliasy možností byly odmítnuty.
+option-alias-empty = Alias možnosti nemůže být prázdný. Chcete-li vlastní alias zrušit, použijte stabilní hodnotu.
 gui-target-profile-name = Název cílového profilu
 gui-tables-comma-separated-optional = Tabulky oddělené čárkami (volitelné)
 gui-new-table-name = Nový název tabulky

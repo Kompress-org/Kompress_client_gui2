@@ -122,6 +122,7 @@ export const api = {
   copyProfile: (payload: any) => invoke<any>("copy_profile", { payload }),
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
+  setColumnOptionAliases: (payload: any) => invoke<any>("set_column_option_aliases", { payload }),
   setColumnFormVisibility: (payload: any) => invoke<any>("set_column_form_visibility", { payload }),
   createTable: (payload: any) => invoke<any>("create_table", { payload }),
   listColumnTypes: () => invoke<any>("list_column_types"),
