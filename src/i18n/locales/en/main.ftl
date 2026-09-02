@@ -560,6 +560,7 @@ gui-optional-one-generated-name-display-alias-pair-per-line = Optional: one gene
 gui-row-label-columns-comma-separated-optional = Row label columns, comma separated (optional)
 gui-rate-source = Rate source
 gui-initial-foreign-currencies-comma-separated = Initial foreign currencies, comma separated
+gui-initial-foreign-currencies = Initial foreign currencies
 gui-tax-point-date-tax-point-date = tax_point_date=Tax point date
 gui-create-or-replace-computed-column-steel-scripts-with-ed = Create or replace computed-column Steel scripts with editor assistance. The server remains the authority for parsing, dependency analysis, and validation.
 gui-select-table = Select table

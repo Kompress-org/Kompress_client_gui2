@@ -558,6 +558,7 @@ gui-optional-one-generated-name-display-alias-pair-per-line = Volitelné: jeden 
 gui-row-label-columns-comma-separated-optional = Sloupce označení řádku oddělené čárkami (volitelné)
 gui-rate-source = Zdroj kurzu
 gui-initial-foreign-currencies-comma-separated = Počáteční cizí měny oddělené čárkami
+gui-initial-foreign-currencies = Počáteční cizí měny
 gui-tax-point-date-tax-point-date = tax_point_date=Datum daňové povinnosti
 gui-create-or-replace-computed-column-steel-scripts-with-ed = Vytvářejte nebo nahrazujte skripty Steel pro vypočítané sloupce s pomocí editoru. Pro zpracování, analýzu závislostí a ověření je rozhodující server.
 gui-select-table = Vybrat tabulku

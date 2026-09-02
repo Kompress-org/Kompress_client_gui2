@@ -55,7 +55,7 @@ export default function BuilderPage() {
   const [newProfileName, setNewProfileName] = useState("");
   const [accountingCurrency, setAccountingCurrency] = useState("EUR");
   const [rateSource, setRateSource] = useState("");
-  const [foreignCurrencies, setForeignCurrencies] = useState("");
+  const [foreignCurrencies, setForeignCurrencies] = useState<string[]>([]);
   const [rowDisplayColumns, setRowDisplayColumns] = useState<string[]>([]);
   const [columns, setColumns] = useState<any[]>([]);
   const [generatedAliases, setGeneratedAliases] = useState<Record<string, string>>({});
@@ -76,6 +76,7 @@ export default function BuilderPage() {
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [rateSources, setRateSources] = useState<string[]>([]);
   const [profiles, setProfiles] = useState<string[]>([]);
+  const [currencyCodes, setCurrencyCodes] = useState<string[]>([]);
 
   useEffect(() => {
     loadBuilder();
@@ -130,6 +131,9 @@ export default function BuilderPage() {
       if (groups.accounting) groups.accounting.sort((left, right) => ACCOUNTING_TYPES.indexOf(left) - ACCOUNTING_TYPES.indexOf(right));
       setTypeMeta(meta);
       setTypeGroups(groups);
+      const currencies: string[] = (typesRes.currency_codes ?? typesRes.currencyCodes ?? []).map(String);
+      setCurrencyCodes(currencies);
+      if (currencies.length > 0 && !currencies.includes(accountingCurrency)) setAccountingCurrency(currencies[0]);
       setTypes(Array.from(offered).sort((left, right) => {
         const leftIndex = TYPE_DISPLAY_ORDER.indexOf(left);
         const rightIndex = TYPE_DISPLAY_ORDER.indexOf(right);
@@ -272,7 +276,7 @@ export default function BuilderPage() {
         accounting_currency: newProfile ? acctCurr : "",
         global,
         rate_source_id: newProfile ? rateSource.trim().toLowerCase() : "",
-        foreign_currencies: newProfile ? foreignCurrencies.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) : [],
+        foreign_currencies: newProfile ? foreignCurrencies : [],
         generated_aliases: aliases,
       });
       if (res.success) {
@@ -329,8 +333,11 @@ export default function BuilderPage() {
           {!global && newProfile && (
             <div className="grid gap-5 border-t pt-6 md:grid-cols-2 xl:grid-cols-3">
               <div className="space-y-2">
-                <Label htmlFor="builder-accounting-currency">{tr("builder-accounting-currency")}</Label>
-                <Input id="builder-accounting-currency" value={accountingCurrency} onChange={(e) => setAccountingCurrency(e.target.value.toUpperCase())} placeholder={tr("builder-accounting-currency")} className="h-10" />
+                <Label>{tr("builder-accounting-currency")}</Label>
+                <Select value={accountingCurrency} onValueChange={(currency) => { setAccountingCurrency(currency); setForeignCurrencies((current) => current.filter((candidate) => candidate !== currency)); }}>
+                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("builder-accounting-currency")} /></SelectTrigger>
+                  <SelectContent>{currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent>
+                </Select>
               </div>
               <div className="space-y-2">
                 <Label>{tr("gui-rate-source")}</Label>
@@ -340,8 +347,12 @@ export default function BuilderPage() {
                 </Select>
               </div>
               <div className="space-y-2 md:col-span-2 xl:col-span-1">
-                <Label htmlFor="builder-foreign-currencies">{tr("gui-initial-foreign-currencies-comma-separated")}</Label>
-                <Input id="builder-foreign-currencies" value={foreignCurrencies} onChange={(e) => setForeignCurrencies(e.target.value)} placeholder={tr("gui-initial-foreign-currencies-comma-separated")} className="h-10" />
+                <Label>{tr("gui-initial-foreign-currencies")}</Label>
+                <Select value="" onValueChange={(currency) => setForeignCurrencies((current) => current.includes(currency) ? current : [...current, currency])}>
+                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-currency")} /></SelectTrigger>
+                  <SelectContent>{currencyCodes.filter((currency) => currency !== accountingCurrency && !foreignCurrencies.includes(currency)).map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent>
+                </Select>
+                {foreignCurrencies.length > 0 && <div className="flex flex-wrap gap-2">{foreignCurrencies.map((currency) => <Badge key={currency} variant="secondary" className="gap-1 font-normal">{currency}<button type="button" className="text-muted-foreground hover:text-foreground" aria-label={`${tr("common-remove")} ${currency}`} onClick={() => setForeignCurrencies((current) => current.filter((candidate) => candidate !== currency))}>×</button></Badge>)}</div>}
               </div>
             </div>
           )}
@@ -381,7 +392,7 @@ export default function BuilderPage() {
                 </Select>
               </div>
             )}
-            {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <div className="space-y-2"><Label htmlFor="builder-column-currency">{tr("td-currency")}</Label><Input id="builder-column-currency" value={pendingCurrency} onChange={(e) => setPendingCurrency(e.target.value.toUpperCase())} placeholder={tr("td-currency")} className="h-10" /></div>}
+            {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <div className="space-y-2"><Label>{tr("td-currency")}</Label><Select value={pendingCurrency} onValueChange={setPendingCurrency}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-currency")} /></SelectTrigger><SelectContent>{currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select></div>}
           </div>
           <div className="flex flex-col gap-5 rounded-lg border bg-muted/20 p-4 xl:flex-row xl:items-center">
             <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
