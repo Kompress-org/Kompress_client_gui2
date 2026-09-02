@@ -8,7 +8,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import {
   ACCOUNTING_ROLES,
   buildInvoiceTemplateMapping,
@@ -331,8 +330,6 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                   })}
                 </div>
               </div>
-
-              <Textarea value={table.generatedAliases} onChange={(event) => updateTable(table.scope, (current) => ({ ...current, generatedAliases: event.target.value }))} placeholder={tr("gui-generated-aliases-one-generated-display-alias-per-line")} className="min-h-9" />
 
               {fields.length > 0 && <div className="space-y-2">
                 <Label>{tr("invoice-mapping-fields")}</Label>
