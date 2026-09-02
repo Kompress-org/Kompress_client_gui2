@@ -141,6 +141,7 @@ export default function DesignPage() {
   const [stagedRowDisplayColumns, setStagedRowDisplayColumns] = useState<string[]>([]);
   const [tableIndexes, setTableIndexes] = useState<string[]>([]);
   const [stagedTableIndexes, setStagedTableIndexes] = useState<string[]>([]);
+  const [stagedRequired, setStagedRequired] = useState<Record<string, boolean>>({});
   const [stagedOptionAliases, setStagedOptionAliases] = useState<Record<string, Record<string, string>>>({});
   const [templateMapping, setTemplateMapping] = useState<{ fieldPaths: string[]; templateVersionId: string; versionLabel: string; templateName: string; inputTableName: string; candidate: boolean } | null>(null);
 
@@ -169,6 +170,10 @@ export default function DesignPage() {
       || stagedTableIndexes.some((index, position) => index !== tableIndexes[position]),
     [stagedTableIndexes, tableIndexes],
   );
+  const requiredDirty = useMemo(
+    () => columns.some((column) => (stagedRequired[column.column_id] ?? column.required) !== column.required),
+    [columns, stagedRequired],
+  );
   const availableProfiles = useMemo(
     () => Array.from(new Set([profile, ...ws.profiles].filter(Boolean))).sort(),
     [profile, ws.profiles],
@@ -176,11 +181,12 @@ export default function DesignPage() {
   const designSelectionDirty = useMemo(() => presentationDirty
     || rowDisplayDirty
     || indexesDirty
+    || requiredDirty
     || staged.length > 0
     || columns.some((column) => column.selected_for_removal)
     || (!!newTableName && newTableName.trim() !== table)
     || columns.some((column) => column.option_value_aliases.some((option) => (stagedOptionAliases[column.column_id]?.[option.value] ?? option.alias) !== option.alias)),
-  [columns, indexesDirty, newTableName, presentationDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
+  [columns, indexesDirty, newTableName, presentationDirty, requiredDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
   const columnCountsLabel = useMemo(() => {
     const user = columns.filter((c) => !c.system).length;
     const system = columns.filter((c) => c.system).length;
@@ -384,6 +390,7 @@ export default function DesignPage() {
         setStagedRowDisplayColumns([]);
         setTableIndexes([]);
         setStagedTableIndexes([]);
+        setStagedRequired({});
         setHasData(false);
         setIsSystemTable(false);
         setNewTableName("");
@@ -437,6 +444,7 @@ export default function DesignPage() {
       setStagedRowDisplayColumns(loadedRowDisplayColumns);
       setTableIndexes(loadedIndexes);
       setStagedTableIndexes(loadedIndexes);
+      setStagedRequired(Object.fromEntries(cols.map((column) => [column.column_id, column.required])));
       setStagedOptionAliases(Object.fromEntries(cols.map((col) => [
         col.column_id,
         Object.fromEntries(col.option_value_aliases.map((option) => [option.value, option.alias])),
@@ -677,6 +685,35 @@ export default function DesignPage() {
     }
   }
 
+  async function saveColumnRequired(column: DetailColumn) {
+    const required = stagedRequired[column.column_id] ?? column.required;
+    if (required === column.required) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res: any = await api.setColumnRequired({
+        profile_name: profile,
+        table_name: table,
+        column_id: Number(column.column_id),
+        required,
+        expected_row_version: rowVersion,
+      });
+      if (res.success) {
+        const savedRequired = !!res.required;
+        setColumns((current) => current.map((candidate) => candidate.column_id === column.column_id
+          ? { ...candidate, required: savedRequired }
+          : candidate));
+        setStagedRequired((current) => ({ ...current, [column.column_id]: savedRequired }));
+        setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+        setOk(tr("gui-column-required-saved", { column: column.name }));
+      } else setError(tr("gui-column-required-save-refused"));
+    } catch (e: any) {
+      setError(translateError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveOptionAliases(col: DetailColumn) {
     const aliases = col.option_value_aliases.map((option) => ({
       value: option.value,
@@ -892,6 +929,38 @@ export default function DesignPage() {
                   <Button disabled={busy || !indexesDirty} onClick={saveTableIndexes}>{tr("common-save")}</Button>
                 </div>
               )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-5">
+              <CardTitle>{tr("gui-required-columns-title")}</CardTitle>
+              <CardDescription>{tr("gui-required-columns-hint")}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {columns.filter((column) => !column.system).map((column) => {
+                const locked = column.generated || !!column.generated_from;
+                const required = stagedRequired[column.column_id] ?? column.required;
+                const changed = required !== column.required;
+                const cannotEnableWhileHidden = !column.required && column.hidden_from_forms;
+                return (
+                  <div key={column.column_id} className="flex flex-col items-start gap-3 rounded-lg border p-3 sm:flex-row sm:items-center">
+                    <Label className="flex min-w-0 flex-1 items-center gap-3 text-sm">
+                      <Checkbox
+                        checked={required}
+                        disabled={busy || !tableIsWritable || locked || cannotEnableWhileHidden}
+                        onCheckedChange={(value) => setStagedRequired((current) => ({ ...current, [column.column_id]: !!value }))}
+                      />
+                      <code className="min-w-0 truncate font-mono font-semibold" title={column.name}>{column.name}</code>
+                    </Label>
+                    <span className="flex flex-wrap gap-1">
+                      {locked && <Badge variant="secondary">{tr("column-flag-generated")}</Badge>}
+                      {cannotEnableWhileHidden && <Badge variant="secondary">{tr("column-flag-hidden-from-forms")}</Badge>}
+                    </span>
+                    <Button size="sm" disabled={busy || !tableIsWritable || locked || !changed} onClick={() => saveColumnRequired(column)}>{tr("common-save")}</Button>
+                  </div>
+                );
+              })}
             </CardContent>
           </Card>
 
