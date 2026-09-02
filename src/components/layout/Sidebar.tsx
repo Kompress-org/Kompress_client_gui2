@@ -21,7 +21,6 @@ import {
   canManage,
   canOpenAdmin,
   canOpenPermissions,
-  canManageBackup,
   canReadExchangeRates,
   canTransferAnything,
   STRUCT_SCRIPT,
@@ -69,7 +68,7 @@ const admin: NavItem[] = [
   { to: "/logic", labelKey: "nav-table-logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
   { to: "/validation", labelKey: "nav-validations", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
   { to: "/exchange-rates", labelKey: "nav-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
-  { to: "/server", labelKey: "nav-server", icon: ServerCog, needPerm: canManageBackup },
+  { to: "/server", labelKey: "nav-server", icon: ServerCog },
 ];
 
 function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?: () => void }) {

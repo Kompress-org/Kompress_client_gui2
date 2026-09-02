@@ -17,7 +17,6 @@ import {
   canManage,
   canOpenAdmin,
   canOpenPermissions,
-  canManageBackup,
   canReadExchangeRates,
   canTransferAnything,
   STRUCT_TABLE,
@@ -296,7 +295,7 @@ export default function App() {
                 <Route path="/validation" element={<Require check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />
                 <Route path="/exchange-rates" element={<Require check={canReadExchangeRates}><RatesPage /></Require>} />
                 <Route path="/analytics" element={<Require check={(p) => p.some((x) => x.object.startsWith("data:") && x.action === "read")}><AnalyticsPage /></Require>} />
-                <Route path="/server" element={<Require check={canManageBackup}><ServerPage /></Require>} />
+                <Route path="/server" element={<Protected><ServerPage /></Protected>} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
             </div>

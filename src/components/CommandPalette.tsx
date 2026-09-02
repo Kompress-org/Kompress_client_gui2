@@ -37,7 +37,6 @@ import {
   canManage,
   canOpenAdmin,
   canOpenPermissions,
-  canManageBackup,
   canReadExchangeRates,
   canTransferAnything,
   STRUCT_SCRIPT,
@@ -99,7 +98,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     { label: tr("msg-table-logic"), to: "/logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
     { label: tr("msg-validations"), to: "/validation", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
     { label: tr("msg-exchange-rates"), to: "/exchange-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
-    { label: tr("nav-server"), to: "/server", icon: ServerCog, needPerm: canManageBackup },
+    { label: tr("nav-server"), to: "/server", icon: ServerCog },
   ];
 
   const filtered = (list: Entry[]) => list.filter((e) => !e.needPerm || e.needPerm(auth.permissions));

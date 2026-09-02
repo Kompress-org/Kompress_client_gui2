@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
+import { canManageBackup } from "@/lib/authz";
+import { useAuth } from "@/stores/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -115,6 +117,8 @@ function OperationCard({ operation }: { operation: Operation }) {
 }
 
 export default function ServerPage() {
+  const auth = useAuth();
+  const canManageServer = canManageBackup(auth.permissions);
   const [health, setHealth] = useState<Health | null>(null);
   const [operation, setOperation] = useState<Operation | null>(null);
   const [loading, setLoading] = useState(true);
@@ -245,10 +249,14 @@ export default function ServerPage() {
 
   useEffect(() => {
     void loadHealth();
-    void loadDatabases();
-    void loadServerDumps();
     return () => { if (pollTimer.current !== null) window.clearTimeout(pollTimer.current); };
   }, []);
+
+  useEffect(() => {
+    if (!canManageServer) return;
+    void loadDatabases();
+    void loadServerDumps();
+  }, [canManageServer]);
 
   const selectedDump = serverDumps.find((dump) => dump.file_name === restoreDumpFile);
   const dumpStorageReady = !!health && health.dump_directory_exists && health.dump_directory_readable && health.dump_directory_writable;
@@ -266,10 +274,10 @@ export default function ServerPage() {
       <Tabs defaultValue="health" className="space-y-4">
         <TabsList className="h-auto max-w-full flex-wrap">
           <TabsTrigger value="health"><HeartPulse className="mr-1 h-4 w-4" />{tr("server-category-health")}</TabsTrigger>
-          <TabsTrigger value="databases"><Database className="mr-1 h-4 w-4" />{tr("server-category-databases")}</TabsTrigger>
-          <TabsTrigger value="sqlx"><Workflow className="mr-1 h-4 w-4" />{tr("server-category-sqlx")}</TabsTrigger>
-          <TabsTrigger value="pgbackrest"><DatabaseBackup className="mr-1 h-4 w-4" />{tr("server-category-pgbackrest")}</TabsTrigger>
-          <TabsTrigger value="dumps"><FileArchive className="mr-1 h-4 w-4" />{tr("server-category-dumps")}</TabsTrigger>
+          {canManageServer && <TabsTrigger value="databases"><Database className="mr-1 h-4 w-4" />{tr("server-category-databases")}</TabsTrigger>}
+          {canManageServer && <TabsTrigger value="sqlx"><Workflow className="mr-1 h-4 w-4" />{tr("server-category-sqlx")}</TabsTrigger>}
+          {canManageServer && <TabsTrigger value="pgbackrest"><DatabaseBackup className="mr-1 h-4 w-4" />{tr("server-category-pgbackrest")}</TabsTrigger>}
+          {canManageServer && <TabsTrigger value="dumps"><FileArchive className="mr-1 h-4 w-4" />{tr("server-category-dumps")}</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="health">
@@ -312,7 +320,7 @@ export default function ServerPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="databases" className="space-y-4">
+        {canManageServer && <TabsContent value="databases" className="space-y-4">
           <Card>
             <CardHeader><CardTitle className="text-base">{tr("server-create-database")}</CardTitle><CardDescription>{tr("server-create-database-help")}</CardDescription></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
@@ -334,9 +342,9 @@ export default function ServerPage() {
             </CardContent>
           </Card>
           <Alert><AlertDescription>{tr("server-no-delete")}</AlertDescription></Alert>
-        </TabsContent>
+        </TabsContent>}
 
-        <TabsContent value="sqlx" className="space-y-4">
+        {canManageServer && <TabsContent value="sqlx" className="space-y-4">
           <Card>
             <CardHeader><CardTitle className="text-base">{tr("server-sqlx-migrations")}</CardTitle><CardDescription>{tr("server-sqlx-help")}</CardDescription></CardHeader>
             <CardContent className="space-y-2">
@@ -346,9 +354,9 @@ export default function ServerPage() {
               </div>)}
             </CardContent>
           </Card>
-        </TabsContent>
+        </TabsContent>}
 
-        <TabsContent value="pgbackrest" className="space-y-4">
+        {canManageServer && <TabsContent value="pgbackrest" className="space-y-4">
           <Card>
             <CardHeader><CardTitle className="flex items-center gap-2 text-base"><DatabaseBackup className="h-4 w-4" />{tr("server-pgbackrest-operations")}</CardTitle><CardDescription>{tr("server-pgbackrest-description")}</CardDescription></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
@@ -360,9 +368,9 @@ export default function ServerPage() {
           </Card>
           {operation && operation.kind !== 3 && <OperationCard operation={operation} />}
           {health?.backup_output && <Card><CardHeader><CardTitle className="text-base">pgBackRest info</CardTitle></CardHeader><CardContent><pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{health.backup_output}</pre></CardContent></Card>}
-        </TabsContent>
+        </TabsContent>}
 
-        <TabsContent value="dumps" className="space-y-4">
+        {canManageServer && <TabsContent value="dumps" className="space-y-4">
           <Card>
             <CardHeader><CardTitle className="text-base">{tr("server-storage-diagnostics")}</CardTitle><CardDescription>{tr("server-storage-description")}</CardDescription></CardHeader>
             <CardContent className="space-y-3">
@@ -431,7 +439,7 @@ export default function ServerPage() {
               {restoreMessage && <Alert><AlertDescription>{restoreMessage}</AlertDescription></Alert>}
             </CardContent>
           </Card>
-        </TabsContent>
+        </TabsContent>}
       </Tabs>
     </div>
   );
