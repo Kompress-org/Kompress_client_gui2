@@ -58,6 +58,7 @@ export default function BuilderPage() {
   const [foreignCurrencies, setForeignCurrencies] = useState("");
   const [rowDisplayColumns, setRowDisplayColumns] = useState<string[]>([]);
   const [columns, setColumns] = useState<any[]>([]);
+  const [generatedAliases, setGeneratedAliases] = useState<Record<string, string>>({});
   const [pendingName, setPendingName] = useState("");
   const [pendingType, setPendingType] = useState("text");
   const [pendingGroupType, setPendingGroupType] = useState("");
@@ -184,8 +185,28 @@ export default function BuilderPage() {
     return generated.map((generatedColumn) => {
       const generatedName = String(generatedColumn.name ?? "");
       const resolvedName = generatedName.startsWith(defaultPrefix) ? `${column.name}_${generatedName.slice(defaultPrefix.length)}` : generatedName;
-      return { ...generatedColumn, name: resolvedName };
+      const alias = generatedAliases[resolvedName]?.trim();
+      return { ...generatedColumn, source_name: resolvedName, name: alias || resolvedName };
     }).filter((generatedColumn) => generatedColumn.name);
+  }
+
+  function aliasableGeneratedColumnsFor(column: any) {
+    if (String(column.field_type).toLowerCase() === "accounting_transfer") return [];
+    const generated = generatedColumnsFor(column).map((candidate) => ({
+      source: candidate.source_name ?? candidate.name,
+      fieldType: candidate.field_type ?? candidate.fieldType ?? "",
+    }));
+    if (String(column.field_type).toLowerCase() === "accounting" && !generated.some((candidate) => candidate.source === "account")) {
+      generated.push({ source: "account", fieldType: "account" });
+    }
+    return generated;
+  }
+
+  function setGeneratedAlias(source: string, alias: string) {
+    const previousName = generatedAliases[source]?.trim() || source;
+    const nextName = alias.trim() || source;
+    setGeneratedAliases((current) => ({ ...current, [source]: alias }));
+    setRowDisplayColumns((current) => current.map((name) => name === previousName ? nextName : name));
   }
 
   function rowDisplayNamesFor(draftColumns: any[]) {
@@ -195,7 +216,7 @@ export default function BuilderPage() {
       const baseType = String(column.field_type ?? "").toLowerCase();
       const generatedNames = generatedColumnsFor(column).map((generatedColumn) => generatedColumn.name);
       names.push(...generatedNames);
-      if (baseType === "accounting" && !generatedNames.includes("account")) names.push("account");
+      if (baseType === "accounting" && !generatedColumnsFor(column).some((generatedColumn) => generatedColumn.source_name === "account")) names.push(generatedAliases.account?.trim() || "account");
     });
     return Array.from(new Set(names));
   }
@@ -209,9 +230,11 @@ export default function BuilderPage() {
   }
 
   function removeColumn(index: number) {
+    const removedAliasSources = aliasableGeneratedColumnsFor(columns[index]).map((candidate) => candidate.source);
     const nextColumns = columns.filter((_, columnIndex) => columnIndex !== index);
     const available = new Set(rowDisplayNamesFor(nextColumns));
     setColumns(nextColumns);
+    setGeneratedAliases((current) => Object.fromEntries(Object.entries(current).filter(([source]) => !removedAliasSources.includes(source))));
     setRowDisplayColumns((current) => current.filter((column) => available.has(column)));
   }
 
@@ -231,6 +254,13 @@ export default function BuilderPage() {
     const acctCurr = accountingCurrency.trim().toUpperCase();
     if (newProfile && (acctCurr.length !== 3 || !/^[A-Z]{3}$/.test(acctCurr))) { showErrorDialog(tr("msg-a-new-profile-requires-a-three-letter-accounting-curren")); return; }
     if (global && columns.some((c) => ["account","accounting","accounting_transfer"].includes((c.field_type ?? "").toLowerCase()))) { showErrorDialog(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
+    const generatedAliasRows = columns.flatMap(aliasableGeneratedColumnsFor);
+    const aliases = generatedAliasRows.flatMap(({ source }) => {
+      const alias = generatedAliases[source] ?? "";
+      return alias && alias !== source ? [{ generated_name: source, alias }] : [];
+    });
+    const invalidAlias = aliases.find(({ alias }) => !hasValidColumnDisplayNameBoundary(alias));
+    if (invalidAlias) { showErrorDialog(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha")); return; }
     setBusy(true);
     try {
       const res = await api.createTable({
@@ -243,16 +273,17 @@ export default function BuilderPage() {
         global,
         rate_source_id: newProfile ? rateSource.trim().toLowerCase() : "",
         foreign_currencies: newProfile ? foreignCurrencies.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) : [],
-        generated_aliases: [],
+        generated_aliases: aliases,
       });
       if (res.success) {
         const message = tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" });
-        setColumns([]); setRowDisplayColumns([]); setTableName(""); setOk(message); toast.success(message);
+        setColumns([]); setGeneratedAliases({}); setRowDisplayColumns([]); setTableName(""); setOk(message); toast.success(message);
       } else showErrorDialog(res.sql || tr("ui-the-backend-refused-the-table"));
     } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
   }
 
   const rowDisplayCandidates = rowDisplayNamesFor(columns);
+  const generatedAliasRows = columns.flatMap(aliasableGeneratedColumnsFor).filter((candidate, index, all) => all.findIndex((other) => other.source === candidate.source) === index);
   const visibleTypes = global ? types.filter((type) => {
     const members = typeGroups[type] ?? [];
     return members.length ? members.some((member) => !PROFILE_ONLY_TYPES.includes(member)) : !PROFILE_ONLY_TYPES.includes(type);
@@ -398,18 +429,31 @@ export default function BuilderPage() {
                 </div>
               </div>
               {generatedColumns.map((generated) => (
-                <div key={generated.name} className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8">
-                  <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">↳ {generated.name}</span>
+                <div key={generated.source_name ?? generated.name} className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8">
+                  <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">↳ {generated.source_name ?? generated.name}{generated.source_name !== generated.name && <Badge variant="outline" className="ml-2 font-sans font-normal">{tr("builder-renamed-to", { alias: generated.name })}</Badge>}</span>
                   <span className="min-w-0 w-full break-words text-muted-foreground sm:w-[200px]">{generated.field_type ?? generated.fieldType}</span>
                   <span className="text-muted-foreground sm:w-[170px]">—</span>
                   <div className="flex flex-1 flex-wrap gap-2"><Badge variant="secondary">{tr("column-flag-generated-from", { source: col.field_type })}</Badge>{(generated.inherits_currency ?? generated.inheritsCurrency) && col.currency && <Badge variant="outline">{col.currency}, {col.rounded ? tr("td-money-half-up") : tr("td-money-exact")}</Badge>}</div>
                 </div>
               ))}
-              {String(col.field_type).toLowerCase() === "accounting" && <div className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8"><span className="min-w-0 w-full break-words font-mono sm:w-[190px]">↳ account_id</span><span className="min-w-0 w-full text-muted-foreground sm:w-[200px]">BIGINT</span><span className="sm:w-[170px]"><Badge variant="secondary">{tr("td-indexed-automatically-tag")}</Badge></span><Badge variant="outline">{tr("column-flag-system")}</Badge></div>}
+              {String(col.field_type).toLowerCase() === "accounting" && <div className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8"><span className="min-w-0 w-full break-words font-mono sm:w-[190px]">↳ account_id{generatedAliases.account?.trim() && <Badge variant="outline" className="ml-2 font-sans font-normal">{tr("builder-renamed-to", { alias: generatedAliases.account.trim() })}</Badge>}</span><span className="min-w-0 w-full text-muted-foreground sm:w-[200px]">BIGINT</span><span className="sm:w-[170px]"><Badge variant="secondary">{tr("td-indexed-automatically-tag")}</Badge></span><Badge variant="outline">{tr("column-flag-system")}</Badge></div>}
             </div>
           );})}
         </CardContent>
       </Card>
+
+      {generatedAliasRows.length > 0 && <Card className="gap-3 py-4">
+        <CardHeader className="gap-1 px-4">
+          <CardTitle className="text-base">{tr("builder-rename-generated")}</CardTitle>
+          <p className="text-xs text-muted-foreground">{tr("builder-rename-generated-hint2")}</p>
+        </CardHeader>
+        <CardContent className="grid gap-3 px-4 sm:grid-cols-2 xl:grid-cols-3">
+          {generatedAliasRows.map(({ source, fieldType }) => <div key={source} className="space-y-1.5">
+            <Label htmlFor={`builder-generated-alias-${source}`} className="flex items-baseline justify-between gap-2"><code className="font-mono text-xs">{source}</code><span className="text-xs font-normal text-muted-foreground">{fieldType}</span></Label>
+            <Input id={`builder-generated-alias-${source}`} value={generatedAliases[source] ?? ""} onChange={(event) => setGeneratedAlias(source, event.target.value)} aria-label={tr("builder-rename-aria", { name: source })} placeholder={source} />
+          </div>)}
+        </CardContent>
+      </Card>}
 
       <Card>
         <CardHeader className="pb-5">
