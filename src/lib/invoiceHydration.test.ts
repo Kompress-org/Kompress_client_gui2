@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasInvoiceRenderFunction, invoiceCollectionParentColumn, invoiceCollectionScopes, invoiceContractPaths, rowFromSearchHit } from "./invoiceHydration.ts";
+import { hasInvoiceRenderFunction, invoiceCollectionParentColumn, invoiceCollectionScopes, invoiceContractPaths, projectInvoiceTemplateData, rowFromSearchHit } from "./invoiceHydration.ts";
 
 test("recognizes the PDF render contract", () => {
   assert.equal(hasInvoiceRenderFunction("#let komp_ac_render(data) = [Invoice]"), true);
@@ -30,6 +30,25 @@ test("finds the real parent-link column used to hydrate an invoice collection", 
   assert.equal(invoiceCollectionParentColumn({ columns: [
     { name: "customer_id", field_type: "link(customer)", required: true },
   ] }, "invoice"), "");
+});
+
+test("projects local and linked source columns into the template field paths", () => {
+  const data = {
+    surname: "Novak",
+    customer: { legal_name: "Example", country: "Slovakia" },
+    items: [{ good: { label: "Laptop", unit_price: "900" } }],
+  };
+  assert.deepEqual(projectInvoiceTemplateData(data, [
+    { fieldPath: "customer.name", collectionPath: "", columnName: "customer", sourceTableName: "customers", sourceColumnName: "legal_name" },
+    { fieldPath: "customer.state", collectionPath: "", columnName: "customer", sourceTableName: "customers", sourceColumnName: "country" },
+    { fieldPath: "surname", collectionPath: "", columnName: "surname", sourceTableName: "", sourceColumnName: "" },
+    { fieldPath: "items[].good.good_name", collectionPath: "items[]", columnName: "good", sourceTableName: "goods", sourceColumnName: "label" },
+    { fieldPath: "items[].good.price", collectionPath: "items[]", columnName: "good", sourceTableName: "goods", sourceColumnName: "unit_price" },
+  ]), {
+    customer: { name: "Example", state: "Slovakia" },
+    surname: "Novak",
+    items: [{ good: { good_name: "Laptop", price: "900" } }],
+  });
 });
 
 test("normalizes Search2 rows and preserves string IDs", () => {

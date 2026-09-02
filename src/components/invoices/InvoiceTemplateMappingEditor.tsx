@@ -27,9 +27,15 @@ type Props = {
   fieldPaths: string[];
   columnTypes: string[];
   linkTargets: string[];
+  sourceTables: InvoiceSourceTable[];
   busy: boolean;
   submitLabel: string;
   onSubmit: (mapping: ApplyInvoiceTemplateMapping) => Promise<void>;
+};
+
+export type InvoiceSourceTable = {
+  name: string;
+  columns: Array<{ name: string; fieldType: string }>;
 };
 
 function baseType(fieldType: string): string {
@@ -47,7 +53,9 @@ function nextColumnId(scope: string): string {
 export function InvoiceTemplateMappingEditor(props: Props) {
   const [draft, setDraft] = useState<InvoiceTemplateMappingDraft>(() => createInvoiceTemplateMapping(props.fieldPaths, props.inputTableName));
   const [localError, setLocalError] = useState("");
+  const [sourceTableByGroup, setSourceTableByGroup] = useState<Record<string, string>>({});
   const availableTypes = Array.from(new Set([...props.columnTypes, "text", "accounting", "money", "link"].map((value) => value.toLocaleLowerCase())));
+  const availableLinkTargets = Array.from(new Set([...props.linkTargets, ...props.sourceTables.map((table) => table.name)])).sort();
 
   function updateTable(scope: string, update: (table: InvoiceTemplateMappingDraft["tables"][number]) => InvoiceTemplateMappingDraft["tables"][number]) {
     setDraft((current) => ({ ...current, tables: current.tables.map((table) => table.scope === scope ? update(table) : table) }));
@@ -59,7 +67,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
 
   function changeColumnType(scope: string, column: TemplateColumnDraft, type: string) {
     const normalized = type.toLocaleLowerCase();
-    const fieldType = normalized === "link" ? `link(${props.linkTargets[0] ?? ""})` : normalized;
+    const fieldType = normalized === "link" ? `link(${availableLinkTargets[0] ?? ""})` : normalized;
     const compound = ["accounting", "accounting_transfer"].includes(normalized);
     updateColumn(scope, column.id, (current) => ({ ...current, name: compound ? normalized : current.name, fieldType, currency: ["money", "accounting"].includes(normalized) ? current.currency : "", required: compound ? false : current.required, indexed: ["link", "accounting", "accounting_transfer"].includes(normalized) ? false : current.indexed, quantityLedger: compound ? false : current.quantityLedger, booleanLedger: normalized === "boolean" ? current.booleanLedger : 0, rounded: ["money", "accounting"].includes(normalized) && current.rounded }));
     if (normalized === "accounting") {
@@ -84,11 +92,101 @@ export function InvoiceTemplateMappingEditor(props: Props) {
       ...current,
       bindings: current.bindings.map((binding) => {
         if (binding.fieldPath !== fieldPath) return binding;
-        if (value.startsWith("accounting:")) return { ...binding, columnId: null, accountingRole: Number(value.slice("accounting:".length)) };
-        if (value.startsWith("column:")) return { ...binding, columnId: value.slice("column:".length), accountingRole: 0 };
-        return { ...binding, columnId: null, accountingRole: 0 };
+        if (value.startsWith("accounting:")) return { ...binding, columnId: null, accountingRole: Number(value.slice("accounting:".length)), sourceTableName: "", sourceColumnName: "" };
+        if (value.startsWith("column:")) return { ...binding, columnId: value.slice("column:".length), accountingRole: 0, sourceTableName: "", sourceColumnName: "" };
+        return { ...binding, columnId: null, accountingRole: 0, sourceTableName: "", sourceColumnName: "" };
       }),
     }));
+  }
+
+  function relativeFieldSegments(fieldPath: string, scope: string): string[] {
+    const segments = fieldPath.split(".");
+    return scope ? segments.slice(scope.split(".").length) : segments;
+  }
+
+  function sourceGroupKey(scope: string, group: string): string {
+    return `${scope}\n${group}`;
+  }
+
+  function localColumnForBinding(columns: TemplateColumnDraft[], fieldPath: string, usedNames: Set<string>): TemplateColumnDraft {
+    const leaf = fieldPath.split(".").at(-1) ?? "field";
+    let name = leaf;
+    let suffix = 2;
+    while (usedNames.has(name.toLocaleLowerCase())) name = `${leaf}_${suffix++}`;
+    usedNames.add(name.toLocaleLowerCase());
+    return { id: `${fieldPath}:local:${Date.now()}:${Math.random().toString(36).slice(2)}`, name, fieldType: "text", currency: "", required: false, indexed: false, quantityLedger: false, booleanLedger: 0, rounded: false, parentLink: false };
+  }
+
+  function selectSourceTable(scope: string, group: string, sourceTableName: string) {
+    const key = sourceGroupKey(scope, group);
+    const selectedTableName = sourceTableName === "__none__" ? "" : sourceTableName;
+    setSourceTableByGroup((current) => ({ ...current, [key]: selectedTableName }));
+    setDraft((current) => {
+      const table = current.tables.find((candidate) => candidate.scope === scope);
+      if (!table) return current;
+      const groupBindings = current.bindings.filter((binding) => binding.scope === scope && relativeFieldSegments(binding.fieldPath, scope)[0] === group);
+      const oldSourceIds = new Set(groupBindings.filter((binding) => binding.sourceTableName).map((binding) => binding.columnId).filter(Boolean));
+      let columns = table.columns.filter((column) => !oldSourceIds.has(column.id));
+      let bindings = current.bindings.map((binding) => ({ ...binding }));
+      const usedNames = new Set(columns.map((column) => column.name.toLocaleLowerCase()));
+      for (const binding of bindings.filter((candidate) => groupBindings.some((groupBinding) => groupBinding.fieldPath === candidate.fieldPath))) {
+        if (!binding.sourceTableName) continue;
+        const local = localColumnForBinding(columns, binding.fieldPath, usedNames);
+        columns.push(local);
+        binding.columnId = local.id;
+        binding.sourceTableName = "";
+        binding.sourceColumnName = "";
+      }
+      const sourceTable = props.sourceTables.find((candidate) => candidate.name === selectedTableName);
+      if (sourceTable) {
+        const linkId = `${scope}:source:${group}`;
+        if (usedNames.has(group.toLocaleLowerCase())) {
+          setLocalError(tr("invoice-source-group-column-conflict", { column: group }));
+          return current;
+        }
+        columns.push({ id: linkId, name: group, fieldType: `link(${sourceTable.name})`, currency: "", required: true, indexed: false, quantityLedger: false, booleanLedger: 0, rounded: false, parentLink: false });
+        for (const binding of bindings.filter((candidate) => groupBindings.some((groupBinding) => groupBinding.fieldPath === candidate.fieldPath))) {
+          const leaf = relativeFieldSegments(binding.fieldPath, scope).at(-1) ?? "";
+          const match = sourceTable.columns.find((column) => column.name.toLocaleLowerCase() === leaf.toLocaleLowerCase());
+          if (!match) continue;
+          const oldColumnId = binding.columnId;
+          binding.columnId = linkId;
+          binding.sourceTableName = sourceTable.name;
+          binding.sourceColumnName = match.name;
+          if (oldColumnId && !bindings.some((candidate) => candidate !== binding && candidate.columnId === oldColumnId)) columns = columns.filter((column) => column.id !== oldColumnId);
+        }
+      }
+      return { ...current, tables: current.tables.map((candidate) => candidate.scope === scope ? { ...candidate, columns } : candidate), bindings };
+    });
+  }
+
+  function selectSourceColumn(scope: string, group: string, fieldPath: string, sourceColumnName: string) {
+    const sourceTableName = sourceTableByGroup[sourceGroupKey(scope, group)] ?? "";
+    setDraft((current) => {
+      const table = current.tables.find((candidate) => candidate.scope === scope);
+      const binding = current.bindings.find((candidate) => candidate.fieldPath === fieldPath);
+      if (!table || !binding) return current;
+      let columns = [...table.columns];
+      const bindings = current.bindings.map((candidate) => ({ ...candidate }));
+      const nextBinding = bindings.find((candidate) => candidate.fieldPath === fieldPath)!;
+      if (sourceColumnName === "__local__") {
+        if (!nextBinding.sourceTableName) return current;
+        const usedNames = new Set(columns.map((column) => column.name.toLocaleLowerCase()));
+        const local = localColumnForBinding(columns, fieldPath, usedNames);
+        columns.push(local);
+        nextBinding.columnId = local.id;
+        nextBinding.sourceTableName = "";
+        nextBinding.sourceColumnName = "";
+      } else {
+        const linkId = `${scope}:source:${group}`;
+        const oldColumnId = nextBinding.columnId;
+        nextBinding.columnId = linkId;
+        nextBinding.sourceTableName = sourceTableName;
+        nextBinding.sourceColumnName = sourceColumnName;
+        if (oldColumnId && !bindings.some((candidate) => candidate !== nextBinding && candidate.columnId === oldColumnId)) columns = columns.filter((column) => column.id !== oldColumnId);
+      }
+      return { ...current, tables: current.tables.map((candidate) => candidate.scope === scope ? { ...candidate, columns } : candidate), bindings };
+    });
   }
 
   async function submit() {
@@ -116,7 +214,26 @@ export function InvoiceTemplateMappingEditor(props: Props) {
           const parentTable = table.parentScope === null ? null : draft.tables.find((candidate) => candidate.scope === table.parentScope);
           const regularColumns = table.columns.filter((column) => !column.parentLink && baseType(column.fieldType) !== "accounting");
           const hasAccounting = table.columns.some((column) => baseType(column.fieldType) === "accounting");
-          const fields = draft.bindings.filter((binding) => binding.scope === table.scope);
+          const allFields = draft.bindings.filter((binding) => binding.scope === table.scope);
+          const grouped = new Map<string, typeof allFields>();
+          for (const binding of allFields) {
+            const segments = relativeFieldSegments(binding.fieldPath, table.scope);
+            if (segments.length < 2) continue;
+            grouped.set(segments[0], [...(grouped.get(segments[0]) ?? []), binding]);
+          }
+          for (const [group, bindings] of [...grouped]) {
+            const leaves = bindings.map((binding) => relativeFieldSegments(binding.fieldPath, table.scope).at(-1)?.toLocaleLowerCase());
+            const hasLikelySource = props.sourceTables.some((source) => {
+              const name = source.name.toLocaleLowerCase();
+              const groupName = group.toLocaleLowerCase();
+              const identityMatch = name === groupName || name === `${groupName}s` || `${name}s` === groupName;
+              const matchedLeaves = leaves.filter((leaf) => source.columns.some((column) => column.name.toLocaleLowerCase() === leaf)).length;
+              return identityMatch || matchedLeaves >= 2;
+            });
+            if (bindings.length < 2 || !hasLikelySource) grouped.delete(group);
+          }
+          const groupedPaths = new Set([...grouped.values()].flat().map((binding) => binding.fieldPath));
+          const fields = allFields.filter((binding) => !groupedPaths.has(binding.fieldPath));
           return (
             <div key={table.scope || "root"} className="space-y-3 rounded-lg border p-3">
               <div className="flex flex-wrap items-end gap-2">
@@ -126,6 +243,26 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                 </div>
                 <Badge variant="outline">{tr("invoice-mapping-column-count", { count: String(table.columns.length) })}</Badge>
               </div>
+
+              {grouped.size > 0 && <div className="space-y-3">
+                <Label>{tr("invoice-source-records")}</Label>
+                {[...grouped].map(([group, bindings]) => {
+                  const key = sourceGroupKey(table.scope, group);
+                  const selectedSource = sourceTableByGroup[key] ?? "";
+                  const sourceTable = props.sourceTables.find((candidate) => candidate.name === selectedSource);
+                  return <div key={group} className="space-y-2 rounded-md border bg-background p-3">
+                    <div className="grid items-end gap-2 md:grid-cols-[minmax(10rem,0.7fr)_minmax(12rem,1fr)]">
+                      <div><p className="text-sm font-medium"><code>{group}.*</code></p><p className="text-xs text-muted-foreground">{tr("invoice-source-record-description")}</p></div>
+                      <div className="space-y-1"><Label>{tr("invoice-source-table")}</Label><Select value={selectedSource || "__none__"} onValueChange={(value) => selectSourceTable(table.scope, group, value)}><SelectTrigger><SelectValue placeholder={tr("invoice-source-table-placeholder")} /></SelectTrigger><SelectContent><SelectItem value="__none__">{tr("invoice-source-no-table")}</SelectItem>{props.sourceTables.filter((candidate) => candidate.name !== table.tableName).map((candidate) => <SelectItem key={candidate.name} value={candidate.name}>{candidate.name}</SelectItem>)}</SelectContent></Select></div>
+                    </div>
+                    {sourceTable && <div className="space-y-1.5">{bindings.map((binding) => {
+                      const leaf = relativeFieldSegments(binding.fieldPath, table.scope).at(-1) ?? binding.fieldPath;
+                      const value = binding.sourceTableName === sourceTable.name ? binding.sourceColumnName : "__local__";
+                      return <div key={binding.fieldPath} className="grid items-center gap-2 md:grid-cols-[minmax(12rem,1fr)_auto_minmax(12rem,1fr)]"><code className="break-all rounded bg-muted px-2 py-1 text-xs">{binding.fieldPath}</code><span className="text-xs text-muted-foreground">→</span><Select value={value} onValueChange={(selected) => selectSourceColumn(table.scope, group, binding.fieldPath, selected)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__local__">{tr("invoice-source-create-local", { column: leaf })}</SelectItem>{sourceTable.columns.map((column) => <SelectItem key={column.name} value={column.name}>{sourceTable.name}.{column.name}</SelectItem>)}</SelectContent></Select></div>;
+                    })}</div>}
+                  </div>;
+                })}
+              </div>}
 
               <div className="space-y-2">
                 {table.columns.map((column) => {
@@ -142,7 +279,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                       {type === "link" && !column.parentLink ? (
                         <Select value={linkTarget(column.fieldType)} onValueChange={(target) => updateColumn(table.scope, column.id, (current) => ({ ...current, fieldType: `link(${target})` }))}>
                           <SelectTrigger className="w-full"><SelectValue placeholder={tr("import-target-tables")} /></SelectTrigger>
-                          <SelectContent>{props.linkTargets.filter((target) => target !== table.tableName).map((target) => <SelectItem key={target} value={target}>{target}</SelectItem>)}</SelectContent>
+                          <SelectContent>{availableLinkTargets.filter((target) => target !== table.tableName).map((target) => <SelectItem key={target} value={target}>{target}</SelectItem>)}</SelectContent>
                         </Select>
                       ) : ["money", "accounting"].includes(type) ? <Input value={column.currency} maxLength={3} onChange={(event) => updateColumn(table.scope, column.id, (current) => ({ ...current, currency: event.target.value.toLocaleUpperCase() }))} placeholder={tr("td-currency")} /> : <span />}
                       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -164,7 +301,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                 <Textarea value={table.generatedAliases} onChange={(event) => updateTable(table.scope, (current) => ({ ...current, generatedAliases: event.target.value }))} placeholder={tr("gui-generated-aliases-one-generated-display-alias-per-line")} className="min-h-9" />
               </div>
 
-              <div className="space-y-2">
+              {fields.length > 0 && <div className="space-y-2">
                 <Label>{tr("invoice-mapping-fields")}</Label>
                 {fields.map((binding) => {
                   const value = binding.accountingRole ? `accounting:${binding.accountingRole}` : binding.columnId ? `column:${binding.columnId}` : "unassigned";
@@ -182,7 +319,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                     </div>
                   );
                 })}
-              </div>
+              </div>}
             </div>
           );
         })}

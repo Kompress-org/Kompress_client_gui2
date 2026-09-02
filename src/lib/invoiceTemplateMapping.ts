@@ -36,6 +36,8 @@ export type TemplateBindingDraft = {
   scope: string;
   columnId: string | null;
   accountingRole: number;
+  sourceTableName: string;
+  sourceColumnName: string;
 };
 
 export type InvoiceTemplateMappingDraft = {
@@ -115,7 +117,7 @@ export function createInvoiceTemplateMapping(fieldPaths: string[], inputTableNam
       const name = uniqueName(identifier(leaf, "field"), usedNames);
       const id = `${scope}:field:${index}`;
       columns.push({ id, name, fieldType: "text", currency: "", required: false, indexed: false, quantityLedger: false, booleanLedger: 0, rounded: false, parentLink: false });
-      bindings.push({ fieldPath, scope, columnId: id, accountingRole: 0 });
+      bindings.push({ fieldPath, scope, columnId: id, accountingRole: 0, sourceTableName: "", sourceColumnName: "" });
     }
     tables.push({ scope, parentScope: parent, tableName, columns, rowDisplayColumns: "", generatedAliases: "" });
   }
@@ -171,11 +173,14 @@ export function buildInvoiceTemplateMapping(draft: InvoiceTemplateMappingDraft, 
       const roleKey = `${binding.scope}:${binding.accountingRole}`;
       if (usedRoles.has(roleKey)) throw new Error(`An accounting role is mapped more than once in '${table.tableName}'`);
       usedRoles.add(roleKey);
-      return { field_path: fieldPath, collection_path: binding.scope, column_name: "", accounting_role: binding.accountingRole };
+      return { field_path: fieldPath, collection_path: binding.scope, column_name: "", accounting_role: binding.accountingRole, source_table_name: "", source_column_name: "" };
     }
     const column = table.columns.find((candidate) => candidate.id === binding.columnId && !candidate.parentLink && candidate.fieldType.toLocaleLowerCase() !== "accounting");
     if (!column) throw new Error(`Field '${fieldPath}' needs a column or accounting role`);
-    return { field_path: fieldPath, collection_path: binding.scope, column_name: column.name, accounting_role: 0 };
+    if (binding.sourceTableName && !binding.sourceColumnName) throw new Error(`Field '${fieldPath}' needs a source column`);
+    if (!binding.sourceTableName && binding.sourceColumnName) throw new Error(`Field '${fieldPath}' needs a source table`);
+    if (binding.sourceTableName && !column.fieldType.toLocaleLowerCase().startsWith(`link(${binding.sourceTableName.toLocaleLowerCase()})`)) throw new Error(`Field '${fieldPath}' must use a link to '${binding.sourceTableName}'`);
+    return { field_path: fieldPath, collection_path: binding.scope, column_name: column.name, accounting_role: 0, source_table_name: binding.sourceTableName, source_column_name: binding.sourceColumnName };
   });
 
   const tables = draft.tables.map((table) => {

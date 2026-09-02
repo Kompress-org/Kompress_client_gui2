@@ -17,6 +17,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
 import { InvoiceTemplateMappingEditor } from "@/components/invoices/InvoiceTemplateMappingEditor";
+import type { InvoiceSourceTable } from "@/components/invoices/InvoiceTemplateMappingEditor";
 import type { ApplyInvoiceTemplateMapping } from "@/lib/invoiceTemplateMapping";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 
@@ -92,6 +93,7 @@ export default function DesignPage() {
   const [columns, setColumns] = useState<DetailColumn[]>([]);
   const [columnTypes, setColumnTypes] = useState<string[]>([]);
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
+  const [invoiceSourceTables, setInvoiceSourceTables] = useState<InvoiceSourceTable[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [hasData, setHasData] = useState(false);
   const [isSystemTable, setIsSystemTable] = useState(false);
@@ -304,6 +306,10 @@ export default function DesignPage() {
         })
         .map((t: any) => String(t.name));
       setLinkTargets(Array.from(new Set(targets)).sort());
+      setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => (candidate.table_kind ?? candidate.tableKind) !== "system").map((candidate: any) => ({
+        name: String(candidate.name),
+        columns: (candidate.columns ?? []).map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text") })),
+      })));
       if (!table) {
         setColumns([]);
         setHasData(false);
@@ -884,6 +890,7 @@ export default function DesignPage() {
             fieldPaths={templateMapping.fieldPaths}
             columnTypes={columnTypes}
             linkTargets={linkTargets}
+            sourceTables={invoiceSourceTables}
             busy={busy}
             submitLabel={templateMapping.candidate ? tr("invoice-publish-and-apply") : tr("invoice-apply-mapping")}
             onSubmit={applyReviewedTemplateMapping}

@@ -7,6 +7,55 @@ export type InvoiceCollectionScope = {
   depth: number;
 };
 
+export type InvoiceFieldBinding = {
+  fieldPath: string;
+  collectionPath: string;
+  columnName: string;
+  sourceTableName: string;
+  sourceColumnName: string;
+};
+
+function setNestedValue(target: Record<string, unknown>, path: string[], value: unknown) {
+  let current = target;
+  for (const segment of path.slice(0, -1)) {
+    const existing = current[segment];
+    if (!existing || typeof existing !== "object" || Array.isArray(existing)) current[segment] = {};
+    current = current[segment] as Record<string, unknown>;
+  }
+  const leaf = path.at(-1);
+  if (leaf) current[leaf] = value;
+}
+
+export function projectInvoiceTemplateData(data: Record<string, unknown>, bindings: InvoiceFieldBinding[]): Record<string, unknown> {
+  if (bindings.length === 0) return data;
+  const projected: Record<string, unknown> = {};
+  for (const binding of bindings) {
+    const collections = binding.collectionPath ? binding.collectionPath.split(".").map((segment) => segment.replace(/\[\]$/, "")) : [];
+    const relativePath = binding.fieldPath.split(".").slice(collections.length).map((segment) => segment.replace(/\[\]$/, ""));
+    const apply = (source: Record<string, unknown>, target: Record<string, unknown>, depth: number) => {
+      if (depth < collections.length) {
+        const key = collections[depth];
+        const rows = Array.isArray(source[key]) ? source[key] as Array<Record<string, unknown>> : [];
+        const output: Array<Record<string, unknown>> = Array.isArray(target[key]) ? target[key] as Array<Record<string, unknown>> : [];
+        target[key] = output;
+        rows.forEach((row, index) => {
+          const item = output[index] ?? {};
+          output[index] = item;
+          apply(row, item, depth + 1);
+        });
+        return;
+      }
+      const linked = source[binding.columnName];
+      const value = binding.sourceTableName
+        ? linked && typeof linked === "object" && !Array.isArray(linked) ? (linked as Record<string, unknown>)[binding.sourceColumnName] : undefined
+        : linked;
+      setNestedValue(target, relativePath, value);
+    };
+    apply(data, projected, 0);
+  }
+  return projected;
+}
+
 export function invoiceCollectionParentColumn(table: unknown, parentTableName: string): string {
   if (!table || typeof table !== "object") return "";
   const columns = Array.isArray((table as any).columns) ? (table as any).columns : [];

@@ -7,6 +7,15 @@ export type InvoiceTemplateSummary = {
   compilerVersion: string;
   sourceSha256: string;
   createdAt: string;
+  fieldBindings: InvoiceTemplateFieldBinding[];
+};
+
+export type InvoiceTemplateFieldBinding = {
+  fieldPath: string;
+  collectionPath: string;
+  columnName: string;
+  sourceTableName: string;
+  sourceColumnName: string;
 };
 
 export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplateSummary[] {
@@ -18,6 +27,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
     const inputTableName = String(item.input_table_name ?? item.inputTableName ?? "").trim();
     if (!templateName || !inputTableName) return [];
     const version = Number(item.version ?? 0);
+    const rawBindings = Array.isArray(item.field_bindings) ? item.field_bindings : Array.isArray(item.fieldBindings) ? item.fieldBindings : [];
     return [{
       templateVersionId: String(item.id ?? item.template_version_id ?? item.templateVersionId ?? "").trim(),
       templateName,
@@ -27,6 +37,19 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       compilerVersion: String(item.typst_compiler_version ?? item.typstCompilerVersion ?? "").trim(),
       sourceSha256: String(item.source_sha256 ?? item.sourceSha256 ?? "").trim(),
       createdAt: String(item.created_at ?? item.createdAt ?? "").trim(),
+      fieldBindings: rawBindings.flatMap((rawBinding) => {
+        const binding = rawBinding && typeof rawBinding === "object" ? rawBinding as Record<string, unknown> : {};
+        const fieldPath = String(binding.field_path ?? binding.fieldPath ?? "").trim();
+        const columnName = String(binding.column_name ?? binding.columnName ?? "").trim();
+        if (!fieldPath || !columnName) return [];
+        return [{
+          fieldPath,
+          collectionPath: String(binding.collection_path ?? binding.collectionPath ?? "").trim(),
+          columnName,
+          sourceTableName: String(binding.source_table_name ?? binding.sourceTableName ?? "").trim(),
+          sourceColumnName: String(binding.source_column_name ?? binding.sourceColumnName ?? "").trim(),
+        }];
+      }),
     }];
   }).sort((left, right) => left.templateName.localeCompare(right.templateName));
 }

@@ -16,7 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { Archive, Database, Download, Eye, FileCheck2, FileDown, FileJson, Printer, RefreshCw } from "lucide-react";
-import { invoiceCollectionParentColumn, invoiceCollectionScopes, rowFromSearchHit } from "@/lib/invoiceHydration";
+import { invoiceCollectionParentColumn, invoiceCollectionScopes, projectInvoiceTemplateData, rowFromSearchHit } from "@/lib/invoiceHydration";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/lib/invoiceIdentity";
@@ -229,7 +229,7 @@ export default function PrintPage() {
         }
         rowsByScope.set(scope.collectionPath, scopeRows);
       }
-      const hydratedJson = JSON.stringify(root, null, 2);
+      const hydratedJson = JSON.stringify(projectInvoiceTemplateData(root, selectedTemplate.fieldBindings), null, 2);
       setInvoiceJson(hydratedJson);
       setSavedInvoiceJson(hydratedJson);
       clearPdfPreview();
