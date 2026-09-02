@@ -24,6 +24,7 @@ export default function HomePage() {
   const nav = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [sharedProfile, setSharedProfile] = useState("");
   const [openingRecent, setOpeningRecent] = useState("");
   const [unavailableRecent, setUnavailableRecent] = useState<Record<string, string>>({});
   const profileRequest = useRef(0);
@@ -33,12 +34,16 @@ export default function HomePage() {
     setLoading(true);
     setError("");
     try {
-      const profiles: string[] = await api.listProfiles();
+      const tree: any = await api.getProfileTree();
+      const profiles: string[] = (tree.profiles ?? []).map((profile: any) => String(profile.name)).filter(Boolean);
+      const shared = String(tree.shared_profile_name ?? tree.sharedProfileName ?? "");
       if (request !== profileRequest.current) return;
+      setSharedProfile(shared);
       ws.setProfiles(profiles);
-      if (profiles[0] && !ws.selectedProfile) ws.setSelectedProfile(profiles[0]);
+      const scopes = [...new Set([shared, ...profiles].filter(Boolean))];
+      if (!scopes.includes(ws.selectedProfile)) ws.setSelectedProfile(profiles[0] ?? shared);
 
-      const availableProfiles = new Set(profiles);
+      const availableProfiles = new Set(scopes);
       const recentProfiles = Array.from(new Set(
         useWorkspace.getState().recentRecords
           .map((target) => target.profile)
@@ -70,7 +75,8 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const empty = !loading && ws.profiles.length === 0;
+  const profileOptions = [...new Set([sharedProfile, ...ws.profiles].filter(Boolean))];
+  const empty = !loading && profileOptions.length === 0;
 
   async function openRecent(target: ExactRecordTarget) {
     const key = recentKey(target);
@@ -109,7 +115,7 @@ export default function HomePage() {
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle className="flex items-center gap-2"><Database className="h-5 w-5 text-primary" />{tr("admin-eyebrow-workspace")}</CardTitle>
-            {!loading && ws.profiles.length > 0 && <Badge variant="secondary">{ws.profiles.length} {tr("msg-profile-s-2")}</Badge>}
+            {!loading && profileOptions.length > 0 && <Badge variant="secondary">{profileOptions.length} {tr("msg-profile-s-2")}</Badge>}
           </div>
           <CardDescription>{tr("gui-profiles-are-isolated-workspaces-tables-live-inside-a-p")}</CardDescription>
         </CardHeader>
@@ -139,10 +145,10 @@ export default function HomePage() {
                 <Select value={ws.selectedProfile} onValueChange={(v) => ws.setSelectedProfile(v)}>
                   <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={tr("gui-choose-a-workspace")} /></SelectTrigger>
                   <SelectContent>
-                    {ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                    {profileOptions.map((p) => <SelectItem key={p} value={p}>{p === sharedProfile ? tr("admin-global-label") : p}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                {ws.selectedProfile && <p className="text-xs text-muted-foreground">{tr("gui-selected")}<span className="font-medium text-foreground">{ws.selectedProfile}</span></p>}
+                {ws.selectedProfile && <p className="text-xs text-muted-foreground">{tr("gui-selected")}<span className="font-medium text-foreground">{ws.selectedProfile === sharedProfile ? tr("admin-global-label") : ws.selectedProfile}</span></p>}
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button disabled={!ws.selectedProfile} onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/tables"); }}>{tr("gui-open-tables")}<ArrowRight className="ml-2 h-4 w-4" /></Button>

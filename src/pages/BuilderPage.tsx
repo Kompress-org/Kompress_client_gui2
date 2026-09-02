@@ -41,6 +41,11 @@ const TYPE_DISPLAY_ORDER = [
 const PROFILE_ONLY_TYPES = ["account", "accounting", "accounting_transfer"];
 const ACCOUNTING_TYPES = ["account", "accounting", "accounting_transfer", "account_group", "account_balance_side", "account_statement_class"];
 
+function isAutomaticallyIndexedFieldType(fieldType: unknown) {
+  const normalized = String(fieldType ?? "").trim().toLowerCase();
+  return normalized === "account" || normalized === "link" || normalized.startsWith("link(");
+}
+
 export default function BuilderPage() {
   const ws = useWorkspace();
   const [tableName, setTableName] = useState("");
@@ -150,6 +155,7 @@ export default function BuilderPage() {
     if (!t) { showErrorDialog(tr("schema-err-both-name-type")); return; }
     const meta = typeMeta[t] ?? {};
     const isCompound = !!meta.compound;
+    const automaticallyIndexed = isAutomaticallyIndexedFieldType(t);
     const name = isCompound ? t : pendingName.trim();
     if (!hasValidColumnDisplayNameBoundary(name)) {
       showErrorDialog(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha")); return;
@@ -164,7 +170,7 @@ export default function BuilderPage() {
     const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
     if (pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
-      name, field_type: fieldType, indexed: !isCompound && t !== "link" && pendingIndexed, quantity_ledger: pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: requiresCurrency && pendingRounded, currency,
+      name, field_type: fieldType, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: requiresCurrency && pendingRounded, currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
     }]);
     setPendingName(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
@@ -211,7 +217,7 @@ export default function BuilderPage() {
 
   function toggleColumnIndex(index: number) {
     setColumns((current) => current.map((column, columnIndex) => {
-      if (columnIndex !== index || column.compound || String(column.field_type).toLowerCase().startsWith("link(")) return column;
+      if (columnIndex !== index || column.compound || isAutomaticallyIndexedFieldType(column.field_type)) return column;
       return { ...column, indexed: !column.indexed };
     }));
   }
@@ -254,6 +260,7 @@ export default function BuilderPage() {
   const pendingGroupMembers = (typeGroups[pendingType] ?? []).filter((member) => !global || !PROFILE_ONLY_TYPES.includes(member));
   const pendingConcreteType = pendingGroupMembers.length ? pendingGroupType : pendingType;
   const pendingMeta = typeMeta[pendingConcreteType] ?? {};
+  const pendingAutomaticallyIndexed = isAutomaticallyIndexedFieldType(pendingConcreteType);
   const pendingGroupLabel = pendingType === "gtin" ? tr("td-gtin-type") : pendingType === "accounting" ? tr("td-accounting-type") : tr("td-temporal-type");
   const pendingGroupPlaceholder = pendingType === "gtin" ? tr("td-choose-gtin-length") : pendingType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
 
@@ -320,7 +327,7 @@ export default function BuilderPage() {
             </div>
             <div className="space-y-2">
               <Label>{tr("td-column-type")}</Label>
-              <Select value={pendingType} onValueChange={(value) => { setPendingType(value); setPendingGroupType(""); setPendingLinkTarget(""); setPendingCurrency(""); }}>
+              <Select value={pendingType} onValueChange={(value) => { setPendingType(value); setPendingGroupType(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); }}>
                 <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-choose-type")} /></SelectTrigger>
                 <SelectContent>{visibleTypes.map((t) => <SelectItem key={t} value={t}>{t === "link" ? tr("td-fk-link") : t}</SelectItem>)}</SelectContent>
               </Select>
@@ -328,7 +335,7 @@ export default function BuilderPage() {
             {pendingGroupMembers.length > 0 && (
               <div className="space-y-2">
                 <Label>{pendingGroupLabel}</Label>
-                <Select value={pendingGroupType} onValueChange={setPendingGroupType}>
+                <Select value={pendingGroupType} onValueChange={(value) => { setPendingGroupType(value); setPendingIndexed(false); }}>
                   <SelectTrigger className="h-10 w-full"><SelectValue placeholder={pendingGroupPlaceholder} /></SelectTrigger>
                   <SelectContent>{pendingGroupMembers.map((member) => <SelectItem key={member} value={member}>{pendingType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}</SelectItem>)}</SelectContent>
                 </Select>
@@ -347,7 +354,9 @@ export default function BuilderPage() {
           </div>
           <div className="flex flex-col gap-5 rounded-lg border bg-muted/20 p-4 xl:flex-row xl:items-center">
             <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingType === "link" || pendingMeta.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} />{tr("td-col-indexed")}</Label>
+              {pendingAutomaticallyIndexed
+                ? <div className="flex min-h-8 items-center"><Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge></div>
+                : <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingMeta.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} />{tr("td-col-indexed")}</Label>}
               <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingQuantityLedger} onCheckedChange={(v) => setPendingQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>
               <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRequired} disabled={!!pendingMeta.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>
               {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
@@ -366,8 +375,8 @@ export default function BuilderPage() {
         </CardHeader>
         <CardContent className="space-y-2 px-3">
           {columns.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-add-at-least-one-column")}</p> : columns.map((col, idx) => {
-            const isLink = String(col.field_type).toLowerCase().startsWith("link(");
-            const indexable = !col.compound && !isLink;
+            const automaticallyIndexed = isAutomaticallyIndexedFieldType(col.field_type);
+            const indexable = !col.compound && !automaticallyIndexed;
             const generatedColumns = generatedColumnsFor(col);
             return (
             <div key={idx} className="overflow-hidden rounded-md border bg-muted/30">
@@ -375,7 +384,7 @@ export default function BuilderPage() {
                 <span className="min-w-0 w-full break-words text-sm font-semibold sm:w-[200px]">{col.name}</span>
                 <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[200px]">{col.field_type}</span>
                 <div className="flex w-full items-center sm:w-[170px]">
-                  {indexable ? <Label className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={!!col.indexed} onCheckedChange={() => toggleColumnIndex(idx)} />{tr("builder-th-indexed")}</Label> : isLink ? <Badge variant="secondary">{tr("td-indexed-automatically-tag")}</Badge> : <span className="text-sm text-muted-foreground">—</span>}
+                  {indexable ? <Label className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={!!col.indexed} onCheckedChange={() => toggleColumnIndex(idx)} />{tr("builder-th-indexed")}</Label> : automaticallyIndexed ? <Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge> : <span className="text-sm text-muted-foreground">—</span>}
                 </div>
                 <div className="flex min-w-0 w-full flex-1 flex-wrap gap-2">
                   {col.required && <Badge variant="outline">{tr("column-flag-required")}</Badge>}

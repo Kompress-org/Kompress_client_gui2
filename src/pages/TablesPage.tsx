@@ -140,6 +140,7 @@ export default function TablesPage() {
   const nav = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [sharedProfile, setSharedProfile] = useState("");
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<{ name: string; profile: string } | null>(null);
   const [inspectSetup, setInspectSetup] = useState<EffectiveTableSetup | null>(null);
@@ -159,6 +160,20 @@ export default function TablesPage() {
   const [settingsRules, setSettingsRules] = useState<Record<string, FieldBehaviour>>({});
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [settingsError, setSettingsError] = useState("");
+
+  useEffect(() => {
+    void api.getProfileTree().then((tree: any) => {
+      const profiles = (tree.profiles ?? []).map((profile: any) => String(profile.name)).filter(Boolean);
+      const shared = String(tree.shared_profile_name ?? tree.sharedProfileName ?? "");
+      setSharedProfile(shared);
+      ws.setProfiles(profiles);
+      const scopes = [...new Set([shared, ...profiles].filter(Boolean))];
+      if (!scopes.includes(useWorkspace.getState().selectedProfile)) {
+        ws.setSelectedProfile(profiles[0] ?? shared);
+      }
+    }).catch((cause) => setError(translateError(cause)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function load() {
     const request = ++catalogRequest.current;
@@ -354,15 +369,17 @@ export default function TablesPage() {
   });
 
   const emptyProfiles = !ws.selectedProfile;
+  const profileOptions = [...new Set([sharedProfile, ...ws.profiles].filter(Boolean))];
+  const selectedProfileLabel = ws.selectedProfile === sharedProfile ? tr("admin-global-label") : ws.selectedProfile || "—";
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Table2 className="h-6 w-6 text-primary" />{tr("admin-tables-heading")}</h1>
-          <p className="text-sm text-muted-foreground">
-            {tr("msg-browse-tables-in")}<span className="font-medium text-foreground">{ws.selectedProfile || "—"}</span>
-            {filtered.length > 0 && <span className="ml-2 text-xs">· {filtered.length} {tr("msg-table-s")}</span>}
+          <p className="flex flex-wrap items-baseline gap-x-1 text-sm text-muted-foreground">
+            <span>{tr("msg-browse-tables-in")}</span><span className="font-medium text-foreground">{selectedProfileLabel}</span>
+            {!loading && <span className="ml-1 text-xs">· {filtered.length} {tr("msg-table-s")}</span>}
           </p>
         </div>
         <div className="ml-0 flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
@@ -370,7 +387,7 @@ export default function TablesPage() {
             <Label className="sr-only">{tr("analytics-profile")}</Label>
             <Select value={ws.selectedProfile} onValueChange={(v) => ws.setSelectedProfile(v)}>
               <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={tr("gui-choose-profile")} /></SelectTrigger>
-              <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+              <SelectContent>{profileOptions.map((p) => <SelectItem key={p} value={p}>{p === sharedProfile ? tr("admin-global-label") : p}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <Button variant="outline" onClick={load} disabled={loading || emptyProfiles}>
