@@ -109,7 +109,7 @@ export default function HistoryPage() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><History className="h-6 w-6 text-primary" />{tr("nav-history")}</h1>
-          <p className="break-words text-sm text-muted-foreground">{tr("gui-archived-row-search-and-exact-archived-version-opening--2")}<span className="break-all font-medium text-foreground">{profile}/{table}</span>{tr("gui-version-scope-archived-only")}</p>
+          <p className="break-words text-sm text-muted-foreground">{tr("history-page-description", { scope: `${profile}/${table}` })}</p>
         </div>
         <Badge variant="secondary" className="ml-auto">{rows.length} {tr("msg-archived-row-s")}</Badge>
       </div>

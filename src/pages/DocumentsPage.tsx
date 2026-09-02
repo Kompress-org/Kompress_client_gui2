@@ -272,7 +272,7 @@ export default function DocumentsPage() {
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Files className="h-6 w-6 text-primary" />{tr("nav-documents")}</h1>
-          <p className="text-sm text-muted-foreground">{tr("gui-row-document-listing-exact-snapshot-version-opening-and-2")}<span className="font-medium text-foreground">{scope === "table" && table ? `${profile}/${table}` : profile}</span></p>
+          <p className="text-sm text-muted-foreground">{tr("documents-page-description", { scope: scope === "table" && table ? `${profile}/${table}` : profile })}</p>
         </div>
         <div className="ml-auto flex gap-2">
           <Button variant={scope === "profile" ? "secondary" : "outline"} size="sm" disabled={busy} onClick={() => changeScope("profile")}>{tr("documents-whole-profile")}</Button>
