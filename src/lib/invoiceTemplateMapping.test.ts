@@ -28,3 +28,30 @@ test("maps shuffled invoice paths to semantic accounting roles", () => {
   assert.deepEqual(payload.fieldBindings.map((binding) => binding.accounting_role), [5, 3, 4]);
   assert.ok(payload.fieldBindings.every((binding) => binding.column_name === ""));
 });
+
+test("accepts server-compatible table names and compares their identity case-insensitively", () => {
+  const draft = createInvoiceTemplateMapping(["invoice.number", "Items[].description"], "Invoice");
+  draft.tables[0].tableName = "INVOICE";
+  draft.tables[1].tableName = "Invoice-Lines";
+
+  const payload = buildInvoiceTemplateMapping(draft, "demo", "Invoice");
+  assert.equal(payload.tables[0].definition.table_name, "INVOICE");
+  assert.equal(payload.tables[1].definition.table_name, "Invoice-Lines");
+  assert.equal(payload.tables[1].definition.columns[0].field_type, "link(INVOICE)");
+
+  draft.tables[1].tableName = "invoice";
+  assert.throws(() => buildInvoiceTemplateMapping(draft, "demo", "Invoice"), /used more than once/);
+});
+
+test("preserves broad column display names in table definitions and references", () => {
+  const draft = createInvoiceTemplateMapping(["invoice.number"], "Invoice");
+  draft.tables[0].columns[0].name = "Číslo faktúry (€)";
+  draft.tables[0].columns[0].indexed = true;
+  draft.tables[0].rowDisplayColumns = "Číslo faktúry (€)";
+
+  const payload = buildInvoiceTemplateMapping(draft, "demo", "Invoice");
+  assert.equal(payload.tables[0].definition.columns[0].name, "Číslo faktúry (€)");
+  assert.deepEqual(payload.tables[0].definition.indexes, ["Číslo faktúry (€)"]);
+  assert.deepEqual(payload.tables[0].definition.row_display_columns, ["Číslo faktúry (€)"]);
+  assert.equal(payload.fieldBindings[0].column_name, "Číslo faktúry (€)");
+});

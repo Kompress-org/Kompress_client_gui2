@@ -18,6 +18,7 @@ import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
 import { InvoiceTemplateMappingEditor } from "@/components/invoices/InvoiceTemplateMappingEditor";
 import type { ApplyInvoiceTemplateMapping } from "@/lib/invoiceTemplateMapping";
+import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 
 type DetailColumn = {
   column_id: string;
@@ -377,8 +378,8 @@ export default function DesignPage() {
 
   function stageColumn() {
     const name = newName.trim();
-    if (!name || !/^[a-z][a-z0-9_]*$/.test(name) || ["id", "deleted", "created_at", "row_revision"].includes(name)) {
-      setError(tr("msg-column-names-are-lowercase-letter-first-then-letters-di"));
+    if (!hasValidColumnDisplayNameBoundary(name)) {
+      setError(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha"));
       return;
     }
     const currency = newCurrency.trim().toUpperCase();

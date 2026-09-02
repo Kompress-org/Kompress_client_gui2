@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ArrowUp, ArrowDown } from "lucide-react";
+import { hasValidTableNameSyntax } from "@/lib/tableNames";
+import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 
 const TYPE_DISPLAY_ORDER = [
   "text",
@@ -147,8 +149,8 @@ export default function BuilderPage() {
     const meta = typeMeta[t] ?? {};
     const isCompound = !!meta.compound;
     const name = isCompound ? t : pendingName.trim();
-    if (!name || !/^[a-z][a-z0-9_]*$/.test(name) || ["id","deleted","created_at","row_revision"].includes(name)) {
-      setError(tr("msg-column-names-start-with-a-lowercase-letter-and-contain-")); return;
+    if (!hasValidColumnDisplayNameBoundary(name)) {
+      setError(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha")); return;
     }
     if (columns.some((c) => c.name === name)) { setError(tr("dynamic-column-name-is-already-in-the-draft", { name: name })); return; }
     const fieldType = t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : t;
@@ -213,7 +215,7 @@ export default function BuilderPage() {
   }
 
   async function create() {
-    if (!tableName.trim() || !/^[a-zA-Z0-9_-]+$/.test(tableName.trim())) { setError(tr("msg-invalid-or-reserved-table-name")); return; }
+    if (!hasValidTableNameSyntax(tableName.trim())) { setError(tr("msg-invalid-or-reserved-table-name")); return; }
     const effProfile = global ? "" : newProfile ? newProfileName.trim() : profile.trim();
     if (!global && (!effProfile || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { setError(tr("msg-choose-or-enter-a-valid-profile-name")); return; }
     if (columns.length === 0) { setError(tr("msg-add-at-least-one-column")); return; }

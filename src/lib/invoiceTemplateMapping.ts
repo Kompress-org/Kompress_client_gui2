@@ -1,3 +1,6 @@
+import { canonicalTableName, hasValidTableNameSyntax } from "./tableNames.ts";
+import { hasValidColumnDisplayNameBoundary } from "./columnDisplayNames.ts";
+
 export const ACCOUNTING_ROLES = [
   { value: 1, name: "name" },
   { value: 2, name: "tax_point_date" },
@@ -127,22 +130,19 @@ function parseAliases(value: string): any[] {
   });
 }
 
-function validIdentifier(value: string): boolean {
-  return /^[a-z][a-z0-9_]{0,62}$/.test(value) && !["id", "deleted", "created_at", "row_revision"].includes(value);
-}
-
 export function buildInvoiceTemplateMapping(draft: InvoiceTemplateMappingDraft, profileName: string, inputTableName: string): ApplyInvoiceTemplateMapping {
   const tableByScope = new Map(draft.tables.map((table) => [table.scope, table]));
   if (draft.tables.length === 0 || tableByScope.size !== draft.tables.length || !tableByScope.has("")) throw new Error("Every template scope needs exactly one table");
   const tableNames = new Set<string>();
   for (const table of draft.tables) {
-    if (!validIdentifier(table.tableName)) throw new Error(`Invalid table name '${table.tableName}'`);
-    if (table.scope === "" && table.tableName !== inputTableName) throw new Error(`The root table must be named '${inputTableName}'`);
-    if (tableNames.has(table.tableName)) throw new Error(`Table name '${table.tableName}' is used more than once`);
-    tableNames.add(table.tableName);
+    if (!hasValidTableNameSyntax(table.tableName)) throw new Error(`Invalid table name '${table.tableName}'`);
+    if (table.scope === "" && canonicalTableName(table.tableName) !== canonicalTableName(inputTableName)) throw new Error(`The root table must be named '${inputTableName}'`);
+    const canonicalName = canonicalTableName(table.tableName);
+    if (tableNames.has(canonicalName)) throw new Error(`Table name '${table.tableName}' is used more than once`);
+    tableNames.add(canonicalName);
     const names = new Set<string>();
     for (const column of table.columns) {
-      if (!validIdentifier(column.name)) throw new Error(`Invalid column name '${column.name}' in '${table.tableName}'`);
+      if (!hasValidColumnDisplayNameBoundary(column.name)) throw new Error(`Invalid column name '${column.name}' in '${table.tableName}'`);
       if (names.has(column.name)) throw new Error(`Column '${column.name}' is used more than once in '${table.tableName}'`);
       names.add(column.name);
       const type = column.fieldType.toLocaleLowerCase();
