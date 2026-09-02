@@ -7,6 +7,21 @@ export type InvoiceCollectionScope = {
   depth: number;
 };
 
+export function invoiceCollectionParentColumn(table: unknown, parentTableName: string): string {
+  if (!table || typeof table !== "object") return "";
+  const columns = Array.isArray((table as any).columns) ? (table as any).columns : [];
+  const matches = columns.filter((column: any) => {
+    const fieldType = String(column?.field_type ?? column?.fieldType ?? "");
+    return fieldType.match(/^link\(([^()]+)\)$/i)?.[1]?.trim() === parentTableName;
+  });
+  if (matches.length === 1) return String(matches[0].name ?? "").trim();
+  const conventionalName = `${parentTableName}_id`;
+  const conventional = matches.filter((column: any) => String(column?.name ?? "").trim() === conventionalName);
+  if (conventional.length === 1) return conventionalName;
+  const required = matches.filter((column: any) => column?.required === true);
+  return required.length === 1 ? String(required[0].name ?? "").trim() : "";
+}
+
 export function hasInvoiceRenderFunction(source: string): boolean {
   return /#let\s+komp_ac_render\s*\(/m.test(source);
 }

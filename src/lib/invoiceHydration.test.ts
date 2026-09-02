@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasInvoiceRenderFunction, invoiceCollectionScopes, invoiceContractPaths, rowFromSearchHit } from "./invoiceHydration.ts";
+import { hasInvoiceRenderFunction, invoiceCollectionParentColumn, invoiceCollectionScopes, invoiceContractPaths, rowFromSearchHit } from "./invoiceHydration.ts";
 
 test("recognizes the PDF render contract", () => {
   assert.equal(hasInvoiceRenderFunction("#let komp_ac_render(data) = [Invoice]"), true);
@@ -17,6 +17,19 @@ test("derives generated child tables and immediate parents", () => {
     { collectionPath: "items[]", collectionKey: "items", tableName: "invoice_items", parentTableName: "invoice", parentCollectionPath: null, depth: 1 },
     { collectionPath: "items[].taxes[]", collectionKey: "taxes", tableName: "invoice_items_taxes", parentTableName: "invoice_items", parentCollectionPath: "items[]", depth: 2 },
   ]);
+});
+
+test("finds the real parent-link column used to hydrate an invoice collection", () => {
+  assert.equal(invoiceCollectionParentColumn({ columns: [
+    { name: "invoice_id", field_type: "link(invoice)", required: true },
+    { name: "description", field_type: "text" },
+  ] }, "invoice"), "invoice_id");
+  assert.equal(invoiceCollectionParentColumn({ columns: [
+    { name: "parent_document", fieldType: "link(invoice)", required: true },
+  ] }, "invoice"), "parent_document");
+  assert.equal(invoiceCollectionParentColumn({ columns: [
+    { name: "customer_id", field_type: "link(customer)", required: true },
+  ] }, "invoice"), "");
 });
 
 test("normalizes Search2 rows and preserves string IDs", () => {

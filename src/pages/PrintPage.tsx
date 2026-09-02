@@ -16,7 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { Archive, Database, Download, Eye, FileCheck2, FileDown, FileJson, Printer, RefreshCw } from "lucide-react";
-import { invoiceCollectionScopes, rowFromSearchHit } from "@/lib/invoiceHydration";
+import { invoiceCollectionParentColumn, invoiceCollectionScopes, rowFromSearchHit } from "@/lib/invoiceHydration";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/lib/invoiceIdentity";
@@ -193,8 +193,14 @@ export default function PrintPage() {
       const rowsByScope = new Map<string, Array<Record<string, unknown>>>();
       let collectionRows = 0;
       for (const scope of scopes) {
-        if (!tableDetails.has(scope.tableName)) {
+        const childTable = tableDetails.get(scope.tableName);
+        if (!childTable) {
           warnings.push(tr("print-invoice-child-table-missing", { table: scope.tableName }));
+          continue;
+        }
+        const parentColumn = invoiceCollectionParentColumn(childTable, scope.parentTableName);
+        if (!parentColumn) {
+          warnings.push(tr("print-invoice-child-load-failed", { table: scope.tableName, error: `Required link to ${scope.parentTableName} is missing or ambiguous` }));
           continue;
         }
         const parents = scope.parentCollectionPath ? rowsByScope.get(scope.parentCollectionPath) ?? [] : [root];
@@ -203,7 +209,7 @@ export default function PrintPage() {
           const parentId = String(parent.id ?? "").trim();
           if (!parentId) continue;
           try {
-            const result: any = await api.searchTableByColumn(profile, scope.tableName, scope.parentTableName, parentId, 501);
+            const result: any = await api.searchTableByColumn(profile, scope.tableName, parentColumn, parentId, 501);
             const hits: any[] = result?.hits ?? [];
             const total = Number(result?.total_count ?? result?.totalCount ?? hits.length);
             if (total > 500) warnings.push(tr("print-invoice-child-limit", { table: scope.tableName, count: String(total) }));
