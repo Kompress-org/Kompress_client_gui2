@@ -83,8 +83,21 @@ export function InvoiceTemplateMappingEditor(props: Props) {
   }
 
   function removeColumn(scope: string, column: TemplateColumnDraft) {
-    updateTable(scope, (table) => ({ ...table, columns: table.columns.filter((candidate) => candidate.id !== column.id) }));
+    updateTable(scope, (table) => ({
+      ...table,
+      columns: table.columns.filter((candidate) => candidate.id !== column.id),
+      rowDisplayColumns: table.rowDisplayColumns.split(",").map((value) => value.trim()).filter((value) => value && value !== column.name).join(", "),
+    }));
     setDraft((current) => ({ ...current, bindings: current.bindings.map((binding) => binding.columnId === column.id ? { ...binding, columnId: null } : binding) }));
+  }
+
+  function toggleRowDisplay(scope: string, name: string) {
+    updateTable(scope, (table) => {
+      if (name === "id") return { ...table, rowDisplayColumns: "" };
+      const selected = table.rowDisplayColumns.split(",").map((value) => value.trim()).filter(Boolean);
+      const next = selected.includes(name) ? selected.filter((column) => column !== name) : [...selected, name];
+      return { ...table, rowDisplayColumns: next.join(", ") };
+    });
   }
 
   function setBinding(fieldPath: string, value: string) {
@@ -213,6 +226,8 @@ export function InvoiceTemplateMappingEditor(props: Props) {
         {draft.tables.map((table) => {
           const parentTable = table.parentScope === null ? null : draft.tables.find((candidate) => candidate.scope === table.parentScope);
           const regularColumns = table.columns.filter((column) => !column.parentLink && baseType(column.fieldType) !== "accounting");
+          const rowDisplayColumns = table.rowDisplayColumns.split(",").map((value) => value.trim()).filter(Boolean);
+          const rowDisplayCandidates = Array.from(new Set(table.columns.filter((column) => !["accounting", "accounting_transfer"].includes(baseType(column.fieldType))).map((column) => column.name.trim()).filter(Boolean)));
           const hasAccounting = table.columns.some((column) => baseType(column.fieldType) === "accounting");
           const allFields = draft.bindings.filter((binding) => binding.scope === table.scope);
           const grouped = new Map<string, typeof allFields>();
@@ -296,10 +311,28 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                 <Button type="button" size="sm" variant="outline" onClick={() => addColumn(table.scope)}>{tr("invoice-mapping-add-column")}</Button>
               </div>
 
-              <div className="grid gap-2 md:grid-cols-2">
-                <Input value={table.rowDisplayColumns} onChange={(event) => updateTable(table.scope, (current) => ({ ...current, rowDisplayColumns: event.target.value }))} placeholder={tr("gui-row-display-columns-comma-separated")} />
-                <Textarea value={table.generatedAliases} onChange={(event) => updateTable(table.scope, (current) => ({ ...current, generatedAliases: event.target.value }))} placeholder={tr("gui-generated-aliases-one-generated-display-alias-per-line")} className="min-h-9" />
+              <div className="space-y-2">
+                <Label>{tr("builder-row-display")}</Label>
+                <p className="text-sm leading-relaxed text-muted-foreground">{tr("builder-row-display-hint").replace(/<\/?code>/g, "")}</p>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+                    <Checkbox checked={rowDisplayColumns.length === 0} onCheckedChange={() => toggleRowDisplay(table.scope, "id")} />
+                    <code className="font-mono font-semibold">id</code>
+                  </Label>
+                  {rowDisplayCandidates.map((name) => {
+                    const position = rowDisplayColumns.indexOf(name);
+                    return (
+                      <Label key={name} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+                        <Checkbox checked={position !== -1} onCheckedChange={() => toggleRowDisplay(table.scope, name)} />
+                        <code className="min-w-0 flex-1 truncate font-mono font-semibold" title={name}>{name}</code>
+                        {position !== -1 && <Badge variant="secondary" className="tabular-nums">{position + 1}</Badge>}
+                      </Label>
+                    );
+                  })}
+                </div>
               </div>
+
+              <Textarea value={table.generatedAliases} onChange={(event) => updateTable(table.scope, (current) => ({ ...current, generatedAliases: event.target.value }))} placeholder={tr("gui-generated-aliases-one-generated-display-alias-per-line")} className="min-h-9" />
 
               {fields.length > 0 && <div className="space-y-2">
                 <Label>{tr("invoice-mapping-fields")}</Label>
