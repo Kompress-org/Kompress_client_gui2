@@ -8,6 +8,7 @@ use common::proto::komp_ac::{
   common::Empty,
 };
 use komp_app::transport::authenticated_request;
+use std::{net::IpAddr, path::PathBuf};
 use tauri::State;
 
 fn connection(state: &State<'_, AppState>) -> Result<(tonic::transport::Channel, String, String), String> {
@@ -45,6 +46,23 @@ fn database_json(database: DatabaseInfo) -> serde_json::Value {
     "status": database.status,
     "empty": database.empty,
   })
+}
+
+pub(super) fn endpoint_is_local(endpoint: &str) -> bool {
+  let authority = endpoint
+    .split_once("://")
+    .map_or(endpoint, |(_, authority)| authority)
+    .split('/')
+    .next()
+    .unwrap_or_default();
+  let host = if let Some(bracketed) = authority.strip_prefix('[') {
+    bracketed.split(']').next().unwrap_or_default()
+  } else {
+    authority.split(':').next().unwrap_or_default()
+  };
+  host.eq_ignore_ascii_case("localhost")
+    || host.trim_end_matches('.').eq_ignore_ascii_case("localhost")
+    || host.parse::<IpAddr>().is_ok_and(|address| address.is_loopback())
 }
 
 #[tauri::command]
@@ -165,6 +183,80 @@ pub async fn list_server_database_dumps(state: State<'_, AppState>) -> Result<se
     "permissions": dump.permissions,
     "owner": dump.owner,
   })).collect::<Vec<_>>()))
+}
+
+#[tauri::command]
+pub async fn copy_local_dump_to_server_directory(state: State<'_, AppState>, path: String) -> Result<serde_json::Value, String> {
+  let (channel, token, endpoint) = connection(&state)?;
+  if !cfg!(feature = "full-embed") || !endpoint_is_local(&endpoint) {
+    return Err("Local dump copying is only available in a full-embed client connected to its local server. Copy the file into the remote server's PG_DUMP_DIR instead.".into());
+  }
+
+  let source = PathBuf::from(&path);
+  let file_name = source
+    .file_name()
+    .and_then(|name| name.to_str())
+    .filter(|name| name.ends_with(".dump"))
+    .ok_or("Select a file whose name ends in .dump")?
+    .to_owned();
+  let metadata = tokio::fs::metadata(&source)
+    .await
+    .map_err(|error| format!("Failed to inspect selected dump: {error}"))?;
+  if !metadata.is_file() {
+    return Err("The selected dump is not a regular file".into());
+  }
+  if metadata.len() == 0 {
+    return Err("The selected dump is empty".into());
+  }
+
+  let mut client = BackupServiceClient::new(channel);
+  let backup_info = client
+    .get_backup_info(authenticated_request(Some(&token), Empty {})
+      .map_err(|error| format!("{error:#}"))?)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_inner();
+  if backup_info.dump_directory.is_empty() {
+    return Err("The server did not expose PG_DUMP_DIR for this account".into());
+  }
+  if !backup_info.dump_directory_exists || !backup_info.dump_directory_writable {
+    return Err(format!("The server dump directory is not writable: {}", backup_info.dump_directory));
+  }
+
+  let destination = PathBuf::from(&backup_info.dump_directory).join(&file_name);
+  let mut source_file = tokio::fs::File::open(&source)
+    .await
+    .map_err(|error| format!("Failed to open selected dump: {error}"))?;
+  let mut destination_file = tokio::fs::OpenOptions::new()
+    .write(true)
+    .create_new(true)
+    .open(&destination)
+    .await
+    .map_err(|error| {
+      if error.kind() == std::io::ErrorKind::AlreadyExists {
+        format!("A dump named '{file_name}' already exists in PG_DUMP_DIR. Select it from the server list or rename the local file.")
+      } else {
+        format!("Failed to create {}: {error}", destination.display())
+      }
+    })?;
+  let size_bytes = match tokio::io::copy(&mut source_file, &mut destination_file).await {
+    Ok(size) => size,
+    Err(error) => {
+      drop(destination_file);
+      let _ = tokio::fs::remove_file(&destination).await;
+      return Err(format!("Failed to copy dump into PG_DUMP_DIR: {error}"));
+    }
+  };
+  if let Err(error) = destination_file.sync_all().await {
+    drop(destination_file);
+    let _ = tokio::fs::remove_file(&destination).await;
+    return Err(format!("Failed to finish writing dump into PG_DUMP_DIR: {error}"));
+  }
+
+  Ok(serde_json::json!({
+    "file_name": file_name,
+    "size_bytes": size_bytes,
+  }))
 }
 
 #[tauri::command]

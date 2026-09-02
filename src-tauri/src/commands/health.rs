@@ -30,8 +30,11 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
     .await
     .map_err(|error| error.to_string())?
     .into_inner();
+  let local_dump_copy_available = cfg!(feature = "full-embed")
+    && super::backup::endpoint_is_local(&endpoint);
   Ok(serde_json::json!({
     "endpoint": endpoint,
+    "local_dump_copy_available": local_dump_copy_available,
     "server_version": response.server_version,
     "database_name": response.database_name,
     "database_healthy": response.database_healthy,

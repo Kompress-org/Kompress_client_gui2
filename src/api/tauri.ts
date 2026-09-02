@@ -99,6 +99,7 @@ export const api = {
   createServerDatabase: (databaseName: string) => invoke<any>("create_server_database", { databaseName }),
   runServerDatabaseMigrations: (databaseName: string) => invoke<any>("run_server_database_migrations", { databaseName }),
   listServerDatabaseDumps: () => invoke<any[]>("list_server_database_dumps"),
+  copyLocalDumpToServerDirectory: (path: string) => invoke<{ file_name: string; size_bytes: number }>("copy_local_dump_to_server_directory", { path }),
   restoreServerDatabase: (databaseName: string, dumpFileName: string) => invoke<any>("restore_server_database", { databaseName, dumpFileName }),
 
   login: (username: string, password: string) => invoke<AuthSession>("login", { username, password }),

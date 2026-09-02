@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { canManageBackup } from "@/lib/authz";
@@ -11,10 +12,11 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ChevronDown, Database, DatabaseBackup, FileArchive, HeartPulse, ServerCog, Workflow } from "lucide-react";
+import { ChevronDown, Database, DatabaseBackup, FileArchive, HeartPulse, ServerCog, Upload, Workflow } from "lucide-react";
 
 type Health = {
   endpoint: string;
+  local_dump_copy_available: boolean;
   server_version: string;
   database_name: string;
   database_healthy: boolean;
@@ -209,6 +211,35 @@ export default function ServerPage() {
       setRestoreDumpFile("");
       setRestoreDatabase("");
       await loadDatabases();
+    } catch (cause) {
+      setError(translateError(cause));
+    } finally {
+      setRestoreBusy(false);
+    }
+  }
+
+  async function chooseLocalDump() {
+    setError("");
+    let selected: string | null;
+    try {
+      const result = await open({
+        multiple: false,
+        filters: [{ name: tr("server-dump-file"), extensions: ["dump"] }],
+      });
+      selected = typeof result === "string" ? result : null;
+    } catch (cause) {
+      setError(translateError(cause));
+      return;
+    }
+    if (!selected) return;
+
+    setRestoreBusy(true);
+    setRestoreMessage("");
+    try {
+      const copied = await api.copyLocalDumpToServerDirectory(selected);
+      await loadServerDumps();
+      setRestoreDumpFile(copied.file_name);
+      setRestoreMessage(tr("server-local-dump-copied", { file: copied.file_name }));
     } catch (cause) {
       setError(translateError(cause));
     } finally {
@@ -434,6 +465,9 @@ export default function ServerPage() {
                 <SelectTrigger className="w-full sm:max-w-lg"><SelectValue placeholder={tr("server-select-server-dump")} /></SelectTrigger>
                 <SelectContent>{serverDumps.map((dump) => <SelectItem key={dump.file_name} value={dump.file_name}>{dump.file_name} · {formatBytes(dump.size_bytes)}</SelectItem>)}</SelectContent>
               </Select>
+              {health && (health.local_dump_copy_available
+                ? <Button variant="outline" disabled={restoreBusy || busy} onClick={() => void chooseLocalDump()}><Upload className="mr-2 h-4 w-4" />{tr("server-copy-local-dump")}</Button>
+                : <div className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground"><p>{tr("server-remote-dump-instructions")}</p><code className="block break-all text-xs text-foreground">{health.dump_directory || "PG_DUMP_DIR"}</code></div>)}
               {selectedDump && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>{tr("server-selected-dump-permissions")}: {selectedDump.permissions || "—"}</span><span>· {tr("server-owner")}: {selectedDump.owner || "—"}</span><span className="flex items-center gap-1">· {tr("server-readable")} <AccessBadge allowed={selectedDump.readable} /></span></div>}
               <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={restoreBusy || busy} onClick={() => void loadServerDumps()}>{tr("gui-refresh")}</Button><Button disabled={restoreBusy || busy || !restoreDatabase || !restoreDumpFile || !selectedDump?.readable} onClick={() => void restoreDump()}>{restoreBusy ? tr("msg-working") : tr("server-restore-dump")}</Button></div>
               {restoreMessage && <Alert><AlertDescription>{restoreMessage}</AlertDescription></Alert>}

@@ -7,6 +7,9 @@ license = "GPL-3.0-or-later"
 repository = "https://gitlab.com/filipriec/komp_ac"
 rust-version = "1.85"
 
+[features]
+full-embed = []
+
 [lib]
 name = "client_gui2_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
