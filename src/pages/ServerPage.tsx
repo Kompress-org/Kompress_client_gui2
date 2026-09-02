@@ -16,7 +16,12 @@ type Health = {
   server_version: string;
   database_name: string;
   database_healthy: boolean;
+  search_enabled: boolean;
+  search_ready: boolean;
   search_healthy: boolean;
+  search_pending_jobs: number;
+  search_retrying_jobs: number;
+  search_errors: SearchIndexError[];
   ecb_healthy: boolean;
   ecb_status: string;
   backup_healthy: boolean;
@@ -34,6 +39,16 @@ type Health = {
   database_user_can_connect: boolean;
   database_user_can_create_database: boolean;
   database_default_tablespace: string;
+};
+
+type SearchIndexError = {
+  job_id: string;
+  profile_name: string;
+  table_name: string;
+  row_id: string;
+  operation: string;
+  attempts: number;
+  last_error: string;
 };
 
 type Operation = {
@@ -114,6 +129,7 @@ export default function ServerPage() {
   const [restoreDatabase, setRestoreDatabase] = useState("");
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState("");
+  const [searchDetailsOpen, setSearchDetailsOpen] = useState(false);
   const [storageDetailsOpen, setStorageDetailsOpen] = useState(false);
   const pollTimer = useRef<number | null>(null);
 
@@ -264,10 +280,34 @@ export default function ServerPage() {
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-database")}</div><HealthBadge healthy={health?.database_healthy} /><div className="mt-1 break-all text-xs text-muted-foreground">{health?.database_name || "—"}</div></div>
-              <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-search")}</div><HealthBadge healthy={health?.search_healthy} /></div>
+              <div className="rounded-md border p-3">
+                <div className="mb-2 text-sm font-medium">{tr("server-search")}</div>
+                <HealthBadge healthy={health?.search_healthy} />
+                <div className="mt-1 text-xs text-muted-foreground">{health ? tr(!health.search_enabled ? "server-search-disabled" : !health.search_ready ? "server-search-initializing" : health.search_pending_jobs > 0 ? "server-search-catching-up" : "server-search-caught-up") : tr("msg-loading")}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{health ? tr("server-search-pending", { count: health.search_pending_jobs }) : tr("msg-loading")}</div>
+                <Button type="button" variant="ghost" size="sm" className="mt-1 h-auto px-1 py-1" onClick={() => setSearchDetailsOpen((open) => !open)}>
+                  <ChevronDown className={`mr-1 h-4 w-4 transition-transform ${searchDetailsOpen ? "" : "-rotate-90"}`} />
+                  {tr(searchDetailsOpen ? "server-hide-search-details" : "server-show-search-details")}
+                </Button>
+              </div>
               <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-ecb")}</div><HealthBadge healthy={health?.ecb_healthy} /><div className="mt-1 text-xs text-muted-foreground">{health?.ecb_status || "—"}</div></div>
               <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-pgbackrest")}</div><HealthBadge healthy={health?.backup_healthy} /></div>
             </CardContent>
+            {searchDetailsOpen && <CardContent className="pt-0">
+              <div className="space-y-3 rounded-md border p-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div><div className="text-xs text-muted-foreground">{tr("server-search-waiting")}</div><div className="text-lg font-semibold">{health?.search_pending_jobs ?? "—"}</div></div>
+                  <div><div className="text-xs text-muted-foreground">{tr("server-search-retrying")}</div><div className="text-lg font-semibold">{health?.search_retrying_jobs ?? "—"}</div></div>
+                </div>
+                <div>
+                  <div className="mb-2 text-sm font-medium">{tr("server-search-errors")}</div>
+                  {health?.search_errors.length ? <div className="space-y-2">{health.search_errors.map((searchError) => <div key={searchError.job_id} className="rounded-md bg-muted p-3 text-xs">
+                    <div className="font-medium">{tr("server-search-error-context", { profile: searchError.profile_name, table: searchError.table_name, row: searchError.row_id, operation: searchError.operation, attempts: searchError.attempts })}</div>
+                    <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words">{searchError.last_error}</pre>
+                  </div>)}</div> : <div className="text-xs text-muted-foreground">{tr("server-search-no-errors")}</div>}
+                </div>
+              </div>
+            </CardContent>}
             <CardContent className="pt-0"><Button variant="outline" size="sm" disabled={loading || busy} onClick={() => void loadHealth()}>{tr("gui-refresh")}</Button></CardContent>
           </Card>
         </TabsContent>

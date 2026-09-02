@@ -27,7 +27,7 @@ pub fn run() {
       commands::connection::get_endpoint,
       commands::connection::set_endpoint,
       commands::connection::test_connection,
-      commands::backup::get_server_health,
+      commands::health::get_server_health,
       commands::backup::start_backup,
       commands::backup::start_backup_check,
       commands::backup::start_database_dump,

@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod connection;
 pub mod design;
 pub mod documents;
+pub mod health;
 pub mod history;
 pub mod import_export;
 pub mod logic;
