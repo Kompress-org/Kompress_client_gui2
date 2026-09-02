@@ -114,6 +114,7 @@ pub fn run() {
       commands::validation::list_validation_sets,
       commands::design::set_column_presentation,
       commands::design::set_row_display_columns,
+      commands::design::set_table_indexes,
       commands::design::set_column_option_aliases,
       commands::design::set_column_form_visibility,
       commands::rates::get_profile_rate_settings,

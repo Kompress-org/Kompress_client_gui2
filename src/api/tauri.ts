@@ -146,6 +146,7 @@ export const api = {
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
   setRowDisplayColumns: (payload: any) => invoke<any>("set_row_display_columns", { payload }),
+  setTableIndexes: (payload: any) => invoke<any>("set_table_indexes", { payload }),
   setColumnOptionAliases: (payload: any) => invoke<any>("set_column_option_aliases", { payload }),
   setColumnFormVisibility: (payload: any) => invoke<any>("set_column_form_visibility", { payload }),
   createTable: (payload: CreateTableRequest) => invoke<CreateTableResponse>("create_table", { payload }),

@@ -44,6 +44,11 @@ type DetailColumn = {
   option_value_aliases: Array<{ value: string; alias: string }>;
 };
 
+function isAutomaticallyIndexedColumn(column: DetailColumn): boolean {
+  const fieldType = column.field_type.trim().toLowerCase();
+  return column.system || fieldType === "account" || fieldType === "link" || fieldType.startsWith("link(");
+}
+
 function flagsFor(col: DetailColumn): string[] {
   const flags: string[] = [];
   if (col.currency) flags.push(col.currency);
@@ -134,6 +139,8 @@ export default function DesignPage() {
   const [stagedColumnOrder, setStagedColumnOrder] = useState<string[]>([]);
   const [rowDisplayColumns, setRowDisplayColumns] = useState<string[]>([]);
   const [stagedRowDisplayColumns, setStagedRowDisplayColumns] = useState<string[]>([]);
+  const [tableIndexes, setTableIndexes] = useState<string[]>([]);
+  const [stagedTableIndexes, setStagedTableIndexes] = useState<string[]>([]);
   const [stagedOptionAliases, setStagedOptionAliases] = useState<Record<string, Record<string, string>>>({});
   const [templateMapping, setTemplateMapping] = useState<{ fieldPaths: string[]; templateVersionId: string; versionLabel: string; templateName: string; inputTableName: string; candidate: boolean } | null>(null);
 
@@ -157,17 +164,23 @@ export default function DesignPage() {
       || stagedRowDisplayColumns.some((column, index) => column !== rowDisplayColumns[index]),
     [rowDisplayColumns, stagedRowDisplayColumns],
   );
+  const indexesDirty = useMemo(
+    () => stagedTableIndexes.length !== tableIndexes.length
+      || stagedTableIndexes.some((index, position) => index !== tableIndexes[position]),
+    [stagedTableIndexes, tableIndexes],
+  );
   const availableProfiles = useMemo(
     () => Array.from(new Set([profile, ...ws.profiles].filter(Boolean))).sort(),
     [profile, ws.profiles],
   );
   const designSelectionDirty = useMemo(() => presentationDirty
     || rowDisplayDirty
+    || indexesDirty
     || staged.length > 0
     || columns.some((column) => column.selected_for_removal)
     || (!!newTableName && newTableName.trim() !== table)
     || columns.some((column) => column.option_value_aliases.some((option) => (stagedOptionAliases[column.column_id]?.[option.value] ?? option.alias) !== option.alias)),
-  [columns, newTableName, presentationDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
+  [columns, indexesDirty, newTableName, presentationDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
   const columnCountsLabel = useMemo(() => {
     const user = columns.filter((c) => !c.system).length;
     const system = columns.filter((c) => c.system).length;
@@ -200,7 +213,6 @@ export default function DesignPage() {
     if (nextTable === table || !confirmDiscardUnsavedChanges(designSelectionDirty)) return;
     setError("");
     setOk("");
-    setTab("columns");
     ws.setSelectedTable(nextTable, profile);
   }
 
@@ -370,6 +382,8 @@ export default function DesignPage() {
         setStagedColumnOrder([]);
         setRowDisplayColumns([]);
         setStagedRowDisplayColumns([]);
+        setTableIndexes([]);
+        setStagedTableIndexes([]);
         setHasData(false);
         setIsSystemTable(false);
         setNewTableName("");
@@ -385,6 +399,7 @@ export default function DesignPage() {
       setNewTableName(detail.name ?? table);
       const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
       const loadedRowDisplayColumns: string[] = detail.row_display_columns ?? detail.rowDisplayColumns ?? [];
+      const loadedIndexes: string[] = detail.indexes ?? [];
       const rowDisplayColumnNames = new Set<string>(loadedRowDisplayColumns);
       const rawCols: any[] = detail.columns ?? [];
       const cols: DetailColumn[] = rawCols.map((col: any, idx: number) => {
@@ -420,6 +435,8 @@ export default function DesignPage() {
       setStagedColumnOrder(cols.map((column) => column.column_id));
       setRowDisplayColumns(loadedRowDisplayColumns);
       setStagedRowDisplayColumns(loadedRowDisplayColumns);
+      setTableIndexes(loadedIndexes);
+      setStagedTableIndexes(loadedIndexes);
       setStagedOptionAliases(Object.fromEntries(cols.map((col) => [
         col.column_id,
         Object.fromEntries(col.option_value_aliases.map((option) => [option.value, option.alias])),
@@ -451,10 +468,6 @@ export default function DesignPage() {
     }).catch(() => setTypstStatus(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, table]);
-
-  useEffect(() => {
-    if (!table && tab !== "documents" && tab !== "profile") setTab("documents");
-  }, [table, tab]);
 
   function stageColumn() {
     const name = newName.trim();
@@ -627,6 +640,36 @@ export default function DesignPage() {
         setColumns((current) => current.map((column) => ({ ...column, row_display: savedColumns.includes(column.name) })));
         setOk(tr("gui-row-display-saved"));
       } else setError(tr("gui-row-display-save-refused"));
+    } catch (e: any) {
+      setError(translateError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggleTableIndex(name: string) {
+    setStagedTableIndexes((current) => current.includes(name)
+      ? current.filter((index) => index !== name)
+      : [...current, name]);
+  }
+
+  async function saveTableIndexes() {
+    setBusy(true);
+    setError("");
+    try {
+      const res: any = await api.setTableIndexes({
+        profile_name: profile,
+        table_name: table,
+        indexes: stagedTableIndexes,
+        expected_row_version: rowVersion,
+      });
+      if (res.success) {
+        const savedIndexes: string[] = res.indexes ?? stagedTableIndexes;
+        setTableIndexes(savedIndexes);
+        setStagedTableIndexes(savedIndexes);
+        setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+        setOk(tr("gui-table-indexes-saved"));
+      } else setError(tr("gui-table-indexes-save-refused"));
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -817,6 +860,38 @@ export default function DesignPage() {
                 );
               })}
               {columns.length === 0 && <p className="text-sm text-muted-foreground">{tr("gui-no-columns")}</p>}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-5">
+              <CardTitle>{tr("gui-table-indexes-title")}</CardTitle>
+              <CardDescription>{tr("gui-table-indexes-hint")}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {columns.filter((column) => !column.system).map((column) => {
+                  const automatic = isAutomaticallyIndexedColumn(column);
+                  return (
+                    <Label key={column.column_id} className="flex min-h-12 items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+                      <Checkbox
+                        checked={automatic || stagedTableIndexes.includes(column.name)}
+                        disabled={busy || !tableIsWritable || automatic}
+                        onCheckedChange={() => toggleTableIndex(column.name)}
+                      />
+                      <code className="min-w-0 flex-1 truncate font-mono font-semibold" title={column.name}>{column.name}</code>
+                      {automatic && <Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge>}
+                    </Label>
+                  );
+                })}
+              </div>
+              {tableIsWritable && (
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+                  {indexesDirty && <span className="mr-auto text-xs text-muted-foreground">{tr("gui-table-indexes-unsaved")}</span>}
+                  <Button variant="outline" disabled={busy || !indexesDirty} onClick={() => setStagedTableIndexes(tableIndexes)}>{tr("td-order-reset")}</Button>
+                  <Button disabled={busy || !indexesDirty} onClick={saveTableIndexes}>{tr("common-save")}</Button>
+                </div>
+              )}
             </CardContent>
           </Card>
 
