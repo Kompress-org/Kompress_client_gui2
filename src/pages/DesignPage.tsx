@@ -20,6 +20,7 @@ import { InvoiceTemplateMappingEditor } from "@/components/invoices/InvoiceTempl
 import type { InvoiceSourceTable } from "@/components/invoices/InvoiceTemplateMappingEditor";
 import type { ApplyInvoiceTemplateMapping } from "@/lib/invoiceTemplateMapping";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
 type DetailColumn = {
   column_id: string;
@@ -91,6 +92,7 @@ export default function DesignPage() {
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
   const [columns, setColumns] = useState<DetailColumn[]>([]);
+  const [availableTables, setAvailableTables] = useState<string[]>([]);
   const [columnTypes, setColumnTypes] = useState<string[]>([]);
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [invoiceSourceTables, setInvoiceSourceTables] = useState<InvoiceSourceTable[]>([]);
@@ -99,7 +101,6 @@ export default function DesignPage() {
   const [isSystemTable, setIsSystemTable] = useState(false);
   const [rowVersion, setRowVersion] = useState(0);
   const [staged, setStaged] = useState<any[]>([]);
-  const [generatedAliases, setGeneratedAliases] = useState("");
   const [newTableName, setNewTableName] = useState("");
 
   const [newName, setNewName] = useState("");
@@ -130,11 +131,43 @@ export default function DesignPage() {
   const [templateCatalogueError, setTemplateCatalogueError] = useState("");
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [stagedAliases, setStagedAliases] = useState<Record<string, string>>({});
+  const [stagedColumnOrder, setStagedColumnOrder] = useState<string[]>([]);
+  const [rowDisplayColumns, setRowDisplayColumns] = useState<string[]>([]);
+  const [stagedRowDisplayColumns, setStagedRowDisplayColumns] = useState<string[]>([]);
   const [stagedOptionAliases, setStagedOptionAliases] = useState<Record<string, Record<string, string>>>({});
   const [templateMapping, setTemplateMapping] = useState<{ fieldPaths: string[]; templateVersionId: string; versionLabel: string; templateName: string; inputTableName: string; candidate: boolean } | null>(null);
 
   const canAdjustDefinition = useMemo(() => !isSystemTable && !hasData, [isSystemTable, hasData]);
   const tableIsWritable = useMemo(() => !isSystemTable, [isSystemTable]);
+  const presentationColumns = useMemo(() => {
+    const columnsById = new Map(columns.map((column) => [column.column_id, column]));
+    return stagedColumnOrder.map((columnId) => columnsById.get(columnId)).filter((column): column is DetailColumn => !!column);
+  }, [columns, stagedColumnOrder]);
+  const presentationDirty = useMemo(() => {
+    if (presentationColumns.length !== columns.length) return false;
+    return presentationColumns.some((column, index) => column.column_id !== columns[index]?.column_id)
+      || columns.some((column) => column.renameable && (stagedAliases[column.column_id] ?? column.name) !== column.name);
+  }, [columns, presentationColumns, stagedAliases]);
+  const rowDisplayCandidates = useMemo(
+    () => columns.filter((column) => !column.system && !column.hidden_from_forms),
+    [columns],
+  );
+  const rowDisplayDirty = useMemo(
+    () => stagedRowDisplayColumns.length !== rowDisplayColumns.length
+      || stagedRowDisplayColumns.some((column, index) => column !== rowDisplayColumns[index]),
+    [rowDisplayColumns, stagedRowDisplayColumns],
+  );
+  const availableProfiles = useMemo(
+    () => Array.from(new Set([profile, ...ws.profiles].filter(Boolean))).sort(),
+    [profile, ws.profiles],
+  );
+  const designSelectionDirty = useMemo(() => presentationDirty
+    || rowDisplayDirty
+    || staged.length > 0
+    || columns.some((column) => column.selected_for_removal)
+    || (!!newTableName && newTableName.trim() !== table)
+    || columns.some((column) => column.option_value_aliases.some((option) => (stagedOptionAliases[column.column_id]?.[option.value] ?? option.alias) !== option.alias)),
+  [columns, newTableName, presentationDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
   const columnCountsLabel = useMemo(() => {
     const user = columns.filter((c) => !c.system).length;
     const system = columns.filter((c) => c.system).length;
@@ -152,6 +185,23 @@ export default function DesignPage() {
     setOk("");
     ws.setSelectedProfile(nextProfile);
     ws.setSelectedTable("", "");
+  }
+
+  function selectDesignProfile(nextProfile: string) {
+    if (nextProfile === profile || !confirmDiscardUnsavedChanges(designSelectionDirty)) return;
+    setError("");
+    setOk("");
+    setAvailableTables([]);
+    ws.setSelectedProfile(nextProfile);
+    ws.setSelectedTable("", "");
+  }
+
+  function selectDesignTable(nextTable: string) {
+    if (nextTable === table || !confirmDiscardUnsavedChanges(designSelectionDirty)) return;
+    setError("");
+    setOk("");
+    setTab("columns");
+    ws.setSelectedTable(nextTable, profile);
   }
 
   function clearTemplatePreview() {
@@ -285,7 +335,10 @@ export default function DesignPage() {
   }
 
   async function load() {
-    if (!profile) return;
+    if (!profile) {
+      setAvailableTables([]);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -297,6 +350,7 @@ export default function DesignPage() {
       const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
       const filtered = typeList.filter((t: any) => t.declarable !== false && !t.creation_only && !t.creationOnly).map((t: any) => t.name ?? t);
       setColumnTypes(filtered.length ? filtered : ["text", "integer", "decimal", "date", "boolean", "money", "link"]);
+      setAvailableTables(Array.from(new Set<string>((details.tables ?? []).map((candidate: any) => String(candidate.name)))).sort());
       const detail = table ? (details.tables ?? []).find((t: any) => t.name === table) : null;
       const targets: string[] = (catalog.tables ?? [])
         .filter((t: any) => t.name !== table && t.name !== "ledger_accounts")
@@ -312,6 +366,10 @@ export default function DesignPage() {
       })));
       if (!table) {
         setColumns([]);
+        setStagedAliases({});
+        setStagedColumnOrder([]);
+        setRowDisplayColumns([]);
+        setStagedRowDisplayColumns([]);
         setHasData(false);
         setIsSystemTable(false);
         setNewTableName("");
@@ -326,7 +384,8 @@ export default function DesignPage() {
       setIsSystemTable((detail.table_kind ?? detail.tableKind) === "system");
       setNewTableName(detail.name ?? table);
       const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
-      const rowDisplayColumns = new Set<string>(detail.row_display_columns ?? detail.rowDisplayColumns ?? []);
+      const loadedRowDisplayColumns: string[] = detail.row_display_columns ?? detail.rowDisplayColumns ?? [];
+      const rowDisplayColumnNames = new Set<string>(loadedRowDisplayColumns);
       const rawCols: any[] = detail.columns ?? [];
       const cols: DetailColumn[] = rawCols.map((col: any, idx: number) => {
         const b = behaviors[col.name] ?? {};
@@ -349,7 +408,7 @@ export default function DesignPage() {
           removable: !b.read_only && !b.readOnly && !b.generated && !b.system,
           selected_for_removal: false,
           hidden_from_forms: !!(b.hidden_from_forms ?? b.hiddenFromForms),
-          row_display: rowDisplayColumns.has(col.name),
+          row_display: rowDisplayColumnNames.has(col.name),
           option_value_aliases: optionValueAliases.map((option: any) => ({
             value: String(option.value),
             alias: String(option.alias),
@@ -357,14 +416,10 @@ export default function DesignPage() {
         };
       });
       setColumns(cols);
-      const byId = new Map<string, string>();
-      cols.forEach((c) => byId.set(c.column_id, c.name));
-      // keep alias inputs in sync with loaded names so rename diff is accurate
-      setStagedAliases((prev) => {
-        const next: Record<string, string> = {};
-        for (const c of cols) next[c.column_id] = prev[c.column_id] ?? c.name;
-        return next;
-      });
+      setStagedAliases(Object.fromEntries(cols.map((column) => [column.column_id, column.name])));
+      setStagedColumnOrder(cols.map((column) => column.column_id));
+      setRowDisplayColumns(loadedRowDisplayColumns);
+      setStagedRowDisplayColumns(loadedRowDisplayColumns);
       setStagedOptionAliases(Object.fromEntries(cols.map((col) => [
         col.column_id,
         Object.fromEntries(col.option_value_aliases.map((option) => [option.value, option.alias])),
@@ -375,6 +430,17 @@ export default function DesignPage() {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (ws.profiles.length === 0) {
+      void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!profile && availableProfiles[0]) ws.setSelectedProfile(availableProfiles[0]);
+  }, [availableProfiles, profile, ws]);
 
   useEffect(() => {
     load();
@@ -459,41 +525,22 @@ export default function DesignPage() {
       setError(tr("msg-a-table-containing-rows-is-append-only-removals-and-ren"));
       return;
     }
-    let aliases: any[] = [];
-    if (generatedAliases.trim()) {
-      try {
-        aliases = generatedAliases
-          .split("\n")
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .map((pair) => {
-            const idx = pair.indexOf("=");
-            if (idx === -1) throw new Error(tr("dynamic-generated-aliases-use-generated-name-display-alias-pair", { pair: pair }));
-            return { generated_name: pair.slice(0, idx).trim(), alias: pair.slice(idx + 1).trim() };
-          });
-      } catch (e: any) {
-        setError(translateError(e));
-        return;
-      }
-    }
     setBusy(true);
     try {
       const indexes = staged.filter((c) => c.indexed).map((c) => c.name);
       const addColumns = staged.map((c) => ({ name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 : 0 }));
       if (removals.length > 0 || isRename) {
-        const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: aliases, expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : "" });
+        const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : "" });
         if (res.success) {
           setStaged([]);
-          setGeneratedAliases("");
           setOk(res.sql || tr("ui-structural-changes-applied"));
           if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
           load();
         } else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-structural-change-was-refused")));
       } else {
-        const res: any = await api.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, indexes, generated_aliases: aliases });
+        const res: any = await api.addTableColumns({ profile_name: profile, table_name: table, columns: addColumns, indexes, generated_aliases: [] });
         if (res.success) {
           setStaged([]);
-          setGeneratedAliases("");
           setOk(res.sql || tr("ui-columns-added"));
           load();
         } else setError((res.message ? translateError(res.message) : "") || res.sql || tr("ui-add-columns-refused"));
@@ -505,25 +552,46 @@ export default function DesignPage() {
     }
   }
 
-  async function renameColumn(id: string, alias: string) {
-    const trimmed = alias.trim();
-    if (!trimmed || trimmed !== alias.trim()) {
+  function moveColumn(id: string, delta: number) {
+    setStagedColumnOrder((current) => {
+      const idx = current.indexOf(id);
+      const target = idx + delta;
+      if (idx < 0 || target < 0 || target >= current.length) return current;
+      const ordered = [...current];
+      [ordered[idx], ordered[target]] = [ordered[target], ordered[idx]];
+      return ordered;
+    });
+  }
+
+  function resetPresentation() {
+    setStagedAliases(Object.fromEntries(columns.map((column) => [column.column_id, column.name])));
+    setStagedColumnOrder(columns.map((column) => column.column_id));
+    setError("");
+  }
+
+  async function savePresentation() {
+    if (presentationColumns.length !== columns.length) return;
+    const invalidAlias = columns.some((column) => column.renameable && !hasValidColumnDisplayNameBoundary(stagedAliases[column.column_id] ?? column.name));
+    if (invalidAlias) {
       setError(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha"));
       return;
     }
-    const col = columns.find((c) => c.column_id === id);
-    if (!col?.renameable) {
-      setError(tr("msg-this-column-cannot-be-renamed"));
-      return;
-    }
     setBusy(true);
+    setError("");
     try {
-      // AliasForm: single id+alias, handler fills rest from backend — avoids misaligned zip
-      const res: any = await api.setColumnPresentation({ profile_name: profile, table_name: table, columns: columns.map((c) => ({ column_id: Number(c.column_id), alias: String(c.column_id) === id ? trimmed : c.name })), expected_row_version: rowVersion });
+      const res: any = await api.setColumnPresentation({
+        profile_name: profile,
+        table_name: table,
+        columns: presentationColumns.map((column) => ({
+          column_id: Number(column.column_id),
+          alias: column.renameable ? stagedAliases[column.column_id] ?? column.name : column.name,
+        })),
+        expected_row_version: rowVersion,
+      });
       if (res.success) {
         setOk(tr("msg-saved"));
-        load();
-      } else setError(res.message ? translateError(res.message) : tr("ui-the-rename-was-refused"));
+        await load();
+      } else setError(res.message ? translateError(res.message) : tr("gui-presentation-save-refused"));
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -531,22 +599,34 @@ export default function DesignPage() {
     }
   }
 
-  async function moveColumn(id: string, delta: number) {
-    const idx = columns.findIndex((c) => c.column_id === id);
-    const target = idx + delta;
-    if (idx < 0 || target < 0 || target >= columns.length) return;
-    const ordered = [...columns];
-    const tmp = ordered[idx];
-    ordered[idx] = ordered[target];
-    ordered[target] = tmp;
-    // OrderForm: ids only, no aliases — reorder cannot rename
+  function toggleRowDisplayColumn(name: string) {
+    if (name === "id") {
+      setStagedRowDisplayColumns([]);
+      return;
+    }
+    setStagedRowDisplayColumns((current) => current.includes(name)
+      ? current.filter((column) => column !== name)
+      : [...current, name]);
+  }
+
+  async function saveRowDisplayColumns() {
     setBusy(true);
+    setError("");
     try {
-      const res: any = await api.setColumnPresentation({ profile_name: profile, table_name: table, columns: ordered.map((c) => ({ column_id: Number(c.column_id), alias: c.name })), expected_row_version: rowVersion });
+      const res: any = await api.setRowDisplayColumns({
+        profile_name: profile,
+        table_name: table,
+        row_display_columns: stagedRowDisplayColumns,
+        expected_row_version: rowVersion,
+      });
       if (res.success) {
-        setOk(tr("msg-order-saved"));
-        load();
-      } else setError(res.message ? translateError(res.message) : tr("ui-the-reorder-was-refused-the-table-changed-underneath"));
+        const savedColumns: string[] = res.row_display_columns ?? res.rowDisplayColumns ?? stagedRowDisplayColumns;
+        setRowDisplayColumns(savedColumns);
+        setStagedRowDisplayColumns(savedColumns);
+        setRowVersion(res.row_version ?? res.rowVersion ?? rowVersion);
+        setColumns((current) => current.map((column) => ({ ...column, row_display: savedColumns.includes(column.name) })));
+        setOk(tr("gui-row-display-saved"));
+      } else setError(tr("gui-row-display-save-refused"));
     } catch (e: any) {
       setError(translateError(e));
     } finally {
@@ -656,6 +736,28 @@ export default function DesignPage() {
           {isSystemTable && <span>{tr("msg-system-table-read-only")}</span>}
         </p> : <p className="text-sm text-muted-foreground">{tr("design-documents-without-table")}</p>}
       </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>{tr("design-table-selection-heading")}</CardTitle>
+          <CardDescription>{tr("design-table-selection-description")}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="design-profile">{tr("design-profile")}</Label>
+            <Select value={profile} onValueChange={selectDesignProfile} disabled={busy || availableProfiles.length === 0}>
+              <SelectTrigger id="design-profile"><SelectValue placeholder={tr("gui-choose-profile")} /></SelectTrigger>
+              <SelectContent>{availableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="design-table">{tr("design-table")}</Label>
+            <Select value={table} onValueChange={selectDesignTable} disabled={busy || !profile || availableTables.length === 0}>
+              <SelectTrigger id="design-table"><SelectValue placeholder={tr("design-table-placeholder")} /></SelectTrigger>
+              <SelectContent>{availableTables.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
       {ok && <Alert><AlertDescription className="whitespace-pre-wrap">{ok}</AlertDescription></Alert>}
       {table && !tableIsWritable && <Alert><AlertDescription className="flex gap-2"><ShieldAlert className="h-4 w-4 shrink-0" />{tr("gui-system-table-structural-writes-are-refused-by-the-serve")}</AlertDescription></Alert>}
@@ -732,7 +834,6 @@ export default function DesignPage() {
                   </div>
                 </div>
               ))}
-              <Textarea value={generatedAliases} onChange={(e) => setGeneratedAliases(e.target.value)} placeholder={tr("gui-generated-aliases-one-generated-display-alias-per-line")} className="min-h-[84px]" />
               {!hasData && tableIsWritable && <Input value={newTableName} onChange={(e) => setNewTableName(e.target.value)} placeholder={tr("gui-new-table-name-optional")} />}
               {hasData && <p className="text-xs text-amber-600">{tr("gui-this-table-contains-rows-additions-are-append-only")}</p>}
               <Button disabled={busy || !tableIsWritable} onClick={applyDefinition}>{busy ? tr("msg-applying") : tr("msg-apply-structural-changes")}</Button>
@@ -741,13 +842,12 @@ export default function DesignPage() {
         </TabsContent>
 
         <TabsContent value="presentation" className="space-y-3">
-          <p className="text-xs text-muted-foreground">{tr("gui-renaming-a-column-and-reordering-columns-are-separate-w")}</p>
-          {columns.map((col, idx) => (
+          <p className="text-xs text-muted-foreground">{tr("gui-presentation-draft-hint")}</p>
+          {presentationColumns.map((col, idx) => (
             <div key={col.column_id} className="flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:flex-wrap md:items-center">
               <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[160px]">{col.name}</span>
               <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">{col.field_type}</span>
-              <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder={tr("gui-alias")} className="w-full md:w-[180px]" disabled={!col.renameable || !tableIsWritable} />
-              <Button size="sm" disabled={!col.renameable || !tableIsWritable || (stagedAliases[col.column_id] ?? col.name) === col.name || !(stagedAliases[col.column_id] ?? col.name).trim()} onClick={() => renameColumn(col.column_id, stagedAliases[col.column_id] ?? col.name)}>{tr("td-rename-button")}</Button>
+              <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder={tr("gui-alias")} className="w-full md:w-[180px]" disabled={busy || !col.renameable || !tableIsWritable} />
               <Button
                 size="sm"
                 variant="outline"
@@ -757,8 +857,8 @@ export default function DesignPage() {
                 {col.hidden_from_forms ? tr("td-show-in-forms") : tr("td-hide-from-forms")}
               </Button>
               <div className="flex flex-wrap gap-1 md:ml-auto">
-                <Button size="icon" variant="ghost" disabled={idx === 0 || !tableIsWritable} onClick={() => moveColumn(col.column_id, -1)}><ArrowUp className="h-4 w-4" /></Button>
-                <Button size="icon" variant="ghost" disabled={idx === columns.length - 1 || !tableIsWritable} onClick={() => moveColumn(col.column_id, 1)}><ArrowDown className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" disabled={busy || idx === 0 || !tableIsWritable} onClick={() => moveColumn(col.column_id, -1)}><ArrowUp className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" disabled={busy || idx === presentationColumns.length - 1 || !tableIsWritable} onClick={() => moveColumn(col.column_id, 1)}><ArrowDown className="h-4 w-4" /></Button>
               </div>
               {col.option_value_aliases.length > 0 && (
                 <div className="w-full space-y-2 border-t pt-3">
@@ -789,6 +889,45 @@ export default function DesignPage() {
               )}
             </div>
           ))}
+          {tableIsWritable && columns.length > 0 && (
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+              {presentationDirty && <span className="mr-auto text-xs text-muted-foreground">{tr("gui-presentation-unsaved")}</span>}
+              <Button variant="outline" disabled={busy || !presentationDirty} onClick={resetPresentation}>{tr("td-order-reset")}</Button>
+              <Button disabled={busy || !presentationDirty} onClick={savePresentation}>{tr("common-save")}</Button>
+            </div>
+          )}
+
+          <Card>
+            <CardHeader className="pb-5">
+              <CardTitle>{tr("builder-row-display")}</CardTitle>
+              <CardDescription>{tr("builder-row-display-hint").replace(/<\/?code>/g, "")}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+                  <Checkbox checked={stagedRowDisplayColumns.length === 0} disabled={busy || !tableIsWritable} onCheckedChange={() => toggleRowDisplayColumn("id")} />
+                  <code className="font-mono font-semibold">id</code>
+                </Label>
+                {rowDisplayCandidates.map((column) => {
+                  const position = stagedRowDisplayColumns.indexOf(column.name);
+                  return (
+                    <Label key={column.column_id} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+                      <Checkbox checked={position !== -1} disabled={busy || !tableIsWritable} onCheckedChange={() => toggleRowDisplayColumn(column.name)} />
+                      <code className="min-w-0 flex-1 truncate font-mono font-semibold" title={column.name}>{column.name}</code>
+                      {position !== -1 && <Badge variant="secondary" className="tabular-nums">{position + 1}</Badge>}
+                    </Label>
+                  );
+                })}
+              </div>
+              {tableIsWritable && (
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+                  {rowDisplayDirty && <span className="mr-auto text-xs text-muted-foreground">{tr("gui-row-display-unsaved")}</span>}
+                  <Button variant="outline" disabled={busy || !rowDisplayDirty} onClick={() => setStagedRowDisplayColumns(rowDisplayColumns)}>{tr("td-order-reset")}</Button>
+                  <Button disabled={busy || !rowDisplayDirty} onClick={saveRowDisplayColumns}>{tr("common-save")}</Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="profile" className="space-y-4">

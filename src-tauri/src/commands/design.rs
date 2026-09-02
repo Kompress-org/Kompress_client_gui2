@@ -156,6 +156,20 @@ pub async fn set_column_presentation(state: State<'_, AppState>, payload: serde_
 }
 
 #[tauri::command]
+pub async fn set_row_display_columns(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
+  let (channel, token) = {
+    let g = state.grpc.lock().unwrap();
+    let c = g.as_ref().ok_or("not connected")?;
+    (c.channel.clone(), c.auth_token.clone())
+  };
+  let req: common::proto::komp_ac::table_definition::SetRowDisplayColumnsRequest = serde_json::from_value(payload).map_err(|e| e.to_string())?;
+  let req = komp_app::transport::authenticated_request(token.as_deref(), req).map_err(|e| format!("{e:#}"))?;
+  let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+  let resp = client.set_row_display_columns(req).await.map_err(|e| format!("{e:#}"))?;
+  serde_json::to_value(resp.into_inner()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn set_column_option_aliases(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
