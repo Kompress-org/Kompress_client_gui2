@@ -1403,7 +1403,7 @@ schema-err-currency-code = Currency must be a three-letter ISO-4217 code
 schema-err-profile-only-type = A shared table cannot use { $type }: it posts to one profile's books, and a shared table belongs to every profile.
 schema-err-shared-ql = Column `{ $name }`: a shared table cannot keep a quantity ledger, which belongs to one profile.
 schema-err-profile-reserved = That profile name is reserved by PostgreSQL.
-schema-err-table-name-too-long = Table name cannot be longer than { $limit } characters, because the indexes on its columns are named after it.
+schema-err-table-name-too-long = Table name cannot be longer than { $limit } UTF-8 bytes.
 schema-err-table-name-reserved = `{ $name }` is the name of a table every profile is given, so it cannot be reused.
 
 error-identifier-empty = { $label } cannot be empty.
@@ -1413,8 +1413,6 @@ error-identifier-underscore = { $label } cannot start with an underscore.
 error-identifier-number = { $label } cannot start with a number.
 error-identifier-too-long = { $label } cannot be longer than { $limit } characters.
 error-identifier-charset = { $label } may only use lowercase letters, digits and underscores.
-error-table-name-charset = { $label } may only use ASCII letters, digits, underscores and hyphens.
-error-table-name-boundary = { $label } must start and end with a letter or number.
 error-alias-charset = { $label } must contain a letter, number, punctuation mark or non-emoji symbol, and cannot contain control characters.
 error-alias-too-long = { $label } cannot be longer than { $limit } UTF-8 bytes.
 error-identifier-reserved = { $label } uses a reserved name.

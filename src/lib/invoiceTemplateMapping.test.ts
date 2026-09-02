@@ -32,11 +32,11 @@ test("maps shuffled invoice paths to semantic accounting roles", () => {
 test("accepts server-compatible table names and compares their identity case-insensitively", () => {
   const draft = createInvoiceTemplateMapping(["invoice.number", "Items[].description"], "Invoice");
   draft.tables[0].tableName = "INVOICE";
-  draft.tables[1].tableName = "Invoice-Lines";
+  draft.tables[1].tableName = "Invoice Lines (€)!";
 
   const payload = buildInvoiceTemplateMapping(draft, "demo", "Invoice");
   assert.equal(payload.tables[0].definition.table_name, "INVOICE");
-  assert.equal(payload.tables[1].definition.table_name, "Invoice-Lines");
+  assert.equal(payload.tables[1].definition.table_name, "Invoice Lines (€)!");
   assert.equal(payload.tables[1].definition.columns[0].field_type, "link(INVOICE)");
 
   draft.tables[1].tableName = "invoice";

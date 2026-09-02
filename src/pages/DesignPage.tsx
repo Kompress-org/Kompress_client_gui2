@@ -144,6 +144,14 @@ export default function DesignPage() {
   );
   const isInvoiceTemplateEnabled = (name: string) => enabledTemplateNames.has(name.trim().toLocaleLowerCase());
 
+  function selectDocumentProfile(nextProfile: string) {
+    if (nextProfile === profile) return;
+    setError("");
+    setOk("");
+    ws.setSelectedProfile(nextProfile);
+    ws.setSelectedTable("", "");
+  }
+
   function clearTemplatePreview() {
     setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
     setTemplatePreviewCompiler("");
@@ -804,7 +812,18 @@ export default function DesignPage() {
 
         <TabsContent value="documents" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>{tr("gui-table-from-invoice-template")}</CardTitle><CardDescription>{tr("gui-generates-a-table-family-from-a-typst-invoice-template-")}</CardDescription></CardHeader>
+            <CardHeader>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                <div className="min-w-0 flex-1"><CardTitle>{tr("gui-table-from-invoice-template")}</CardTitle><CardDescription>{tr("gui-generates-a-table-family-from-a-typst-invoice-template-")}</CardDescription></div>
+                <div className="w-full space-y-1 sm:w-56">
+                  <Label>{tr("analytics-profile")}</Label>
+                  <Select value={profile} onValueChange={selectDocumentProfile} disabled={busy}>
+                    <SelectTrigger className="w-full"><SelectValue placeholder={tr("gui-choose-profile")} /></SelectTrigger>
+                    <SelectContent>{Array.from(new Set([profile, ...ws.profiles].filter(Boolean))).map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </CardHeader>
             <CardContent className="space-y-5">
               <section className="space-y-3 rounded-lg border bg-muted/20 p-4">
                 <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{tr("invoice-use-published-heading")}</h3><Badge variant="secondary">{templateCatalogue.length}</Badge><Button size="sm" variant="ghost" className="ml-auto" onClick={loadInvoiceCatalogue}>{tr("gui-refresh")}</Button></div>

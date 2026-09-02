@@ -1413,7 +1413,7 @@ schema-err-currency-code = Mena musí byť trojpísmenový kód ISO-4217
 schema-err-profile-only-type = Zdieľaná tabuľka nemôže používať { $type }: účtuje do denníka jedného profilu a zdieľaná tabuľka patrí každému profilu.
 schema-err-shared-ql = Stĺpec `{ $name }`: zdieľaná tabuľka nemôže viesť kvantitatívnu evidenciu, ktorá patrí jednému profilu.
 schema-err-profile-reserved = Tento názov profilu je vyhradený PostgreSQL.
-schema-err-table-name-too-long = Názov tabuľky nemôže byť dlhší ako { $limit } znakov, pretože indexy jej stĺpcov sú pomenované po nej.
+schema-err-table-name-too-long = Názov tabuľky nemôže byť dlhší ako { $limit } bajtov UTF-8.
 schema-err-table-name-reserved = `{ $name }` je názov tabuľky, ktorú dostane každý profil, takže ho nemožno použiť.
 
 error-identifier-empty = { $label } nemôže byť prázdne.
@@ -1423,8 +1423,6 @@ error-identifier-underscore = { $label } nesmie začínať podčiarkovníkom.
 error-identifier-number = { $label } nesmie začínať číslom.
 error-identifier-too-long = { $label } nesmie byť dlhšie ako { $limit } znakov.
 error-identifier-charset = { $label } môže obsahovať len malé písmená, číslice a podčiarkovník.
-error-table-name-charset = { $label } môže obsahovať len ASCII písmená, číslice, podčiarkovníky a pomlčky.
-error-table-name-boundary = { $label } musí začínať a končiť písmenom alebo číslicou.
 error-alias-charset = { $label } musí obsahovať písmeno, číslo, interpunkciu alebo symbol mimo emoji a nesmie obsahovať riadiace znaky.
 error-alias-too-long = { $label } nesmie byť dlhšie ako { $limit } bajtov UTF-8.
 error-identifier-reserved = { $label } používa vyhradený názov.

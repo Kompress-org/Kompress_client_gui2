@@ -1,0 +1,19 @@
+{
+  "customer": {
+    "name": "Example Company",
+    "state": "Slovakia",
+    "town": "Bratislava"
+  },
+  "surname": "Novak",
+  "telephone": "+421900123456",
+  "items": [
+    {
+      "good": {
+        "good_name": "Laptop",
+        "price": "900",
+        "quantity": "1"
+      }
+    }
+  ]
+}
+
