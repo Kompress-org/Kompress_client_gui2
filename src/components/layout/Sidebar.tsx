@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   House, Table2, Database, Search, FileInput, FileOutput, Files, History, Printer,
-  ShieldCheck, Palette, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined, ServerCog,
+  ShieldCheck, Palette, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined, ServerCog, CircleAlert,
   Ellipsis, ChevronsDown, ChevronsUp, PanelLeftClose, PanelLeftOpen, Settings, LogOut, ChevronDown, LayoutDashboard, X,
 } from "lucide-react";
 import { useState, useMemo } from "react";
@@ -22,6 +22,7 @@ import {
   canOpenAdmin,
   canOpenPermissions,
   canReadExchangeRates,
+  canReadInternalErrors,
   canTransferAnything,
   STRUCT_SCRIPT,
   STRUCT_TABLE,
@@ -68,6 +69,7 @@ const admin: NavItem[] = [
   { to: "/logic", labelKey: "nav-table-logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
   { to: "/validation", labelKey: "nav-validations", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
   { to: "/exchange-rates", labelKey: "nav-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
+  { to: "/errors", labelKey: "nav-errors", icon: CircleAlert, needPerm: canReadInternalErrors },
   { to: "/server", labelKey: "nav-server", icon: ServerCog },
 ];
 

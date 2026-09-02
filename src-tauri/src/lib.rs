@@ -28,6 +28,8 @@ pub fn run() {
       commands::connection::set_endpoint,
       commands::connection::test_connection,
       commands::health::get_server_health,
+      commands::diagnostics::list_internal_errors,
+      commands::diagnostics::get_internal_error,
       commands::backup::start_backup,
       commands::backup::start_backup_check,
       commands::backup::start_database_dump,

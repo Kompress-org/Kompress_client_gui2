@@ -31,6 +31,7 @@ import {
   ListChecks,
   ArrowLeftRight,
   ServerCog,
+  CircleAlert,
   Settings,
 } from "lucide-react";
 import {
@@ -38,6 +39,7 @@ import {
   canOpenAdmin,
   canOpenPermissions,
   canReadExchangeRates,
+  canReadInternalErrors,
   canTransferAnything,
   STRUCT_SCRIPT,
   STRUCT_TABLE,
@@ -98,6 +100,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     { label: tr("msg-table-logic"), to: "/logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
     { label: tr("msg-validations"), to: "/validation", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
     { label: tr("msg-exchange-rates"), to: "/exchange-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
+    { label: tr("nav-errors"), to: "/errors", icon: CircleAlert, needPerm: canReadInternalErrors },
     { label: tr("nav-server"), to: "/server", icon: ServerCog },
   ];
 

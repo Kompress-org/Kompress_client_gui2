@@ -23,6 +23,7 @@ export const STRUCT_ROLE = "struct:role";
 export const STRUCT_USER = "struct:user";
 export const STRUCT_ACCOUNTING = "struct:accounting";
 export const STRUCT_BACKUP = "struct:backup";
+export const DIAGNOSTICS_INTERNAL_ERRORS = "diagnostics:internal-errors";
 
 export function canManage(perms: Permission[], area: string): boolean {
   return permissionsPermit(perms, area, "manage");
@@ -47,6 +48,10 @@ export function canTransferAnything(perms: Permission[], action: "import" | "exp
 
 export function canReadExchangeRates(perms: Permission[]): boolean {
   return permissionsPermit(perms, "exchange-rates:*", "read");
+}
+
+export function canReadInternalErrors(perms: Permission[]): boolean {
+  return permissionsPermit(perms, DIAGNOSTICS_INTERNAL_ERRORS, "read");
 }
 
 export function permitsTable(perms: Permission[], profile: string, table: string, action: string): boolean {
@@ -96,6 +101,7 @@ export const ADMIN_ROUTES = new Set([
   "/exchange-rates",
   "/analytics",
   "/server",
+  "/errors",
   "/import",
   "/export",
 ]);

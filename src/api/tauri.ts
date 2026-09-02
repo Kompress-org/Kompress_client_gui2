@@ -30,6 +30,27 @@ export type CreateTableRequest = {
   generated_aliases: GeneratedColumnAlias[];
 };
 export type CreateTableResponse = { success: boolean; sql: string };
+export type InternalError = {
+  reference_id: string;
+  user_id: string;
+  username: string;
+  grpc_method: string;
+  detail: string;
+  occurred_at_unix_milliseconds: number;
+};
+export type ListInternalErrorsRequest = {
+  reference_id: string;
+  user_id: string;
+  username: string;
+  grpc_method: string;
+  occurred_from_unix_seconds: number;
+  occurred_to_unix_seconds: number;
+  sort: number;
+  descending: boolean;
+  limit: number;
+  offset: number;
+};
+export type ListInternalErrorsResponse = { errors: InternalError[]; total_count: number };
 const wireRecordId = (id: RecordId) => String(id);
 
 export const api = {
@@ -57,6 +78,8 @@ export const api = {
     invoke<void>("change_password", { current, replacement, confirmation }),
   restoreSession: () => invoke<AuthSession | null>("restore_session"),
   getAuthorization: () => invoke<any>("get_authorization"),
+  listInternalErrors: (payload: ListInternalErrorsRequest) => invoke<ListInternalErrorsResponse>("list_internal_errors", { payload }),
+  getInternalError: (referenceId: string) => invoke<InternalError>("get_internal_error", { referenceId }),
 
   listProfiles: () => invoke<string[]>("list_profiles"),
   getProfileTree: () => invoke<any>("get_profile_tree"),

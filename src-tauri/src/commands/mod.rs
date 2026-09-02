@@ -5,6 +5,7 @@ pub mod backup;
 pub mod catalog;
 pub mod connection;
 pub mod design;
+pub mod diagnostics;
 pub mod documents;
 pub mod health;
 pub mod history;
