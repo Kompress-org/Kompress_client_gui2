@@ -222,9 +222,9 @@ export default function BuilderPage() {
     if (global && columns.some((c) => ["account","accounting","accounting_transfer"].includes((c.field_type ?? "").toLowerCase()))) { setError(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
     setBusy(true);
     try {
-      const res: any = await api.createTable({
+      const res = await api.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => ({ name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 : 0 })),
+        columns: columns.map((c) => ({ name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: 0 as const })),
         indexes: columns.filter((c) => c.indexed).map((c) => c.name),
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -232,9 +232,10 @@ export default function BuilderPage() {
         global,
         rate_source_id: newProfile ? rateSource.trim().toLowerCase() : "",
         foreign_currencies: newProfile ? foreignCurrencies.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) : [],
+        generated_aliases: [],
       });
       if (res.success) { setColumns([]); setRowDisplayColumns([]); setTableName(""); setOk(tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" })); }
-      else setError(res.sql || (res.message ? translateError(res.message) : tr("ui-the-backend-refused-the-table")));
+      else setError(res.sql || tr("ui-the-backend-refused-the-table"));
     } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
   }
 

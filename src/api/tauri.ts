@@ -7,6 +7,29 @@ export type ResolvedTheme = { name: string; variables: Record<string, string>; d
 export type SearchHit = { id: string; position?: number | string | null; [key: string]: unknown };
 export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits?: number };
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
+export type GeneratedColumnAlias = { generated_name: string; alias: string };
+export type TableColumnDefinition = {
+  name: string;
+  field_type: string;
+  rounding: 0 | 1;
+  quantity_ledger: boolean;
+  currency: string;
+  required: boolean;
+  boolean_ledger: 0 | 1 | 2;
+};
+export type CreateTableRequest = {
+  table_name: string;
+  columns: TableColumnDefinition[];
+  indexes: string[];
+  profile_name: string;
+  row_display_columns: string[];
+  accounting_currency: string;
+  rate_source_id: string;
+  foreign_currencies: string[];
+  global: boolean;
+  generated_aliases: GeneratedColumnAlias[];
+};
+export type CreateTableResponse = { success: boolean; sql: string };
 const wireRecordId = (id: RecordId) => String(id);
 
 export const api = {
@@ -124,7 +147,7 @@ export const api = {
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),
   setColumnOptionAliases: (payload: any) => invoke<any>("set_column_option_aliases", { payload }),
   setColumnFormVisibility: (payload: any) => invoke<any>("set_column_form_visibility", { payload }),
-  createTable: (payload: any) => invoke<any>("create_table", { payload }),
+  createTable: (payload: CreateTableRequest) => invoke<CreateTableResponse>("create_table", { payload }),
   listColumnTypes: () => invoke<any>("list_column_types"),
 
   getTableScripts: (profileName: string, tableName: string) => invoke<any>("get_table_scripts", { profileName, tableName }),
