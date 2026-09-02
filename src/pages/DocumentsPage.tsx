@@ -1,5 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -12,9 +12,10 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
-import { Files, FileText, Download, Eye, RefreshCw, SearchX, Database, ChevronLeft, ChevronRight, FileDown, Save, ExternalLink } from "lucide-react";
+import { Files, FileText, Download, Eye, RefreshCw, SearchX, ChevronLeft, ChevronRight, FileDown, Save, ExternalLink } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceFileStem, invoiceIdentifier } from "@/lib/invoiceIdentity";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -30,8 +31,11 @@ export default function DocumentsPage() {
   const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedDocumentId = searchParams.get("document") ?? "";
-  const profile = ws.selectedProfileForTable || ws.selectedProfile;
-  const table = ws.selectedTable;
+  const workspaceProfile = ws.selectedProfileForTable || ws.selectedProfile;
+  const workspaceTable = ws.selectedTable;
+  const [profile, setProfile] = useState(workspaceProfile);
+  const [table, setTable] = useState(workspaceTable);
+  const [availableTables, setAvailableTables] = useState<string[]>([]);
   const [scope, setScope] = useState<"table" | "profile">(table ? "table" : "profile");
   const [docs, setDocs] = useState<any[]>([]);
   const [filter, setFilter] = useState("");
@@ -50,6 +54,12 @@ export default function DocumentsPage() {
   const [pdfUrl, setPdfUrl] = useState("");
   const [compilerVersion, setCompilerVersion] = useState("");
   const [compilerMismatch, setCompilerMismatch] = useState("");
+  const loadRequest = useRef(0);
+  const catalogRequest = useRef(0);
+  const availableProfiles = useMemo(
+    () => Array.from(new Set([profile, workspaceProfile, ...ws.profiles].filter(Boolean))).sort(),
+    [profile, workspaceProfile, ws.profiles],
+  );
   const invoiceReviewData = useMemo(() => {
     try {
       const data = JSON.parse(content);
@@ -66,10 +76,14 @@ export default function DocumentsPage() {
 
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
 
-  async function load(requestedScope: "table" | "profile" = scope) {
-    if (!profile) { setError(tr("msg-choose-a-profile")); return; }
+  async function load(requestedScope: "table" | "profile" = scope, targetProfile = profile, targetTable = table) {
+    const request = ++loadRequest.current;
+    if (!targetProfile) { setError(tr("msg-choose-a-profile")); return; }
     setBusy(true); setError("");
-    try { const res = await api.listDocuments(profile, requestedScope === "table" && table ? table : null); setDocs(res.documents ?? res ?? []); } catch(e:any){ setError(translateError(e)); } finally { setBusy(false); }
+    try {
+      const res = await api.listDocuments(targetProfile, requestedScope === "table" && targetTable ? targetTable : null);
+      if (request === loadRequest.current) setDocs(res.documents ?? res ?? []);
+    } catch(e:any){ if (request === loadRequest.current) setError(translateError(e)); } finally { if (request === loadRequest.current) setBusy(false); }
   }
 
   function clearDocumentSelection() {
@@ -85,13 +99,62 @@ export default function DocumentsPage() {
   }
 
   useEffect(() => {
-    clearDocumentSelection();
-    const nextScope = table ? "table" : "profile";
-    setScope(nextScope);
-    if (profile) load(nextScope);
-    else setDocs([]);
+    if (ws.profiles.length === 0) {
+      void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
+    }
+    // The workspace selection supplies defaults; Documents owns its explicit filters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, table]);
+  }, []);
+
+  useEffect(() => {
+    if (!profile && availableProfiles[0]) setProfile(availableProfiles[0]);
+  }, [availableProfiles, profile]);
+
+  useEffect(() => {
+    const request = ++catalogRequest.current;
+    clearDocumentSelection();
+    if (!profile) { setAvailableTables([]); setTable(""); setDocs([]); return; }
+    void api.getTableCatalog(profile).then((catalog: any) => {
+      if (request !== catalogRequest.current) return;
+      const tableNames = Array.from(new Set<string>((catalog?.tables ?? []).map((candidate: any) => String(candidate.name ?? "")).filter(Boolean))).sort();
+      const nextTable = tableNames.includes(table)
+        ? table
+        : profile === workspaceProfile && tableNames.includes(workspaceTable) ? workspaceTable : tableNames[0] ?? "";
+      const nextScope = nextTable ? "table" : "profile";
+      setAvailableTables(tableNames);
+      setTable(nextTable);
+      setScope(nextScope);
+      void load(nextScope, profile, nextTable);
+    }).catch((cause: any) => {
+      if (request !== catalogRequest.current) return;
+      setAvailableTables([]);
+      setTable("");
+      setScope("profile");
+      setBusy(false);
+      setError(translateError(cause));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile]);
+
+  function selectProfile(value: string) {
+    if (value === profile || !confirmDiscardUnsavedChanges(content !== savedContent)) return;
+    loadRequest.current += 1;
+    setProfile(value);
+    setTable("");
+    setAvailableTables([]);
+    setScope("profile");
+    setDocs([]);
+    setBusy(false);
+    clearDocumentSelection();
+  }
+
+  function selectTable(value: string) {
+    if (value === table || !confirmDiscardUnsavedChanges(content !== savedContent)) return;
+    setTable(value);
+    setScope("table");
+    clearDocumentSelection();
+    void load("table", profile, value);
+  }
 
   useEffect(() => {
     if (!profile || !requestedDocumentId) return;
@@ -204,24 +267,6 @@ export default function DocumentsPage() {
     } catch(e:any){ setError(translateError(e)); }
   }
 
-  if (!profile) {
-    return (
-      <div className="space-y-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Files className="h-6 w-6 text-primary" />{tr("nav-documents")}</h1>
-          <p className="text-sm text-muted-foreground">{tr("gui-row-document-listing-exact-snapshot-version-opening-and")}</p>
-        </div>
-        <Card className="border-dashed">
-          <CardContent className="py-10 text-center space-y-2">
-            <Database className="mx-auto h-8 w-8 text-muted-foreground" />
-            <p className="text-sm font-medium">{tr("msg-choose-a-profile")}</p>
-            <Button size="sm" variant="outline" onClick={() => nav("/home")}>{tr("nav-home")}</Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
   return (
     <div data-dirty={content !== savedContent ? "true" : undefined} className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div className="flex flex-wrap items-end gap-3">
@@ -235,6 +280,24 @@ export default function DocumentsPage() {
           <Button variant="outline" size="sm" onClick={() => void load()} disabled={busy}><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />{tr("gui-refresh")}</Button>
         </div>
       </div>
+      <Card>
+        <CardContent className="grid gap-3 pt-6 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="documents-profile">{tr("documents-profile")}</Label>
+            <Select value={profile} onValueChange={selectProfile} disabled={availableProfiles.length === 0}>
+              <SelectTrigger id="documents-profile"><SelectValue placeholder={tr("documents-profile-placeholder")} /></SelectTrigger>
+              <SelectContent>{availableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="documents-table">{tr("documents-table")}</Label>
+            <Select value={table} onValueChange={selectTable} disabled={!profile || availableTables.length === 0}>
+              <SelectTrigger id="documents-table"><SelectValue placeholder={tr("documents-table-placeholder")} /></SelectTrigger>
+              <SelectContent>{availableTables.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
       {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
       {success && <Alert><AlertDescription className="whitespace-pre-wrap">{success}</AlertDescription></Alert>}
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
