@@ -12,8 +12,10 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ArrowUp, ArrowDown } from "lucide-react";
+import { toast } from "sonner";
 import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
+import { showErrorDialog } from "@/lib/errorDialog";
 
 const TYPE_DISPLAY_ORDER = [
   "text",
@@ -60,7 +62,6 @@ export default function BuilderPage() {
   const [pendingQuantityLedger, setPendingQuantityLedger] = useState(false);
   const [pendingRequired, setPendingRequired] = useState(false);
   const [pendingRounded, setPendingRounded] = useState(false);
-  const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
   const [types, setTypes] = useState<string[]>([]);
@@ -139,33 +140,34 @@ export default function BuilderPage() {
       const srcs: string[] = (sources.sources ?? []).map((s: any) => s.id ?? s).sort();
       setRateSources(srcs);
       if (!rateSource && srcs[0]) setRateSource(srcs[0]);
-    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
+    } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
   }
 
   function stageColumn() {
+    setOk("");
     const selectedType = pendingType.trim().toLowerCase();
     const t = (typeGroups[selectedType]?.length ? pendingGroupType : selectedType).trim().toLowerCase();
-    if (!t) { setError(tr("schema-err-both-name-type")); return; }
+    if (!t) { showErrorDialog(tr("schema-err-both-name-type")); return; }
     const meta = typeMeta[t] ?? {};
     const isCompound = !!meta.compound;
     const name = isCompound ? t : pendingName.trim();
     if (!hasValidColumnDisplayNameBoundary(name)) {
-      setError(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha")); return;
+      showErrorDialog(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha")); return;
     }
-    if (columns.some((c) => c.name === name)) { setError(tr("dynamic-column-name-is-already-in-the-draft", { name: name })); return; }
+    if (columns.some((c) => c.name === name)) { showErrorDialog(tr("dynamic-column-name-is-already-in-the-draft", { name: name })); return; }
     const fieldType = t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : t;
-    if (t === "link" && (!pendingLinkTarget || pendingLinkTarget === tableName)) { setError(tr("msg-choose-another-table-as-the-link-target")); return; }
+    if (t === "link" && (!pendingLinkTarget || pendingLinkTarget === tableName)) { showErrorDialog(tr("msg-choose-another-table-as-the-link-target")); return; }
     const currency = pendingCurrency.trim().toUpperCase();
     const requiresCurrency = !!meta.requires_currency || !!meta.requiresCurrency;
-    if (requiresCurrency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { setError(tr("msg-money-and-accounting-columns-require-a-three-letter-cur")); return; }
-    if (!requiresCurrency && currency) { setError(tr("msg-only-money-and-accounting-columns-take-a-currency")); return; }
+    if (requiresCurrency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { showErrorDialog(tr("msg-money-and-accounting-columns-require-a-three-letter-cur")); return; }
+    if (!requiresCurrency && currency) { showErrorDialog(tr("msg-only-money-and-accounting-columns-take-a-currency")); return; }
     const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
-    if (pendingQuantityLedger && !allowsQL) { setError(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
+    if (pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
       name, field_type: fieldType, indexed: !isCompound && t !== "link" && pendingIndexed, quantity_ledger: pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: requiresCurrency && pendingRounded, currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
     }]);
-    setPendingName(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); setError(""); setOk(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); setOk(tr("msg-column-staged"));
   }
 
   function generatedColumnsFor(column: any) {
@@ -215,13 +217,14 @@ export default function BuilderPage() {
   }
 
   async function create() {
-    if (!hasValidTableNameSyntax(tableName.trim())) { setError(tr("msg-invalid-or-reserved-table-name")); return; }
+    setOk("");
+    if (!hasValidTableNameSyntax(tableName.trim())) { showErrorDialog(tr("msg-invalid-or-reserved-table-name")); return; }
     const effProfile = global ? "" : newProfile ? newProfileName.trim() : profile.trim();
-    if (!global && (!effProfile || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { setError(tr("msg-choose-or-enter-a-valid-profile-name")); return; }
-    if (columns.length === 0) { setError(tr("msg-add-at-least-one-column")); return; }
+    if (!global && (!effProfile || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { showErrorDialog(tr("msg-choose-or-enter-a-valid-profile-name")); return; }
+    if (columns.length === 0) { showErrorDialog(tr("msg-add-at-least-one-column")); return; }
     const acctCurr = accountingCurrency.trim().toUpperCase();
-    if (newProfile && (acctCurr.length !== 3 || !/^[A-Z]{3}$/.test(acctCurr))) { setError(tr("msg-a-new-profile-requires-a-three-letter-accounting-curren")); return; }
-    if (global && columns.some((c) => ["account","accounting","accounting_transfer"].includes((c.field_type ?? "").toLowerCase()))) { setError(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
+    if (newProfile && (acctCurr.length !== 3 || !/^[A-Z]{3}$/.test(acctCurr))) { showErrorDialog(tr("msg-a-new-profile-requires-a-three-letter-accounting-curren")); return; }
+    if (global && columns.some((c) => ["account","accounting","accounting_transfer"].includes((c.field_type ?? "").toLowerCase()))) { showErrorDialog(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
     setBusy(true);
     try {
       const res = await api.createTable({
@@ -236,9 +239,11 @@ export default function BuilderPage() {
         foreign_currencies: newProfile ? foreignCurrencies.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) : [],
         generated_aliases: [],
       });
-      if (res.success) { setColumns([]); setRowDisplayColumns([]); setTableName(""); setOk(tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" })); }
-      else setError(res.sql || tr("ui-the-backend-refused-the-table"));
-    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
+      if (res.success) {
+        const message = tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" });
+        setColumns([]); setRowDisplayColumns([]); setTableName(""); setOk(message); toast.success(message);
+      } else showErrorDialog(res.sql || tr("ui-the-backend-refused-the-table"));
+    } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
   }
 
   const rowDisplayCandidates = rowDisplayNamesFor(columns);
@@ -258,7 +263,6 @@ export default function BuilderPage() {
         <h1 className="text-2xl font-bold tracking-tight">{tr("builder-create-table")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{tr("gui-port-of-the-slint-builder-shared-global-new-profile-and")}</p>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
 
       <Card>
@@ -419,7 +423,7 @@ export default function BuilderPage() {
       </Card>
 
       <div className="flex justify-end">
-        <Button size="lg" disabled={busy || columns.length === 0 || !tableName.trim()} onClick={create} className="w-full px-8 sm:w-auto sm:min-w-44">{busy ? tr("msg-creating") : tr("msg-create-table")}</Button>
+        <Button size="lg" disabled={busy} onClick={create} className="w-full px-8 sm:w-auto sm:min-w-44">{busy ? tr("msg-creating") : tr("msg-create-table")}</Button>
       </div>
     </div>
   );
