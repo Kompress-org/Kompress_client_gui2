@@ -48,6 +48,8 @@ import ServerPage from "@/pages/ServerPage";
 import { Menu, PanelLeftOpen } from "lucide-react";
 import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges } from "@/lib/unsaved";
+import { applicationErrorEvent, type ApplicationError } from "@/lib/errorDialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 function Protected({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
@@ -92,6 +94,7 @@ export default function App() {
   const loc = useLocation();
   const [ready, setReady] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [applicationError, setApplicationError] = useState<ApplicationError | null>(null);
   const { t } = useTranslation();
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
   const mobileDrawer = useRef<HTMLDivElement>(null);
@@ -143,6 +146,12 @@ export default function App() {
     };
     window.addEventListener("beforeunload", handler);
     return () => { window.removeEventListener("beforeunload", handler); window.removeEventListener("focus", onFocus); };
+  }, []);
+
+  useEffect(() => {
+    const showApplicationError = (event: Event) => setApplicationError((event as CustomEvent<ApplicationError>).detail);
+    window.addEventListener(applicationErrorEvent, showApplicationError);
+    return () => window.removeEventListener(applicationErrorEvent, showApplicationError);
   }, []);
 
   useEffect(() => {
@@ -212,6 +221,15 @@ export default function App() {
 
   return (
     <TooltipProvider>
+      <Dialog open={applicationError !== null} onOpenChange={(open) => { if (!open) setApplicationError(null); }}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="text-destructive">{applicationError?.title || t("msg-error")}</DialogTitle>
+            <DialogDescription className="max-h-[min(60vh,32rem)] overflow-y-auto whitespace-pre-wrap break-words text-foreground">{applicationError?.message}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter><Button type="button" onClick={() => setApplicationError(null)}>{t("common-dismiss")}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div className="flex h-dvh w-full max-w-full overflow-hidden bg-background">
         <Sidebar />
         {mobileNavOpen && (

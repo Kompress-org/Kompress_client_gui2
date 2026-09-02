@@ -18,6 +18,7 @@ import { ThemePreviewCard } from "@/components/ThemePreviewCard";
 import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from "@/lib/settings/config";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { setLanguage, translate as tr, translateError, useTranslation } from "@/i18n";
+import { showErrorDialog } from "@/lib/errorDialog";
 
 const unsavedToastId = "settings-unsaved";
 const sessionDraftKey = "settings:session-draft";
@@ -265,7 +266,7 @@ export default function SettingsPage() {
             storeSessionDraft(null);
             toast.success(tr("msg-settings-saved"), { description: tr("msg-your-changes-were-written-to-config-toml") });
           })
-          .catch((error: any) => toast.error(tr("msg-settings-were-not-saved"), { description: translateError(error) })),
+          .catch((error: any) => showErrorDialog(translateError(error), tr("msg-settings-were-not-saved"))),
       },
       cancel: { label: tr("msg-dismiss"), onClick: () => {} },
       classNames: {
@@ -324,7 +325,7 @@ export default function SettingsPage() {
       }
       toast.success(tr("msg-settings-saved"), { description: tr("msg-your-changes-were-written-to-config-toml") });
     } catch (error: any) {
-      toast.error(tr("msg-settings-were-not-saved"), { description: translateError(error) });
+      showErrorDialog(translateError(error), tr("msg-settings-were-not-saved"));
     } finally {
       setSaving(false);
     }
@@ -351,7 +352,6 @@ export default function SettingsPage() {
     } catch (error: any) {
       const message = translateError(error);
       setConnectionError(message);
-      toast.error(tr("msg-connection-failed"), { description: message });
     } finally {
       setTestingConnection(false);
     }
@@ -513,7 +513,7 @@ export default function SettingsPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <Button variant="outline" disabled={testingConnection || !draft.endpoint.trim()} onClick={() => void testConnection()}>{testingConnection ? tr("msg-testing") : tr("msg-test-connection")}</Button>
                 {connectionResult && <span className="text-xs text-emerald-600">{tr("gui-connection-ready")}</span>}
-                {connectionError && <span className="min-w-0 break-words text-xs text-destructive">{connectionError}</span>}
+                {connectionError && <Alert variant="destructive"><AlertDescription>{connectionError}</AlertDescription></Alert>}
               </div>
               <div className="break-words text-xs text-muted-foreground">{tr("gui-active-endpoint")}<span className="break-all font-mono">{conn.endpoint}</span></div>
             </CardContent>

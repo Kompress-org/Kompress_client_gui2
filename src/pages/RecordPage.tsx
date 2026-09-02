@@ -1565,7 +1565,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       )}
 
       {confirmDelete && !viewingArchived && (
-        <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-2 py-2">
+        <Alert variant="destructive" inline className="flex flex-wrap items-center justify-between gap-2 py-2">
           <div className="text-xs"><AlertTitle className="text-xs">{tr("msg-delete-record")}{recordId} {tr("msg-permanently")}</AlertTitle><AlertDescription className="text-xs">{tr("gui-this-cannot-be-undone")}</AlertDescription></div>
           <div className="flex gap-1.5"><Button type="button" autoFocus variant="outline" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmDelete(false)}>{tr("gui-keep")}</Button><Button type="button" variant="destructive" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" disabled={busy || dirty} onClick={handleDelete}>{tr("td-tab-delete")}</Button></div>
         </Alert>

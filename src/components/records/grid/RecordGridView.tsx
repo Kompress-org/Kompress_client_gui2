@@ -14,6 +14,7 @@ import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -439,7 +440,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         <Button size="sm" className="h-8" onClick={addRow} disabled={loading || saving || !canInsert} title={!canInsert ? tr("record-permission-insert-required") : undefined}><Plus className="h-3.5 w-3.5" /> {tr("record-grid-new-row")}</Button>
       </div>
 
-      {error && <div className="border-b bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</div>}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {(!canInsert || !canUpdate) && <div className="border-b bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
         {[!canInsert ? tr("record-permission-insert-required") : "", !canUpdate ? tr("record-permission-update-required") : ""].filter(Boolean).join(" ")}
       </div>}
