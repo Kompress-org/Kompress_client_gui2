@@ -37,6 +37,7 @@ regex = "1"
 toml = "1"
 toml_edit = "0.25"
 time = "0.3"
+jiff = { version = "0.2.15", default-features = false, features = ["std", "tzdb-bundle-always"] }
 rust_decimal = { version = "1.42", features = ["maths", "serde"] }
 rusty-money = "0.5"
 phonenumber = "0.3"

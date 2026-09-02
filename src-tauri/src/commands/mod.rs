@@ -10,6 +10,7 @@ pub mod documents;
 pub mod health;
 pub mod history;
 pub mod import_export;
+pub mod import_workflow;
 pub mod logic;
 pub mod permissions;
 pub mod print;

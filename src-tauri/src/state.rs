@@ -6,6 +6,7 @@ pub struct AppState {
   pub grpc: Arc<Mutex<Option<GrpcClient>>>,
   pub endpoint: Arc<Mutex<String>>,
   pub auth_token: Arc<Mutex<Option<String>>>,
+  pub imports: crate::commands::import_workflow::ImportJobs,
 }
 
 impl AppState {
@@ -18,6 +19,7 @@ impl AppState {
       grpc: Arc::new(Mutex::new(None)),
       endpoint: Arc::new(Mutex::new(endpoint)),
       auth_token: Arc::new(Mutex::new(None)),
+      imports: crate::commands::import_workflow::ImportJobs::default(),
     }
   }
 }
