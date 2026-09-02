@@ -167,7 +167,7 @@ export default function BuilderPage() {
       name, field_type: fieldType, indexed: !isCompound && t !== "link" && pendingIndexed, quantity_ledger: pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: requiresCurrency && pendingRounded, currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
     }]);
-    setPendingName(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); setOk(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
   }
 
   function generatedColumnsFor(column: any) {
@@ -357,16 +357,21 @@ export default function BuilderPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="pb-5"><CardTitle>{tr("msg-columns-2")}{columns.length})</CardTitle>{columns.length > 0 && <p className="text-sm text-muted-foreground">{tr("builder-columns-order-hint")}</p>}</CardHeader>
-        <CardContent className="space-y-3">
+      <Card className="gap-2 py-3">
+        <CardHeader className="gap-1 px-4">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <CardTitle className="text-base">{tr("msg-columns-2")}{columns.length})</CardTitle>
+            {columns.length > 0 && <p className="text-xs text-muted-foreground">{tr("builder-columns-order-hint")}</p>}
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-2 px-3">
           {columns.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-add-at-least-one-column")}</p> : columns.map((col, idx) => {
             const isLink = String(col.field_type).toLowerCase().startsWith("link(");
             const indexable = !col.compound && !isLink;
             const generatedColumns = generatedColumnsFor(col);
             return (
-            <div key={idx} className="overflow-hidden rounded-lg border bg-muted/30">
-              <div className="flex flex-col items-start gap-3 p-4 sm:flex-row sm:items-center">
+            <div key={idx} className="overflow-hidden rounded-md border bg-muted/30">
+              <div className="flex flex-col items-start gap-2 p-2 sm:flex-row sm:items-center">
                 <span className="min-w-0 w-full break-words text-sm font-semibold sm:w-[200px]">{col.name}</span>
                 <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[200px]">{col.field_type}</span>
                 <div className="flex w-full items-center sm:w-[170px]">
@@ -377,21 +382,21 @@ export default function BuilderPage() {
                   {col.quantity_ledger && <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>}
                   {col.currency && <Badge variant="outline">{col.currency}, {col.rounded ? tr("td-money-half-up") : tr("td-money-exact")}</Badge>}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="icon" variant="ghost" disabled={idx === 0} aria-label={tr("builder-move-up", { name: col.name })} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
-                  <Button size="icon" variant="ghost" disabled={idx === columns.length - 1} aria-label={tr("builder-move-down", { name: col.name })} onClick={() => setColumns((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
-                  <Button size="sm" variant="ghost" onClick={() => removeColumn(idx)}>{tr("common-remove")}</Button>
+                <div className="flex flex-wrap gap-1">
+                  <Button size="icon-xs" variant="ghost" disabled={idx === 0} aria-label={tr("builder-move-up", { name: col.name })} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
+                  <Button size="icon-xs" variant="ghost" disabled={idx === columns.length - 1} aria-label={tr("builder-move-down", { name: col.name })} onClick={() => setColumns((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
+                  <Button size="xs" variant="ghost" onClick={() => removeColumn(idx)}>{tr("common-remove")}</Button>
                 </div>
               </div>
               {generatedColumns.map((generated) => (
-                <div key={generated.name} className="flex flex-col gap-2 border-t bg-muted/20 px-4 py-3 text-sm sm:flex-row sm:items-center sm:pl-10">
+                <div key={generated.name} className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8">
                   <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">↳ {generated.name}</span>
                   <span className="min-w-0 w-full break-words text-muted-foreground sm:w-[200px]">{generated.field_type ?? generated.fieldType}</span>
                   <span className="text-muted-foreground sm:w-[170px]">—</span>
                   <div className="flex flex-1 flex-wrap gap-2"><Badge variant="secondary">{tr("column-flag-generated-from", { source: col.field_type })}</Badge>{(generated.inherits_currency ?? generated.inheritsCurrency) && col.currency && <Badge variant="outline">{col.currency}, {col.rounded ? tr("td-money-half-up") : tr("td-money-exact")}</Badge>}</div>
                 </div>
               ))}
-              {String(col.field_type).toLowerCase() === "accounting" && <div className="flex flex-col gap-2 border-t bg-muted/20 px-4 py-3 text-sm sm:flex-row sm:items-center sm:pl-10"><span className="min-w-0 w-full break-words font-mono sm:w-[190px]">↳ account_id</span><span className="min-w-0 w-full text-muted-foreground sm:w-[200px]">BIGINT</span><span className="sm:w-[170px]"><Badge variant="secondary">{tr("td-indexed-automatically-tag")}</Badge></span><Badge variant="outline">{tr("column-flag-system")}</Badge></div>}
+              {String(col.field_type).toLowerCase() === "accounting" && <div className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8"><span className="min-w-0 w-full break-words font-mono sm:w-[190px]">↳ account_id</span><span className="min-w-0 w-full text-muted-foreground sm:w-[200px]">BIGINT</span><span className="sm:w-[170px]"><Badge variant="secondary">{tr("td-indexed-automatically-tag")}</Badge></span><Badge variant="outline">{tr("column-flag-system")}</Badge></div>}
             </div>
           );})}
         </CardContent>
