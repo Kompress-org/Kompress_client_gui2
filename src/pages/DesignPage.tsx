@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ArrowUp, ArrowDown, ShieldAlert, Wrench, History, Columns3, FileText } from "lucide-react";
+import { ArrowUp, ArrowDown, ShieldAlert, Wrench, History, Columns3, FileText, Plus, Save } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
@@ -43,6 +43,19 @@ type DetailColumn = {
   row_display: boolean;
   option_value_aliases: Array<{ value: string; alias: string }>;
 };
+
+const TYPE_DISPLAY_ORDER = [
+  "text", "boolean", "money", "account", "accounting", "accounting_transfer",
+  "int", "bigint", "numeric", "temporal", "duration", "period", "phone",
+  "iban", "email_address", "credit_card", "gtin", "link",
+];
+const PROFILE_ONLY_TYPES = ["account", "accounting", "accounting_transfer"];
+const ACCOUNTING_TYPES = ["account", "accounting", "accounting_transfer", "account_group", "account_balance_side", "account_statement_class"];
+
+function isAutomaticallyIndexedFieldType(fieldType: unknown): boolean {
+  const normalized = String(fieldType ?? "").trim().toLowerCase();
+  return normalized === "account" || normalized === "link" || normalized.startsWith("link(");
+}
 
 function isAutomaticallyIndexedColumn(column: DetailColumn): boolean {
   const fieldType = column.field_type.trim().toLowerCase();
@@ -99,17 +112,22 @@ export default function DesignPage() {
   const [columns, setColumns] = useState<DetailColumn[]>([]);
   const [availableTables, setAvailableTables] = useState<string[]>([]);
   const [columnTypes, setColumnTypes] = useState<string[]>([]);
+  const [columnTypeMeta, setColumnTypeMeta] = useState<Record<string, any>>({});
+  const [columnTypeGroups, setColumnTypeGroups] = useState<Record<string, string[]>>({});
+  const [currencyCodes, setCurrencyCodes] = useState<string[]>([]);
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [invoiceSourceTables, setInvoiceSourceTables] = useState<InvoiceSourceTable[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [hasData, setHasData] = useState(false);
   const [isSystemTable, setIsSystemTable] = useState(false);
+  const [isGlobalTable, setIsGlobalTable] = useState(false);
   const [rowVersion, setRowVersion] = useState(0);
   const [staged, setStaged] = useState<any[]>([]);
   const [newTableName, setNewTableName] = useState("");
 
   const [newName, setNewName] = useState("");
   const [newType, setNewType] = useState("text");
+  const [newGroupType, setNewGroupType] = useState("");
   const [newCurrency, setNewCurrency] = useState("");
   const [newRequired, setNewRequired] = useState(false);
   const [newIndexed, setNewIndexed] = useState(false);
@@ -174,6 +192,20 @@ export default function DesignPage() {
     () => columns.some((column) => (stagedRequired[column.column_id] ?? column.required) !== column.required),
     [columns, stagedRequired],
   );
+  const structuralDirty = useMemo(() => staged.length > 0
+    || columns.some((column) => column.selected_for_removal)
+    || (!!newTableName.trim() && newTableName.trim() !== table),
+  [columns, newTableName, staged, table]);
+  const visibleColumnTypes = useMemo(() => isGlobalTable ? columnTypes.filter((type) => {
+    const members = columnTypeGroups[type] ?? [];
+    return members.length ? members.some((member) => !PROFILE_ONLY_TYPES.includes(member)) : !PROFILE_ONLY_TYPES.includes(type);
+  }) : columnTypes, [columnTypeGroups, columnTypes, isGlobalTable]);
+  const newGroupMembers = useMemo(() => (columnTypeGroups[newType] ?? []).filter((member) => !isGlobalTable || !PROFILE_ONLY_TYPES.includes(member)), [columnTypeGroups, isGlobalTable, newType]);
+  const newConcreteType = newGroupMembers.length ? newGroupType : newType;
+  const newTypeMeta = columnTypeMeta[newConcreteType] ?? {};
+  const newAutomaticallyIndexed = isAutomaticallyIndexedFieldType(newConcreteType);
+  const newGroupLabel = newType === "gtin" ? tr("td-gtin-type") : newType === "accounting" ? tr("td-accounting-type") : tr("td-temporal-type");
+  const newGroupPlaceholder = newType === "gtin" ? tr("td-choose-gtin-length") : newType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
   const availableProfiles = useMemo(
     () => Array.from(new Set([profile, ...ws.profiles].filter(Boolean))).sort(),
     [profile, ws.profiles],
@@ -366,8 +398,33 @@ export default function DesignPage() {
         api.getTableCatalog(profile),
       ]);
       const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
-      const filtered = typeList.filter((t: any) => t.declarable !== false && !t.creation_only && !t.creationOnly).map((t: any) => t.name ?? t);
-      setColumnTypes(filtered.length ? filtered : ["text", "integer", "decimal", "date", "boolean", "money", "link"]);
+      const typeMeta: Record<string, any> = {};
+      const typeGroups: Record<string, string[]> = {};
+      const offeredTypes = new Set<string>();
+      typeList.forEach((candidate: any) => {
+        const name = String(candidate?.name ?? candidate ?? "").trim().toLowerCase();
+        if (!name) return;
+        const meta = typeof candidate === "object" ? candidate : {};
+        typeMeta[name] = meta;
+        if (meta.declarable === false || meta.creation_only || meta.creationOnly) return;
+        const catalogGroup = String(meta.group ?? "").trim().toLowerCase();
+        const group = ACCOUNTING_TYPES.includes(name) ? "accounting" : catalogGroup;
+        offeredTypes.add(group || name);
+        if (group) typeGroups[group] = [...(typeGroups[group] ?? []), name];
+      });
+      if (typeGroups.accounting) typeGroups.accounting.sort((left, right) => ACCOUNTING_TYPES.indexOf(left) - ACCOUNTING_TYPES.indexOf(right));
+      const sortedTypes = Array.from(offeredTypes).sort((left, right) => {
+        const leftIndex = TYPE_DISPLAY_ORDER.indexOf(left);
+        const rightIndex = TYPE_DISPLAY_ORDER.indexOf(right);
+        if (leftIndex === -1 && rightIndex === -1) return left.localeCompare(right);
+        if (leftIndex === -1) return 1;
+        if (rightIndex === -1) return -1;
+        return leftIndex - rightIndex;
+      });
+      setColumnTypes(sortedTypes.length ? sortedTypes : ["text", "int", "numeric", "temporal", "boolean", "money", "link"]);
+      setColumnTypeMeta(typeMeta);
+      setColumnTypeGroups(typeGroups);
+      setCurrencyCodes((types.currency_codes ?? types.currencyCodes ?? []).map(String));
       setAvailableTables(Array.from(new Set<string>((details.tables ?? []).map((candidate: any) => String(candidate.name)))).sort());
       const detail = table ? (details.tables ?? []).find((t: any) => t.name === table) : null;
       const targets: string[] = (catalog.tables ?? [])
@@ -393,6 +450,7 @@ export default function DesignPage() {
         setStagedRequired({});
         setHasData(false);
         setIsSystemTable(false);
+        setIsGlobalTable(false);
         setNewTableName("");
         return;
       }
@@ -403,6 +461,7 @@ export default function DesignPage() {
       setRowVersion(detail.row_version ?? detail.rowVersion ?? detail.row_version ?? detail.rowVersion ?? 0);
       setHasData(!!(detail.has_data ?? detail.hasData));
       setIsSystemTable((detail.table_kind ?? detail.tableKind) === "system");
+      setIsGlobalTable(!!detail.global);
       setNewTableName(detail.name ?? table);
       const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
       const loadedRowDisplayColumns: string[] = detail.row_display_columns ?? detail.rowDisplayColumns ?? [];
@@ -468,6 +527,14 @@ export default function DesignPage() {
   }, [availableProfiles, profile, ws]);
 
   useEffect(() => {
+    if (!isGlobalTable) return;
+    if (PROFILE_ONLY_TYPES.includes(newGroupType)) setNewGroupType("");
+    else if (!(columnTypeGroups[newType]?.length) && PROFILE_ONLY_TYPES.includes(newType)) setNewType("text");
+    else return;
+    setNewCurrency("");
+  }, [columnTypeGroups, isGlobalTable, newGroupType, newType]);
+
+  useEffect(() => {
     load();
     void loadInvoiceCatalogue();
     api.getTypstStatus().then((status) => {
@@ -478,23 +545,36 @@ export default function DesignPage() {
   }, [profile, table]);
 
   function stageColumn() {
-    const name = newName.trim();
+    const selectedType = newConcreteType.trim().toLowerCase();
+    if (!selectedType) {
+      setError(tr("schema-err-both-name-type"));
+      return;
+    }
+    const meta = columnTypeMeta[selectedType] ?? {};
+    const compound = !!meta.compound;
+    const name = compound ? selectedType : newName.trim();
     if (!hasValidColumnDisplayNameBoundary(name)) {
       setError(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha"));
       return;
     }
     const currency = newCurrency.trim().toUpperCase();
-    const fieldType = newType === "link" ? (newLinkTarget ? `link(${newLinkTarget})` : "") : newType;
-    if (newType === "link" && !newLinkTarget) {
+    const fieldType = selectedType === "link" ? (newLinkTarget ? `link(${newLinkTarget})` : "") : selectedType;
+    if (selectedType === "link" && !newLinkTarget) {
       setError(tr("msg-a-link-needs-the-name-of-the-table-it-points-at"));
       return;
     }
-    if (newType === "money" && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) {
-      setError(tr("msg-money-columns-need-a-three-letter-iso-4217-currency-cod"));
+    const requiresCurrency = !!(meta.requires_currency || meta.requiresCurrency);
+    if (requiresCurrency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) {
+      setError(tr("msg-money-and-accounting-columns-require-a-three-letter-cur"));
       return;
     }
-    if (newType !== "money" && currency) {
-      setError(tr("msg-only-money-columns-take-a-currency"));
+    if (!requiresCurrency && currency) {
+      setError(tr("msg-only-money-and-accounting-columns-take-a-currency"));
+      return;
+    }
+    const allowsQuantityLedger = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
+    if (newQuantityLedger && !allowsQuantityLedger) {
+      setError(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: selectedType.toUpperCase() }));
       return;
     }
     if (staged.some((c) => c.name === name) || columns.some((c) => c.name === name)) {
@@ -506,14 +586,15 @@ export default function DesignPage() {
       {
         name,
         field_type: fieldType,
-        indexed: newType !== "link" && newIndexed,
+        indexed: !compound && !newAutomaticallyIndexed && newIndexed,
         quantity_ledger: newQuantityLedger,
-        required: newRequired,
-        rounded: newType === "money" && newRounded,
+        required: !compound && newRequired,
+        rounded: requiresCurrency && newRounded,
         currency,
       },
     ]);
     setNewName("");
+    setNewGroupType("");
     setNewLinkTarget("");
     setNewCurrency("");
     setNewIndexed(false);
@@ -522,6 +603,15 @@ export default function DesignPage() {
     setNewRounded(false);
     setError("");
     setOk(tr("msg-column-staged"));
+  }
+
+  function changeNewType(value: string) {
+    setNewType(value);
+    setNewGroupType("");
+    if (value !== "link") setNewLinkTarget("");
+    setNewCurrency("");
+    setNewIndexed(false);
+    setNewRounded(false);
   }
 
   async function applyDefinition() {
@@ -853,29 +943,41 @@ export default function DesignPage() {
 
         <TabsContent value="columns" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>{tr("builder-add-column-button")}</CardTitle><CardDescription>{tr("gui-staged-columns-are-applied-together-removals-expand-to-")}</CardDescription></CardHeader>
+            <CardHeader><CardTitle>{tr("builder-add-column-heading")}</CardTitle><CardDescription>{tr("design-add-column-description", { table })}</CardDescription></CardHeader>
+            <CardContent><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); stageColumn(); }}>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="space-y-1.5"><Label htmlFor="new-column-name">{tr("td-column-name")}</Label><Input id="new-column-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={tr("gui-column-name")} disabled={!!newTypeMeta.compound} /></div>
+                <div className="space-y-1.5"><Label>{tr("td-column-type")}</Label><Select value={newType} onValueChange={changeNewType}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-choose-type")} /></SelectTrigger><SelectContent>{visibleColumnTypes.map((type) => <SelectItem key={type} value={type}>{type === "link" ? tr("td-fk-link") : type}</SelectItem>)}</SelectContent></Select></div>
+                {newGroupMembers.length > 0 && <div className="space-y-1.5"><Label>{newGroupLabel}</Label><Select value={newGroupType} onValueChange={(value) => { setNewGroupType(value); setNewCurrency(""); setNewIndexed(false); }}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={newGroupPlaceholder} /></SelectTrigger><SelectContent>{newGroupMembers.map((member) => <SelectItem key={member} value={member}>{newType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}</SelectItem>)}</SelectContent></Select></div>}
+                {newType === "link" && <div className="space-y-1.5"><Label>{tr("td-referenced-table")}</Label><Select value={newLinkTarget} onValueChange={setNewLinkTarget}><SelectTrigger><SelectValue placeholder={tr("td-choose-table")} /></SelectTrigger><SelectContent>{linkTargets.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select></div>}
+                {(newTypeMeta.requires_currency || newTypeMeta.requiresCurrency) && <div className="space-y-1.5"><Label>{tr("td-currency")}</Label>{currencyCodes.length > 0 ? <Select value={newCurrency} onValueChange={setNewCurrency}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-currency")} /></SelectTrigger><SelectContent>{currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select> : <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder="EUR" maxLength={3} />}</div>}
+              </div>
+              <Label className="flex items-start gap-2 text-sm"><Checkbox checked={newRequired} disabled={!!newTypeMeta.compound} onCheckedChange={(v) => setNewRequired(!!v)} /><span><span className="block font-medium">{tr("td-required")}</span><span className="text-xs font-normal text-muted-foreground">{tr("td-required-hint")}</span></span></Label>
+              <details className="rounded-md border px-3 py-2"><summary className="cursor-pointer text-sm font-medium">{tr("design-advanced-column-options")}</summary><div className="mt-3 flex flex-wrap gap-4 border-t pt-3">
+                {newAutomaticallyIndexed ? <Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge> : <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newIndexed} disabled={!!newTypeMeta.compound} onCheckedChange={(v) => setNewIndexed(!!v)} />{tr("td-col-indexed")}</Label>}
+                <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newQuantityLedger} disabled={(newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) === false} onCheckedChange={(v) => setNewQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>
+                {(newTypeMeta.requires_currency || newTypeMeta.requiresCurrency) && <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newRounded} onCheckedChange={(v) => setNewRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
+              </div></details>
+              <Button type="submit" disabled={busy || !table || !tableIsWritable || !newConcreteType || (!newTypeMeta.compound && !newName.trim())}><Plus className="mr-2 h-4 w-4" />{tr("design-add-column-to-list")}</Button>
+            </form></CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3"><CardTitle className="text-base">{tr("design-pending-structural-changes", { count: staged.length })}</CardTitle><CardDescription>{tr("design-pending-structural-description")}</CardDescription></CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex flex-wrap gap-2">
-                <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={tr("gui-column-name")} className="w-full sm:w-[170px]" />
-                <Select value={newType} onValueChange={setNewType}>
-                  <SelectTrigger className="w-full sm:w-[145px]"><SelectValue /></SelectTrigger>
-                  <SelectContent>{columnTypes.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
-                </Select>
-                {newType === "link" && (
-                  <Select value={newLinkTarget} onValueChange={setNewLinkTarget}>
-                    <SelectTrigger className="w-full sm:w-[145px]"><SelectValue placeholder={tr("import-target-tables")} /></SelectTrigger>
-                    <SelectContent>{linkTargets.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
-                  </Select>
-                )}
-                {newType === "money" && <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder={tr("td-currency")} className="w-full sm:w-[110px]" />}
-              </div>
-              <div className="flex flex-wrap gap-4">
-                <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newRequired} onCheckedChange={(v) => setNewRequired(!!v)} />{tr("td-required")}</Label>
-                <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newIndexed} disabled={newType === "link"} onCheckedChange={(v) => setNewIndexed(!!v)} />{tr("td-col-indexed")}</Label>
-                <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newQuantityLedger} onCheckedChange={(v) => setNewQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>
-                {(newType === "money") && <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newRounded} onCheckedChange={(v) => setNewRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
-                <Button size="sm" disabled={busy || !table || !tableIsWritable} onClick={stageColumn}>{tr("td-stage-column")}</Button>
-              </div>
+              {staged.map((col, idx) => (
+                <div key={idx} className="flex items-center gap-2 rounded-md border px-3 py-2">
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">{col.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{col.field_type}</span>
+                  <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setStaged((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
+                  <Button size="icon" variant="ghost" disabled={idx === staged.length - 1} onClick={() => setStaged((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
+                  <Button size="sm" variant="ghost" onClick={() => setStaged((p) => p.filter((_, i) => i !== idx))}>{tr("common-remove")}</Button>
+                </div>
+              ))}
+              {staged.length === 0 && <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>}
+              {!hasData && tableIsWritable && <details className="rounded-md border px-3 py-2"><summary className="cursor-pointer text-sm font-medium">{tr("design-other-table-changes")}</summary><div className="mt-3 border-t pt-3"><Label htmlFor="new-table-name">{tr("gui-new-table-name-optional")}</Label><Input id="new-table-name" className="mt-1.5" value={newTableName} onChange={(e) => setNewTableName(e.target.value)} /></div></details>}
+              {hasData && <p className="text-xs text-amber-600">{tr("gui-this-table-contains-rows-additions-are-append-only")}</p>}
+              <div className="flex justify-end border-t pt-3"><Button disabled={busy || !tableIsWritable || !structuralDirty} onClick={applyDefinition}><Save className="mr-2 h-4 w-4" />{busy ? tr("msg-applying") : tr("design-save-pending-changes")}</Button></div>
             </CardContent>
           </Card>
 
@@ -964,25 +1066,6 @@ export default function DesignPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader><CardTitle>{tr("msg-staged-additions")}{staged.length})</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              {staged.map((col, idx) => (
-                <div key={idx} className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
-                  <span className="min-w-0 w-full break-words font-semibold text-sm sm:w-[170px]">{col.name}</span>
-                  <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:flex-1">{col.field_type}</span>
-                  <div className="flex flex-wrap gap-1">
-                  <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setStaged((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
-                  <Button size="icon" variant="ghost" disabled={idx === staged.length - 1} onClick={() => setStaged((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
-                    <Button size="sm" variant="ghost" onClick={() => setStaged((p) => p.filter((_, i) => i !== idx))}>{tr("common-remove")}</Button>
-                  </div>
-                </div>
-              ))}
-              {!hasData && tableIsWritable && <Input value={newTableName} onChange={(e) => setNewTableName(e.target.value)} placeholder={tr("gui-new-table-name-optional")} />}
-              {hasData && <p className="text-xs text-amber-600">{tr("gui-this-table-contains-rows-additions-are-append-only")}</p>}
-              <Button disabled={busy || !tableIsWritable} onClick={applyDefinition}>{busy ? tr("msg-applying") : tr("msg-apply-structural-changes")}</Button>
-            </CardContent>
-          </Card>
         </TabsContent>
 
         <TabsContent value="presentation" className="space-y-3">
