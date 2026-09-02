@@ -1177,6 +1177,7 @@ import-date-format-hint = Used for DATE columns. Jiff expands YY values 69–99 
 import-csv-data = CSV data
 import-csv-format-hint = The first row is normally used as the file's column names. Use UTF-8 CSV with a comma separator and every field in double quotes, for example: "hl","he","s"
 import-continue = Continue
+import-read-columns = Read columns
 import-carried = Importing into { $table } in { $scope }.
 import-error-title = Could not import CSV
 import-import-rows = Import
@@ -1210,7 +1211,7 @@ import-err-already-running = An import is already running. Wait for it to finish
 
 # --- Step 2: mapping -------------------------------------------------------
 import-mapping-heading = Map CSV columns into { $table }
-import-mapping-hint = Nothing is mapped until you choose it. Map the whole file in order, or select CSV columns and drop them on the table column they should start at.
+import-mapping-hint = All detected CSV columns start selected in source order. Drag the selection from the left onto the first matching table column on the right to map the whole run at once.
 import-mapping-rows = The file holds { $rows } data rows.
 import-summary-mapped-short = mapped
 import-summary-attention-short = table columns not mapped

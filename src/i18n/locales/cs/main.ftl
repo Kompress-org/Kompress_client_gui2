@@ -1183,6 +1183,7 @@ import-date-format-hint = Používá se pro sloupce DATE. Jiff rozvine hodnoty Y
 import-csv-data = Data CSV
 import-csv-format-hint = První řádek se obvykle použije jako názvy sloupců souboru. Použijte CSV v UTF-8 s oddělovačem čárka a každé pole uzavřete do dvojitých uvozovek, například: "hl","he","s"
 import-continue = Pokračovat
+import-read-columns = Načíst sloupce
 import-carried = Import do tabulky { $table } v rozsahu { $scope }.
 import-error-title = CSV se nepodařilo importovat
 import-import-rows = Importovat
@@ -1218,7 +1219,7 @@ import-err-already-running = Jeden import už běží. Počkejte, až skončí, 
 
 # --- Krok 2: mapování ------------------------------------------------------
 import-mapping-heading = Přiřaďte sloupce CSV do tabulky { $table }
-import-mapping-hint = Nic se nenamapuje, dokud to nevyberete. Namapujte celý soubor podle pořadí, nebo vyberte sloupce CSV a pusťte je na sloupec tabulky, kterým mají začít.
+import-mapping-hint = Všechny nalezené sloupce CSV jsou na začátku vybrané v pořadí zdroje. Přetáhněte výběr zleva na první odpovídající sloupec tabulky vpravo a celý úsek se namapuje najednou.
 import-mapping-rows = Soubor obsahuje { $rows } datových řádků.
 import-summary-mapped-short = namapováno
 import-summary-attention-short = sloupců tabulky bez mapování
