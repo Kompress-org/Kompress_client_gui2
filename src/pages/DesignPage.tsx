@@ -1003,7 +1003,7 @@ export default function DesignPage() {
         setError(res.message ? translateError(res.message) : tr("ui-the-profile-delete-was-refused"));
       }
     } catch (e: any) {
-      setError(translateError(e));
+      setError(translateError(e) || tr("ui-the-profile-delete-was-refused"));
     } finally {
       setBusy(false);
     }
