@@ -150,6 +150,7 @@ export type ImportProgress = {
   status: "running" | "succeeded" | "failed";
   error: string | null;
   csvRow: number | null;
+  failedData: Array<{ column: string; value: string }>;
 };
 const wireRecordId = (id: RecordId) => String(id);
 

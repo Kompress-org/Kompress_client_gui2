@@ -31,7 +31,14 @@ struct ImportJob {
 
 enum ImportOutcome {
     Succeeded,
-    Failed { message: String, csv_row: Option<usize> },
+    Failed { message: String, csv_row: Option<usize>, failed_data: Vec<FailedImportValue> },
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FailedImportValue {
+    column: String,
+    value: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -49,6 +56,7 @@ pub struct ImportProgress {
     status: String,
     error: Option<String>,
     csv_row: Option<usize>,
+    failed_data: Vec<FailedImportValue>,
 }
 
 impl ImportJobs {
@@ -96,12 +104,12 @@ impl ImportJobs {
         }
     }
 
-    fn fail(&self, id: &str, message: String, csv_row: Option<usize>) {
+    fn fail(&self, id: &str, message: String, csv_row: Option<usize>, failed_data: Vec<FailedImportValue>) {
         if let Ok(mut jobs) = self.inner.lock() {
             if let Some(job) = jobs.get_mut(id) {
                 job.staged_rows = 0;
                 job.inserted_rows = 0;
-                job.outcome = Some(ImportOutcome::Failed { message, csv_row });
+                job.outcome = Some(ImportOutcome::Failed { message, csv_row, failed_data });
                 job.finished = Some(Instant::now());
             }
         }
@@ -130,10 +138,10 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
     let remaining_seconds = rows_per_second
         .filter(|rate| *rate > 0)
         .map(|rate| (job.total_rows.saturating_sub(job.staged_rows) as u64).div_ceil(rate));
-    let (status, error, csv_row) = match &job.outcome {
-        None => ("running", None, None),
-        Some(ImportOutcome::Succeeded) => ("succeeded", None, None),
-        Some(ImportOutcome::Failed { message, csv_row }) => ("failed", Some(message.clone()), *csv_row),
+    let (status, error, csv_row, failed_data) = match &job.outcome {
+        None => ("running", None, None, Vec::new()),
+        Some(ImportOutcome::Succeeded) => ("succeeded", None, None, Vec::new()),
+        Some(ImportOutcome::Failed { message, csv_row, failed_data }) => ("failed", Some(message.clone()), *csv_row, failed_data.clone()),
     };
     ImportProgress {
         id: id.to_string(),
@@ -148,6 +156,7 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
         status: status.to_string(),
         error,
         csv_row,
+        failed_data,
     }
 }
 
@@ -306,12 +315,13 @@ pub async fn start_import_csv(
     let mut client = get_client(&state)?;
     let prepared = prepare_import(&mut client, &profile_name, &table_name, &csv_data, date_format, &mappings).await?;
     let converted = convert_import_rows(&prepared)?;
+    let PreparedImport { table_name, table_revision, columns, rows, .. } = prepared;
     let jobs = state.imports.clone();
-    let id = jobs.start(prepared.table_name.clone(), converted.len())?;
+    let id = jobs.start(table_name.clone(), converted.len())?;
     let snapshot = jobs.snapshot(&id).ok_or("Could not start import progress tracking")?;
     let running_id = id.clone();
     tauri::async_runtime::spawn(async move {
-        run_import_job(jobs, running_id, client, profile_name, prepared.table_name, prepared.table_revision, converted).await;
+        run_import_job(jobs, running_id, client, profile_name, table_name, table_revision, columns, rows, converted).await;
     });
     Ok(snapshot)
 }
@@ -496,11 +506,13 @@ async fn run_import_job(
     profile_name: String,
     table_name: String,
     table_revision: i64,
+    columns: Vec<String>,
+    source_rows: Vec<Vec<String>>,
     rows: Vec<TableDataImportRow>,
 ) {
     let import_id = match client.begin_table_data_import(profile_name).await {
         Ok(response) => response.import_id,
-        Err(error) => return jobs.fail(&job_id, import_error_message(&error), None),
+        Err(error) => return jobs.fail(&job_id, import_error_message(&error), None, Vec::new()),
     };
     let mut staged = 0usize;
     for chunk in rows.chunks(IMPORT_CHUNK_SIZE) {
@@ -516,9 +528,11 @@ async fn run_import_job(
                 jobs.advance(&job_id, staged);
             }
             Err(error) => {
-                let csv_row = failed_row_index(&error).map(|index| staged + index + 2);
+                let failed_index = failed_row_index(&error).map(|index| staged + index);
+                let csv_row = failed_index.map(|index| index + 2);
+                let failed_data = failed_index.and_then(|index| source_rows.get(index)).map(|row| import_row_data(&columns, row)).unwrap_or_default();
                 let _ = client.abort_table_data_import(import_id.clone()).await;
-                return jobs.fail(&job_id, import_error_message(&error), csv_row);
+                return jobs.fail(&job_id, import_error_message(&error), csv_row, failed_data);
             }
         }
     }
@@ -526,10 +540,19 @@ async fn run_import_job(
         Ok(response) => jobs.succeed(&job_id, usize::try_from(response.inserted_rows).unwrap_or(staged)),
         Err(error) => {
             let _ = client.abort_table_data_import(import_id).await;
-            let csv_row = failed_row_index(&error).map(|index| index + 2);
-            jobs.fail(&job_id, import_error_message(&error), csv_row);
+            let failed_index = failed_row_index(&error);
+            let csv_row = failed_index.map(|index| index + 2);
+            let failed_data = failed_index.and_then(|index| source_rows.get(index)).map(|row| import_row_data(&columns, row)).unwrap_or_default();
+            jobs.fail(&job_id, import_error_message(&error), csv_row, failed_data);
         }
     }
+}
+
+fn import_row_data(columns: &[String], row: &[String]) -> Vec<FailedImportValue> {
+    columns.iter().enumerate().map(|(index, column)| FailedImportValue {
+        column: column.clone(),
+        value: row.get(index).cloned().unwrap_or_default(),
+    }).collect()
 }
 
 fn import_error_message(error: &anyhow::Error) -> String {
