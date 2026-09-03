@@ -14,7 +14,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowUp, ArrowDown, CheckCircle2, ShieldAlert, Wrench, History, Columns3, Copy, FileText, Plus, Save, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import { open } from "@tauri-apps/plugin-dialog";
 import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
@@ -163,7 +162,7 @@ export default function DesignPage() {
   const [copyTargetTables, setCopyTargetTables] = useState<string[]>([]);
   const [copyTargetLoading, setCopyTargetLoading] = useState(false);
   const [copyError, setCopyError] = useState("");
-  const [copySuccess, setCopySuccess] = useState<{ source: string; target: string; count: number } | null>(null);
+  const [copySuccess, setCopySuccess] = useState<{ source: string; target: string; count: number; scripts: number; warnings: string } | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [templateTable, setTemplateTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
@@ -1001,9 +1000,11 @@ export default function DesignPage() {
       const res: any = await api.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget, table_names: copySelectedTables });
       if (res.success) {
         const copiedCount = Number(res.tables_copied ?? res.tablesCopied ?? copySelectedTables.length);
-        const success = { source: profile, target: copyTarget, count: copiedCount };
+        const copiedScripts = Number(res.scripts_copied ?? res.scriptsCopied ?? 0);
+        const responseMessage = String(res.message ?? "");
+        const warnings = responseMessage.match(/\. Warnings:\s*(.+)$/s)?.[1]?.trim() ?? "";
+        const success = { source: profile, target: copyTarget, count: copiedCount, scripts: copiedScripts, warnings };
         setCopySuccess(success);
-        toast.success(tr("copy-success-title"), { description: tr("copy-success-description", success) });
         setCopyDestination("");
         setCopyNewTarget("");
         setCopySelectedTables([]);
@@ -1486,8 +1487,15 @@ export default function DesignPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-green-600" />{tr("copy-success-title")}</DialogTitle>
-            <DialogDescription>{copySuccess ? tr("copy-success-description", copySuccess) : ""}</DialogDescription>
+            <DialogDescription className="space-y-1">
+              <span className="block">{copySuccess ? tr("copy-success-description", copySuccess) : ""}</span>
+              <span className="block">{copySuccess ? tr("copy-success-scripts", copySuccess) : ""}</span>
+            </DialogDescription>
           </DialogHeader>
+          {copySuccess?.warnings && <Alert className="border-amber-500/50 bg-amber-500/5">
+            <ShieldAlert className="h-4 w-4 text-amber-600" />
+            <AlertDescription><span className="mb-1 block font-medium text-foreground">{tr("copy-success-warnings-title")}</span>{copySuccess.warnings}</AlertDescription>
+          </Alert>}
           <DialogFooter showCloseButton />
         </DialogContent>
       </Dialog>

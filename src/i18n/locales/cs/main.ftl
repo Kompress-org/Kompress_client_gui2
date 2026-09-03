@@ -508,6 +508,12 @@ copy-success-description = { $count ->
     [few] { $count } tabulky byly zkopírovány z profilu { $source } do profilu { $target }.
    *[other] { $count } tabulek bylo zkopírováno z profilu { $source } do profilu { $target }.
 }
+copy-success-scripts = { $scripts ->
+    [one] Byl zkopírován 1 skript tabulky.
+    [few] Byly zkopírovány { $scripts } skripty tabulek.
+   *[other] Bylo zkopírováno { $scripts } skriptů tabulek.
+}
+copy-success-warnings-title = Kopírování bylo dokončeno s upozorněními
 copy-selection-summary = { $count ->
     [one] Vybrána 1 tabulka
     [few] Vybrány { $count } tabulky

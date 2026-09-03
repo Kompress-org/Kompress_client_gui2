@@ -509,6 +509,11 @@ copy-success-description = { $count ->
     [one] Copied 1 table from { $source } to { $target }.
    *[other] Copied { $count } tables from { $source } to { $target }.
 }
+copy-success-scripts = { $scripts ->
+    [one] Copied 1 table script.
+   *[other] Copied { $scripts } table scripts.
+}
+copy-success-warnings-title = Copy completed with warnings
 copy-selection-summary = { $count ->
     [one] 1 table selected
    *[other] { $count } tables selected
