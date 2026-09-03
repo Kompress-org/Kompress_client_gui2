@@ -291,6 +291,7 @@ export const api = {
   putTableDefinition: (payload: any) => invoke<any>("put_table_definition", { payload }),
   addTableColumns: (payload: any) => invoke<any>("add_table_columns", { payload }),
   deleteTable: (profileName: string, tableName: string) => invoke<any>("delete_table", { profileName, tableName }),
+  deleteProfile: (profileName: string) => invoke<any>("delete_profile", { profileName }),
   copyProfile: (payload: any) => invoke<any>("copy_profile", { payload }),
   getColumnHistory: (profileName: string, tableName?: string) => invoke<any>("get_column_history", { profileName, tableName }),
   setColumnPresentation: (payload: any) => invoke<any>("set_column_presentation", { payload }),

@@ -120,6 +120,7 @@ pub fn run() {
       commands::design::put_table_definition,
       commands::design::add_table_columns,
       commands::design::delete_table,
+      commands::design::delete_profile,
       commands::design::copy_profile,
       commands::design::get_column_history,
       commands::builder::create_table,

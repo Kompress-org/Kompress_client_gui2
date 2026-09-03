@@ -183,6 +183,7 @@ export default function DesignPage() {
   const [enabledTemplateNames, setEnabledTemplateNames] = useState<Set<string>>(new Set());
   const [templateCatalogueError, setTemplateCatalogueError] = useState("");
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleteProfileConfirmation, setDeleteProfileConfirmation] = useState("");
   const [stagedAliases, setStagedAliases] = useState<Record<string, string>>({});
   const [stagedColumnOrder, setStagedColumnOrder] = useState<string[]>([]);
   const [rowDisplayColumns, setRowDisplayColumns] = useState<string[]>([]);
@@ -194,6 +195,8 @@ export default function DesignPage() {
   const [templateMapping, setTemplateMapping] = useState<{ fieldPaths: string[]; templateVersionId: string; versionLabel: string; templateName: string; inputTableName: string; candidate: boolean } | null>(null);
   const normalizedDeleteConfirmation = normalizeDeleteConfirmation(deleteConfirmation);
   const normalizedDeleteTarget = normalizeDeleteConfirmation(table);
+  const normalizedDeleteProfileConfirmation = normalizeDeleteConfirmation(deleteProfileConfirmation);
+  const normalizedDeleteProfileTarget = normalizeDeleteConfirmation(profile);
 
   const canAdjustDefinition = useMemo(() => !isSystemTable && !hasData, [isSystemTable, hasData]);
   const tableIsWritable = useMemo(() => !isSystemTable, [isSystemTable]);
@@ -980,6 +983,32 @@ export default function DesignPage() {
     }
   }
 
+  async function doDeleteProfile() {
+    if (!normalizedDeleteProfileTarget || normalizedDeleteProfileConfirmation !== normalizedDeleteProfileTarget) {
+      setError(tr("dynamic-type-profile-to-confirm-deletion", { profile: normalizedDeleteProfileTarget }));
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setOk("");
+    try {
+      const res: any = await api.deleteProfile(profile);
+      if (res.success) {
+        ws.setSelectedTable("", "");
+        const profiles = await api.listProfiles();
+        ws.setProfiles(profiles);
+        setDeleteProfileConfirmation("");
+        setOk(tr("dynamic-profile-profile-deleted", { profile }));
+      } else {
+        setError(res.message ? translateError(res.message) : tr("ui-the-profile-delete-was-refused"));
+      }
+    } catch (e: any) {
+      setError(translateError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function doCopyTables() {
     if (!copyDestination) {
       setCopyError(tr("copy-select-destination-error"));
@@ -1422,6 +1451,22 @@ export default function DesignPage() {
               <div className="flex flex-wrap gap-2">
                 <Input id="delete-table-confirmation" value={deleteConfirmation} onChange={(e) => { setDeleteConfirmation(e.target.value); setError(""); }} placeholder={normalizedDeleteTarget} className="w-full sm:w-[260px]" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                 <Button variant="destructive" disabled={busy || !normalizedDeleteTarget || normalizedDeleteConfirmation !== normalizedDeleteTarget || !tableIsWritable} onClick={doDelete}>{busy ? tr("msg-deleting") : tr("msg-delete-this-table")}</Button>
+              </div>
+            </CardContent>
+          </Card>}
+          {profile && <Card className="border-destructive/50">
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-2 text-base text-destructive"><Trash2 className="h-4 w-4" />{tr("delete-profile-title")}</CardTitle>
+              <CardDescription>{tr("delete-profile-hint")}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="delete-profile-confirmation">{tr("dynamic-type-profile-to-confirm-deletion", { profile: normalizedDeleteProfileTarget })}</Label>
+                <code className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">{normalizedDeleteProfileTarget}</code>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Input id="delete-profile-confirmation" value={deleteProfileConfirmation} onChange={(e) => { setDeleteProfileConfirmation(e.target.value); setError(""); }} placeholder={normalizedDeleteProfileTarget} className="w-full sm:w-[260px]" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+                <Button variant="destructive" disabled={busy || !normalizedDeleteProfileTarget || normalizedDeleteProfileConfirmation !== normalizedDeleteProfileTarget} onClick={doDeleteProfile}>{busy ? tr("msg-deleting") : tr("delete-profile-button")}</Button>
               </div>
             </CardContent>
           </Card>}

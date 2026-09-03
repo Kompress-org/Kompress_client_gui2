@@ -101,6 +101,20 @@ pub async fn delete_table(state: State<'_, AppState>, profile_name: String, tabl
 }
 
 #[tauri::command]
+pub async fn delete_profile(state: State<'_, AppState>, profile_name: String) -> Result<serde_json::Value, String> {
+  let (channel, token) = {
+    let g = state.grpc.lock().unwrap();
+    let c = g.as_ref().ok_or("not connected")?;
+    (c.channel.clone(), c.auth_token.clone())
+  };
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+  client.auth_token = token;
+  let req = common::proto::komp_ac::table_definition::DeleteProfileRequest { profile_name };
+  let resp = client.delete_profile(req).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(resp).map_err(crate::commands::command_error)
+}
+
+#[tauri::command]
 pub async fn copy_profile(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
