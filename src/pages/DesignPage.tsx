@@ -76,6 +76,12 @@ function normalizeDeleteConfirmation(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9._]/g, "");
 }
 
+function blueprintErrorMessage(error: unknown): string {
+  const message = translateError(error);
+  const detailSeparator = message.indexOf("\n\n");
+  return detailSeparator === -1 ? message : message.slice(detailSeparator + 2);
+}
+
 function isAutomaticallyIndexedFieldType(fieldType: unknown): boolean {
   const normalized = String(fieldType ?? "").trim().toLowerCase();
   return normalized === "account" || normalized === "link" || normalized.startsWith("link(");
@@ -173,8 +179,10 @@ export default function DesignPage() {
   const [blueprintFile, setBlueprintFile] = useState("");
   const [blueprintTarget, setBlueprintTarget] = useState(profile);
   const [blueprintPlan, setBlueprintPlan] = useState<any | null>(null);
-  const [blueprintError, setBlueprintError] = useState("");
-  const [blueprintSuccess, setBlueprintSuccess] = useState("");
+  const [blueprintExportError, setBlueprintExportError] = useState("");
+  const [blueprintExportSuccess, setBlueprintExportSuccess] = useState("");
+  const [blueprintImportError, setBlueprintImportError] = useState("");
+  const [blueprintImportSuccess, setBlueprintImportSuccess] = useState("");
   const [templateName, setTemplateName] = useState("");
   const [templateTable, setTemplateTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
@@ -1091,25 +1099,25 @@ export default function DesignPage() {
 
   async function exportBlueprint(tableNames: string[]) {
     setBusy(true);
-    setBlueprintError("");
-    setBlueprintSuccess("");
+    setBlueprintExportError("");
+    setBlueprintExportSuccess("");
     try {
       const response: any = await api.exportProfileBlueprint({ profile_name: profile, table_names: tableNames });
       const json = String(response.blueprint_json ?? response.blueprintJson ?? "");
       if (!json) throw new Error(tr("blueprint-empty-response"));
       const path = await save({
-        defaultPath: `${profile}${tableNames.length > 0 ? "-selected" : ""}.komp-ac-profile.json`,
+        defaultPath: `${profile}${tableNames.length > 0 ? `-${tableNames[0]}` : ""}.komp-ac-profile.json`,
         filters: [{ name: "Komp AC profile blueprint", extensions: ["json"] }],
       });
       if (!path) return;
       await writeTextFile(path, json);
-      setBlueprintSuccess(tr("blueprint-export-success", {
+      setBlueprintExportSuccess(tr("blueprint-export-success", {
         tables: Number(response.tables ?? 0),
         globals: Number(response.required_global_tables ?? response.requiredGlobalTables ?? 0),
         templates: Number(response.templates ?? 0),
       }));
     } catch (error: any) {
-      setBlueprintError(translateError(error));
+      setBlueprintExportError(blueprintErrorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -1124,27 +1132,27 @@ export default function DesignPage() {
       setBlueprintJson(json);
       setBlueprintFile(selected.split(/[\\/]/).pop() ?? selected);
       setBlueprintPlan(null);
-      setBlueprintError("");
-      setBlueprintSuccess("");
+      setBlueprintImportError("");
+      setBlueprintImportSuccess("");
     } catch (error: any) {
-      setBlueprintError(translateError(error));
+      setBlueprintImportError(blueprintErrorMessage(error));
     }
   }
 
   async function preflightBlueprint() {
     if (!blueprintJson || !/^[a-z][a-z0-9_]*$/.test(blueprintTarget)) {
-      setBlueprintError(tr("blueprint-target-error"));
+      setBlueprintImportError(tr("blueprint-target-error"));
       return;
     }
     setBusy(true);
-    setBlueprintError("");
-    setBlueprintSuccess("");
+    setBlueprintImportError("");
+    setBlueprintImportSuccess("");
     try {
       const plan = await api.planProfileBlueprintImport({ target_profile_name: blueprintTarget, blueprint_json: blueprintJson });
       setBlueprintPlan(plan);
     } catch (error: any) {
       setBlueprintPlan(null);
-      setBlueprintError(translateError(error));
+      setBlueprintImportError(blueprintErrorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -1155,20 +1163,20 @@ export default function DesignPage() {
     const canImport = Boolean(blueprintPlan?.can_import ?? blueprintPlan?.canImport);
     if (!blueprintJson || !planHash || !canImport) return;
     setBusy(true);
-    setBlueprintError("");
-    setBlueprintSuccess("");
+    setBlueprintImportError("");
+    setBlueprintImportSuccess("");
     try {
       const response: any = await api.importProfileBlueprint({
         target_profile_name: blueprintTarget,
         blueprint_json: blueprintJson,
         expected_plan_sha256: planHash,
       });
-      setBlueprintSuccess(String(response.message ?? tr("blueprint-import-success")));
+      setBlueprintImportSuccess(String(response.message ?? tr("blueprint-import-success")));
       setBlueprintPlan(null);
       void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
     } catch (error: any) {
       setBlueprintPlan(null);
-      setBlueprintError(translateError(error));
+      setBlueprintImportError(blueprintErrorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -1221,6 +1229,7 @@ export default function DesignPage() {
           <TabsTrigger value="columns" className="whitespace-normal"><Columns3 className="mr-1 h-4 w-4" />{tr("admin-columns")}</TabsTrigger>
           <TabsTrigger value="presentation" className="whitespace-normal"><Wrench className="mr-1 h-4 w-4" />{tr("td-tab-presentation")}</TabsTrigger>
           <TabsTrigger value="profile" className="whitespace-nowrap px-2.5"><Copy className="h-4 w-4" />{tr("copy-tab")}</TabsTrigger>
+          <TabsTrigger value="copy-table" className="whitespace-nowrap px-2.5"><Copy className="h-4 w-4" />{tr("copy-table-tab")}</TabsTrigger>
           <TabsTrigger value="documents" className="whitespace-normal"><FileText className="mr-1 h-4 w-4" />{tr("nav-documents")}</TabsTrigger>
           <TabsTrigger value="history" className="whitespace-normal"><History className="mr-1 h-4 w-4" />{tr("nav-history")}</TabsTrigger>
           <TabsTrigger value="danger" className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"><Trash2 className="h-4 w-4" />{tr("gui-danger-zone")}</TabsTrigger>
@@ -1472,15 +1481,25 @@ export default function DesignPage() {
         <TabsContent value="profile" className="space-y-4">
           <Card>
             <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-2 text-base"><Download className="h-4 w-4 text-primary" />{tr("blueprint-title")}</CardTitle>
-              <CardDescription>{tr("blueprint-description")}</CardDescription>
+              <CardTitle className="flex items-center gap-2 text-base"><Download className="h-4 w-4 text-primary" />{tr("blueprint-export-title")}</CardTitle>
+              <CardDescription>{tr("blueprint-export-description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" disabled={busy} onClick={() => void exportBlueprint([])}><Download className="h-4 w-4" />{tr("blueprint-export-profile")}</Button>
-                <Button variant="outline" disabled={busy || copySelectedTables.length === 0} onClick={() => void exportBlueprint(copySelectedTables)}><Download className="h-4 w-4" />{tr("blueprint-export-selected", { count: copySelectedTables.length })}</Button>
+                <Button variant="outline" disabled={busy || !table} onClick={() => void exportBlueprint([table])}><Download className="h-4 w-4" />{tr("blueprint-export-table", { table: table || tr("design-table-placeholder") })}</Button>
               </div>
               <Alert><AlertDescription>{tr("blueprint-no-data-hint")}</AlertDescription></Alert>
+              {blueprintExportError && <Alert variant="destructive"><AlertDescription>{blueprintExportError}</AlertDescription></Alert>}
+              {blueprintExportSuccess && <Alert><AlertDescription>{blueprintExportSuccess}</AlertDescription></Alert>}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-2 text-base"><Upload className="h-4 w-4 text-primary" />{tr("blueprint-import-title")}</CardTitle>
+              <CardDescription>{tr("blueprint-import-description")}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                 <div className="space-y-1.5">
                   <Label>{tr("blueprint-file")}</Label>
@@ -1488,7 +1507,7 @@ export default function DesignPage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="blueprint-target">{tr("copy-destination-profile")}</Label>
-                  <Input id="blueprint-target" value={blueprintTarget} onChange={(event) => { setBlueprintTarget(event.target.value); setBlueprintPlan(null); setBlueprintError(""); }} disabled={busy} />
+                  <Input id="blueprint-target" value={blueprintTarget} onChange={(event) => { setBlueprintTarget(event.target.value); setBlueprintPlan(null); setBlueprintImportError(""); }} disabled={busy} />
                 </div>
                 <Button disabled={busy || !blueprintJson || !blueprintTarget} onClick={() => void preflightBlueprint()}>{tr("blueprint-preflight")}</Button>
               </div>
@@ -1506,10 +1525,13 @@ export default function DesignPage() {
                   <Button disabled={busy || !Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport)} onClick={() => void importBlueprint()}><Upload className="h-4 w-4" />{tr("blueprint-import")}</Button>
                 </div>
               </div>}
-              {blueprintError && <Alert variant="destructive"><AlertDescription>{blueprintError}</AlertDescription></Alert>}
-              {blueprintSuccess && <Alert><AlertDescription>{blueprintSuccess}</AlertDescription></Alert>}
+              {blueprintImportError && <Alert variant="destructive"><AlertDescription>{blueprintImportError}</AlertDescription></Alert>}
+              {blueprintImportSuccess && <Alert><AlertDescription>{blueprintImportSuccess}</AlertDescription></Alert>}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="copy-table" className="space-y-4">
           <Card>
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center gap-2 text-base"><Copy className="h-4 w-4 text-primary" />{tr("copy-tables-title")}</CardTitle>
