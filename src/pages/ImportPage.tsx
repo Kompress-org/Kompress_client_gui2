@@ -125,7 +125,10 @@ export default function ImportPage() {
     const timer = window.setInterval(() => { void api.getImportProgress(progress.id).then((next) => {
       if (cancelled) return;
       setProgress(next);
-      if (next.status === "succeeded") setSuccessOpen(true);
+      if (next.status === "succeeded") {
+        clearImportedData();
+        setSuccessOpen(true);
+      }
     }).catch((cause) => {
       if (cancelled) return;
       const message = translateError(cause);
@@ -137,6 +140,9 @@ export default function ImportPage() {
   function resetPreparation() {
     inspectionRequest.current += 1;
     setInspection(null); setMapping({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
+  }
+  function clearImportedData() {
+    setCsvData(""); setFileName(""); resetPreparation();
   }
   function changeProfile(value: string) { setProfile(value); setTable(""); resetPreparation(); }
   async function inspectCsv(nextCsv = csvData, nextTable = table) {
