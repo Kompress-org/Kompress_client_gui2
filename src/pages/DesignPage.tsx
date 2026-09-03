@@ -693,8 +693,8 @@ export default function DesignPage() {
     setNewRounded(false);
   }
 
-  async function applyDefinition() {
-    const rawRemovals = columns.filter((c) => c.selected_for_removal).map((c) => Number(c.column_id)).filter((n) => !isNaN(n));
+  async function applyDefinition(renameOnly = false) {
+    const rawRemovals = renameOnly ? [] : columns.filter((c) => c.selected_for_removal).map((c) => Number(c.column_id)).filter((n) => !isNaN(n));
     const expanded = rawRemovals.length ? expandedRemovalIds(columns, rawRemovals) : [];
     if (rawRemovals.length && expanded === null) {
       setError(tr("msg-selected-column-for-removal-no-longer-exists-reload-and"));
@@ -702,8 +702,9 @@ export default function DesignPage() {
     }
     const removals = expanded ?? [];
     const effectiveNewName = newTableName.trim();
-    const isRename = !!effectiveNewName && effectiveNewName !== table;
-    if (staged.length === 0 && removals.length === 0 && !isRename) {
+    const isRename = renameOnly && !!effectiveNewName && effectiveNewName !== table;
+    const stagedColumns = renameOnly ? [] : staged;
+    if (stagedColumns.length === 0 && removals.length === 0 && !isRename) {
       setError(tr("msg-stage-an-addition-removal-or-table-rename-first"));
       return;
     }
@@ -717,12 +718,12 @@ export default function DesignPage() {
     }
     setBusy(true);
     try {
-      const indexes = staged.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = staged.map((c) => ({ name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 : 0 }));
+      const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
+      const addColumns = stagedColumns.map((c) => ({ name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 : 0 }));
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : "" });
         if (res.success) {
-          setStaged([]);
+          if (!renameOnly) setStaged([]);
           setOk(res.sql || tr("ui-structural-changes-applied"));
           if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
           load();
@@ -1108,9 +1109,26 @@ export default function DesignPage() {
                 </div>
               ))}
               {staged.length === 0 && <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>}
-              {!hasData && tableIsWritable && <details className="rounded-md border px-3 py-2"><summary className="cursor-pointer text-sm font-medium">{tr("design-other-table-changes")}</summary><div className="mt-3 border-t pt-3"><Label htmlFor="new-table-name">{tr("gui-new-table-name-optional")}</Label><Input id="new-table-name" className="mt-1.5" value={newTableName} onChange={(e) => setNewTableName(e.target.value)} /></div></details>}
               {hasData && <p className="text-xs text-amber-600">{tr("gui-this-table-contains-rows-additions-are-append-only")}</p>}
-              <div className="flex justify-end border-t pt-3"><Button disabled={busy || !tableIsWritable || !structuralDirty} onClick={applyDefinition}><Save className="mr-2 h-4 w-4" />{busy ? tr("msg-applying") : tr("design-save-pending-changes")}</Button></div>
+              <div className="flex justify-end border-t pt-3"><Button disabled={busy || !tableIsWritable || (staged.length === 0 && !columns.some((column) => column.selected_for_removal))} onClick={() => applyDefinition(false)}><Save className="mr-2 h-4 w-4" />{busy ? tr("msg-applying") : tr("design-save-pending-changes")}</Button></div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base"><Wrench className="h-4 w-4 text-primary" />{tr("design-rename-table-title")}</CardTitle>
+              <CardDescription>{hasData ? tr("design-rename-table-populated-hint") : tr("design-rename-table-description")}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="new-table-name">{tr("design-new-table-name")}</Label>
+                <Input id="new-table-name" value={newTableName} onChange={(e) => setNewTableName(e.target.value)} disabled={busy || hasData || !tableIsWritable} />
+              </div>
+              <div className="flex justify-end border-t pt-3">
+                <Button variant="outline" disabled={busy || hasData || !tableIsWritable || !newTableName.trim() || newTableName.trim() === table} onClick={() => applyDefinition(true)}>
+                  <Save className="mr-2 h-4 w-4" />{busy ? tr("msg-applying") : tr("design-rename-table-button")}
+                </Button>
+              </div>
             </CardContent>
           </Card>
 
