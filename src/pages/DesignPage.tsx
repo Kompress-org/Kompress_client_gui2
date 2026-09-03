@@ -1,5 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -127,6 +127,7 @@ export default function DesignPage() {
   const ws = useWorkspace();
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
   const table = ws.selectedTable;
+  const loadRequest = useRef(0);
 
   const [tab, setTab] = useState("columns");
   const [error, setError] = useState("");
@@ -184,6 +185,7 @@ export default function DesignPage() {
   const [templateCatalogueError, setTemplateCatalogueError] = useState("");
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [deleteProfileConfirmation, setDeleteProfileConfirmation] = useState("");
+  const [deletedProfileSuccess, setDeletedProfileSuccess] = useState<string | null>(null);
   const [stagedAliases, setStagedAliases] = useState<Record<string, string>>({});
   const [stagedColumnOrder, setStagedColumnOrder] = useState<string[]>([]);
   const [rowDisplayColumns, setRowDisplayColumns] = useState<string[]>([]);
@@ -435,6 +437,7 @@ export default function DesignPage() {
   }
 
   async function load() {
+    const request = ++loadRequest.current;
     if (!profile) {
       setAvailableTables([]);
       setCopyAvailableTables([]);
@@ -449,6 +452,7 @@ export default function DesignPage() {
         api.listColumnTypes(),
         api.getTableCatalog(profile),
       ]);
+      if (request !== loadRequest.current) return;
       const typeList: any[] = types.column_types ?? types.columnTypes ?? types ?? [];
       const typeMeta: Record<string, any> = {};
       const typeGroups: Record<string, string[]> = {};
@@ -571,9 +575,10 @@ export default function DesignPage() {
         Object.fromEntries(col.option_value_aliases.map((option) => [option.value, option.alias])),
       ])));
     } catch (e: any) {
+      if (request !== loadRequest.current) return;
       setError(translateError(e));
     } finally {
-      setBusy(false);
+      if (request === loadRequest.current) setBusy(false);
     }
   }
 
@@ -994,11 +999,25 @@ export default function DesignPage() {
     try {
       const res: any = await api.deleteProfile(profile);
       if (res.success) {
+        const deletedProfile = profile;
+        loadRequest.current += 1;
+        const remainingProfiles = ws.profiles.filter((candidate) => candidate !== deletedProfile);
+        const nextProfile = remainingProfiles[0] ?? "";
+        ws.setSelectedProfile(nextProfile);
         ws.setSelectedTable("", "");
-        const profiles = await api.listProfiles();
-        ws.setProfiles(profiles);
+        ws.setProfiles(remainingProfiles);
         setDeleteProfileConfirmation("");
-        setOk(tr("dynamic-profile-profile-deleted", { profile }));
+        setError("");
+        setOk("");
+        setDeletedProfileSuccess(deletedProfile);
+        void api.listProfiles().then((profiles) => {
+          ws.setProfiles(profiles);
+          const selectedProfile = useWorkspace.getState().selectedProfile;
+          if (!selectedProfile || !profiles.includes(selectedProfile)) {
+            ws.setSelectedProfile(profiles[0] ?? "");
+            ws.setSelectedTable("", "");
+          }
+        }).catch(() => undefined);
       } else {
         setError(res.message ? translateError(res.message) : tr("ui-the-profile-delete-was-refused"));
       }
@@ -1106,15 +1125,16 @@ export default function DesignPage() {
 
       <Tabs value={tab} onValueChange={(v) => { setTab(v); if (v === "history") loadHistory(); }}>
         <TabsList className="h-auto max-w-full flex-wrap">
-          <TabsTrigger value="columns" disabled={!table} className="whitespace-normal"><Columns3 className="mr-1 h-4 w-4" />{tr("admin-columns")}</TabsTrigger>
-          <TabsTrigger value="presentation" disabled={!table} className="whitespace-normal"><Wrench className="mr-1 h-4 w-4" />{tr("td-tab-presentation")}</TabsTrigger>
+          <TabsTrigger value="columns" className="whitespace-normal"><Columns3 className="mr-1 h-4 w-4" />{tr("admin-columns")}</TabsTrigger>
+          <TabsTrigger value="presentation" className="whitespace-normal"><Wrench className="mr-1 h-4 w-4" />{tr("td-tab-presentation")}</TabsTrigger>
           <TabsTrigger value="profile" className="whitespace-nowrap px-2.5"><Copy className="h-4 w-4" />{tr("copy-tab")}</TabsTrigger>
           <TabsTrigger value="documents" className="whitespace-normal"><FileText className="mr-1 h-4 w-4" />{tr("nav-documents")}</TabsTrigger>
-          <TabsTrigger value="history" disabled={!table} className="whitespace-normal"><History className="mr-1 h-4 w-4" />{tr("nav-history")}</TabsTrigger>
-          <TabsTrigger value="danger" disabled={!table} className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"><Trash2 className="h-4 w-4" />{tr("gui-danger-zone")}</TabsTrigger>
+          <TabsTrigger value="history" className="whitespace-normal"><History className="mr-1 h-4 w-4" />{tr("nav-history")}</TabsTrigger>
+          <TabsTrigger value="danger" className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"><Trash2 className="h-4 w-4" />{tr("gui-danger-zone")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="columns" className="space-y-4">
+          {!table ? <Card className="border-dashed"><CardContent className="py-10 text-center text-sm text-muted-foreground">{tr("design-select-table-for-section")}</CardContent></Card> : <>
           <Card>
             <CardHeader><CardTitle>{tr("builder-add-column-heading")}</CardTitle><CardDescription>{tr("design-add-column-description", { table })}</CardDescription></CardHeader>
             <CardContent><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); stageColumn(); }}>
@@ -1262,9 +1282,11 @@ export default function DesignPage() {
             </CardContent>
           </Card>
 
+          </>}
         </TabsContent>
 
         <TabsContent value="presentation" className="space-y-3">
+          {!table ? <Card className="border-dashed"><CardContent className="py-10 text-center text-sm text-muted-foreground">{tr("design-select-table-for-section")}</CardContent></Card> : <>
           <p className="text-xs text-muted-foreground">{tr("gui-presentation-draft-hint")}</p>
           {presentationColumns.map((col, idx) => (
             <div key={col.column_id} className="flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:flex-wrap md:items-center">
@@ -1351,6 +1373,7 @@ export default function DesignPage() {
               )}
             </CardContent>
           </Card>
+          </>}
         </TabsContent>
 
         <TabsContent value="profile" className="space-y-4">
@@ -1581,6 +1604,16 @@ export default function DesignPage() {
             <ShieldAlert className="h-4 w-4 text-amber-600" />
             <AlertDescription><span className="mb-1 block font-medium text-foreground">{tr("copy-success-warnings-title")}</span>{copySuccess.warnings}</AlertDescription>
           </Alert>}
+          <DialogFooter showCloseButton />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!deletedProfileSuccess} onOpenChange={(open) => { if (!open) setDeletedProfileSuccess(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-green-600" />{tr("delete-profile-success-title")}</DialogTitle>
+            <DialogDescription>{deletedProfileSuccess ? tr("dynamic-profile-profile-deleted", { profile: deletedProfileSuccess }) : ""}</DialogDescription>
+          </DialogHeader>
           <DialogFooter showCloseButton />
         </DialogContent>
       </Dialog>
