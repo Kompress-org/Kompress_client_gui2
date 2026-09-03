@@ -95,23 +95,25 @@ export default function BuilderPage() {
   }, [global, pendingType, pendingGroupType, typeGroups]);
 
   useEffect(() => {
-    if (global) return;
-    const p = newProfile ? "" : profile;
-    if (!p && !ws.selectedProfile) return;
-    const targetProfile = p || ws.selectedProfile || undefined;
+    let cancelled = false;
+    const targetProfile = global || newProfile ? undefined : profile || ws.selectedProfile || undefined;
+    setLinkTargets([]);
     api.getTableCatalog(targetProfile).then((catalog: any) => {
       const targets: string[] = (catalog.tables ?? []).filter((t: any) => t.name !== "ledger_accounts").map((t: any) => String(t.name));
-      setLinkTargets(Array.from(new Set(targets)).sort());
+      if (cancelled) return;
+      const availableTargets = Array.from(new Set(targets)).sort();
+      setLinkTargets(availableTargets);
+      setPendingLinkTarget((current) => availableTargets.includes(current) ? current : "");
     }).catch(() => {});
+    return () => { cancelled = true; };
   }, [profile, global, newProfile, ws.selectedProfile]);
 
   async function loadBuilder() {
     setBusy(true);
     try {
-      const [typesRes, tree, catalog, sources] = await Promise.all([
+      const [typesRes, tree, sources] = await Promise.all([
         api.listColumnTypes(),
         api.getProfileTree(),
-        api.getTableCatalog(undefined),
         api.listRateSources().catch(() => ({ sources: [] } as any)),
       ]);
       const colTypes: any[] = typesRes.column_types ?? typesRes.columnTypes ?? [];
@@ -145,8 +147,6 @@ export default function BuilderPage() {
       const profs: string[] = (tree.profiles ?? []).map((p: any) => p.name).sort();
       setProfiles(profs);
       if (!profile && profs[0]) setProfile(profs[0]);
-      const targets: string[] = (catalog.tables ?? []).filter((t: any) => t.name !== "ledger_accounts").map((t: any) => String(t.name));
-      setLinkTargets(Array.from(new Set(targets)).sort());
       const srcs: string[] = (sources.sources ?? []).map((s: any) => s.id ?? s).sort();
       setRateSources(srcs);
       if (!rateSource && srcs[0]) setRateSource(srcs[0]);
