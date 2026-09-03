@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ArrowUp, ArrowDown, ShieldAlert, Wrench, History, Columns3, Copy, FileText, Plus, Save } from "lucide-react";
+import { ArrowUp, ArrowDown, ShieldAlert, Wrench, History, Columns3, Copy, FileText, Plus, Save, Trash2 } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
@@ -1060,6 +1060,7 @@ export default function DesignPage() {
           <TabsTrigger value="profile" className="whitespace-nowrap px-2.5"><Copy className="h-4 w-4" />{tr("copy-tab")}</TabsTrigger>
           <TabsTrigger value="documents" className="whitespace-normal"><FileText className="mr-1 h-4 w-4" />{tr("nav-documents")}</TabsTrigger>
           <TabsTrigger value="history" disabled={!table} className="whitespace-normal"><History className="mr-1 h-4 w-4" />{tr("nav-history")}</TabsTrigger>
+          <TabsTrigger value="danger" disabled={!table} className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"><Trash2 className="h-4 w-4" />{tr("gui-danger-zone")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="columns" className="space-y-4">
@@ -1354,8 +1355,14 @@ export default function DesignPage() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="danger" className="space-y-4">
           {table && <Card className="border-destructive/50">
-            <CardHeader><CardTitle className="text-destructive">{tr("gui-danger-zone")}</CardTitle></CardHeader>
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-2 text-base text-destructive"><Trash2 className="h-4 w-4" />{tr("gui-danger-zone")}</CardTitle>
+              <CardDescription>{tr("td-delete-hint")}</CardDescription>
+            </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={tr("design-type-table-to-confirm", { table })} className="w-full sm:w-[260px]" />
               <Button variant="destructive" disabled={busy || deleteConfirmation !== table || !tableIsWritable} onClick={doDelete}>{busy ? tr("msg-deleting") : tr("msg-delete-this-table")}</Button>
