@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api, notifyEndpointChanged } from "@/api/tauri";
-import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
+import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -211,7 +211,6 @@ export default function SettingsPage() {
   }
 
   useEffect(() => {
-    useUi.getState().setStatus("");
     toast.dismiss(unsavedToastId);
     let cancelled = false;
     setSettingsLoadError("");

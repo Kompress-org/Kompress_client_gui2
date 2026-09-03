@@ -344,11 +344,9 @@ type UiState = {
   sidebarCollapsed: boolean;
   route: string;
   busy: boolean;
-  statusMessage: string;
   toggleSidebar: () => void;
   setRoute: (r: string) => void;
   setBusy: (b: boolean) => void;
-  setStatus: (s: string) => void;
 };
 
 const SIDEBAR_KEY = "ui:sidebarCollapsed";
@@ -364,7 +362,6 @@ export const useUi = create<UiState>((set) => ({
   sidebarCollapsed: initialSidebarCollapsed(),
   route: "home",
   busy: false,
-  statusMessage: "",
   toggleSidebar: () =>
     set((s) => {
       const next = !s.sidebarCollapsed;
@@ -375,5 +372,4 @@ export const useUi = create<UiState>((set) => ({
     }),
   setRoute: (route) => set({ route }),
   setBusy: (busy) => set({ busy }),
-  setStatus: (statusMessage) => set({ statusMessage }),
 }));

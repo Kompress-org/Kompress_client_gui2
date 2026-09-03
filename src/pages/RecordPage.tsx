@@ -2,7 +2,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
-import { useAuth, useWorkspace, useUi, type RecordBuffer } from "@/stores/app";
+import { useAuth, useWorkspace, type RecordBuffer } from "@/stores/app";
 import { LinkPicker, WorkspacePicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { toast } from "sonner";
 
 import { diagnosticsFor, semanticKindFor, dataFactsFor, parseDecimalExact } from "@/lib/forms/semantics";
 import {
@@ -131,8 +132,6 @@ type RecordEditorProps = {
 
 function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const ws = useWorkspace();
-  const ui = useUi();
-  const setUiStatus = useUi((state) => state.setStatus);
   const auth = useAuth();
   const nav = useNavigate();
   const [searchParams] = useSearchParams();
@@ -289,10 +288,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     if (!form?.hasUnsavedChanges || !auth.serverId || !auth.username) return;
     const timer = window.setTimeout(() => {
       const saved = persistDraft(form);
-      if (saved) setUiStatus(tr("ui-draft-saved-locally"));
+      if (saved) toast.info(tr("ui-draft-saved-locally"));
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [auth.serverId, auth.username, buffer.draftId, form, setUiStatus]);
+  }, [auth.serverId, auth.username, buffer.draftId, form]);
 
   useEffect(() => registerRecordBufferPersistHandler(buffer.key, () => {
     const current = formRef.current;
@@ -972,7 +971,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     setConflictState(null);
     setConflictReady(next.hasUnsavedChanges);
     setError("");
-    ui.setStatus(next.hasUnsavedChanges ? tr("ui-conflict-reviewed-save-again-to-retry") : tr("ui-server-version-is-current"));
+    toast.info(next.hasUnsavedChanges ? tr("ui-conflict-reviewed-save-again-to-retry") : tr("ui-server-version-is-current"));
     void hydrateLinks(next).then(() => {
       if (formRef.current?.id !== next.id || formRef.current?.rowRevision !== next.rowRevision) return;
       recomputeUnsavedChanges(next);
@@ -1097,7 +1096,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         await loadRecord(savedRecordId || undefined);
       }
       setEditing(!!opts?.andNext);
-      ui.setStatus(tr("gui-saved"));
+      toast.success(tr("gui-saved"));
     } catch (e: any) {
       const details = parseRecordCommandError(e);
       if (details?.kind === "row-stale") {
@@ -1350,7 +1349,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       setConfirmDelete(false);
       setConflictState(null);
       setConflictReady(false);
-      ui.setStatus(tr("gui-archived"));
+      toast.success(tr("gui-archived"));
     } catch (e: any) {
       setError(translateError(e));
     } finally {
