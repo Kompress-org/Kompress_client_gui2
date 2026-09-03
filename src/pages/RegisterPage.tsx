@@ -33,9 +33,9 @@ export default function RegisterPage() {
     auth.setBusy(true); setError("");
     try {
       const res = await api.register({ username: username.trim(), email: email.trim(), password, confirmation, timezone: timezone.trim(), phoneCountry: phoneCountry.trim().toUpperCase() });
-      useWorkspace.getState().clearRecordBuffers();
+      useWorkspace.getState().resumeRecordBuffers(res.server_id, res.username);
       auth.setAuthenticated(true);
-      auth.setUser(res.username, res.role, res.timezone, res.phone_country);
+      auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id);
       try {
         const snap: any = await api.getAuthorization();
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];

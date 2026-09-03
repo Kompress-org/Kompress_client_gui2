@@ -26,6 +26,7 @@ export type Permission = { object: string; action: string };
 
 type AuthState = {
   authenticated: boolean;
+  serverId: string;
   username: string;
   role: string;
   timezone: string;
@@ -34,7 +35,7 @@ type AuthState = {
   busy: boolean;
   statusMessage: string;
   setAuthenticated: (v: boolean) => void;
-  setUser: (u: string, r: string, timezone?: string, phoneCountry?: string) => void;
+  setUser: (u: string, r: string, timezone?: string, phoneCountry?: string, serverId?: string) => void;
   setPermissions: (p: Permission[]) => void;
   setBusy: (b: boolean) => void;
   setStatus: (s: string) => void;
@@ -43,6 +44,7 @@ type AuthState = {
 
 export const useAuth = create<AuthState>((set) => ({
   authenticated: false,
+  serverId: "",
   username: "",
   role: "",
   timezone: "",
@@ -51,11 +53,11 @@ export const useAuth = create<AuthState>((set) => ({
   busy: false,
   statusMessage: "",
   setAuthenticated: (authenticated) => set({ authenticated }),
-  setUser: (username, role, timezone = "", phoneCountry = "") => set({ username, role, timezone, phoneCountry }),
+  setUser: (username, role, timezone = "", phoneCountry = "", serverId = "") => set({ username, role, timezone, phoneCountry, serverId }),
   setPermissions: (permissions) => set({ permissions }),
   setBusy: (busy) => set({ busy }),
   setStatus: (statusMessage) => set({ statusMessage }),
-  clear: () => set({ authenticated: false, username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),
+  clear: () => set({ authenticated: false, serverId: "", username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),
 }));
 
 type WorkspaceState = {
@@ -69,6 +71,8 @@ type WorkspaceState = {
   recentRecords: ExactRecordTarget[];
   recordBuffers: RecordBuffer[];
   activeRecordBufferKey: string;
+  recordBufferServerId: string;
+  recordBufferUsername: string;
   setProfiles: (p: string[]) => void;
   setSelectedProfile: (p: string) => void;
   setTables: (t: any[]) => void;
@@ -79,6 +83,7 @@ type WorkspaceState = {
   updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord" | "saving" | "saveError">>) => void;
   closeRecordBuffer: (key: string) => void;
   clearRecordBuffers: () => void;
+  resumeRecordBuffers: (serverId: string, username: string) => void;
   consumeExactRecord: (profile: string, table: string) => RecordId | null;
   rememberRecord: (profile: string, table: string, id: RecordId, version?: unknown) => void;
   reconcileRecentRecords: (availableProfiles: ReadonlySet<string>, availableTablesByProfile: ReadonlyMap<string, ReadonlySet<string>>) => void;
@@ -176,6 +181,8 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   recentRecords: wsStoredRecentRecords(),
   recordBuffers: [],
   activeRecordBufferKey: "",
+  recordBufferServerId: "",
+  recordBufferUsername: "",
   setProfiles: (profiles) => set({ profiles }),
   setSelectedProfile: (selectedProfile) => {
     wsPersist(WS_PROFILE_KEY, selectedProfile);
@@ -292,7 +299,13 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
       pendingExactRecord: null,
     };
   }),
-  clearRecordBuffers: () => set({ recordBuffers: [], activeRecordBufferKey: "" }),
+  clearRecordBuffers: () => set({ recordBuffers: [], activeRecordBufferKey: "", recordBufferServerId: "", recordBufferUsername: "" }),
+  resumeRecordBuffers: (recordBufferServerId, recordBufferUsername) => set((state) => {
+    const sameOwner = state.recordBufferServerId === recordBufferServerId
+      && state.recordBufferUsername === recordBufferUsername;
+    if (state.recordBuffers.length === 0 || sameOwner) return { recordBufferServerId, recordBufferUsername };
+    return { recordBuffers: [], activeRecordBufferKey: "", recordBufferServerId, recordBufferUsername };
+  }),
   consumeExactRecord: (profile, table) => {
     let id: RecordId | null = null;
     set((state) => {

@@ -48,7 +48,7 @@ import ServerPage from "@/pages/ServerPage";
 import ErrorsPage from "@/pages/ErrorsPage";
 import { Menu, PanelLeftOpen } from "lucide-react";
 import { setLanguage, useTranslation } from "@/i18n";
-import { hasUnsavedWorkspaceChanges } from "@/lib/unsaved";
+import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved";
 import { applicationErrorEvent, type ApplicationError } from "@/lib/errorDialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -103,11 +103,11 @@ export default function App() {
 
   const applySession = async (session: AuthSession) => {
     const workspace = useWorkspace.getState();
-    workspace.clearRecordBuffers();
+    workspace.resumeRecordBuffers(session.server_id, session.username);
     workspace.setProfiles([]);
     workspace.setTables([]);
     auth.setAuthenticated(true);
-    auth.setUser(session.username, session.role, session.timezone, session.phone_country);
+    auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id);
     const snapshot: any = await api.getAuthorization();
     const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
     auth.setPermissions(permissions);
@@ -130,8 +130,9 @@ export default function App() {
     api.restoreSession()
       .then((sess) => {
         if (sess) {
+          useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.username);
           auth.setAuthenticated(true);
-          auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country);
+          auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country, sess.server_id);
           api.getAuthorization().then((snap: any) => {
             const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
             auth.setPermissions(perms);
@@ -158,7 +159,11 @@ export default function App() {
     window.addEventListener("focus", onFocus);
     // unsaved guard – mirrors `gui/app.slint:581` confirm-navigation
     const handler = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedWorkspaceChanges()) { e.preventDefault(); e.returnValue = ""; }
+      if (hasUnsavedWorkspaceChanges()) {
+        persistRecordBuffers();
+        e.preventDefault();
+        e.returnValue = "";
+      }
     };
     window.addEventListener("beforeunload", handler);
     return () => { window.removeEventListener("beforeunload", handler); window.removeEventListener("focus", onFocus); };
@@ -168,6 +173,7 @@ export default function App() {
     const recoverAuthentication = (event: Event) => {
       if (authRecoveryInFlight.current || !useAuth.getState().authenticated) return;
       authRecoveryInFlight.current = true;
+      persistRecordBuffers();
       const detail = (event as CustomEvent<AuthRecoveryDetail>).detail;
       const recovery = detail.reason === "endpoint-changed" ? api.restoreSession() : Promise.resolve(detail.session ?? null);
       void recovery
@@ -178,26 +184,24 @@ export default function App() {
           }
           const workspace = useWorkspace.getState();
           useAuth.getState().clear();
-          workspace.clearRecordBuffers();
           workspace.setProfiles([]);
           workspace.setTables([]);
           setApplicationError(null);
-          nav("/login", { replace: true });
+          nav("/login", { replace: true, state: { returnTo: `${loc.pathname}${loc.search}` } });
         })
         .catch(() => {
           const workspace = useWorkspace.getState();
           useAuth.getState().clear();
-          workspace.clearRecordBuffers();
           workspace.setProfiles([]);
           workspace.setTables([]);
           setApplicationError(null);
-          nav("/login", { replace: true });
+          nav("/login", { replace: true, state: { returnTo: `${loc.pathname}${loc.search}` } });
         })
         .finally(() => { authRecoveryInFlight.current = false; });
     };
     window.addEventListener(authRecoveryEvent, recoverAuthentication);
     return () => window.removeEventListener(authRecoveryEvent, recoverAuthentication);
-  }, [nav]);
+  }, [loc.pathname, loc.search, nav]);
 
   useEffect(() => {
     const showApplicationError = (event: Event) => setApplicationError((event as CustomEvent<ApplicationError>).detail);

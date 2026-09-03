@@ -3,6 +3,7 @@ import { useWorkspace } from "@/stores/app";
 import { hasSavingRecordBuffer, pendingRecordBufferCount } from "@/lib/workspaceUnsaved";
 const discardHandlers = new Set<() => void>();
 const recordDiscardHandlers = new Map<string, Set<() => void>>();
+const recordPersistHandlers = new Map<string, Set<() => void>>();
 
 export function registerUnsavedDiscardHandler(handler: () => void): () => void {
   discardHandlers.add(handler);
@@ -18,6 +19,21 @@ export function registerRecordBufferDiscardHandler(bufferKey: string, handler: (
     current?.delete(handler);
     if (current?.size === 0) recordDiscardHandlers.delete(bufferKey);
   };
+}
+
+export function registerRecordBufferPersistHandler(bufferKey: string, handler: () => void): () => void {
+  const handlers = recordPersistHandlers.get(bufferKey) ?? new Set<() => void>();
+  handlers.add(handler);
+  recordPersistHandlers.set(bufferKey, handlers);
+  return () => {
+    const current = recordPersistHandlers.get(bufferKey);
+    current?.delete(handler);
+    if (current?.size === 0) recordPersistHandlers.delete(bufferKey);
+  };
+}
+
+export function persistRecordBuffers(): void {
+  recordPersistHandlers.forEach((handlers) => handlers.forEach((handler) => handler()));
 }
 
 export function discardRecordBuffer(bufferKey: string): void {

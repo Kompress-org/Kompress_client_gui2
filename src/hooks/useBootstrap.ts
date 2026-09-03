@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "@/stores/app";
+import { useAuth, useWorkspace } from "@/stores/app";
 import { api } from "@/api/tauri";
 import { applyResolvedTheme, applyTheme, themeFor } from "@/lib/theme";
 import { themeFromSettings } from "@/lib/settings/config";
@@ -21,7 +21,11 @@ export function useBootstrap() {
     }).catch(() => {});
 
     api.restoreSession().then((sess) => {
-      if (sess) { auth.setAuthenticated(true); }
+      if (sess) {
+        useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.username);
+        auth.setAuthenticated(true);
+        auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country, sess.server_id);
+      }
     }).catch(() => {});
 
     // unsaved guard – mirrors `gui/app.slint:581` confirm-navigation

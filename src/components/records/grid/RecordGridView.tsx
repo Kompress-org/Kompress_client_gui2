@@ -31,7 +31,8 @@ import {
   validateFormBeforeSave,
   type FieldValidation,
 } from "@/lib/forms/validation";
-import { registerRecordBufferDiscardHandler } from "@/lib/unsaved";
+import { registerRecordBufferDiscardHandler, registerRecordBufferPersistHandler } from "@/lib/unsaved";
+import { useAuth } from "@/stores/app";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -40,6 +41,17 @@ type GridRow = Record<string, string> & {
   __id: string;
   __rowRevision: string;
   __new: string;
+};
+
+type GridDraftSnapshot = {
+  version: 1;
+  serverId: string;
+  user: string;
+  profile: string;
+  table: string;
+  fieldKeys: string[];
+  rows: GridRow[];
+  baselines: GridRow[];
 };
 
 type Props = {
@@ -55,6 +67,44 @@ type Props = {
 };
 
 const GRID_LIMIT = 2000;
+
+function gridDraftKey(serverId: string, user: string, profile: string, table: string): string {
+  return `record-grid-draft:v1:${encodeURIComponent(serverId)}:${encodeURIComponent(user)}:${encodeURIComponent(profile)}:${encodeURIComponent(table)}`;
+}
+
+function removeGridDraft(serverId: string, user: string, profile: string, table: string): void {
+  if (!serverId || !user) return;
+  try { localStorage.removeItem(gridDraftKey(serverId, user, profile, table)); } catch {}
+}
+
+function isGridRow(value: unknown): value is GridRow {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.__key === "string" && typeof row.__id === "string"
+    && typeof row.__rowRevision === "string" && typeof row.__new === "string"
+    && Object.values(row).every((item) => typeof item === "string");
+}
+
+function readGridDraft(serverId: string, user: string, profile: string, table: string, fieldKeys: readonly string[]): GridDraftSnapshot | null {
+  if (!serverId || !user) return null;
+  try {
+    const raw = localStorage.getItem(gridDraftKey(serverId, user, profile, table));
+    if (!raw) return null;
+    const candidate = JSON.parse(raw) as Partial<GridDraftSnapshot>;
+    const expected = [...fieldKeys].sort();
+    const actual = Array.isArray(candidate.fieldKeys) && candidate.fieldKeys.every((key) => typeof key === "string")
+      ? [...candidate.fieldKeys].sort()
+      : [];
+    if (candidate.version !== 1 || candidate.serverId !== serverId || candidate.user !== user
+      || candidate.profile !== profile || candidate.table !== table
+      || expected.length !== actual.length || actual.some((key, index) => key !== expected[index])
+      || !Array.isArray(candidate.rows) || !candidate.rows.every(isGridRow)
+      || !Array.isArray(candidate.baselines) || !candidate.baselines.every(isGridRow)) return null;
+    return candidate as GridDraftSnapshot;
+  } catch {
+    return null;
+  }
+}
 
 const lightGridTheme = themeQuartz.withParams({
   accentColor: "#18181b",
@@ -134,9 +184,11 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
 }
 
 export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, canInsert, canUpdate, bufferKey }: Props) {
+  const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
   const baselineRef = useRef(new Map<string, GridRow>());
   const rowsRef = useRef<GridRow[]>([]);
+  const fieldsRef = useRef<FieldDefinition[]>([]);
   const discardRef = useRef<() => void>(() => {});
   const [rows, setRows] = useState<GridRow[]>([]);
   const [fields, setFields] = useState<FieldDefinition[]>([]);
@@ -155,6 +207,34 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains("dark"));
 
   rowsRef.current = rows;
+  fieldsRef.current = fields;
+
+  function persistGridDraft(): void {
+    gridRef.current?.api.stopEditing();
+    if (!auth.serverId || !auth.username) return;
+    const dirtyRows = rowsRef.current
+      .filter((row) => rowChanged(row, baselineRef.current.get(row.__key)))
+      .map((row) => ({ ...row }));
+    if (dirtyRows.length === 0) {
+      removeGridDraft(auth.serverId, auth.username, profile, table);
+      return;
+    }
+    const baselines = dirtyRows.flatMap((row) => {
+      const baseline = baselineRef.current.get(row.__key);
+      return baseline ? [{ ...baseline }] : [];
+    });
+    const snapshot: GridDraftSnapshot = {
+      version: 1,
+      serverId: auth.serverId,
+      user: auth.username,
+      profile,
+      table,
+      fieldKeys: fieldsRef.current.map((field) => field.dataKey),
+      rows: dirtyRows,
+      baselines,
+    };
+    try { localStorage.setItem(gridDraftKey(auth.serverId, auth.username, profile, table), JSON.stringify(snapshot)); } catch {}
+  }
 
   useEffect(() => {
     const observer = new MutationObserver(() => setIsDark(document.documentElement.classList.contains("dark")));
@@ -187,13 +267,27 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         : field);
       const rawValidations: FieldValidation[] = validationResponse?.fields ?? validationResponse?.validations ?? [];
       const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
-      const nextRows = (searchResponse?.hits ?? []).map((hit: any) => rowFromHit(hit, nextFields));
-      baselineRef.current = new Map(nextRows.map((row) => [row.__key, { ...row }]));
+      const serverRows = (searchResponse?.hits ?? []).map((hit: any) => rowFromHit(hit, nextFields));
+      const identity = useAuth.getState();
+      const draft = readGridDraft(identity.serverId, identity.username, profile, table, nextFields.map((field) => field.dataKey));
+      const nextRows = [...serverRows];
+      const nextBaselines = new Map(serverRows.map((row) => [row.__key, { ...row }]));
+      const restoredDirtyKeys = new Set<string>();
+      if (draft) {
+        for (const baseline of draft.baselines) nextBaselines.set(baseline.__key, { ...baseline });
+        for (const draftRow of draft.rows) {
+          const index = nextRows.findIndex((row) => row.__key === draftRow.__key);
+          if (index >= 0) nextRows[index] = { ...draftRow };
+          else nextRows.push({ ...draftRow });
+          restoredDirtyKeys.add(draftRow.__key);
+        }
+      }
+      baselineRef.current = nextBaselines;
       setFields(nextFields);
       setValidations(nextValidations);
       setRows(nextRows);
       setTotalCount(Number(searchResponse?.total_count ?? (searchResponse as any)?.totalCount ?? nextRows.length));
-      setDirtyKeys(new Set());
+      setDirtyKeys(restoredDirtyKeys);
       setCellErrors(new Map());
       setRowErrors(new Map());
       setSelectedKey("");
@@ -218,11 +312,18 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setCellErrors(new Map());
     setRowErrors(new Map());
     setError("");
+    const identity = useAuth.getState();
+    removeGridDraft(identity.serverId, identity.username, profile, table);
     onSaveStateChange(false, "");
-  }, [onSaveStateChange]);
+  }, [onSaveStateChange, profile, table]);
   discardRef.current = discardChanges;
 
   useEffect(() => registerRecordBufferDiscardHandler(bufferKey, () => discardRef.current()), [bufferKey]);
+  useEffect(() => registerRecordBufferPersistHandler(bufferKey, persistGridDraft), [auth.serverId, auth.username, bufferKey, profile, table]);
+  useEffect(() => {
+    const timer = window.setTimeout(persistGridDraft, 500);
+    return () => window.clearTimeout(timer);
+  }, [auth.serverId, auth.username, dirtyKeys, rows, profile, table]);
   useEffect(() => onDirtyChange(dirtyKeys.size > 0), [dirtyKeys, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
   useEffect(() => {

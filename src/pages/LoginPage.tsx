@@ -1,6 +1,6 @@
 import { translate as tr, translateError } from "@/i18n";
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { useTranslation } from "@/i18n";
 
 export default function LoginPage() {
   const nav = useNavigate();
+  const location = useLocation();
   const auth = useAuth();
   const conn = useConnection();
   const { t } = useTranslation();
@@ -20,6 +21,11 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [endpoint, setEndpoint] = useState(conn.endpoint);
+  const requestedReturnTo = (location.state as { returnTo?: unknown } | null)?.returnTo;
+  const returnTo = typeof requestedReturnTo === "string" && requestedReturnTo.startsWith("/") && !requestedReturnTo.startsWith("//")
+    && requestedReturnTo !== "/login" && requestedReturnTo !== "/register"
+    ? requestedReturnTo
+    : "/home";
 
   useEffect(() => { api.getEndpoint().then(setEndpoint).catch(() => {}); }, []);
 
@@ -29,9 +35,9 @@ export default function LoginPage() {
     auth.setBusy(true); setError("");
     try {
       const res = await api.login(username.trim(), password || "");
-      useWorkspace.getState().clearRecordBuffers();
+      useWorkspace.getState().resumeRecordBuffers(res.server_id, res.username);
       auth.setAuthenticated(true);
-      auth.setUser(res.username, res.role, res.timezone, res.phone_country);
+      auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id);
       try {
         const snap: any = await api.getAuthorization();
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
@@ -40,7 +46,7 @@ export default function LoginPage() {
       const names = await api.listProfiles().catch(() => [] as string[]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       try { (await import("@/stores/app")).useWorkspace.getState().setProfiles(names as any); } catch {}
-      nav("/home");
+      nav(returnTo, { replace: true });
     } catch (err: any) {
       setError(translateError(err));
     } finally { auth.setBusy(false); }
@@ -55,15 +61,15 @@ export default function LoginPage() {
       setError("");
       const session = await api.restoreSession();
       if (session) {
-        useWorkspace.getState().clearRecordBuffers();
+        useWorkspace.getState().resumeRecordBuffers(session.server_id, session.username);
         auth.setAuthenticated(true);
-        auth.setUser(session.username, session.role, session.timezone, session.phone_country);
+        auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id);
         const snapshot: any = await api.getAuthorization();
         const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
         auth.setPermissions(permissions);
         const profiles = await api.listProfiles().catch(() => [] as string[]);
         useWorkspace.getState().setProfiles(profiles);
-        nav("/home", { replace: true });
+        nav(returnTo, { replace: true });
       }
     } catch (err: any) {
       conn.setStatus("error", translateError(err)); setError(translateError(err));

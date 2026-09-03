@@ -34,7 +34,7 @@ import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, isL
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { adjacentEditableField, firstEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
 import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "@/lib/forms/recordFilter";
-import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler, registerRecordBufferPersistHandler } from "@/lib/unsaved";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots, newRecordDraftId, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot, type DraftSnapshotIdentity } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
@@ -240,7 +240,22 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }
 
   function draftIdentity(target: FormStateShape): DraftSnapshotIdentity {
-    return { user: auth.username, profile: target.profileName, table: target.tableName, recordId: target.id || newDraftRecordId };
+    return { serverId: auth.serverId, user: auth.username, profile: target.profileName, table: target.tableName, recordId: target.id || newDraftRecordId };
+  }
+
+  function persistDraft(target: FormStateShape): boolean {
+    if (!target.hasUnsavedChanges || !auth.serverId || !auth.username) return false;
+    const keys = snapshotFieldKeys(target);
+    return writeDraftSnapshot(localStorage, {
+      version: DRAFT_SNAPSHOT_VERSION,
+      ...draftIdentity(target),
+      fieldKeys: keys,
+      values: keyedValues(target, target.values, keys),
+      baselineValues: keyedValues(target, target.baselineValues, keys),
+      rowRevision: target.rowRevision,
+      stickyValues: Object.fromEntries(Object.entries(target.stickyValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
+      lastRowValues: Object.fromEntries(Object.entries(target.lastRowValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
+    });
   }
 
   function clearDraft(target: FormStateShape) {
@@ -271,31 +286,26 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }, [dirty, isActive]);
 
   useEffect(() => {
-    if (!form?.hasUnsavedChanges || !auth.username) return;
+    if (!form?.hasUnsavedChanges || !auth.serverId || !auth.username) return;
     const timer = window.setTimeout(() => {
-      const keys = snapshotFieldKeys(form);
-      const saved = writeDraftSnapshot(localStorage, {
-        version: DRAFT_SNAPSHOT_VERSION,
-        ...draftIdentity(form),
-        fieldKeys: keys,
-        values: keyedValues(form, form.values, keys),
-        baselineValues: keyedValues(form, form.baselineValues, keys),
-        rowRevision: form.rowRevision,
-        stickyValues: Object.fromEntries(Object.entries(form.stickyValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
-        lastRowValues: Object.fromEntries(Object.entries(form.lastRowValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
-      });
+      const saved = persistDraft(form);
       if (saved) setUiStatus(tr("ui-draft-saved-locally"));
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [auth.username, buffer.draftId, form, setUiStatus]);
+  }, [auth.serverId, auth.username, buffer.draftId, form, setUiStatus]);
+
+  useEffect(() => registerRecordBufferPersistHandler(buffer.key, () => {
+    const current = formRef.current;
+    if (current) persistDraft(current);
+  }), [auth.serverId, auth.username, buffer.draftId, buffer.key]);
 
   useEffect(() => registerRecordBufferDiscardHandler(buffer.key, () => {
     const current = formRef.current;
-    if (current?.hasUnsavedChanges && auth.username) {
+    if (current?.hasUnsavedChanges && auth.serverId && auth.username) {
       removeDraftSnapshot(localStorage, draftIdentity(current));
       setRecoverableDrafts([]);
     }
-  }), [auth.username, buffer.draftId, buffer.key]);
+  }), [auth.serverId, auth.username, buffer.draftId, buffer.key]);
 
   async function hydrateLinks(next: FormStateShape) {
     const pendings = pendingLinkHydrations(next);
@@ -476,14 +486,14 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       }
       const keys = snapshotFieldKeys(next);
       const identities: DraftSnapshotIdentity[] = auth.username && next.id
-        ? [{ user: auth.username, profile, table, recordId: next.id }]
+        ? [{ serverId: auth.serverId, user: auth.username, profile, table, recordId: next.id }]
         : [];
       const existingDrafts = identities.flatMap((identity) => {
         const draft = readDraftSnapshot(localStorage, identity, keys);
         return draft ? [draft] : [];
       });
       const newDrafts = auth.username
-        ? listNewRecordDraftSnapshots(localStorage, { user: auth.username, profile, table }, keys)
+        ? listNewRecordDraftSnapshots(localStorage, { serverId: auth.serverId, user: auth.username, profile, table }, keys)
         : [];
       setRecoverableDrafts(requestedVersion ? [] : [...existingDrafts, ...newDrafts]);
       setForm(next);
@@ -888,7 +898,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       setError(isNewRecordDraftId(draft.recordId) ? tr("record-permission-insert-required") : tr("record-permission-update-required"));
       return;
     }
-    if (draft.user !== auth.username || (!isNewRecordDraftId(draft.recordId) && current.id !== draft.recordId)) return;
+    if (draft.serverId !== auth.serverId || draft.user !== auth.username || (!isNewRecordDraftId(draft.recordId) && current.id !== draft.recordId)) return;
     const next: FormStateShape = {
       ...current, values: [...current.values], baselineValues: [...current.baselineValues],
       stickyValues: { ...draft.stickyValues }, lastRowValues: { ...draft.lastRowValues }, linkDisplayMap: {},

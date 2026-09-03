@@ -1,7 +1,8 @@
 export const NEW_RECORD_DRAFT_ID = "__new_record__";
-export const DRAFT_SNAPSHOT_VERSION = 2;
+export const DRAFT_SNAPSHOT_VERSION = 3;
 
 export type DraftSnapshotIdentity = {
+  serverId: string;
   user: string;
   profile: string;
   table: string;
@@ -22,7 +23,7 @@ type SnapshotStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type SnapshotListStorage = SnapshotStorage & Pick<Storage, "length" | "key">;
 
 function storageKey(identity: DraftSnapshotIdentity): string {
-  return `record-draft:v${DRAFT_SNAPSHOT_VERSION}:${encodeURIComponent(identity.user)}:${encodeURIComponent(identity.profile)}:${encodeURIComponent(identity.table)}:${encodeURIComponent(identity.recordId)}`;
+  return `record-draft:v${DRAFT_SNAPSHOT_VERSION}:${encodeURIComponent(identity.serverId)}:${encodeURIComponent(identity.user)}:${encodeURIComponent(identity.profile)}:${encodeURIComponent(identity.table)}:${encodeURIComponent(identity.recordId)}`;
 }
 
 export function newRecordDraftId(bufferDraftId: string): string {
@@ -65,6 +66,7 @@ export function readDraftSnapshot(
     const allowed = new Set(expectedFieldKeys);
     if (
       candidate.version !== DRAFT_SNAPSHOT_VERSION
+      || candidate.serverId !== identity.serverId
       || candidate.user !== identity.user
       || candidate.profile !== identity.profile
       || candidate.table !== identity.table
@@ -108,7 +110,7 @@ export function listNewRecordDraftSnapshots(
       const raw = storage.getItem(key);
       if (!raw) continue;
       const candidate = JSON.parse(raw) as Partial<DraftSnapshot>;
-      if (candidate.user !== scope.user || candidate.profile !== scope.profile || candidate.table !== scope.table
+      if (candidate.serverId !== scope.serverId || candidate.user !== scope.user || candidate.profile !== scope.profile || candidate.table !== scope.table
         || typeof candidate.recordId !== "string" || !isNewRecordDraftId(candidate.recordId)) continue;
       const draft = readDraftSnapshot(storage, { ...scope, recordId: candidate.recordId }, expectedFieldKeys);
       if (draft) drafts.push(draft);
