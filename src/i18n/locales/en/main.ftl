@@ -1218,7 +1218,7 @@ import-err-already-running = An import is already running. Wait for it to finish
 
 # --- Step 2: mapping -------------------------------------------------------
 import-mapping-heading = Map CSV columns into { $table }
-import-mapping-hint = All detected CSV columns start selected in source order. Drag the selection from the left onto the first matching table column on the right to map the whole run at once.
+import-mapping-hint = Select one or more detected CSV columns, then drag the selection from the left onto the first matching table column on the right to map the whole run at once.
 import-mapping-rows = The file holds { $rows } data rows.
 import-summary-mapped-short = mapped
 import-summary-attention-short = table columns not mapped

@@ -148,8 +148,8 @@ export default function ImportPage() {
       if (request !== inspectionRequest.current) return;
       setInspection(inspected);
       setMapping(mapSourcesByNameThenPosition(inspected.destinations, inspected.sources, false));
-      setSelectedSources(new Set(inspected.sources.map((source) => source.position)));
-      setSelectionAnchor(inspected.sources[0]?.position ?? null);
+      setSelectedSources(new Set());
+      setSelectionAnchor(null);
       setPreview(null);
     } catch (cause) {
       if (request === inspectionRequest.current) setError(translateError(cause));

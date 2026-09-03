@@ -1226,7 +1226,7 @@ import-err-already-running = Jeden import už běží. Počkejte, až skončí, 
 
 # --- Krok 2: mapování ------------------------------------------------------
 import-mapping-heading = Přiřaďte sloupce CSV do tabulky { $table }
-import-mapping-hint = Všechny nalezené sloupce CSV jsou na začátku vybrané v pořadí zdroje. Přetáhněte výběr zleva na první odpovídající sloupec tabulky vpravo a celý úsek se namapuje najednou.
+import-mapping-hint = Vyberte jeden nebo více nalezených sloupců CSV a přetáhněte výběr zleva na první odpovídající sloupec tabulky vpravo. Celý úsek se namapuje najednou.
 import-mapping-rows = Soubor obsahuje { $rows } datových řádků.
 import-summary-mapped-short = namapováno
 import-summary-attention-short = sloupců tabulky bez mapování
