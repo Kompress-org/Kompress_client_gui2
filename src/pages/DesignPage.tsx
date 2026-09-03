@@ -13,8 +13,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowUp, ArrowDown, CheckCircle2, ShieldAlert, Wrench, History, Columns3, Copy, FileText, Plus, Save, Trash2 } from "lucide-react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { ArrowUp, ArrowDown, CheckCircle2, ShieldAlert, Wrench, History, Columns3, Copy, Download, FileText, Plus, Save, Trash2, Upload } from "lucide-react";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
 import { InvoiceTemplateMappingEditor } from "@/components/invoices/InvoiceTemplateMappingEditor";
@@ -168,6 +169,12 @@ export default function DesignPage() {
   const [copyTargetLoading, setCopyTargetLoading] = useState(false);
   const [copyError, setCopyError] = useState("");
   const [copySuccess, setCopySuccess] = useState<{ source: string; target: string; count: number; scripts: number; warnings: string } | null>(null);
+  const [blueprintJson, setBlueprintJson] = useState("");
+  const [blueprintFile, setBlueprintFile] = useState("");
+  const [blueprintTarget, setBlueprintTarget] = useState(profile);
+  const [blueprintPlan, setBlueprintPlan] = useState<any | null>(null);
+  const [blueprintError, setBlueprintError] = useState("");
+  const [blueprintSuccess, setBlueprintSuccess] = useState("");
   const [templateName, setTemplateName] = useState("");
   const [templateTable, setTemplateTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
@@ -314,6 +321,7 @@ export default function DesignPage() {
   }
 
   useEffect(() => () => { if (templatePreviewUrl) URL.revokeObjectURL(templatePreviewUrl); }, [templatePreviewUrl]);
+  useEffect(() => { setBlueprintTarget(profile); setBlueprintPlan(null); }, [profile]);
 
   async function loadInvoiceCatalogue() {
     if (!profile) return;
@@ -1081,6 +1089,91 @@ export default function DesignPage() {
     }
   }
 
+  async function exportBlueprint(tableNames: string[]) {
+    setBusy(true);
+    setBlueprintError("");
+    setBlueprintSuccess("");
+    try {
+      const response: any = await api.exportProfileBlueprint({ profile_name: profile, table_names: tableNames });
+      const json = String(response.blueprint_json ?? response.blueprintJson ?? "");
+      if (!json) throw new Error(tr("blueprint-empty-response"));
+      const path = await save({
+        defaultPath: `${profile}${tableNames.length > 0 ? "-selected" : ""}.komp-ac-profile.json`,
+        filters: [{ name: "Komp AC profile blueprint", extensions: ["json"] }],
+      });
+      if (!path) return;
+      await writeTextFile(path, json);
+      setBlueprintSuccess(tr("blueprint-export-success", {
+        tables: Number(response.tables ?? 0),
+        globals: Number(response.required_global_tables ?? response.requiredGlobalTables ?? 0),
+        templates: Number(response.templates ?? 0),
+      }));
+    } catch (error: any) {
+      setBlueprintError(translateError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function chooseBlueprint() {
+    try {
+      const selected = await open({ multiple: false, filters: [{ name: "Komp AC profile blueprint", extensions: ["json"] }] });
+      if (!selected || Array.isArray(selected)) return;
+      const json = await readTextFile(selected);
+      JSON.parse(json);
+      setBlueprintJson(json);
+      setBlueprintFile(selected.split(/[\\/]/).pop() ?? selected);
+      setBlueprintPlan(null);
+      setBlueprintError("");
+      setBlueprintSuccess("");
+    } catch (error: any) {
+      setBlueprintError(translateError(error));
+    }
+  }
+
+  async function preflightBlueprint() {
+    if (!blueprintJson || !/^[a-z][a-z0-9_]*$/.test(blueprintTarget)) {
+      setBlueprintError(tr("blueprint-target-error"));
+      return;
+    }
+    setBusy(true);
+    setBlueprintError("");
+    setBlueprintSuccess("");
+    try {
+      const plan = await api.planProfileBlueprintImport({ target_profile_name: blueprintTarget, blueprint_json: blueprintJson });
+      setBlueprintPlan(plan);
+    } catch (error: any) {
+      setBlueprintPlan(null);
+      setBlueprintError(translateError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importBlueprint() {
+    const planHash = String(blueprintPlan?.plan_sha256 ?? blueprintPlan?.planSha256 ?? "");
+    const canImport = Boolean(blueprintPlan?.can_import ?? blueprintPlan?.canImport);
+    if (!blueprintJson || !planHash || !canImport) return;
+    setBusy(true);
+    setBlueprintError("");
+    setBlueprintSuccess("");
+    try {
+      const response: any = await api.importProfileBlueprint({
+        target_profile_name: blueprintTarget,
+        blueprint_json: blueprintJson,
+        expected_plan_sha256: planHash,
+      });
+      setBlueprintSuccess(String(response.message ?? tr("blueprint-import-success")));
+      setBlueprintPlan(null);
+      void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
+    } catch (error: any) {
+      setBlueprintPlan(null);
+      setBlueprintError(translateError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
@@ -1377,6 +1470,46 @@ export default function DesignPage() {
         </TabsContent>
 
         <TabsContent value="profile" className="space-y-4">
+          <Card>
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-2 text-base"><Download className="h-4 w-4 text-primary" />{tr("blueprint-title")}</CardTitle>
+              <CardDescription>{tr("blueprint-description")}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" disabled={busy} onClick={() => void exportBlueprint([])}><Download className="h-4 w-4" />{tr("blueprint-export-profile")}</Button>
+                <Button variant="outline" disabled={busy || copySelectedTables.length === 0} onClick={() => void exportBlueprint(copySelectedTables)}><Download className="h-4 w-4" />{tr("blueprint-export-selected", { count: copySelectedTables.length })}</Button>
+              </div>
+              <Alert><AlertDescription>{tr("blueprint-no-data-hint")}</AlertDescription></Alert>
+              <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                <div className="space-y-1.5">
+                  <Label>{tr("blueprint-file")}</Label>
+                  <Button className="w-full justify-start" variant="outline" disabled={busy} onClick={() => void chooseBlueprint()}><Upload className="h-4 w-4" />{blueprintFile || tr("blueprint-choose-file")}</Button>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="blueprint-target">{tr("copy-destination-profile")}</Label>
+                  <Input id="blueprint-target" value={blueprintTarget} onChange={(event) => { setBlueprintTarget(event.target.value); setBlueprintPlan(null); setBlueprintError(""); }} disabled={busy} />
+                </div>
+                <Button disabled={busy || !blueprintJson || !blueprintTarget} onClick={() => void preflightBlueprint()}>{tr("blueprint-preflight")}</Button>
+              </div>
+              {blueprintPlan && <div className="space-y-2 rounded-md border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">{tr("blueprint-plan")}</span>
+                  <Badge variant={Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport) ? "secondary" : "destructive"}>{Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport) ? tr("blueprint-ready") : tr("blueprint-conflicts")}</Badge>
+                </div>
+                <div className="max-h-52 space-y-1 overflow-y-auto text-sm">
+                  {(blueprintPlan.actions ?? []).map((action: any, index: number) => <div key={`${action.resource}-${index}`} className="grid gap-1 rounded bg-muted/30 px-2 py-1 sm:grid-cols-[5rem_1fr_2fr]">
+                    <code>{action.action}</code><code className="break-all">{action.resource}</code><span className="text-muted-foreground">{action.detail}</span>
+                  </div>)}
+                </div>
+                <div className="flex justify-end pt-2">
+                  <Button disabled={busy || !Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport)} onClick={() => void importBlueprint()}><Upload className="h-4 w-4" />{tr("blueprint-import")}</Button>
+                </div>
+              </div>}
+              {blueprintError && <Alert variant="destructive"><AlertDescription>{blueprintError}</AlertDescription></Alert>}
+              {blueprintSuccess && <Alert><AlertDescription>{blueprintSuccess}</AlertDescription></Alert>}
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center gap-2 text-base"><Copy className="h-4 w-4 text-primary" />{tr("copy-tables-title")}</CardTitle>
