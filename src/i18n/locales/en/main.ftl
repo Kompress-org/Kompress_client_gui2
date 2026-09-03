@@ -467,6 +467,11 @@ design-rename-table-description = Change this table's name. Renaming is only ava
 design-rename-table-populated-hint = This table contains records and can no longer be renamed.
 design-new-table-name = New table name
 design-rename-table-button = Rename table
+design-removal-selection = { $count ->
+    [one] 1 column selected for removal
+   *[other] { $count } columns selected for removal
+}
+design-remove-columns-button = Remove selected columns
 design-save-pending-changes = Save pending table changes
 gui-half-up-rounding = Half-up rounding
 gui-existing-columns = Existing columns

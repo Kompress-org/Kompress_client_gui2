@@ -693,8 +693,8 @@ export default function DesignPage() {
     setNewRounded(false);
   }
 
-  async function applyDefinition(renameOnly = false) {
-    const rawRemovals = renameOnly ? [] : columns.filter((c) => c.selected_for_removal).map((c) => Number(c.column_id)).filter((n) => !isNaN(n));
+  async function applyDefinition(operation: "add" | "remove" | "rename") {
+    const rawRemovals = operation === "remove" ? columns.filter((c) => c.selected_for_removal).map((c) => Number(c.column_id)).filter((n) => !isNaN(n)) : [];
     const expanded = rawRemovals.length ? expandedRemovalIds(columns, rawRemovals) : [];
     if (rawRemovals.length && expanded === null) {
       setError(tr("msg-selected-column-for-removal-no-longer-exists-reload-and"));
@@ -702,8 +702,8 @@ export default function DesignPage() {
     }
     const removals = expanded ?? [];
     const effectiveNewName = newTableName.trim();
-    const isRename = renameOnly && !!effectiveNewName && effectiveNewName !== table;
-    const stagedColumns = renameOnly ? [] : staged;
+    const isRename = operation === "rename" && !!effectiveNewName && effectiveNewName !== table;
+    const stagedColumns = operation === "add" ? staged : [];
     if (stagedColumns.length === 0 && removals.length === 0 && !isRename) {
       setError(tr("msg-stage-an-addition-removal-or-table-rename-first"));
       return;
@@ -723,7 +723,7 @@ export default function DesignPage() {
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : "" });
         if (res.success) {
-          if (!renameOnly) setStaged([]);
+          if (operation === "add") setStaged([]);
           setOk(res.sql || tr("ui-structural-changes-applied"));
           if (isRename && effectiveNewName) ws.setSelectedTable(effectiveNewName, profile);
           load();
@@ -1110,7 +1110,7 @@ export default function DesignPage() {
               ))}
               {staged.length === 0 && <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>}
               {hasData && <p className="text-xs text-amber-600">{tr("gui-this-table-contains-rows-additions-are-append-only")}</p>}
-              <div className="flex justify-end border-t pt-3"><Button disabled={busy || !tableIsWritable || (staged.length === 0 && !columns.some((column) => column.selected_for_removal))} onClick={() => applyDefinition(false)}><Save className="mr-2 h-4 w-4" />{busy ? tr("msg-applying") : tr("design-save-pending-changes")}</Button></div>
+              <div className="flex justify-end border-t pt-3"><Button disabled={busy || !tableIsWritable || staged.length === 0} onClick={() => applyDefinition("add")}><Save className="mr-2 h-4 w-4" />{busy ? tr("msg-applying") : tr("design-save-pending-changes")}</Button></div>
             </CardContent>
           </Card>
 
@@ -1125,7 +1125,7 @@ export default function DesignPage() {
                 <Input id="new-table-name" value={newTableName} onChange={(e) => setNewTableName(e.target.value)} disabled={busy || hasData || !tableIsWritable} />
               </div>
               <div className="flex justify-end border-t pt-3">
-                <Button variant="outline" disabled={busy || hasData || !tableIsWritable || !newTableName.trim() || newTableName.trim() === table} onClick={() => applyDefinition(true)}>
+                <Button variant="outline" disabled={busy || hasData || !tableIsWritable || !newTableName.trim() || newTableName.trim() === table} onClick={() => applyDefinition("rename")}>
                   <Save className="mr-2 h-4 w-4" />{busy ? tr("msg-applying") : tr("design-rename-table-button")}
                 </Button>
               </div>
@@ -1150,6 +1150,12 @@ export default function DesignPage() {
                 );
               })}
               {columns.length === 0 && <p className="text-sm text-muted-foreground">{tr("gui-no-columns")}</p>}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                <span className="text-sm text-muted-foreground">{tr("design-removal-selection", { count: columns.filter((column) => column.selected_for_removal).length })}</span>
+                <Button variant="destructive" disabled={busy || hasData || !canAdjustDefinition || !columns.some((column) => column.selected_for_removal)} onClick={() => applyDefinition("remove")}>
+                  <Trash2 className="mr-2 h-4 w-4" />{busy ? tr("msg-applying") : tr("design-remove-columns-button")}
+                </Button>
+              </div>
             </CardContent>
           </Card>
 

@@ -465,6 +465,12 @@ design-rename-table-description = Změňte název této tabulky. Přejmenování
 design-rename-table-populated-hint = Tato tabulka obsahuje záznamy a již ji nelze přejmenovat.
 design-new-table-name = Nový název tabulky
 design-rename-table-button = Přejmenovat tabulku
+design-removal-selection = { $count ->
+    [one] 1 sloupec vybrán k odstranění
+    [few] { $count } sloupce vybrány k odstranění
+   *[other] { $count } sloupců vybráno k odstranění
+}
+design-remove-columns-button = Odstranit vybrané sloupce
 design-save-pending-changes = Uložit čekající změny tabulky
 gui-half-up-rounding = Zaokrouhlování nahoru od poloviny
 gui-existing-columns = Existující sloupce
