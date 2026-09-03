@@ -51,6 +51,15 @@ its own merge request.
   archive identity, labeled field values, isolated loading and error states,
   and optional raw JSON diagnostics.
 
+## Accounting lifecycle
+
+- [x] Add a permission-aware Accounting workspace for configuring, closing,
+  and reopening period chains, including cross-profile predecessors.
+- [x] Show period-specific close readiness with every open journal through the
+  selected period end, plus exact trial-balance and frozen-balance reports.
+- [x] Review and maintain opening-balance account mappings, expose uncovered
+  book and denomination balances, and permanently approve completed profiles.
+
 ## Invoice workflow
 
 - [x] Let administrators publish a versioned Typst invoice template from a

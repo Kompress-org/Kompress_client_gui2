@@ -14,13 +14,14 @@ import {
 import {
   House, Table2, Database, Search, FileInput, FileOutput, Files, History, Printer,
   ShieldCheck, Palette, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined, ServerCog, CircleAlert,
-  Ellipsis, ChevronsDown, ChevronsUp, PanelLeftClose, PanelLeftOpen, Settings, LogOut, ChevronDown, LayoutDashboard, X,
+  Ellipsis, ChevronsDown, ChevronsUp, PanelLeftClose, PanelLeftOpen, Settings, LogOut, ChevronDown, LayoutDashboard, X, BookOpenCheck,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import {
   canManage,
   canOpenAdmin,
   canOpenPermissions,
+  canOpenAccounting,
   canReadExchangeRates,
   canReadInternalErrors,
   canTransferAnything,
@@ -56,6 +57,7 @@ const tools: NavItem[] = [
 ];
 
 const accountantTools: NavItem[] = [
+  { to: "/accounting", labelKey: "nav-accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },
   { to: "/import", labelKey: "nav-import", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
   { to: "/export", labelKey: "nav-export", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
   { to: "/analytics", labelKey: "nav-analytics", icon: ChartNoAxesCombined, needPerm: (p) => p.some((x) => x.object.startsWith("data:") && x.action === "read") },

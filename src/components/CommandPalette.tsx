@@ -33,11 +33,13 @@ import {
   ServerCog,
   CircleAlert,
   Settings,
+  BookOpenCheck,
 } from "lucide-react";
 import {
   canManage,
   canOpenAdmin,
   canOpenPermissions,
+  canOpenAccounting,
   canReadExchangeRates,
   canReadInternalErrors,
   canTransferAnything,
@@ -87,6 +89,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   ];
 
   const data: Entry[] = [
+    { label: tr("nav-accounting"), to: "/accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },
     { label: tr("msg-import-csv"), to: "/import", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
     { label: tr("msg-export-csv"), to: "/export", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
     { label: tr("msg-analytics"), to: "/analytics", icon: ChartNoAxesCombined, needPerm: (p) => p.some((x) => x.object.startsWith("data:") && x.action === "read") },

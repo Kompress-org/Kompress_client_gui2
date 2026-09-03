@@ -1,0 +1,403 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "@/api/tauri";
+import { translateError, useTranslation } from "@/i18n";
+import { canClosePeriod, canReopenPeriod, newestPeriod, OPENING_FINAL, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, validPeriodInput, type AccountingPeriod, type AccountingStatus, type JournalSummary, type OpeningBalanceResponse, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance, type UnbalancedJournal } from "@/lib/accounting";
+import { canManageAccounting, canReadJournal } from "@/lib/authz";
+import { useAuth, useWorkspace } from "@/stores/app";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AlertTriangle, BookOpenCheck, CheckCircle2, CircleDollarSign, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
+
+type ConfirmAction = { kind: "close" | "reopen"; period: AccountingPeriod } | { kind: "approve" } | { kind: "unmap"; targetAccount: string };
+type ReportMode = "trial" | "book" | "denomination";
+
+const emptyApproval: ProfileApproval = { profile_name: "", approved: false, approved_at: "", approved_by_user_id: "" };
+const emptyStatus: AccountingStatus = { all_journals_balanced: true, journal_count: 0, balanced_journal_count: 0, unbalanced_journal_count: 0, calculated_at: "" };
+const emptyOpening: OpeningBalanceResponse = { mappings: [], unmapped_source_balances: [], unmapped_source_denomination_balances: [] };
+
+function formatDateTime(value: string, locale: string): string {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(parsed);
+}
+
+function amount(value: string, currency: string, locale: string): string {
+  void locale;
+  return `${value || "0"}${currency ? ` ${currency}` : ""}`;
+}
+
+function accountingError(cause: unknown): string {
+  const summary = translateError(cause);
+  if (typeof cause !== "string") return summary;
+  try {
+    const parsed = JSON.parse(cause) as { kind?: unknown; message?: unknown };
+    return parsed.kind === "grpc" && typeof parsed.message === "string" && parsed.message.trim()
+      ? `${summary} ${parsed.message.trim()}`
+      : summary;
+  } catch {
+    return summary;
+  }
+}
+
+export default function AccountingPage() {
+  const { t, language } = useTranslation();
+  const auth = useAuth();
+  const ws = useWorkspace();
+  const readableProfiles = useMemo(() => ws.profiles.filter((candidate) => canReadJournal(auth.permissions, candidate)), [auth.permissions, ws.profiles]);
+  const canManage = canManageAccounting(auth.permissions);
+  const [profile, setProfileRaw] = useState(() => {
+    const preferred = ws.selectedProfile || ws.selectedProfileForTable;
+    return preferred && canReadJournal(auth.permissions, preferred) ? preferred : "";
+  });
+  const [periods, setPeriods] = useState<AccountingPeriod[]>([]);
+  const [approval, setApproval] = useState<ProfileApproval>(emptyApproval);
+  const [status, setStatus] = useState<AccountingStatus>(emptyStatus);
+  const [unbalanced, setUnbalanced] = useState<UnbalancedJournal[]>([]);
+  const [journals, setJournals] = useState<JournalSummary[]>([]);
+  const [selectedPeriodId, setSelectedPeriodId] = useState("");
+  const [trialBalance, setTrialBalance] = useState<TrialBalance | null>(null);
+  const [bookBalances, setBookBalances] = useState<PeriodBalance[]>([]);
+  const [denominationBalances, setDenominationBalances] = useState<PeriodDenominationBalance[]>([]);
+  const [opening, setOpening] = useState<OpeningBalanceResponse>(emptyOpening);
+  const [loading, setLoading] = useState(false);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [configureOpen, setConfigureOpen] = useState(false);
+  const [periodType, setPeriodType] = useState(String(PERIOD_MONTH));
+  const [periodStart, setPeriodStart] = useState("");
+  const [periodEnd, setPeriodEnd] = useState("");
+  const [previousPeriodId, setPreviousPeriodId] = useState("");
+  const [predecessorOptions, setPredecessorOptions] = useState<AccountingPeriod[]>([]);
+  const [mappingOpen, setMappingOpen] = useState(false);
+  const [sourceAccount, setSourceAccount] = useState("");
+  const [targetAccount, setTargetAccount] = useState("");
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [reportMode, setReportMode] = useState<ReportMode>("trial");
+  const [activeTab, setActiveTab] = useState("periods");
+  const loadSequence = useRef(0);
+  const reportSequence = useRef(0);
+
+  const selectedPeriod = periods.find((candidate) => candidate.id === selectedPeriodId);
+  const allPeriodsClosed = periods.length > 0 && periods.every((period) => period.status === PERIOD_CLOSED);
+  const periodFormValid = validPeriodInput(Number(periodType), periodStart, periodEnd);
+
+  function setProfile(next: string) {
+    setProfileRaw(next);
+    ws.setSelectedProfile(next);
+    setSelectedPeriodId("");
+    setTrialBalance(null);
+    setBookBalances([]);
+    setDenominationBalances([]);
+    setOpening(emptyOpening);
+  }
+
+  async function loadProfile(target: string, keepPeriod = ""): Promise<boolean> {
+    const sequence = ++loadSequence.current;
+    if (!target) {
+      setPeriods([]);
+      setSelectedPeriodId("");
+      setApproval(emptyApproval);
+      setStatus(emptyStatus);
+      setUnbalanced([]);
+      setJournals([]);
+      setLoading(false);
+      return false;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const [periodResponse, nextApproval, nextStatus, unbalancedResponse, journalResponse] = await Promise.all([
+        api.listAccountingPeriods(target),
+        api.getProfileApproval(target),
+        api.getAccountingStatus(target),
+        listAllUnbalancedJournals(target),
+        listAllJournals(target),
+      ]);
+      if (sequence !== loadSequence.current) return false;
+      const nextPeriods = periodResponse.periods ?? [];
+      setPeriods(nextPeriods);
+      setApproval(nextApproval);
+      setStatus(nextStatus);
+      setUnbalanced(unbalancedResponse);
+      setJournals(journalResponse);
+      const nextSelected = nextPeriods.some((period) => period.id === keepPeriod)
+        ? keepPeriod
+        : newestPeriod(nextPeriods)?.id ?? "";
+      setSelectedPeriodId(nextSelected);
+      return true;
+    } catch (cause) {
+      if (sequence === loadSequence.current) setError(accountingError(cause));
+      return false;
+    } finally {
+      if (sequence === loadSequence.current) setLoading(false);
+    }
+  }
+
+  async function loadPeriod(periodId: string) {
+    const sequence = ++reportSequence.current;
+    if (!periodId) {
+      setTrialBalance(null);
+      setBookBalances([]);
+      setDenominationBalances([]);
+      setOpening(emptyOpening);
+      return;
+    }
+    setReportLoading(true);
+    setError("");
+    try {
+      const [trial, balances, openings] = await Promise.all([
+        api.getTrialBalance(periodId),
+        api.listPeriodBalances(periodId),
+        api.listOpeningBalanceAccounts(periodId),
+      ]);
+      if (sequence !== reportSequence.current) return;
+      setTrialBalance(trial);
+      setBookBalances(balances.balances ?? []);
+      setDenominationBalances(balances.denomination_balances ?? []);
+      setOpening(openings);
+    } catch (cause) {
+      if (sequence !== reportSequence.current) return;
+      setTrialBalance(null);
+      setBookBalances([]);
+      setDenominationBalances([]);
+      setOpening(emptyOpening);
+      setError(accountingError(cause));
+    } finally {
+      if (sequence === reportSequence.current) setReportLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (profile && readableProfiles.includes(profile)) return;
+    const preferred = [ws.selectedProfile, ws.selectedProfileForTable].find((candidate) => readableProfiles.includes(candidate));
+    setProfileRaw(preferred ?? readableProfiles[0] ?? "");
+  }, [profile, readableProfiles, ws.selectedProfile, ws.selectedProfileForTable]);
+  useEffect(() => { void loadProfile(profile); }, [profile]);
+  useEffect(() => { void loadPeriod(selectedPeriodId); }, [selectedPeriodId]);
+
+  async function openConfigure() {
+    const previous = newestPeriod(periods);
+    setPreviousPeriodId(previous?.id ?? "");
+    setPredecessorOptions(previous ? [previous] : []);
+    setPeriodStart(previous ? nextDate(previous.period_end) : "");
+    setPeriodEnd("");
+    setPeriodType(String(PERIOD_MONTH));
+    setConfigureOpen(true);
+    if (previous) return;
+    try {
+      const responses = await Promise.all(readableProfiles.filter((candidate) => candidate !== profile).map((candidate) => api.listAccountingPeriods(candidate)));
+      const candidates = responses.flatMap((response) => response.periods ?? []);
+      const referenced = new Set(candidates.map((period) => period.previous_period_id).filter((id) => id && id !== "0"));
+      setPredecessorOptions(candidates.filter((period) => !referenced.has(period.id)).sort((a, b) => b.period_end.localeCompare(a.period_end)));
+    } catch (cause) {
+      setError(accountingError(cause));
+    }
+  }
+
+  async function configurePeriod() {
+    if (!profile || !periodFormValid) return;
+    setBusy(true);
+    setError("");
+    try {
+      const created = await api.configureAccountingPeriod(profile, periodStart, previousPeriodId || null, Number(periodType), periodEnd);
+      setConfigureOpen(false);
+      setNotice(t("accounting-period-created"));
+      await loadProfile(profile, created.id);
+    } catch (cause) {
+      setError(accountingError(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function performConfirmedAction() {
+    if (!confirmAction) return;
+    if (confirmAction.kind === "unmap" && !selectedPeriod) {
+      setConfirmAction(null);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      if (confirmAction.kind === "close") {
+        await api.closeAccountingPeriod(confirmAction.period.id);
+        setNotice(t("accounting-period-closed"));
+      } else if (confirmAction.kind === "reopen") {
+        await api.reopenAccountingPeriod(confirmAction.period.id);
+        setNotice(t("accounting-period-reopened"));
+      } else if (confirmAction.kind === "approve") {
+        await api.approveProfile(profile);
+        setNotice(t("accounting-profile-approved"));
+      } else {
+        await api.unmapOpeningBalanceAccount(selectedPeriod!.id, confirmAction.targetAccount);
+        setNotice(t("accounting-mapping-removed"));
+      }
+      const retain = confirmAction.kind === "close" || confirmAction.kind === "reopen" ? confirmAction.period.id : selectedPeriodId;
+      setConfirmAction(null);
+      const loaded = await loadProfile(profile, retain);
+      if (loaded && retain) await loadPeriod(retain);
+    } catch (cause) {
+      setError(accountingError(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createMapping() {
+    if (!selectedPeriod || !sourceAccount.trim() || !targetAccount.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.mapOpeningBalanceAccount(selectedPeriod.id, sourceAccount.trim(), targetAccount.trim());
+      setMappingOpen(false);
+      setSourceAccount("");
+      setTargetAccount("");
+      setOpening(await api.listOpeningBalanceAccounts(selectedPeriod.id));
+      setNotice(t("accounting-mapping-saved"));
+    } catch (cause) {
+      setError(accountingError(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function removeMapping(target: string) { setConfirmAction({ kind: "unmap", targetAccount: target }); }
+
+  if (readableProfiles.length === 0) {
+    return <Alert><LockKeyhole className="h-4 w-4" /><AlertTitle>{t("accounting-no-access-title")}</AlertTitle><AlertDescription>{t("accounting-no-access-description")}</AlertDescription></Alert>;
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div><h1 className="text-2xl font-semibold tracking-tight">{t("accounting-title")}</h1><p className="text-sm text-muted-foreground">{t("accounting-description")}</p></div>
+        <div className="flex w-full gap-2 sm:w-auto">
+          <Select value={profile} onValueChange={setProfile}><SelectTrigger className="w-full sm:w-56" aria-label={t("accounting-profile")}><SelectValue placeholder={t("accounting-select-profile")} /></SelectTrigger><SelectContent>{readableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent></Select>
+          <Button variant="outline" size="icon" disabled={loading} aria-label={t("common-refresh")} onClick={() => void loadProfile(profile, selectedPeriodId).then((loaded) => loaded && selectedPeriodId ? loadPeriod(selectedPeriodId) : undefined)}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}</Button>
+        </div>
+      </div>
+
+      {error && <Alert variant="destructive" inline><AlertTriangle className="h-4 w-4" /><AlertTitle>{t("msg-error")}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+      {notice && <Alert><CheckCircle2 className="h-4 w-4" /><AlertDescription className="flex items-center justify-between gap-2"><span>{notice}</span><Button variant="ghost" size="xs" onClick={() => setNotice("")}>{t("common-dismiss")}</Button></AlertDescription></Alert>}
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <Card><CardHeader className="pb-2"><CardDescription>{t("accounting-approval")}</CardDescription><CardTitle className="flex items-center gap-2 text-lg">{approval.approved ? <><LockKeyhole className="h-4 w-4" />{t("accounting-approved")}</> : t("accounting-draft")}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">{approval.approved ? t("accounting-approved-detail", { user: approval.approved_by_user_id || "—", date: formatDateTime(approval.approved_at, language) }) : t("accounting-draft-detail")}</CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardDescription>{t("accounting-journal-readiness")}</CardDescription><CardTitle className="flex items-center gap-2 text-lg"><BookOpenCheck className="h-4 w-4" />{status.all_journals_balanced ? t("accounting-journals-balanced") : t("accounting-journals-unbalanced", { count: status.unbalanced_journal_count })}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">{t("accounting-journal-counts", { balanced: status.balanced_journal_count, total: status.journal_count })}</CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardDescription>{t("accounting-periods")}</CardDescription><CardTitle className="flex items-center gap-2 text-lg"><CircleDollarSign className="h-4 w-4" />{t("accounting-period-count", { count: periods.length })}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">{periods.length ? `${periods[0].period_start} – ${newestPeriod(periods)?.period_end}` : t("accounting-no-periods")}</CardContent></Card>
+      </div>
+
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList className="grid w-full grid-cols-4 sm:w-auto"><TabsTrigger value="periods">{t("accounting-periods")}</TabsTrigger><TabsTrigger value="readiness">{t("accounting-readiness")}</TabsTrigger><TabsTrigger value="trial">{t("accounting-trial-balance")}</TabsTrigger><TabsTrigger value="opening">{t("accounting-opening-balances")}</TabsTrigger></TabsList>
+        <TabsContent value="periods"><PeriodsPanel periods={periods} approval={approval} canManage={canManage} busy={busy} allPeriodsClosed={allPeriodsClosed} onConfigure={() => void openConfigure()} onSelect={(id) => { setSelectedPeriodId(id); setActiveTab("trial"); }} onConfirm={setConfirmAction} locale={language} t={t} /></TabsContent>
+        <TabsContent value="readiness"><ReadinessPanel status={status} journals={journals} unbalanced={unbalanced} periods={periods} selectedPeriodId={selectedPeriodId} setSelectedPeriodId={setSelectedPeriodId} locale={language} t={t} /></TabsContent>
+        <TabsContent value="trial"><ReportsPanel periods={periods} selectedPeriodId={selectedPeriodId} setSelectedPeriodId={setSelectedPeriodId} loading={reportLoading} trial={trialBalance} book={bookBalances} denominations={denominationBalances} mode={reportMode} setMode={setReportMode} locale={language} t={t} /></TabsContent>
+        <TabsContent value="opening"><OpeningPanel periods={periods} selectedPeriod={selectedPeriod} selectedPeriodId={selectedPeriodId} setSelectedPeriodId={setSelectedPeriodId} opening={opening} loading={reportLoading} canManage={canManage} busy={busy} onAdd={() => setMappingOpen(true)} onRemove={removeMapping} locale={language} t={t} /></TabsContent>
+      </Tabs>
+
+      <Dialog open={configureOpen} onOpenChange={(open) => !busy && setConfigureOpen(open)}><DialogContent><DialogHeader><DialogTitle>{t("accounting-configure-title")}</DialogTitle><DialogDescription>{previousPeriodId ? t("accounting-configure-successor") : t("accounting-configure-root")}</DialogDescription></DialogHeader>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<div className="grid gap-4 py-2"><div className="grid gap-2"><Label htmlFor="accounting-period-type">{t("accounting-period-type")}</Label><Select value={periodType} onValueChange={setPeriodType}><SelectTrigger id="accounting-period-type"><SelectValue /></SelectTrigger><SelectContent><SelectItem value={String(PERIOD_MONTH)}>{t("accounting-type-month")}</SelectItem><SelectItem value={String(PERIOD_YEAR)}>{t("accounting-type-year")}</SelectItem><SelectItem value={String(PERIOD_PARTIAL)}>{t("accounting-type-partial")}</SelectItem></SelectContent></Select></div><div className="grid gap-2"><Label>{t("accounting-previous")}</Label><Select value={previousPeriodId || "__none"} disabled={periods.length > 0} onValueChange={(value) => { const id = value === "__none" ? "" : value; setPreviousPeriodId(id); const selected = predecessorOptions.find((period) => period.id === id); if (selected) setPeriodStart(nextDate(selected.period_end)); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__none">{t("accounting-no-predecessor")}</SelectItem>{predecessorOptions.map((period) => <SelectItem key={period.id} value={period.id}>{period.profile_name} · {period.period_start} – {period.period_end}</SelectItem>)}</SelectContent></Select><p className="text-xs text-muted-foreground">{t("accounting-predecessor-help")}</p></div><div className="grid gap-2"><Label htmlFor="accounting-period-start">{t("accounting-start")}</Label><Input id="accounting-period-start" type="date" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} /><p className="text-xs text-muted-foreground">{t(Number(periodType) === PERIOD_PARTIAL ? "accounting-partial-start-help" : "accounting-start-help")}</p></div>{Number(periodType) === PERIOD_PARTIAL && <div className="grid gap-2"><Label htmlFor="accounting-period-end">{t("accounting-end")}</Label><Input id="accounting-period-end" type="date" value={periodEnd} min={periodStart} onChange={(event) => setPeriodEnd(event.target.value)} /></div>}</div><DialogFooter><Button variant="outline" disabled={busy} onClick={() => setConfigureOpen(false)}>{t("common-cancel")}</Button><Button disabled={busy || !periodFormValid} onClick={() => void configurePeriod()}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{t("accounting-create-period")}</Button></DialogFooter></DialogContent></Dialog>
+
+      <Dialog open={mappingOpen} onOpenChange={(open) => !busy && setMappingOpen(open)}><DialogContent><DialogHeader><DialogTitle>{t("accounting-add-mapping")}</DialogTitle><DialogDescription>{t("accounting-mapping-description")}</DialogDescription></DialogHeader>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<div className="grid gap-4 py-2"><div className="grid gap-2"><Label htmlFor="accounting-source-account">{t("accounting-source-account")}</Label><Input id="accounting-source-account" value={sourceAccount} onChange={(event) => setSourceAccount(event.target.value)} placeholder="221/001" /></div><div className="grid gap-2"><Label htmlFor="accounting-target-account">{t("accounting-target-account")}</Label><Input id="accounting-target-account" value={targetAccount} onChange={(event) => setTargetAccount(event.target.value)} placeholder="221/001" /></div></div><DialogFooter><Button variant="outline" disabled={busy} onClick={() => setMappingOpen(false)}>{t("common-cancel")}</Button><Button disabled={busy || !sourceAccount.trim() || !targetAccount.trim()} onClick={() => void createMapping()}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{t("common-save")}</Button></DialogFooter></DialogContent></Dialog>
+
+      <Dialog open={confirmAction !== null} onOpenChange={(open) => !open && !busy && setConfirmAction(null)}><DialogContent><DialogHeader><DialogTitle>{confirmationCopy(confirmAction, profile, t).title}</DialogTitle><DialogDescription>{confirmationCopy(confirmAction, profile, t).description}</DialogDescription></DialogHeader>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<DialogFooter><Button variant="outline" disabled={busy} onClick={() => setConfirmAction(null)}>{t("common-cancel")}</Button><Button variant={confirmAction?.kind === "approve" || confirmAction?.kind === "unmap" ? "destructive" : "default"} disabled={busy} onClick={() => void performConfirmedAction()}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{confirmationCopy(confirmAction, profile, t).button}</Button></DialogFooter></DialogContent></Dialog>
+    </div>
+  );
+}
+
+function nextDate(value: string): string {
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return "";
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+function confirmationCopy(action: ConfirmAction | null, profile: string, t: (key: string, args?: any) => string) {
+  if (!action) return { title: "", description: "", button: "" };
+  if (action.kind === "approve") return { title: t("accounting-approve-confirm-title"), description: t("accounting-approve-confirm", { profile }), button: t("accounting-approve") };
+  if (action.kind === "unmap") return { title: t("accounting-unmap-confirm-title"), description: t("accounting-unmap-confirm", { account: action.targetAccount }), button: t("common-remove") };
+  return action.kind === "close"
+    ? { title: t("accounting-close-confirm-title"), description: t("accounting-close-confirm", { start: action.period.period_start, end: action.period.period_end }), button: t("accounting-close") }
+    : { title: t("accounting-reopen-confirm-title"), description: t("accounting-reopen-confirm", { start: action.period.period_start, end: action.period.period_end }), button: t("accounting-reopen") };
+}
+
+async function listAllJournals(profile: string): Promise<JournalSummary[]> {
+  const journals: JournalSummary[] = [];
+  const seenTokens = new Set<string>();
+  let token = "";
+  do {
+    const response = await api.searchJournals(profile, "", 500, token);
+    journals.push(...(response.journals ?? []));
+    const next = response.next_page_token ?? "";
+    if (!next || seenTokens.has(next)) break;
+    seenTokens.add(next);
+    token = next;
+  } while (token);
+  return journals;
+}
+
+async function listAllUnbalancedJournals(profile: string): Promise<UnbalancedJournal[]> {
+  const journals: UnbalancedJournal[] = [];
+  const seenTokens = new Set<string>();
+  let token = "";
+  do {
+    const response = await api.listUnbalancedJournals(profile, 500, token);
+    journals.push(...(response.journals ?? []));
+    const next = response.next_page_token ?? "";
+    if (!next || seenTokens.has(next)) break;
+    seenTokens.add(next);
+    token = next;
+  } while (token);
+  return journals;
+}
+
+function PeriodPicker({ periods, value, onChange, t }: { periods: AccountingPeriod[]; value: string; onChange: (value: string) => void; t: (key: string, args?: any) => string }) {
+  return <Select value={value} onValueChange={onChange}><SelectTrigger className="w-full sm:w-72"><SelectValue placeholder={t("accounting-select-period")} /></SelectTrigger><SelectContent>{periods.map((period) => <SelectItem key={period.id} value={period.id}>{period.period_start} – {period.period_end} · {period.status === PERIOD_CLOSED ? t("accounting-closed") : t("accounting-open")}</SelectItem>)}</SelectContent></Select>;
+}
+
+function PeriodsPanel({ periods, approval, canManage, busy, allPeriodsClosed, onConfigure, onSelect, onConfirm, locale, t }: { periods: AccountingPeriod[]; approval: ProfileApproval; canManage: boolean; busy: boolean; allPeriodsClosed: boolean; onConfigure: () => void; onSelect: (id: string) => void; onConfirm: (action: ConfirmAction) => void; locale: string; t: (key: string, args?: any) => string }) {
+  return <Card><CardHeader className="flex-row items-start justify-between gap-3"><div><CardTitle>{t("accounting-periods")}</CardTitle><CardDescription>{t("accounting-periods-description")}</CardDescription></div>{canManage && !approval.approved && <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={busy} onClick={onConfigure}>{t("accounting-configure")}</Button><Button variant="destructive" disabled={busy || !allPeriodsClosed} title={!allPeriodsClosed ? t("accounting-approve-disabled") : undefined} onClick={() => onConfirm({ kind: "approve" })}>{t("accounting-approve")}</Button></div>}</CardHeader><CardContent>{periods.length === 0 ? <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">{t("accounting-no-periods-description")}</div> : <div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-range")}</TableHead><TableHead>{t("accounting-period-type")}</TableHead><TableHead>{t("accounting-status")}</TableHead><TableHead>{t("accounting-previous")}</TableHead><TableHead>{t("accounting-closed-by")}</TableHead><TableHead className="text-right">{t("common-actions")}</TableHead></TableRow></TableHeader><TableBody>{periods.map((period) => <TableRow key={period.id}><TableCell className="whitespace-nowrap font-medium">{period.period_start} – {period.period_end}</TableCell><TableCell>{period.period_type === PERIOD_MONTH ? t("accounting-type-month") : period.period_type === PERIOD_YEAR ? t("accounting-type-year") : period.period_type === PERIOD_PARTIAL ? t("accounting-type-partial") : "—"}</TableCell><TableCell><Badge variant={period.status === PERIOD_CLOSED ? "secondary" : "outline"}>{period.status === PERIOD_CLOSED ? t("accounting-closed") : t("accounting-open")}</Badge></TableCell><TableCell className="font-mono text-xs">{period.previous_period_id === "0" ? "—" : period.previous_period_id}</TableCell><TableCell className="max-w-52 text-xs text-muted-foreground"><div className="truncate" title={period.closed_by_user_id}>{period.closed_by_user_id || "—"}</div>{period.closed_at && <div>{formatDateTime(period.closed_at, locale)}</div>}</TableCell><TableCell><div className="flex justify-end gap-1"><Button variant="ghost" size="sm" onClick={() => onSelect(period.id)}>{t("accounting-review")}</Button>{canManage && !approval.approved && period.status === PERIOD_OPEN && <Button size="sm" disabled={busy || !canClosePeriod(periods, period)} onClick={() => onConfirm({ kind: "close", period })}>{t("accounting-close")}</Button>}{canManage && period.status === PERIOD_CLOSED && <Button variant="outline" size="sm" disabled={busy || !canReopenPeriod(periods, period, approval.approved)} onClick={() => onConfirm({ kind: "reopen", period })}>{t("accounting-reopen")}</Button>}</div></TableCell></TableRow>)}</TableBody></Table></div>}</CardContent></Card>;
+}
+
+function ReadinessPanel({ status, journals, unbalanced, periods, selectedPeriodId, setSelectedPeriodId, locale, t }: { status: AccountingStatus; journals: JournalSummary[]; unbalanced: UnbalancedJournal[]; periods: AccountingPeriod[]; selectedPeriodId: string; setSelectedPeriodId: (id: string) => void; locale: string; t: (key: string, args?: any) => string }) {
+  const period = periods.find((candidate) => candidate.id === selectedPeriodId);
+  const blockers = period ? journals.filter((journal) => !journal.closed && journal.accounting_date <= period.period_end) : [];
+  const imbalanceById = new Map(unbalanced.map((journal) => [journal.journal_id, journal]));
+  return <Card><CardHeader><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div><CardTitle>{t("accounting-close-readiness")}</CardTitle><CardDescription>{t("accounting-close-readiness-description")}</CardDescription></div><PeriodPicker periods={periods} value={selectedPeriodId} onChange={setSelectedPeriodId} t={t} /></div></CardHeader><CardContent className="space-y-4">{blockers.length === 0 ? <Alert><CheckCircle2 className="h-4 w-4" /><AlertTitle>{t("accounting-ready-balanced")}</AlertTitle><AlertDescription>{t("accounting-ready-balanced-description")}</AlertDescription></Alert> : <Alert variant="destructive" inline><AlertTriangle className="h-4 w-4" /><AlertTitle>{t("accounting-open-blockers", { count: blockers.length })}</AlertTitle><AlertDescription>{t("accounting-open-blockers-description")}</AlertDescription></Alert>}{!status.all_journals_balanced && <p className="text-xs text-muted-foreground">{t("accounting-profile-unbalanced-total", { count: status.unbalanced_journal_count })}</p>}{blockers.length > 0 && <div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-journal")}</TableHead><TableHead>{t("accounting-date")}</TableHead><TableHead className="text-right">{t("accounting-debit")}</TableHead><TableHead className="text-right">{t("accounting-credit")}</TableHead><TableHead>{t("accounting-missing")}</TableHead></TableRow></TableHeader><TableBody>{blockers.map((journal) => { const imbalance = imbalanceById.get(journal.journal_id); return <TableRow key={journal.journal_id}><TableCell><div className="font-medium">{journal.journal_name || `#${journal.journal_id}`}</div><div className="max-w-72 truncate text-xs text-muted-foreground">{journal.description}</div></TableCell><TableCell className="whitespace-nowrap">{journal.accounting_date}</TableCell><TableCell className="text-right tabular-nums">{amount(journal.total_debit, journal.currency, locale)}</TableCell><TableCell className="text-right tabular-nums">{amount(journal.total_credit, journal.currency, locale)}</TableCell><TableCell className="whitespace-nowrap">{imbalance ? <>{imbalance.missing_side === 1 ? t("accounting-debit") : t("accounting-credit")} {amount(imbalance.missing_amount, journal.currency, locale)}</> : t("accounting-balanced-open")}</TableCell></TableRow>; })}</TableBody></Table></div>}</CardContent></Card>;
+}
+
+function ReportsPanel({ periods, selectedPeriodId, setSelectedPeriodId, loading, trial, book, denominations, mode, setMode, locale, t }: { periods: AccountingPeriod[]; selectedPeriodId: string; setSelectedPeriodId: (id: string) => void; loading: boolean; trial: TrialBalance | null; book: PeriodBalance[]; denominations: PeriodDenominationBalance[]; mode: ReportMode; setMode: (mode: ReportMode) => void; locale: string; t: (key: string, args?: any) => string }) {
+  return <Card><CardHeader><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div><CardTitle>{t("accounting-trial-balance")}</CardTitle><CardDescription>{t("accounting-trial-description")}</CardDescription></div><PeriodPicker periods={periods} value={selectedPeriodId} onChange={setSelectedPeriodId} t={t} /></div></CardHeader><CardContent className="space-y-3"><div className="flex flex-wrap gap-2"><Button size="sm" variant={mode === "trial" ? "default" : "outline"} onClick={() => setMode("trial")}>{t("accounting-trial-balance")}</Button><Button size="sm" variant={mode === "book" ? "default" : "outline"} onClick={() => setMode("book")}>{t("accounting-book-balances")}</Button><Button size="sm" variant={mode === "denomination" ? "default" : "outline"} onClick={() => setMode("denomination")}>{t("accounting-denomination-balances")}</Button></div>{loading ? <div className="flex justify-center p-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div> : mode === "trial" ? <TrialTable report={trial} locale={locale} t={t} /> : mode === "book" ? <BookBalanceTable rows={book} locale={locale} t={t} /> : <DenominationTable rows={denominations} locale={locale} t={t} />}</CardContent></Card>;
+}
+
+function TrialTable({ report, locale, t }: { report: TrialBalance | null; locale: string; t: (key: string, args?: any) => string }) {
+  if (!report || report.rows.length === 0) return <EmptyReport t={t} />;
+  const fields = ["opening_debit", "opening_credit", "period_debit", "period_credit", "closing_debit", "closing_credit"] as const;
+  return <div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead className="text-right">{t("accounting-opening-debit")}</TableHead><TableHead className="text-right">{t("accounting-opening-credit")}</TableHead><TableHead className="text-right">{t("accounting-period-debit")}</TableHead><TableHead className="text-right">{t("accounting-period-credit")}</TableHead><TableHead className="text-right">{t("accounting-closing-debit")}</TableHead><TableHead className="text-right">{t("accounting-closing-credit")}</TableHead></TableRow></TableHeader><TableBody>{report.rows.map((row) => <TableRow key={`${row.account}:${row.currency}`} className={row.is_summary ? "bg-muted/40 font-semibold" : undefined}><TableCell className="whitespace-nowrap" style={{ paddingLeft: `${Math.max(1, row.depth) * 0.75}rem` }}>{row.account}</TableCell>{fields.map((field) => <TableCell key={field} className="text-right tabular-nums">{amount(row[field], report.currency, locale)}</TableCell>)}</TableRow>)}{report.totals && <TableRow className="border-t-2 bg-muted font-semibold"><TableCell>{t("common-total")}</TableCell>{fields.map((field) => <TableCell key={field} className="text-right tabular-nums">{amount(report.totals![field], report.currency, locale)}</TableCell>)}</TableRow>}</TableBody></Table></div>;
+}
+
+function BookBalanceTable({ rows, locale, t }: { rows: PeriodBalance[]; locale: string; t: (key: string, args?: any) => string }) {
+  if (rows.length === 0) return <EmptyReport t={t} />;
+  return <div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead className="text-right">{t("accounting-opening")}</TableHead><TableHead className="text-right">{t("accounting-debit")}</TableHead><TableHead className="text-right">{t("accounting-credit")}</TableHead><TableHead className="text-right">{t("accounting-closing")}</TableHead></TableRow></TableHeader><TableBody>{rows.map((row) => <TableRow key={`${row.account}:${row.currency}`}><TableCell>{row.account}</TableCell><TableCell className="text-right tabular-nums">{amount(row.opening_balance, row.currency, locale)}</TableCell><TableCell className="text-right tabular-nums">{amount(row.period_debit, row.currency, locale)}</TableCell><TableCell className="text-right tabular-nums">{amount(row.period_credit, row.currency, locale)}</TableCell><TableCell className="text-right tabular-nums font-medium">{amount(row.closing_balance, row.currency, locale)}</TableCell></TableRow>)}</TableBody></Table></div>;
+}
+
+function DenominationTable({ rows, locale, t }: { rows: PeriodDenominationBalance[]; locale: string; t: (key: string, args?: any) => string }) {
+  if (rows.length === 0) return <EmptyReport t={t} />;
+  return <div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-currency")}</TableHead><TableHead className="text-right">{t("accounting-opening")}</TableHead><TableHead className="text-right">{t("accounting-debit")}</TableHead><TableHead className="text-right">{t("accounting-credit")}</TableHead><TableHead className="text-right">{t("accounting-closing")}</TableHead></TableRow></TableHeader><TableBody>{rows.map((row) => <TableRow key={`${row.account}:${row.denomination_currency}`}><TableCell>{row.account}</TableCell><TableCell>{row.denomination_currency}</TableCell><TableCell className="text-right tabular-nums">{amount(row.opening_quantity, "", locale)}</TableCell><TableCell className="text-right tabular-nums">{amount(row.period_debit_quantity, "", locale)}</TableCell><TableCell className="text-right tabular-nums">{amount(row.period_credit_quantity, "", locale)}</TableCell><TableCell className="text-right tabular-nums font-medium">{amount(row.closing_quantity, "", locale)}</TableCell></TableRow>)}</TableBody></Table></div>;
+}
+
+function EmptyReport({ t }: { t: (key: string) => string }) { return <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">{t("accounting-no-report-data")}</div>; }
+
+function OpeningPanel({ periods, selectedPeriod, selectedPeriodId, setSelectedPeriodId, opening, loading, canManage, busy, onAdd, onRemove, locale, t }: { periods: AccountingPeriod[]; selectedPeriod?: AccountingPeriod; selectedPeriodId: string; setSelectedPeriodId: (id: string) => void; opening: OpeningBalanceResponse; loading: boolean; canManage: boolean; busy: boolean; onAdd: () => void; onRemove: (target: string) => void; locale: string; t: (key: string, args?: any) => string }) {
+  const canEdit = canManage && selectedPeriod?.status === PERIOD_OPEN && !!selectedPeriod.previous_period_id && selectedPeriod.previous_period_id !== "0";
+  const uncovered = opening.unmapped_source_balances.length + opening.unmapped_source_denomination_balances.length;
+  return <Card><CardHeader><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div><CardTitle>{t("accounting-opening-balances")}</CardTitle><CardDescription>{t("accounting-opening-description")}</CardDescription></div><div className="flex flex-col gap-2 sm:items-end"><PeriodPicker periods={periods} value={selectedPeriodId} onChange={setSelectedPeriodId} t={t} />{canEdit && <Button size="sm" disabled={busy} onClick={onAdd}>{t("accounting-add-mapping")}</Button>}</div></div></CardHeader><CardContent className="space-y-4">{selectedPeriod && (!selectedPeriod.previous_period_id || selectedPeriod.previous_period_id === "0") && <Alert><AlertDescription>{t("accounting-root-no-opening")}</AlertDescription></Alert>}{uncovered > 0 && <Alert variant="destructive" inline><AlertTriangle className="h-4 w-4" /><AlertTitle>{t("accounting-unmapped-title", { count: uncovered })}</AlertTitle><AlertDescription>{t("accounting-unmapped-description")}</AlertDescription></Alert>}{loading ? <div className="flex justify-center p-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div> : <><div><h3 className="mb-2 text-sm font-semibold">{t("accounting-mappings")}</h3>{opening.mappings.length === 0 ? <EmptyReport t={t} /> : <div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-source-account")}</TableHead><TableHead>{t("accounting-target-account")}</TableHead><TableHead>{t("accounting-state")}</TableHead><TableHead className="text-right">{t("accounting-opening")}</TableHead><TableHead className="text-right">{t("accounting-current")}</TableHead>{canEdit && <TableHead />}</TableRow></TableHeader><TableBody>{opening.mappings.map((mapping) => <TableRow key={mapping.target_account}><TableCell><div className="font-medium">{mapping.source_account}</div><div className="text-xs text-muted-foreground">{mapping.source_profile_name}</div></TableCell><TableCell><div className="font-medium">{mapping.target_account}</div><div className="text-xs text-muted-foreground">{mapping.target_profile_name}</div></TableCell><TableCell><Badge variant="outline">{mapping.status === OPENING_FINAL ? t("accounting-final") : t("accounting-provisional")}</Badge></TableCell><TableCell className="text-right tabular-nums">{amount(mapping.opening_balance, mapping.currency, locale)}</TableCell><TableCell className="text-right tabular-nums">{amount(mapping.current_balance, mapping.currency, locale)}</TableCell>{canEdit && <TableCell className="text-right"><Button variant="ghost" size="sm" disabled={busy} onClick={() => void onRemove(mapping.target_account)}>{t("common-remove")}</Button></TableCell>}</TableRow>)}</TableBody></Table></div>}</div>{opening.unmapped_source_balances.length > 0 && <div><h3 className="mb-2 text-sm font-semibold">{t("accounting-unmapped-book")}</h3><div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-source-account")}</TableHead><TableHead className="text-right">{t("accounting-unmapped-amount")}</TableHead><TableHead>{t("accounting-state")}</TableHead></TableRow></TableHeader><TableBody>{opening.unmapped_source_balances.map((row) => <TableRow key={`${row.source_account}:${row.currency}`}><TableCell>{row.source_profile_name} / {row.source_account}</TableCell><TableCell className="text-right tabular-nums">{amount(row.unmapped_balance, row.currency, locale)}</TableCell><TableCell>{row.status === OPENING_FINAL ? t("accounting-final") : t("accounting-provisional")}</TableCell></TableRow>)}</TableBody></Table></div></div>}{opening.unmapped_source_denomination_balances.length > 0 && <div><h3 className="mb-2 text-sm font-semibold">{t("accounting-unmapped-denomination")}</h3><div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-source-account")}</TableHead><TableHead>{t("accounting-currency")}</TableHead><TableHead className="text-right">{t("accounting-unmapped-quantity")}</TableHead></TableRow></TableHeader><TableBody>{opening.unmapped_source_denomination_balances.map((row) => <TableRow key={`${row.source_account}:${row.denomination_currency}`}><TableCell>{row.source_profile_name} / {row.source_account}</TableCell><TableCell>{row.denomination_currency}</TableCell><TableCell className="text-right tabular-nums">{amount(row.unmapped_quantity, "", locale)}</TableCell></TableRow>)}</TableBody></Table></div></div>}</>}</CardContent></Card>;
+}

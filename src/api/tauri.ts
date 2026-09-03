@@ -1,5 +1,9 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
+import type {
+  AccountingPeriod, AccountingStatus, JournalSummary, OpeningBalanceMapping, OpeningBalanceResponse,
+  PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
+} from "@/lib/accounting";
 
 export type AuthSession = { token: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string };
 export const authRecoveryEvent = "komp-ac:auth-recovery";
@@ -211,8 +215,26 @@ export const api = {
   searchVersions: (profileName: string, tableName: string | null, freeQuery: string, limit?: number, offset?: number, versionScope?: number) =>
     invoke<any>("search_versions", { profileName, tableName, freeQuery, limit, offset, versionScope }),
   searchJournals: (profileName: string, nameQuery: string, pageSize: number, pageToken: string) =>
-    invoke<any>("search_journals", { profileName, nameQuery, pageSize, pageToken }),
+    invoke<{ journals: JournalSummary[]; total_count: number; next_page_token: string }>("search_journals", { profileName, nameQuery, pageSize, pageToken }),
   getJournal: (profileName: string, journalId: string) => invoke<any>("get_journal", { profileName, journalId }),
+  getAccountingStatus: (profileName: string) => invoke<AccountingStatus>("get_accounting_status", { profileName }),
+  listUnbalancedJournals: (profileName: string, pageSize = 50, pageToken = "", currency = "") =>
+    invoke<{ journals: UnbalancedJournal[]; total_unbalanced_count: number; next_page_token: string }>("list_unbalanced_journals", { profileName, pageSize, pageToken, currency }),
+  configureAccountingPeriod: (profileName: string, periodStart: string, previousPeriodId: string | null, periodType: number, periodEnd: string) =>
+    invoke<AccountingPeriod>("configure_accounting_period", { profileName, periodStart, previousPeriodId, periodType, periodEnd }),
+  closeAccountingPeriod: (periodId: string) => invoke<AccountingPeriod>("close_accounting_period", { periodId }),
+  reopenAccountingPeriod: (periodId: string) => invoke<AccountingPeriod>("reopen_accounting_period", { periodId }),
+  approveProfile: (profileName: string) => invoke<ProfileApproval>("approve_profile", { profileName }),
+  getProfileApproval: (profileName: string) => invoke<ProfileApproval>("get_profile_approval", { profileName }),
+  listAccountingPeriods: (profileName: string) => invoke<{ periods: AccountingPeriod[] }>("list_accounting_periods", { profileName }),
+  listPeriodBalances: (periodId: string) => invoke<{ balances: PeriodBalance[]; denomination_balances: PeriodDenominationBalance[] }>("list_period_balances", { periodId }),
+  getTrialBalance: (periodId: string) => invoke<TrialBalance>("get_trial_balance", { periodId }),
+  mapOpeningBalanceAccount: (targetPeriodId: string, sourceAccount: string, targetAccount: string) =>
+    invoke<OpeningBalanceMapping>("map_opening_balance_account", { targetPeriodId, sourceAccount, targetAccount }),
+  unmapOpeningBalanceAccount: (targetPeriodId: string, targetAccount: string) =>
+    invoke<{ removed: boolean }>("unmap_opening_balance_account", { targetPeriodId, targetAccount }),
+  listOpeningBalanceAccounts: (targetPeriodId: string) =>
+    invoke<OpeningBalanceResponse>("list_opening_balance_accounts", { targetPeriodId }),
 
   readImportCsv: (path: string) => invoke<string>("read_import_csv", { path }),
   inspectImportCsv: (profileName: string, tableName: string, csvData: string) =>

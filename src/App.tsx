@@ -17,6 +17,7 @@ import {
   canManage,
   canOpenAdmin,
   canOpenPermissions,
+  canOpenAccounting,
   canReadExchangeRates,
   canReadInternalErrors,
   canTransferAnything,
@@ -46,6 +47,7 @@ import RatesPage from "@/pages/RatesPage";
 import AnalyticsPage from "@/pages/AnalyticsPage";
 import ServerPage from "@/pages/ServerPage";
 import ErrorsPage from "@/pages/ErrorsPage";
+import AccountingPage from "@/pages/AccountingPage";
 import { Menu, PanelLeftOpen } from "lucide-react";
 import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved";
@@ -352,6 +354,7 @@ export default function App() {
                 <Route path="/exchange-rates" element={<Require check={canReadExchangeRates}><RatesPage /></Require>} />
                 <Route path="/errors" element={<Require check={canReadInternalErrors}><ErrorsPage /></Require>} />
                 <Route path="/analytics" element={<Require check={(p) => p.some((x) => x.object.startsWith("data:") && x.action === "read")}><AnalyticsPage /></Require>} />
+                <Route path="/accounting" element={<Require check={canOpenAccounting}><AccountingPage /></Require>} />
                 <Route path="/server" element={<Protected><ServerPage /></Protected>} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>

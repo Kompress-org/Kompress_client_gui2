@@ -50,6 +50,22 @@ export function canReadExchangeRates(perms: Permission[]): boolean {
   return permissionsPermit(perms, "exchange-rates:*", "read");
 }
 
+export function canReadJournal(perms: Permission[], profile: string): boolean {
+  return permissionsPermit(perms, `journal:${profile}`, "read");
+}
+
+export function canReadAnyJournal(perms: Permission[]): boolean {
+  return perms.some((permission) => permission.action === "read" && permission.object.startsWith("journal:"));
+}
+
+export function canManageAccounting(perms: Permission[]): boolean {
+  return canManage(perms, STRUCT_ACCOUNTING);
+}
+
+export function canOpenAccounting(perms: Permission[]): boolean {
+  return canReadAnyJournal(perms);
+}
+
 export function canReadInternalErrors(perms: Permission[]): boolean {
   return permissionsPermit(perms, DIAGNOSTICS_INTERNAL_ERRORS, "read");
 }

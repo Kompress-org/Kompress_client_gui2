@@ -154,5 +154,15 @@ pub async fn search_journals(
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let resp = client.search_journals(profile_name, name_query, page_size, page_token).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+  let mut value = serde_json::to_value(resp).map_err(crate::commands::command_error)?;
+  if let Some(journals) = value.get_mut("journals").and_then(serde_json::Value::as_array_mut) {
+    for journal in journals {
+      if let Some(object) = journal.as_object_mut() {
+        if let Some(id) = object.get("journal_id").and_then(serde_json::Value::as_i64) {
+          object.insert("journal_id".into(), id.to_string().into());
+        }
+      }
+    }
+  }
+  Ok(value)
 }
