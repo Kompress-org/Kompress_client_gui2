@@ -1189,8 +1189,7 @@ import-read-columns = Read columns
 import-carried = Importing into { $table } in { $scope }.
 import-error-title = Could not import CSV
 import-import-rows = Import
-import-failure-no-rows-message = Nothing was imported. CSV row { $row } failed.
-    Backend: { $error }
+import-failure-no-rows-message = Nothing was imported. CSV row { $row }: { $error }
 import-err-bad-date = CSV row { $row }, column { $column }: “{ $value }” is not a valid { $format } date.
 import-success-title = Import complete
 import-success-message = Inserted { $inserted ->

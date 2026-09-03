@@ -500,7 +500,7 @@ async fn run_import_job(
 ) {
     let import_id = match client.begin_table_data_import(profile_name).await {
         Ok(response) => response.import_id,
-        Err(error) => return jobs.fail(&job_id, format!("{error:#}"), None),
+        Err(error) => return jobs.fail(&job_id, import_error_message(&error), None),
     };
     let mut staged = 0usize;
     for chunk in rows.chunks(IMPORT_CHUNK_SIZE) {
@@ -518,7 +518,7 @@ async fn run_import_job(
             Err(error) => {
                 let csv_row = failed_row_index(&error).map(|index| staged + index + 2);
                 let _ = client.abort_table_data_import(import_id.clone()).await;
-                return jobs.fail(&job_id, format!("{error:#}"), csv_row);
+                return jobs.fail(&job_id, import_error_message(&error), csv_row);
             }
         }
     }
@@ -526,9 +526,18 @@ async fn run_import_job(
         Ok(response) => jobs.succeed(&job_id, usize::try_from(response.inserted_rows).unwrap_or(staged)),
         Err(error) => {
             let _ = client.abort_table_data_import(import_id).await;
-            jobs.fail(&job_id, format!("{error:#}"), None);
+            let csv_row = failed_row_index(&error).map(|index| index + 2);
+            jobs.fail(&job_id, import_error_message(&error), csv_row);
         }
     }
+}
+
+fn import_error_message(error: &anyhow::Error) -> String {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<tonic::Status>())
+        .map(|status| status.message().to_string())
+        .unwrap_or_else(|| format!("{error:#}"))
 }
 
 fn failed_row_index(error: &anyhow::Error) -> Option<usize> {

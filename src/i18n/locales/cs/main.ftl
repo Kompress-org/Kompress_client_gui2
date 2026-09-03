@@ -1195,8 +1195,7 @@ import-read-columns = Načíst sloupce
 import-carried = Import do tabulky { $table } v rozsahu { $scope }.
 import-error-title = CSV se nepodařilo importovat
 import-import-rows = Importovat
-import-failure-no-rows-message = Nic se neimportovalo. Selhal řádek CSV { $row }.
-    Backend: { $error }
+import-failure-no-rows-message = Nic se neimportovalo. Řádek CSV { $row }: { $error }
 import-err-bad-date = Řádek CSV { $row }, sloupec { $column }: „{ $value }“ není platné datum ve formátu { $format }.
 import-success-title = Import dokončen
 import-success-message = Vloženo { $inserted ->
