@@ -36,6 +36,28 @@ const duration = (seconds: number | null) => seconds == null ? tr("import-progre
   : seconds < 60 ? tr("import-progress-seconds", { seconds })
   : tr("import-progress-minutes", { minutes: Math.floor(seconds / 60), seconds: seconds % 60 });
 const mappingPayload = (destinations: ImportDestinationColumn[], mapping: MappingState): ImportMapping[] => destinations.map((destination) => ({ destinationKey: destination.key, sourcePosition: mapping[destination.key] ?? null }));
+const comparableColumnName = (value: string) => value.trim().normalize("NFKC").toLowerCase();
+
+function mapSourcesByNameThenPosition(destinations: ImportDestinationColumn[], sources: ImportSourceColumn[], fillRemaining = true): MappingState {
+  const mapping: MappingState = Object.fromEntries(destinations.map((destination) => [destination.key, null]));
+  const used = new Set<number>();
+  for (const destination of destinations) {
+    const name = comparableColumnName(destination.name);
+    const matches = sources.filter((source) => !used.has(source.position) && comparableColumnName(source.name) === name);
+    if (matches.length === 1) {
+      mapping[destination.key] = matches[0].position;
+      used.add(matches[0].position);
+    }
+  }
+  if (fillRemaining) {
+    const remainingSources = sources.filter((source) => !used.has(source.position));
+    const remainingDestinations = destinations.filter((destination) => mapping[destination.key] == null);
+    remainingSources.slice(0, remainingDestinations.length).forEach((source, index) => {
+      mapping[remainingDestinations[index].key] = source.position;
+    });
+  }
+  return mapping;
+}
 
 export default function ImportPage() {
   const navigate = useNavigate();
@@ -125,7 +147,7 @@ export default function ImportPage() {
       const inspected = await api.inspectImportCsv(profile, nextTable, nextCsv);
       if (request !== inspectionRequest.current) return;
       setInspection(inspected);
-      setMapping(Object.fromEntries(inspected.destinations.map((destination) => [destination.key, null])));
+      setMapping(mapSourcesByNameThenPosition(inspected.destinations, inspected.sources, false));
       setSelectedSources(new Set(inspected.sources.map((source) => source.position)));
       setSelectionAnchor(inspected.sources[0]?.position ?? null);
       setPreview(null);
@@ -165,12 +187,18 @@ export default function ImportPage() {
     event.dataTransfer.setData("text/plain", positions.join(","));
   }
   function assignSources(positions: number[], destinationIndex: number) {
-    const usable = positions.slice(0, destinations.length - destinationIndex);
-    if (!usable.length) return;
+    const targetDestinations = destinations.slice(destinationIndex);
+    const selected = positions
+      .map((position) => sources.find((source) => source.position === position))
+      .filter((source): source is ImportSourceColumn => source != null)
+      .slice(0, targetDestinations.length);
+    if (!selected.length) return;
+    const assigned = mapSourcesByNameThenPosition(targetDestinations, selected);
+    const lastAssignedIndex = targetDestinations.reduce((last, destination, index) => assigned[destination.key] == null ? last : index, -1);
     setMapping((current) => {
       const next = { ...current };
-      for (const key of Object.keys(next)) if (next[key] != null && usable.includes(next[key]!)) next[key] = null;
-      usable.forEach((position, offset) => { next[destinations[destinationIndex + offset].key] = position; });
+      for (const key of Object.keys(next)) if (next[key] != null && positions.includes(next[key]!)) next[key] = null;
+      for (const destination of targetDestinations.slice(0, lastAssignedIndex + 1)) next[destination.key] = assigned[destination.key];
       return next;
     });
     setPreview(null);
@@ -185,7 +213,7 @@ export default function ImportPage() {
     });
     setPreview(null);
   }
-  function mapInOrder() { setMapping(Object.fromEntries(destinations.map((destination, index) => [destination.key, sources[index]?.position ?? null]))); setSelectedSources(new Set()); setPreview(null); }
+  function mapInOrder() { setMapping(mapSourcesByNameThenPosition(destinations, sources)); setSelectedSources(new Set()); setPreview(null); }
   function clearMappings() { setMapping(Object.fromEntries(destinations.map((destination) => [destination.key, null]))); setPreview(null); }
   function selectAllSources() { setSelectedSources(new Set(sources.map((source) => source.position))); setSelectionAnchor(sources[0]?.position ?? null); }
   function clearSourceSelection() { setSelectedSources(new Set()); setSelectionAnchor(null); }

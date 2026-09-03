@@ -78,7 +78,7 @@
               ''}
 
               echo "komp_ac Tauri development shell"
-              echo "Run: yarn install && yarn tauri dev"
+              echo "Run: yarn cache clean && yarn install && yarn tauri dev"
               echo "yarn tauri build --bundles appimage"
             '';
           } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
