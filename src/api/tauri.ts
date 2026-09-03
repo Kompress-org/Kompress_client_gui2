@@ -1,7 +1,71 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
 
-type AuthSession = { token: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string };
+export type AuthSession = { token: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string };
+export const authRecoveryEvent = "komp-ac:auth-recovery";
+export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed";
+export type AuthRecoveryDetail = { reason: AuthRecoveryReason; session?: AuthSession | null };
+const recoveryExcludedCommands = new Set(["login", "register", "restore_session", "recover_session"]);
+let unauthenticatedRecovery: Promise<AuthSession | null> | null = null;
+
+function errorRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null ? value as Record<string, unknown> : null;
+}
+
+function isUnauthenticated(error: unknown): boolean {
+  const record = errorRecord(error);
+  if (record?.code === "Unauthenticated") return true;
+  const message = typeof error === "string" ? error : error instanceof Error ? error.message : typeof record?.message === "string" ? record.message : "";
+  if (/status:\s*Unauthenticated,\s*message:/i.test(message)) return true;
+  try {
+    const parsed = errorRecord(JSON.parse(message));
+    return parsed?.code === "Unauthenticated";
+  } catch {
+    return false;
+  }
+}
+
+function requestAuthRecovery(detail: AuthRecoveryDetail) {
+  window.dispatchEvent(new CustomEvent<AuthRecoveryDetail>(authRecoveryEvent, { detail }));
+}
+
+function recoverAfterUnauthenticated(): Promise<AuthSession | null> {
+  if (unauthenticatedRecovery) return unauthenticatedRecovery;
+  const recovery = tauriInvoke<AuthSession | null>("recover_session")
+    .then((session) => {
+      requestAuthRecovery({ reason: "unauthenticated", session });
+      return session;
+    })
+    .catch((error) => {
+      requestAuthRecovery({ reason: "unauthenticated", session: null });
+      throw error;
+    })
+    .finally(() => {
+      if (unauthenticatedRecovery === recovery) unauthenticatedRecovery = null;
+    });
+  unauthenticatedRecovery = recovery;
+  return recovery;
+}
+
+async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await tauriInvoke<T>(command, args);
+  } catch (error) {
+    if (!isUnauthenticated(error) || recoveryExcludedCommands.has(command)) throw error;
+    const session = await recoverAfterUnauthenticated().catch(() => null);
+    if (!session) throw error;
+    try {
+      return await tauriInvoke<T>(command, args);
+    } catch (retryError) {
+      if (isUnauthenticated(retryError)) requestAuthRecovery({ reason: "unauthenticated", session: null });
+      throw retryError;
+    }
+  }
+}
+
+export function notifyEndpointChanged() {
+  requestAuthRecovery({ reason: "endpoint-changed" });
+}
 type RecordId = string | number;
 export type ResolvedTheme = { name: string; variables: Record<string, string>; dark: boolean };
 export type SearchHit = { id: string; position?: number | string | null; [key: string]: unknown };

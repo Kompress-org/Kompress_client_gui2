@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { api } from "@/api/tauri";
+import { api, notifyEndpointChanged } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -112,6 +112,7 @@ async function writeSettings(candidate: SettingsDraft) {
 
   try { localStorage.setItem("app:theme", snapshot.theme); } catch {}
   connection.setEndpoint(snapshot.endpoint);
+  if (snapshot.endpoint !== previousEndpoint) notifyEndpointChanged();
   return snapshot;
 }
 

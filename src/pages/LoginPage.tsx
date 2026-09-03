@@ -50,9 +50,21 @@ export default function LoginPage() {
     conn.setBusy(true);
     try {
       await api.setEndpoint(endpoint);
-      const s = await api.testConnection(endpoint);
+      await api.testConnection(endpoint);
       conn.setStatus("ready"); conn.setEndpoint(endpoint);
       setError("");
+      const session = await api.restoreSession();
+      if (session) {
+        useWorkspace.getState().clearRecordBuffers();
+        auth.setAuthenticated(true);
+        auth.setUser(session.username, session.role, session.timezone, session.phone_country);
+        const snapshot: any = await api.getAuthorization();
+        const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
+        auth.setPermissions(permissions);
+        const profiles = await api.listProfiles().catch(() => [] as string[]);
+        useWorkspace.getState().setProfiles(profiles);
+        nav("/home", { replace: true });
+      }
     } catch (err: any) {
       conn.setStatus("error", translateError(err)); setError(translateError(err));
     } finally { conn.setBusy(false); }

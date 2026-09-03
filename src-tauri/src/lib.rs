@@ -24,6 +24,7 @@ pub fn run() {
       commands::auth::logout,
       commands::auth::change_password,
       commands::auth::restore_session,
+      commands::auth::recover_session,
       commands::connection::get_endpoint,
       commands::connection::set_endpoint,
       commands::connection::test_connection,

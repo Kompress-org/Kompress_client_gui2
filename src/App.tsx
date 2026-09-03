@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AdminBreadcrumbs } from "@/components/layout/AdminBreadcrumbs";
 import { CommandPalette } from "@/components/CommandPalette";
-import { api } from "@/api/tauri";
+import { api, authRecoveryEvent, type AuthRecoveryDetail, type AuthSession } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
 import { applyResolvedTheme, applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
 import { applyTypography, typographyFromSettings } from "@/lib/typography";
@@ -99,6 +99,21 @@ export default function App() {
   const { t } = useTranslation();
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
   const mobileDrawer = useRef<HTMLDivElement>(null);
+  const authRecoveryInFlight = useRef(false);
+
+  const applySession = async (session: AuthSession) => {
+    const workspace = useWorkspace.getState();
+    workspace.clearRecordBuffers();
+    workspace.setProfiles([]);
+    workspace.setTables([]);
+    auth.setAuthenticated(true);
+    auth.setUser(session.username, session.role, session.timezone, session.phone_country);
+    const snapshot: any = await api.getAuthorization();
+    const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
+    auth.setPermissions(permissions);
+    const profiles = await api.listProfiles().catch(() => [] as string[]);
+    workspace.setProfiles(profiles);
+  };
 
   useEffect(() => {
     api.getEndpoint().then((e) => conn.setEndpoint(e)).catch(() => {});
@@ -133,7 +148,7 @@ export default function App() {
       const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
       auth.setPermissions(perms);
     }).catch(() => {});
-    // Re-hydrate on restore/login — polling is cheap, snapshot is authoritative.
+    // Re-hydrate on window focus; the snapshot is authoritative.
     const onFocus = () => {
       api.getAuthorization().then((snap: any) => {
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
@@ -148,6 +163,41 @@ export default function App() {
     window.addEventListener("beforeunload", handler);
     return () => { window.removeEventListener("beforeunload", handler); window.removeEventListener("focus", onFocus); };
   }, []);
+
+  useEffect(() => {
+    const recoverAuthentication = (event: Event) => {
+      if (authRecoveryInFlight.current || !useAuth.getState().authenticated) return;
+      authRecoveryInFlight.current = true;
+      const detail = (event as CustomEvent<AuthRecoveryDetail>).detail;
+      const recovery = detail.reason === "endpoint-changed" ? api.restoreSession() : Promise.resolve(detail.session ?? null);
+      void recovery
+        .then(async (session) => {
+          if (session) {
+            await applySession(session);
+            return;
+          }
+          const workspace = useWorkspace.getState();
+          useAuth.getState().clear();
+          workspace.clearRecordBuffers();
+          workspace.setProfiles([]);
+          workspace.setTables([]);
+          setApplicationError(null);
+          nav("/login", { replace: true });
+        })
+        .catch(() => {
+          const workspace = useWorkspace.getState();
+          useAuth.getState().clear();
+          workspace.clearRecordBuffers();
+          workspace.setProfiles([]);
+          workspace.setTables([]);
+          setApplicationError(null);
+          nav("/login", { replace: true });
+        })
+        .finally(() => { authRecoveryInFlight.current = false; });
+    };
+    window.addEventListener(authRecoveryEvent, recoverAuthentication);
+    return () => window.removeEventListener(authRecoveryEvent, recoverAuthentication);
+  }, [nav]);
 
   useEffect(() => {
     const showApplicationError = (event: Event) => setApplicationError((event as CustomEvent<ApplicationError>).detail);
