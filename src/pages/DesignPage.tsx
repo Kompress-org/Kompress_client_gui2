@@ -160,6 +160,8 @@ export default function DesignPage() {
   const [copySelectedTables, setCopySelectedTables] = useState<string[]>([]);
   const [copyTargetTables, setCopyTargetTables] = useState<string[]>([]);
   const [copyTargetLoading, setCopyTargetLoading] = useState(false);
+  const [copyMessage, setCopyMessage] = useState("");
+  const [copyError, setCopyError] = useState("");
   const [templateName, setTemplateName] = useState("");
   const [templateTable, setTemplateTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
@@ -595,7 +597,7 @@ export default function DesignPage() {
     void api.getProfileDetails(copyDestination).then((details: any) => {
       if (!cancelled) setCopyTargetTables((details.tables ?? []).map((candidate: any) => String(candidate.name)));
     }).catch((cause: any) => {
-      if (!cancelled) setError(translateError(cause));
+      if (!cancelled) setCopyError(translateError(cause));
     }).finally(() => {
       if (!cancelled) setCopyTargetLoading(false);
     });
@@ -968,44 +970,45 @@ export default function DesignPage() {
 
   async function doCopyTables() {
     if (!copyDestination) {
-      setError(tr("copy-select-destination-error"));
+      setCopyError(tr("copy-select-destination-error"));
       return;
     }
     if (!copyTarget || !/^[a-z][a-z0-9_]*$/.test(copyTarget)) {
-      setError(tr("msg-profile-names-follow-the-same-lowercase-rules"));
+      setCopyError(tr("msg-profile-names-follow-the-same-lowercase-rules"));
       return;
     }
     if (copyTarget === profile) {
-      setError(tr("copy-same-profile-error"));
+      setCopyError(tr("copy-same-profile-error"));
       return;
     }
     if (copySelectedTables.length === 0) {
-      setError(tr("copy-select-table-error"));
+      setCopyError(tr("copy-select-table-error"));
       return;
     }
     if (copyConflicts.length > 0) {
-      setError(tr("copy-conflict-error", { tables: copyConflicts.join(", ") }));
       return;
     }
     if (copyMissingDependencies.length > 0) {
-      setError(tr("copy-dependency-error", { tables: copyMissingDependencies.join(", ") }));
       return;
     }
     setBusy(true);
     setError("");
     setOk("");
+    setCopyError("");
+    setCopyMessage("");
     try {
       const res: any = await api.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget, table_names: copySelectedTables });
       if (res.success) {
-        setOk(res.message ? translateError(res.message) : tr("dynamic-copied-into-value1", { value1: copyTarget }));
+        setCopyMessage(res.message ? translateError(res.message) : tr("dynamic-copied-into-value1", { value1: copyTarget }));
         setCopyTargetTables((current) => Array.from(new Set([...current, ...copySelectedTables])));
+        setCopySelectedTables([]);
         if (copyDestination === NEW_COPY_PROFILE) setCopyDestination(copyTarget);
         void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
       } else {
-        setError(res.message ? translateError(res.message) : tr("ui-the-copy-was-refused"));
+        setCopyError(res.message ? translateError(res.message) : tr("ui-the-copy-was-refused"));
       }
     } catch (e: any) {
-      setError(translateError(e));
+      setCopyError(translateError(e));
     } finally {
       setBusy(false);
     }
@@ -1293,7 +1296,7 @@ export default function DesignPage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label>{tr("copy-destination-profile")}</Label>
-                  <Select value={copyDestination} onValueChange={(value) => { setCopyDestination(value); setError(""); setOk(""); }} disabled={busy}>
+                  <Select value={copyDestination} onValueChange={(value) => { setCopyDestination(value); setError(""); setOk(""); setCopyError(""); setCopyMessage(""); }} disabled={busy}>
                     <SelectTrigger><SelectValue placeholder={tr("copy-choose-destination")} /></SelectTrigger>
                     <SelectContent>
                       {copyExistingDestinations.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}
@@ -1305,14 +1308,14 @@ export default function DesignPage() {
 
               {copyDestination === NEW_COPY_PROFILE && <div className="space-y-1.5">
                 <Label htmlFor="copy-new-profile">{tr("copy-new-profile-name")}</Label>
-                <Input id="copy-new-profile" value={copyNewTarget} onChange={(event) => setCopyNewTarget(event.target.value)} placeholder={tr("gui-target-profile-name")} disabled={busy} />
+                <Input id="copy-new-profile" value={copyNewTarget} onChange={(event) => { setCopyNewTarget(event.target.value); setCopyError(""); setCopyMessage(""); }} placeholder={tr("gui-target-profile-name")} disabled={busy} />
               </div>}
 
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <Label className="mr-auto">{tr("copy-tables-to-copy")}</Label>
-                  <Button type="button" size="sm" variant="outline" disabled={busy || copySelectedTables.length === copyAvailableTables.length} onClick={() => setCopySelectedTables(copyAvailableTables)}>{tr("copy-select-all")}</Button>
-                  <Button type="button" size="sm" variant="ghost" disabled={busy || copySelectedTables.length === 0} onClick={() => setCopySelectedTables([])}>{tr("copy-clear-selection")}</Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy || copySelectedTables.length === copyAvailableTables.length} onClick={() => { setCopySelectedTables(copyAvailableTables); setCopyError(""); setCopyMessage(""); }}>{tr("copy-select-all")}</Button>
+                  <Button type="button" size="sm" variant="ghost" disabled={busy || copySelectedTables.length === 0} onClick={() => { setCopySelectedTables([]); setCopyError(""); setCopyMessage(""); }}>{tr("copy-clear-selection")}</Button>
                 </div>
                 {copyAvailableTables.length > 0 ? <div className="grid max-h-56 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-2 lg:grid-cols-3">
                   {copyAvailableTables.map((candidate) => {
@@ -1320,9 +1323,13 @@ export default function DesignPage() {
                     const conflict = copyTargetTables.includes(candidate);
                     const dependencies = (copyDependencies[candidate] ?? []).filter((dependency) => copyAvailableTables.includes(dependency));
                     return <Label key={candidate} className="flex min-h-10 cursor-pointer items-start gap-3 rounded-md border bg-muted/20 px-3 py-2 text-sm">
-                      <Checkbox className="mt-0.5" checked={checked} disabled={busy} onCheckedChange={(value) => setCopySelectedTables((current) => value
-                        ? expandCopyTableSelection([...current, candidate], copyAvailableTables, copyDependencies, copyTargetTables)
-                        : current.filter((selected) => selected !== candidate))} />
+                      <Checkbox className="mt-0.5" checked={checked} disabled={busy} onCheckedChange={(value) => {
+                        setCopySelectedTables((current) => value
+                          ? expandCopyTableSelection([...current, candidate], copyAvailableTables, copyDependencies, copyTargetTables)
+                          : current.filter((selected) => selected !== candidate));
+                        setCopyError("");
+                        setCopyMessage("");
+                      }} />
                       <span className="min-w-0 flex-1">
                         <code className="block truncate font-mono font-semibold" title={candidate}>{candidate}</code>
                         {dependencies.length > 0 && <span className="block truncate text-xs font-normal text-muted-foreground" title={dependencies.join(", ")}>{tr("copy-requires-tables", { tables: dependencies.join(", ") })}</span>}
@@ -1336,6 +1343,12 @@ export default function DesignPage() {
               <Alert>
                 <AlertDescription>{tr("copy-no-rows-hint")}</AlertDescription>
               </Alert>
+              {copyMessage && <Alert>
+                <AlertDescription>{copyMessage}</AlertDescription>
+              </Alert>}
+              {copyError && <Alert variant="destructive">
+                <AlertDescription>{copyError}</AlertDescription>
+              </Alert>}
               {copyConflicts.length > 0 && <Alert variant="destructive">
                 <AlertDescription>{tr("copy-conflict-error", { tables: copyConflicts.join(", ") })}</AlertDescription>
               </Alert>}
