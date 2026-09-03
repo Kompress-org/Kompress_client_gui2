@@ -3,7 +3,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { CheckCircle2, Download, FileInput, Upload, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportInspection, type ImportMapping, type ImportPreview, type ImportProgress, type ImportSourceColumn } from "@/api/tauri";
+import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportInspection, type ImportLinkMatch, type ImportMapping, type ImportPreview, type ImportProgress, type ImportSourceColumn } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { permitsTable } from "@/lib/authz";
 import { useAuth, useWorkspace } from "@/stores/app";
@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Scope = { name: string; label: string; tables: string[] };
 type MappingState = Record<string, number | null>;
+type LinkMatchState = Record<string, ImportLinkMatch>;
 
 const DATE_FORMATS: Array<{ value: ImportDateFormat; key: string }> = [
   { value: "yy-mm-dd", key: "import-date-format-yy-mm-dd" },
@@ -35,7 +36,11 @@ const sourceLabel = (source: ImportSourceColumn) => source.name.trim()
 const duration = (seconds: number | null) => seconds == null ? tr("import-progress-unknown-yet")
   : seconds < 60 ? tr("import-progress-seconds", { seconds })
   : tr("import-progress-minutes", { minutes: Math.floor(seconds / 60), seconds: seconds % 60 });
-const mappingPayload = (destinations: ImportDestinationColumn[], mapping: MappingState): ImportMapping[] => destinations.map((destination) => ({ destinationKey: destination.key, sourcePosition: mapping[destination.key] ?? null }));
+const mappingPayload = (destinations: ImportDestinationColumn[], mapping: MappingState, linkMatches: LinkMatchState): ImportMapping[] => destinations.map((destination) => ({
+  destinationKey: destination.key,
+  sourcePosition: mapping[destination.key] ?? null,
+  linkMatch: destination.link ? linkMatches[destination.key] ?? "id" : null,
+}));
 const comparableColumnName = (value: string) => value.trim().normalize("NFKC").toLowerCase();
 
 function mapSourcesByNameThenPosition(destinations: ImportDestinationColumn[], sources: ImportSourceColumn[], fillRemaining = true): MappingState {
@@ -71,6 +76,7 @@ export default function ImportPage() {
   const [dateFormat, setDateFormat] = useState<ImportDateFormat>("yyyy-mm-dd");
   const [inspection, setInspection] = useState<ImportInspection | null>(null);
   const [mapping, setMapping] = useState<MappingState>({});
+  const [linkMatches, setLinkMatches] = useState<LinkMatchState>({});
   const [selectedSources, setSelectedSources] = useState<Set<number>>(new Set());
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -140,7 +146,7 @@ export default function ImportPage() {
 
   function resetPreparation() {
     inspectionRequest.current += 1;
-    setInspection(null); setMapping({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
+    setInspection(null); setMapping({}); setLinkMatches({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
   }
   function clearImportedData() {
     setCsvData(""); setFileName(""); resetPreparation();
@@ -155,6 +161,7 @@ export default function ImportPage() {
       if (request !== inspectionRequest.current) return;
       setInspection(inspected);
       setMapping(mapSourcesByNameThenPosition(inspected.destinations, inspected.sources, false));
+      setLinkMatches(Object.fromEntries(inspected.destinations.filter((destination) => destination.link).map((destination) => [destination.key, "id"])));
       setSelectedSources(new Set());
       setSelectionAnchor(null);
       setPreview(null);
@@ -227,7 +234,7 @@ export default function ImportPage() {
   async function preparePreview() {
     if (!inspection) return;
     setBusy(true); setError("");
-    try { setPreview(await api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping))); }
+    try { setPreview(await api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches))); }
     catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
   }
   async function downloadPrepared() {
@@ -238,7 +245,7 @@ export default function ImportPage() {
   async function startImport() {
     if (!inspection) return;
     setBusy(true); setError("");
-    try { setProgress(await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping))); setProgressOpen(true); }
+    try { setProgress(await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches))); setProgressOpen(true); }
     catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
   }
   const ignoredLabels = preview?.ignoredPositions.map((position) => { const source = sources.find((candidate) => candidate.position === position); return source ? sourceLabel(source) : String(position); }) ?? [];
@@ -270,7 +277,7 @@ export default function ImportPage() {
           return <button key={source.position} type="button" draggable onClick={(event) => chooseSource(source.position, event)} onDragStart={(event) => beginSourceDrag(source.position, event)} className={`flex h-11 w-full min-w-0 items-center gap-2 rounded-md border px-2 text-left ${selected ? "border-primary bg-primary/10" : target ? "border-green-500/60 bg-green-500/5" : "hover:bg-muted"}`}>{selected && <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9px] font-semibold text-primary-foreground">{selectedSourceOrder.get(source.position)}</span>}<code className="min-w-0 flex-1 truncate text-xs">{source.name || tr("import-source-column", { position: source.position })}</code><small className="max-w-[35%] truncate text-muted-foreground">{source.example}</small>{target && <small className="max-w-[30%] truncate text-green-700 dark:text-green-300">→ {target}</small>}</button>;
         })}</div></section><section className="min-w-0 rounded-lg border p-2"><div className="flex h-10 items-center"><h3 className="font-semibold">{tr("import-table-columns")}</h3></div><div className="space-y-1">{destinations.map((destination, index) => {
           const chosen = mapping[destination.key];
-          return <div key={destination.key} onClick={() => assignSources(orderedSelectedSources, index)} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }} onDrop={(event) => { event.preventDefault(); assignSources(event.dataTransfer.getData("text/plain").split(",").map(Number).filter(Number.isInteger), index); }} className={`grid h-11 min-w-0 grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)_2rem] items-center gap-2 rounded-md border px-2 ${chosen ? "border-primary/50" : ""}`}><div className="flex min-w-0 items-center gap-1"><code className="min-w-0 truncate text-xs">{destination.name}</code>{destination.required && <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px]">{tr("import-required-short")}</Badge>}</div><div className="min-w-0" onClick={(event) => event.stopPropagation()}><Select value={chosen == null ? "unmapped" : String(chosen)} onValueChange={(value) => setDestination(destination.key, value)}><SelectTrigger className="h-8 w-full px-2 text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unmapped">{tr("import-destination-unmapped")}</SelectItem>{sources.map((source) => <SelectItem key={source.position} value={String(source.position)} disabled={usedSources.has(source.position) && chosen !== source.position}>{sourceLabel(source)}</SelectItem>)}</SelectContent></Select></div><Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tr("import-clear-mapping")} aria-label={tr("import-clear-mapping")} disabled={chosen == null} onClick={(event) => { event.stopPropagation(); setDestination(destination.key, "unmapped"); }}><X className="h-3.5 w-3.5" /></Button></div>;
+          return <div key={destination.key} onClick={() => assignSources(orderedSelectedSources, index)} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }} onDrop={(event) => { event.preventDefault(); assignSources(event.dataTransfer.getData("text/plain").split(",").map(Number).filter(Number.isInteger), index); }} className={`grid min-h-11 min-w-0 grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)_2rem] items-center gap-2 rounded-md border px-2 py-1 ${chosen ? "border-primary/50" : ""}`}><div className="min-w-0"><div className="flex min-w-0 items-center gap-1"><code className="min-w-0 truncate text-xs">{destination.name}</code>{destination.required && <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px]">{tr("import-required-short")}</Badge>}</div>{destination.link && <small className="block truncate text-muted-foreground">→ {destination.linkTarget}</small>}</div><div className="min-w-0 space-y-1" onClick={(event) => event.stopPropagation()}><Select value={chosen == null ? "unmapped" : String(chosen)} onValueChange={(value) => setDestination(destination.key, value)}><SelectTrigger className="h-8 w-full px-2 text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unmapped">{tr("import-destination-unmapped")}</SelectItem>{sources.map((source) => <SelectItem key={source.position} value={String(source.position)} disabled={usedSources.has(source.position) && chosen !== source.position}>{sourceLabel(source)}</SelectItem>)}</SelectContent></Select>{destination.link && <Select value={linkMatches[destination.key] ?? "id"} onValueChange={(value) => { setLinkMatches((current) => ({ ...current, [destination.key]: value as ImportLinkMatch })); setPreview(null); }}><SelectTrigger className="h-8 w-full px-2 text-xs" aria-label={tr("import-link-match-mode")}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="id">{tr("import-link-match-id")}</SelectItem><SelectItem value="display">{tr("import-link-match-display", { columns: destination.linkDisplayColumns.join(" + ") || tr("import-link-no-display-columns") })}</SelectItem></SelectContent></Select>}</div><Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tr("import-clear-mapping")} aria-label={tr("import-clear-mapping")} disabled={chosen == null} onClick={(event) => { event.stopPropagation(); setDestination(destination.key, "unmapped"); }}><X className="h-3.5 w-3.5" /></Button></div>;
         })}</div></section></div><div className="flex justify-end"><Button onClick={() => void preparePreview()} disabled={busy || usedSources.size === 0}>{tr("import-to-preview")}</Button></div></section>}
       {preview && <section className="space-y-5 border-t pt-5"><h2 className="text-lg font-semibold">{tr("import-preview-heading", { table })}</h2><dl className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4"><div><dt className="text-muted-foreground">{tr("import-summary-rows")}</dt><dd className="font-semibold">{preview.sourceRows}</dd></div><div><dt className="text-muted-foreground">{tr("import-summary-columns-used")}</dt><dd>{preview.columns.join(", ")}</dd></div><div><dt className="text-muted-foreground">{tr("import-summary-ignored")}</dt><dd>{ignoredLabels.join(", ") || "—"}</dd></div><div><dt className="text-muted-foreground">{tr("import-summary-empty")}</dt><dd>{preview.emptyColumns.join(", ") || "—"}</dd></div></dl>
         {preview.missingRequired.length > 0 && <Alert variant="destructive"><AlertDescription>{tr("import-summary-missing-required", { columns: preview.missingRequired.join(", ") })}</AlertDescription></Alert>}

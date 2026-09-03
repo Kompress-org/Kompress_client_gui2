@@ -185,6 +185,14 @@ impl ImportDateFormat {
 pub struct ImportMapping {
     destination_key: String,
     source_position: Option<usize>,
+    link_match: Option<LinkMatch>,
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkMatch {
+    Id,
+    Display,
 }
 
 #[derive(Serialize)]
@@ -201,6 +209,9 @@ struct ImportDestinationColumn {
     key: String,
     name: String,
     required: bool,
+    link: bool,
+    link_target: String,
+    link_display_columns: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -238,6 +249,7 @@ struct PreparedImport {
     empty_columns: Vec<String>,
     missing_required: Vec<String>,
     fields: HashMap<String, ImportFieldDescriptor>,
+    link_display_columns: HashSet<String>,
 }
 
 fn get_client(state: &State<AppState>) -> Result<crate::grpc::GrpcClient, String> {
@@ -269,6 +281,9 @@ pub async fn inspect_import_csv(
         key: destination_key(field),
         name: field.name.clone(),
         required: field.required,
+        link: field.link.is_some(),
+        link_target: field.link.as_ref().map(|link| link.target_table_name.clone()).unwrap_or_default(),
+        link_display_columns: field.link.as_ref().map(|link| link.target_row_display_columns.clone()).unwrap_or_default(),
     }).collect();
     let sources = source.header.iter().enumerate().map(|(index, name)| ImportSourceColumn {
         position: index + 1,
@@ -418,6 +433,7 @@ async fn prepare_import(
     let mut used_destinations = HashSet::new();
     let mut used_sources = HashSet::new();
     let mut sources_by_key = HashMap::new();
+    let mut link_display_columns = HashSet::new();
     for mapping in mappings {
         if !used_destinations.insert(mapping.destination_key.as_str()) {
             return Err("A table column is mapped more than once.".into());
@@ -429,6 +445,15 @@ async fn prepare_import(
         }
         if !used_sources.insert(position) {
             return Err(format!("Source column '{}' at position {} is used for two table columns.", source.header[position - 1], position));
+        }
+        if mapping.link_match == Some(LinkMatch::Display) {
+            let Some(link) = field.link.as_ref() else {
+                return Err(format!("Column '{}' is not a link and cannot be matched by displayed value.", field.name));
+            };
+            if link.target_row_display_columns.is_empty() {
+                return Err(format!("Link '{}' cannot be matched by displayed value because table '{}' has no row display columns.", field.name, link.target_table_name));
+            }
+            link_display_columns.insert(field.name.clone());
         }
         sources_by_key.insert(mapping.destination_key.clone(), position - 1);
     }
@@ -466,6 +491,7 @@ async fn prepare_import(
         empty_columns,
         missing_required,
         fields,
+        link_display_columns,
     })
 }
 
@@ -490,12 +516,15 @@ fn convert_import_rows(prepared: &PreparedImport) -> Result<Vec<TableDataImportR
         let data = prepared.columns.iter().enumerate().map(|(column_index, column)| {
             let field = prepared.fields.get(column).ok_or_else(|| format!("Missing type for column '{}'.", column))?;
             let raw = row.get(column_index).map(String::as_str).unwrap_or_default().trim();
-            let data_type = if field.link.is_some() && !raw.is_empty() { "TEXT" } else { field.storage_type.as_str() };
+            let data_type = if prepared.link_display_columns.contains(column) && !raw.is_empty() { "TEXT" } else { field.storage_type.as_str() };
             komp_app::value::convert_input_value(raw, data_type, column)
                 .map(|value| (column.clone(), value))
                 .map_err(|error| format!("CSV row {}: {error}", row_index + 2))
         }).collect::<Result<HashMap<_, _>, _>>()?;
-        Ok(TableDataImportRow { data })
+        Ok(TableDataImportRow {
+            data,
+            link_display_columns: prepared.link_display_columns.iter().cloned().collect(),
+        })
     }).collect()
 }
 
@@ -568,4 +597,46 @@ fn failed_row_index(error: &anyhow::Error) -> Option<usize> {
         .metadata()
         .get(common::grpc_error::IMPORT_FAILED_ROW_INDEX_METADATA_KEY)?
         .to_str().ok()?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn link_import(value: &str, display: bool) -> PreparedImport {
+        let name = "category".to_string();
+        PreparedImport {
+            table_name: "products".to_string(),
+            table_revision: 1,
+            columns: vec![name.clone()],
+            rows: vec![vec![value.to_string()]],
+            ignored_positions: Vec::new(),
+            empty_columns: Vec::new(),
+            missing_required: Vec::new(),
+            fields: HashMap::from([(
+                name.clone(),
+                ImportFieldDescriptor {
+                    name: name.clone(),
+                    storage_type: "BIGINT".to_string(),
+                    link: Some(Default::default()),
+                    ..Default::default()
+                },
+            )]),
+            link_display_columns: display.then_some(name).into_iter().collect(),
+        }
+    }
+
+    #[test]
+    fn numeric_display_link_is_marked_for_server_resolution() {
+        let rows = convert_import_rows(&link_import("100", true)).unwrap();
+
+        assert_eq!(rows[0].link_display_columns, ["category"]);
+    }
+
+    #[test]
+    fn row_id_mode_requires_an_integer() {
+        let error = convert_import_rows(&link_import("not-an-id", false)).unwrap_err();
+
+        assert!(error.contains("Invalid big integer"));
+    }
 }
