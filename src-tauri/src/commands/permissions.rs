@@ -8,9 +8,9 @@ pub async fn get_authorization(state: State<'_, AppState>) -> Result<serde_json:
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
   };
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
-  let snap = auth.get_authorization(&token).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(snap).map_err(|e| e.to_string())
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(crate::commands::command_error)?;
+  let snap = auth.get_authorization(&token).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(snap).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -20,8 +20,8 @@ pub async fn list_roles(state: State<'_, AppState>) -> Result<serde_json::Value,
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
   };
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
-  let roles = auth.list_roles(&token).await.map_err(|e| format!("{e:#}"))?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(crate::commands::command_error)?;
+  let roles = auth.list_roles(&token).await.map_err(crate::commands::command_error)?;
   Ok(serde_json::json!({"roles": roles}))
 }
 
@@ -32,8 +32,8 @@ pub async fn list_users(state: State<'_, AppState>) -> Result<serde_json::Value,
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
   };
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
-  let users = auth.list_users(&token).await.map_err(|e| format!("{e:#}"))?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(crate::commands::command_error)?;
+  let users = auth.list_users(&token).await.map_err(crate::commands::command_error)?;
   Ok(serde_json::json!({"users": users}))
 }
 
@@ -44,9 +44,9 @@ pub async fn list_grants(state: State<'_, AppState>, role: String) -> Result<ser
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
   };
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
-  let perms = auth.list_role_permissions(&token, role.clone()).await.map_err(|e| format!("{e:#}"))?;
-  let objects = auth.list_grantable_objects(&token, role.clone()).await.map_err(|e| format!("{e:#}"))?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(crate::commands::command_error)?;
+  let perms = auth.list_role_permissions(&token, role.clone()).await.map_err(crate::commands::command_error)?;
+  let objects = auth.list_grantable_objects(&token, role.clone()).await.map_err(crate::commands::command_error)?;
   // Build grouped grant matrix like `gui_app/permissions/mod.rs:822 build_groups`
   let groups = build_groups(&objects, &perms.permissions, &perms.effective_permissions);
   Ok(serde_json::json!({"role": role, "permissions": perms.permissions, "effective": perms.effective_permissions, "objects": objects, "groups": groups, "grant_parent": "", "has_direct": !perms.permissions.is_empty()}))
@@ -86,9 +86,9 @@ pub async fn create_role(state: State<'_, AppState>, name: String, parent: Strin
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
   };
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(crate::commands::command_error)?;
   let parent = if parent == "(no inheritance)" { String::new() } else { parent };
-  auth.add_role(&token, name.clone(), parent).await.map_err(|e| format!("{e:#}"))?;
+  auth.add_role(&token, name.clone(), parent).await.map_err(crate::commands::command_error)?;
   // starter grants – same wildcards as `permissions/mod.rs:87 starter_grants`
   let grants: Vec<(&str,&str)> = match access.as_str() {
     "Read-only" | "read" => vec![("data:*","read"),("journal:*","read"),("exchange-rates:*","read")],
@@ -114,8 +114,8 @@ pub async fn remove_role(state: State<'_, AppState>, name: String) -> Result<ser
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
   };
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
-  auth.remove_role(&token, name.clone()).await.map_err(|e| format!("{e:#}"))?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(crate::commands::command_error)?;
+  auth.remove_role(&token, name.clone()).await.map_err(crate::commands::command_error)?;
   Ok(serde_json::json!({"removed": name}))
 }
 
@@ -126,8 +126,8 @@ pub async fn assign_user_role(state: State<'_, AppState>, username: String, role
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
   };
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
-  auth.assign_user_role(&token, username.clone(), role.clone()).await.map_err(|e| format!("{e:#}"))?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(crate::commands::command_error)?;
+  auth.assign_user_role(&token, username.clone(), role.clone()).await.map_err(crate::commands::command_error)?;
   Ok(serde_json::json!({"username": username, "role": role}))
 }
 
@@ -139,8 +139,8 @@ pub async fn reset_user_password(state: State<'_, AppState>, username: String, p
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
   };
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
-  auth.reset_user_password(&token, username.clone(), password, confirmation).await.map_err(|e| format!("{e:#}"))?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(crate::commands::command_error)?;
+  auth.reset_user_password(&token, username.clone(), password, confirmation).await.map_err(crate::commands::command_error)?;
   Ok(serde_json::json!({"reset": username}))
 }
 
@@ -152,8 +152,8 @@ pub async fn revoke_user_sessions(state: State<'_, AppState>, username: String) 
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
   };
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
-  auth.revoke_user_sessions(&token, username.clone()).await.map_err(|e| format!("{e:#}"))?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(crate::commands::command_error)?;
+  auth.revoke_user_sessions(&token, username.clone()).await.map_err(crate::commands::command_error)?;
   Ok(serde_json::json!({"revoked": username}))
 }
 
@@ -172,13 +172,13 @@ pub async fn toggle_grant_for_role(state: State<'_, AppState>, role: String, obj
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
   };
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
-  let perms = auth.list_role_permissions(&token, role.clone()).await.map_err(|e| format!("{e:#}"))?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(crate::commands::command_error)?;
+  let perms = auth.list_role_permissions(&token, role.clone()).await.map_err(crate::commands::command_error)?;
   let held = perms.permissions.iter().any(|p| p.object == object && p.action == action);
   if held {
-    auth.revoke_permission(&token, role.clone(), object.clone(), action.clone()).await.map_err(|e| format!("{e:#}"))?;
+    auth.revoke_permission(&token, role.clone(), object.clone(), action.clone()).await.map_err(crate::commands::command_error)?;
   } else {
-    auth.grant_permission(&token, role.clone(), object.clone(), action.clone()).await.map_err(|e| format!("{e:#}"))?;
+    auth.grant_permission(&token, role.clone(), object.clone(), action.clone()).await.map_err(crate::commands::command_error)?;
   }
   Ok(serde_json::json!({"role": role, "object": object, "action": action, "now_direct": !held}))
 }
@@ -191,16 +191,16 @@ pub async fn apply_grant_shortcut(state: State<'_, AppState>, role: String, shor
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone().ok_or("not authenticated")?)
   };
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(|e| format!("{e:#}"))?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel).await.map_err(crate::commands::command_error)?;
   const ACTIONS: [&str; 6] = ["read","insert","update","delete","export","import"];
   let (granting, pairs): (bool, Vec<(String,String)>) = match shortcut.as_str() {
     "start-over" => {
-      let perms = auth.list_role_permissions(&token, role.clone()).await.map_err(|e| format!("{e:#}"))?;
+      let perms = auth.list_role_permissions(&token, role.clone()).await.map_err(crate::commands::command_error)?;
       (false, perms.permissions.into_iter().map(|p| (p.object, p.action)).collect())
     },
     "read-everything" | "full-everything" => {
       let read_only = shortcut == "read-everything";
-      let objects = auth.list_grantable_objects(&token, role.clone()).await.map_err(|e| format!("{e:#}"))?;
+      let objects = auth.list_grantable_objects(&token, role.clone()).await.map_err(crate::commands::command_error)?;
       let pairs = objects.iter().filter(|o| o.profile.is_empty() && o.table.is_empty()).flat_map(|o| {
         ACTIONS.into_iter().filter(|a| !read_only || *a=="read").filter(|a| o.allowed_actions.iter().any(|x| x==*a)).map(|a| (o.object.clone(), a.to_string())).collect::<Vec<_>>()
       }).collect();
@@ -208,8 +208,8 @@ pub async fn apply_grant_shortcut(state: State<'_, AppState>, role: String, shor
     },
     _ => {
       let (op, target) = shortcut.split_once('|').ok_or_else(|| format!("Unknown shortcut '{shortcut}'"))?;
-      let objects = auth.list_grantable_objects(&token, role.clone()).await.map_err(|e| format!("{e:#}"))?;
-      let perms = auth.list_role_permissions(&token, role.clone()).await.map_err(|e| format!("{e:#}"))?;
+      let objects = auth.list_grantable_objects(&token, role.clone()).await.map_err(crate::commands::command_error)?;
+      let perms = auth.list_role_permissions(&token, role.clone()).await.map_err(crate::commands::command_error)?;
       let in_group = |o: &common::proto::komp_ac::auth::GrantableObject| if target=="__global__" { o.profile.is_empty() } else { o.profile==target };
       match op {
         "row-full" => (true, objects.iter().filter(|o| o.object==target).flat_map(|o| ACTIONS.into_iter().filter(|a| o.allowed_actions.iter().any(|x| x==a)).map(|a| (o.object.clone(), a.to_string())).collect::<Vec<_>>()).collect()),
@@ -228,9 +228,9 @@ pub async fn apply_grant_shortcut(state: State<'_, AppState>, role: String, shor
   };
   for (object, action) in pairs {
     if granting {
-      auth.grant_permission(&token, role.clone(), object, action).await.map_err(|e| format!("{e:#}"))?;
+      auth.grant_permission(&token, role.clone(), object, action).await.map_err(crate::commands::command_error)?;
     } else {
-      let _ = auth.try_revoke_permission(&token, role.clone(), object, action).await.map_err(|e| format!("{e:#}"))?;
+      let _ = auth.try_revoke_permission(&token, role.clone(), object, action).await.map_err(crate::commands::command_error)?;
     }
   }
   Ok(serde_json::json!({"role": role, "shortcut": shortcut}))

@@ -19,16 +19,16 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
   let mut search_client = SearchHealthClient::new(channel.clone());
   let search = search_client
     .get_health(authenticated_request(Some(&token), Empty {})
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   let mut backup_client = BackupServiceClient::new(channel);
   let response = backup_client
     .get_backup_info(authenticated_request(Some(&token), Empty {})
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   let local_dump_copy_available = cfg!(feature = "full-embed")
     && super::backup::endpoint_is_local(&endpoint);

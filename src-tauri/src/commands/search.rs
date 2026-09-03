@@ -2,7 +2,7 @@ use crate::state::AppState;
 use tauri::State;
 
 pub(crate) fn search_response_json(response: common::proto::komp_ac::search::SearchResponse) -> Result<serde_json::Value, String> {
-  let mut value = serde_json::to_value(response).map_err(|e| e.to_string())?;
+  let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
   if let Some(hits) = value.get_mut("hits").and_then(serde_json::Value::as_array_mut) {
     for hit in hits {
       let id = hit.get("id").and_then(serde_json::Value::as_i64);
@@ -28,9 +28,9 @@ pub async fn search(
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.search(profile_name, table_name, free_query, vec![], limit, offset, None).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.search(profile_name, table_name, free_query, vec![], limit, offset, None).await.map_err(crate::commands::command_error)?;
   search_response_json(resp)
 }
 
@@ -47,7 +47,7 @@ pub async fn search_table(
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let response = client.search_table(common::proto::komp_ac::search2::Search2Request {
     profile_name,
@@ -57,8 +57,8 @@ pub async fn search_table(
     limit,
     order_by: Some("id".to_owned()),
     order_desc: Some(false),
-  }).await.map_err(|e| format!("{e:#}"))?;
-  let mut value = serde_json::to_value(response).map_err(|e| e.to_string())?;
+  }).await.map_err(crate::commands::command_error)?;
+  let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
   if let Some(hits) = value.get_mut("hits").and_then(serde_json::Value::as_array_mut) {
     for hit in hits {
       let id = hit.get("id").and_then(serde_json::Value::as_i64);
@@ -84,7 +84,7 @@ pub async fn search_table_by_column(
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let response = client.search_table(common::proto::komp_ac::search2::Search2Request {
     profile_name,
@@ -99,8 +99,8 @@ pub async fn search_table_by_column(
     limit,
     order_by: Some("id".to_owned()),
     order_desc: Some(false),
-  }).await.map_err(|e| format!("{e:#}"))?;
-  let mut value = serde_json::to_value(response).map_err(|e| e.to_string())?;
+  }).await.map_err(crate::commands::command_error)?;
+  let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
   if let Some(hits) = value.get_mut("hits").and_then(serde_json::Value::as_array_mut) {
     for hit in hits {
       let id = hit.get("id").and_then(serde_json::Value::as_i64);
@@ -127,14 +127,14 @@ pub async fn search_versions(
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let scope = match version_scope {
     1 => common::proto::komp_ac::search::SearchVersionScope::Archived,
     2 => common::proto::komp_ac::search::SearchVersionScope::All,
     _ => common::proto::komp_ac::search::SearchVersionScope::Current,
   };
-  let resp = client.search_versions(profile_name, table_name, free_query, limit, offset, scope).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.search_versions(profile_name, table_name, free_query, limit, offset, scope).await.map_err(crate::commands::command_error)?;
   search_response_json(resp)
 }
 
@@ -151,8 +151,8 @@ pub async fn search_journals(
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.search_journals(profile_name, name_query, page_size, page_token).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  let resp = client.search_journals(profile_name, name_query, page_size, page_token).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(resp).map_err(crate::commands::command_error)
 }

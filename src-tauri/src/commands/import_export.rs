@@ -41,12 +41,12 @@ const IMPORT_CHUNK_SIZE: usize = 1_000;
 pub async fn preview_csv(state: State<'_, AppState>, path: String) -> Result<serde_json::Value, String> {
     if path.trim().is_empty() { return Err("CSV path is required".into()); }
     let (channel, token) = get_client(&state)?;
-    let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+    let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let path_clone = path.clone();
     let file = File::open(path.trim()).map_err(|e| format!("Failed to open CSV '{}': {e}", path.trim()))?;
     let mut reader = CsvRecordReader::new(BufReader::new(file));
-    let profile_tree = client.get_profile_tree().await.map_err(|e| format!("{e:#}"))?;
+    let profile_tree = client.get_profile_tree().await.map_err(crate::commands::command_error)?;
     let resolved = resolve_import_target_from_reader(
         &profile_tree,
         &mut client,
@@ -55,12 +55,12 @@ pub async fn preview_csv(state: State<'_, AppState>, path: String) -> Result<ser
         &mut reader,
     )
     .await
-    .map_err(|e| format!("{e:#}"))?;
+    .map_err(crate::commands::command_error)?;
     let table_headers = resolved.header.table_headers;
     let columns = resolved.header.columns;
     let mut rows: Vec<Vec<String>> = Vec::new();
     while rows.len() < CSV_IMPORT_PREVIEW_ROW_LIMIT {
-        match reader.next_record().map_err(|e| format!("{e:#}"))? { Some(r) => rows.push(r), None => break }
+        match reader.next_record().map_err(crate::commands::command_error)? { Some(r) => rows.push(r), None => break }
     }
     let profile_header = profile_header_row(&resolved.profile_name);
     let mut lines: Vec<String> = Vec::new();
@@ -86,11 +86,11 @@ pub async fn preview_csv(state: State<'_, AppState>, path: String) -> Result<ser
 pub async fn import_csv(state: State<'_, AppState>, path: String) -> Result<serde_json::Value, String> {
     if path.trim().is_empty() { return Err("CSV path is required".into()); }
     let (channel, token) = get_client(&state)?;
-    let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+    let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let file = File::open(path.trim()).map_err(|e| format!("Failed to open CSV '{}': {e}", path.trim()))?;
     let mut reader = CsvRecordReader::new(BufReader::new(file));
-    let profile_tree = client.get_profile_tree().await.map_err(|e| format!("{e:#}"))?;
+    let profile_tree = client.get_profile_tree().await.map_err(crate::commands::command_error)?;
     let resolved = resolve_import_target_from_reader(
         &profile_tree,
         &mut client,
@@ -99,15 +99,15 @@ pub async fn import_csv(state: State<'_, AppState>, path: String) -> Result<serd
         &mut reader,
     )
     .await
-    .map_err(|e| format!("{e:#}"))?;
+    .map_err(crate::commands::command_error)?;
     let profile_name = resolved.profile_name;
     let tables = resolved.tables;
     let header = resolved.header;
-    let import_id = client.begin_table_data_import(profile_name.clone()).await.map_err(|e| format!("{e:#}"))?.import_id;
+    let import_id = client.begin_table_data_import(profile_name.clone()).await.map_err(crate::commands::command_error)?.import_id;
     let mut rows_imported: usize = 0;
     let mut chunk: Vec<Vec<String>> = Vec::with_capacity(IMPORT_CHUNK_SIZE);
     loop {
-        let row = match reader.next_record().map_err(|e| format!("{e:#}"))? {
+        let row = match reader.next_record().map_err(crate::commands::command_error)? {
             Some(r) => r, None => break
         };
         chunk.push(row);
@@ -115,7 +115,7 @@ pub async fn import_csv(state: State<'_, AppState>, path: String) -> Result<serd
             let n = chunk.len();
             if let Err(e) = stage_chunk(&mut client, &import_id, &tables, &header, std::mem::take(&mut chunk)).await {
                 let _ = client.abort_table_data_import(import_id.clone()).await;
-                return Err(format!("{e:#}"));
+                return Err(crate::commands::command_error(e));
             }
             rows_imported += n;
         }
@@ -124,7 +124,7 @@ pub async fn import_csv(state: State<'_, AppState>, path: String) -> Result<serd
         let n = chunk.len();
         if let Err(e) = stage_chunk(&mut client, &import_id, &tables, &header, std::mem::take(&mut chunk)).await {
             let _ = client.abort_table_data_import(import_id.clone()).await;
-            return Err(format!("{e:#}"));
+            return Err(crate::commands::command_error(e));
         }
         rows_imported += n;
     }
@@ -132,7 +132,7 @@ pub async fn import_csv(state: State<'_, AppState>, path: String) -> Result<serd
         Ok(v) => v,
         Err(e) => {
             let _ = client.abort_table_data_import(import_id.clone()).await;
-            return Err(format!("{e:#}"));
+            return Err(crate::commands::command_error(e));
         }
     };
     Ok(serde_json::json!({
@@ -167,13 +167,13 @@ pub async fn preview_export(state: State<'_, AppState>, profile_name: String, ta
     }
     let include_system_columns = include_system.unwrap_or(false);
     let (channel, token) = get_client(&state)?;
-    let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+    let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let mut tables_meta = Vec::new();
     for tname in &target_tables {
-        let schema = client.get_table_structure(profile_name.clone(), tname.clone()).await.map_err(|e| format!("{e:#}"))?;
+        let schema = client.get_table_structure(profile_name.clone(), tname.clone()).await.map_err(crate::commands::command_error)?;
         let cols = if include_system_columns { all_columns(&schema) } else { exportable_columns(&schema) };
-        let count = client.get_table_data_count(profile_name.clone(), tname.clone()).await.map_err(|e| format!("{e:#}"))?;
+        let count = client.get_table_data_count(profile_name.clone(), tname.clone()).await.map_err(crate::commands::command_error)?;
         if count > MAX_EXPORT_POSITION {
             return Err(format!("Cannot preview {} rows from '{}': limit is {}", count, tname, MAX_EXPORT_POSITION));
         }
@@ -185,7 +185,7 @@ pub async fn preview_export(state: State<'_, AppState>, profile_name: String, ta
         let mut row: Vec<String> = Vec::new();
         for table in &tables_meta {
             if pos > table.count { row.extend(std::iter::repeat_n(String::new(), table.columns.len())); continue; }
-            let resp = client.get_table_data_by_position(profile_name.clone(), table.name.clone(), pos as i32).await.map_err(|e| format!("{e:#}"))?;
+            let resp = client.get_table_data_by_position(profile_name.clone(), table.name.clone(), pos as i32).await.map_err(crate::commands::command_error)?;
             for column in &table.columns { row.push(resp.data.get(column).cloned().unwrap_or_default()); }
         }
         rows.push(row);
@@ -220,14 +220,14 @@ pub async fn export_csv(state: State<'_, AppState>, profile_name: String, table_
     if profile_name.trim().is_empty() { return Err("profile is required".into()); }
     let include_system_columns = include_system.unwrap_or(false);
     let (channel, token) = get_client(&state)?;
-    let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+    let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
 
     let mut tables = Vec::new();
     for tname in &target_tables {
-        let schema = client.get_table_structure(profile_name.clone(), tname.clone()).await.map_err(|e| format!("{e:#}"))?;
+        let schema = client.get_table_structure(profile_name.clone(), tname.clone()).await.map_err(crate::commands::command_error)?;
         let cols = if include_system_columns { all_columns(&schema) } else { exportable_columns(&schema) };
-        let count = client.get_table_data_count(profile_name.clone(), tname.clone()).await.map_err(|e| format!("{e:#}"))?;
+        let count = client.get_table_data_count(profile_name.clone(), tname.clone()).await.map_err(crate::commands::command_error)?;
         if count > MAX_EXPORT_POSITION {
             return Err(format!("Cannot export {} rows from '{}': row positions limited to {}", count, tname, MAX_EXPORT_POSITION));
         }
@@ -238,7 +238,7 @@ pub async fn export_csv(state: State<'_, AppState>, profile_name: String, table_
     // resolve output path — non-overwriting safe export (create_new guard)
     let dir = if directory.trim().is_empty() { default_output_dir() } else { PathBuf::from(directory.trim()) };
     std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create export directory '{}': {e}", dir.display()))?;
-    validate_output_filename(&filename).map_err(|e| e.to_string())?;
+    validate_output_filename(&filename).map_err(crate::commands::command_error)?;
     let path = dir.join(&filename);
     if path.exists() { return Err(format!("Refusing to overwrite existing file '{}'", path.display())); }
 
@@ -248,10 +248,10 @@ pub async fn export_csv(state: State<'_, AppState>, profile_name: String, table_
     let multi_table = tables.len() > 1;
     if multi_table {
         let header = export_table_header_row(&tables);
-        write_csv_record(&mut writer, &header).map_err(|e| format!("{e:#}"))?;
+        write_csv_record(&mut writer, &header).map_err(crate::commands::command_error)?;
     }
     let cols_header = export_column_header_row(&tables);
-    write_csv_record(&mut writer, &cols_header).map_err(|e| format!("{e:#}"))?;
+    write_csv_record(&mut writer, &cols_header).map_err(crate::commands::command_error)?;
     for position in 1..=max_count {
         let pos_i32 = i32::try_from(position).map_err(|_| format!("Row position {} exceeds supported range", position))?;
         let mut values: Vec<String> = Vec::new();
@@ -260,10 +260,10 @@ pub async fn export_csv(state: State<'_, AppState>, profile_name: String, table_
                 values.extend(std::iter::repeat_n(String::new(), table.columns.len()));
                 continue;
             }
-            let resp = client.get_table_data_by_position(profile_name.clone(), table.name.clone(), pos_i32).await.map_err(|e| format!("{e:#}"))?;
+            let resp = client.get_table_data_by_position(profile_name.clone(), table.name.clone(), pos_i32).await.map_err(crate::commands::command_error)?;
             values.extend(table.columns.iter().map(|column| resp.data.get(column).cloned().unwrap_or_default()));
         }
-        write_csv_record(&mut writer, &values).map_err(|e| format!("{e:#}"))?;
+        write_csv_record(&mut writer, &values).map_err(crate::commands::command_error)?;
     }
     writer.flush().map_err(|e| format!("Failed to finish export file '{}': {e}", path.display()))?;
 

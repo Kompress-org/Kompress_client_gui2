@@ -8,10 +8,10 @@ pub async fn get_catalog(state: State<'_, AppState>, profile_name: String) -> Re
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.get_analytics_catalog(profile_name).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  let resp = client.get_analytics_catalog(profile_name).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -21,13 +21,13 @@ pub async fn execute_query(state: State<'_, AppState>, profile_name: String, sql
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let mut stream = client.execute_analytics_query(profile_name, sql, max_rows).await.map_err(|e| format!("{e:#}"))?;
+  let mut stream = client.execute_analytics_query(profile_name, sql, max_rows).await.map_err(crate::commands::command_error)?;
   let mut columns: Vec<serde_json::Value> = vec![];
   let mut rows: Vec<Vec<String>> = vec![];
   let (mut row_count, mut elapsed_ms, mut truncated) = (0u64, 0u64, false);
-  while let Some(batch) = stream.message().await.map_err(|e| e.to_string())? {
+  while let Some(batch) = stream.message().await.map_err(crate::commands::command_error)? {
     if !batch.columns.is_empty() && columns.is_empty() {
       columns = batch.columns.iter().map(|c| serde_json::json!({"name": c.name})).collect();
     }

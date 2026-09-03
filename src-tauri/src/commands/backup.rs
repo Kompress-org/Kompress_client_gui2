@@ -77,9 +77,9 @@ pub async fn start_backup(state: State<'_, AppState>, backup_type: String) -> Re
   let mut client = BackupServiceClient::new(channel);
   let operation = client
     .start_backup(authenticated_request(Some(&token), StartBackupRequest { backup_type: kind as i32 })
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   Ok(operation_json(operation))
 }
@@ -90,9 +90,9 @@ pub async fn start_backup_check(state: State<'_, AppState>) -> Result<serde_json
   let mut client = BackupServiceClient::new(channel);
   let operation = client
     .start_check(authenticated_request(Some(&token), Empty {})
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   Ok(operation_json(operation))
 }
@@ -103,9 +103,9 @@ pub async fn start_database_dump(state: State<'_, AppState>) -> Result<serde_jso
   let mut client = BackupServiceClient::new(channel);
   let operation = client
     .start_dump(authenticated_request(Some(&token), Empty {})
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   Ok(operation_json(operation))
 }
@@ -116,9 +116,9 @@ pub async fn get_backup_operation(state: State<'_, AppState>, operation_id: Stri
   let mut client = BackupServiceClient::new(channel);
   let operation = client
     .get_operation_status(authenticated_request(Some(&token), GetOperationStatusRequest { operation_id })
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   Ok(operation_json(operation))
 }
@@ -129,9 +129,9 @@ pub async fn list_server_databases(state: State<'_, AppState>) -> Result<serde_j
   let mut client = BackupServiceClient::new(channel);
   let response = client
     .list_databases(authenticated_request(Some(&token), Empty {})
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   Ok(serde_json::json!({
     "mode": response.mode,
@@ -145,9 +145,9 @@ pub async fn create_server_database(state: State<'_, AppState>, database_name: S
   let mut client = BackupServiceClient::new(channel);
   let database = client
     .create_database(authenticated_request(Some(&token), CreateDatabaseRequest { database_name })
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   Ok(database_json(database))
 }
@@ -158,9 +158,9 @@ pub async fn run_server_database_migrations(state: State<'_, AppState>, database
   let mut client = BackupServiceClient::new(channel);
   let database = client
     .run_database_migrations(authenticated_request(Some(&token), DatabaseRequest { database_name })
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   Ok(database_json(database))
 }
@@ -171,9 +171,9 @@ pub async fn list_server_database_dumps(state: State<'_, AppState>) -> Result<se
   let mut client = BackupServiceClient::new(channel);
   let response = client
     .list_database_dumps(authenticated_request(Some(&token), Empty {})
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   Ok(serde_json::json!(response.dumps.into_iter().map(|dump| serde_json::json!({
     "file_name": dump.file_name,
@@ -212,9 +212,9 @@ pub async fn copy_local_dump_to_server_directory(state: State<'_, AppState>, pat
   let mut client = BackupServiceClient::new(channel);
   let backup_info = client
     .get_backup_info(authenticated_request(Some(&token), Empty {})
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   if backup_info.dump_directory.is_empty() {
     return Err("The server did not expose PG_DUMP_DIR for this account".into());
@@ -265,9 +265,9 @@ pub async fn restore_server_database(state: State<'_, AppState>, database_name: 
   let mut client = BackupServiceClient::new(channel);
   let database = client
     .restore_database(authenticated_request(Some(&token), RestoreDatabaseRequest { database_name, dump_file_name })
-      .map_err(|error| format!("{error:#}"))?)
+      .map_err(crate::commands::command_error)?)
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(crate::commands::command_error)?
     .into_inner();
   Ok(database_json(database))
 }

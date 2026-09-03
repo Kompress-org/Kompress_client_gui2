@@ -234,7 +234,7 @@ struct PreparedImport {
 fn get_client(state: &State<AppState>) -> Result<crate::grpc::GrpcClient, String> {
     let guard = state.grpc.lock().map_err(|_| "Connection state is unavailable".to_string())?;
     let current = guard.as_ref().ok_or("not connected: run login first")?;
-    let mut client = crate::grpc::GrpcClient::from_channel(current.channel.clone()).map_err(|error| format!("{error:#}"))?;
+    let mut client = crate::grpc::GrpcClient::from_channel(current.channel.clone()).map_err(crate::commands::command_error)?;
     client.auth_token = current.auth_token.clone();
     Ok(client)
 }
@@ -255,7 +255,7 @@ pub async fn inspect_import_csv(
     require_target(&profile_name, &table_name, &csv_data)?;
     let source = read_import_source(&csv_data)?;
     let mut client = get_client(&state)?;
-    let descriptor = client.get_table_import_descriptor(profile_name, table_name).await.map_err(|error| format!("{error:#}"))?;
+    let descriptor = client.get_table_import_descriptor(profile_name, table_name).await.map_err(crate::commands::command_error)?;
     let destinations = writable_fields(&descriptor).into_iter().map(|field| ImportDestinationColumn {
         key: destination_key(field),
         name: field.name.clone(),
@@ -266,7 +266,7 @@ pub async fn inspect_import_csv(
         name: name.clone(),
         example: source.rows.first().and_then(|row| row.get(index)).cloned().unwrap_or_default(),
     }).collect();
-    serde_json::to_value(ImportInspection { sources, destinations, source_rows: source.rows.len() }).map_err(|error| error.to_string())
+    serde_json::to_value(ImportInspection { sources, destinations, source_rows: source.rows.len() }).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -291,7 +291,7 @@ pub async fn preview_import_csv(
         missing_required: prepared.missing_required,
         csv,
     };
-    serde_json::to_value(preview).map_err(|error| error.to_string())
+    serde_json::to_value(preview).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -401,7 +401,7 @@ async fn prepare_import(
 ) -> Result<PreparedImport, String> {
     require_target(profile_name, table_name, csv_data)?;
     let source = read_import_source(csv_data)?;
-    let descriptor = client.get_table_import_descriptor(profile_name.to_string(), table_name.to_string()).await.map_err(|error| format!("{error:#}"))?;
+    let descriptor = client.get_table_import_descriptor(profile_name.to_string(), table_name.to_string()).await.map_err(crate::commands::command_error)?;
     let writable = writable_fields(&descriptor);
     if writable.is_empty() { return Err(format!("Table '{}' has no columns the import can write.", table_name)); }
     let fields_by_key = writable.iter().map(|field| (destination_key(field), *field)).collect::<HashMap<_, _>>();

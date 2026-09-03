@@ -9,20 +9,19 @@ const recoveryExcludedCommands = new Set(["login", "register", "restore_session"
 let unauthenticatedRecovery: Promise<AuthSession | null> | null = null;
 
 function errorRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null ? value as Record<string, unknown> : null;
+  if (typeof value === "object" && value !== null) return value as Record<string, unknown>;
+  if (typeof value !== "string") return null;
+  try {
+    const parsed = JSON.parse(value);
+    return typeof parsed === "object" && parsed !== null ? parsed as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
 }
 
 function isUnauthenticated(error: unknown): boolean {
   const record = errorRecord(error);
-  if (record?.code === "Unauthenticated") return true;
-  const message = typeof error === "string" ? error : error instanceof Error ? error.message : typeof record?.message === "string" ? record.message : "";
-  if (/status:\s*Unauthenticated,\s*message:/i.test(message)) return true;
-  try {
-    const parsed = errorRecord(JSON.parse(message));
-    return parsed?.code === "Unauthenticated";
-  } catch {
-    return false;
-  }
+  return record?.kind === "grpc" && record.code === 16;
 }
 
 function requestAuthRecovery(detail: AuthRecoveryDetail) {

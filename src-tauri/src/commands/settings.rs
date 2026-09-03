@@ -190,7 +190,7 @@ fn default_document() -> Result<DocumentMut, String> {
 
 #[tauri::command]
 pub fn get_settings(app: tauri::AppHandle) -> Result<SettingsResponse, String> {
-  let path = crate::storage::config_file().map_err(|e| e.to_string())?;
+  let path = crate::storage::config_file().map_err(crate::commands::command_error)?;
   let (doc, source) = if path.exists() {
     let text = std::fs::read_to_string(&path).map_err(|error| format!("Failed to read config.toml: {error}"))?;
     let doc = text.parse().map_err(|error| format!("Failed to parse config.toml: {error}"))?;
@@ -301,7 +301,7 @@ fn write_document(path: &Path, doc: &DocumentMut) -> Result<(), String> {
 
 #[tauri::command]
 pub fn save_settings(app: tauri::AppHandle, patch: Value) -> Result<serde_json::Value, String> {
-  let path = crate::storage::config_file().map_err(|e| e.to_string())?;
+  let path = crate::storage::config_file().map_err(crate::commands::command_error)?;
   let mut doc: DocumentMut = if path.exists() {
     let text = std::fs::read_to_string(&path).map_err(|error| format!("Failed to read config.toml: {error}"))?;
     text.parse().map_err(|error| format!("Failed to parse config.toml: {error}"))?
@@ -330,7 +330,7 @@ pub fn list_themes(app: tauri::AppHandle) -> Result<Vec<String>, String> {
 fn form_navigation_file() -> Result<std::path::PathBuf, String> {
   crate::storage::shared_config_dir()
     .map(|directory| directory.join("form_navigation.toml"))
-    .map_err(|error| error.to_string())
+    .map_err(crate::commands::command_error)
 }
 
 fn valid_navigation_mode(value: &str) -> bool {

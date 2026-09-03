@@ -21,7 +21,7 @@ fn document_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, 
       _ => {}
     }
   }
-  let mut value = serde_json::to_value(response).map_err(|e| e.to_string())?;
+  let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
   stringify_ids(&mut value);
   Ok(value)
 }
@@ -33,9 +33,9 @@ pub async fn list_enabled_document_templates(state: State<'_, AppState>, profile
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.list_enabled_typst_templates(profile_name).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.list_enabled_typst_templates(profile_name).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -46,9 +46,9 @@ pub async fn list_document_templates(state: State<'_, AppState>, search: String)
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.list_typst_templates(search, 500).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.list_typst_templates(search, 500).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -65,7 +65,7 @@ pub async fn register_invoice_template(
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let request = common::proto::komp_ac::document_data::RegisterTypstTemplateRequest {
     template_name,
@@ -73,7 +73,7 @@ pub async fn register_invoice_template(
     typst_source,
     typst_compiler_version,
   };
-  let resp = client.register_typst_template(request).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.register_typst_template(request).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -98,9 +98,9 @@ pub async fn generate_invoice_document(
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let details = client.get_profile_details(profile_name.clone()).await.map_err(|e| format!("{e:#}"))?;
+  let details = client.get_profile_details(profile_name.clone()).await.map_err(crate::commands::command_error)?;
   let table_ids = details.tables.into_iter().map(|table| (table.name, table.id)).collect::<std::collections::HashMap<_, _>>();
   let table_def_id = table_ids.get(&table_name).copied()
     .ok_or_else(|| format!("Table '{profile_name}.{table_name}' was not found"))?;
@@ -130,7 +130,7 @@ pub async fn generate_invoice_document(
     data_json,
     expected_template_version_id,
   };
-  let resp = client.save_document(request).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.save_document(request).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -141,7 +141,7 @@ pub async fn list_documents(state: State<'_, AppState>, profile_name: String, ta
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let req = common::proto::komp_ac::document_data::GetDocumentsRequest {
     schema_id: None,
@@ -150,7 +150,7 @@ pub async fn list_documents(state: State<'_, AppState>, profile_name: String, ta
     source_profile_name: Some(profile_name.clone()),
     source_table_name: table_name,
   };
-  let resp = client.get_documents(req).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.get_documents(req).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -162,10 +162,10 @@ pub async fn get_document(state: State<'_, AppState>, id: String) -> Result<serd
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let req = common::proto::komp_ac::document_data::GetDocumentRequest { document_id: id };
-  let resp = client.get_document(req).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.get_document(req).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -177,10 +177,10 @@ pub async fn get_document_version(state: State<'_, AppState>, id: String, versio
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let req = common::proto::komp_ac::document_data::GetDocumentVersionRequest { document_id: id, version_number: version };
-  let resp = client.get_document_version(req).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.get_document_version(req).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -193,10 +193,10 @@ pub async fn get_document_template(state: State<'_, AppState>, document_id: Stri
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let request = common::proto::komp_ac::document_data::GetTypstTemplateVersionRequest { template_version_id, document_id };
-  let resp = client.get_typst_template_version(request).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.get_typst_template_version(request).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -207,11 +207,11 @@ pub async fn save_document(state: State<'_, AppState>, payload: serde_json::Valu
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let req: common::proto::komp_ac::document_data::SaveDocumentRequest = serde_json::from_value(payload).map_err(|e| e.to_string())?;
-  let resp = client.save_document(req).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  let req: common::proto::komp_ac::document_data::SaveDocumentRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+  let resp = client.save_document(req).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -222,9 +222,9 @@ pub async fn update_document(state: State<'_, AppState>, document_id: String, da
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let req = common::proto::komp_ac::document_data::UpdateDocumentRequest { document_id, data_json };
-  let resp = client.update_document(req).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.update_document(req).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }

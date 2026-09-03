@@ -195,7 +195,7 @@ fn parsed_theme(app: &tauri::AppHandle, name: &str) -> Result<Theme, String> {
   let root = read_theme_value(app, name)?;
   let merged = ux_config::theme::resolve_inheritance(name, &root, |parent| read_theme_value(app, parent))
     .map_err(inheritance_error)?;
-  ux_config::theme::parse_theme_value(name, &merged).map_err(|error| error.to_string())
+  ux_config::theme::parse_theme_value(name, &merged).map_err(crate::commands::command_error)
 }
 
 pub fn validate_theme(app: &tauri::AppHandle, name: &str) -> Result<(), String> {

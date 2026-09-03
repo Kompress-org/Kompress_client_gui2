@@ -22,3 +22,21 @@ pub mod settings;
 pub mod auth;
 pub mod validation;
 pub mod ux;
+
+pub fn command_error<E>(error: E) -> String
+where
+  E: std::fmt::Display + 'static,
+{
+  let value = &error as &dyn std::any::Any;
+  let status = value
+    .downcast_ref::<tonic::Status>()
+    .or_else(|| value.downcast_ref::<anyhow::Error>()?.chain().find_map(|cause| cause.downcast_ref::<tonic::Status>()));
+  if let Some(status) = status {
+    return serde_json::json!({
+      "kind": "grpc",
+      "code": status.code() as i32,
+      "message": status.message(),
+    }).to_string();
+  }
+  format!("{error:#}")
+}

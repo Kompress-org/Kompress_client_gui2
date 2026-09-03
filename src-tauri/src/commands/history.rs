@@ -9,8 +9,8 @@ pub async fn search_history(state: State<'_, AppState>, profile_name: String, ta
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.search_versions(profile_name, Some(table_name), query, Some(50), Some(0), common::proto::komp_ac::search::SearchVersionScope::Archived).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.search_versions(profile_name, Some(table_name), query, Some(50), Some(0), common::proto::komp_ac::search::SearchVersionScope::Archived).await.map_err(crate::commands::command_error)?;
   search_response_json(resp)
 }

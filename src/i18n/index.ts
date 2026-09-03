@@ -57,7 +57,14 @@ export function hasTranslation(key: string): boolean {
 }
 
 function errorRecord(error: unknown): Record<string, unknown> | null {
-  return error !== null && typeof error === "object" ? error as Record<string, unknown> : null;
+  if (error !== null && typeof error === "object") return error as Record<string, unknown>;
+  if (typeof error !== "string") return null;
+  try {
+    const parsed = JSON.parse(error);
+    return parsed !== null && typeof parsed === "object" ? parsed as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
 }
 
 const rawErrorKeys: Record<string, string> = {
@@ -104,6 +111,44 @@ const rawErrorKeys: Record<string, string> = {
   "Invalid config setting 'connection.grpc_endpoint': endpoint cannot be empty.": "error-endpoint-empty",
   "Invalid config setting 'connection.grpc_endpoint': expected an HTTP or HTTPS endpoint.": "error-endpoint-http",
   "Invalid config setting 'colors.theme': theme cannot be empty.": "error-theme-empty",
+};
+
+const grpcStatusKeys: Record<string, string> = {
+  InvalidArgument: "error-server-invalid-argument",
+  FailedPrecondition: "error-server-failed-precondition",
+  NotFound: "error-server-not-found",
+  AlreadyExists: "error-server-already-exists",
+  PermissionDenied: "error-server-permission-denied",
+  Unauthenticated: "error-server-unauthenticated",
+  Aborted: "error-server-conflict",
+  Unavailable: "error-server-unavailable",
+  DeadlineExceeded: "error-server-timeout",
+  ResourceExhausted: "error-server-resource-exhausted",
+  Cancelled: "error-server-cancelled",
+  Unimplemented: "error-server-unimplemented",
+  OutOfRange: "error-server-out-of-range",
+  DataLoss: "error-server-data-loss",
+  Internal: "error-server-internal",
+  Unknown: "error-server-unknown-status",
+};
+
+const grpcCodeKeys: Record<number, string> = {
+  1: grpcStatusKeys.Cancelled,
+  2: grpcStatusKeys.Unknown,
+  3: grpcStatusKeys.InvalidArgument,
+  4: grpcStatusKeys.DeadlineExceeded,
+  5: grpcStatusKeys.NotFound,
+  6: grpcStatusKeys.AlreadyExists,
+  7: grpcStatusKeys.PermissionDenied,
+  8: grpcStatusKeys.ResourceExhausted,
+  9: grpcStatusKeys.FailedPrecondition,
+  10: grpcStatusKeys.Aborted,
+  11: grpcStatusKeys.OutOfRange,
+  12: grpcStatusKeys.Unimplemented,
+  13: grpcStatusKeys.Internal,
+  14: grpcStatusKeys.Unavailable,
+  15: grpcStatusKeys.DataLoss,
+  16: grpcStatusKeys.Unauthenticated,
 };
 
 function translateRawError(message: string): string | null {
@@ -190,25 +235,7 @@ function translateRawError(message: string): string | null {
   if (/^(?:missing field|invalid type|unknown variant|unknown field|expected )/i.test(message)) return translate("error-invalid-server-data");
   const grpcStatus = /status: ([A-Za-z]+), message:/.exec(message);
   if (grpcStatus && current !== "en") {
-    const statusKeys: Record<string, string> = {
-      InvalidArgument: "error-server-invalid-argument",
-      FailedPrecondition: "error-server-failed-precondition",
-      NotFound: "error-server-not-found",
-      AlreadyExists: "error-server-already-exists",
-      PermissionDenied: "error-server-permission-denied",
-      Unauthenticated: "error-server-unauthenticated",
-      Aborted: "error-server-conflict",
-      Unavailable: "error-server-unavailable",
-      DeadlineExceeded: "error-server-timeout",
-      ResourceExhausted: "error-server-resource-exhausted",
-      Cancelled: "error-server-cancelled",
-      Unimplemented: "error-server-unimplemented",
-      OutOfRange: "error-server-out-of-range",
-      DataLoss: "error-server-data-loss",
-      Internal: "error-server-internal",
-      Unknown: "error-server-unknown-status",
-    };
-    return translate(statusKeys[grpcStatus[1]] ?? "error-server-unknown-status");
+    return translate(grpcStatusKeys[grpcStatus[1]] ?? "error-server-unknown-status");
   }
   const grpcOperation = /^([A-Z][A-Za-z0-9]+) failed: (.+)$/.exec(message);
   if (grpcOperation) return translate("error-server-operation-failed", { operation: grpcOperation[1], detail: grpcOperation[2] });
@@ -222,6 +249,10 @@ export function translateError(error: unknown): string {
   const args = errorRecord(value?.args) as TranslationArgs | null;
   if (typeof explicitKey === "string" && hasTranslation(explicitKey)) {
     return translate(explicitKey, args ?? undefined);
+  }
+
+  if (value?.kind === "grpc" && typeof value.code === "number") {
+    return translate(grpcCodeKeys[value.code] ?? "error-server-unknown-status");
   }
 
   if (typeof value?.code === "string") {

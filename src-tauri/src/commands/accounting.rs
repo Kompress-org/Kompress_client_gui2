@@ -10,8 +10,8 @@ pub async fn get_journal(state: State<'_, AppState>, profile_name: String, journ
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let response = client.get_journal(profile_name, journal_id).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(response).map_err(|e| e.to_string())
+  let response = client.get_journal(profile_name, journal_id).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(response).map_err(crate::commands::command_error)
 }

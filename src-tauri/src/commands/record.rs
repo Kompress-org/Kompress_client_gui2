@@ -23,11 +23,11 @@ fn record_command_error(error: anyhow::Error) -> String {
       }).to_string();
     }
   }
-  format!("{error:#}")
+  crate::commands::command_error(error)
 }
 
 fn json_with_string_field<T: serde::Serialize>(response: T, field: &str) -> Result<serde_json::Value, String> {
-  let mut value = serde_json::to_value(response).map_err(|e| e.to_string())?;
+  let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
   let number = value.get(field).and_then(serde_json::Value::as_i64);
   if let (Some(number), Some(object)) = (number, value.as_object_mut()) {
     object.insert(field.to_owned(), serde_json::Value::String(number.to_string()));
@@ -42,9 +42,9 @@ pub async fn get_last_record(state: State<'_, AppState>, profile_name: String, t
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.get_last_table_data(profile_name, table_name, parse_navigation_mode(&navigation_mode)?).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.get_last_table_data(profile_name, table_name, parse_navigation_mode(&navigation_mode)?).await.map_err(crate::commands::command_error)?;
   json_with_string_field(resp, "last_id")
 }
 
@@ -56,10 +56,10 @@ pub async fn get_record(state: State<'_, AppState>, profile_name: String, table_
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.get_table_data(profile_name, table_name, id).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  let resp = client.get_table_data(profile_name, table_name, id).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -70,10 +70,10 @@ pub async fn get_record_for_navigation(state: State<'_, AppState>, profile_name:
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.get_table_data_for_navigation(profile_name, table_name, id, parse_navigation_mode(&navigation_mode)?).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  let resp = client.get_table_data_for_navigation(profile_name, table_name, id, parse_navigation_mode(&navigation_mode)?).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -85,7 +85,7 @@ pub async fn resolve_record_navigation_number(state: State<'_, AppState>, profil
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let resp = if navigation_mode == "id" {
     let id = parse_record_id(&number)?;
@@ -95,9 +95,9 @@ pub async fn resolve_record_navigation_number(state: State<'_, AppState>, profil
     let position = number.trim().parse::<i32>().map_err(|_| format!("Invalid record position: {number}"))?;
     if position <= 0 { return Err("Record position must be greater than zero".into()); }
     client.get_table_data_by_position(profile_name, table_name, position).await
-  }.map_err(|e| format!("{e:#}"))?;
+  }.map_err(crate::commands::command_error)?;
   let resolved_id = resp.data.get("id").cloned().ok_or("Navigation lookup returned no record ID")?;
-  let mut value = serde_json::to_value(resp).map_err(|e| e.to_string())?;
+  let mut value = serde_json::to_value(resp).map_err(crate::commands::command_error)?;
   let object = value.as_object_mut().ok_or("Navigation lookup returned an invalid response")?;
   object.insert("resolved_id".into(), serde_json::Value::String(resolved_id));
   object.insert("navigation_mode".into(), serde_json::Value::String(navigation_mode));
@@ -112,11 +112,11 @@ pub async fn get_adjacent_record(state: State<'_, AppState>, profile_name: Strin
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let dir = if direction < 0 { common::proto::komp_ac::tables_data::RowIdDirection::Previous } else { common::proto::komp_ac::tables_data::RowIdDirection::Next };
-  let resp = client.get_adjacent_table_data(profile_name, table_name, anchor_id, dir, parse_navigation_mode(&navigation_mode)?, anchor_position).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  let resp = client.get_adjacent_table_data(profile_name, table_name, anchor_id, dir, parse_navigation_mode(&navigation_mode)?, anchor_position).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -126,9 +126,9 @@ pub async fn get_record_count(state: State<'_, AppState>, profile_name: String, 
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  client.get_table_data_count(profile_name, table_name).await.map_err(|e| format!("{e:#}"))
+  client.get_table_data_count(profile_name, table_name).await.map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -138,13 +138,13 @@ pub async fn create_record(state: State<'_, AppState>, profile_name: String, tab
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let schema = client.get_table_structure(profile_name.clone(), table_name.clone()).await.map_err(|e| format!("{e:#}"))?;
+  let schema = client.get_table_structure(profile_name.clone(), table_name.clone()).await.map_err(crate::commands::command_error)?;
   let raw = json_to_string_map(data)?;
-  let map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(|e| format!("{e:#}"))?;
+  let map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(crate::commands::command_error)?;
   let operation = crate::grpc::PostOperation::new();
-  let resp = client.post_table_data(profile_name, table_name, map, operation).await.map_err(|e| format!("{e:#}"))?;
+  let resp = client.post_table_data(profile_name, table_name, map, operation).await.map_err(crate::commands::command_error)?;
   json_with_string_field(resp, "inserted_id")
 }
 
@@ -156,13 +156,13 @@ pub async fn update_record(state: State<'_, AppState>, profile_name: String, tab
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let schema = client.get_table_structure(profile_name.clone(), table_name.clone()).await.map_err(|e| format!("{e:#}"))?;
+  let schema = client.get_table_structure(profile_name.clone(), table_name.clone()).await.map_err(crate::commands::command_error)?;
   let raw = json_to_string_map(data)?;
-  let map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(|e| format!("{e:#}"))?;
+  let map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(crate::commands::command_error)?;
   let resp = client.put_table_data(profile_name, table_name, id, map, expected_revision).await.map_err(record_command_error)?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -173,10 +173,10 @@ pub async fn delete_record(state: State<'_, AppState>, profile_name: String, tab
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.delete_table_data(profile_name, table_name, record_id, expected_revision).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  let resp = client.delete_table_data(profile_name, table_name, record_id, expected_revision).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -187,11 +187,11 @@ pub async fn archive_record(state: State<'_, AppState>, profile_name: String, ta
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let req = common::proto::komp_ac::tables_data::ArchiveTableDataRequest { profile_name, table_name, id: record_id, expected_revision };
-  let resp = client.archive_table_data(req).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  let resp = client.archive_table_data(req).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -202,10 +202,10 @@ pub async fn get_record_version(state: State<'_, AppState>, profile_name: String
     let c = g.as_ref().ok_or("not connected")?;
     (c.channel.clone(), c.auth_token.clone())
   };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.get_table_data_version(profile_name, table_name, id, version).await.map_err(|e| format!("{e:#}"))?;
-  serde_json::to_value(resp).map_err(|e| e.to_string())
+  let resp = client.get_table_data_version(profile_name, table_name, id, version).await.map_err(crate::commands::command_error)?;
+  serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 fn json_to_string_map(v: serde_json::Value) -> Result<std::collections::HashMap<String, String>, String> {

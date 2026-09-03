@@ -24,17 +24,17 @@ pub struct AuthResponse {
 #[tauri::command]
 pub async fn login(state: State<'_, AppState>, username: String, password: String) -> Result<AuthResponse, String> {
   let endpoint = state.endpoint.lock().unwrap().clone();
-  let channel = crate::grpc::channel_for(&endpoint).await.map_err(|e| format!("{e:#}"))?;
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(|e| format!("{e:#}"))?;
-  let server_id = auth.get_server_identity().await.map_err(|e| format!("{e:#}"))?;
-  let resp = auth.login(username.clone(), password).await.map_err(|e| format!("{e:#}"))?;
+  let channel = crate::grpc::channel_for(&endpoint).await.map_err(crate::commands::command_error)?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(crate::commands::command_error)?;
+  let server_id = auth.get_server_identity().await.map_err(crate::commands::command_error)?;
+  let resp = auth.login(username.clone(), password).await.map_err(crate::commands::command_error)?;
   let token = resp.access_token.clone();
   let role = resp.role.clone();
   let perms = resp.authorization.as_ref().map(|a| a.permissions.len()).unwrap_or(0);
 
   // Build the authenticated service clients before taking the state lock. A
   // std::sync::MutexGuard must never survive across an async suspension point.
-  let mut grpc = GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut grpc = GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   grpc.auth_token = Some(token.clone());
   persist_auth_full(&server_id, &endpoint, &resp, &token).map_err(|e| format!("Failed to store authentication: {e:#}"))?;
   *state.auth_token.lock().unwrap() = Some(token.clone());
@@ -57,9 +57,9 @@ pub async fn register(
   username: String, email: String, password: String, confirmation: String, timezone: String, phone_country: String,
 ) -> Result<AuthResponse, String> {
   let endpoint = state.endpoint.lock().unwrap().clone();
-  let channel = crate::grpc::channel_for(&endpoint).await.map_err(|e| format!("{e:#}"))?;
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(|e| format!("{e:#}"))?;
-  let _ = auth.register(username.clone(), email, Some(password.clone()), Some(confirmation), timezone, phone_country).await.map_err(|e| format!("{e:#}"))?;
+  let channel = crate::grpc::channel_for(&endpoint).await.map_err(crate::commands::command_error)?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(crate::commands::command_error)?;
+  let _ = auth.register(username.clone(), email, Some(password.clone()), Some(confirmation), timezone, phone_country).await.map_err(crate::commands::command_error)?;
   // auto-login after register
   login(state, username, password).await
 }
@@ -80,7 +80,7 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), String> {
   *state.auth_server_id.lock().unwrap() = None;
   if let Some(client) = state.grpc.lock().unwrap().as_mut() { client.auth_token = None; }
   if let Some(server_id) = auth_server_id {
-    let _ = std::fs::remove_file(crate::storage::token_file(&server_id).map_err(|e| e.to_string())?);
+    let _ = std::fs::remove_file(crate::storage::token_file(&server_id).map_err(crate::commands::command_error)?);
   }
   Ok(())
 }
@@ -89,8 +89,8 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), String> {
 pub async fn change_password(state: State<'_, AppState>, current: String, replacement: String, confirmation: String) -> Result<(), String> {
   let token = state.auth_token.lock().unwrap().clone().ok_or("not authenticated")?;
   let ch = state.grpc.lock().unwrap().as_ref().map(|c| c.channel.clone()).ok_or("not connected")?;
-  let mut auth = crate::auth_client::AuthClient::with_channel(ch).await.map_err(|e| e.to_string())?;
-  auth.change_password(&token, current, replacement, confirmation).await.map_err(|e| format!("{e:#}"))?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(ch).await.map_err(crate::commands::command_error)?;
+  auth.change_password(&token, current, replacement, confirmation).await.map_err(crate::commands::command_error)?;
   Ok(())
 }
 
@@ -98,10 +98,10 @@ pub async fn change_password(state: State<'_, AppState>, current: String, replac
 pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthResponse>, String> {
   let endpoint = state.endpoint.lock().unwrap().clone();
   clear_active_session(&state);
-  let _ = std::fs::remove_file(crate::storage::legacy_token_file().map_err(|e| e.to_string())?);
-  let channel = crate::grpc::channel_for(&endpoint).await.map_err(|e| e.to_string())?;
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(|e| e.to_string())?;
-  let server_id = auth.get_server_identity().await.map_err(|e| format!("{e:#}"))?;
+  let _ = std::fs::remove_file(crate::storage::legacy_token_file().map_err(crate::commands::command_error)?);
+  let channel = crate::grpc::channel_for(&endpoint).await.map_err(crate::commands::command_error)?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(crate::commands::command_error)?;
+  let server_id = auth.get_server_identity().await.map_err(crate::commands::command_error)?;
   restore_identified_session(&state, channel, server_id).await
 }
 
@@ -109,12 +109,12 @@ pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthRe
 pub async fn recover_session(state: State<'_, AppState>) -> Result<Option<AuthResponse>, String> {
   let endpoint = state.endpoint.lock().unwrap().clone();
   let previous_server_id = state.auth_server_id.lock().unwrap().clone();
-  let channel = crate::grpc::channel_for(&endpoint).await.map_err(|e| e.to_string())?;
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(|e| e.to_string())?;
-  let server_id = auth.get_server_identity().await.map_err(|e| format!("{e:#}"))?;
+  let channel = crate::grpc::channel_for(&endpoint).await.map_err(crate::commands::command_error)?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(crate::commands::command_error)?;
+  let server_id = auth.get_server_identity().await.map_err(crate::commands::command_error)?;
   clear_active_session(&state);
   if previous_server_id.as_deref() == Some(server_id.as_str()) {
-    let path = crate::storage::token_file(&server_id).map_err(|e| e.to_string())?;
+    let path = crate::storage::token_file(&server_id).map_err(crate::commands::command_error)?;
     let _ = std::fs::remove_file(path);
     return Ok(None);
   }
@@ -126,9 +126,9 @@ async fn restore_identified_session(
   channel: tonic::transport::Channel,
   server_id: String,
 ) -> Result<Option<AuthResponse>, String> {
-  let path = crate::storage::token_file(&server_id).map_err(|e| e.to_string())?;
+  let path = crate::storage::token_file(&server_id).map_err(crate::commands::command_error)?;
   if !path.exists() { return Ok(None); }
-  let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+  let text = std::fs::read_to_string(&path).map_err(crate::commands::command_error)?;
   let stored: StoredServerAuth = match serde_json::from_str(&text) {
     Ok(stored) => stored,
     Err(_) => {
@@ -144,18 +144,18 @@ async fn restore_identified_session(
   let phone_country = stored.phone_country;
   if token.is_empty() { return Ok(None); }
   // validate token still good, refresh authorization
-  let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(|e| e.to_string())?;
+  let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(crate::commands::command_error)?;
   let snap = match auth.get_authorization(&token).await {
     Ok(snap) => snap,
     Err(error) if is_unauthenticated(&error) => {
       let _ = std::fs::remove_file(&path);
       return Ok(None);
     }
-    Err(error) => return Err(format!("{error:#}")),
+    Err(error) => return Err(crate::commands::command_error(error)),
   };
   *state.auth_token.lock().unwrap() = Some(token.clone());
   *state.auth_server_id.lock().unwrap() = Some(server_id.clone());
-  let mut grpc = GrpcClient::from_channel(channel).map_err(|e| format!("{e:#}"))?;
+  let mut grpc = GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   grpc.auth_token = Some(token.clone());
   *state.grpc.lock().unwrap() = Some(grpc);
   Ok(Some(AuthResponse { token, role: snap.role.clone(), username, permissions_len: snap.permissions.len(), timezone, phone_country, server_id }))
