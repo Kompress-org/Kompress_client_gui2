@@ -481,6 +481,37 @@ gui-required-columns-hint = Měňte vždy jeden sloupec. Nastavení sloupce jako
 gui-column-required-saved = Nastavení povinnosti sloupce { $column } bylo uloženo.
 gui-column-required-save-refused = Nastavení povinnosti bylo odmítnuto — tabulka se mezitím mohla změnit.
 gui-copies-definitions-into-a-new-profile-leave-the-table-l = Zkopíruje definice do nového profilu. Chcete-li zkopírovat celý profil, nechte seznam tabulek prázdný.
+copy-tables-title = Kopírovat tabulky
+copy-tab = Kopírovat profil
+copy-tables-description = Vyberte tabulky a profil, do kterého se mají zkopírovat.
+copy-source-profile = Zdrojový profil
+copy-destination-profile = Cílový profil
+copy-choose-destination = Vyberte cílový profil
+copy-create-new-profile = Vytvořit nový profil…
+copy-new-profile-name = Název nového profilu
+copy-tables-to-copy = Tabulky ke kopírování
+copy-select-all = Vybrat vše
+copy-clear-selection = Zrušit výběr
+copy-no-tables = V tomto profilu nejsou žádné tabulky dostupné ke kopírování.
+copy-no-rows-hint = Zkopíruje se struktura tabulek, propojení a skripty. Záznamy a data řádků se nekopírují.
+copy-already-exists = Již existuje
+copy-requires-tables = Vyžaduje také: { $tables }
+copy-conflict-error = Cíl již obsahuje: { $tables }. Zrušte jejich výběr nebo zvolte jiný cíl.
+copy-dependency-error = Vyberte také požadované propojené tabulky: { $tables }.
+copy-same-profile-error = Zdrojový a cílový profil musí být odlišný.
+copy-select-destination-error = Vyberte cílový profil.
+copy-select-table-error = Vyberte alespoň jednu tabulku ke kopírování.
+copy-checking-destination = Kontroluje se cíl…
+copy-selection-summary = { $count ->
+    [one] Vybrána 1 tabulka
+    [few] Vybrány { $count } tabulky
+   *[other] Vybráno { $count } tabulek
+}
+copy-button = { $count ->
+    [one] Kopírovat 1 tabulku
+    [few] Kopírovat { $count } tabulky
+   *[other] Kopírovat { $count } tabulek
+}
 gui-table-from-invoice-template = Tabulka ze šablony faktury
 gui-generates-a-table-family-from-a-typst-invoice-template- = Importuje kontrakt faktury Typst, aby správce zkontroloval vytvoření tabulek a mapování polí.
 gui-danger-zone = Nebezpečná zóna

@@ -481,6 +481,37 @@ gui-required-columns-hint = Meňte vždy jeden stĺpec. Nastavenie stĺpca ako p
 gui-column-required-saved = Nastavenie povinnosti stĺpca { $column } bolo uložené.
 gui-column-required-save-refused = Nastavenie povinnosti bolo odmietnuté — tabuľka sa medzitým mohla zmeniť.
 gui-copies-definitions-into-a-new-profile-leave-the-table-l = Skopíruje definície do nového profilu. Ak chcete skopírovať celý profil, nechajte zoznam tabuliek prázdny.
+copy-tables-title = Kopírovať tabuľky
+copy-tab = Kopírovať profil
+copy-tables-description = Vyberte tabuľky a profil, do ktorého sa majú skopírovať.
+copy-source-profile = Zdrojový profil
+copy-destination-profile = Cieľový profil
+copy-choose-destination = Vyberte cieľový profil
+copy-create-new-profile = Vytvoriť nový profil…
+copy-new-profile-name = Názov nového profilu
+copy-tables-to-copy = Tabuľky na kopírovanie
+copy-select-all = Vybrať všetky
+copy-clear-selection = Zrušiť výber
+copy-no-tables = V tomto profile nie sú žiadne tabuľky dostupné na kopírovanie.
+copy-no-rows-hint = Skopíruje sa štruktúra tabuliek, prepojenia a skripty. Záznamy a údaje riadkov sa nekopírujú.
+copy-already-exists = Už existuje
+copy-requires-tables = Vyžaduje tiež: { $tables }
+copy-conflict-error = Cieľ už obsahuje: { $tables }. Zrušte ich výber alebo vyberte iný cieľ.
+copy-dependency-error = Vyberte aj požadované prepojené tabuľky: { $tables }.
+copy-same-profile-error = Zdrojový a cieľový profil musia byť odlišné.
+copy-select-destination-error = Vyberte cieľový profil.
+copy-select-table-error = Vyberte aspoň jednu tabuľku na kopírovanie.
+copy-checking-destination = Kontroluje sa cieľ…
+copy-selection-summary = { $count ->
+    [one] Vybraná 1 tabuľka
+    [few] Vybrané { $count } tabuľky
+   *[other] Vybraných { $count } tabuliek
+}
+copy-button = { $count ->
+    [one] Kopírovať 1 tabuľku
+    [few] Kopírovať { $count } tabuľky
+   *[other] Kopírovať { $count } tabuliek
+}
 gui-table-from-invoice-template = Tabuľka zo šablóny faktúry
 gui-generates-a-table-family-from-a-typst-invoice-template- = Importuje kontrakt faktúry Typst, aby správca skontroloval vytvorenie tabuliek a mapovanie polí.
 gui-danger-zone = Nebezpečná zóna

@@ -483,6 +483,35 @@ gui-required-columns-hint = Change one column at a time. Making a column require
 gui-column-required-saved = Required setting saved for { $column }.
 gui-column-required-save-refused = The required setting was refused — the table may have changed underneath.
 gui-copies-definitions-into-a-new-profile-leave-the-table-l = Copies definitions into a new profile. Leave the table list empty to copy the whole profile.
+copy-tables-title = Copy tables
+copy-tab = Copy Profile
+copy-tables-description = Choose the tables and the profile they should be copied into.
+copy-source-profile = Source profile
+copy-destination-profile = Destination profile
+copy-choose-destination = Choose a destination profile
+copy-create-new-profile = Create new profile…
+copy-new-profile-name = New profile name
+copy-tables-to-copy = Tables to copy
+copy-select-all = Select all
+copy-clear-selection = Clear selection
+copy-no-tables = This profile has no tables available to copy.
+copy-no-rows-hint = This copies table structure, links, and scripts. Records and row data are not copied.
+copy-already-exists = Already exists
+copy-requires-tables = Also requires: { $tables }
+copy-conflict-error = The destination already contains: { $tables }. Clear those selections or choose another destination.
+copy-dependency-error = Also select the required linked tables: { $tables }.
+copy-same-profile-error = Source and destination profiles must be different.
+copy-select-destination-error = Choose a destination profile.
+copy-select-table-error = Select at least one table to copy.
+copy-checking-destination = Checking destination…
+copy-selection-summary = { $count ->
+    [one] 1 table selected
+   *[other] { $count } tables selected
+}
+copy-button = { $count ->
+    [one] Copy 1 table
+   *[other] Copy { $count } tables
+}
 gui-table-from-invoice-template = Table from invoice template
 gui-generates-a-table-family-from-a-typst-invoice-template- = Imports a Typst invoice contract for administrator-reviewed table creation and field mapping.
 gui-danger-zone = Danger zone
