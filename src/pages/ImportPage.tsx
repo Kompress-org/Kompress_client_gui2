@@ -75,6 +75,7 @@ export default function ImportPage() {
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
+  const [progressOpen, setProgressOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -118,7 +119,7 @@ export default function ImportPage() {
     }).catch((cause) => setError(translateError(cause))).finally(() => { if (request === catalogueRequest.current) setBusy(false); });
   }, [auth.permissions, workspace.selectedProfile, workspace.selectedProfileForTable]);
 
-  useEffect(() => { void api.getCurrentImportProgress().then((current) => { if (current?.status === "running") setProgress(current); }).catch(() => {}); }, []);
+  useEffect(() => { void api.getCurrentImportProgress().then((current) => { if (current?.status === "running") { setProgress(current); setProgressOpen(true); } }).catch(() => {}); }, []);
   useEffect(() => {
     if (!progress || progress.status !== "running") return;
     let cancelled = false;
@@ -237,7 +238,7 @@ export default function ImportPage() {
   async function startImport() {
     if (!inspection) return;
     setBusy(true); setError("");
-    try { setProgress(await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping))); }
+    try { setProgress(await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping))); setProgressOpen(true); }
     catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
   }
   const ignoredLabels = preview?.ignoredPositions.map((position) => { const source = sources.find((candidate) => candidate.position === position); return source ? sourceLabel(source) : String(position); }) ?? [];
@@ -250,6 +251,10 @@ export default function ImportPage() {
       <p className="text-sm font-medium">{tr("import-progress-rows", { inserted: progress.stagedRows, total: progress.totalRows })}</p><Progress value={progress.percent} aria-label={tr("import-progress-label")} />
       <dl className="grid gap-3 text-sm sm:grid-cols-3"><div><dt className="text-muted-foreground">{tr("import-progress-elapsed")}</dt><dd>{duration(progress.elapsedSeconds)}</dd></div><div><dt className="text-muted-foreground">{tr("import-progress-rate")}</dt><dd>{progress.rowsPerSecond == null ? tr("import-progress-unknown-yet") : tr("import-progress-rate-value", { rows: progress.rowsPerSecond })}</dd></div><div><dt className="text-muted-foreground">{tr("import-progress-remaining")}</dt><dd>{duration(progress.remainingSeconds)}</dd></div></dl>
     </CardContent></Card>}
+    <Dialog open={progress?.status === "running" && progressOpen} onOpenChange={setProgressOpen}><DialogContent><DialogHeader><DialogTitle>{tr("import-progress-heading", { table: progress?.tableName ?? table })}</DialogTitle><DialogDescription>{tr("import-progress-hint")}</DialogDescription></DialogHeader>{progress?.status === "running" && <div className="space-y-4">
+      <p className="text-sm font-medium">{tr("import-progress-rows", { inserted: progress.stagedRows, total: progress.totalRows })}</p><Progress value={progress.percent} aria-label={tr("import-progress-label")} />
+      <dl className="grid gap-3 text-sm sm:grid-cols-3"><div><dt className="text-muted-foreground">{tr("import-progress-elapsed")}</dt><dd>{duration(progress.elapsedSeconds)}</dd></div><div><dt className="text-muted-foreground">{tr("import-progress-rate")}</dt><dd>{progress.rowsPerSecond == null ? tr("import-progress-unknown-yet") : tr("import-progress-rate-value", { rows: progress.rowsPerSecond })}</dd></div><div><dt className="text-muted-foreground">{tr("import-progress-remaining")}</dt><dd>{duration(progress.remainingSeconds)}</dd></div></dl>
+    </div>}<DialogFooter showCloseButton /></DialogContent></Dialog>
     <Card><CardHeader><CardTitle>{tr("import-csv-file")}</CardTitle>{inspection && <CardDescription>{tr("import-carried", { scope: profile, table })}</CardDescription>}</CardHeader><CardContent className="space-y-6">
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-2"><Label>{tr("import-scope")}</Label><Select value={profile} onValueChange={changeProfile} disabled={busy}><SelectTrigger className="w-full"><SelectValue placeholder={tr("import-choose-scope")} /></SelectTrigger><SelectContent>{scopes.map((scope) => <SelectItem key={scope.name} value={scope.name}>{scope.label}</SelectItem>)}</SelectContent></Select></div>
