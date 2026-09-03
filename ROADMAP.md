@@ -59,6 +59,8 @@ its own merge request.
   selected period end, plus exact trial-balance and frozen-balance reports.
 - [x] Review and maintain opening-balance account mappings, expose uncovered
   book and denomination balances, and permanently approve completed profiles.
+- [x] Discover administrator-defined ACCOUNTING_TRANSFER tables and let
+  authorized accountants generate, preview, adjust, and audit carry rows.
 
 ## Invoice workflow
 

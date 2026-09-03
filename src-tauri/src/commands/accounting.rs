@@ -1,6 +1,6 @@
 use crate::state::AppState;
 use common::proto::komp_ac::accounting::{
-  ConfigureAccountingPeriodRequest, ListUnbalancedJournalsRequest,
+  ConfigureAccountingPeriodRequest, GenerateAccountingTransferRequest, ListUnbalancedJournalsRequest,
   MapOpeningBalanceAccountRequest, UnmapOpeningBalanceAccountRequest,
 };
 use tauri::State;
@@ -111,6 +111,18 @@ pub async fn list_period_balances(state: State<'_, AppState>, period_id: String)
 #[tauri::command]
 pub async fn get_trial_balance(state: State<'_, AppState>, period_id: String) -> Result<serde_json::Value, String> {
   let response = client(&state)?.get_trial_balance(positive_id(&period_id, "period id")?).await.map_err(crate::commands::command_error)?;
+  json_with_string_ids(response)
+}
+
+#[tauri::command]
+pub async fn generate_accounting_transfer(state: State<'_, AppState>, profile_name: String, table_name: String, source_period_id: String, target_period_id: String) -> Result<serde_json::Value, String> {
+  let request = GenerateAccountingTransferRequest {
+    profile_name,
+    table_name,
+    source_period_id: positive_id(&source_period_id, "source period id")?,
+    target_period_id: positive_id(&target_period_id, "target period id")?,
+  };
+  let response = client(&state)?.generate_accounting_transfer(request).await.map_err(crate::commands::command_error)?;
   json_with_string_ids(response)
 }
 

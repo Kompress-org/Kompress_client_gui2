@@ -150,6 +150,37 @@ export type OpeningBalanceResponse = {
   unmapped_source_denomination_balances: UnmappedSourceDenominationBalance[];
 };
 
+export type AccountingTransferResult = {
+  table_definition_id: string;
+  generated_row_count: number;
+};
+
+export type AccountingTransferTable = {
+  name: string;
+  profile: string;
+  canRead: boolean;
+  canUpdate: boolean;
+};
+
+export function accountingTransferTableNames(profileDetails: unknown, profile: string): string[] {
+  const details = profileDetails && typeof profileDetails === "object" ? profileDetails as Record<string, unknown> : {};
+  const tables = Array.isArray(details.tables) ? details.tables : [];
+  return tables.flatMap((candidate) => {
+    if (!candidate || typeof candidate !== "object") return [];
+    const table = candidate as Record<string, unknown>;
+    const owner = String(table.profile_name ?? table.profileName ?? profile);
+    const columns = Array.isArray(table.columns) ? table.columns : [];
+    const carries = columns.some((column) => {
+      if (!column || typeof column !== "object") return false;
+      const value = column as Record<string, unknown>;
+      const type = String(value.field_type ?? value.fieldType ?? "").toLowerCase();
+      const generatedFrom = String(value.generated_from ?? value.generatedFrom ?? "").toLowerCase();
+      return type === "accounting_transfer" || type.startsWith("accounting_transfer_") || generatedFrom === "accounting_transfer";
+    });
+    return carries && owner === profile && typeof table.name === "string" ? [table.name] : [];
+  }).sort((left, right) => left.localeCompare(right));
+}
+
 export function periodTypeLabel(type: number): string {
   if (type === PERIOD_MONTH) return "Month";
   if (type === PERIOD_YEAR) return "Year";

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { translateError, useTranslation } from "@/i18n";
-import { canClosePeriod, canReopenPeriod, newestPeriod, OPENING_FINAL, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, validPeriodInput, type AccountingPeriod, type AccountingStatus, type JournalSummary, type OpeningBalanceResponse, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance, type UnbalancedJournal } from "@/lib/accounting";
-import { canManageAccounting, canReadJournal } from "@/lib/authz";
+import { accountingTransferTableNames, canClosePeriod, canReopenPeriod, newestPeriod, OPENING_FINAL, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, validPeriodInput, type AccountingPeriod, type AccountingStatus, type AccountingTransferResult, type AccountingTransferTable, type JournalSummary, type OpeningBalanceResponse, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance, type UnbalancedJournal } from "@/lib/accounting";
+import { canManage as canManageResource, canManageAccounting, canReadJournal, permissionsPermit, permitsTable, STRUCT_TABLE } from "@/lib/authz";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -16,8 +17,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertTriangle, BookOpenCheck, CheckCircle2, CircleDollarSign, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 
-type ConfirmAction = { kind: "close" | "reopen"; period: AccountingPeriod } | { kind: "approve" } | { kind: "unmap"; targetAccount: string };
+type ConfirmAction = { kind: "close" | "reopen"; period: AccountingPeriod } | { kind: "approve" } | { kind: "unmap"; targetAccount: string } | { kind: "generate"; profile: string; table: string; sourcePeriodId: string; targetPeriodId: string };
 type ReportMode = "trial" | "book" | "denomination";
+type TransferPreview = { id: string; data: Record<string, unknown> };
 
 const emptyApproval: ProfileApproval = { profile_name: "", approved: false, approved_at: "", approved_by_user_id: "" };
 const emptyStatus: AccountingStatus = { all_journals_balanced: true, journal_count: 0, balanced_journal_count: 0, unbalanced_journal_count: 0, calculated_at: "" };
@@ -51,6 +53,7 @@ export default function AccountingPage() {
   const { t, language } = useTranslation();
   const auth = useAuth();
   const ws = useWorkspace();
+  const navigate = useNavigate();
   const readableProfiles = useMemo(() => ws.profiles.filter((candidate) => canReadJournal(auth.permissions, candidate)), [auth.permissions, ws.profiles]);
   const canManage = canManageAccounting(auth.permissions);
   const [profile, setProfileRaw] = useState(() => {
@@ -67,6 +70,12 @@ export default function AccountingPage() {
   const [bookBalances, setBookBalances] = useState<PeriodBalance[]>([]);
   const [denominationBalances, setDenominationBalances] = useState<PeriodDenominationBalance[]>([]);
   const [opening, setOpening] = useState<OpeningBalanceResponse>(emptyOpening);
+  const [transferTables, setTransferTables] = useState<AccountingTransferTable[]>([]);
+  const [selectedTransferTable, setSelectedTransferTable] = useState("");
+  const [transferRows, setTransferRows] = useState<TransferPreview[]>([]);
+  const [transferRowCount, setTransferRowCount] = useState(0);
+  const [transferLoading, setTransferLoading] = useState(false);
+  const [transferResult, setTransferResult] = useState<AccountingTransferResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [reportLoading, setReportLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -86,6 +95,7 @@ export default function AccountingPage() {
   const [activeTab, setActiveTab] = useState("periods");
   const loadSequence = useRef(0);
   const reportSequence = useRef(0);
+  const transferSequence = useRef(0);
 
   const selectedPeriod = periods.find((candidate) => candidate.id === selectedPeriodId);
   const allPeriodsClosed = periods.length > 0 && periods.every((period) => period.status === PERIOD_CLOSED);
@@ -110,18 +120,21 @@ export default function AccountingPage() {
       setStatus(emptyStatus);
       setUnbalanced([]);
       setJournals([]);
+      setTransferTables([]);
+      setSelectedTransferTable("");
       setLoading(false);
       return false;
     }
     setLoading(true);
     setError("");
     try {
-      const [periodResponse, nextApproval, nextStatus, unbalancedResponse, journalResponse] = await Promise.all([
+      const [periodResponse, nextApproval, nextStatus, unbalancedResponse, journalResponse, details] = await Promise.all([
         api.listAccountingPeriods(target),
         api.getProfileApproval(target),
         api.getAccountingStatus(target),
         listAllUnbalancedJournals(target),
         listAllJournals(target),
+        api.getProfileDetails(target).catch(() => null),
       ]);
       if (sequence !== loadSequence.current) return false;
       const nextPeriods = periodResponse.periods ?? [];
@@ -130,6 +143,14 @@ export default function AccountingPage() {
       setStatus(nextStatus);
       setUnbalanced(unbalancedResponse);
       setJournals(journalResponse);
+      const nextTransferTables = accountingTransferTableNames(details, target).map((name) => ({
+        name,
+        profile: target,
+        canRead: permitsTable(auth.permissions, target, name, "read"),
+        canUpdate: permitsTable(auth.permissions, target, name, "update"),
+      }));
+      setTransferTables(nextTransferTables);
+      setSelectedTransferTable((current) => nextTransferTables.some((table) => table.name === current) ? current : nextTransferTables[0]?.name ?? "");
       const nextSelected = nextPeriods.some((period) => period.id === keepPeriod)
         ? keepPeriod
         : newestPeriod(nextPeriods)?.id ?? "";
@@ -184,6 +205,49 @@ export default function AccountingPage() {
   }, [profile, readableProfiles, ws.selectedProfile, ws.selectedProfileForTable]);
   useEffect(() => { void loadProfile(profile); }, [profile]);
   useEffect(() => { void loadPeriod(selectedPeriodId); }, [selectedPeriodId]);
+  useEffect(() => {
+    setTransferResult(null);
+    void loadTransferRows(profile, selectedTransferTable, selectedPeriodId);
+  }, [profile, selectedTransferTable, selectedPeriodId, transferTables]);
+
+  async function loadTransferRows(targetProfile: string, table: string, targetPeriodId: string) {
+    const sequence = ++transferSequence.current;
+    const readable = transferTables.find((candidate) => candidate.name === table)?.canRead;
+    if (!targetProfile || !table || !targetPeriodId || !readable) {
+      setTransferRows([]);
+      setTransferRowCount(0);
+      setTransferLoading(false);
+      return;
+    }
+    setTransferLoading(true);
+    try {
+      const response = await api.searchTableByColumn(targetProfile, table, "target_period_id", targetPeriodId, 100);
+      if (sequence !== transferSequence.current) return;
+      setTransferRowCount(response.total_count ?? 0);
+      setTransferRows((response.hits ?? []).flatMap((hit) => {
+        try {
+          const data = JSON.parse(String(hit.content_json ?? "{}"));
+          return data && typeof data === "object" ? [{ id: String(hit.id), data: data as Record<string, unknown> }] : [];
+        } catch {
+          return [];
+        }
+      }));
+    } catch (cause) {
+      if (sequence !== transferSequence.current) return;
+      setTransferRows([]);
+      setTransferRowCount(0);
+      setError(accountingError(cause));
+    } finally {
+      if (sequence === transferSequence.current) setTransferLoading(false);
+    }
+  }
+
+  function openTransferTable() {
+    if (!selectedTransferTable) return;
+    ws.setSelectedTable(selectedTransferTable, profile);
+    if (transferRows[0]) ws.openExactRecord(profile, selectedTransferTable, transferRows[0].id);
+    navigate("/record");
+  }
 
   async function openConfigure() {
     const previous = newestPeriod(periods);
@@ -238,9 +302,17 @@ export default function AccountingPage() {
       } else if (confirmAction.kind === "approve") {
         await api.approveProfile(profile);
         setNotice(t("accounting-profile-approved"));
-      } else {
+      } else if (confirmAction.kind === "unmap") {
         await api.unmapOpeningBalanceAccount(selectedPeriod!.id, confirmAction.targetAccount);
         setNotice(t("accounting-mapping-removed"));
+      } else {
+        const result = await api.generateAccountingTransfer(confirmAction.profile, confirmAction.table, confirmAction.sourcePeriodId, confirmAction.targetPeriodId);
+        setTransferResult(result);
+        setNotice(t("accounting-transfer-generated", { count: result.generated_row_count }));
+        setConfirmAction(null);
+        await loadTransferRows(confirmAction.profile, confirmAction.table, confirmAction.targetPeriodId);
+        await loadPeriod(confirmAction.targetPeriodId);
+        return;
       }
       const retain = confirmAction.kind === "close" || confirmAction.kind === "reopen" ? confirmAction.period.id : selectedPeriodId;
       setConfirmAction(null);
@@ -297,11 +369,12 @@ export default function AccountingPage() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-4 sm:w-auto"><TabsTrigger value="periods">{t("accounting-periods")}</TabsTrigger><TabsTrigger value="readiness">{t("accounting-readiness")}</TabsTrigger><TabsTrigger value="trial">{t("accounting-trial-balance")}</TabsTrigger><TabsTrigger value="opening">{t("accounting-opening-balances")}</TabsTrigger></TabsList>
+        <TabsList className="grid w-full grid-cols-5 sm:w-auto"><TabsTrigger value="periods">{t("accounting-periods")}</TabsTrigger><TabsTrigger value="readiness">{t("accounting-readiness")}</TabsTrigger><TabsTrigger value="trial">{t("accounting-trial-balance")}</TabsTrigger><TabsTrigger value="opening">{t("accounting-opening-balances")}</TabsTrigger><TabsTrigger value="carry">{t("accounting-carry")}</TabsTrigger></TabsList>
         <TabsContent value="periods"><PeriodsPanel periods={periods} approval={approval} canManage={canManage} busy={busy} allPeriodsClosed={allPeriodsClosed} onConfigure={() => void openConfigure()} onSelect={(id) => { setSelectedPeriodId(id); setActiveTab("trial"); }} onConfirm={setConfirmAction} locale={language} t={t} /></TabsContent>
         <TabsContent value="readiness"><ReadinessPanel status={status} journals={journals} unbalanced={unbalanced} periods={periods} selectedPeriodId={selectedPeriodId} setSelectedPeriodId={setSelectedPeriodId} locale={language} t={t} /></TabsContent>
         <TabsContent value="trial"><ReportsPanel periods={periods} selectedPeriodId={selectedPeriodId} setSelectedPeriodId={setSelectedPeriodId} loading={reportLoading} trial={trialBalance} book={bookBalances} denominations={denominationBalances} mode={reportMode} setMode={setReportMode} locale={language} t={t} /></TabsContent>
         <TabsContent value="opening"><OpeningPanel periods={periods} selectedPeriod={selectedPeriod} selectedPeriodId={selectedPeriodId} setSelectedPeriodId={setSelectedPeriodId} opening={opening} loading={reportLoading} canManage={canManage} busy={busy} onAdd={() => setMappingOpen(true)} onRemove={removeMapping} locale={language} t={t} /></TabsContent>
+        <TabsContent value="carry"><CarryPanel periods={periods} selectedPeriod={selectedPeriod} selectedPeriodId={selectedPeriodId} setSelectedPeriodId={setSelectedPeriodId} opening={opening} tables={transferTables} selectedTable={selectedTransferTable} setSelectedTable={setSelectedTransferTable} rows={transferRows} rowCount={transferRowCount} result={transferResult} loading={transferLoading} busy={busy} canGenerate={permissionsPermit(auth.permissions, `journal:${profile}`, "insert")} canCreateTable={canManageResource(auth.permissions, STRUCT_TABLE)} onGenerate={() => selectedPeriod && setConfirmAction({ kind: "generate", profile, table: selectedTransferTable, sourcePeriodId: selectedPeriod.previous_period_id, targetPeriodId: selectedPeriod.id })} onOpenTable={openTransferTable} onCreateTable={() => navigate("/create-table")} t={t} /></TabsContent>
       </Tabs>
 
       <Dialog open={configureOpen} onOpenChange={(open) => !busy && setConfigureOpen(open)}><DialogContent><DialogHeader><DialogTitle>{t("accounting-configure-title")}</DialogTitle><DialogDescription>{previousPeriodId ? t("accounting-configure-successor") : t("accounting-configure-root")}</DialogDescription></DialogHeader>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<div className="grid gap-4 py-2"><div className="grid gap-2"><Label htmlFor="accounting-period-type">{t("accounting-period-type")}</Label><Select value={periodType} onValueChange={setPeriodType}><SelectTrigger id="accounting-period-type"><SelectValue /></SelectTrigger><SelectContent><SelectItem value={String(PERIOD_MONTH)}>{t("accounting-type-month")}</SelectItem><SelectItem value={String(PERIOD_YEAR)}>{t("accounting-type-year")}</SelectItem><SelectItem value={String(PERIOD_PARTIAL)}>{t("accounting-type-partial")}</SelectItem></SelectContent></Select></div><div className="grid gap-2"><Label>{t("accounting-previous")}</Label><Select value={previousPeriodId || "__none"} disabled={periods.length > 0} onValueChange={(value) => { const id = value === "__none" ? "" : value; setPreviousPeriodId(id); const selected = predecessorOptions.find((period) => period.id === id); if (selected) setPeriodStart(nextDate(selected.period_end)); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__none">{t("accounting-no-predecessor")}</SelectItem>{predecessorOptions.map((period) => <SelectItem key={period.id} value={period.id}>{period.profile_name} · {period.period_start} – {period.period_end}</SelectItem>)}</SelectContent></Select><p className="text-xs text-muted-foreground">{t("accounting-predecessor-help")}</p></div><div className="grid gap-2"><Label htmlFor="accounting-period-start">{t("accounting-start")}</Label><Input id="accounting-period-start" type="date" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} /><p className="text-xs text-muted-foreground">{t(Number(periodType) === PERIOD_PARTIAL ? "accounting-partial-start-help" : "accounting-start-help")}</p></div>{Number(periodType) === PERIOD_PARTIAL && <div className="grid gap-2"><Label htmlFor="accounting-period-end">{t("accounting-end")}</Label><Input id="accounting-period-end" type="date" value={periodEnd} min={periodStart} onChange={(event) => setPeriodEnd(event.target.value)} /></div>}</div><DialogFooter><Button variant="outline" disabled={busy} onClick={() => setConfigureOpen(false)}>{t("common-cancel")}</Button><Button disabled={busy || !periodFormValid} onClick={() => void configurePeriod()}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{t("accounting-create-period")}</Button></DialogFooter></DialogContent></Dialog>
@@ -324,6 +397,7 @@ function confirmationCopy(action: ConfirmAction | null, profile: string, t: (key
   if (!action) return { title: "", description: "", button: "" };
   if (action.kind === "approve") return { title: t("accounting-approve-confirm-title"), description: t("accounting-approve-confirm", { profile }), button: t("accounting-approve") };
   if (action.kind === "unmap") return { title: t("accounting-unmap-confirm-title"), description: t("accounting-unmap-confirm", { account: action.targetAccount }), button: t("common-remove") };
+  if (action.kind === "generate") return { title: t("accounting-generate-confirm-title"), description: t("accounting-generate-confirm", { table: action.table }), button: t("accounting-generate-transfer") };
   return action.kind === "close"
     ? { title: t("accounting-close-confirm-title"), description: t("accounting-close-confirm", { start: action.period.period_start, end: action.period.period_end }), button: t("accounting-close") }
     : { title: t("accounting-reopen-confirm-title"), description: t("accounting-reopen-confirm", { start: action.period.period_start, end: action.period.period_end }), button: t("accounting-reopen") };
@@ -400,4 +474,52 @@ function OpeningPanel({ periods, selectedPeriod, selectedPeriodId, setSelectedPe
   const canEdit = canManage && selectedPeriod?.status === PERIOD_OPEN && !!selectedPeriod.previous_period_id && selectedPeriod.previous_period_id !== "0";
   const uncovered = opening.unmapped_source_balances.length + opening.unmapped_source_denomination_balances.length;
   return <Card><CardHeader><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div><CardTitle>{t("accounting-opening-balances")}</CardTitle><CardDescription>{t("accounting-opening-description")}</CardDescription></div><div className="flex flex-col gap-2 sm:items-end"><PeriodPicker periods={periods} value={selectedPeriodId} onChange={setSelectedPeriodId} t={t} />{canEdit && <Button size="sm" disabled={busy} onClick={onAdd}>{t("accounting-add-mapping")}</Button>}</div></div></CardHeader><CardContent className="space-y-4">{selectedPeriod && (!selectedPeriod.previous_period_id || selectedPeriod.previous_period_id === "0") && <Alert><AlertDescription>{t("accounting-root-no-opening")}</AlertDescription></Alert>}{uncovered > 0 && <Alert variant="destructive" inline><AlertTriangle className="h-4 w-4" /><AlertTitle>{t("accounting-unmapped-title", { count: uncovered })}</AlertTitle><AlertDescription>{t("accounting-unmapped-description")}</AlertDescription></Alert>}{loading ? <div className="flex justify-center p-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div> : <><div><h3 className="mb-2 text-sm font-semibold">{t("accounting-mappings")}</h3>{opening.mappings.length === 0 ? <EmptyReport t={t} /> : <div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-source-account")}</TableHead><TableHead>{t("accounting-target-account")}</TableHead><TableHead>{t("accounting-state")}</TableHead><TableHead className="text-right">{t("accounting-opening")}</TableHead><TableHead className="text-right">{t("accounting-current")}</TableHead>{canEdit && <TableHead />}</TableRow></TableHeader><TableBody>{opening.mappings.map((mapping) => <TableRow key={mapping.target_account}><TableCell><div className="font-medium">{mapping.source_account}</div><div className="text-xs text-muted-foreground">{mapping.source_profile_name}</div></TableCell><TableCell><div className="font-medium">{mapping.target_account}</div><div className="text-xs text-muted-foreground">{mapping.target_profile_name}</div></TableCell><TableCell><Badge variant="outline">{mapping.status === OPENING_FINAL ? t("accounting-final") : t("accounting-provisional")}</Badge></TableCell><TableCell className="text-right tabular-nums">{amount(mapping.opening_balance, mapping.currency, locale)}</TableCell><TableCell className="text-right tabular-nums">{amount(mapping.current_balance, mapping.currency, locale)}</TableCell>{canEdit && <TableCell className="text-right"><Button variant="ghost" size="sm" disabled={busy} onClick={() => void onRemove(mapping.target_account)}>{t("common-remove")}</Button></TableCell>}</TableRow>)}</TableBody></Table></div>}</div>{opening.unmapped_source_balances.length > 0 && <div><h3 className="mb-2 text-sm font-semibold">{t("accounting-unmapped-book")}</h3><div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-source-account")}</TableHead><TableHead className="text-right">{t("accounting-unmapped-amount")}</TableHead><TableHead>{t("accounting-state")}</TableHead></TableRow></TableHeader><TableBody>{opening.unmapped_source_balances.map((row) => <TableRow key={`${row.source_account}:${row.currency}`}><TableCell>{row.source_profile_name} / {row.source_account}</TableCell><TableCell className="text-right tabular-nums">{amount(row.unmapped_balance, row.currency, locale)}</TableCell><TableCell>{row.status === OPENING_FINAL ? t("accounting-final") : t("accounting-provisional")}</TableCell></TableRow>)}</TableBody></Table></div></div>}{opening.unmapped_source_denomination_balances.length > 0 && <div><h3 className="mb-2 text-sm font-semibold">{t("accounting-unmapped-denomination")}</h3><div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-source-account")}</TableHead><TableHead>{t("accounting-currency")}</TableHead><TableHead className="text-right">{t("accounting-unmapped-quantity")}</TableHead></TableRow></TableHeader><TableBody>{opening.unmapped_source_denomination_balances.map((row) => <TableRow key={`${row.source_account}:${row.denomination_currency}`}><TableCell>{row.source_profile_name} / {row.source_account}</TableCell><TableCell>{row.denomination_currency}</TableCell><TableCell className="text-right tabular-nums">{amount(row.unmapped_quantity, "", locale)}</TableCell></TableRow>)}</TableBody></Table></div></div>}</>}</CardContent></Card>;
+}
+
+function transferField(data: Record<string, unknown>, name: string): string {
+  const value = data[name];
+  if (Array.isArray(value)) return value.map(String).join("/");
+  if (value === null || value === undefined || value === "") return "—";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+function CarryPanel({ periods, selectedPeriod, selectedPeriodId, setSelectedPeriodId, opening, tables, selectedTable, setSelectedTable, rows, rowCount, result, loading, busy, canGenerate, canCreateTable, onGenerate, onOpenTable, onCreateTable, t }: { periods: AccountingPeriod[]; selectedPeriod?: AccountingPeriod; selectedPeriodId: string; setSelectedPeriodId: (id: string) => void; opening: OpeningBalanceResponse; tables: AccountingTransferTable[]; selectedTable: string; setSelectedTable: (name: string) => void; rows: TransferPreview[]; rowCount: number; result: AccountingTransferResult | null; loading: boolean; busy: boolean; canGenerate: boolean; canCreateTable: boolean; onGenerate: () => void; onOpenTable: () => void; onCreateTable: () => void; t: (key: string, args?: any) => string }) {
+  const table = tables.find((candidate) => candidate.name === selectedTable);
+  const predecessorId = selectedPeriod?.previous_period_id ?? "";
+  const predecessor = periods.find((candidate) => candidate.id === predecessorId);
+  const hasPredecessor = !!predecessorId && predecessorId !== "0";
+  const alreadyGenerated = rowCount > 0 || result !== null;
+  const strategy = alreadyGenerated
+    ? t("accounting-strategy-materialized")
+    : opening.mappings.length > 0
+      ? t("accounting-strategy-mapped")
+      : hasPredecessor
+        ? t("accounting-strategy-same-path")
+        : t("accounting-strategy-none");
+  const disabledReason = !hasPredecessor
+    ? t("accounting-transfer-no-predecessor")
+    : selectedPeriod?.status !== PERIOD_OPEN
+      ? t("accounting-transfer-target-closed")
+      : predecessor?.status === PERIOD_OPEN
+        ? t("accounting-transfer-source-open")
+        : alreadyGenerated
+          ? t("accounting-transfer-already-generated")
+          : !canGenerate
+            ? t("accounting-transfer-no-insert")
+            : !table
+              ? t("accounting-no-transfer-table")
+              : "";
+  const canMaterialize = !!selectedPeriod && !!table && !disabledReason;
+
+  return <Card><CardHeader><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div><CardTitle>{t("accounting-carry")}</CardTitle><CardDescription>{t("accounting-carry-description")}</CardDescription></div><PeriodPicker periods={periods} value={selectedPeriodId} onChange={setSelectedPeriodId} t={t} /></div></CardHeader><CardContent className="space-y-4">
+    {tables.length === 0 ? <Alert><AlertTitle>{t("accounting-no-transfer-table")}</AlertTitle><AlertDescription className="space-y-3"><p>{t("accounting-no-transfer-table-description")}</p>{canCreateTable && <Button size="sm" variant="outline" onClick={onCreateTable}>{t("accounting-create-transfer-table")}</Button>}</AlertDescription></Alert> : <div className="flex flex-col justify-between gap-3 rounded-md border p-3 sm:flex-row sm:items-end"><div className="grid flex-1 gap-2"><Label>{t("accounting-transfer-table")}</Label><Select value={selectedTable} onValueChange={setSelectedTable}><SelectTrigger className="w-full sm:w-80"><SelectValue placeholder={t("accounting-select-transfer-table")} /></SelectTrigger><SelectContent>{tables.map((candidate) => <SelectItem key={candidate.name} value={candidate.name}>{candidate.name}</SelectItem>)}</SelectContent></Select><p className="text-xs text-muted-foreground">{table?.canUpdate ? t("accounting-transfer-adjustable") : table?.canRead ? t("accounting-transfer-readonly") : t("accounting-transfer-no-read")}</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!table?.canRead} onClick={onOpenTable}>{t("accounting-open-generated")}</Button><Button disabled={!canMaterialize || busy || loading} title={disabledReason || undefined} onClick={onGenerate}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{t("accounting-generate-transfer")}</Button></div></div>}
+
+    <div className="grid gap-3 md:grid-cols-3"><div className="rounded-md border p-3"><div className="text-xs text-muted-foreground">{t("accounting-source-period")}</div><div className="mt-1 font-medium">{predecessor ? `${predecessor.period_start} – ${predecessor.period_end}` : hasPredecessor ? `#${predecessorId}` : "—"}</div></div><div className="rounded-md border p-3"><div className="text-xs text-muted-foreground">{t("accounting-target-period")}</div><div className="mt-1 font-medium">{selectedPeriod ? `${selectedPeriod.period_start} – ${selectedPeriod.period_end}` : "—"}</div></div><div className="rounded-md border p-3"><div className="text-xs text-muted-foreground">{t("accounting-carry-strategy")}</div><div className="mt-1 font-medium">{strategy}</div></div></div>
+
+    {disabledReason && tables.length > 0 && <Alert variant={alreadyGenerated ? "default" : "destructive"} inline={!alreadyGenerated}>{alreadyGenerated ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}<AlertDescription>{disabledReason}</AlertDescription></Alert>}
+    {table && !table.canRead && <Alert><LockKeyhole className="h-4 w-4" /><AlertDescription>{t("accounting-transfer-no-read")}</AlertDescription></Alert>}
+    {result && <Alert><CheckCircle2 className="h-4 w-4" /><AlertTitle>{t("accounting-transfer-generated", { count: result.generated_row_count })}</AlertTitle><AlertDescription>{t("accounting-generated-rows", { count: result.generated_row_count, table: selectedTable })}</AlertDescription></Alert>}
+
+    <div><div className="mb-2 flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{t("accounting-transfer-preview")}</h3>{rowCount > 0 && <Badge variant="secondary">{rowCount}</Badge>}</div>{loading ? <div className="flex justify-center p-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div> : rows.length === 0 ? <EmptyReport t={t} /> : <><div className="overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>{t("accounting-source-account")}</TableHead><TableHead className="text-right">{t("accounting-source-balance")}</TableHead><TableHead>{t("accounting-target-account")}</TableHead><TableHead className="text-right">{t("accounting-target-balance")}</TableHead></TableRow></TableHeader><TableBody>{rows.map((row) => <TableRow key={row.id}><TableCell className="font-medium">{transferField(row.data, "source_account_segments")}</TableCell><TableCell className="text-right tabular-nums">{amount(transferField(row.data, "source_book_balance"), transferField(row.data, "source_book_currency") === "—" ? "" : transferField(row.data, "source_book_currency"), "")}</TableCell><TableCell className="font-medium">{transferField(row.data, "target_account_segments")}</TableCell><TableCell className="text-right tabular-nums">{amount(transferField(row.data, "target_book_balance"), transferField(row.data, "target_book_currency") === "—" ? "" : transferField(row.data, "target_book_currency"), "")}</TableCell></TableRow>)}</TableBody></Table></div>{rowCount > rows.length && <p className="mt-2 text-xs text-muted-foreground">{t("accounting-preview-limit", { shown: rows.length, total: rowCount })}</p>}</>}</div>
+  </CardContent></Card>;
 }

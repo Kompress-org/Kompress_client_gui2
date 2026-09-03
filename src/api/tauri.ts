@@ -1,7 +1,7 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
 import type {
-  AccountingPeriod, AccountingStatus, JournalSummary, OpeningBalanceMapping, OpeningBalanceResponse,
+  AccountingPeriod, AccountingStatus, AccountingTransferResult, JournalSummary, OpeningBalanceMapping, OpeningBalanceResponse,
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
 } from "@/lib/accounting";
 
@@ -229,6 +229,8 @@ export const api = {
   listAccountingPeriods: (profileName: string) => invoke<{ periods: AccountingPeriod[] }>("list_accounting_periods", { profileName }),
   listPeriodBalances: (periodId: string) => invoke<{ balances: PeriodBalance[]; denomination_balances: PeriodDenominationBalance[] }>("list_period_balances", { periodId }),
   getTrialBalance: (periodId: string) => invoke<TrialBalance>("get_trial_balance", { periodId }),
+  generateAccountingTransfer: (profileName: string, tableName: string, sourcePeriodId: string, targetPeriodId: string) =>
+    invoke<AccountingTransferResult>("generate_accounting_transfer", { profileName, tableName, sourcePeriodId, targetPeriodId }),
   mapOpeningBalanceAccount: (targetPeriodId: string, sourceAccount: string, targetAccount: string) =>
     invoke<OpeningBalanceMapping>("map_opening_balance_account", { targetPeriodId, sourceAccount, targetAccount }),
   unmapOpeningBalanceAccount: (targetPeriodId: string, targetAccount: string) =>

@@ -73,6 +73,7 @@ pub fn run() {
       commands::accounting::list_accounting_periods,
       commands::accounting::list_period_balances,
       commands::accounting::get_trial_balance,
+      commands::accounting::generate_accounting_transfer,
       commands::accounting::map_opening_balance_account,
       commands::accounting::unmap_opening_balance_account,
       commands::accounting::list_opening_balance_accounts,
