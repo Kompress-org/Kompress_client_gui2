@@ -49,6 +49,7 @@ import ServerPage from "@/pages/ServerPage";
 import ErrorsPage from "@/pages/ErrorsPage";
 import AccountingPage from "@/pages/AccountingPage";
 import { Menu, PanelLeftOpen } from "lucide-react";
+import { toast } from "sonner";
 import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved";
 import { applicationErrorEvent, type ApplicationError } from "@/lib/errorDialog";
@@ -144,7 +145,7 @@ export default function App() {
         }
       })
       .finally(() => setReady(true));
-    api.testConnection("").then(() => conn.setStatus("ready")).catch((e) => conn.setStatus("error", translateError(e)));
+    api.testConnection("").then(() => conn.setStatus("ready")).catch((e) => toast.error(translateError(e)));
     // Hydrate effective permissions (Casbin resolved, inheritance included) so
     // nav + route gates match web's authorization_snapshot, not just role name.
     api.getAuthorization().then((snap: any) => {
