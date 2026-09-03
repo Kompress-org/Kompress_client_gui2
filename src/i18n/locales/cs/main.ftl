@@ -502,6 +502,12 @@ copy-same-profile-error = Zdrojový a cílový profil musí být odlišný.
 copy-select-destination-error = Vyberte cílový profil.
 copy-select-table-error = Vyberte alespoň jednu tabulku ke kopírování.
 copy-checking-destination = Kontroluje se cíl…
+copy-success-title = Profil byl zkopírován
+copy-success-description = { $count ->
+    [one] 1 tabulka byla zkopírována z profilu { $source } do profilu { $target }.
+    [few] { $count } tabulky byly zkopírovány z profilu { $source } do profilu { $target }.
+   *[other] { $count } tabulek bylo zkopírováno z profilu { $source } do profilu { $target }.
+}
 copy-selection-summary = { $count ->
     [one] Vybrána 1 tabulka
     [few] Vybrány { $count } tabulky

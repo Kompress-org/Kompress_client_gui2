@@ -504,6 +504,11 @@ copy-same-profile-error = Source and destination profiles must be different.
 copy-select-destination-error = Choose a destination profile.
 copy-select-table-error = Select at least one table to copy.
 copy-checking-destination = Checking destination…
+copy-success-title = Profile copied
+copy-success-description = { $count ->
+    [one] Copied 1 table from { $source } to { $target }.
+   *[other] Copied { $count } tables from { $source } to { $target }.
+}
 copy-selection-summary = { $count ->
     [one] 1 table selected
    *[other] { $count } tables selected

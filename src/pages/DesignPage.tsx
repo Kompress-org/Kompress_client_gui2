@@ -12,7 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ArrowUp, ArrowDown, ShieldAlert, Wrench, History, Columns3, Copy, FileText, Plus, Save, Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ArrowUp, ArrowDown, CheckCircle2, ShieldAlert, Wrench, History, Columns3, Copy, FileText, Plus, Save, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { open } from "@tauri-apps/plugin-dialog";
 import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
@@ -160,8 +162,8 @@ export default function DesignPage() {
   const [copySelectedTables, setCopySelectedTables] = useState<string[]>([]);
   const [copyTargetTables, setCopyTargetTables] = useState<string[]>([]);
   const [copyTargetLoading, setCopyTargetLoading] = useState(false);
-  const [copyMessage, setCopyMessage] = useState("");
   const [copyError, setCopyError] = useState("");
+  const [copySuccess, setCopySuccess] = useState<{ source: string; target: string; count: number } | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [templateTable, setTemplateTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
@@ -995,14 +997,19 @@ export default function DesignPage() {
     setError("");
     setOk("");
     setCopyError("");
-    setCopyMessage("");
     try {
       const res: any = await api.copyProfile({ source_profile_name: profile, target_profile_name: copyTarget, table_names: copySelectedTables });
       if (res.success) {
-        setCopyMessage(res.message ? translateError(res.message) : tr("dynamic-copied-into-value1", { value1: copyTarget }));
-        setCopyTargetTables((current) => Array.from(new Set([...current, ...copySelectedTables])));
+        const copiedCount = Number(res.tables_copied ?? res.tablesCopied ?? copySelectedTables.length);
+        const success = { source: profile, target: copyTarget, count: copiedCount };
+        setCopySuccess(success);
+        toast.success(tr("copy-success-title"), { description: tr("copy-success-description", success) });
+        setCopyDestination("");
+        setCopyNewTarget("");
         setCopySelectedTables([]);
-        if (copyDestination === NEW_COPY_PROFILE) setCopyDestination(copyTarget);
+        setCopyTargetTables([]);
+        setCopyTargetLoading(false);
+        setCopyError("");
         void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
       } else {
         setCopyError(res.message ? translateError(res.message) : tr("ui-the-copy-was-refused"));
@@ -1296,7 +1303,7 @@ export default function DesignPage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label>{tr("copy-destination-profile")}</Label>
-                  <Select value={copyDestination} onValueChange={(value) => { setCopyDestination(value); setError(""); setOk(""); setCopyError(""); setCopyMessage(""); }} disabled={busy}>
+                  <Select value={copyDestination} onValueChange={(value) => { setCopyDestination(value); setError(""); setOk(""); setCopyError(""); }} disabled={busy}>
                     <SelectTrigger><SelectValue placeholder={tr("copy-choose-destination")} /></SelectTrigger>
                     <SelectContent>
                       {copyExistingDestinations.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}
@@ -1308,14 +1315,14 @@ export default function DesignPage() {
 
               {copyDestination === NEW_COPY_PROFILE && <div className="space-y-1.5">
                 <Label htmlFor="copy-new-profile">{tr("copy-new-profile-name")}</Label>
-                <Input id="copy-new-profile" value={copyNewTarget} onChange={(event) => { setCopyNewTarget(event.target.value); setCopyError(""); setCopyMessage(""); }} placeholder={tr("gui-target-profile-name")} disabled={busy} />
+                <Input id="copy-new-profile" value={copyNewTarget} onChange={(event) => { setCopyNewTarget(event.target.value); setCopyError(""); }} placeholder={tr("gui-target-profile-name")} disabled={busy} />
               </div>}
 
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <Label className="mr-auto">{tr("copy-tables-to-copy")}</Label>
-                  <Button type="button" size="sm" variant="outline" disabled={busy || copySelectedTables.length === copyAvailableTables.length} onClick={() => { setCopySelectedTables(copyAvailableTables); setCopyError(""); setCopyMessage(""); }}>{tr("copy-select-all")}</Button>
-                  <Button type="button" size="sm" variant="ghost" disabled={busy || copySelectedTables.length === 0} onClick={() => { setCopySelectedTables([]); setCopyError(""); setCopyMessage(""); }}>{tr("copy-clear-selection")}</Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy || copySelectedTables.length === copyAvailableTables.length} onClick={() => { setCopySelectedTables(copyAvailableTables); setCopyError(""); }}>{tr("copy-select-all")}</Button>
+                  <Button type="button" size="sm" variant="ghost" disabled={busy || copySelectedTables.length === 0} onClick={() => { setCopySelectedTables([]); setCopyError(""); }}>{tr("copy-clear-selection")}</Button>
                 </div>
                 {copyAvailableTables.length > 0 ? <div className="grid max-h-56 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-2 lg:grid-cols-3">
                   {copyAvailableTables.map((candidate) => {
@@ -1328,7 +1335,6 @@ export default function DesignPage() {
                           ? expandCopyTableSelection([...current, candidate], copyAvailableTables, copyDependencies, copyTargetTables)
                           : current.filter((selected) => selected !== candidate));
                         setCopyError("");
-                        setCopyMessage("");
                       }} />
                       <span className="min-w-0 flex-1">
                         <code className="block truncate font-mono font-semibold" title={candidate}>{candidate}</code>
@@ -1343,9 +1349,6 @@ export default function DesignPage() {
               <Alert>
                 <AlertDescription>{tr("copy-no-rows-hint")}</AlertDescription>
               </Alert>
-              {copyMessage && <Alert>
-                <AlertDescription>{copyMessage}</AlertDescription>
-              </Alert>}
               {copyError && <Alert variant="destructive">
                 <AlertDescription>{copyError}</AlertDescription>
               </Alert>}
@@ -1479,6 +1482,15 @@ export default function DesignPage() {
           )}
         </TabsContent>
       </Tabs>
+      <Dialog open={!!copySuccess} onOpenChange={(open) => { if (!open) setCopySuccess(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-green-600" />{tr("copy-success-title")}</DialogTitle>
+            <DialogDescription>{copySuccess ? tr("copy-success-description", copySuccess) : ""}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter showCloseButton />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 
