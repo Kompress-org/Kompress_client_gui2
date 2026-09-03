@@ -7,11 +7,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ArrowUp, ArrowDown } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ArrowUp, ArrowDown, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
@@ -68,7 +68,7 @@ export default function BuilderPage() {
   const [pendingQuantityLedger, setPendingQuantityLedger] = useState(false);
   const [pendingRequired, setPendingRequired] = useState(false);
   const [pendingRounded, setPendingRounded] = useState(false);
-  const [ok, setOk] = useState("");
+  const [createdTable, setCreatedTable] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [types, setTypes] = useState<string[]>([]);
   const [typeMeta, setTypeMeta] = useState<Record<string, any>>({});
@@ -154,7 +154,7 @@ export default function BuilderPage() {
   }
 
   function stageColumn() {
-    setOk("");
+    setCreatedTable(null);
     const selectedType = pendingType.trim().toLowerCase();
     const t = (typeGroups[selectedType]?.length ? pendingGroupType : selectedType).trim().toLowerCase();
     if (!t) { showErrorDialog(tr("schema-err-both-name-type")); return; }
@@ -250,7 +250,7 @@ export default function BuilderPage() {
   }
 
   async function create() {
-    setOk("");
+    setCreatedTable(null);
     if (!hasValidTableNameSyntax(tableName.trim())) { showErrorDialog(tr("msg-invalid-or-reserved-table-name")); return; }
     const effProfile = global ? "" : newProfile ? newProfileName.trim() : profile.trim();
     if (!global && (!effProfile || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { showErrorDialog(tr("msg-choose-or-enter-a-valid-profile-name")); return; }
@@ -280,8 +280,8 @@ export default function BuilderPage() {
         generated_aliases: aliases,
       });
       if (res.success) {
-        const message = tr("dynamic-table-value1-created-value2", { value1: tableName.trim(), value2: res.sql ?? "" });
-        setColumns([]); setGeneratedAliases({}); setRowDisplayColumns([]); setTableName(""); setOk(message); toast.success(message);
+        const name = tableName.trim();
+        setColumns([]); setGeneratedAliases({}); setRowDisplayColumns([]); setTableName(""); setCreatedTable(name);
       } else showErrorDialog(res.sql || tr("ui-the-backend-refused-the-table"));
     } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
   }
@@ -305,8 +305,6 @@ export default function BuilderPage() {
         <h1 className="text-2xl font-bold tracking-tight">{tr("builder-create-table")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{tr("gui-port-of-the-slint-builder-shared-global-new-profile-and")}</p>
       </div>
-      {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
-
       <Card>
         <CardHeader className="pb-5"><CardTitle>{tr("builder-table-details")}</CardTitle></CardHeader>
         <CardContent className="space-y-6">
@@ -494,6 +492,15 @@ export default function BuilderPage() {
       <div className="flex justify-end">
         <Button size="lg" disabled={busy} onClick={create} className="w-full px-8 sm:w-auto sm:min-w-44">{busy ? tr("msg-creating") : tr("msg-create-table")}</Button>
       </div>
+      <Dialog open={createdTable !== null} onOpenChange={(open) => { if (!open) setCreatedTable(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-green-600" />{tr("builder-table-created-title")}</DialogTitle>
+            <DialogDescription>{createdTable ? tr("builder-table-created-message", { table: createdTable }) : ""}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter showCloseButton />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
