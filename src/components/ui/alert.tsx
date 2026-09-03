@@ -42,7 +42,7 @@ function Alert({
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="text-destructive">{tr("msg-error")}</DialogTitle>
-            <DialogDescription className="sr-only">{errorText}</DialogDescription>
+            <DialogDescription className="sr-only">{tr("error-dialog-description")}</DialogDescription>
           </DialogHeader>
           <div
             data-slot="alert"

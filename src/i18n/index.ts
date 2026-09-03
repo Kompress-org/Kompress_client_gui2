@@ -252,7 +252,13 @@ export function translateError(error: unknown): string {
   }
 
   if (value?.kind === "grpc" && typeof value.code === "number") {
-    return translate(grpcCodeKeys[value.code] ?? "error-server-unknown-status");
+    const summary = translate(grpcCodeKeys[value.code] ?? "error-server-unknown-status");
+    const rawDetail = typeof value.message === "string" ? value.message.trim() : "";
+    const detail = rawDetail ? translateRawError(rawDetail) ?? rawDetail : "";
+    if (detail && detail.localeCompare(summary, undefined, { sensitivity: "accent" }) !== 0) {
+      return `${summary}\n\n${detail}`;
+    }
+    return summary;
   }
 
   if (typeof value?.code === "string") {

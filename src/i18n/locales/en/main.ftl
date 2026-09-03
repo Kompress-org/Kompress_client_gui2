@@ -1565,6 +1565,7 @@ error-export-file-finish = Could not finish writing export file '{ $path }': { $
 error-invalid-server-data = The app received data in an unsupported format.
 error-server-invalid-argument = The server rejected one or more entered values.
 error-server-failed-precondition = The operation cannot be completed in the current state.
+error-dialog-description = Details about why the operation failed follow.
 error-server-not-found = The requested item was not found.
 error-server-already-exists = The item already exists.
 error-server-permission-denied = You do not have permission to perform this operation.

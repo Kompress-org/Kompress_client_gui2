@@ -1582,6 +1582,7 @@ error-export-file-finish = Zápis exportního souboru „{ $path }“ se nepoda�
 error-invalid-server-data = Aplikace přijala data v nepodporovaném formátu.
 error-server-invalid-argument = Server odmítl jednu nebo více zadaných hodnot.
 error-server-failed-precondition = Operaci nelze dokončit v aktuálním stavu.
+error-dialog-description = Následují podrobnosti o tom, proč operace selhala.
 error-server-not-found = Požadovaná položka nebyla nalezena.
 error-server-already-exists = Položka již existuje.
 error-server-permission-denied = K této operaci nemáte oprávnění.

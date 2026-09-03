@@ -71,6 +71,10 @@ function expandCopyTableSelection(seed: string[], available: string[], dependenc
   return available.filter((candidate) => selected.has(candidate));
 }
 
+function normalizeDeleteConfirmation(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9._]/g, "");
+}
+
 function isAutomaticallyIndexedFieldType(fieldType: unknown): boolean {
   const normalized = String(fieldType ?? "").trim().toLowerCase();
   return normalized === "account" || normalized === "link" || normalized.startsWith("link(");
@@ -188,6 +192,8 @@ export default function DesignPage() {
   const [stagedRequired, setStagedRequired] = useState<Record<string, boolean>>({});
   const [stagedOptionAliases, setStagedOptionAliases] = useState<Record<string, Record<string, string>>>({});
   const [templateMapping, setTemplateMapping] = useState<{ fieldPaths: string[]; templateVersionId: string; versionLabel: string; templateName: string; inputTableName: string; candidate: boolean } | null>(null);
+  const normalizedDeleteConfirmation = normalizeDeleteConfirmation(deleteConfirmation);
+  const normalizedDeleteTarget = normalizeDeleteConfirmation(table);
 
   const canAdjustDefinition = useMemo(() => !isSystemTable && !hasData, [isSystemTable, hasData]);
   const tableIsWritable = useMemo(() => !isSystemTable, [isSystemTable]);
@@ -584,6 +590,10 @@ export default function DesignPage() {
   }, [copyAvailableTables, copyDependencies, profile, table]);
 
   useEffect(() => {
+    setDeleteConfirmation("");
+  }, [profile, table]);
+
+  useEffect(() => {
     if (copyDestination === profile) setCopyDestination("");
   }, [copyDestination, profile]);
 
@@ -948,8 +958,8 @@ export default function DesignPage() {
   }
 
   async function doDelete() {
-    if (deleteConfirmation !== table) {
-      setError(tr("dynamic-type-table-to-confirm-deletion", { table: table }));
+    if (!normalizedDeleteTarget || normalizedDeleteConfirmation !== normalizedDeleteTarget) {
+      setError(tr("dynamic-type-table-to-confirm-deletion", { table: normalizedDeleteTarget }));
       return;
     }
     if (!tableIsWritable) {
@@ -1404,9 +1414,15 @@ export default function DesignPage() {
               <CardTitle className="flex items-center gap-2 text-base text-destructive"><Trash2 className="h-4 w-4" />{tr("gui-danger-zone")}</CardTitle>
               <CardDescription>{tr("td-delete-hint")}</CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Input value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder={tr("design-type-table-to-confirm", { table })} className="w-full sm:w-[260px]" />
-              <Button variant="destructive" disabled={busy || deleteConfirmation !== table || !tableIsWritable} onClick={doDelete}>{busy ? tr("msg-deleting") : tr("msg-delete-this-table")}</Button>
+            <CardContent className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="delete-table-confirmation">{tr("dynamic-type-table-to-confirm-deletion", { table: normalizedDeleteTarget })}</Label>
+                <code className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">{normalizedDeleteTarget}</code>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Input id="delete-table-confirmation" value={deleteConfirmation} onChange={(e) => { setDeleteConfirmation(e.target.value); setError(""); }} placeholder={normalizedDeleteTarget} className="w-full sm:w-[260px]" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+                <Button variant="destructive" disabled={busy || !normalizedDeleteTarget || normalizedDeleteConfirmation !== normalizedDeleteTarget || !tableIsWritable} onClick={doDelete}>{busy ? tr("msg-deleting") : tr("msg-delete-this-table")}</Button>
+              </div>
             </CardContent>
           </Card>}
         </TabsContent>
