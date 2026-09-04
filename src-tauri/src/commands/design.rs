@@ -53,7 +53,7 @@ pub async fn get_table_definition(state: State<'_, AppState>, profile_name: Stri
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let catalog = client.get_table_catalog(Some(profile_name.clone())).await.map_err(crate::commands::command_error)?;
+  let catalog = client.get_table_catalog(super::catalog::catalog_profile_name(Some(profile_name.clone()))).await.map_err(crate::commands::command_error)?;
   let table = catalog.tables.into_iter().find(|t| t.name == table_name).ok_or("table not found")?;
   serde_json::to_value(table).map_err(crate::commands::command_error)
 }
@@ -180,7 +180,7 @@ pub async fn get_column_history(state: State<'_, AppState>, profile_name: String
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let table_definition_id = if let Some(table_name) = table_name {
-    let catalog = client.get_table_catalog(Some(profile_name.clone())).await.map_err(crate::commands::command_error)?;
+    let catalog = client.get_table_catalog(super::catalog::catalog_profile_name(Some(profile_name.clone()))).await.map_err(crate::commands::command_error)?;
     Some(catalog.tables.into_iter().find(|table| table.name == table_name).ok_or("table not found")?.id)
   } else {
     None

@@ -1,6 +1,22 @@
 use crate::state::AppState;
 use tauri::State;
 
+pub(super) fn catalog_profile_name(profile_name: Option<String>) -> Option<String> {
+  profile_name.filter(|name| name != "global")
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn global_catalog_omits_the_profile_name() {
+    assert_eq!(catalog_profile_name(Some("global".into())), None);
+    assert_eq!(catalog_profile_name(None), None);
+    assert_eq!(catalog_profile_name(Some("billing".into())), Some("billing".into()));
+  }
+}
+
 #[tauri::command]
 pub async fn get_table_catalog(state: State<'_, AppState>, profile_name: Option<String>) -> Result<serde_json::Value, String> {
   let (channel, token) = {
@@ -10,7 +26,7 @@ pub async fn get_table_catalog(state: State<'_, AppState>, profile_name: Option<
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.get_table_catalog(profile_name).await.map_err(crate::commands::command_error)?;
+  let resp = client.get_table_catalog(catalog_profile_name(profile_name)).await.map_err(crate::commands::command_error)?;
   serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 

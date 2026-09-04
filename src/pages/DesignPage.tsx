@@ -1044,6 +1044,7 @@ export default function DesignPage() {
   }
 
   async function doDeleteProfile() {
+    if (profile === "global") return;
     if (!normalizedDeleteProfileTarget || normalizedDeleteProfileConfirmation !== normalizedDeleteProfileTarget) {
       setError(tr("dynamic-type-profile-to-confirm-deletion", { profile: normalizedDeleteProfileTarget }));
       return;
@@ -1088,7 +1089,7 @@ export default function DesignPage() {
       setCopyError(tr("copy-select-destination-error"));
       return;
     }
-    if (!copyTarget || !/^[a-z][a-z0-9_]*$/.test(copyTarget)) {
+    if (!copyTarget || copyTarget === "global" || !/^[a-z][a-z0-9_]*$/.test(copyTarget)) {
       setCopyError(tr("msg-profile-names-follow-the-same-lowercase-rules"));
       return;
     }
@@ -1179,7 +1180,7 @@ export default function DesignPage() {
   }
 
   async function preflightBlueprint() {
-    if (!blueprintJson || !/^[a-z][a-z0-9_]*$/.test(blueprintTarget)) {
+    if (!blueprintJson || blueprintTarget === "global" || !/^[a-z][a-z0-9_]*$/.test(blueprintTarget)) {
       setBlueprintImportError(tr("blueprint-target-error"));
       return;
     }
@@ -1674,7 +1675,7 @@ export default function DesignPage() {
               </div>
             </CardContent>
           </Card>}
-          {profile && <Card className="border-destructive/50">
+          {profile && profile !== "global" && <Card className="border-destructive/50">
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center gap-2 text-base text-destructive"><Trash2 className="h-4 w-4" />{tr("delete-profile-title")}</CardTitle>
               <CardDescription>{tr("delete-profile-hint")}</CardDescription>

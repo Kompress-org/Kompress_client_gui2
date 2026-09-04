@@ -573,9 +573,9 @@ export default function PermissionsPage() {
                   <CardTitle className="text-base">{grantGroupTitle(group)}</CardTitle>
                   {group.global && <Badge variant="secondary">{tr("gui-everything")}</Badge>}
                   <div className="flex flex-wrap gap-1 sm:ml-auto">
-                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("gui-read-only")}</Button>
-                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-full|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-full-access")}</Button>
-                    <Button variant="ghost" size="sm" disabled={grantsBusy || !group.rows.some((r) => r.cells.some((c) => c.direct))} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-clear|${group.global ? "__global__" : group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-clear")}</Button>
+                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-read|${group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("gui-read-only")}</Button>
+                    <Button variant="ghost" size="sm" disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-full|${group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-full-access")}</Button>
+                    <Button variant="ghost" size="sm" disabled={grantsBusy || !group.rows.some((r) => r.cells.some((c) => c.direct))} onClick={async () => { try { await api.applyGrantShortcut(selectedGrantsRole, `group-clear|${group.title}`); reloadSelectedGrants(); } catch (e: any) { setError(translateError(e)); } }}>{tr("grants-clear")}</Button>
                   </div>
                 </div>
               </CardHeader>

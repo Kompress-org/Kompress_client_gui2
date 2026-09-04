@@ -89,7 +89,10 @@ export default function BuilderPage() {
   }, []);
 
   useEffect(() => {
-    if (ws.selectedProfile && !profile && !global && !newProfile) setProfile(ws.selectedProfile);
+    if (ws.selectedProfile && !profile && !global && !newProfile) {
+      if (ws.selectedProfile === "global") setGlobal(true);
+      else setProfile(ws.selectedProfile);
+    }
   }, [ws.selectedProfile]);
 
   useEffect(() => {
@@ -270,7 +273,7 @@ export default function BuilderPage() {
     setCreatedTable(null);
     if (!hasValidTableNameSyntax(tableName.trim())) { showErrorDialog(tr("msg-invalid-or-reserved-table-name")); return; }
     const effProfile = global ? "" : newProfile ? newProfileName.trim() : profile.trim();
-    if (!global && (!effProfile || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { showErrorDialog(tr("msg-choose-or-enter-a-valid-profile-name")); return; }
+    if (!global && (!effProfile || effProfile === "global" || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { showErrorDialog(tr("msg-choose-or-enter-a-valid-profile-name")); return; }
     if (columns.length === 0) { showErrorDialog(tr("msg-add-at-least-one-column")); return; }
     const acctCurr = accountingCurrency.trim().toUpperCase();
     if (newProfile && (acctCurr.length !== 3 || !/^[A-Z]{3}$/.test(acctCurr))) { showErrorDialog(tr("msg-a-new-profile-requires-a-three-letter-accounting-curren")); return; }

@@ -62,7 +62,7 @@ fn build_groups(
   let mut rows_per_group: Vec<Vec<serde_json::Value>> = vec![];
   for obj in objects {
     let global = obj.profile.is_empty();
-    let title = if global { "__global__".to_string() } else { obj.profile.clone() };
+    let title = obj.profile.clone();
     let idx = match titles.iter().position(|(t,_)| t == &title) {
       Some(i) => i,
       None => { titles.push((title.clone(), global)); rows_per_group.push(vec![]); titles.len()-1 }
@@ -77,6 +77,33 @@ fn build_groups(
     rows_per_group[idx].push(serde_json::json!({"object": obj.object, "label": obj.table, "wildcard": obj.table.is_empty(), "cells": cells}));
   }
   titles.into_iter().zip(rows_per_group).map(|((title,global),rows)| serde_json::json!({"title": title, "global": global, "rows": rows})).collect()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn all_profiles_grants_are_separate_from_the_global_profile() {
+    let objects = vec![
+      common::proto::komp_ac::auth::GrantableObject {
+        object: "data:*".into(),
+        ..Default::default()
+      },
+      common::proto::komp_ac::auth::GrantableObject {
+        object: "data:global/*".into(),
+        profile: "global".into(),
+        ..Default::default()
+      },
+    ];
+    let groups = build_groups(&objects, &[], &[]);
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0]["title"], "");
+    assert_eq!(groups[0]["global"], true);
+    assert_eq!(groups[1]["title"], "global");
+    assert_eq!(groups[1]["global"], false);
+    assert_eq!(groups[1]["rows"][0]["object"], "data:global/*");
+  }
 }
 
 #[tauri::command]
@@ -210,7 +237,7 @@ pub async fn apply_grant_shortcut(state: State<'_, AppState>, role: String, shor
       let (op, target) = shortcut.split_once('|').ok_or_else(|| format!("Unknown shortcut '{shortcut}'"))?;
       let objects = auth.list_grantable_objects(&token, role.clone()).await.map_err(crate::commands::command_error)?;
       let perms = auth.list_role_permissions(&token, role.clone()).await.map_err(crate::commands::command_error)?;
-      let in_group = |o: &common::proto::komp_ac::auth::GrantableObject| if target=="__global__" { o.profile.is_empty() } else { o.profile==target };
+      let in_group = |o: &common::proto::komp_ac::auth::GrantableObject| o.profile==target;
       match op {
         "row-full" => (true, objects.iter().filter(|o| o.object==target).flat_map(|o| ACTIONS.into_iter().filter(|a| o.allowed_actions.iter().any(|x| x==a)).map(|a| (o.object.clone(), a.to_string())).collect::<Vec<_>>()).collect()),
         "row-clear" => (false, perms.permissions.iter().filter(|p| p.object==target).map(|p| (p.object.clone(), p.action.clone())).collect()),
