@@ -1491,7 +1491,7 @@ export default function DesignPage() {
                 }}
               ><GripVertical className="h-4 w-4" /></Button>
               <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[160px]">{col.name}</span>
-              <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">{col.field_type}</span>
+              <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">{col.linked_value ? tr("builder-from-type") : col.field_type}</span>
               <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder={tr("gui-alias")} className="w-full md:w-[180px]" disabled={busy || !col.renameable || !tableIsWritable} />
               <Button
                 size="sm"
