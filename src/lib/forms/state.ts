@@ -16,6 +16,7 @@ import { diagnosticsFor, semanticKindFor, type Diagnostic } from "./semantics.ts
 import { normalizeRecordId } from "./openExactRecord.ts";
 import { carrySourceFromSavedRow } from "./carrySource.ts";
 import { linkDisplayValue, linkProjectionUpdates } from "./linkSuggestions.ts";
+import type { ResolvedLink } from "./linkVersions.ts";
 
 export type FieldDefinition = {
   originalDisplayName: string;
@@ -27,6 +28,7 @@ export type FieldDefinition = {
   isComputed: boolean;
   linkTargetTable?: string;
   linkDisplayColumns?: string[];
+  linkedValue?: { linkColumn: string; sourceColumn: string };
 };
 
 export type FormFilter = {
@@ -59,6 +61,7 @@ export type FormStateShape = {
   stickyValues: Record<string, string>; // last typed per dataKey
   lastRowValues: Record<string, string>; // last saved row left
   linkDisplayMap: Record<number, string>; // fieldIndex -> joined Row display column values
+  resolvedLinks?: Record<string, ResolvedLink>;
   // server-owned / computed bookkeeping that gates carry
   quantityLedgerFields: Set<number>;
   serverOwnedFields: Set<number>;
@@ -109,7 +112,7 @@ export function syncBaseline(state: FormStateShape): void {
 
 export function recomputeUnsavedChanges(state: FormStateShape): void {
   state.hasUnsavedChanges = state.values.some((v, i) => {
-    if (state.referenceDisplayFields.has(i) || state.childReferenceFields.has(i)) return false;
+    if (state.referenceDisplayFields.has(i) || state.childReferenceFields.has(i) || state.fields[i]?.linkedValue) return false;
     return v !== (state.baselineValues[i] ?? "");
   });
 }
@@ -121,8 +124,16 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
   }
   if (state.values[index] === value) return;
   state.values[index] = value;
+  if (state.fields[index]?.isLink) {
+    const linkKey = state.fields[index].dataKey;
+    state.fields.forEach((field, fieldIndex) => {
+      if (field.linkedValue?.linkColumn === linkKey || field.dataKey.startsWith(`__link_display_${linkKey}_`)) {
+        state.values[fieldIndex] = "";
+      }
+    });
+  }
   // clear link display when FK changes — mirrors clear_reference_display
-  state.linkDisplayMap[index] && delete state.linkDisplayMap[index];
+  delete state.linkDisplayMap[index];
   if (markUnsaved) {
     // remember sticky — only editor's own write path should call with markUnsaved=true
     const key = state.fields[index]?.dataKey;
@@ -178,6 +189,7 @@ export function resetToEmpty(state: FormStateShape): void {
   syncBaseline(state);
   state.currentPosition = state.totalCount > 0 ? state.totalCount + 1 : 1;
   state.linkDisplayMap = {};
+  state.resolvedLinks = {};
 }
 
 export function beginNewRow(state: FormStateShape): void {
@@ -245,7 +257,7 @@ export function pendingLinkHydrations(state: FormStateShape): PendingLinkHydrati
       const id = normalizeRecordId(raw);
       if (!id) return null;
       if (!f.linkTargetTable) return null;
-      // version is carried via resolved_links in Rust; browser keeps 0 unless hydrated
+      // Saved links are hydrated from resolved_links; pending selections use the current row.
       return { fieldIndex: idx, tableName: f.linkTargetTable, id, version: 0 } as PendingLinkHydration;
     })
     .filter((x): x is PendingLinkHydration => x !== null);

@@ -36,6 +36,7 @@ type DetailColumn = {
   generated: boolean;
   read_only: boolean;
   generated_from: string;
+  linked_value?: { link_column: string; source_column: string };
   renameable: boolean;
   required: boolean;
   position: number;
@@ -99,7 +100,8 @@ function flagsFor(col: DetailColumn): string[] {
   if (col.rounded) flags.push(tr("column-flag-half-up"));
   if (col.quantity_ledger) flags.push(tr("column-flag-quantity-ledger"));
   if (col.read_only) flags.push(tr("column-flag-read-only"));
-  if (col.generated_from) flags.push(tr("column-flag-generated-from", { source: col.generated_from }));
+  if (col.linked_value) flags.push(tr("column-flag-generated-from", { source: `${col.linked_value.link_column} → ${col.linked_value.source_column}` }));
+  else if (col.generated_from) flags.push(tr("column-flag-generated-from", { source: col.generated_from }));
   else if (col.generated) flags.push(tr("column-flag-generated"));
   if (col.system) flags.push(tr("column-flag-system"));
   if (col.hidden_from_forms) flags.push(tr("column-flag-hidden-from-forms"));
@@ -114,7 +116,7 @@ function expandedRemovalIds(columns: DetailColumn[], selectedIds: number[]): num
   }
   const roots = new Set(selected);
   for (const col of columns.filter((c) => selected.has(Number(c.column_id)))) {
-    const rootName = col.generated_from.split(".")[0];
+    const rootName = col.linked_value?.link_column ?? col.generated_from.split(".")[0];
     if (!rootName) continue;
     const root = columns.find((c) => c.name === rootName);
     if (root) roots.add(Number(root.column_id));
@@ -123,6 +125,10 @@ function expandedRemovalIds(columns: DetailColumn[], selectedIds: number[]): num
     .filter((col) => {
       if (roots.has(Number(col.column_id))) return true;
       for (const root of columns.filter((c) => roots.has(Number(c.column_id)))) {
+        if (col.linked_value) {
+          if (col.linked_value.link_column === root.name) return true;
+          continue;
+        }
         if (col.generated_from === root.name) return true;
         if (col.generated_from.startsWith(root.name + ".")) return true;
       }
@@ -574,6 +580,7 @@ export default function DesignPage() {
           generated: !!(col.generated ?? b.generated),
           read_only: !!(col.read_only ?? col.readOnly ?? b.read_only ?? b.readOnly),
           generated_from: String(b.generated_from ?? b.generatedFrom ?? col.generated_from ?? ""),
+          linked_value: col.linked_value ?? undefined,
           system: !!b.system,
           renameable: !!b.renameable,
           required: !!col.required,

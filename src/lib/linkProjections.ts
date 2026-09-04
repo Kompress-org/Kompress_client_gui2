@@ -84,7 +84,7 @@ export function projectionSourceTablesFromDetails(details: any, linkTargets: str
       const generatedFrom = String(behavior.generated_from ?? behavior.generatedFrom ?? column.generated_from ?? column.generatedFrom ?? "");
       const quantityLedger = !!(column.quantity_ledger ?? column.quantityLedger ?? behavior.quantity_ledger ?? behavior.quantityLedger);
       const booleanLedger = Number(column.boolean_ledger ?? column.booleanLedger ?? behavior.boolean_ledger ?? behavior.booleanLedger ?? 0);
-      return PROJECTION_ATOMIC_TYPES.has(fieldType) && !generatedFrom.includes(".") && !quantityLedger && booleanLedger === 0;
+      return PROJECTION_ATOMIC_TYPES.has(fieldType) && !column.linked_value && !generatedFrom.includes(".") && !quantityLedger && booleanLedger === 0;
     }).map((column: any) => ({
       name: String(column.name),
       fieldType: String(column.field_type ?? column.fieldType ?? column.type ?? "text"),

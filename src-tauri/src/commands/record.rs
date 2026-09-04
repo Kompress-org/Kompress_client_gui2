@@ -27,12 +27,51 @@ fn record_command_error(error: anyhow::Error) -> String {
 }
 
 fn json_with_string_field<T: serde::Serialize>(response: T, field: &str) -> Result<serde_json::Value, String> {
-  let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
+  let mut value = record_response_json(response)?;
   let number = value.get(field).and_then(serde_json::Value::as_i64);
   if let (Some(number), Some(object)) = (number, value.as_object_mut()) {
     object.insert(field.to_owned(), serde_json::Value::String(number.to_string()));
   }
   Ok(value)
+}
+
+fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
+  let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
+  let row = if value.get("row").is_some() { value.get_mut("row").unwrap() } else { &mut value };
+  if let Some(links) = row.get_mut("resolved_links").and_then(serde_json::Value::as_object_mut) {
+    for link in links.values_mut() {
+      if let Some(id) = link.get("id").and_then(serde_json::Value::as_i64) {
+        link["id"] = serde_json::Value::String(id.to_string());
+      }
+      for key in ["saved", "newer"] {
+        if let Some(version) = link.get(key).and_then(|item| item.get("version")).and_then(serde_json::Value::as_i64) {
+          link[key]["version"] = serde_json::Value::String(version.to_string());
+        }
+      }
+    }
+  }
+  Ok(value)
+}
+
+fn take_link_selections(data: &mut serde_json::Value) -> Result<std::collections::HashMap<String, (i64, i64)>, String> {
+  let object = data.as_object_mut().ok_or("data must be object")?;
+  let names: Vec<String> = object.iter().filter(|(_, value)| value.is_object()).map(|(name, _)| name.clone()).collect();
+  let mut selections = std::collections::HashMap::new();
+  for name in names {
+    let selection = object.remove(&name).unwrap();
+    let fields = selection.as_object().unwrap();
+    if fields.len() != 2 || !fields.contains_key("id") || !fields.contains_key("version") {
+      return Err(format!("Link '{name}' selection must contain exactly id and version"));
+    }
+    let positive = |key: &str| -> Result<i64, String> {
+      let value = fields[key].as_str().and_then(|value| value.parse::<i64>().ok())
+        .or_else(|| fields[key].as_i64()).filter(|value| *value > 0);
+      value.ok_or_else(|| format!("Link '{name}' {key} must be a positive integer"))
+    };
+    let selected = (positive("id")?, positive("version")?);
+    selections.insert(name, selected);
+  }
+  Ok(selections)
 }
 
 #[tauri::command]
@@ -59,7 +98,7 @@ pub async fn get_record(state: State<'_, AppState>, profile_name: String, table_
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let resp = client.get_table_data(profile_name, table_name, id).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+  record_response_json(resp)
 }
 
 #[tauri::command]
@@ -73,7 +112,7 @@ pub async fn get_record_for_navigation(state: State<'_, AppState>, profile_name:
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let resp = client.get_table_data_for_navigation(profile_name, table_name, id, parse_navigation_mode(&navigation_mode)?).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+  record_response_json(resp)
 }
 
 #[tauri::command]
@@ -97,7 +136,7 @@ pub async fn resolve_record_navigation_number(state: State<'_, AppState>, profil
     client.get_table_data_by_position(profile_name, table_name, position).await
   }.map_err(crate::commands::command_error)?;
   let resolved_id = resp.data.get("id").cloned().ok_or("Navigation lookup returned no record ID")?;
-  let mut value = serde_json::to_value(resp).map_err(crate::commands::command_error)?;
+  let mut value = record_response_json(resp)?;
   let object = value.as_object_mut().ok_or("Navigation lookup returned an invalid response")?;
   object.insert("resolved_id".into(), serde_json::Value::String(resolved_id));
   object.insert("navigation_mode".into(), serde_json::Value::String(navigation_mode));
@@ -116,7 +155,7 @@ pub async fn get_adjacent_record(state: State<'_, AppState>, profile_name: Strin
   client.auth_token = token;
   let dir = if direction < 0 { common::proto::komp_ac::tables_data::RowIdDirection::Previous } else { common::proto::komp_ac::tables_data::RowIdDirection::Next };
   let resp = client.get_adjacent_table_data(profile_name, table_name, anchor_id, dir, parse_navigation_mode(&navigation_mode)?, anchor_position).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+  record_response_json(resp)
 }
 
 #[tauri::command]
@@ -149,7 +188,7 @@ pub async fn create_record(state: State<'_, AppState>, profile_name: String, tab
 }
 
 #[tauri::command]
-pub async fn update_record(state: State<'_, AppState>, profile_name: String, table_name: String, id: String, data: serde_json::Value, expected_revision: i64) -> Result<serde_json::Value, String> {
+pub async fn update_record(state: State<'_, AppState>, profile_name: String, table_name: String, id: String, mut data: serde_json::Value, expected_revision: i64) -> Result<serde_json::Value, String> {
   let id = parse_record_id(&id)?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
@@ -159,10 +198,14 @@ pub async fn update_record(state: State<'_, AppState>, profile_name: String, tab
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let schema = client.get_table_structure(profile_name.clone(), table_name.clone()).await.map_err(crate::commands::command_error)?;
+  let selections = take_link_selections(&mut data)?;
   let raw = json_to_string_map(data)?;
-  let map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(crate::commands::command_error)?;
+  let mut map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(crate::commands::command_error)?;
+  for (name, (id, version)) in selections {
+    map.insert(name, komp_app::value::accepted_link_value(id, version)?);
+  }
   let resp = client.put_table_data(profile_name, table_name, id, map, expected_revision).await.map_err(record_command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+  record_response_json(resp)
 }
 
 #[tauri::command]
@@ -176,7 +219,7 @@ pub async fn delete_record(state: State<'_, AppState>, profile_name: String, tab
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let resp = client.delete_table_data(profile_name, table_name, record_id, expected_revision).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+  record_response_json(resp)
 }
 
 #[tauri::command]
@@ -191,7 +234,7 @@ pub async fn archive_record(state: State<'_, AppState>, profile_name: String, ta
   client.auth_token = token;
   let req = common::proto::komp_ac::tables_data::ArchiveTableDataRequest { profile_name, table_name, id: record_id, expected_revision };
   let resp = client.archive_table_data(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+  record_response_json(resp)
 }
 
 #[tauri::command]
@@ -205,7 +248,7 @@ pub async fn get_record_version(state: State<'_, AppState>, profile_name: String
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let resp = client.get_table_data_version(profile_name, table_name, id, version).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+  record_response_json(resp)
 }
 
 fn json_to_string_map(v: serde_json::Value) -> Result<std::collections::HashMap<String, String>, String> {
@@ -227,6 +270,34 @@ fn json_to_string_map(v: serde_json::Value) -> Result<std::collections::HashMap<
 #[cfg(test)]
 mod tests {
   use super::{record_command_error, ERROR_REASON_METADATA_KEY, ROW_STALE_REASON};
+
+  #[test]
+  fn link_selections_are_separate_from_scalar_record_fields() {
+    let mut data = serde_json::json!({
+      "primary.link": { "id": "9223372036854775807", "version": "3" }, "note": "unchanged"
+    });
+    let selections = super::take_link_selections(&mut data).unwrap();
+    assert_eq!(selections["primary.link"], (i64::MAX, 3));
+    assert_eq!(super::json_to_string_map(data).unwrap()["note"], "unchanged");
+    for selection in [
+      serde_json::json!({"id": "42"}),
+      serde_json::json!({"id": "42", "version": 0}),
+      serde_json::json!({"id": "42", "version": 2, "extra": true}),
+    ] {
+      assert!(super::take_link_selections(&mut serde_json::json!({"link": selection})).is_err());
+    }
+  }
+
+  #[test]
+  fn linked_ids_and_versions_cross_the_browser_boundary_as_strings() {
+    let response = super::record_response_json(serde_json::json!({"row": {"resolved_links": {
+      "link": {"id": i64::MAX, "saved": {"version": 1}, "newer": {"version": 3}}
+    }}})).unwrap();
+    let link = &response["row"]["resolved_links"]["link"];
+    assert_eq!(link["id"], i64::MAX.to_string());
+    assert_eq!(link["saved"]["version"], "1");
+    assert_eq!(link["newer"]["version"], "3");
+  }
 
   #[test]
   fn stale_status_is_serialized_for_the_record_ui() {

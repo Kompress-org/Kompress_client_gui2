@@ -23,10 +23,10 @@ export function buildRecordFieldDefinitions(
     if (column.name) currentTypes[column.name] = column.field_type ?? column.fieldType ?? "";
   }
 
-  const projections = new Set<string>();
+  const projections = new Map<string, { linkColumn: string; sourceColumn: string }>();
   for (const column of tableDetail?.columns ?? []) {
-    const behavior = columnBehaviors[column.name];
-    if (behavior?.generated_from?.includes(".")) projections.add(column.name);
+    const linked = column.linked_value;
+    if (linked) projections.set(column.name, { linkColumn: linked.link_column, sourceColumn: linked.source_column });
   }
 
   const computedTargets = new Set(scripts.filter((script) => script.clientEvaluable).map((script) => script.targetColumn));
@@ -36,7 +36,7 @@ export function buildRecordFieldDefinitions(
     const behavior = columnBehaviors[column.name];
     const hiddenFromForms = behavior?.hidden_from_forms ?? behavior?.hiddenFromForms ?? false;
     if (hiddenFromForms) continue;
-    if (SYSTEM_COLUMNS.has(column.name) || projections.has(column.name)) continue;
+    if (SYSTEM_COLUMNS.has(column.name)) continue;
     const logicalType = currentTypes[column.name] ?? "";
     const isLink = logicalType.toLowerCase().startsWith("link(");
     const generatedFrom = behavior?.generated_from ?? behavior?.generatedFrom
@@ -57,7 +57,8 @@ export function buildRecordFieldDefinitions(
     // (for example ACCOUNTING creates account/debit/credit). It does not mean
     // the value is server-owned. Only the explicit read_only signal and
     // computed scripts make a record field non-editable.
-    const isComputed = !!(column.read_only ?? column.readOnly) || isComputedScript;
+    const linkedValue = projections.get(column.name);
+    const isComputed = !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || !!linkedValue || isComputedScript;
     definitions.push({
       originalDisplayName: column.name,
       displayName: isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
@@ -67,6 +68,7 @@ export function buildRecordFieldDefinitions(
       isAccountPath,
       isComputed,
       linkTargetTable,
+      ...(linkedValue ? { linkedValue } : {}),
       ...(isLink && !isAccountPath ? { linkDisplayColumns } : {}),
     });
   }

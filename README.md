@@ -2,6 +2,22 @@
 
 Tauri 2 + shadcn/ui port of `komp_ac/client-gui` (Slint).
 
+## Linked values
+
+In Builder or Design, choose a linked-value column, then select the FK column
+and the source column from its target table. Several FKs to the same table can
+each supply independent linked values, including column names containing dots.
+
+Stored linked values appear as read-only fields in forms and the grid. Forms
+use the FK's saved version for labels and copied values. When a newer source
+version exists, the form shows saved and latest values side by side. Use
+**Accept newer version** to save that FK and all its copied values together;
+save or discard other edits first. Open a grid row in the form to review and
+accept a newer version. Refreshing a record never accepts a newer version.
+
+Archive a referenced source row before editing it. The server checks both the
+owning row revision and the selected target version when accepting an update.
+
 ## Stack
 
 - **Backend:** Rust (`src-tauri/`) – reuses `komp_ac/common` protos, same gRPC surface as `client-gui/src/services/grpc_client.rs:1` (tonic Channel, Bearer auth, all table/validation/rates/analytics services). No Slint dependency.

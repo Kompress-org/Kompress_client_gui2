@@ -40,6 +40,7 @@ import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey,
 import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots, newRecordDraftId, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot, type DraftSnapshotIdentity } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
+import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
 import { RecordGridView } from "@/components/records/grid/RecordGridView";
 import { RecordTabs } from "@/components/records/RecordTabs";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
@@ -78,6 +79,7 @@ type ConflictState = {
   recordId: string;
   review: StaleSaveReview;
   choices: Partial<Record<string, ConflictChoice>>;
+  resolvedLinks: FormStateShape["resolvedLinks"];
 };
 
 function snapshotFieldKeys(form: FormStateShape): string[] {
@@ -307,6 +309,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }), [auth.serverId, auth.username, buffer.draftId, buffer.key]);
 
   async function hydrateLinks(next: FormStateShape) {
+    hydrateSavedLinks(next);
     const pendings = pendingLinkHydrations(next);
     for (const p of pendings) {
       try {
@@ -316,10 +319,12 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         const parts: string[] = res.row_display_values ?? res.rowDisplayValues
           ?? configuredColumns.map((column) => String(data[column] ?? ""));
         applyLinkHydration(next, p.fieldIndex, parts.length ? parts : [p.id]);
+        applyLinkedSourceValues(next, next.fields[p.fieldIndex].dataKey, data);
       } catch {
         // leave as bare id — same as TUI fallback
       }
     }
+    recomputeUnsavedChanges(next);
   }
 
   async function loadRecord(exact?: string | ExactRecordTarget) {
@@ -388,7 +393,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         defs.forEach((def, idx) => {
           if (quantityNames.has(def.dataKey)) next.quantityLedgerFields.add(idx);
           const beh: any = behaviors[def.dataKey];
-          if (beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
+          if (def.linkedValue || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
         });
         // reference displays are the __link_display_* sets already marked isComputed
         defs.forEach((def, idx) => {
@@ -477,6 +482,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         beginNewRow(next);
         setEditing(recordAccess.canInsert);
       } else {
+        next.resolvedLinks = recordResolvedLinks(loaded);
         syncBaseline(next);
         await hydrateLinks(next);
         if (loadGeneration !== loadGenerationRef.current) return;
@@ -540,7 +546,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         referenceDisplayFields: current.referenceDisplayFields,
         childReferenceFields: current.childReferenceFields,
       });
-      setConflictState({ recordId: current.id, review, choices: {} });
+      setConflictState({ recordId: current.id, review, choices: {}, resolvedLinks: recordResolvedLinks(latest) });
       setConflictReady(false);
       setError("");
     } catch (error: any) {
@@ -882,11 +888,14 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       childReferenceFields: new Set(form.childReferenceFields),
     };
     setFieldValue(next, fieldIndex, id, true);
-    applyLinkHydration(next, fieldIndex, displayValues);
+    if (!id) applyLinkHydration(next, fieldIndex, displayValues);
     clearDependentScriptFields(next, fieldIndex, tableScriptsRef.current);
     recomputeUnsavedChanges(next);
     setConflictReady(false);
     setForm(next);
+    void hydrateLinks(next).then(() => setForm((previous) => previous === next
+      ? { ...next, values: [...next.values], linkDisplayMap: { ...next.linkDisplayMap } }
+      : previous));
   }
 
   function restoreDraft(draft: DraftSnapshot) {
@@ -955,6 +964,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       values: [...applied.values],
       baselineValues: [...applied.baselineValues],
       rowRevision: applied.rowRevision,
+      resolvedLinks: state.resolvedLinks,
       hasUnsavedChanges: applied.hasUnsavedChanges,
       stickyValues: { ...current.stickyValues },
       lastRowValues: { ...current.lastRowValues },
@@ -988,6 +998,22 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     ws.updateRecordBuffer(buffer.key, { saveError: "" });
     setEditing(false);
     if (id) void loadRecord(id);
+  }
+
+  async function acceptLinkedVersion(linkColumn: string, id: string, version: string) {
+    if (!form?.id || busy || editing || form.hasUnsavedChanges || viewingArchived || mutationGuard || !recordAccess.canUpdate) return;
+    setBusy(true);
+    setError("");
+    ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
+    try {
+      await api.updateRecord(profile, table, form.id, acceptLinkVersionData(linkColumn, id, version), form.rowRevision);
+      await loadRecord(form.id);
+    } catch (error) {
+      showSaveError(translateError(error));
+    } finally {
+      setBusy(false);
+      ws.updateRecordBuffer(buffer.key, { saving: false });
+    }
   }
 
   async function handleSave(opts?: { andNext?: boolean }) {
@@ -1140,6 +1166,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           currentPosition: targetIndex + 1, totalCount: recordFilter.ids.length,
           activeFilter: { freeQuery: recordFilter.query, lockedValues: {} },
         };
+        next.resolvedLinks = recordResolvedLinks(response);
         syncBaseline(next);
         await hydrateLinks(next);
         recomputeUnsavedChanges(next);
@@ -1193,6 +1220,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             totalCount: lastBounds.total,
             currentPosition: lastBounds.current,
           };
+          next.resolvedLinks = recordResolvedLinks(last);
           syncBaseline(next);
           await hydrateLinks(next);
           recomputeUnsavedChanges(next);
@@ -1266,6 +1294,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         totalCount: bounds.total,
         currentPosition: bounds.current,
       };
+      next.resolvedLinks = recordResolvedLinks(r);
       syncBaseline(next);
       await hydrateLinks(next);
       recomputeUnsavedChanges(next);
@@ -1529,6 +1558,25 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           {form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required")}
         </AlertDescription></Alert>
       )}
+
+      {newerLinkedValues(form).map((link) => (
+        <section key={link.linkColumn} className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>
+            <Button type="button" size="sm" variant="outline" disabled={busy || editing || dirty || viewingArchived || !!mutationGuard || !recordAccess.canUpdate}
+              onClick={() => void acceptLinkedVersion(link.linkColumn, link.id, link.version)}>
+              {tr("record-link-accept")}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">{tr("record-link-snapshot-hint")}</p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead><tr><th className="p-1">{tr("td-column-name")}</th><th className="p-1">{tr("record-link-saved")}</th><th className="p-1">{tr("record-link-latest")}</th></tr></thead>
+              <tbody>{link.values.map((value) => <tr key={value.column}><th className="p-1 font-normal">{value.column}</th><td className="p-1 whitespace-pre-wrap">{value.saved || "—"}</td><td className="p-1 whitespace-pre-wrap">{value.latest || "—"}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </section>
+      ))}
 
       {!viewingArchived && recoverableDrafts.map((draft) => (
         <Alert key={draft.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
