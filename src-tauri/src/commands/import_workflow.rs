@@ -59,6 +59,12 @@ pub struct ImportProgress {
     failed_data: Vec<FailedImportValue>,
 }
 
+struct ImportValidationError {
+    csv_row: usize,
+    message: String,
+    failed_data: Vec<FailedImportValue>,
+}
+
 impl ImportJobs {
     fn purge_finished(jobs: &mut HashMap<String, ImportJob>) {
         jobs.retain(|_, job| job.finished.is_none_or(|finished| finished.elapsed() < FINISHED_JOB_RETENTION));
@@ -329,7 +335,15 @@ pub async fn start_import_csv(
 ) -> Result<ImportProgress, String> {
     let mut client = get_client(&state)?;
     let prepared = prepare_import(&mut client, &profile_name, &table_name, &csv_data, date_format, &mappings).await?;
-    let converted = convert_import_rows(&prepared)?;
+    let converted = match convert_import_rows(&prepared) {
+        Ok(converted) => converted,
+        Err(validation) => {
+            let jobs = state.imports.clone();
+            let id = jobs.start(prepared.table_name.clone(), prepared.rows.len())?;
+            jobs.fail(&id, format!("CSV row {}: {}", validation.csv_row, validation.message), Some(validation.csv_row), validation.failed_data);
+            return jobs.snapshot(&id).ok_or_else(|| "Import progress tracking is unavailable".to_string());
+        }
+    };
     let PreparedImport { table_name, table_revision, columns, rows, .. } = prepared;
     let jobs = state.imports.clone();
     let id = jobs.start(table_name.clone(), converted.len())?;
@@ -511,21 +525,26 @@ fn canonical_import_csv(columns: &[String], rows: &[Vec<String>]) -> String {
     csv
 }
 
-fn convert_import_rows(prepared: &PreparedImport) -> Result<Vec<TableDataImportRow>, String> {
+fn convert_import_rows(prepared: &PreparedImport) -> Result<Vec<TableDataImportRow>, ImportValidationError> {
     prepared.rows.iter().enumerate().map(|(row_index, row)| {
         let data = prepared.columns.iter().enumerate().map(|(column_index, column)| {
-            let field = prepared.fields.get(column).ok_or_else(|| format!("Missing type for column '{}'.", column))?;
+            let field = prepared.fields.get(column).ok_or_else(|| (row_index + 2, column.clone(), format!("Missing type for column '{}'.", column)))?;
             let raw = row.get(column_index).map(String::as_str).unwrap_or_default().trim();
             let data_type = if prepared.link_display_columns.contains(column) && !raw.is_empty() { "TEXT" } else { field.storage_type.as_str() };
             komp_app::value::convert_input_value(raw, data_type, column)
                 .map(|value| (column.clone(), value))
-                .map_err(|error| format!("CSV row {}: {error}", row_index + 2))
+                .map_err(|error| (row_index + 2, column.clone(), error))
         }).collect::<Result<HashMap<_, _>, _>>()?;
         Ok(TableDataImportRow {
             data,
             link_display_columns: prepared.link_display_columns.iter().cloned().collect(),
         })
-    }).collect()
+    }).collect::<Result<Vec<_>, _>>()
+        .map_err(|(csv_row, column, error)| ImportValidationError {
+            csv_row,
+            message: error,
+            failed_data: import_row_data(&prepared.columns, &prepared.rows[csv_row - 2]),
+        })
 }
 
 async fn run_import_job(
@@ -637,6 +656,6 @@ mod tests {
     fn row_id_mode_requires_an_integer() {
         let error = convert_import_rows(&link_import("not-an-id", false)).unwrap_err();
 
-        assert!(error.contains("Invalid big integer"));
+        assert!(error.message.contains("Invalid big integer"));
     }
 }
