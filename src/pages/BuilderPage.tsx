@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { showErrorDialog } from "@/lib/errorDialog";
+import { linkTargetsFromCatalog, projectionLinkFromFieldType, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 const TYPE_DISPLAY_ORDER = [
   "text",
@@ -36,6 +37,7 @@ const TYPE_DISPLAY_ORDER = [
   "credit_card",
   "gtin",
   "link",
+  "from",
 ];
 
 const PROFILE_ONLY_TYPES = ["account", "accounting", "accounting_transfer"];
@@ -63,6 +65,9 @@ export default function BuilderPage() {
   const [pendingType, setPendingType] = useState("text");
   const [pendingGroupType, setPendingGroupType] = useState("");
   const [pendingLinkTarget, setPendingLinkTarget] = useState("");
+  const [pendingFromTarget, setPendingFromTarget] = useState("");
+  const [pendingFromLink, setPendingFromLink] = useState("");
+  const [pendingFromSource, setPendingFromSource] = useState("");
   const [pendingCurrency, setPendingCurrency] = useState("");
   const [pendingIndexed, setPendingIndexed] = useState(false);
   const [pendingQuantityLedger, setPendingQuantityLedger] = useState(false);
@@ -74,8 +79,10 @@ export default function BuilderPage() {
   const [typeMeta, setTypeMeta] = useState<Record<string, any>>({});
   const [typeGroups, setTypeGroups] = useState<Record<string, string[]>>({});
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
+  const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
   const [rateSources, setRateSources] = useState<string[]>([]);
   const [profiles, setProfiles] = useState<string[]>([]);
+  const [sharedProfileName, setSharedProfileName] = useState("");
   const [currencyCodes, setCurrencyCodes] = useState<string[]>([]);
 
   useEffect(() => {
@@ -98,15 +105,20 @@ export default function BuilderPage() {
     let cancelled = false;
     const targetProfile = global || newProfile ? undefined : profile || ws.selectedProfile || undefined;
     setLinkTargets([]);
-    api.getTableCatalog(targetProfile).then((catalog: any) => {
-      const targets: string[] = (catalog.tables ?? []).filter((t: any) => t.name !== "ledger_accounts").map((t: any) => String(t.name));
+    setProjectionSourceTables([]);
+    const detailsProfile = targetProfile || sharedProfileName;
+    Promise.all([
+      api.getTableCatalog(targetProfile),
+      detailsProfile ? api.getProfileDetails(detailsProfile).catch(() => null) : Promise.resolve(null),
+    ]).then(([catalog, details]: any[]) => {
       if (cancelled) return;
-      const availableTargets = Array.from(new Set(targets)).sort();
+      const availableTargets = linkTargetsFromCatalog(catalog);
       setLinkTargets(availableTargets);
+      setProjectionSourceTables(projectionSourceTablesFromDetails(details, availableTargets));
       setPendingLinkTarget((current) => availableTargets.includes(current) ? current : "");
     }).catch(() => {});
     return () => { cancelled = true; };
-  }, [profile, global, newProfile, ws.selectedProfile]);
+  }, [profile, global, newProfile, sharedProfileName, ws.selectedProfile]);
 
   async function loadBuilder() {
     setBusy(true);
@@ -130,6 +142,7 @@ export default function BuilderPage() {
         offered.add(group || name);
         if (group) groups[group] = [...(groups[group] ?? []), name];
       });
+      offered.add("from");
       if (groups.accounting) groups.accounting.sort((left, right) => ACCOUNTING_TYPES.indexOf(left) - ACCOUNTING_TYPES.indexOf(right));
       setTypeMeta(meta);
       setTypeGroups(groups);
@@ -146,6 +159,7 @@ export default function BuilderPage() {
       }));
       const profs: string[] = (tree.profiles ?? []).map((p: any) => p.name).sort();
       setProfiles(profs);
+      setSharedProfileName(String(tree.shared_profile_name ?? tree.sharedProfileName ?? ""));
       if (!profile && profs[0]) setProfile(profs[0]);
       const srcs: string[] = (sources.sources ?? []).map((s: any) => s.id ?? s).sort();
       setRateSources(srcs);
@@ -159,6 +173,7 @@ export default function BuilderPage() {
     const t = (typeGroups[selectedType]?.length ? pendingGroupType : selectedType).trim().toLowerCase();
     if (!t) { showErrorDialog(tr("schema-err-both-name-type")); return; }
     const meta = typeMeta[t] ?? {};
+    const isProjection = t === "from";
     const isCompound = !!meta.compound;
     const automaticallyIndexed = isAutomaticallyIndexedFieldType(t);
     const name = isCompound ? t : pendingName.trim();
@@ -166,19 +181,20 @@ export default function BuilderPage() {
       showErrorDialog(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha")); return;
     }
     if (columns.some((c) => c.name === name)) { showErrorDialog(tr("dynamic-column-name-is-already-in-the-draft", { name: name })); return; }
-    const fieldType = t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : t;
+    const fieldType = t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : isProjection ? (pendingFromLink && pendingFromSource ? `FROM(${pendingFromLink}.${pendingFromSource})` : "") : t;
     if (t === "link" && (!pendingLinkTarget || pendingLinkTarget === tableName)) { showErrorDialog(tr("msg-choose-another-table-as-the-link-target")); return; }
+    if (isProjection && (!pendingFromLinkColumns.some((column) => column.name === pendingFromLink) || !pendingFromSourceColumns.some((column) => column.name === pendingFromSource))) { showErrorDialog(tr("builder-from-needs-link-source")); return; }
     const currency = pendingCurrency.trim().toUpperCase();
     const requiresCurrency = !!meta.requires_currency || !!meta.requiresCurrency;
     if (requiresCurrency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { showErrorDialog(tr("msg-money-and-accounting-columns-require-a-three-letter-cur")); return; }
     if (!requiresCurrency && currency) { showErrorDialog(tr("msg-only-money-and-accounting-columns-take-a-currency")); return; }
     const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
-    if (pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
+    if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
-      name, field_type: fieldType, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: requiresCurrency && pendingRounded, currency,
+      name, field_type: fieldType, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, required: !isProjection && !isCompound && pendingRequired, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
     }]);
-    setPendingName(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkTarget(""); setPendingFromTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
   }
 
   function generatedColumnsFor(column: any) {
@@ -234,10 +250,13 @@ export default function BuilderPage() {
   }
 
   function removeColumn(index: number) {
-    const removedAliasSources = aliasableGeneratedColumnsFor(columns[index]).map((candidate) => candidate.source);
-    const nextColumns = columns.filter((_, columnIndex) => columnIndex !== index);
+    const removedColumn = columns[index];
+    const removedAliasSources = aliasableGeneratedColumnsFor(removedColumn).map((candidate) => candidate.source);
+    const linkNames = projectionLinksFromColumns(columns).map((column) => column.name);
+    const nextColumns = columns.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromFieldType(column.field_type, linkNames) !== removedColumn.name);
     const available = new Set(rowDisplayNamesFor(nextColumns));
     setColumns(nextColumns);
+    if (removedColumn.name === pendingFromLink) { setPendingFromLink(""); setPendingFromSource(""); }
     setGeneratedAliases((current) => Object.fromEntries(Object.entries(current).filter(([source]) => !removedAliasSources.includes(source))));
     setRowDisplayColumns((current) => current.filter((column) => available.has(column)));
   }
@@ -295,6 +314,9 @@ export default function BuilderPage() {
   const pendingGroupMembers = (typeGroups[pendingType] ?? []).filter((member) => !global || !PROFILE_ONLY_TYPES.includes(member));
   const pendingConcreteType = pendingGroupMembers.length ? pendingGroupType : pendingType;
   const pendingMeta = typeMeta[pendingConcreteType] ?? {};
+  const stagedLinkColumns = projectionLinksFromColumns(columns);
+  const pendingFromLinkColumns = stagedLinkColumns.filter((column) => column.target === pendingFromTarget);
+  const pendingFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === pendingFromTarget)?.columns ?? [];
   const pendingAutomaticallyIndexed = isAutomaticallyIndexedFieldType(pendingConcreteType);
   const pendingGroupLabel = pendingType === "gtin" ? tr("td-gtin-type") : pendingType === "accounting" ? tr("td-accounting-type") : tr("td-temporal-type");
   const pendingGroupPlaceholder = pendingType === "gtin" ? tr("td-choose-gtin-length") : pendingType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
@@ -367,9 +389,9 @@ export default function BuilderPage() {
             </div>
             <div className="space-y-2">
               <Label>{tr("td-column-type")}</Label>
-              <Select value={pendingType} onValueChange={(value) => { setPendingType(value); setPendingGroupType(""); setPendingLinkTarget(""); setPendingCurrency(""); setPendingIndexed(false); }}>
+              <Select value={pendingType} onValueChange={(value) => { setPendingType(value); setPendingGroupType(""); setPendingLinkTarget(""); setPendingFromTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); }}>
                 <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-choose-type")} /></SelectTrigger>
-                <SelectContent>{visibleTypes.map((t) => <SelectItem key={t} value={t}>{t === "link" ? tr("td-fk-link") : t}</SelectItem>)}</SelectContent>
+                <SelectContent>{visibleTypes.map((t) => <SelectItem key={t} value={t}>{t === "link" ? tr("td-fk-link") : t === "from" ? tr("builder-from-type") : t}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             {pendingGroupMembers.length > 0 && (
@@ -390,18 +412,22 @@ export default function BuilderPage() {
                 </Select>
               </div>
             )}
+            {pendingType === "from" && <div className="space-y-2"><Label>{tr("td-referenced-table")}</Label><Select value={pendingFromTarget} onValueChange={(value) => { setPendingFromTarget(value); setPendingFromLink(""); setPendingFromSource(""); }}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-choose-table")} /></SelectTrigger><SelectContent>{linkTargets.map((target) => <SelectItem key={target} value={target}>{target}</SelectItem>)}</SelectContent></Select></div>}
+            {pendingType === "from" && <div className="space-y-2"><Label>{tr("builder-from-link-column")}</Label><Select value={pendingFromLink} onValueChange={(value) => { setPendingFromLink(value); setPendingFromSource(""); }} disabled={!pendingFromTarget || pendingFromLinkColumns.length === 0}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("builder-from-choose-link")} /></SelectTrigger><SelectContent>{pendingFromLinkColumns.map((column) => <SelectItem key={column.name} value={column.name}>{column.name}</SelectItem>)}</SelectContent></Select></div>}
+            {pendingType === "from" && <div className="space-y-2"><Label>{tr("builder-from-source-column")}</Label><Select value={pendingFromSource} onValueChange={setPendingFromSource} disabled={!pendingFromLink || pendingFromSourceColumns.length === 0}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("builder-from-choose-source")} /></SelectTrigger><SelectContent>{pendingFromSourceColumns.map((column) => <SelectItem key={column.name} value={column.name}>{column.name} · {column.fieldType}{column.currency ? ` · ${column.currency}` : ""}</SelectItem>)}</SelectContent></Select></div>}
             {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <div className="space-y-2"><Label>{tr("td-currency")}</Label><Select value={pendingCurrency} onValueChange={setPendingCurrency}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-currency")} /></SelectTrigger><SelectContent>{currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select></div>}
           </div>
+          {pendingType === "from" && <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3"><p className="text-sm font-medium">{tr("builder-from-summary")}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{!pendingFromTarget ? tr("builder-from-hint") : pendingFromLinkColumns.length === 0 ? tr("builder-from-add-link-to-target", { table: pendingFromTarget }) : pendingFromSourceColumns.length === 0 ? tr("builder-from-no-source-columns") : pendingFromLink && pendingFromSource ? tr("builder-from-preview", { link: pendingFromLink, source: pendingFromSource }) : tr("builder-from-hint")}</p></div>}
           <div className="flex flex-col gap-5 rounded-lg border bg-muted/20 p-4 xl:flex-row xl:items-center">
             <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {pendingAutomaticallyIndexed
                 ? <div className="flex min-h-8 items-center"><Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge></div>
                 : <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingMeta.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} />{tr("td-col-indexed")}</Label>}
-              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingQuantityLedger} onCheckedChange={(v) => setPendingQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>
-              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRequired} disabled={!!pendingMeta.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>
+              {pendingType === "from" ? <div className="flex min-h-8 items-center"><Badge variant="secondary" className="font-normal">{tr("column-flag-read-only")}</Badge></div> : <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingQuantityLedger} onCheckedChange={(v) => setPendingQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>}
+              {pendingType !== "from" && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRequired} disabled={!!pendingMeta.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>}
               {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
             </div>
-            <Button disabled={busy} onClick={stageColumn} className="w-full px-6 xl:w-auto">{tr("gui-add-to-draft")}</Button>
+            <Button disabled={busy || (pendingType === "from" && (!pendingFromLinkColumns.some((column) => column.name === pendingFromLink) || !pendingFromSourceColumns.some((column) => column.name === pendingFromSource)))} onClick={stageColumn} className="w-full px-6 xl:w-auto">{tr("gui-add-to-draft")}</Button>
           </div>
         </CardContent>
       </Card>
@@ -430,6 +456,7 @@ export default function BuilderPage() {
                   {col.required && <Badge variant="outline">{tr("column-flag-required")}</Badge>}
                   {col.quantity_ledger && <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>}
                   {col.currency && <Badge variant="outline">{col.currency}, {col.rounded ? tr("td-money-half-up") : tr("td-money-exact")}</Badge>}
+                  {projectionLinkFromFieldType(col.field_type) && <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   <Button size="icon-xs" variant="ghost" disabled={idx === 0} aria-label={tr("builder-move-up", { name: col.name })} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>

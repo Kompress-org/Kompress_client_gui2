@@ -23,6 +23,7 @@ import type { InvoiceSourceTable } from "@/components/invoices/InvoiceTemplateMa
 import type { ApplyInvoiceTemplateMapping } from "@/lib/invoiceTemplateMapping";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { linkTargetsFromCatalog, projectionLinkFromFieldType, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 type DetailColumn = {
   column_id: string;
@@ -49,7 +50,7 @@ type DetailColumn = {
 const TYPE_DISPLAY_ORDER = [
   "text", "boolean", "money", "account", "accounting", "accounting_transfer",
   "int", "bigint", "numeric", "temporal", "duration", "period", "phone",
-  "iban", "email_address", "credit_card", "gtin", "link",
+  "iban", "email_address", "credit_card", "gtin", "link", "from",
 ];
 const PROFILE_ONLY_TYPES = ["account", "accounting", "accounting_transfer"];
 const ACCOUNTING_TYPES = ["account", "accounting", "accounting_transfer", "account_group", "account_balance_side", "account_statement_class"];
@@ -147,6 +148,8 @@ export default function DesignPage() {
   const [columnTypeGroups, setColumnTypeGroups] = useState<Record<string, string[]>>({});
   const [currencyCodes, setCurrencyCodes] = useState<string[]>([]);
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
+  const [existingProjectionLinks, setExistingProjectionLinks] = useState<ProjectionLink[]>([]);
+  const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
   const [invoiceSourceTables, setInvoiceSourceTables] = useState<InvoiceSourceTable[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [hasData, setHasData] = useState(false);
@@ -165,6 +168,9 @@ export default function DesignPage() {
   const [newQuantityLedger, setNewQuantityLedger] = useState(false);
   const [newRounded, setNewRounded] = useState(false);
   const [newLinkTarget, setNewLinkTarget] = useState("");
+  const [newFromTarget, setNewFromTarget] = useState("");
+  const [newFromLink, setNewFromLink] = useState("");
+  const [newFromSource, setNewFromSource] = useState("");
 
   const [copyDestination, setCopyDestination] = useState("");
   const [copyNewTarget, setCopyNewTarget] = useState("");
@@ -255,6 +261,12 @@ export default function DesignPage() {
   const newGroupMembers = useMemo(() => (columnTypeGroups[newType] ?? []).filter((member) => !isGlobalTable || !PROFILE_ONLY_TYPES.includes(member)), [columnTypeGroups, isGlobalTable, newType]);
   const newConcreteType = newGroupMembers.length ? newGroupType : newType;
   const newTypeMeta = columnTypeMeta[newConcreteType] ?? {};
+  const availableFromLinks = useMemo(() => [
+    ...existingProjectionLinks.filter((link) => !columns.some((column) => column.name === link.name && column.selected_for_removal)),
+    ...projectionLinksFromColumns(staged),
+  ], [columns, existingProjectionLinks, staged]);
+  const newFromLinkColumns = availableFromLinks.filter((column) => column.target === newFromTarget);
+  const newFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === newFromTarget)?.columns ?? [];
   const newAutomaticallyIndexed = isAutomaticallyIndexedFieldType(newConcreteType);
   const newGroupLabel = newType === "gtin" ? tr("td-gtin-type") : newType === "accounting" ? tr("td-accounting-type") : tr("td-temporal-type");
   const newGroupPlaceholder = newType === "gtin" ? tr("td-choose-gtin-length") : newType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
@@ -456,6 +468,8 @@ export default function DesignPage() {
     const request = ++loadRequest.current;
     if (!profile) {
       setAvailableTables([]);
+      setExistingProjectionLinks([]);
+      setProjectionSourceTables([]);
       setCopyAvailableTables([]);
       setCopyDependencies({});
       return;
@@ -484,6 +498,7 @@ export default function DesignPage() {
         offeredTypes.add(group || name);
         if (group) typeGroups[group] = [...(typeGroups[group] ?? []), name];
       });
+      offeredTypes.add("from");
       if (typeGroups.accounting) typeGroups.accounting.sort((left, right) => ACCOUNTING_TYPES.indexOf(left) - ACCOUNTING_TYPES.indexOf(right));
       const sortedTypes = Array.from(offeredTypes).sort((left, right) => {
         const leftIndex = TYPE_DISPLAY_ORDER.indexOf(left);
@@ -509,14 +524,10 @@ export default function DesignPage() {
           .map((dependency: any) => String(typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? ""))
           .filter(Boolean)))])));
       const detail = table ? (details.tables ?? []).find((t: any) => t.name === table) : null;
-      const targets: string[] = (catalog.tables ?? [])
-        .filter((t: any) => t.name !== table && t.name !== "ledger_accounts")
-        .filter((t: any) => {
-          if (detail?.global && !(t.global || t.table_kind === "system" || t.tableKind === "system")) return false;
-          return true;
-        })
-        .map((t: any) => String(t.name));
-      setLinkTargets(Array.from(new Set(targets)).sort());
+      const targets = linkTargetsFromCatalog(catalog, table, !!detail?.global);
+      setLinkTargets(targets);
+      setExistingProjectionLinks(table ? projectionLinksForTableFromCatalog(catalog, table) : []);
+      setProjectionSourceTables(projectionSourceTablesFromDetails(details, targets));
       setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => (candidate.table_kind ?? candidate.tableKind) !== "system").map((candidate: any) => ({
         name: String(candidate.name),
         columns: (candidate.columns ?? []).map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text") })),
@@ -664,6 +675,7 @@ export default function DesignPage() {
       return;
     }
     const meta = columnTypeMeta[selectedType] ?? {};
+    const isProjection = selectedType === "from";
     const compound = !!meta.compound;
     const name = compound ? selectedType : newName.trim();
     if (!hasValidColumnDisplayNameBoundary(name)) {
@@ -671,9 +683,13 @@ export default function DesignPage() {
       return;
     }
     const currency = newCurrency.trim().toUpperCase();
-    const fieldType = selectedType === "link" ? (newLinkTarget ? `link(${newLinkTarget})` : "") : selectedType;
+    const fieldType = selectedType === "link" ? (newLinkTarget ? `link(${newLinkTarget})` : "") : isProjection ? (newFromLink && newFromSource ? `FROM(${newFromLink}.${newFromSource})` : "") : selectedType;
     if (selectedType === "link" && !newLinkTarget) {
       setError(tr("msg-a-link-needs-the-name-of-the-table-it-points-at"));
+      return;
+    }
+    if (isProjection && (!newFromLinkColumns.some((column) => column.name === newFromLink) || !newFromSourceColumns.some((column) => column.name === newFromSource))) {
+      setError(tr("builder-from-needs-link-source"));
       return;
     }
     const requiresCurrency = !!(meta.requires_currency || meta.requiresCurrency);
@@ -686,7 +702,7 @@ export default function DesignPage() {
       return;
     }
     const allowsQuantityLedger = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
-    if (newQuantityLedger && !allowsQuantityLedger) {
+    if (!isProjection && newQuantityLedger && !allowsQuantityLedger) {
       setError(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: selectedType.toUpperCase() }));
       return;
     }
@@ -700,15 +716,18 @@ export default function DesignPage() {
         name,
         field_type: fieldType,
         indexed: !compound && !newAutomaticallyIndexed && newIndexed,
-        quantity_ledger: newQuantityLedger,
-        required: !compound && newRequired,
-        rounded: requiresCurrency && newRounded,
-        currency,
+        quantity_ledger: !isProjection && newQuantityLedger,
+        required: !isProjection && !compound && newRequired,
+        rounded: !isProjection && requiresCurrency && newRounded,
+        currency: isProjection ? "" : currency,
       },
     ]);
     setNewName("");
     setNewGroupType("");
     setNewLinkTarget("");
+    setNewFromTarget("");
+    setNewFromLink("");
+    setNewFromSource("");
     setNewCurrency("");
     setNewIndexed(false);
     setNewQuantityLedger(false);
@@ -722,9 +741,25 @@ export default function DesignPage() {
     setNewType(value);
     setNewGroupType("");
     if (value !== "link") setNewLinkTarget("");
+    if (value !== "from") {
+      setNewFromTarget("");
+      setNewFromLink("");
+      setNewFromSource("");
+    }
     setNewCurrency("");
     setNewIndexed(false);
+    setNewQuantityLedger(false);
+    setNewRequired(false);
     setNewRounded(false);
+  }
+
+  function removeStagedColumn(index: number) {
+    const removed = staged[index];
+    if (removed?.name === newFromLink) { setNewFromLink(""); setNewFromSource(""); }
+    const linkNames = projectionLinksFromColumns(staged).map((column) => column.name);
+    setStaged((current) => {
+      return current.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromFieldType(column.field_type, linkNames) !== removed?.name);
+    });
   }
 
   async function applyDefinition(operation: "add" | "remove" | "rename") {
@@ -1242,18 +1277,21 @@ export default function DesignPage() {
             <CardContent><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); stageColumn(); }}>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div className="space-y-1.5"><Label htmlFor="new-column-name">{tr("td-column-name")}</Label><Input id="new-column-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={tr("gui-column-name")} disabled={!!newTypeMeta.compound} /></div>
-                <div className="space-y-1.5"><Label>{tr("td-column-type")}</Label><Select value={newType} onValueChange={changeNewType}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-choose-type")} /></SelectTrigger><SelectContent>{visibleColumnTypes.map((type) => <SelectItem key={type} value={type}>{type === "link" ? tr("td-fk-link") : type}</SelectItem>)}</SelectContent></Select></div>
+                <div className="space-y-1.5"><Label>{tr("td-column-type")}</Label><Select value={newType} onValueChange={changeNewType}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-choose-type")} /></SelectTrigger><SelectContent>{visibleColumnTypes.map((type) => <SelectItem key={type} value={type}>{type === "link" ? tr("td-fk-link") : type === "from" ? tr("builder-from-type") : type}</SelectItem>)}</SelectContent></Select></div>
                 {newGroupMembers.length > 0 && <div className="space-y-1.5"><Label>{newGroupLabel}</Label><Select value={newGroupType} onValueChange={(value) => { setNewGroupType(value); setNewCurrency(""); setNewIndexed(false); }}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={newGroupPlaceholder} /></SelectTrigger><SelectContent>{newGroupMembers.map((member) => <SelectItem key={member} value={member}>{newType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}</SelectItem>)}</SelectContent></Select></div>}
                 {newType === "link" && <div className="space-y-1.5"><Label>{tr("td-referenced-table")}</Label><Select value={newLinkTarget} onValueChange={setNewLinkTarget}><SelectTrigger><SelectValue placeholder={tr("td-choose-table")} /></SelectTrigger><SelectContent>{linkTargets.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select></div>}
+                {newType === "from" && <div className="space-y-1.5"><Label>{tr("td-referenced-table")}</Label><Select value={newFromTarget} onValueChange={(value) => { setNewFromTarget(value); setNewFromLink(""); setNewFromSource(""); }}><SelectTrigger><SelectValue placeholder={tr("td-choose-table")} /></SelectTrigger><SelectContent>{linkTargets.map((target) => <SelectItem key={target} value={target}>{target}</SelectItem>)}</SelectContent></Select></div>}
+                {newType === "from" && <div className="space-y-1.5"><Label>{tr("builder-from-link-column")}</Label><Select value={newFromLink} onValueChange={(value) => { setNewFromLink(value); setNewFromSource(""); }} disabled={!newFromTarget || newFromLinkColumns.length === 0}><SelectTrigger><SelectValue placeholder={tr("builder-from-choose-link")} /></SelectTrigger><SelectContent>{newFromLinkColumns.map((column) => <SelectItem key={column.name} value={column.name}>{column.name}</SelectItem>)}</SelectContent></Select></div>}
+                {newType === "from" && <div className="space-y-1.5"><Label>{tr("builder-from-source-column")}</Label><Select value={newFromSource} onValueChange={setNewFromSource} disabled={!newFromLink || newFromSourceColumns.length === 0}><SelectTrigger><SelectValue placeholder={tr("builder-from-choose-source")} /></SelectTrigger><SelectContent>{newFromSourceColumns.map((column) => <SelectItem key={column.name} value={column.name}>{column.name} · {column.fieldType}{column.currency ? ` · ${column.currency}` : ""}</SelectItem>)}</SelectContent></Select></div>}
                 {(newTypeMeta.requires_currency || newTypeMeta.requiresCurrency) && <div className="space-y-1.5"><Label>{tr("td-currency")}</Label>{currencyCodes.length > 0 ? <Select value={newCurrency} onValueChange={setNewCurrency}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-currency")} /></SelectTrigger><SelectContent>{currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select> : <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder="EUR" maxLength={3} />}</div>}
               </div>
-              <Label className="flex items-start gap-2 text-sm"><Checkbox checked={newRequired} disabled={!!newTypeMeta.compound} onCheckedChange={(v) => setNewRequired(!!v)} /><span><span className="block font-medium">{tr("td-required")}</span><span className="text-xs font-normal text-muted-foreground">{tr("td-required-hint")}</span></span></Label>
+              {newType === "from" ? <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3"><p className="text-sm font-medium">{tr("builder-from-summary")}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{!newFromTarget ? tr("builder-from-hint") : newFromLinkColumns.length === 0 ? tr("builder-from-add-link-to-target", { table: newFromTarget }) : newFromSourceColumns.length === 0 ? tr("builder-from-no-source-columns") : newFromLink && newFromSource ? tr("builder-from-preview", { link: newFromLink, source: newFromSource }) : tr("builder-from-hint")}</p></div> : <Label className="flex items-start gap-2 text-sm"><Checkbox checked={newRequired} disabled={!!newTypeMeta.compound} onCheckedChange={(v) => setNewRequired(!!v)} /><span><span className="block font-medium">{tr("td-required")}</span><span className="text-xs font-normal text-muted-foreground">{tr("td-required-hint")}</span></span></Label>}
               <details className="rounded-md border px-3 py-2"><summary className="cursor-pointer text-sm font-medium">{tr("design-advanced-column-options")}</summary><div className="mt-3 flex flex-wrap gap-4 border-t pt-3">
                 {newAutomaticallyIndexed ? <Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge> : <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newIndexed} disabled={!!newTypeMeta.compound} onCheckedChange={(v) => setNewIndexed(!!v)} />{tr("td-col-indexed")}</Label>}
-                <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newQuantityLedger} disabled={(newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) === false} onCheckedChange={(v) => setNewQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>
+                {newType === "from" ? <Badge variant="secondary" className="font-normal">{tr("column-flag-read-only")}</Badge> : <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newQuantityLedger} disabled={(newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) === false} onCheckedChange={(v) => setNewQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>}
                 {(newTypeMeta.requires_currency || newTypeMeta.requiresCurrency) && <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newRounded} onCheckedChange={(v) => setNewRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
               </div></details>
-              <Button type="submit" disabled={busy || !table || !tableIsWritable || !newConcreteType || (!newTypeMeta.compound && !newName.trim())}><Plus className="mr-2 h-4 w-4" />{tr("design-add-column-to-list")}</Button>
+              <Button type="submit" disabled={busy || !table || !tableIsWritable || !newConcreteType || (!newTypeMeta.compound && !newName.trim()) || (newType === "from" && (!newFromLinkColumns.some((column) => column.name === newFromLink) || !newFromSourceColumns.some((column) => column.name === newFromSource)))}><Plus className="mr-2 h-4 w-4" />{tr("design-add-column-to-list")}</Button>
             </form></CardContent>
           </Card>
 
@@ -1266,7 +1304,8 @@ export default function DesignPage() {
                   <span className="truncate text-xs text-muted-foreground">{col.field_type}</span>
                   <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setStaged((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
                   <Button size="icon" variant="ghost" disabled={idx === staged.length - 1} onClick={() => setStaged((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
-                  <Button size="sm" variant="ghost" onClick={() => setStaged((p) => p.filter((_, i) => i !== idx))}>{tr("common-remove")}</Button>
+                  {projectionLinkFromFieldType(col.field_type) && <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>}
+                  <Button size="sm" variant="ghost" onClick={() => removeStagedColumn(idx)}>{tr("common-remove")}</Button>
                 </div>
               ))}
               {staged.length === 0 && <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>}

@@ -130,6 +130,8 @@ export type ImportDestinationColumn = {
   link: boolean;
   linkTarget: string;
   linkDisplayColumns: string[];
+  verification: boolean;
+  verificationSource: string;
 };
 export type ImportInspection = {
   sources: ImportSourceColumn[];

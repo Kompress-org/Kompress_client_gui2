@@ -218,6 +218,8 @@ struct ImportDestinationColumn {
     link: bool,
     link_target: String,
     link_display_columns: Vec<String>,
+    verification: bool,
+    verification_source: String,
 }
 
 #[derive(Serialize)]
@@ -256,6 +258,7 @@ struct PreparedImport {
     missing_required: Vec<String>,
     fields: HashMap<String, ImportFieldDescriptor>,
     link_display_columns: HashSet<String>,
+    projection_verification_columns: HashSet<String>,
 }
 
 fn get_client(state: &State<AppState>) -> Result<crate::grpc::GrpcClient, String> {
@@ -283,13 +286,15 @@ pub async fn inspect_import_csv(
     let source = read_import_source(&csv_data)?;
     let mut client = get_client(&state)?;
     let descriptor = client.get_table_import_descriptor(profile_name, table_name).await.map_err(crate::commands::command_error)?;
-    let destinations = writable_fields(&descriptor).into_iter().map(|field| ImportDestinationColumn {
+    let destinations = importable_fields(&descriptor).into_iter().map(|field| ImportDestinationColumn {
         key: destination_key(field),
         name: field.name.clone(),
         required: field.required,
         link: field.link.is_some(),
         link_target: field.link.as_ref().map(|link| link.target_table_name.clone()).unwrap_or_default(),
         link_display_columns: field.link.as_ref().map(|link| link.target_row_display_columns.clone()).unwrap_or_default(),
+        verification: is_projection_verification(field, &descriptor.fields),
+        verification_source: field.generated_from.clone(),
     }).collect();
     let sources = source.header.iter().enumerate().map(|(index, name)| ImportSourceColumn {
         position: index + 1,
@@ -422,8 +427,13 @@ fn strict_csv_error() -> String {
     "Invalid CSV. Every field must be enclosed in double quotes, fields separated by commas, and each record kept on one line.".into()
 }
 
-fn writable_fields(descriptor: &GetTableImportDescriptorResponse) -> Vec<&ImportFieldDescriptor> {
-    descriptor.fields.iter().filter(|field| field.writable).collect()
+fn is_projection_verification(field: &ImportFieldDescriptor, fields: &[ImportFieldDescriptor]) -> bool {
+    !field.writable && field.generated && fields.iter().filter(|candidate| candidate.link.is_some())
+        .any(|link| field.generated_from.starts_with(&format!("{}.", link.name)))
+}
+
+fn importable_fields(descriptor: &GetTableImportDescriptorResponse) -> Vec<&ImportFieldDescriptor> {
+    descriptor.fields.iter().filter(|field| field.writable || is_projection_verification(field, &descriptor.fields)).collect()
 }
 
 fn destination_key(field: &ImportFieldDescriptor) -> String {
@@ -441,9 +451,9 @@ async fn prepare_import(
     require_target(profile_name, table_name, csv_data)?;
     let source = read_import_source(csv_data)?;
     let descriptor = client.get_table_import_descriptor(profile_name.to_string(), table_name.to_string()).await.map_err(crate::commands::command_error)?;
-    let writable = writable_fields(&descriptor);
-    if writable.is_empty() { return Err(format!("Table '{}' has no columns the import can write.", table_name)); }
-    let fields_by_key = writable.iter().map(|field| (destination_key(field), *field)).collect::<HashMap<_, _>>();
+    let importable = importable_fields(&descriptor);
+    if importable.is_empty() { return Err(format!("Table '{}' has no columns the import can write or verify.", table_name)); }
+    let fields_by_key = importable.iter().map(|field| (destination_key(field), *field)).collect::<HashMap<_, _>>();
     let mut used_destinations = HashSet::new();
     let mut used_sources = HashSet::new();
     let mut sources_by_key = HashMap::new();
@@ -452,7 +462,7 @@ async fn prepare_import(
         if !used_destinations.insert(mapping.destination_key.as_str()) {
             return Err("A table column is mapped more than once.".into());
         }
-        let field = fields_by_key.get(&mapping.destination_key).ok_or_else(|| format!("A mapped column no longer exists in table '{}' or is no longer writable. Prepare the mapping again.", table_name))?;
+        let field = fields_by_key.get(&mapping.destination_key).ok_or_else(|| format!("A mapped column no longer exists in table '{}' or is no longer importable. Prepare the mapping again.", table_name))?;
         let Some(position) = mapping.source_position else { continue };
         if position == 0 || position > source.header.len() {
             return Err(format!("Column '{}' takes source position {}, but the file has only {} positions. Prepare the mapping again.", field.name, position, source.header.len()));
@@ -473,8 +483,8 @@ async fn prepare_import(
     }
     if sources_by_key.is_empty() { return Err("No table column is mapped, so there is nothing to import.".into()); }
 
-    let selected_fields = writable.iter()
-        .filter(|field| !field.system || sources_by_key.contains_key(&destination_key(field)))
+    let selected_fields = importable.iter()
+        .filter(|field| (field.writable && !field.system) || sources_by_key.contains_key(&destination_key(field)))
         .copied()
         .collect::<Vec<_>>();
     let columns = selected_fields.iter().map(|field| field.name.clone()).collect::<Vec<_>>();
@@ -482,7 +492,7 @@ async fn prepare_import(
         sources_by_key.get(&destination_key(field)).and_then(|position| row.get(*position)).cloned().unwrap_or_default()
     }).collect::<Vec<_>>()).collect::<Vec<_>>();
 
-    for (column_index, field) in selected_fields.iter().enumerate().filter(|(_, field)| field.storage_type.eq_ignore_ascii_case("DATE")) {
+    for (column_index, field) in selected_fields.iter().enumerate().filter(|(_, field)| field.writable && field.storage_type.eq_ignore_ascii_case("DATE")) {
         for (row_index, row) in rows.iter_mut().enumerate() {
             let raw = row[column_index].trim();
             if raw.is_empty() { continue; }
@@ -495,6 +505,7 @@ async fn prepare_import(
     let ignored_positions = (0..source.header.len()).filter(|position| !taken.contains(position)).map(|position| position + 1).collect();
     let empty_columns = selected_fields.iter().filter(|field| !sources_by_key.contains_key(&destination_key(field))).map(|field| field.name.clone()).collect::<Vec<_>>();
     let missing_required = selected_fields.iter().filter(|field| field.required && empty_columns.contains(&field.name)).map(|field| field.name.clone()).collect();
+    let projection_verification_columns = selected_fields.iter().filter(|field| is_projection_verification(field, &descriptor.fields)).map(|field| field.name.clone()).collect();
     let fields = selected_fields.into_iter().map(|field| (field.name.clone(), field.clone())).collect();
     Ok(PreparedImport {
         table_name: descriptor.table_name,
@@ -506,6 +517,7 @@ async fn prepare_import(
         missing_required,
         fields,
         link_display_columns,
+        projection_verification_columns,
     })
 }
 
@@ -529,7 +541,13 @@ fn convert_import_rows(prepared: &PreparedImport) -> Result<Vec<TableDataImportR
     prepared.rows.iter().enumerate().map(|(row_index, row)| {
         let data = prepared.columns.iter().enumerate().map(|(column_index, column)| {
             let field = prepared.fields.get(column).ok_or_else(|| (row_index + 2, column.clone(), format!("Missing type for column '{}'.", column)))?;
-            let raw = row.get(column_index).map(String::as_str).unwrap_or_default().trim();
+            let raw = row.get(column_index).map(String::as_str).unwrap_or_default();
+            if prepared.projection_verification_columns.contains(column) {
+                return komp_app::value::convert_input_value(raw, "TEXT", column)
+                    .map(|value| (column.clone(), value))
+                    .map_err(|error| (row_index + 2, column.clone(), error));
+            }
+            let raw = raw.trim();
             let data_type = if prepared.link_display_columns.contains(column) && !raw.is_empty() { "TEXT" } else { field.storage_type.as_str() };
             komp_app::value::convert_input_value(raw, data_type, column)
                 .map(|value| (column.clone(), value))
@@ -642,6 +660,7 @@ mod tests {
                 },
             )]),
             link_display_columns: display.then_some(name).into_iter().collect(),
+            projection_verification_columns: HashSet::new(),
         }
     }
 
@@ -657,5 +676,23 @@ mod tests {
         let error = convert_import_rows(&link_import("not-an-id", false)).unwrap_err();
 
         assert!(error.message.contains("Invalid big integer"));
+    }
+
+    #[test]
+    fn projection_verification_keeps_exact_csv_text() {
+        let name = "customer_name".to_string();
+        let mut prepared = link_import("  Exact value  ", false);
+        prepared.columns = vec![name.clone()];
+        prepared.rows = vec![vec!["  Exact value  ".to_string()]];
+        prepared.fields = HashMap::from([(name.clone(), ImportFieldDescriptor {
+            name: name.clone(),
+            storage_type: "TEXT".to_string(),
+            ..Default::default()
+        })]);
+        prepared.projection_verification_columns = HashSet::from([name.clone()]);
+
+        let rows = convert_import_rows(&prepared).unwrap();
+
+        assert_eq!(format!("{:?}", rows[0].data[&name].kind), "Some(StringValue(\"  Exact value  \"))");
     }
 }
