@@ -482,6 +482,7 @@ gui-existing-columns = Existující sloupce
 gui-this-table-contains-rows-additions-are-append-only = Tato tabulka obsahuje řádky: nové sloupce lze přidat pouze na konec.
 gui-renaming-a-column-and-reordering-columns-are-separate-w = Přejmenování sloupce a změna pořadí jsou samostatné zápisy, takže se navzájem nemohou poškodit.
 gui-presentation-draft-hint = Upravte aliasy a pořadí sloupců, potom obě změny uložte najednou.
+gui-presentation-drag-column = Přetažením změňte pořadí sloupce
 gui-presentation-unsaved = Neuložené změny aliasů nebo pořadí
 gui-presentation-save-refused = Změny prezentace byly odmítnuty — tabulka se mezitím mohla změnit.
 gui-row-display-unsaved = Neuložené změny zobrazení řádku

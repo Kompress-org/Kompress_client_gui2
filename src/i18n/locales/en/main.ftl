@@ -483,6 +483,7 @@ gui-existing-columns = Existing columns
 gui-this-table-contains-rows-additions-are-append-only = This table contains rows: additions are append-only.
 gui-renaming-a-column-and-reordering-columns-are-separate-w = Renaming a column and reordering columns are separate writes, so one cannot corrupt the other.
 gui-presentation-draft-hint = Edit column aliases and order here, then save both together.
+gui-presentation-drag-column = Drag to reorder column
 gui-presentation-unsaved = Unsaved alias or order changes
 gui-presentation-save-refused = The presentation changes were refused — the table may have changed underneath.
 gui-row-display-unsaved = Unsaved row-display changes

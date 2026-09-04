@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowUp, ArrowDown, CheckCircle2, ShieldAlert, Wrench, History, Columns3, Copy, Download, FileText, Plus, Save, Trash2, Upload } from "lucide-react";
+import { ArrowUp, ArrowDown, GripVertical, CheckCircle2, ShieldAlert, Wrench, History, Columns3, Copy, Download, FileText, Plus, Save, Trash2, Upload } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { hasInvoiceRenderFunction } from "@/lib/invoiceHydration";
@@ -187,6 +187,10 @@ export default function DesignPage() {
   const [deletedProfileSuccess, setDeletedProfileSuccess] = useState<string | null>(null);
   const [stagedAliases, setStagedAliases] = useState<Record<string, string>>({});
   const [stagedColumnOrder, setStagedColumnOrder] = useState<string[]>([]);
+  const [draggedColumn, setDraggedColumn] = useState<string | null>(null);
+  const columnDragCleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => columnDragCleanup.current?.(), [profile, table, tab]);
+  const [columnDropTarget, setColumnDropTarget] = useState<{ id: string; after: boolean } | null>(null);
   const [rowDisplayColumns, setRowDisplayColumns] = useState<string[]>([]);
   const [stagedRowDisplayColumns, setStagedRowDisplayColumns] = useState<string[]>([]);
   const [tableIndexes, setTableIndexes] = useState<string[]>([]);
@@ -1408,7 +1412,84 @@ export default function DesignPage() {
           {!table ? <Card className="border-dashed"><CardContent className="py-10 text-center text-sm text-muted-foreground">{tr("design-select-table-for-section")}</CardContent></Card> : <>
           <p className="text-xs text-muted-foreground">{tr("gui-presentation-draft-hint")}</p>
           {presentationColumns.map((col, idx) => (
-            <div key={col.column_id} className="flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:flex-wrap md:items-center">
+            <div
+              key={col.column_id}
+              className={`relative flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:flex-wrap md:items-center ${draggedColumn === col.column_id ? "opacity-50" : ""}`}
+              data-presentation-column={col.column_id}
+            >
+              {columnDropTarget?.id === col.column_id && draggedColumn !== col.column_id && <div className={`pointer-events-none absolute inset-x-0 h-0.5 bg-primary ${columnDropTarget.after ? "-bottom-1.5" : "-top-1.5"}`} />}
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="touch-none cursor-grab active:cursor-grabbing"
+                disabled={busy || !tableIsWritable}
+                title={tr("gui-presentation-drag-column")}
+                aria-label={tr("gui-presentation-drag-column")}
+                onPointerDown={(event) => {
+                  if (event.button !== 0 || busy || !tableIsWritable) return;
+                  event.preventDefault();
+                  columnDragCleanup.current?.();
+                  const handle = event.currentTarget;
+                  const row = handle.parentElement!;
+                  const bounds = row.getBoundingClientRect();
+                  const preview = row.cloneNode(true) as HTMLElement;
+                  preview.removeAttribute("data-presentation-column");
+                  preview.setAttribute("aria-hidden", "true");
+                  preview.inert = true;
+                  preview.classList.add("bg-background", "shadow-xl", "ring-2", "ring-primary");
+                  Object.assign(preview.style, {
+                    position: "fixed", left: "0", top: "0", margin: "0",
+                    width: `${bounds.width}px`, pointerEvents: "none", zIndex: "9999",
+                    transform: `translate(${bounds.left}px, ${bounds.top}px)`,
+                  });
+                  document.body.appendChild(preview);
+                  handle.setPointerCapture(event.pointerId);
+                  setDraggedColumn(col.column_id);
+                  let target: { id: string; after: boolean } | null = null;
+                  const move = (pointer: PointerEvent) => {
+                    if (pointer.pointerId !== event.pointerId) return;
+                    preview.style.transform = `translate(${pointer.clientX - event.clientX + bounds.left}px, ${pointer.clientY - event.clientY + bounds.top}px)`;
+                    const hovered = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-presentation-column]");
+                    const id = hovered?.dataset.presentationColumn;
+                    const rect = hovered?.getBoundingClientRect();
+                    target = id && rect && id !== col.column_id ? { id, after: pointer.clientY > rect.top + rect.height / 2 } : null;
+                    setColumnDropTarget(target);
+                  };
+                  const cleanup = () => {
+                    preview.remove();
+                    if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+                    window.removeEventListener("pointermove", move);
+                    window.removeEventListener("pointerup", finish);
+                    window.removeEventListener("pointercancel", cancel);
+                    window.removeEventListener("keydown", keydown);
+                    window.removeEventListener("blur", cleanup);
+                    setDraggedColumn(null);
+                    setColumnDropTarget(null);
+                    columnDragCleanup.current = null;
+                  };
+                  const finish = (pointer: PointerEvent) => {
+                    if (pointer.pointerId !== event.pointerId) return;
+                    move(pointer);
+                    const destination = target;
+                    if (destination) setStagedColumnOrder((current) => {
+                      if (!current.includes(col.column_id) || !current.includes(destination.id)) return current;
+                      const ordered = current.filter((id) => id !== col.column_id);
+                      ordered.splice(ordered.indexOf(destination.id) + (destination.after ? 1 : 0), 0, col.column_id);
+                      return ordered;
+                    });
+                    cleanup();
+                  };
+                  const cancel = (pointer: PointerEvent) => { if (pointer.pointerId === event.pointerId) cleanup(); };
+                  const keydown = (key: KeyboardEvent) => { if (key.key === "Escape") cleanup(); };
+                  columnDragCleanup.current = cleanup;
+                  window.addEventListener("pointermove", move);
+                  window.addEventListener("pointerup", finish);
+                  window.addEventListener("pointercancel", cancel);
+                  window.addEventListener("keydown", keydown);
+                  window.addEventListener("blur", cleanup);
+                }}
+              ><GripVertical className="h-4 w-4" /></Button>
               <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[160px]">{col.name}</span>
               <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">{col.field_type}</span>
               <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder={tr("gui-alias")} className="w-full md:w-[180px]" disabled={busy || !col.renameable || !tableIsWritable} />
