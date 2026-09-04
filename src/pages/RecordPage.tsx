@@ -1027,7 +1027,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
       form.values,
-      fieldValidationsRef.current,
+      fieldValidationsRef.current.map((validation, index) => form.fields[index]?.linkedValue ? null : validation),
     );
     if (validationError) {
       // Focus the failing field like the TUI does

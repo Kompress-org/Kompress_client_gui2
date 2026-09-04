@@ -193,7 +193,7 @@ export default function BuilderPage() {
     const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
     if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
-      name, field_type: fieldType, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, required: !isProjection && !isCompound && pendingRequired, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
+      name, field_type: fieldType, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
     }]);
     setPendingName(""); setPendingLinkTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
@@ -289,7 +289,7 @@ export default function BuilderPage() {
     try {
       const res = await api.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: 0 as const }),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: 0 as const }),
         indexes: columns.filter((c) => c.indexed).map((c) => c.name),
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -424,7 +424,7 @@ export default function BuilderPage() {
                 ? <div className="flex min-h-8 items-center"><Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge></div>
                 : <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingMeta.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} />{tr("td-col-indexed")}</Label>}
               {pendingType === "from" ? <div className="flex min-h-8 items-center"><Badge variant="secondary" className="font-normal">{tr("column-flag-read-only")}</Badge></div> : <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingQuantityLedger} onCheckedChange={(v) => setPendingQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>}
-              {pendingType !== "from" && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRequired} disabled={!!pendingMeta.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>}
+              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRequired} disabled={!!pendingMeta.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>
               {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
             </div>
             <Button disabled={busy || (pendingType === "from" && (!stagedLinkColumns.some((column) => column.name === pendingFromLink) || !pendingFromSourceColumns.some((column) => column.name === pendingFromSource)))} onClick={stageColumn} className="w-full px-6 xl:w-auto">{tr("gui-add-to-draft")}</Button>

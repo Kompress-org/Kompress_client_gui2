@@ -178,6 +178,7 @@ function rowChanged(row: GridRow, baseline?: GridRow): boolean {
 }
 
 function fieldError(field: FieldDefinition, value: string, validation?: FieldValidation | null): string | null {
+  if (field.linkedValue) return null;
   const configuredError = validation ? validateFieldValue(field, value, validation) : null;
   if (configuredError) return configuredError;
   return diagnosticsFor(semanticKindFor(field.dataType), value).find((diagnostic) => diagnostic.level === "error")?.message ?? null;
@@ -458,7 +459,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         continue;
       }
       const values = fields.map((field) => row[field.dataKey] ?? "");
-      const validationError = validateFormBeforeSave(fields, values, validations)
+      const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => fields[index]?.linkedValue ? null : validation))
         ?? fields.map((field, index) => fieldError(field, values[index], validations[index])).find(Boolean)
         ?? null;
       if (validationError) {

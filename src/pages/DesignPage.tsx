@@ -25,6 +25,8 @@ import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
+import { expandedRemovalIds } from "@/lib/columnRemoval";
+
 type DetailColumn = {
   column_id: string;
   name: string;
@@ -106,35 +108,6 @@ function flagsFor(col: DetailColumn): string[] {
   if (col.system) flags.push(tr("column-flag-system"));
   if (col.hidden_from_forms) flags.push(tr("column-flag-hidden-from-forms"));
   return flags;
-}
-
-// Mirrors web/src/pages/admin/table_definition/state.rs::expanded_removal_ids
-function expandedRemovalIds(columns: DetailColumn[], selectedIds: number[]): number[] | null {
-  const selected = new Set(selectedIds);
-  for (const id of selected) {
-    if (!columns.some((c) => Number(c.column_id) === id)) return null;
-  }
-  const roots = new Set(selected);
-  for (const col of columns.filter((c) => selected.has(Number(c.column_id)))) {
-    const rootName = col.linked_value?.link_column ?? col.generated_from.split(".")[0];
-    if (!rootName) continue;
-    const root = columns.find((c) => c.name === rootName);
-    if (root) roots.add(Number(root.column_id));
-  }
-  return columns
-    .filter((col) => {
-      if (roots.has(Number(col.column_id))) return true;
-      for (const root of columns.filter((c) => roots.has(Number(c.column_id)))) {
-        if (col.linked_value) {
-          if (col.linked_value.link_column === root.name) return true;
-          continue;
-        }
-        if (col.generated_from === root.name) return true;
-        if (col.generated_from.startsWith(root.name + ".")) return true;
-      }
-      return false;
-    })
-    .map((c) => Number(c.column_id));
 }
 
 export default function DesignPage() {
@@ -585,7 +558,7 @@ export default function DesignPage() {
           renameable: !!b.renameable,
           required: !!col.required,
           position: idx,
-          removable: !b.read_only && !b.readOnly && !b.generated && !b.system,
+          removable: !b.system && (!!col.linked_value || (!b.read_only && !b.readOnly && !b.generated)),
           selected_for_removal: false,
           hidden_from_forms: !!(b.hidden_from_forms ?? b.hiddenFromForms),
           row_display: rowDisplayColumnNames.has(col.name),
@@ -724,7 +697,7 @@ export default function DesignPage() {
         linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource } : null,
         indexed: !compound && !newAutomaticallyIndexed && newIndexed,
         quantity_ledger: !isProjection && newQuantityLedger,
-        required: !isProjection && !compound && newRequired,
+        required: !compound && newRequired,
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
       },
@@ -792,7 +765,7 @@ export default function DesignPage() {
     setBusy(true);
     try {
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : "" });
         if (res.success) {
@@ -1289,7 +1262,8 @@ export default function DesignPage() {
                 {newType === "from" && <div className="space-y-1.5"><Label>{tr("builder-from-source-column")}</Label><Select value={newFromSource} onValueChange={setNewFromSource} disabled={!newFromLink || newFromSourceColumns.length === 0}><SelectTrigger><SelectValue placeholder={tr("builder-from-choose-source")} /></SelectTrigger><SelectContent>{newFromSourceColumns.map((column) => <SelectItem key={column.name} value={column.name}>{column.name} · {column.fieldType}{column.currency ? ` · ${column.currency}` : ""}</SelectItem>)}</SelectContent></Select></div>}
                 {(newTypeMeta.requires_currency || newTypeMeta.requiresCurrency) && <div className="space-y-1.5"><Label>{tr("td-currency")}</Label>{currencyCodes.length > 0 ? <Select value={newCurrency} onValueChange={setNewCurrency}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-currency")} /></SelectTrigger><SelectContent>{currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select> : <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder="EUR" maxLength={3} />}</div>}
               </div>
-              {newType === "from" ? <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3"><p className="text-sm font-medium">{tr("builder-from-summary")}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{availableFromLinks.length === 0 ? tr("builder-from-hint") : newFromLink && newFromSource ? tr("builder-from-preview", { link: newFromLink, source: newFromSource }) : newFromLink && newFromSourceColumns.length === 0 ? tr("builder-from-no-source-columns") : tr("builder-from-hint")}</p></div> : <Label className="flex items-start gap-2 text-sm"><Checkbox checked={newRequired} disabled={!!newTypeMeta.compound} onCheckedChange={(v) => setNewRequired(!!v)} /><span><span className="block font-medium">{tr("td-required")}</span><span className="text-xs font-normal text-muted-foreground">{tr("td-required-hint")}</span></span></Label>}
+              {newType === "from" && <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3"><p className="text-sm font-medium">{tr("builder-from-summary")}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{availableFromLinks.length === 0 ? tr("builder-from-hint") : newFromLink && newFromSource ? tr("builder-from-preview", { link: newFromLink, source: newFromSource }) : newFromLink && newFromSourceColumns.length === 0 ? tr("builder-from-no-source-columns") : tr("builder-from-hint")}</p></div>}
+              <Label className="flex items-start gap-2 text-sm"><Checkbox checked={newRequired} disabled={!!newTypeMeta.compound} onCheckedChange={(v) => setNewRequired(!!v)} /><span><span className="block font-medium">{tr("td-required")}</span><span className="text-xs font-normal text-muted-foreground">{tr("td-required-hint")}</span></span></Label>
               <details className="rounded-md border px-3 py-2"><summary className="cursor-pointer text-sm font-medium">{tr("design-advanced-column-options")}</summary><div className="mt-3 flex flex-wrap gap-4 border-t pt-3">
                 {newAutomaticallyIndexed ? <Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge> : <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newIndexed} disabled={!!newTypeMeta.compound} onCheckedChange={(v) => setNewIndexed(!!v)} />{tr("td-col-indexed")}</Label>}
                 {newType === "from" ? <Badge variant="secondary" className="font-normal">{tr("column-flag-read-only")}</Badge> : <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newQuantityLedger} disabled={(newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) === false} onCheckedChange={(v) => setNewQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>}
@@ -1402,7 +1376,7 @@ export default function DesignPage() {
             </CardHeader>
             <CardContent className="space-y-2">
               {columns.filter((column) => !column.system).map((column) => {
-                const locked = column.generated || !!column.generated_from;
+                const locked = !column.linked_value && (column.generated || !!column.generated_from);
                 const required = stagedRequired[column.column_id] ?? column.required;
                 const changed = required !== column.required;
                 const cannotEnableWhileHidden = !column.required && column.hidden_from_forms;
