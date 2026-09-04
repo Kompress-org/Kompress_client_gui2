@@ -10,8 +10,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ShieldCheck, Database, Table2, Layers, Settings2, Users, ArrowRight, Globe, Wrench } from "lucide-react";
+import { ShieldCheck, Database, Table2, Layers, Settings2, Users, ArrowRight, Globe, Wrench, Loader2, RefreshCw } from "lucide-react";
 
 // Port of `web/src/pages/admin/admin/state.rs` + `ui.rs` + `table_definition` overview
 // plus `web/src/pages/permissions/common` nav gates. Shows the admin console that
@@ -55,6 +58,11 @@ export default function AdminPage() {
   const [columnsLoading, setColumnsLoading] = useState(false);
   const [catalogVersion, setCatalogVersion] = useState(0);
   const [error, setError] = useState("");
+  const [reindexTable, setReindexTable] = useState("");
+  const [reindexRowIds, setReindexRowIds] = useState("");
+  const [reindexBusy, setReindexBusy] = useState<"chunk" | "table" | "profile" | null>(null);
+  const [reindexError, setReindexError] = useState("");
+  const [reindexResult, setReindexResult] = useState("");
   const tablesByProfile = useRef<Record<string, TableView[]>>({});
   const columnCache = useRef<Record<string, ColumnView[]>>({});
   const columnRequest = useRef(0);
@@ -210,6 +218,54 @@ export default function AdminPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalogVersion, searchParams.toString()]);
 
+  const reindexTables = selectedProfile && selectedProfile !== sharedProfile
+    ? Array.from(new Map([
+        ...(tablesByProfile.current[selectedProfile] ?? []),
+        ...(tablesByProfile.current[sharedProfile] ?? []),
+      ].map((table) => [table.name, table])).values())
+    : [];
+
+  useEffect(() => {
+    const preferred = reindexTables.some((table) => table.name === selectedTable)
+      ? selectedTable ?? ""
+      : reindexTables[0]?.name ?? "";
+    setReindexTable((current) => reindexTables.some((table) => table.name === current) ? current : preferred);
+  }, [selectedProfile, selectedTable, catalogVersion, sharedProfile]);
+
+  async function runReindex(kind: "chunk" | "table" | "profile") {
+    if (!selectedProfile || selectedProfile === sharedProfile) return;
+    setReindexError("");
+    setReindexResult("");
+    let rowIds: string[] = [];
+    if (kind === "chunk") {
+      rowIds = reindexRowIds.split(/[\s,;]+/).filter(Boolean);
+      if (rowIds.length === 0 || rowIds.some((rowId) => !/^\d+$/.test(rowId) || BigInt(rowId) <= 0n)) {
+        setReindexError(tr("admin-reindex-invalid-rows"));
+        return;
+      }
+    }
+    if (kind !== "chunk" && !window.confirm(tr(
+      kind === "table" ? "admin-reindex-confirm-table" : "admin-reindex-confirm-profile",
+      kind === "table" ? { table: reindexTable, profile: selectedProfile } : { profile: selectedProfile },
+    ))) return;
+    setReindexBusy(kind);
+    try {
+      const result = kind === "chunk"
+        ? await api.reindexTableChunk(selectedProfile, reindexTable, rowIds)
+        : kind === "table"
+          ? await api.reindexTable(selectedProfile, reindexTable)
+          : await api.reindexProfile(selectedProfile);
+      setReindexResult(tr("admin-reindex-complete", {
+        rows: result.row_count,
+        tables: result.affected_tables,
+      }));
+    } catch (cause) {
+      setReindexError(translateError(cause));
+    } finally {
+      setReindexBusy(null);
+    }
+  }
+
   const userColumns = columns.filter((c) => !c.system);
   const systemColumns = columns.filter((c) => c.system);
 
@@ -223,7 +279,7 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-4 overflow-x-hidden lg:min-h-0 lg:flex-1 lg:overflow-y-hidden">
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Settings2 className="h-6 w-6 text-primary" />{tr("nav-admin")}</h1>
         <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
@@ -238,7 +294,7 @@ export default function AdminPage() {
       {loading ? (
         <Skeleton className="min-h-[320px] w-full flex-1 lg:min-h-0" />
       ) : (
-        <Card className="grid min-h-[480px] flex-1 grid-cols-1 gap-0 overflow-hidden py-0 lg:min-h-0 lg:grid-cols-[0.8fr_1fr_1.2fr]">
+        <Card className="grid min-h-[480px] grid-cols-1 gap-0 overflow-hidden py-0 lg:grid-cols-[0.8fr_1fr_1.2fr]">
           {/* Profiles */}
           <section className="flex min-h-0 min-w-0 flex-col gap-4 py-4">
             <CardHeader className="px-4 pb-2">
@@ -373,6 +429,55 @@ export default function AdminPage() {
               </div>
             </CardContent>
           </section>
+        </Card>
+      )}
+
+      {!loading && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base"><RefreshCw className="h-4 w-4" />{tr("admin-reindex-title")}</CardTitle>
+            <CardDescription>{tr("admin-reindex-description")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {!selectedProfile || selectedProfile === sharedProfile ? (
+              <Alert><AlertDescription>{tr("admin-reindex-select-profile")}</AlertDescription></Alert>
+            ) : (
+              <>
+                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                  <div className="space-y-2">
+                    <Label>{tr("admin-reindex-profile")}</Label>
+                    <Input value={selectedProfile} readOnly />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>{tr("admin-reindex-table")}</Label>
+                    <Select value={reindexTable} onValueChange={setReindexTable} disabled={reindexBusy !== null || reindexTables.length === 0}>
+                      <SelectTrigger><SelectValue placeholder={tr("msg-select-a-table")} /></SelectTrigger>
+                      <SelectContent>{reindexTables.map((table) => <SelectItem key={table.name} value={table.name}>{table.name}{table.global ? ` · ${tr("gui-global")}` : ""}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="reindex-row-ids">{tr("admin-reindex-row-ids")}</Label>
+                  <Input id="reindex-row-ids" value={reindexRowIds} onChange={(event) => setReindexRowIds(event.target.value)} disabled={reindexBusy !== null} placeholder={tr("admin-reindex-row-placeholder")} />
+                  <p className="text-xs text-muted-foreground">{tr("admin-reindex-row-help")}</p>
+                </div>
+                {reindexError && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{reindexError}</AlertDescription></Alert>}
+                {reindexResult && <Alert><AlertDescription>{reindexResult}</AlertDescription></Alert>}
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" disabled={reindexBusy !== null || !reindexTable || !reindexRowIds.trim()} onClick={() => void runReindex("chunk")}>
+                    {reindexBusy === "chunk" && <Loader2 className="h-4 w-4 animate-spin" />}{tr("admin-reindex-chunk")}
+                  </Button>
+                  <Button variant="secondary" disabled={reindexBusy !== null || !reindexTable} onClick={() => void runReindex("table")}>
+                    {reindexBusy === "table" && <Loader2 className="h-4 w-4 animate-spin" />}{tr("admin-reindex-whole-table")}
+                  </Button>
+                  <Button disabled={reindexBusy !== null} onClick={() => void runReindex("profile")}>
+                    {reindexBusy === "profile" && <Loader2 className="h-4 w-4 animate-spin" />}{tr("admin-reindex-whole-profile")}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">{tr("admin-reindex-maintenance-note")}</p>
+              </>
+            )}
+          </CardContent>
         </Card>
       )}
     </div>

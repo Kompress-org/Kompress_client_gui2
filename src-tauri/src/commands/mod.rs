@@ -18,6 +18,7 @@ pub mod profile;
 pub mod rates;
 pub mod record;
 pub mod search;
+pub mod search_admin;
 pub mod settings;
 pub mod auth;
 pub mod validation;

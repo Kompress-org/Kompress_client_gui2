@@ -74,6 +74,7 @@ export type ResolvedTheme = { name: string; variables: Record<string, string>; d
 export type SearchHit = { id: string; position?: number | string | null; [key: string]: unknown };
 export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits?: number };
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
+export type ReindexResponse = { row_count: number; affected_tables: number };
 export type GeneratedColumnAlias = { generated_name: string; alias: string };
 export type TableColumnDefinition = {
   name: string;
@@ -223,6 +224,12 @@ export const api = {
     invoke<SearchTableResponse>("search_table_by_column", { profileName, tableName, columnName, value, limit }),
   searchVersions: (profileName: string, tableName: string | null, freeQuery: string, limit?: number, offset?: number, versionScope?: number) =>
     invoke<any>("search_versions", { profileName, tableName, freeQuery, limit, offset, versionScope }),
+  reindexTableChunk: (profileName: string, tableName: string, rowIds: string[]) =>
+    invoke<ReindexResponse>("reindex_table_chunk", { profileName, tableName, rowIds }),
+  reindexTable: (profileName: string, tableName: string) =>
+    invoke<ReindexResponse>("reindex_table", { profileName, tableName }),
+  reindexProfile: (profileName: string) =>
+    invoke<ReindexResponse>("reindex_profile", { profileName }),
   searchJournals: (profileName: string, nameQuery: string, pageSize: number, pageToken: string) =>
     invoke<{ journals: JournalSummary[]; total_count: number; next_page_token: string }>("search_journals", { profileName, nameQuery, pageSize, pageToken }),
   getJournal: (profileName: string, journalId: string) => invoke<any>("get_journal", { profileName, journalId }),
