@@ -43,12 +43,9 @@ export function linkTargetFromFieldType(fieldType: unknown): string {
   return match?.[1]?.trim() ?? "";
 }
 
-export function projectionLinkFromFieldType(fieldType: unknown, linkNames: string[] = []): string {
-  const match = String(fieldType ?? "").trim().match(/^from\((.+)\)$/i);
-  const reference = match?.[1]?.trim() ?? "";
-  const knownLink = [...linkNames].sort((left, right) => right.length - left.length)
-    .find((linkName) => reference.startsWith(`${linkName}.`));
-  return knownLink ?? reference.split(".")[0] ?? "";
+export function projectionLinkFromColumn(column: { linked_value?: any; linkedValue?: any }): string {
+  const linkedValue = column.linked_value ?? column.linkedValue;
+  return String(linkedValue?.link_column ?? linkedValue?.linkColumn ?? "");
 }
 
 export function projectionLinksFromColumns(columns: Array<{ name: unknown; field_type?: unknown; fieldType?: unknown }>): ProjectionLink[] {

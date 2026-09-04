@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { showErrorDialog } from "@/lib/errorDialog";
-import { linkTargetsFromCatalog, projectionLinkFromFieldType, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionSourceTable } from "@/lib/linkProjections";
+import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 const TYPE_DISPLAY_ORDER = [
   "text",
@@ -65,7 +65,6 @@ export default function BuilderPage() {
   const [pendingType, setPendingType] = useState("text");
   const [pendingGroupType, setPendingGroupType] = useState("");
   const [pendingLinkTarget, setPendingLinkTarget] = useState("");
-  const [pendingFromTarget, setPendingFromTarget] = useState("");
   const [pendingFromLink, setPendingFromLink] = useState("");
   const [pendingFromSource, setPendingFromSource] = useState("");
   const [pendingCurrency, setPendingCurrency] = useState("");
@@ -181,9 +180,9 @@ export default function BuilderPage() {
       showErrorDialog(tr("msg-the-alias-is-empty-too-long-or-contains-unsupported-cha")); return;
     }
     if (columns.some((c) => c.name === name)) { showErrorDialog(tr("dynamic-column-name-is-already-in-the-draft", { name: name })); return; }
-    const fieldType = t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : isProjection ? (pendingFromLink && pendingFromSource ? `FROM(${pendingFromLink}.${pendingFromSource})` : "") : t;
+    const fieldType = t === "link" ? (pendingLinkTarget ? `link(${pendingLinkTarget})` : "") : isProjection ? "" : t;
     if (t === "link" && (!pendingLinkTarget || pendingLinkTarget === tableName)) { showErrorDialog(tr("msg-choose-another-table-as-the-link-target")); return; }
-    if (isProjection && (!pendingFromLinkColumns.some((column) => column.name === pendingFromLink) || !pendingFromSourceColumns.some((column) => column.name === pendingFromSource))) { showErrorDialog(tr("builder-from-needs-link-source")); return; }
+    if (isProjection && (!stagedLinkColumns.some((column) => column.name === pendingFromLink) || !pendingFromSourceColumns.some((column) => column.name === pendingFromSource))) { showErrorDialog(tr("builder-from-needs-link-source")); return; }
     const currency = pendingCurrency.trim().toUpperCase();
     const requiresCurrency = !!meta.requires_currency || !!meta.requiresCurrency;
     if (requiresCurrency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { showErrorDialog(tr("msg-money-and-accounting-columns-require-a-three-letter-cur")); return; }
@@ -191,10 +190,10 @@ export default function BuilderPage() {
     const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
     if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
-      name, field_type: fieldType, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, required: !isProjection && !isCompound && pendingRequired, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
+      name, field_type: fieldType, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, required: !isProjection && !isCompound && pendingRequired, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
     }]);
-    setPendingName(""); setPendingLinkTarget(""); setPendingFromTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
   }
 
   function generatedColumnsFor(column: any) {
@@ -252,8 +251,7 @@ export default function BuilderPage() {
   function removeColumn(index: number) {
     const removedColumn = columns[index];
     const removedAliasSources = aliasableGeneratedColumnsFor(removedColumn).map((candidate) => candidate.source);
-    const linkNames = projectionLinksFromColumns(columns).map((column) => column.name);
-    const nextColumns = columns.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromFieldType(column.field_type, linkNames) !== removedColumn.name);
+    const nextColumns = columns.filter((column, columnIndex) => columnIndex !== index && projectionLinkFromColumn(column) !== removedColumn.name);
     const available = new Set(rowDisplayNamesFor(nextColumns));
     setColumns(nextColumns);
     if (removedColumn.name === pendingFromLink) { setPendingFromLink(""); setPendingFromSource(""); }
@@ -288,7 +286,7 @@ export default function BuilderPage() {
     try {
       const res = await api.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => ({ name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: 0 as const })),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: 0 as const }),
         indexes: columns.filter((c) => c.indexed).map((c) => c.name),
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -315,8 +313,8 @@ export default function BuilderPage() {
   const pendingConcreteType = pendingGroupMembers.length ? pendingGroupType : pendingType;
   const pendingMeta = typeMeta[pendingConcreteType] ?? {};
   const stagedLinkColumns = projectionLinksFromColumns(columns);
-  const pendingFromLinkColumns = stagedLinkColumns.filter((column) => column.target === pendingFromTarget);
-  const pendingFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === pendingFromTarget)?.columns ?? [];
+  const pendingFromLinkColumn = stagedLinkColumns.find((column) => column.name === pendingFromLink);
+  const pendingFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === pendingFromLinkColumn?.target)?.columns ?? [];
   const pendingAutomaticallyIndexed = isAutomaticallyIndexedFieldType(pendingConcreteType);
   const pendingGroupLabel = pendingType === "gtin" ? tr("td-gtin-type") : pendingType === "accounting" ? tr("td-accounting-type") : tr("td-temporal-type");
   const pendingGroupPlaceholder = pendingType === "gtin" ? tr("td-choose-gtin-length") : pendingType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
@@ -412,12 +410,11 @@ export default function BuilderPage() {
                 </Select>
               </div>
             )}
-            {pendingType === "from" && <div className="space-y-2"><Label>{tr("td-referenced-table")}</Label><Select value={pendingFromTarget} onValueChange={(value) => { setPendingFromTarget(value); setPendingFromLink(""); setPendingFromSource(""); }}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-choose-table")} /></SelectTrigger><SelectContent>{linkTargets.map((target) => <SelectItem key={target} value={target}>{target}</SelectItem>)}</SelectContent></Select></div>}
-            {pendingType === "from" && <div className="space-y-2"><Label>{tr("builder-from-link-column")}</Label><Select value={pendingFromLink} onValueChange={(value) => { setPendingFromLink(value); setPendingFromSource(""); }} disabled={!pendingFromTarget || pendingFromLinkColumns.length === 0}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("builder-from-choose-link")} /></SelectTrigger><SelectContent>{pendingFromLinkColumns.map((column) => <SelectItem key={column.name} value={column.name}>{column.name}</SelectItem>)}</SelectContent></Select></div>}
+            {pendingType === "from" && <div className="space-y-2"><Label>{tr("builder-from-link-column")}</Label><Select value={pendingFromLink} onValueChange={(value) => { setPendingFromLink(value); setPendingFromSource(""); }} disabled={stagedLinkColumns.length === 0}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("builder-from-choose-link")} /></SelectTrigger><SelectContent>{stagedLinkColumns.map((column) => <SelectItem key={column.name} value={column.name}>{column.name} → {column.target}</SelectItem>)}</SelectContent></Select></div>}
             {pendingType === "from" && <div className="space-y-2"><Label>{tr("builder-from-source-column")}</Label><Select value={pendingFromSource} onValueChange={setPendingFromSource} disabled={!pendingFromLink || pendingFromSourceColumns.length === 0}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("builder-from-choose-source")} /></SelectTrigger><SelectContent>{pendingFromSourceColumns.map((column) => <SelectItem key={column.name} value={column.name}>{column.name} · {column.fieldType}{column.currency ? ` · ${column.currency}` : ""}</SelectItem>)}</SelectContent></Select></div>}
             {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <div className="space-y-2"><Label>{tr("td-currency")}</Label><Select value={pendingCurrency} onValueChange={setPendingCurrency}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-currency")} /></SelectTrigger><SelectContent>{currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select></div>}
           </div>
-          {pendingType === "from" && <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3"><p className="text-sm font-medium">{tr("builder-from-summary")}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{!pendingFromTarget ? tr("builder-from-hint") : pendingFromLinkColumns.length === 0 ? tr("builder-from-add-link-to-target", { table: pendingFromTarget }) : pendingFromSourceColumns.length === 0 ? tr("builder-from-no-source-columns") : pendingFromLink && pendingFromSource ? tr("builder-from-preview", { link: pendingFromLink, source: pendingFromSource }) : tr("builder-from-hint")}</p></div>}
+          {pendingType === "from" && <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3"><p className="text-sm font-medium">{tr("builder-from-summary")}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{stagedLinkColumns.length === 0 ? tr("builder-from-hint") : pendingFromLink && pendingFromSource ? tr("builder-from-preview", { link: pendingFromLink, source: pendingFromSource }) : pendingFromLink && pendingFromSourceColumns.length === 0 ? tr("builder-from-no-source-columns") : tr("builder-from-hint")}</p></div>}
           <div className="flex flex-col gap-5 rounded-lg border bg-muted/20 p-4 xl:flex-row xl:items-center">
             <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {pendingAutomaticallyIndexed
@@ -427,7 +424,7 @@ export default function BuilderPage() {
               {pendingType !== "from" && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRequired} disabled={!!pendingMeta.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>}
               {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
             </div>
-            <Button disabled={busy || (pendingType === "from" && (!pendingFromLinkColumns.some((column) => column.name === pendingFromLink) || !pendingFromSourceColumns.some((column) => column.name === pendingFromSource)))} onClick={stageColumn} className="w-full px-6 xl:w-auto">{tr("gui-add-to-draft")}</Button>
+            <Button disabled={busy || (pendingType === "from" && (!stagedLinkColumns.some((column) => column.name === pendingFromLink) || !pendingFromSourceColumns.some((column) => column.name === pendingFromSource)))} onClick={stageColumn} className="w-full px-6 xl:w-auto">{tr("gui-add-to-draft")}</Button>
           </div>
         </CardContent>
       </Card>
@@ -448,7 +445,7 @@ export default function BuilderPage() {
             <div key={idx} className="overflow-hidden rounded-md border bg-muted/30">
               <div className="flex flex-col items-start gap-2 p-2 sm:flex-row sm:items-center">
                 <span className="min-w-0 w-full break-words text-sm font-semibold sm:w-[200px]">{col.name}</span>
-                <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[200px]">{col.field_type}</span>
+                <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[200px]">{col.linked_value ? `${col.linked_value.link_column} → ${col.linked_value.source_column}` : col.field_type}</span>
                 <div className="flex w-full items-center sm:w-[170px]">
                   {indexable ? <Label className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={!!col.indexed} onCheckedChange={() => toggleColumnIndex(idx)} />{tr("builder-th-indexed")}</Label> : automaticallyIndexed ? <Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge> : <span className="text-sm text-muted-foreground">—</span>}
                 </div>
@@ -456,7 +453,7 @@ export default function BuilderPage() {
                   {col.required && <Badge variant="outline">{tr("column-flag-required")}</Badge>}
                   {col.quantity_ledger && <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>}
                   {col.currency && <Badge variant="outline">{col.currency}, {col.rounded ? tr("td-money-half-up") : tr("td-money-exact")}</Badge>}
-                  {projectionLinkFromFieldType(col.field_type) && <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>}
+                  {projectionLinkFromColumn(col) && <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   <Button size="icon-xs" variant="ghost" disabled={idx === 0} aria-label={tr("builder-move-up", { name: col.name })} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>

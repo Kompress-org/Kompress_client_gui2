@@ -76,14 +76,16 @@ export type SearchResponse = { hits: SearchHit[]; total_hits?: number; totalHits
 export type SearchTableResponse = { hits: SearchHit[]; total_count: number };
 export type ReindexResponse = { row_count: number; affected_tables: number };
 export type GeneratedColumnAlias = { generated_name: string; alias: string };
+export type LinkedValueDefinition = { link_column: string; source_column: string };
 export type TableColumnDefinition = {
   name: string;
-  field_type: string;
-  rounding: 0 | 1;
-  quantity_ledger: boolean;
-  currency: string;
-  required: boolean;
-  boolean_ledger: 0 | 1 | 2;
+  field_type?: string;
+  rounding?: 0 | 1;
+  quantity_ledger?: boolean;
+  currency?: string;
+  required?: boolean;
+  boolean_ledger?: 0 | 1 | 2;
+  linked_value?: LinkedValueDefinition | null;
 };
 export type CreateTableRequest = {
   table_name: string;
