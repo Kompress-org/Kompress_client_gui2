@@ -356,11 +356,6 @@ export default function AccountingPage() {
     if (selected) setPeriodStart(nextDate(selected.period_end));
   }
 
-  function showTrialBalance(id: string) {
-    setSelectedPeriodId(id);
-    setActiveTab("trial");
-  }
-
   function confirmTransferGeneration() {
     if (!selectedPeriod) return;
     setConfirmAction({
@@ -500,7 +495,10 @@ export default function AccountingPage() {
             busy={busy}
             allPeriodsClosed={allPeriodsClosed}
             onConfigure={() => void openConfigure()}
-            onSelect={showTrialBalance}
+            onSelect={(id) => {
+              setSelectedPeriodId(id);
+              setActiveTab("trial");
+            }}
             onConfirm={setConfirmAction}
             locale={language}
             t={t}

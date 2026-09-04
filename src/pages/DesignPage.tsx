@@ -1,5 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -203,8 +203,8 @@ export default function DesignPage() {
   const normalizedDeleteProfileConfirmation = normalizeDeleteConfirmation(deleteProfileConfirmation);
   const normalizedDeleteProfileTarget = normalizeDeleteConfirmation(profile);
 
-  const canAdjustDefinition = useMemo(() => !isSystemTable && !hasData, [isSystemTable, hasData]);
-  const tableIsWritable = useMemo(() => !isSystemTable, [isSystemTable]);
+  const canAdjustDefinition = !isSystemTable && !hasData;
+  const tableIsWritable = !isSystemTable;
   const presentationColumns = useMemo(() => {
     const columnsById = new Map(columns.map((column) => [column.column_id, column]));
     return stagedColumnOrder.map((columnId) => columnsById.get(columnId)).filter((column): column is DetailColumn => !!column);
@@ -745,11 +745,6 @@ export default function DesignPage() {
     setNewRounded(false);
     setError("");
     setOk(tr("msg-column-staged"));
-  }
-
-  function submitNewColumn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    stageColumn();
   }
 
   function changeNewGroupType(value: string) {
@@ -1482,7 +1477,10 @@ export default function DesignPage() {
                   <CardDescription>{tr("design-add-column-description", { table })}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <form className="space-y-4" onSubmit={submitNewColumn}>
+                  <form className="space-y-4" onSubmit={(event) => {
+                    event.preventDefault();
+                    stageColumn();
+                  }}>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       <div className="space-y-1.5">
                         <Label htmlFor="new-column-name">{tr("td-column-name")}</Label>

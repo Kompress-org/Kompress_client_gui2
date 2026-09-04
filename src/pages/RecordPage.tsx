@@ -202,7 +202,6 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const archiveBlockedReason = archiveGuard({ viewingArchived, dirty });
   const recordAccess = tableCapabilities(auth.permissions, profile, table);
 
-  const handleGridDirtyChange = useCallback((nextDirty: boolean) => setGridDirty(nextDirty), []);
   const handleSaveStateChange = useCallback((saving: boolean, saveError: string) => {
     ws.updateRecordBuffer(buffer.key, { saving, saveError });
   }, [buffer.key, ws.updateRecordBuffer]);
@@ -1501,7 +1500,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           profile={profile}
           table={table}
           openedRecordId={recordId}
-          onDirtyChange={handleGridDirtyChange}
+          onDirtyChange={setGridDirty}
           onSaveStateChange={handleSaveStateChange}
           canInsert={recordAccess.canInsert}
           canUpdate={recordAccess.canUpdate}
