@@ -1459,9 +1459,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   if (viewMode === "grid") {
     return (
       <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
-        <div
-          className="sticky top-10 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-sm backdrop-blur"
-        >
+        <div className="sticky top-10 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
           <Button
             type="button"
             variant="ghost"
@@ -1618,9 +1616,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             {toolsOpen ? tr("msg-hide") : tr("gui-more")}
           </Button>
           {recordFilter && (
-            <span
-              className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200"
-            >
+            <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">
               {tr("msg-filtered")}
               {recordFilter.limited ? tr("msg-first-2-000") : ""}
             </span>
@@ -1900,9 +1896,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       )}
 
       {conflictReady && !viewingArchived && (
-        <Alert
-          className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2"
-        >
+        <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
           <div className="text-xs">
             <AlertTitle className="text-xs">{tr("gui-draft-rebased")}</AlertTitle>
             <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">
@@ -1965,9 +1959,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         </Alert>
       )}
       {confirmArchive && !viewingArchived && (
-        <Alert
-          className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2"
-        >
+        <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
           <div className="text-xs">
             <AlertTitle className="text-xs">{tr("msg-archive-version")}{recordId}?</AlertTitle>
             <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">
@@ -2020,9 +2012,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           ) : (
             <div data-has-ledger={tableHasLedger || undefined} className="record-form-layout grid">
               <section className="min-w-0">
-                <div
-                  className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
-                >
+                <div className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   {tr("record-inspector-heading")}
                 </div>
                 <div className="divide-y">
@@ -2068,9 +2058,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                             {f.diagnostic && (
                               <Tooltip delayDuration={0}>
                                 <TooltipTrigger asChild>
-                                  <span
-                                    className="inline-flex h-8 w-8 -my-2 cursor-help items-center justify-center rounded hover:bg-muted"
-                                  >
+                                  <span className="inline-flex h-8 w-8 -my-2 cursor-help items-center justify-center rounded hover:bg-muted">
                                     {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-4 w-4 text-amber-500" /> : <CircleAlert className="h-4 w-4 text-destructive" />}
                                   </span>
                                 </TooltipTrigger>
@@ -2170,9 +2158,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                               </Button>
                             </div>
                           ) : (
-                            <div
-                              className={f.def.isLink ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}
-                            >
+                            <div className={f.def.isLink ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                               <div
                                 className={`min-w-0 flex-1 truncate text-sm ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`}
                                 title={f.linkDisplay ?? f.displayValue}
@@ -2213,9 +2199,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                   aria-label={tr("gui-ledger-2")}
                 >
                   <div className="flex min-h-9 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2">
-                    <h2
-                      className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
-                    >
+                    <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                       {tr("gui-ledger-2")}
                     </h2>
                     {ledgerFullscreen && (
@@ -2276,9 +2260,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                     ) : (
                       <div className="space-y-4 text-xs">
                         {(journalPreview.name || journalPreview.accountingDate || journalPreview.currency) && (
-                          <div
-                            className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground"
-                          >
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                             {journalPreview.name && (
                               <span className="truncate font-medium text-foreground">
                                 {journalPreview.name}
@@ -2297,9 +2279,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                         )}
 
                         <div className="border-y">
-                          <div
-                            className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] gap-3 border-b bg-muted/20 px-2 py-1.5 font-medium text-muted-foreground"
-                          >
+                          <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] gap-3 border-b bg-muted/20 px-2 py-1.5 font-medium text-muted-foreground">
                             <span>{tr("record-ledger-account")}</span>
                             <span className="text-right">{tr("gui-debit")}</span>
                             <span className="text-right">{tr("gui-credit")}</span>
@@ -2357,9 +2337,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
                   {journalPreview && ledgerMatchesCurrent && !journalLoading && !journalError && (
                     <div className="border-t bg-muted/20 px-6 py-2.5 text-xs tabular-nums">
-                      <div
-                        className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3"
-                      >
+                      <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3">
                         <div className="font-semibold">{tr("record-ledger-total")}</div>
                         <div className="whitespace-nowrap text-right font-semibold">
                           {journalPreview.totalDebit}
@@ -2408,9 +2386,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           if (!open) setConflictState(null);
         }}
       >
-        <DialogContent
-          className="grid max-h-[calc(100dvh-2rem)] max-w-4xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
-        >
+        <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-4xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
           <DialogHeader>
             <DialogTitle>{tr("gui-review-concurrent-changes")}</DialogTitle>
             <DialogDescription>
@@ -2442,9 +2418,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                       </div>
                       <div className="grid gap-2 sm:grid-cols-2">
                         <div className="min-w-0 rounded bg-muted/40 p-2">
-                          <div
-                            className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
-                          >
+                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                             {tr("gui-your-draft")}
                           </div>
                           <div className="mt-1 break-words whitespace-pre-wrap text-sm">
@@ -2452,9 +2426,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                           </div>
                         </div>
                         <div className="min-w-0 rounded bg-muted/40 p-2">
-                          <div
-                            className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
-                          >
+                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                             {tr("gui-current-server")}
                           </div>
                           <div className="mt-1 break-words whitespace-pre-wrap text-sm">

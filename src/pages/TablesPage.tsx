@@ -470,9 +470,7 @@ export default function TablesPage() {
 
       {!emptyProfiles && (
         <Card>
-          <CardHeader
-            className="flex flex-col items-stretch gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between"
-          >
+          <CardHeader className="flex flex-col items-stretch gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <CardTitle className="text-base">{tr("gui-catalog")}</CardTitle>
               <CardDescription>
@@ -481,9 +479,7 @@ export default function TablesPage() {
               </CardDescription>
             </div>
             <div className="relative w-full max-w-none sm:max-w-xs">
-              <SearchX
-                className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden"
-              />
+              <SearchX className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden" />
               <Input
                 placeholder={tr("gui-filter-tables")}
                 value={q}
@@ -767,9 +763,7 @@ export default function TablesPage() {
                         )}
                       </section>
 
-                      <section
-                        className="rounded-md border bg-card p-3 space-y-1 sm:col-span-2 lg:col-span-1"
-                      >
+                      <section className="rounded-md border bg-card p-3 space-y-1 sm:col-span-2 lg:col-span-1">
                         <h5 className="font-medium">{tr("gui-record-navigation")}</h5>
                         {inspectSetup.navigation.state === "available" ? (
                           <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-muted-foreground">
@@ -809,9 +803,7 @@ export default function TablesPage() {
                         </span>
                       </div>
                       {inspectSetup.columns.length === 0 ? (
-                        <div
-                          className="rounded-md border border-dashed p-4 text-center text-muted-foreground"
-                        >
+                        <div className="rounded-md border border-dashed p-4 text-center text-muted-foreground">
                           {tr("gui-no-valid-column-metadata-is-available-for-this-table")}
                         </div>
                       ) : (

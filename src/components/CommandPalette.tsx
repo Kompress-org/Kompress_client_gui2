@@ -129,9 +129,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
       >
         <Search className="h-3.5 w-3.5" />
         <span className="hidden md:inline">{tr("gui-search-commands")}</span>
-        <kbd
-          className="ml-auto hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[10px] lg:inline"
-        >
+        <kbd className="ml-auto hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[10px] lg:inline">
           {tr("gui-k")}
         </kbd>
       </Button>

@@ -35,9 +35,7 @@ export function ThemePreviewCard({
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 whitespace-normal break-words text-sm font-semibold">{label}</span>
         {selected && (
-          <span
-            className="text-[0.625rem] font-medium px-1.5 py-0.5 rounded bg-primary text-primary-foreground"
-          >
+          <span className="text-[0.625rem] font-medium px-1.5 py-0.5 rounded bg-primary text-primary-foreground">
             {tr("gui-saved")}
           </span>
         )}

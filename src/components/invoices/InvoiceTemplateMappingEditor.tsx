@@ -281,9 +281,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                     const sourceTable = props.sourceTables.find((candidate) => candidate.name === selectedSource);
                     return (
                       <div key={group} className="space-y-2 rounded-md border bg-background p-3">
-                        <div
-                          className="grid items-end gap-2 md:grid-cols-[minmax(10rem,0.7fr)_minmax(12rem,1fr)]"
-                        >
+                        <div className="grid items-end gap-2 md:grid-cols-[minmax(10rem,0.7fr)_minmax(12rem,1fr)]">
                           <div>
                             <p className="text-sm font-medium">
                               <code>{group}.*</code>
@@ -484,9 +482,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                   {tr("builder-row-display-hint").replace(/<\/?code>/g, "")}
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  <Label
-                    className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
-                  >
+                  <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
                     <Checkbox
                       checked={rowDisplayColumns.length === 0}
                       onCheckedChange={() => toggleRowDisplay(table.scope, "id")}

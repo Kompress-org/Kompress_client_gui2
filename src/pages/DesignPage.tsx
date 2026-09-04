@@ -1963,9 +1963,7 @@ export default function DesignPage() {
                   data-presentation-column={col.column_id}
                 >
                   {columnDropTarget?.id === col.column_id && draggedColumn !== col.column_id && (
-                    <div
-                      className={`pointer-events-none absolute inset-x-0 h-0.5 bg-primary ${columnDropTarget.after ? "-bottom-1.5" : "-top-1.5"}`}
-                    />
+                    <div className={`pointer-events-none absolute inset-x-0 h-0.5 bg-primary ${columnDropTarget.after ? "-bottom-1.5" : "-top-1.5"}`} />
                   )}
                   <Button
                     type="button"
@@ -2081,9 +2079,7 @@ export default function DesignPage() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    <Label
-                      className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
-                    >
+                    <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
                       <Checkbox
                         checked={stagedRowDisplayColumns.length === 0}
                         disabled={busy || !tableIsWritable}
@@ -2226,9 +2222,7 @@ export default function DesignPage() {
                 <div className="space-y-2 rounded-md border p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium">{tr("blueprint-plan")}</span>
-                    <Badge
-                      variant={Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport) ? "secondary" : "destructive"}
-                    >
+                    <Badge variant={Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport) ? "secondary" : "destructive"}>
                       {Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport) ? tr("blueprint-ready") : tr("blueprint-conflicts")}
                     </Badge>
                   </div>
@@ -2282,9 +2276,7 @@ export default function DesignPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label>{tr("copy-source-profile")}</Label>
-                  <div
-                    className="flex h-10 items-center rounded-md border bg-muted/30 px-3 text-sm font-medium"
-                  >
+                  <div className="flex h-10 items-center rounded-md border bg-muted/30 px-3 text-sm font-medium">
                     {profile}
                   </div>
                 </div>
@@ -2358,9 +2350,7 @@ export default function DesignPage() {
                   </Button>
                 </div>
                 {copyAvailableTables.length > 0 ? (
-                  <div
-                    className="grid max-h-56 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-2 lg:grid-cols-3"
-                  >
+                  <div className="grid max-h-56 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-2 lg:grid-cols-3">
                     {copyAvailableTables.map((candidate) => {
                       const checked = copySelectedTables.includes(candidate);
                       const conflict = copyTargetTables.includes(candidate);
@@ -2467,9 +2457,7 @@ export default function DesignPage() {
                   <Label htmlFor="delete-table-confirmation">
                     {tr("dynamic-type-table-to-confirm-deletion", { table: normalizedDeleteTarget })}
                   </Label>
-                  <code
-                    className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all"
-                  >
+                  <code className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">
                     {normalizedDeleteTarget}
                   </code>
                 </div>
@@ -2512,9 +2500,7 @@ export default function DesignPage() {
                   <Label htmlFor="delete-profile-confirmation">
                     {tr("dynamic-type-profile-to-confirm-deletion", { profile: normalizedDeleteProfileTarget })}
                   </Label>
-                  <code
-                    className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all"
-                  >
+                  <code className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">
                     {normalizedDeleteProfileTarget}
                   </code>
                 </div>
@@ -2623,9 +2609,7 @@ export default function DesignPage() {
                 </div>
                 {selectedCatalogueTemplate && (
                   <div className="flex flex-wrap gap-1.5 text-xs">
-                    <Badge
-                      variant={isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? "default" : "outline"}
-                    >
+                    <Badge variant={isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? "default" : "outline"}>
                       {isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? tr("invoice-template-enabled") : tr("invoice-template-not-enabled")}
                     </Badge>
                     <Badge variant="outline">
@@ -2660,9 +2644,7 @@ export default function DesignPage() {
                 )}
               </section>
 
-              <div
-                className="flex items-center gap-3 text-xs font-medium uppercase tracking-wide text-muted-foreground"
-              >
+              <div className="flex items-center gap-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 <span className="h-px flex-1 bg-border" />
                 {tr("invoice-or-import-new")}
                 <span className="h-px flex-1 bg-border" />
@@ -2792,9 +2774,7 @@ export default function DesignPage() {
                     className="w-full sm:w-[200px]"
                   />
                   {typstStatus && (
-                    <p
-                      className={`text-xs ${typstStatus.available ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}
-                    >
+                    <p className={`text-xs ${typstStatus.available ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
                       {typstStatus.available
                         ? tr("invoice-typst-ready", { version: typstStatus.version })
                         : tr("invoice-typst-unavailable", { error: typstStatus.error })}

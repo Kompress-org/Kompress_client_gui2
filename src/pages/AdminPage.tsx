@@ -314,9 +314,7 @@ export default function AdminPage() {
       {loading ? (
         <Skeleton className="min-h-[320px] w-full flex-1 lg:min-h-0" />
       ) : (
-        <Card
-          className="grid min-h-[480px] grid-cols-1 gap-0 overflow-hidden py-0 lg:grid-cols-[0.8fr_1fr_1.2fr]"
-        >
+        <Card className="grid min-h-[480px] grid-cols-1 gap-0 overflow-hidden py-0 lg:grid-cols-[0.8fr_1fr_1.2fr]">
           {/* Profiles */}
           <section className="flex min-h-0 min-w-0 flex-col gap-4 py-4">
             <CardHeader className="px-4 pb-2">
@@ -335,9 +333,7 @@ export default function AdminPage() {
                       className={`flex min-w-0 w-full flex-wrap items-center gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedProfile === p.scope ? "bg-accent" : ""}`}
                     >
                       {p.global ? <Globe className="h-4 w-4 text-primary shrink-0" /> : <Database className="h-4 w-4 text-muted-foreground shrink-0" />}
-                      <span
-                        className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary" : ""}`}
-                      >
+                      <span className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary" : ""}`}>
                         {p.label}
                       </span>
                       {p.global && (
@@ -385,9 +381,7 @@ export default function AdminPage() {
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-4">
               {!selectedProfile ? (
-                <div
-                  className="flex min-h-[240px] flex-1 items-center justify-center text-center text-sm text-muted-foreground"
-                >
+                <div className="flex min-h-[240px] flex-1 items-center justify-center text-center text-sm text-muted-foreground">
                   {tr("gui-select-a-profile-to-browse-its-tables")}
                 </div>
               ) : (
@@ -400,9 +394,7 @@ export default function AdminPage() {
                         className={`flex min-w-0 w-full flex-wrap items-start gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedTable === t.name ? "bg-accent" : ""}`}
                       >
                         <div className="flex-1 min-w-0">
-                          <div
-                            className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary" : ""}`}
-                          >
+                          <div className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary" : ""}`}>
                             {t.name}
                             {" "}
                             {t.global ? (

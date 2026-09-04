@@ -238,9 +238,7 @@ export default function RatesPage() {
                 <div key={b.batch_id} className="rounded-lg border p-3 space-y-1">
                   <div className="flex flex-wrap gap-2 text-xs">
                     <span className="font-semibold">#{b.batch_id}</span>
-                    <Badge
-                      variant={b.status === "succeeded" ? "default" : b.status === "failed" ? "destructive" : "secondary"}
-                    >
+                    <Badge variant={b.status === "succeeded" ? "default" : b.status === "failed" ? "destructive" : "secondary"}>
                       {b.status === "succeeded"
                         ? tr("ecb-batch-succeeded")
                         : b.status === "failed"

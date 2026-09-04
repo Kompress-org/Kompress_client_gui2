@@ -122,9 +122,7 @@ function OperationCard({ operation }: { operation: Operation }) {
         <CardDescription>{operation.message}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <Badge
-          variant={operation.status === 3 ? "destructive" : operation.status === 2 ? "default" : "secondary"}
-        >
+        <Badge variant={operation.status === 3 ? "destructive" : operation.status === 2 ? "default" : "secondary"}>
           {operation.status === 1 ? tr("server-running") : operation.status === 2 ? tr("server-succeeded") : tr("server-failed")}
         </Badge>
         {operation.artifact_path && (
@@ -425,9 +423,7 @@ export default function ServerPage() {
                   className="mt-1 h-auto px-1 py-1"
                   onClick={() => setSearchDetailsOpen((open) => !open)}
                 >
-                  <ChevronDown
-                    className={`mr-1 h-4 w-4 transition-transform ${searchDetailsOpen ? "" : "-rotate-90"}`}
-                  />
+                  <ChevronDown className={`mr-1 h-4 w-4 transition-transform ${searchDetailsOpen ? "" : "-rotate-90"}`} />
                   {tr(searchDetailsOpen ? "server-hide-search-details" : "server-show-search-details")}
                 </Button>
               </div>
@@ -701,9 +697,7 @@ export default function ServerPage() {
                 <Collapsible open={storageDetailsOpen} onOpenChange={setStorageDetailsOpen}>
                   <CollapsibleTrigger asChild>
                     <Button type="button" variant="ghost" size="sm" className="px-2">
-                      <ChevronDown
-                        className={`mr-1 h-4 w-4 transition-transform ${storageDetailsOpen ? "" : "-rotate-90"}`}
-                      />
+                      <ChevronDown className={`mr-1 h-4 w-4 transition-transform ${storageDetailsOpen ? "" : "-rotate-90"}`} />
                       {tr(storageDetailsOpen ? "server-hide-storage-details" : "server-show-storage-details")}
                     </Button>
                   </CollapsibleTrigger>

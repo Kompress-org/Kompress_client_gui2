@@ -338,9 +338,7 @@ export default function AnalyticsPage() {
                         variant="ghost"
                         className="h-auto min-w-0 flex-1 flex-wrap justify-start whitespace-normal px-2 py-1 text-left"
                       >
-                        <ChevronDown
-                          className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`}
-                        />
+                        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
                         <code className="min-w-0 break-all text-sm font-semibold">{table.name}</code>
                         <span className="min-w-0 break-words text-xs text-muted-foreground">
                           {table.columns.length}
@@ -461,9 +459,7 @@ export default function AnalyticsPage() {
       )}
       {catalog.length === 0 && !catalogBusy && profile && (
         <Card className="border-dashed">
-          <CardContent
-            className="py-8 text-center text-sm text-muted-foreground flex flex-col items-center gap-2"
-          >
+          <CardContent className="py-8 text-center text-sm text-muted-foreground flex flex-col items-center gap-2">
             <Search className="h-6 w-6" />
             {tr("gui-no-tables-in-this-profile-s-analytics-catalog-load-the-")}
           </CardContent>
@@ -554,9 +550,7 @@ export default function AnalyticsPage() {
                   </Button>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
-                  <pre
-                    className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-[11px]"
-                  >
+                  <pre className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-[11px]">
                     {JSON.stringify(chartOption, null, 2)}
                   </pre>
                 </CollapsibleContent>
@@ -564,9 +558,7 @@ export default function AnalyticsPage() {
               <Separator />
             </>
           )}
-          <div
-            className="max-h-[min(32rem,60vh)] max-w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border"
-          >
+          <div className="max-h-[min(32rem,60vh)] max-w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border">
             <Table className="min-w-max">
               <TableHeader>
                 <TableRow>

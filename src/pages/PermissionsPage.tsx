@@ -842,9 +842,7 @@ export default function PermissionsPage() {
                     : "bg-muted/50 text-muted-foreground"
                 }`}
               >
-                <Badge
-                  variant={permissionExplanation.state === "denied" ? "destructive" : permissionExplanation.state === "unavailable" ? "secondary" : "default"}
-                >
+                <Badge variant={permissionExplanation.state === "denied" ? "destructive" : permissionExplanation.state === "unavailable" ? "secondary" : "default"}>
                   {permissionExplanation.label}
                 </Badge>
                 <span>{permissionExplanation.explanation}</span>

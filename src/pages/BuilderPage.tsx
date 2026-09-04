@@ -351,9 +351,7 @@ export default function BuilderPage() {
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Label
-              className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
-            >
+            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
               <Checkbox
                 checked={global}
                 onCheckedChange={(v) => {
@@ -364,9 +362,7 @@ export default function BuilderPage() {
               />
               {tr("gui-shared-globally")}
             </Label>
-            <Label
-              className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
-            >
+            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
               <Checkbox
                 checked={newProfile}
                 onCheckedChange={(v) => {
@@ -829,9 +825,7 @@ export default function BuilderPage() {
                   </div>
                 ))}
                 {String(col.field_type).toLowerCase() === "accounting" && (
-                  <div
-                    className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8"
-                  >
+                  <div className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8">
                     <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">
                       ↳ account_id
                       {generatedAliases.account?.trim() && (
@@ -891,9 +885,7 @@ export default function BuilderPage() {
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <Label
-              className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
-            >
+            <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
               <Checkbox
                 checked={rowDisplayColumns.length === 0}
                 onCheckedChange={() => toggleRowDisplay("id")}

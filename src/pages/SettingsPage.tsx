@@ -385,9 +385,7 @@ export default function SettingsPage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold tracking-tight">{t("settings-title")}</h1>
           <p className="text-sm text-muted-foreground">{t("settings-description")}</p>
-          <p
-            className={`mt-1 text-xs ${isDirty ? "font-medium text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}
-          >
+          <p className={`mt-1 text-xs ${isDirty ? "font-medium text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
             {!loaded ? (settingsLoadError ? t("settings-unavailable") : t("settings-loading")) : isDirty ? t("settings-unsaved") : t("settings-saved")}
           </p>
         </div>

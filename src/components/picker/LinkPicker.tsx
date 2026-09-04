@@ -131,9 +131,7 @@ export function LinkPicker({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
-      >
+      <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
         <DialogHeader>
           <DialogTitle>{tr("msg-choose")}{fieldName || targetTable}</DialogTitle>
           <DialogDescription>
@@ -317,9 +315,7 @@ export function WorkspacePicker({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
-      >
+      <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
         <DialogHeader>
           <DialogTitle>{tr("gui-workspace-search")}</DialogTitle>
           <DialogDescription>{tr("gui-search-across-all-tables-in-the-workspace")}</DialogDescription>

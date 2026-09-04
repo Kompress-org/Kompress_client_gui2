@@ -415,9 +415,7 @@ export default function DocumentsPage() {
                           <div className="text-sm font-medium truncate">
                             {d.label ?? (invoiceNumber ? tr("documents-invoice-label", { number: invoiceNumber }) : tr("dynamic-document-id", { id }))}
                           </div>
-                          <div
-                            className="flex min-w-0 flex-wrap gap-x-2 whitespace-normal break-all [overflow-wrap:anywhere] text-xs text-muted-foreground"
-                          >
+                          <div className="flex min-w-0 flex-wrap gap-x-2 whitespace-normal break-all [overflow-wrap:anywhere] text-xs text-muted-foreground">
                             {tr("msg-v")}
                             {version}
                             {" · "}

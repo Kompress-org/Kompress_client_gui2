@@ -167,9 +167,7 @@ export default function ExportPage() {
                   {previewTableHeaders.join(" , ")}
                 </div>
               )}
-              <div
-                className="max-h-[380px] min-w-0 max-w-full overflow-x-hidden overflow-y-auto rounded-lg border"
-              >
+              <div className="max-h-[380px] min-w-0 max-w-full overflow-x-hidden overflow-y-auto rounded-lg border">
                 <Table>
                   <TableHeader className="sticky top-0 bg-card z-10">
                     <TableRow>

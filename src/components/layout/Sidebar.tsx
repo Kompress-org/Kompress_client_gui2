@@ -193,13 +193,9 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           : "w-full max-w-none"
       )}
     >
-      <div
-        className={cn("flex h-11 shrink-0 items-center border-b border-white/10", collapsed ? "justify-center" : "gap-2 px-3")}
-      >
+      <div className={cn("flex h-11 shrink-0 items-center border-b border-white/10", collapsed ? "justify-center" : "gap-2 px-3")}>
         {!collapsed && (
-          <div
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white font-bold text-sidebar"
-          >
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white font-bold text-sidebar">
             {tr("gui-k-2")}
           </div>
         )}
@@ -249,9 +245,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           {visibleAccountant.length > 0 && (
             <>
               <Separator className="my-1 bg-white/10" />
-              <div
-                className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60"
-              >
+              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
                 {t("nav-data-reports")}
               </div>
               <nav className="space-y-0.5">
@@ -263,9 +257,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           {visibleAdmin.length > 0 && (
             <>
               <Separator className="my-1 bg-white/10" />
-              <div
-                className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60"
-              >
+              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
                 {t("nav-management")}
               </div>
               <nav className="space-y-0.5">

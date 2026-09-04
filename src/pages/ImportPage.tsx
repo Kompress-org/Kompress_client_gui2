@@ -552,9 +552,7 @@ export default function ImportPage() {
                             : target ? "border-green-500/60 bg-green-500/5" : "hover:bg-muted"}`}
                         >
                           {selected && (
-                            <span
-                              className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9px] font-semibold text-primary-foreground"
-                            >
+                            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9px] font-semibold text-primary-foreground">
                               {selectedSourceOrder.get(source.position)}
                             </span>
                           )}
@@ -747,9 +745,7 @@ export default function ImportPage() {
               <details className="rounded-lg border p-3">
                 <summary className="cursor-pointer font-medium">{tr("import-prepared-csv")}</summary>
                 <p className="mt-2 text-xs text-muted-foreground">{tr("import-prepared-csv-hint")}</p>
-                <pre
-                  className="mt-2 max-h-[300px] overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs"
-                >
+                <pre className="mt-2 max-h-[300px] overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs">
                   {preview.csv}
                 </pre>
               </details>

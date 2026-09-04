@@ -390,9 +390,7 @@ export default function LogicPage() {
                   disabled={busy || columnsBusy}
                 >
                   <SelectTrigger id="logic-target" className="w-full">
-                    <SelectValue
-                      placeholder={columnsBusy ? tr("msg-loading-columns") : tr("msg-choose-a-target-column-2")}
-                    />
+                    <SelectValue placeholder={columnsBusy ? tr("msg-loading-columns") : tr("msg-choose-a-target-column-2")} />
                   </SelectTrigger>
                   <SelectContent>
                     {columns.map((column) => (

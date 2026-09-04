@@ -286,9 +286,7 @@ export default function ErrorsPage() {
                               </div>
                             </div>
                             <div className="mb-1 text-xs font-medium">{t("errors-detail")}</div>
-                            <pre
-                              className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-background p-3 text-xs"
-                            >
+                            <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-background p-3 text-xs">
                               {entry.detail}
                             </pre>
                           </TableCell>

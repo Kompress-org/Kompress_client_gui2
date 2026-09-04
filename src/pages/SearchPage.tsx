@@ -406,9 +406,7 @@ export default function SearchPage() {
                 aria-label={tr("gui-search-results")}
                 className="hidden rounded-md border overflow-hidden md:block"
               >
-                <ScrollArea
-                  className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain"
-                >
+                <ScrollArea className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
                   <Table>
                     <TableHeader className="sticky top-0 bg-card z-10">
                       <TableRow>

@@ -85,9 +85,7 @@ export default function LoginPage() {
             <CardTitle className="break-words text-2xl leading-tight">{t("login-welcome")}</CardTitle>
             <CardDescription className="break-words">{t("login-description")}</CardDescription>
           </CardHeader>
-          <CardContent
-            className={`min-w-0 px-[24px] ${conn.status !== "ready" ? "grid gap-[20px] lg:grid-cols-2 lg:items-start" : "mx-auto w-full max-w-[620px]"}`}
-          >
+          <CardContent className={`min-w-0 px-[24px] ${conn.status !== "ready" ? "grid gap-[20px] lg:grid-cols-2 lg:items-start" : "mx-auto w-full max-w-[620px]"}`}>
             {conn.status !== "ready" && (
               <div className="min-w-0 space-y-[12px] rounded-lg border bg-muted/40 p-[16px]">
                 <div className="space-y-[4px]">

@@ -215,9 +215,7 @@ export default function HistoryPage() {
             </div>
           ) : (
             <div className="rounded-md border overflow-hidden">
-              <ScrollArea
-                className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain"
-              >
+              <ScrollArea className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
                 <Table>
                   <TableHeader className="sticky top-0 bg-card z-10">
                     <TableRow>
@@ -283,9 +281,7 @@ export default function HistoryPage() {
             </DialogDescription>
           </DialogHeader>
           <Separator />
-          <div
-            className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-md border bg-muted/40 p-3 text-sm sm:grid-cols-2 md:grid-cols-3"
-          >
+          <div className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-md border bg-muted/40 p-3 text-sm sm:grid-cols-2 md:grid-cols-3">
             <div>
               <p className="text-xs text-muted-foreground">{tr("analytics-profile")}</p>
               <p className="font-medium break-all">{previewMeta?.profile_name ?? "—"}</p>
@@ -309,9 +305,7 @@ export default function HistoryPage() {
               <p className="font-medium break-words">{previewMeta?.archived_at || "—"}</p>
             </div>
           </div>
-          <ScrollArea
-            className="flex-1 min-h-0 overscroll-contain pr-3 [&_[data-slot=scroll-area-viewport]]:overscroll-contain"
-          >
+          <ScrollArea className="flex-1 min-h-0 overscroll-contain pr-3 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
             {previewState.status === "loading" && (
               <div className="space-y-2 py-2">
                 <Skeleton className="h-12 w-full" />
@@ -376,9 +370,7 @@ export default function HistoryPage() {
                     </Button>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
-                    <pre
-                      className="mt-2 rounded-lg border bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-words"
-                    >
+                    <pre className="mt-2 rounded-lg border bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-words">
                       {JSON.stringify(previewState.payload.raw, null, 2)}
                     </pre>
                   </CollapsibleContent>
