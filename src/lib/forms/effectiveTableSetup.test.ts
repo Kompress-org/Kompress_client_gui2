@@ -92,11 +92,11 @@ test("normalizes form visibility and excludes hidden columns from carry settings
 });
 
 test("resolves profile aliases without choosing between conflicting owners", () => {
-  assert.deepEqual(resolveProfileAlias({ profile_name: "", profileName: "__global" }, "branch"), {
-    profile: "__global",
+  assert.deepEqual(resolveProfileAlias({ profile_name: "", profileName: "global" }, "branch"), {
+    profile: "global",
     conflict: false,
     malformed: false,
-    values: ["__global"],
+    values: ["global"],
   });
   assert.deepEqual(resolveProfileAlias({ profile_name: "north", profileName: "south" }, "branch"), {
     profile: "branch",
@@ -104,11 +104,11 @@ test("resolves profile aliases without choosing between conflicting owners", () 
     malformed: false,
     values: ["north", "south"],
   });
-  assert.deepEqual(resolveProfileAlias({ profile_name: 42, profileName: "__global" }, "branch"), {
-    profile: "__global",
+  assert.deepEqual(resolveProfileAlias({ profile_name: 42, profileName: "global" }, "branch"), {
+    profile: "global",
     conflict: false,
     malformed: true,
-    values: ["__global"],
+    values: ["global"],
   });
 
   const conflictingDetails = setup({
@@ -174,14 +174,14 @@ test("positive camelCase aliases win while contradictory aliases mark their sour
     profileDetails: { tables: [{
       name: "invoices",
       profile_name: "",
-      profileName: "__global",
+      profileName: "global",
       columns: [{ name: "mixed", field_type: "", fieldType: "decimal" }],
     }] },
   });
 
   assert.equal(result.sources.structure, "malformed");
   assert.equal(result.sources.profileDetails, "available");
-  assert.equal(result.ownerProfile, "__global");
+  assert.equal(result.ownerProfile, "global");
   assert.deepEqual(result.columns[0], {
     name: "mixed",
     logicalType: "decimal",

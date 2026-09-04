@@ -198,7 +198,7 @@ export const api = {
 
   listProfiles: () => invoke<string[]>("list_profiles"),
   getProfileTree: () => invoke<any>("get_profile_tree"),
-  getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName: profileName === "__global" ? undefined : profileName }),
+  getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName: profileName === "global" ? undefined : profileName }),
   getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
   getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),
 
