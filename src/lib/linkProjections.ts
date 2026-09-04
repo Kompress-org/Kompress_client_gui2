@@ -14,7 +14,7 @@ export type ProjectionLink = {
   target: string;
 };
 
-const PROJECTION_ATOMIC_TYPES = new Set([
+const PROJECTION_SOURCE_TYPES = new Set([
   "text",
   "account_group",
   "account_balance_side",
@@ -36,6 +36,16 @@ const PROJECTION_ATOMIC_TYPES = new Set([
   "gtin_12",
   "gtin_13",
   "gtin_14",
+  "phone",
+  "phone_extension",
+  "phone_type",
+  "phone_country",
+  "phone_calling_code",
+  "iban",
+  "iban_country",
+  "iban_bban",
+  "iban_bank_identifier",
+  "iban_branch_identifier",
 ]);
 
 export function linkTargetFromFieldType(fieldType: unknown): string {
@@ -77,14 +87,9 @@ export function linkTargetsFromCatalog(catalog: any, currentTable = "", sourceIs
 export function projectionSourceTablesFromDetails(details: any, linkTargets: string[]): ProjectionSourceTable[] {
   const allowedTargets = new Set(linkTargets);
   return (details?.tables ?? []).filter((table: any) => allowedTargets.has(String(table.name))).map((table: any) => {
-    const behaviors = table.column_behaviors ?? table.columnBehaviors ?? {};
     const columns = (table.columns ?? []).filter((column: any) => {
-      const behavior = behaviors[column.name] ?? {};
       const fieldType = String(column.field_type ?? column.fieldType ?? column.type ?? "").trim().toLowerCase();
-      const generatedFrom = String(behavior.generated_from ?? behavior.generatedFrom ?? column.generated_from ?? column.generatedFrom ?? "");
-      const quantityLedger = !!(column.quantity_ledger ?? column.quantityLedger ?? behavior.quantity_ledger ?? behavior.quantityLedger);
-      const booleanLedger = Number(column.boolean_ledger ?? column.booleanLedger ?? behavior.boolean_ledger ?? behavior.booleanLedger ?? 0);
-      return PROJECTION_ATOMIC_TYPES.has(fieldType) && !column.linked_value && !generatedFrom.includes(".") && !quantityLedger && booleanLedger === 0;
+      return PROJECTION_SOURCE_TYPES.has(fieldType) || !!linkTargetFromFieldType(fieldType);
     }).map((column: any) => ({
       name: String(column.name),
       fieldType: String(column.field_type ?? column.fieldType ?? column.type ?? "text"),

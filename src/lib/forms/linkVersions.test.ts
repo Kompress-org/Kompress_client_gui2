@@ -23,6 +23,14 @@ function form(): FormStateShape {
   } as unknown as FormStateShape;
 }
 
+test("a copied FK cannot accept a version independently of its owning link", () => {
+  const state = form();
+  state.fields[0].linkedValue = { linkColumn: "owner", sourceColumn: "customer" };
+  hydrateSavedLinks(state);
+  assert.equal(state.linkDisplayMap[0], "Old name");
+  assert.deepEqual(newerLinkedValues(state), []);
+});
+
 test("saved links hydrate from their saved version and expose the latest separately", () => {
   const state = form();
   hydrateSavedLinks(state);

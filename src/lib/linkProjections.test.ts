@@ -13,7 +13,7 @@ test("multiple FK columns to one table remain separate, including dotted names",
   assert.equal(projectionLinkFromColumn({ linked_value: { link_column: "primary.link", source_column: "address.v2" } }), "primary.link");
 });
 
-test("source picker excludes linked values and ledger-backed columns", () => {
+test("source picker includes chained, FK, ledger and compound stored values", () => {
   const sources = projectionSourceTablesFromDetails({ tables: [{
     name: "warehouses",
     columns: [
@@ -21,7 +21,14 @@ test("source picker excludes linked values and ledger-backed columns", () => {
       { name: "copy", field_type: "text", linked_value: { link_column: "other", source_column: "text" } },
       { name: "stock", field_type: "numeric", quantity_ledger: true },
       { name: "flag", field_type: "boolean", boolean_ledger: 1 },
+      { name: "customer", field_type: "link(customers)" },
+      { name: "phone", field_type: "phone" },
+      { name: "phone_ext", field_type: "phone_extension" },
+      { name: "iban", field_type: "iban" },
+      { name: "iban_country", field_type: "iban_country" },
+      { name: "accounting", field_type: "accounting" },
+      { name: "unknown", field_type: "unknown_future_type" },
     ],
   }] }, ["warehouses"]);
-  assert.deepEqual(sources[0].columns.map((column) => column.name), ["address.v2"]);
+  assert.deepEqual(sources[0].columns.map((column) => column.name), ["address.v2", "copy", "stock", "flag", "customer", "phone", "phone_ext", "iban", "iban_country"]);
 });

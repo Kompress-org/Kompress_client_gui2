@@ -21,3 +21,20 @@ test("removing an FK includes only its own dependent linked-value columns", () =
 test("unknown column identities are rejected", () => {
   assert.equal(expandedRemovalIds(columns, [5]), null);
 });
+
+test("copied compound removal includes companions but leaves the owning FK", () => {
+  const compound = [...columns,
+    { column_id: "5", name: "Work.phone", generated_from: "primary.link.phone", linked_value: { link_column: "primary.link", source_column: "phone" } },
+    { column_id: "6", name: "Extension", generated_from: "Work.phone", linked_value: { link_column: "primary.link", source_column: "phone_ext" } },
+  ];
+  assert.deepEqual(expandedRemovalIds(compound, [5]), [5, 6]);
+  assert.deepEqual(expandedRemovalIds(compound, [6]), [5, 6]);
+});
+
+test("removal expands through a copied FK into its dependents", () => {
+  const chained = [...columns,
+    { column_id: "5", name: "copied.fk", generated_from: "primary.link.customer", linked_value: { link_column: "primary.link", source_column: "customer" } },
+    { column_id: "6", name: "Customer name", generated_from: "copied.fk.name", linked_value: { link_column: "copied.fk", source_column: "name" } },
+  ];
+  assert.deepEqual(expandedRemovalIds(chained, [1]), [1, 3, 5, 6]);
+});
