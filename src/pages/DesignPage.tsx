@@ -1,5 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -250,6 +250,25 @@ export default function DesignPage() {
   const newFromLinkColumn = availableFromLinks.find((column) => column.name === newFromLink);
   const newFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === newFromLinkColumn?.target)?.columns ?? [];
   const newAutomaticallyIndexed = isAutomaticallyIndexedFieldType(newConcreteType);
+  const newTypeRequiresCurrency = newTypeMeta.requires_currency || newTypeMeta.requiresCurrency;
+  const hasValidProjectionSource = availableFromLinks.some((column) => column.name === newFromLink)
+    && newFromSourceColumns.some((column) => column.name === newFromSource);
+  const canAddColumn = !busy
+    && !!table
+    && tableIsWritable
+    && !!newConcreteType
+    && (!!newTypeMeta.compound || !!newName.trim())
+    && (newType !== "from" || hasValidProjectionSource);
+
+  let newProjectionSummary = tr("builder-from-hint");
+  if (availableFromLinks.length > 0 && newFromLink) {
+    if (newFromSource) {
+      newProjectionSummary = tr("builder-from-preview", { link: newFromLink, source: newFromSource });
+    } else if (newFromSourceColumns.length === 0) {
+      newProjectionSummary = tr("builder-from-no-source-columns");
+    }
+  }
+
   const newGroupLabel = newType === "gtin" ? tr("td-gtin-type") : newType === "accounting" ? tr("td-accounting-type") : tr("td-temporal-type");
   const newGroupPlaceholder = newType === "gtin" ? tr("td-choose-gtin-length") : newType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
   const availableProfiles = useMemo(
@@ -720,6 +739,28 @@ export default function DesignPage() {
     setOk(tr("msg-column-staged"));
   }
 
+  function submitNewColumn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    stageColumn();
+  }
+
+  function changeNewGroupType(value: string) {
+    setNewGroupType(value);
+    setNewCurrency("");
+    setNewIndexed(false);
+  }
+
+  function changeNewFromLink(value: string) {
+    setNewFromLink(value);
+    setNewFromSource("");
+  }
+
+  function columnTypeLabel(type: string): string {
+    if (type === "link") return tr("td-fk-link");
+    if (type === "from") return tr("builder-from-type");
+    return type;
+  }
+
   function changeNewType(value: string) {
     setNewType(value);
     setNewGroupType("");
@@ -733,6 +774,20 @@ export default function DesignPage() {
     setNewQuantityLedger(false);
     setNewRequired(false);
     setNewRounded(false);
+  }
+
+  function changeTab(value: string) {
+    setTab(value);
+    if (value === "history") loadHistory();
+  }
+
+  function moveStagedColumn(index: number, direction: -1 | 1) {
+    setStaged((current) => {
+      const reordered = [...current];
+      const targetIndex = index + direction;
+      [reordered[index], reordered[targetIndex]] = [reordered[targetIndex], reordered[index]];
+      return reordered;
+    });
   }
 
   function removeStagedColumn(index: number) {
@@ -1224,24 +1279,55 @@ export default function DesignPage() {
           <div className="space-y-1.5">
             <Label htmlFor="design-profile">{tr("design-profile")}</Label>
             <Select value={profile} onValueChange={selectDesignProfile} disabled={busy || availableProfiles.length === 0}>
-              <SelectTrigger id="design-profile"><SelectValue placeholder={tr("gui-choose-profile")} /></SelectTrigger>
-              <SelectContent>{availableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+              <SelectTrigger id="design-profile">
+                <SelectValue placeholder={tr("gui-choose-profile")} />
+              </SelectTrigger>
+              <SelectContent>
+                {availableProfiles.map((candidate) => (
+                  <SelectItem key={candidate} value={candidate}>
+                    {candidate}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="design-table">{tr("design-table")}</Label>
             <Select value={table} onValueChange={selectDesignTable} disabled={busy || !profile || availableTables.length === 0}>
-              <SelectTrigger id="design-table"><SelectValue placeholder={tr("design-table-placeholder")} /></SelectTrigger>
-              <SelectContent>{availableTables.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+              <SelectTrigger id="design-table">
+                <SelectValue placeholder={tr("design-table-placeholder")} />
+              </SelectTrigger>
+              <SelectContent>
+                {availableTables.map((candidate) => (
+                  <SelectItem key={candidate} value={candidate}>
+                    {candidate}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </div>
         </CardContent>
       </Card>
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
-      {ok && <Alert><AlertDescription className="whitespace-pre-wrap">{ok}</AlertDescription></Alert>}
-      {table && !tableIsWritable && <Alert><AlertDescription className="flex gap-2"><ShieldAlert className="h-4 w-4 shrink-0" />{tr("gui-system-table-structural-writes-are-refused-by-the-serve")}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
+      {ok && (
+        <Alert>
+          <AlertDescription className="whitespace-pre-wrap">{ok}</AlertDescription>
+        </Alert>
+      )}
+      {table && !tableIsWritable && (
+        <Alert>
+          <AlertDescription className="flex gap-2">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            {tr("gui-system-table-structural-writes-are-refused-by-the-serve")}
+          </AlertDescription>
+        </Alert>
+      )}
 
-      <Tabs value={tab} onValueChange={(v) => { setTab(v); if (v === "history") loadHistory(); }}>
+      <Tabs value={tab} onValueChange={changeTab}>
         <TabsList className="h-auto max-w-full flex-wrap">
           <TabsTrigger value="columns" className="whitespace-normal"><Columns3 className="mr-1 h-4 w-4" />{tr("admin-columns")}</TabsTrigger>
           <TabsTrigger value="presentation" className="whitespace-normal"><Wrench className="mr-1 h-4 w-4" />{tr("td-tab-presentation")}</TabsTrigger>
@@ -1255,44 +1341,274 @@ export default function DesignPage() {
         <TabsContent value="columns" className="space-y-4">
           {!table ? <Card className="border-dashed"><CardContent className="py-10 text-center text-sm text-muted-foreground">{tr("design-select-table-for-section")}</CardContent></Card> : <>
           <Card>
-            <CardHeader><CardTitle>{tr("builder-add-column-heading")}</CardTitle><CardDescription>{tr("design-add-column-description", { table })}</CardDescription></CardHeader>
-            <CardContent><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); stageColumn(); }}>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="space-y-1.5"><Label htmlFor="new-column-name">{tr("td-column-name")}</Label><Input id="new-column-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={tr("gui-column-name")} disabled={!!newTypeMeta.compound} /></div>
-                <div className="space-y-1.5"><Label>{tr("td-column-type")}</Label><Select value={newType} onValueChange={changeNewType}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-choose-type")} /></SelectTrigger><SelectContent>{visibleColumnTypes.map((type) => <SelectItem key={type} value={type}>{type === "link" ? tr("td-fk-link") : type === "from" ? tr("builder-from-type") : type}</SelectItem>)}</SelectContent></Select></div>
-                {newGroupMembers.length > 0 && <div className="space-y-1.5"><Label>{newGroupLabel}</Label><Select value={newGroupType} onValueChange={(value) => { setNewGroupType(value); setNewCurrency(""); setNewIndexed(false); }}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={newGroupPlaceholder} /></SelectTrigger><SelectContent>{newGroupMembers.map((member) => <SelectItem key={member} value={member}>{newType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}</SelectItem>)}</SelectContent></Select></div>}
-                {newType === "link" && <div className="space-y-1.5"><Label>{tr("td-referenced-table")}</Label><Select value={newLinkTarget} onValueChange={setNewLinkTarget}><SelectTrigger><SelectValue placeholder={tr("td-choose-table")} /></SelectTrigger><SelectContent>{linkTargets.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select></div>}
-                {newType === "from" && <div className="space-y-1.5"><Label>{tr("builder-from-link-column")}</Label><Select value={newFromLink} onValueChange={(value) => { setNewFromLink(value); setNewFromSource(""); }} disabled={availableFromLinks.length === 0}><SelectTrigger><SelectValue placeholder={tr("builder-from-choose-link")} /></SelectTrigger><SelectContent>{availableFromLinks.map((column) => <SelectItem key={column.name} value={column.name}>{column.name} → {column.target}</SelectItem>)}</SelectContent></Select></div>}
-                {newType === "from" && <div className="space-y-1.5"><Label>{tr("builder-from-source-column")}</Label><Select value={newFromSource} onValueChange={setNewFromSource} disabled={!newFromLink || newFromSourceColumns.length === 0}><SelectTrigger><SelectValue placeholder={tr("builder-from-choose-source")} /></SelectTrigger><SelectContent>{newFromSourceColumns.map((column) => <SelectItem key={column.name} value={column.name}>{column.name} · {column.fieldType}{column.currency ? ` · ${column.currency}` : ""}</SelectItem>)}</SelectContent></Select></div>}
-                {(newTypeMeta.requires_currency || newTypeMeta.requiresCurrency) && <div className="space-y-1.5"><Label>{tr("td-currency")}</Label>{currencyCodes.length > 0 ? <Select value={newCurrency} onValueChange={setNewCurrency}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-currency")} /></SelectTrigger><SelectContent>{currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select> : <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder="EUR" maxLength={3} />}</div>}
-              </div>
-              {newType === "from" && <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3"><p className="text-sm font-medium">{tr("builder-from-summary")}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{availableFromLinks.length === 0 ? tr("builder-from-hint") : newFromLink && newFromSource ? tr("builder-from-preview", { link: newFromLink, source: newFromSource }) : newFromLink && newFromSourceColumns.length === 0 ? tr("builder-from-no-source-columns") : tr("builder-from-hint")}</p></div>}
-              <Label className="flex items-start gap-2 text-sm"><Checkbox checked={newRequired} disabled={!!newTypeMeta.compound} onCheckedChange={(v) => setNewRequired(!!v)} /><span><span className="block font-medium">{tr("td-required")}</span><span className="text-xs font-normal text-muted-foreground">{tr("td-required-hint")}</span></span></Label>
-              <details className="rounded-md border px-3 py-2"><summary className="cursor-pointer text-sm font-medium">{tr("design-advanced-column-options")}</summary><div className="mt-3 flex flex-wrap gap-4 border-t pt-3">
-                {newAutomaticallyIndexed ? <Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge> : <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newIndexed} disabled={!!newTypeMeta.compound} onCheckedChange={(v) => setNewIndexed(!!v)} />{tr("td-col-indexed")}</Label>}
-                {newType === "from" ? <Badge variant="secondary" className="font-normal">{tr("column-flag-read-only")}</Badge> : <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newQuantityLedger} disabled={(newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) === false} onCheckedChange={(v) => setNewQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>}
-                {(newTypeMeta.requires_currency || newTypeMeta.requiresCurrency) && <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newRounded} onCheckedChange={(v) => setNewRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
-              </div></details>
-              <Button type="submit" disabled={busy || !table || !tableIsWritable || !newConcreteType || (!newTypeMeta.compound && !newName.trim()) || (newType === "from" && (!availableFromLinks.some((column) => column.name === newFromLink) || !newFromSourceColumns.some((column) => column.name === newFromSource)))}><Plus className="mr-2 h-4 w-4" />{tr("design-add-column-to-list")}</Button>
-            </form></CardContent>
+            <CardHeader>
+              <CardTitle>{tr("builder-add-column-heading")}</CardTitle>
+              <CardDescription>{tr("design-add-column-description", { table })}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form className="space-y-4" onSubmit={submitNewColumn}>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="new-column-name">{tr("td-column-name")}</Label>
+                    <Input
+                      id="new-column-name"
+                      value={newName}
+                      onChange={(event) => setNewName(event.target.value)}
+                      placeholder={tr("gui-column-name")}
+                      disabled={!!newTypeMeta.compound}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>{tr("td-column-type")}</Label>
+                    <Select value={newType} onValueChange={changeNewType}>
+                      <SelectTrigger className="h-10 w-full">
+                        <SelectValue placeholder={tr("td-choose-type")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {visibleColumnTypes.map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {columnTypeLabel(type)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {newGroupMembers.length > 0 && (
+                    <div className="space-y-1.5">
+                      <Label>{newGroupLabel}</Label>
+                      <Select value={newGroupType} onValueChange={changeNewGroupType}>
+                        <SelectTrigger className="h-10 w-full">
+                          <SelectValue placeholder={newGroupPlaceholder} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {newGroupMembers.map((member) => (
+                            <SelectItem key={member} value={member}>
+                              {newType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {newType === "link" && (
+                    <div className="space-y-1.5">
+                      <Label>{tr("td-referenced-table")}</Label>
+                      <Select value={newLinkTarget} onValueChange={setNewLinkTarget}>
+                        <SelectTrigger>
+                          <SelectValue placeholder={tr("td-choose-table")} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {linkTargets.map((target) => (
+                            <SelectItem key={target} value={target}>
+                              {target}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {newType === "from" && (
+                    <div className="space-y-1.5">
+                      <Label>{tr("builder-from-link-column")}</Label>
+                      <Select
+                        value={newFromLink}
+                        onValueChange={changeNewFromLink}
+                        disabled={availableFromLinks.length === 0}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder={tr("builder-from-choose-link")} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {availableFromLinks.map((column) => (
+                            <SelectItem key={column.name} value={column.name}>
+                              {column.name} → {column.target}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {newType === "from" && (
+                    <div className="space-y-1.5">
+                      <Label>{tr("builder-from-source-column")}</Label>
+                      <Select
+                        value={newFromSource}
+                        onValueChange={setNewFromSource}
+                        disabled={!newFromLink || newFromSourceColumns.length === 0}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder={tr("builder-from-choose-source")} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {newFromSourceColumns.map((column) => (
+                            <SelectItem key={column.name} value={column.name}>
+                              {column.name} · {column.fieldType}
+                              {column.currency ? ` · ${column.currency}` : ""}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {newTypeRequiresCurrency && (
+                    <div className="space-y-1.5">
+                      <Label>{tr("td-currency")}</Label>
+                      {currencyCodes.length > 0 ? (
+                        <Select value={newCurrency} onValueChange={setNewCurrency}>
+                          <SelectTrigger className="h-10 w-full">
+                            <SelectValue placeholder={tr("td-currency")} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {currencyCodes.map((currency) => (
+                              <SelectItem key={currency} value={currency}>
+                                {currency}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input
+                          value={newCurrency}
+                          onChange={(event) => setNewCurrency(event.target.value.toUpperCase())}
+                          placeholder="EUR"
+                          maxLength={3}
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+                {newType === "from" && (
+                  <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
+                    <p className="text-sm font-medium">{tr("builder-from-summary")}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      {newProjectionSummary}
+                    </p>
+                  </div>
+                )}
+                <Label className="flex items-start gap-2 text-sm">
+                  <Checkbox
+                    checked={newRequired}
+                    disabled={!!newTypeMeta.compound}
+                    onCheckedChange={(checked) => setNewRequired(!!checked)}
+                  />
+                  <span>
+                    <span className="block font-medium">{tr("td-required")}</span>
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {tr("td-required-hint")}
+                    </span>
+                  </span>
+                </Label>
+                <details className="rounded-md border px-3 py-2">
+                  <summary className="cursor-pointer text-sm font-medium">
+                    {tr("design-advanced-column-options")}
+                  </summary>
+                  <div className="mt-3 flex flex-wrap gap-4 border-t pt-3">
+                    {newAutomaticallyIndexed ? (
+                      <Badge variant="secondary" className="font-normal text-muted-foreground">
+                        {tr("td-indexed-automatically-tag")}
+                      </Badge>
+                    ) : (
+                      <Label className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={newIndexed}
+                          disabled={!!newTypeMeta.compound}
+                          onCheckedChange={(checked) => setNewIndexed(!!checked)}
+                        />
+                        {tr("td-col-indexed")}
+                      </Label>
+                    )}
+                    {newType === "from" ? (
+                      <Badge variant="secondary" className="font-normal">
+                        {tr("column-flag-read-only")}
+                      </Badge>
+                    ) : (
+                      <Label className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={newQuantityLedger}
+                          disabled={(newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) === false}
+                          onCheckedChange={(checked) => setNewQuantityLedger(!!checked)}
+                        />
+                        {tr("td-quantity-ledger")}
+                      </Label>
+                    )}
+                    {newTypeRequiresCurrency && (
+                      <Label className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={newRounded}
+                          onCheckedChange={(checked) => setNewRounded(!!checked)}
+                        />
+                        {tr("gui-half-up-rounding")}
+                      </Label>
+                    )}
+                  </div>
+                </details>
+                <Button type="submit" disabled={!canAddColumn}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  {tr("design-add-column-to-list")}
+                </Button>
+              </form>
+            </CardContent>
           </Card>
 
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">{tr("design-pending-structural-changes", { count: staged.length })}</CardTitle><CardDescription>{tr("design-pending-structural-description")}</CardDescription></CardHeader>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">
+                {tr("design-pending-structural-changes", { count: staged.length })}
+              </CardTitle>
+              <CardDescription>{tr("design-pending-structural-description")}</CardDescription>
+            </CardHeader>
             <CardContent className="space-y-3">
-              {staged.map((col, idx) => (
-                <div key={idx} className="flex items-center gap-2 rounded-md border px-3 py-2">
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">{col.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">{col.linked_value ? `${col.linked_value.link_column} → ${col.linked_value.source_column}` : col.field_type}</span>
-                  <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => setStaged((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
-                  <Button size="icon" variant="ghost" disabled={idx === staged.length - 1} onClick={() => setStaged((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
-                  {projectionLinkFromColumn(col) && <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>}
-                  <Button size="sm" variant="ghost" onClick={() => removeStagedColumn(idx)}>{tr("common-remove")}</Button>
+              {staged.map((column, index) => (
+                <div key={index} className="flex items-center gap-2 rounded-md border px-3 py-2">
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+                    {column.name}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {column.linked_value
+                      ? `${column.linked_value.link_column} → ${column.linked_value.source_column}`
+                      : column.field_type}
+                  </span>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    disabled={index === 0}
+                    onClick={() => moveStagedColumn(index, -1)}
+                  >
+                    <ArrowUp className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    disabled={index === staged.length - 1}
+                    onClick={() => moveStagedColumn(index, 1)}
+                  >
+                    <ArrowDown className="h-4 w-4" />
+                  </Button>
+                  {projectionLinkFromColumn(column) && (
+                    <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>
+                  )}
+                  <Button size="sm" variant="ghost" onClick={() => removeStagedColumn(index)}>
+                    {tr("common-remove")}
+                  </Button>
                 </div>
               ))}
-              {staged.length === 0 && <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>}
-              {hasData && <p className="text-xs text-amber-600">{tr("gui-this-table-contains-rows-additions-are-append-only")}</p>}
-              <div className="flex justify-end border-t pt-3"><Button disabled={busy || !tableIsWritable || staged.length === 0} onClick={() => applyDefinition("add")}><Save className="mr-2 h-4 w-4" />{busy ? tr("msg-applying") : tr("design-save-pending-changes")}</Button></div>
+              {staged.length === 0 && (
+                <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>
+              )}
+              {hasData && (
+                <p className="text-xs text-amber-600">
+                  {tr("gui-this-table-contains-rows-additions-are-append-only")}
+                </p>
+              )}
+              <div className="flex justify-end border-t pt-3">
+                <Button
+                  disabled={busy || !tableIsWritable || staged.length === 0}
+                  onClick={() => applyDefinition("add")}
+                >
+                  <Save className="mr-2 h-4 w-4" />
+                  {busy ? tr("msg-applying") : tr("design-save-pending-changes")}
+                </Button>
+              </div>
             </CardContent>
           </Card>
 
