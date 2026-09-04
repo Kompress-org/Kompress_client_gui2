@@ -193,42 +193,86 @@ export default function RatesPage() {
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("admin-exchange-rates")}</h1>
-        <p className="text-sm text-muted-foreground">{tr("gui-provider-health-profile-currency-configuration-and-conv")}</p>
+        <p className="text-sm text-muted-foreground">
+          {tr("gui-provider-health-profile-currency-configuration-and-conv")}
+        </p>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
 
       <Card className={healthClass === "healthy" ? "border-green-500/30" : "border-amber-500/30"}>
         <CardHeader>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <CardTitle className="min-w-0 break-words">{tr("msg-provider-health")}{headline}</CardTitle>
-            <div className="ml-auto h-3 w-3 rounded-full" style={{ background: !verifiedThrough || verifiedThrough === "—" ? "var(--muted-foreground)" : healthy ? "hsl(142 76% 36%)" : "hsl(0 84% 60%)" }} />
+            <div
+              className="ml-auto h-3 w-3 rounded-full"
+              style={{ background: !verifiedThrough || verifiedThrough === "—" ? "var(--muted-foreground)" : healthy ? "hsl(142 76% 36%)" : "hsl(0 84% 60%)" }}
+            />
           </div>
           <CardDescription>{explanation}</CardDescription>
-          <p className="text-xs text-muted-foreground">{verifiedThrough && verifiedThrough !== "—" ? tr("dynamic-rates-verified-through-verifiedthrough-daysbehind-day-s", { verifiedThrough: verifiedThrough, daysBehind: daysBehind }) : tr("msg-provider-status-has-not-been-loaded-yet")}</p>
+          <p className="text-xs text-muted-foreground">
+            {verifiedThrough && verifiedThrough !== "—"
+              ? tr("dynamic-rates-verified-through-verifiedthrough-daysbehind-day-s", { verifiedThrough: verifiedThrough, daysBehind: daysBehind })
+              : tr("msg-provider-status-has-not-been-loaded-yet")}
+          </p>
           <p className="text-xs text-muted-foreground">{importLine}</p>
-          {lastSuccess && <p className="text-xs text-muted-foreground">{tr("msg-last-success")}{lastSuccess}</p>}
-          {covered && <p className="text-xs text-muted-foreground">{tr("msg-covered-currencies")}{covered}</p>}
-          {postableThrough && <p className="text-xs text-muted-foreground">{postableThrough}</p>}
+          {lastSuccess && (
+            <p className="text-xs text-muted-foreground">{tr("msg-last-success")}{lastSuccess}</p>
+          )}
+          {covered && (
+            <p className="text-xs text-muted-foreground">{tr("msg-covered-currencies")}{covered}</p>
+          )}
+          {postableThrough && (
+            <p className="text-xs text-muted-foreground">{postableThrough}</p>
+          )}
         </CardHeader>
         <CardContent className="space-y-3">
-          {batches.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-no-batches-loaded-click-refresh")}</p> : (
+          {batches.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{tr("gui-no-batches-loaded-click-refresh")}</p>
+          ) : (
             <div className="space-y-2">
               {batches.map((b) => (
                 <div key={b.batch_id} className="rounded-lg border p-3 space-y-1">
                   <div className="flex flex-wrap gap-2 text-xs">
                     <span className="font-semibold">#{b.batch_id}</span>
-                    <Badge variant={b.status === "succeeded" ? "default" : b.status === "failed" ? "destructive" : "secondary"}>{b.status === "succeeded" ? tr("ecb-batch-succeeded") : b.status === "failed" ? tr("ecb-batch-failed") : b.status === "running" ? tr("ecb-batch-running") : b.status}</Badge>
-                    <span className="w-full break-words text-muted-foreground sm:ml-auto sm:w-auto">{b.started_at}{b.finished_at ? tr("dynamic-finished-at", { finished_at: b.finished_at }) : ""}{b.took ? tr("dynamic-took", { took: b.took }) : ""}</span>
+                    <Badge
+                      variant={b.status === "succeeded" ? "default" : b.status === "failed" ? "destructive" : "secondary"}
+                    >
+                      {b.status === "succeeded"
+                        ? tr("ecb-batch-succeeded")
+                        : b.status === "failed"
+                          ? tr("ecb-batch-failed")
+                          : b.status === "running" ? tr("ecb-batch-running") : b.status}
+                    </Badge>
+                    <span className="w-full break-words text-muted-foreground sm:ml-auto sm:w-auto">
+                      {b.started_at}
+                      {b.finished_at ? tr("dynamic-finished-at", { finished_at: b.finished_at }) : ""}
+                      {b.took ? tr("dynamic-took", { took: b.took }) : ""}
+                    </span>
                     <span className="text-muted-foreground">{b.observations}</span>
                   </div>
-                  <div className="text-xs text-muted-foreground">{b.window} {tr("msg-verified")}{b.verified_through}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {b.window}
+                    {" "}
+                    {tr("msg-verified")}
+                    {b.verified_through}
+                  </div>
                   <div className="break-all text-xs text-muted-foreground">{b.endpoint}</div>
-                  {b.error && <div className="text-xs text-destructive whitespace-pre-wrap">{translateError(b.error)}</div>}
+                  {b.error && (
+                    <div className="text-xs text-destructive whitespace-pre-wrap">
+                      {translateError(b.error)}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           )}
-          <Button variant="outline" size="sm" disabled={busy} onClick={load}>{busy ? tr("msg-working") : tr("msg-refresh")}</Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={load}>
+            {busy ? tr("msg-working") : tr("msg-refresh")}
+          </Button>
         </CardContent>
       </Card>
 
@@ -238,19 +282,54 @@ export default function RatesPage() {
             <CardTitle>{tr("gui-profile-currencies")}</CardTitle>
             <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
               <Select value={profile} onValueChange={setProfile}>
-                <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
-                <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                <SelectTrigger className="w-full sm:w-[200px]">
+                  <SelectValue placeholder={tr("analytics-profile")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {ws.profiles.map((p) => (
+                    <SelectItem key={p} value={p}>{p}</SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
-              <Button variant="outline" size="sm" disabled={busy} onClick={load}>{busy ? tr("msg-working") : tr("msg-refresh")}</Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={load}>
+                {busy ? tr("msg-working") : tr("msg-refresh")}
+              </Button>
             </div>
           </div>
-          {accountingCurrency && <CardDescription>{tr("gui-accounting-currency")}<span className="font-semibold text-primary">{accountingCurrency}</span></CardDescription>}
+          {accountingCurrency && (
+            <CardDescription>
+              {tr("gui-accounting-currency")}
+              <span className="font-semibold text-primary">{accountingCurrency}</span>
+            </CardDescription>
+          )}
         </CardHeader>
         <CardContent>
-          {currencyRows.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-no-foreign-currencies-configured-for-this-profile")}</p> : (
+          {currencyRows.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {tr("gui-no-foreign-currencies-configured-for-this-profile")}
+            </p>
+          ) : (
             <Table className="table-fixed">
-              <TableHeader><TableRow><TableHead className="whitespace-normal">{tr("td-currency")}</TableHead><TableHead className="whitespace-normal">{tr("gui-default-source")}</TableHead><TableHead className="whitespace-normal">{tr("gui-sources")}</TableHead></TableRow></TableHeader>
-              <TableBody>{currencyRows.map((r) => <TableRow key={r.currency}><TableCell className="break-words font-semibold">{r.currency}</TableCell><TableCell className="break-all whitespace-normal text-primary">{r.default_source}</TableCell><TableCell className="break-all whitespace-normal text-xs text-muted-foreground">{r.sources}</TableCell></TableRow>)}</TableBody>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="whitespace-normal">{tr("td-currency")}</TableHead>
+                  <TableHead className="whitespace-normal">{tr("gui-default-source")}</TableHead>
+                  <TableHead className="whitespace-normal">{tr("gui-sources")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {currencyRows.map((r) => (
+                  <TableRow key={r.currency}>
+                    <TableCell className="break-words font-semibold">{r.currency}</TableCell>
+                    <TableCell className="break-all whitespace-normal text-primary">
+                      {r.default_source}
+                    </TableCell>
+                    <TableCell className="break-all whitespace-normal text-xs text-muted-foreground">
+                      {r.sources}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
             </Table>
           )}
         </CardContent>
@@ -258,53 +337,160 @@ export default function RatesPage() {
 
       {canConfigure && (
         <Card>
-          <CardHeader><CardTitle>{tr("gui-enable-a-foreign-currency")}</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>{tr("gui-enable-a-foreign-currency")}</CardTitle>
+          </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            <Input value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder={tr("gui-currency-iso-4217")} className="w-full sm:w-[180px]" maxLength={3} />
+            <Input
+              value={newCurrency}
+              onChange={(e) => setNewCurrency(e.target.value.toUpperCase())}
+              placeholder={tr("gui-currency-iso-4217")}
+              className="w-full sm:w-[180px]"
+              maxLength={3}
+            />
             <Select value={newSource} onValueChange={setNewSource}>
-              <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder={tr("rates-provider")} /></SelectTrigger>
-              <SelectContent>{providerOptions.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+              <SelectTrigger className="w-full sm:w-[200px]">
+                <SelectValue placeholder={tr("rates-provider")} />
+              </SelectTrigger>
+              <SelectContent>
+                {providerOptions.map((p) => (
+                  <SelectItem key={p} value={p}>{p}</SelectItem>
+                ))}
+              </SelectContent>
             </Select>
-            <Label className="flex items-center gap-2 text-sm"><Checkbox checked={newMakeDefault} onCheckedChange={(v) => setNewMakeDefault(!!v)} />{tr("rates-make-default")}</Label>
-            <Button className="w-full sm:w-auto" disabled={busy || !profile} onClick={async () => {
-              if (newCurrency.length !== 3) { setError(tr("msg-a-currency-is-its-three-letter-iso-4217-code")); return; }
-              if (!newSource) { setError(tr("msg-choose-a-rate-provider")); return; }
-              setBusy(true);
-              try { await api.addCurrencySource(profile, newCurrency, newSource, newMakeDefault); setNewCurrency(""); load(); } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
-            }}>{busy ? tr("msg-working") : tr("msg-enable")}</Button>
+            <Label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={newMakeDefault} onCheckedChange={(v) => setNewMakeDefault(!!v)} />
+              {tr("rates-make-default")}
+            </Label>
+            <Button
+              className="w-full sm:w-auto"
+              disabled={busy || !profile}
+              onClick={async () => {
+                if (newCurrency.length !== 3) {
+                  setError(tr("msg-a-currency-is-its-three-letter-iso-4217-code"));
+                  return;
+                }
+                if (!newSource) {
+                  setError(tr("msg-choose-a-rate-provider"));
+                  return;
+                }
+                setBusy(true);
+                try {
+                  await api.addCurrencySource(profile, newCurrency, newSource, newMakeDefault);
+                  setNewCurrency("");
+                  load();
+                } catch (e: any) {
+                  setError(translateError(e));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? tr("msg-working") : tr("msg-enable")}
+            </Button>
           </CardContent>
         </Card>
       )}
 
       <Card>
-        <CardHeader><CardTitle>{tr("gui-conversion-audit")}</CardTitle><CardDescription>{tr("gui-look-up-why-a-stored-value-carries-the-rate-it-does")}</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle>{tr("gui-conversion-audit")}</CardTitle>
+          <CardDescription>{tr("gui-look-up-why-a-stored-value-carries-the-rate-it-does")}</CardDescription>
+        </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            <Input value={evidenceTable} onChange={(e) => setEvidenceTable(e.target.value)} placeholder={tr("label-table-name")} className="w-full sm:w-[170px]" />
-            <Input value={evidenceRecord} onChange={(e) => setEvidenceRecord(e.target.value)} placeholder={tr("gui-record-id")} className="w-full sm:w-[110px]" />
-            <Input value={evidenceColumn} onChange={(e) => setEvidenceColumn(e.target.value)} placeholder={tr("label-column-name")} className="w-full sm:w-[170px]" />
-            <Button className="w-full sm:w-auto" disabled={busy || !profile} onClick={async () => {
-              const id = Number(evidenceRecord);
-              if (!id || id <= 0) { setError(tr("msg-a-record-id-is-a-positive-number")); return; }
-              if (!profile) { setError(tr("msg-choose-a-profile-first")); return; }
-              setBusy(true);
-              try {
-                const res: any = await api.listEvidence({ profile_name: profile, table_name: evidenceTable.trim(), record_id: id, column_name: evidenceColumn.trim(), limit: 50 });
-                const hasExchange = res.has_exchange ?? res.hasExchange ?? false;
-                const hasMore = res.has_more ?? res.hasMore ?? false;
-                setEvidenceSummary(!hasExchange ? tr("rates-no-conversion") : hasMore ? tr("rates-more-evidence") : "");
-                const ev: any[] = res.evidence ?? [];
-                setEvidenceRows(ev.map((x: any) => ({
-                  title: tr("dynamic-value1-value2-value3-value4-value5", { value1: x.evidence_id ?? x.evidenceId, value2: x.original_amount ?? x.originalAmount, value3: x.original_currency ?? x.originalCurrency, value4: x.converted_amount ?? x.convertedAmount, value5: x.accounting_currency ?? x.accountingCurrency }),
-                  detail: tr("ui-revision-value1-source-value2-value3-rate-date-value4-r", { value1: x.row_revision ?? x.rowRevision, value2: x.source_id ?? x.sourceId, value3: x.determination_method ?? x.determinationMethod, value4: x.rate_date ?? x.rateDate ?? "?", value5: x.evidence_created_at ?? x.evidenceCreatedAt, value6: x.selection_reason ?? x.selectionReason }),
-                })));
-                setError("");
-              } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
-            }}>{busy ? tr("msg-working") : tr("msg-find-evidence")}</Button>
+            <Input
+              value={evidenceTable}
+              onChange={(e) => setEvidenceTable(e.target.value)}
+              placeholder={tr("label-table-name")}
+              className="w-full sm:w-[170px]"
+            />
+            <Input
+              value={evidenceRecord}
+              onChange={(e) => setEvidenceRecord(e.target.value)}
+              placeholder={tr("gui-record-id")}
+              className="w-full sm:w-[110px]"
+            />
+            <Input
+              value={evidenceColumn}
+              onChange={(e) => setEvidenceColumn(e.target.value)}
+              placeholder={tr("label-column-name")}
+              className="w-full sm:w-[170px]"
+            />
+            <Button
+              className="w-full sm:w-auto"
+              disabled={busy || !profile}
+              onClick={async () => {
+                const id = Number(evidenceRecord);
+                if (!id || id <= 0) {
+                  setError(tr("msg-a-record-id-is-a-positive-number"));
+                  return;
+                }
+                if (!profile) {
+                  setError(tr("msg-choose-a-profile-first"));
+                  return;
+                }
+                setBusy(true);
+                try {
+                  const res: any = await api.listEvidence(
+                    {
+                      profile_name: profile,
+                      table_name: evidenceTable.trim(),
+                      record_id: id,
+                      column_name: evidenceColumn.trim(),
+                      limit: 50
+                    }
+                  );
+                  const hasExchange = res.has_exchange ?? res.hasExchange ?? false;
+                  const hasMore = res.has_more ?? res.hasMore ?? false;
+                  setEvidenceSummary(!hasExchange ? tr("rates-no-conversion") : hasMore ? tr("rates-more-evidence") : "");
+                  const ev: any[] = res.evidence ?? [];
+                  setEvidenceRows(
+                    ev.map((x: any) => ({
+                      title: tr(
+                        "dynamic-value1-value2-value3-value4-value5",
+                        {
+                          value1: x.evidence_id ?? x.evidenceId,
+                          value2: x.original_amount ?? x.originalAmount,
+                          value3: x.original_currency ?? x.originalCurrency,
+                          value4: x.converted_amount ?? x.convertedAmount,
+                          value5: x.accounting_currency ?? x.accountingCurrency
+                        }
+                      ),
+                      detail: tr(
+                        "ui-revision-value1-source-value2-value3-rate-date-value4-r",
+                        {
+                          value1: x.row_revision ?? x.rowRevision,
+                          value2: x.source_id ?? x.sourceId,
+                          value3: x.determination_method ?? x.determinationMethod,
+                          value4: x.rate_date ?? x.rateDate ?? "?",
+                          value5: x.evidence_created_at ?? x.evidenceCreatedAt,
+                          value6: x.selection_reason ?? x.selectionReason
+                        }
+                      ),
+                    }))
+                  );
+                  setError("");
+                } catch (e: any) {
+                  setError(translateError(e));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? tr("msg-working") : tr("msg-find-evidence")}
+            </Button>
           </div>
-          {evidenceSummary && <p className="text-xs font-semibold text-muted-foreground">{evidenceSummary}</p>}
+          {evidenceSummary && (
+            <p className="text-xs font-semibold text-muted-foreground">{evidenceSummary}</p>
+          )}
           <div className="space-y-2">
-            {evidenceRows.map((r, i) => <div key={i} className="min-w-0 rounded-lg border p-3"><div className="break-all text-xs font-semibold">{r.title}</div><div className="break-all text-xs text-muted-foreground">{r.detail}</div></div>)}
+            {evidenceRows.map((r, i) => (
+              <div key={i} className="min-w-0 rounded-lg border p-3">
+                <div className="break-all text-xs font-semibold">{r.title}</div>
+                <div className="break-all text-xs text-muted-foreground">{r.detail}</div>
+              </div>
+            ))}
           </div>
         </CardContent>
       </Card>

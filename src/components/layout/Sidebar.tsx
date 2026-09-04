@@ -100,7 +100,9 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
       className={({ isActive }) =>
         cn(
           "flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-md px-3 text-sm font-medium transition-colors",
-          isActive ? "bg-primary text-primary-foreground" : "text-sidebar-foreground/80 hover:bg-white/10 hover:text-sidebar-foreground",
+          isActive
+            ? "bg-primary text-primary-foreground"
+            : "text-sidebar-foreground/80 hover:bg-white/10 hover:text-sidebar-foreground",
           disabled && "pointer-events-none opacity-40",
           collapsed && "justify-center px-2",
         )
@@ -188,13 +190,30 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
         "flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-r bg-sidebar text-sidebar-foreground",
         variant === "desktop"
           ? "hidden w-[var(--sidebar-expanded-width)] max-w-[50vw] md:flex"
-          : "w-full max-w-none",
+          : "w-full max-w-none"
       )}
     >
-      <div className={cn("flex h-11 shrink-0 items-center border-b border-white/10", collapsed ? "justify-center" : "gap-2 px-3")}>
-        {!collapsed && <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white font-bold text-sidebar">{tr("gui-k-2")}</div>}
-        {!collapsed && <span className="min-w-0 truncate text-sm font-semibold tracking-tight">{tr("gui-komp-ac")}</span>}
-        <Button variant="ghost" size="icon" aria-label={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")} title={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")} className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground", !collapsed && "ml-auto")} onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}>
+      <div
+        className={cn("flex h-11 shrink-0 items-center border-b border-white/10", collapsed ? "justify-center" : "gap-2 px-3")}
+      >
+        {!collapsed && (
+          <div
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white font-bold text-sidebar"
+          >
+            {tr("gui-k-2")}
+          </div>
+        )}
+        {!collapsed && (
+          <span className="min-w-0 truncate text-sm font-semibold tracking-tight">{tr("gui-komp-ac")}</span>
+        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")}
+          title={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")}
+          className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground", !collapsed && "ml-auto")}
+          onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}
+        >
           {variant === "drawer" ? <X className="h-4 w-4" />: collapsed ?<PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </Button>
       </div>
@@ -208,8 +227,17 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           <Separator className="my-1 bg-white/10" />
 
           <div>
-            <Button variant="ghost" size="sm" onClick={toggleMoreOpen} className="h-7 w-full justify-start px-3 py-0 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:bg-white/10 hover:text-sidebar-foreground">
-              <Ellipsis className="h-3 w-3" /> {t("nav-workspace")} {moreOpen ? <ChevronsUp className="ml-auto h-3 w-3" /> : <ChevronsDown className="ml-auto h-3 w-3" />}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={toggleMoreOpen}
+              className="h-7 w-full justify-start px-3 py-0 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:bg-white/10 hover:text-sidebar-foreground"
+            >
+              <Ellipsis className="h-3 w-3" />
+              {" "}
+              {t("nav-workspace")}
+              {" "}
+              {moreOpen ? <ChevronsUp className="ml-auto h-3 w-3" /> : <ChevronsDown className="ml-auto h-3 w-3" />}
             </Button>
             {moreOpen && (
               <nav className="mt-0.5 space-y-0.5">
@@ -221,7 +249,11 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           {visibleAccountant.length > 0 && (
             <>
               <Separator className="my-1 bg-white/10" />
-              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">{t("nav-data-reports")}</div>
+              <div
+                className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60"
+              >
+                {t("nav-data-reports")}
+              </div>
               <nav className="space-y-0.5">
                 {visibleAccountant.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
               </nav>
@@ -231,7 +263,11 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           {visibleAdmin.length > 0 && (
             <>
               <Separator className="my-1 bg-white/10" />
-              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">{t("nav-management")}</div>
+              <div
+                className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60"
+              >
+                {t("nav-management")}
+              </div>
               <nav className="space-y-0.5">
                 {visibleAdmin.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
               </nav>
@@ -243,39 +279,61 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
       <div className="shrink-0 border-t border-white/10 p-1.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" aria-label={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined} title={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined} className={cn("h-auto w-full gap-2 py-1.5 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground", collapsed ? "justify-center px-0" : "justify-start px-2")}>
-              <Avatar className="size-7"><AvatarFallback className="bg-white/15 text-xs text-sidebar-foreground">{initials(auth.username)}</AvatarFallback></Avatar>
-              {!collapsed && <>
-                <div className="min-w-0 text-left">
-                  <div className="truncate text-sm font-medium leading-none">{auth.username}</div>
-                  <div className="truncate text-xs opacity-60">{auth.role}</div>
-                </div>
-                <ChevronDown className="ml-auto h-4 w-4 opacity-60" />
-              </>}
+            <Button
+              variant="ghost"
+              aria-label={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined}
+              title={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined}
+              className={cn(
+                "h-auto w-full gap-2 py-1.5 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground",
+                collapsed ? "justify-center px-0" : "justify-start px-2"
+              )}
+            >
+              <Avatar className="size-7">
+                <AvatarFallback className="bg-white/15 text-xs text-sidebar-foreground">
+                  {initials(auth.username)}
+                </AvatarFallback>
+              </Avatar>
+              {!collapsed && (
+                <>
+                  <div className="min-w-0 text-left">
+                    <div className="truncate text-sm font-medium leading-none">{auth.username}</div>
+                    <div className="truncate text-xs opacity-60">{auth.role}</div>
+                  </div>
+                  <ChevronDown className="ml-auto h-4 w-4 opacity-60" />
+                </>
+              )}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-56">
             <DropdownMenuLabel>{t("nav-signed-in-as", { username: auth.username })}</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => {
-              if (location.pathname !== "/settings" && confirmDiscardUnsavedChanges()) {
-                nav("/settings");
-                onClose?.();
-              }
-            }}><Settings className="mr-2 h-4 w-4" />{t("nav-settings")}</DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                if (location.pathname !== "/settings" && confirmDiscardUnsavedChanges()) {
+                  nav("/settings");
+                  onClose?.();
+                }
+              }}
+            >
+              <Settings className="mr-2 h-4 w-4" />
+              {t("nav-settings")}
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={async () => {
-              if (!confirmDiscardUnsavedChanges()) return;
-              await api.logout();
-              auth.clear();
-              ws.clearRecordBuffers();
-              ws.setSelectedProfile("");
-              ws.setSelectedTable("", "");
-              ws.setTables([]);
-              nav("/login");
-              onClose?.();
-            }}>
-              <LogOut className="mr-2 h-4 w-4" />{t("nav-sign-out")}
+            <DropdownMenuItem
+              onClick={async () => {
+                if (!confirmDiscardUnsavedChanges()) return;
+                await api.logout();
+                auth.clear();
+                ws.clearRecordBuffers();
+                ws.setSelectedProfile("");
+                ws.setSelectedTable("", "");
+                ws.setTables([]);
+                nav("/login");
+                onClose?.();
+              }}
+            >
+              <LogOut className="mr-2 h-4 w-4" />
+              {t("nav-sign-out")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

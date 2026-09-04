@@ -70,15 +70,28 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
   if (!check(auth.permissions)) {
     return (
       <div className="space-y-4">
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-900 dark:bg-amber-950">
+        <div
+          className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-900 dark:bg-amber-950"
+        >
           <div className="font-semibold">{t("app-access-denied")}</div>
           <div className="text-muted-foreground">{t("app-access-denied-help")}</div>
-          <div className="pt-2 text-xs font-mono text-muted-foreground">{t("app-role-permissions", { role: auth.role || "—", count: auth.permissions.length })}</div>
+          <div className="pt-2 text-xs font-mono text-muted-foreground">
+            {t("app-role-permissions", { role: auth.role || "—", count: auth.permissions.length })}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => nav(fallback)}>{t("app-go-home")}</Button>
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => nav(fallback)}>
+            {t("app-go-home")}
+          </Button>
           <span className="text-sm text-muted-foreground">·</span>
-          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => nav(fallback, { replace: true })}>{tr("common-retry")}</Button>
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto p-0"
+            onClick={() => nav(fallback, { replace: true })}
+          >
+            {tr("common-retry")}
+          </Button>
         </div>
       </div>
     );
@@ -279,29 +292,67 @@ export default function App() {
 
   return (
     <TooltipProvider>
-      <Dialog open={applicationError !== null} onOpenChange={(open) => { if (!open) setApplicationError(null); }}>
+      <Dialog
+        open={applicationError !== null}
+        onOpenChange={(open) => {
+          if (!open) setApplicationError(null);
+        }}
+      >
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle className="text-destructive">{applicationError?.title || t("msg-error")}</DialogTitle>
-            <DialogDescription className="max-h-[min(60vh,32rem)] overflow-y-auto whitespace-pre-wrap break-words text-foreground">{applicationError?.message}</DialogDescription>
+            <DialogTitle className="text-destructive">
+              {applicationError?.title || t("msg-error")}
+            </DialogTitle>
+            <DialogDescription
+              className="max-h-[min(60vh,32rem)] overflow-y-auto whitespace-pre-wrap break-words text-foreground"
+            >
+              {applicationError?.message}
+            </DialogDescription>
           </DialogHeader>
-          <DialogFooter><Button type="button" onClick={() => setApplicationError(null)}>{t("common-dismiss")}</Button></DialogFooter>
+          <DialogFooter>
+            <Button type="button" onClick={() => setApplicationError(null)}>{t("common-dismiss")}</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       <div className="flex h-dvh w-full max-w-full overflow-hidden bg-background">
         <Sidebar />
         {mobileNavOpen && (
-          <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label={t("nav-open")}>
-            <button className="absolute inset-0 bg-black/50" aria-label={t("nav-close")} onClick={() => setMobileNavOpen(false)} />
-            <div ref={mobileDrawer} className="relative h-full w-[min(var(--sidebar-expanded-width),calc(100vw-2rem))] shadow-xl">
+          <div
+            className="fixed inset-0 z-50 md:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("nav-open")}
+          >
+            <button
+              className="absolute inset-0 bg-black/50"
+              aria-label={t("nav-close")}
+              onClick={() => setMobileNavOpen(false)}
+            />
+            <div
+              ref={mobileDrawer}
+              className="relative h-full w-[min(var(--sidebar-expanded-width),calc(100vw-2rem))] shadow-xl"
+            >
               <Sidebar variant="drawer" onClose={() => setMobileNavOpen(false)} />
             </div>
           </div>
         )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" inert={mobileNavOpen || undefined}>
+        <div
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          inert={mobileNavOpen || undefined}
+        >
           <div className="h-11 shrink-0 border-b bg-card">
-            <div className={`mx-auto flex h-full w-full min-w-0 max-w-none items-center gap-2 px-3 sm:gap-3 sm:px-5 ${ui.sidebarCollapsed ? "md:mx-0 md:pl-12" : ""}`}>
-              <Button ref={mobileMenuButton} variant="outline" size="icon" className="h-8 w-8 shrink-0 md:hidden" aria-label={t("nav-open")} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>
+            <div
+              className={`mx-auto flex h-full w-full min-w-0 max-w-none items-center gap-2 px-3 sm:gap-3 sm:px-5 ${ui.sidebarCollapsed ? "md:mx-0 md:pl-12" : ""}`}
+            >
+              <Button
+                ref={mobileMenuButton}
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 shrink-0 md:hidden"
+                aria-label={t("nav-open")}
+                aria-expanded={mobileNavOpen}
+                onClick={() => setMobileNavOpen(true)}
+              >
                 <Menu className="h-4 w-4" />
               </Button>
               {ui.sidebarCollapsed && (
@@ -318,40 +369,204 @@ export default function App() {
               )}
               <CommandPalette shortcutDisabled={mobileNavOpen} />
               {auth.username && (
-                <div className="ml-auto hidden min-w-0 max-w-[45%] items-center gap-2 overflow-hidden text-xs sm:flex">
+                <div
+                  className="ml-auto hidden min-w-0 max-w-[45%] items-center gap-2 overflow-hidden text-xs sm:flex"
+                >
                   <span className="truncate font-medium text-foreground">{auth.username}</span>
                   <span className="truncate text-muted-foreground">{auth.role}</span>
-                  <Badge variant="secondary" className="shrink-0 font-normal">{t("app-grants", { count: auth.permissions.length })}</Badge>
+                  <Badge variant="secondary" className="shrink-0 font-normal">
+                    {t("app-grants", { count: auth.permissions.length })}
+                  </Badge>
                 </div>
               )}
             </div>
           </div>
-          <main className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted/30 ${loc.pathname === "/admin" ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden" : "overflow-y-auto"}`}>
-            <div className={`mx-auto w-full min-w-0 max-w-none px-3 py-[8px] ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
+          <main
+            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted/30 ${loc.pathname === "/admin"
+              ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden"
+              : "overflow-y-auto"}`}
+          >
+            <div
+              className={`mx-auto w-full min-w-0 max-w-none px-3 py-[8px] ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}
+            >
               <AdminBreadcrumbs />
               <Routes>
-                <Route path="/home" element={<Protected><HomePage /></Protected>} />
-                <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
-                <Route path="/record" element={<Protected><RecordPage /></Protected>} />
-                <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
-                <Route path="/search" element={<Protected><SearchPage /></Protected>} />
-                <Route path="/import" element={<Require check={(p) => canTransferAnything(p, "import")}><ImportPage /></Require>} />
-                <Route path="/export" element={<Require check={(p) => canTransferAnything(p, "export")}><ExportPage /></Require>} />
-                <Route path="/documents" element={<Protected><DocumentsPage /></Protected>} />
-                <Route path="/history" element={<Protected><HistoryPage /></Protected>} />
-                <Route path="/print" element={<Protected><PrintPage /></Protected>} />
-                <Route path="/permissions" element={<Require check={canOpenPermissions}><PermissionsPage /></Require>} />
-                <Route path="/admin" element={<Require check={canOpenAdmin}><AdminPage /></Require>} />
-                <Route path="/design" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><DesignPage /></Require>} />
-                <Route path="/create-table" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><BuilderPage /></Require>} />
-                <Route path="/logic" element={<Require check={(p) => canManage(p, STRUCT_SCRIPT)}><LogicPage /></Require>} />
-                <Route path="/validation" element={<Require check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />
-                <Route path="/exchange-rates" element={<Require check={canReadExchangeRates}><RatesPage /></Require>} />
-                <Route path="/errors" element={<Require check={canReadInternalErrors}><ErrorsPage /></Require>} />
-                <Route path="/analytics" element={<Require check={(p) => p.some((x) => x.object.startsWith("data:") && x.action === "read")}><AnalyticsPage /></Require>} />
-                <Route path="/accounting" element={<Require check={canOpenAccounting}><AccountingPage /></Require>} />
-                <Route path="/server" element={<Protected><ServerPage /></Protected>} />
-                <Route path="*" element={<Navigate to="/home" replace />} />
+                <Route
+                  path="/home"
+                  element={
+                    <Protected>
+                      <HomePage />
+                    </Protected>
+                  }
+                />
+                <Route
+                  path="/tables"
+                  element={
+                    <Protected>
+                      <TablesPage />
+                    </Protected>
+                  }
+                />
+                <Route
+                  path="/record"
+                  element={
+                    <Protected>
+                      <RecordPage />
+                    </Protected>
+                  }
+                />
+                <Route
+                  path="/settings"
+                  element={
+                    <Protected>
+                      <SettingsPage />
+                    </Protected>
+                  }
+                />
+                <Route
+                  path="/search"
+                  element={
+                    <Protected>
+                      <SearchPage />
+                    </Protected>
+                  }
+                />
+                <Route
+                  path="/import"
+                  element={
+                    <Require check={(p) => canTransferAnything(p, "import")}>
+                      <ImportPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/export"
+                  element={
+                    <Require check={(p) => canTransferAnything(p, "export")}>
+                      <ExportPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/documents"
+                  element={
+                    <Protected>
+                      <DocumentsPage />
+                    </Protected>
+                  }
+                />
+                <Route
+                  path="/history"
+                  element={
+                    <Protected>
+                      <HistoryPage />
+                    </Protected>
+                  }
+                />
+                <Route
+                  path="/print"
+                  element={
+                    <Protected>
+                      <PrintPage />
+                    </Protected>
+                  }
+                />
+                <Route
+                  path="/permissions"
+                  element={
+                    <Require check={canOpenPermissions}>
+                      <PermissionsPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/admin"
+                  element={
+                    <Require check={canOpenAdmin}>
+                      <AdminPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/design"
+                  element={
+                    <Require check={(p) => canManage(p, STRUCT_TABLE)}>
+                      <DesignPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/create-table"
+                  element={
+                    <Require check={(p) => canManage(p, STRUCT_TABLE)}>
+                      <BuilderPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/logic"
+                  element={
+                    <Require check={(p) => canManage(p, STRUCT_SCRIPT)}>
+                      <LogicPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/validation"
+                  element={
+                    <Require check={(p) => canManage(p, STRUCT_VALIDATION)}>
+                      <ValidationPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/exchange-rates"
+                  element={
+                    <Require check={canReadExchangeRates}>
+                      <RatesPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/errors"
+                  element={
+                    <Require check={canReadInternalErrors}>
+                      <ErrorsPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/analytics"
+                  element={
+                    <Require
+                      check={(p) => p.some((x) => x.object.startsWith("data:") && x.action === "read")}
+                    >
+                      <AnalyticsPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/accounting"
+                  element={
+                    <Require check={canOpenAccounting}>
+                      <AccountingPage />
+                    </Require>
+                  }
+                />
+                <Route
+                  path="/server"
+                  element={
+                    <Protected>
+                      <ServerPage />
+                    </Protected>
+                  }
+                />
+                <Route
+                  path="*"
+                  element={
+                    <Navigate to="/home" replace />
+                  }
+                />
               </Routes>
             </div>
           </main>

@@ -1,5 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -288,6 +288,14 @@ export default function DesignPage() {
     (copyDependencies[candidate] ?? []).filter((dependency) => copyAvailableTables.includes(dependency)
       && !copySelectedTables.includes(dependency) && !copyTargetTables.includes(dependency)),
   ))).sort(), [copyAvailableTables, copyDependencies, copySelectedTables, copyTargetTables]);
+  const canCopyTables = !busy
+    && !copyTargetLoading
+    && !!copyTarget
+    && copyTarget !== profile
+    && copySelectedTables.length > 0
+    && copyConflicts.length === 0
+    && copyMissingDependencies.length === 0;
+
   const designSelectionDirty = useMemo(() => presentationDirty
     || rowDisplayDirty
     || indexesDirty
@@ -989,6 +997,93 @@ export default function DesignPage() {
     }
   }
 
+  function optionAliasesChanged(column: DetailColumn) {
+    return column.option_value_aliases.some((option) => {
+      const draftAlias = stagedOptionAliases[column.column_id]?.[option.value] ?? option.alias;
+      return draftAlias.trim() !== option.alias;
+    });
+  }
+
+  function changeOptionAlias(columnId: string, value: string, alias: string) {
+    setStagedOptionAliases((current) => ({
+      ...current,
+      [columnId]: { ...current[columnId], [value]: alias },
+    }));
+  }
+
+  function beginColumnDrag(event: ReactPointerEvent<HTMLButtonElement>, columnId: string) {
+    if (event.button !== 0 || busy || !tableIsWritable) return;
+    event.preventDefault();
+    columnDragCleanup.current?.();
+    const handle = event.currentTarget;
+    const row = handle.parentElement!;
+    const bounds = row.getBoundingClientRect();
+    const preview = row.cloneNode(true) as HTMLElement;
+    preview.removeAttribute("data-presentation-column");
+    preview.setAttribute("aria-hidden", "true");
+    preview.inert = true;
+    preview.classList.add("bg-background", "shadow-xl", "ring-2", "ring-primary");
+    Object.assign(preview.style, {
+      position: "fixed",
+      left: "0",
+      top: "0",
+      margin: "0",
+      width: `${bounds.width}px`,
+      pointerEvents: "none",
+      zIndex: "9999",
+      transform: `translate(${bounds.left}px, ${bounds.top}px)`,
+    });
+    document.body.appendChild(preview);
+    handle.setPointerCapture(event.pointerId);
+    setDraggedColumn(columnId);
+    let target: { id: string; after: boolean } | null = null;
+    const move = (pointer: PointerEvent) => {
+      if (pointer.pointerId !== event.pointerId) return;
+      preview.style.transform = `translate(${pointer.clientX - event.clientX + bounds.left}px, ${pointer.clientY - event.clientY + bounds.top}px)`;
+      const hovered = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-presentation-column]");
+      const id = hovered?.dataset.presentationColumn;
+      const rect = hovered?.getBoundingClientRect();
+      target = id && rect && id !== columnId ? { id, after: pointer.clientY > rect.top + rect.height / 2 } : null;
+      setColumnDropTarget(target);
+    };
+    const cleanup = () => {
+      preview.remove();
+      if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", keydown);
+      window.removeEventListener("blur", cleanup);
+      setDraggedColumn(null);
+      setColumnDropTarget(null);
+      columnDragCleanup.current = null;
+    };
+    const finish = (pointer: PointerEvent) => {
+      if (pointer.pointerId !== event.pointerId) return;
+      move(pointer);
+      const destination = target;
+      if (destination) setStagedColumnOrder((current) => {
+        if (!current.includes(columnId) || !current.includes(destination.id)) return current;
+        const ordered = current.filter((id) => id !== columnId);
+        ordered.splice(ordered.indexOf(destination.id) + (destination.after ? 1 : 0), 0, columnId);
+        return ordered;
+      });
+      cleanup();
+    };
+    const cancel = (pointer: PointerEvent) => {
+      if (pointer.pointerId === event.pointerId) cleanup();
+    };
+    const keydown = (key: KeyboardEvent) => {
+      if (key.key === "Escape") cleanup();
+    };
+    columnDragCleanup.current = cleanup;
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", keydown);
+    window.addEventListener("blur", cleanup);
+  }
+
   async function saveOptionAliases(col: DetailColumn) {
     const aliases = col.option_value_aliases.map((option) => ({
       value: option.value,
@@ -1258,17 +1353,23 @@ export default function DesignPage() {
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("nav-design")}</h1>
-        {table ? <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
-          <span>{tr("msg-designing")}</span>
-          <span className="break-all font-medium text-foreground">{table}</span>
-          <span>{tr("gui-in")}</span>
-          <span className="break-all font-medium text-foreground">{profile}</span>
-          <span aria-hidden="true">·</span>
-          <span>{columnCountsLabel}</span>
-          <span aria-hidden="true">·</span>
-          <span>{hasData ? tr("msg-contains-rows-append-only") : tr("msg-empty-table")}</span>
-          {isSystemTable && <span>{tr("msg-system-table-read-only")}</span>}
-        </p> : <p className="text-sm text-muted-foreground">{tr("design-documents-without-table")}</p>}
+        {table ? (
+          <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
+            <span>{tr("msg-designing")}</span>
+            <span className="break-all font-medium text-foreground">{table}</span>
+            <span>{tr("gui-in")}</span>
+            <span className="break-all font-medium text-foreground">{profile}</span>
+            <span aria-hidden="true">·</span>
+            <span>{columnCountsLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span>{hasData ? tr("msg-contains-rows-append-only") : tr("msg-empty-table")}</span>
+            {isSystemTable && (
+              <span>{tr("msg-system-table-read-only")}</span>
+            )}
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">{tr("design-documents-without-table")}</p>
+        )}
       </div>
       <Card>
         <CardHeader>
@@ -1278,30 +1379,34 @@ export default function DesignPage() {
         <CardContent className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="design-profile">{tr("design-profile")}</Label>
-            <Select value={profile} onValueChange={selectDesignProfile} disabled={busy || availableProfiles.length === 0}>
+            <Select
+              value={profile}
+              onValueChange={selectDesignProfile}
+              disabled={busy || availableProfiles.length === 0}
+            >
               <SelectTrigger id="design-profile">
                 <SelectValue placeholder={tr("gui-choose-profile")} />
               </SelectTrigger>
               <SelectContent>
                 {availableProfiles.map((candidate) => (
-                  <SelectItem key={candidate} value={candidate}>
-                    {candidate}
-                  </SelectItem>
+                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="design-table">{tr("design-table")}</Label>
-            <Select value={table} onValueChange={selectDesignTable} disabled={busy || !profile || availableTables.length === 0}>
+            <Select
+              value={table}
+              onValueChange={selectDesignTable}
+              disabled={busy || !profile || availableTables.length === 0}
+            >
               <SelectTrigger id="design-table">
                 <SelectValue placeholder={tr("design-table-placeholder")} />
               </SelectTrigger>
               <SelectContent>
                 {availableTables.map((candidate) => (
-                  <SelectItem key={candidate} value={candidate}>
-                    {candidate}
-                  </SelectItem>
+                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -1329,618 +1434,837 @@ export default function DesignPage() {
 
       <Tabs value={tab} onValueChange={changeTab}>
         <TabsList className="h-auto max-w-full flex-wrap">
-          <TabsTrigger value="columns" className="whitespace-normal"><Columns3 className="mr-1 h-4 w-4" />{tr("admin-columns")}</TabsTrigger>
-          <TabsTrigger value="presentation" className="whitespace-normal"><Wrench className="mr-1 h-4 w-4" />{tr("td-tab-presentation")}</TabsTrigger>
-          <TabsTrigger value="profile" className="whitespace-nowrap px-2.5"><Copy className="h-4 w-4" />{tr("copy-tab")}</TabsTrigger>
-          <TabsTrigger value="copy-table" className="whitespace-nowrap px-2.5"><Copy className="h-4 w-4" />{tr("copy-table-tab")}</TabsTrigger>
-          <TabsTrigger value="documents" className="whitespace-normal"><FileText className="mr-1 h-4 w-4" />{tr("nav-documents")}</TabsTrigger>
-          <TabsTrigger value="history" className="whitespace-normal"><History className="mr-1 h-4 w-4" />{tr("nav-history")}</TabsTrigger>
-          <TabsTrigger value="danger" className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"><Trash2 className="h-4 w-4" />{tr("gui-danger-zone")}</TabsTrigger>
+          <TabsTrigger value="columns" className="whitespace-normal">
+            <Columns3 className="mr-1 h-4 w-4" />
+            {tr("admin-columns")}
+          </TabsTrigger>
+          <TabsTrigger value="presentation" className="whitespace-normal">
+            <Wrench className="mr-1 h-4 w-4" />
+            {tr("td-tab-presentation")}
+          </TabsTrigger>
+          <TabsTrigger value="profile" className="whitespace-nowrap px-2.5">
+            <Copy className="h-4 w-4" />
+            {tr("copy-tab")}
+          </TabsTrigger>
+          <TabsTrigger value="copy-table" className="whitespace-nowrap px-2.5">
+            <Copy className="h-4 w-4" />
+            {tr("copy-table-tab")}
+          </TabsTrigger>
+          <TabsTrigger value="documents" className="whitespace-normal">
+            <FileText className="mr-1 h-4 w-4" />
+            {tr("nav-documents")}
+          </TabsTrigger>
+          <TabsTrigger value="history" className="whitespace-normal">
+            <History className="mr-1 h-4 w-4" />
+            {tr("nav-history")}
+          </TabsTrigger>
+          <TabsTrigger
+            value="danger"
+            className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"
+          >
+            <Trash2 className="h-4 w-4" />
+            {tr("gui-danger-zone")}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="columns" className="space-y-4">
-          {!table ? <Card className="border-dashed"><CardContent className="py-10 text-center text-sm text-muted-foreground">{tr("design-select-table-for-section")}</CardContent></Card> : <>
-          <Card>
-            <CardHeader>
-              <CardTitle>{tr("builder-add-column-heading")}</CardTitle>
-              <CardDescription>{tr("design-add-column-description", { table })}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form className="space-y-4" onSubmit={submitNewColumn}>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="new-column-name">{tr("td-column-name")}</Label>
-                    <Input
-                      id="new-column-name"
-                      value={newName}
-                      onChange={(event) => setNewName(event.target.value)}
-                      placeholder={tr("gui-column-name")}
-                      disabled={!!newTypeMeta.compound}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>{tr("td-column-type")}</Label>
-                    <Select value={newType} onValueChange={changeNewType}>
-                      <SelectTrigger className="h-10 w-full">
-                        <SelectValue placeholder={tr("td-choose-type")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {visibleColumnTypes.map((type) => (
-                          <SelectItem key={type} value={type}>
-                            {columnTypeLabel(type)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {newGroupMembers.length > 0 && (
-                    <div className="space-y-1.5">
-                      <Label>{newGroupLabel}</Label>
-                      <Select value={newGroupType} onValueChange={changeNewGroupType}>
-                        <SelectTrigger className="h-10 w-full">
-                          <SelectValue placeholder={newGroupPlaceholder} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {newGroupMembers.map((member) => (
-                            <SelectItem key={member} value={member}>
-                              {newType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  )}
-                  {newType === "link" && (
-                    <div className="space-y-1.5">
-                      <Label>{tr("td-referenced-table")}</Label>
-                      <Select value={newLinkTarget} onValueChange={setNewLinkTarget}>
-                        <SelectTrigger>
-                          <SelectValue placeholder={tr("td-choose-table")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {linkTargets.map((target) => (
-                            <SelectItem key={target} value={target}>
-                              {target}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  )}
-                  {newType === "from" && (
-                    <div className="space-y-1.5">
-                      <Label>{tr("builder-from-link-column")}</Label>
-                      <Select
-                        value={newFromLink}
-                        onValueChange={changeNewFromLink}
-                        disabled={availableFromLinks.length === 0}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder={tr("builder-from-choose-link")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {availableFromLinks.map((column) => (
-                            <SelectItem key={column.name} value={column.name}>
-                              {column.name} → {column.target}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  )}
-                  {newType === "from" && (
-                    <div className="space-y-1.5">
-                      <Label>{tr("builder-from-source-column")}</Label>
-                      <Select
-                        value={newFromSource}
-                        onValueChange={setNewFromSource}
-                        disabled={!newFromLink || newFromSourceColumns.length === 0}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder={tr("builder-from-choose-source")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {newFromSourceColumns.map((column) => (
-                            <SelectItem key={column.name} value={column.name}>
-                              {column.name} · {column.fieldType}
-                              {column.currency ? ` · ${column.currency}` : ""}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  )}
-                  {newTypeRequiresCurrency && (
-                    <div className="space-y-1.5">
-                      <Label>{tr("td-currency")}</Label>
-                      {currencyCodes.length > 0 ? (
-                        <Select value={newCurrency} onValueChange={setNewCurrency}>
+          {!table ? (
+            <Card className="border-dashed">
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                {tr("design-select-table-for-section")}
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle>{tr("builder-add-column-heading")}</CardTitle>
+                  <CardDescription>{tr("design-add-column-description", { table })}</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <form className="space-y-4" onSubmit={submitNewColumn}>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="new-column-name">{tr("td-column-name")}</Label>
+                        <Input
+                          id="new-column-name"
+                          value={newName}
+                          onChange={(event) => setNewName(event.target.value)}
+                          placeholder={tr("gui-column-name")}
+                          disabled={!!newTypeMeta.compound}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>{tr("td-column-type")}</Label>
+                        <Select value={newType} onValueChange={changeNewType}>
                           <SelectTrigger className="h-10 w-full">
-                            <SelectValue placeholder={tr("td-currency")} />
+                            <SelectValue placeholder={tr("td-choose-type")} />
                           </SelectTrigger>
                           <SelectContent>
-                            {currencyCodes.map((currency) => (
-                              <SelectItem key={currency} value={currency}>
-                                {currency}
-                              </SelectItem>
+                            {visibleColumnTypes.map((type) => (
+                              <SelectItem key={type} value={type}>{columnTypeLabel(type)}</SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
-                      ) : (
-                        <Input
-                          value={newCurrency}
-                          onChange={(event) => setNewCurrency(event.target.value.toUpperCase())}
-                          placeholder="EUR"
-                          maxLength={3}
-                        />
+                      </div>
+                      {newGroupMembers.length > 0 && (
+                        <div className="space-y-1.5">
+                          <Label>{newGroupLabel}</Label>
+                          <Select value={newGroupType} onValueChange={changeNewGroupType}>
+                            <SelectTrigger className="h-10 w-full">
+                              <SelectValue placeholder={newGroupPlaceholder} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {newGroupMembers.map((member) => (
+                                <SelectItem key={member} value={member}>
+                                  {newType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                      {newType === "link" && (
+                        <div className="space-y-1.5">
+                          <Label>{tr("td-referenced-table")}</Label>
+                          <Select value={newLinkTarget} onValueChange={setNewLinkTarget}>
+                            <SelectTrigger>
+                              <SelectValue placeholder={tr("td-choose-table")} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {linkTargets.map((target) => (
+                                <SelectItem key={target} value={target}>{target}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                      {newType === "from" && (
+                        <div className="space-y-1.5">
+                          <Label>{tr("builder-from-link-column")}</Label>
+                          <Select
+                            value={newFromLink}
+                            onValueChange={changeNewFromLink}
+                            disabled={availableFromLinks.length === 0}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder={tr("builder-from-choose-link")} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {availableFromLinks.map((column) => (
+                                <SelectItem key={column.name} value={column.name}>
+                                  {column.name}
+                                  {" → "}
+                                  {column.target}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                      {newType === "from" && (
+                        <div className="space-y-1.5">
+                          <Label>{tr("builder-from-source-column")}</Label>
+                          <Select
+                            value={newFromSource}
+                            onValueChange={setNewFromSource}
+                            disabled={!newFromLink || newFromSourceColumns.length === 0}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder={tr("builder-from-choose-source")} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {newFromSourceColumns.map((column) => (
+                                <SelectItem key={column.name} value={column.name}>
+                                  {column.name}
+                                  {" · "}
+                                  {column.fieldType}
+                                  {column.currency ? ` · ${column.currency}` : ""}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                      {newTypeRequiresCurrency && (
+                        <div className="space-y-1.5">
+                          <Label>{tr("td-currency")}</Label>
+                          {currencyCodes.length > 0 ? (
+                            <Select value={newCurrency} onValueChange={setNewCurrency}>
+                              <SelectTrigger className="h-10 w-full">
+                                <SelectValue placeholder={tr("td-currency")} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {currencyCodes.map((currency) => (
+                                  <SelectItem key={currency} value={currency}>{currency}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <Input
+                              value={newCurrency}
+                              onChange={(event) => setNewCurrency(event.target.value.toUpperCase())}
+                              placeholder="EUR"
+                              maxLength={3}
+                            />
+                          )}
+                        </div>
                       )}
                     </div>
-                  )}
-                </div>
-                {newType === "from" && (
-                  <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
-                    <p className="text-sm font-medium">{tr("builder-from-summary")}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      {newProjectionSummary}
-                    </p>
-                  </div>
-                )}
-                <Label className="flex items-start gap-2 text-sm">
-                  <Checkbox
-                    checked={newRequired}
-                    disabled={!!newTypeMeta.compound}
-                    onCheckedChange={(checked) => setNewRequired(!!checked)}
-                  />
-                  <span>
-                    <span className="block font-medium">{tr("td-required")}</span>
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {tr("td-required-hint")}
-                    </span>
-                  </span>
-                </Label>
-                <details className="rounded-md border px-3 py-2">
-                  <summary className="cursor-pointer text-sm font-medium">
-                    {tr("design-advanced-column-options")}
-                  </summary>
-                  <div className="mt-3 flex flex-wrap gap-4 border-t pt-3">
-                    {newAutomaticallyIndexed ? (
-                      <Badge variant="secondary" className="font-normal text-muted-foreground">
-                        {tr("td-indexed-automatically-tag")}
-                      </Badge>
-                    ) : (
-                      <Label className="flex items-center gap-2 text-sm">
-                        <Checkbox
-                          checked={newIndexed}
-                          disabled={!!newTypeMeta.compound}
-                          onCheckedChange={(checked) => setNewIndexed(!!checked)}
-                        />
-                        {tr("td-col-indexed")}
-                      </Label>
+                    {newType === "from" && (
+                      <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
+                        <p className="text-sm font-medium">{tr("builder-from-summary")}</p>
+                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                          {newProjectionSummary}
+                        </p>
+                      </div>
                     )}
-                    {newType === "from" ? (
-                      <Badge variant="secondary" className="font-normal">
-                        {tr("column-flag-read-only")}
-                      </Badge>
-                    ) : (
-                      <Label className="flex items-center gap-2 text-sm">
-                        <Checkbox
-                          checked={newQuantityLedger}
-                          disabled={(newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) === false}
-                          onCheckedChange={(checked) => setNewQuantityLedger(!!checked)}
-                        />
-                        {tr("td-quantity-ledger")}
-                      </Label>
-                    )}
-                    {newTypeRequiresCurrency && (
-                      <Label className="flex items-center gap-2 text-sm">
-                        <Checkbox
-                          checked={newRounded}
-                          onCheckedChange={(checked) => setNewRounded(!!checked)}
-                        />
-                        {tr("gui-half-up-rounding")}
-                      </Label>
-                    )}
-                  </div>
-                </details>
-                <Button type="submit" disabled={!canAddColumn}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  {tr("design-add-column-to-list")}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
+                    <Label className="flex items-start gap-2 text-sm">
+                      <Checkbox
+                        checked={newRequired}
+                        disabled={!!newTypeMeta.compound}
+                        onCheckedChange={(checked) => setNewRequired(!!checked)}
+                      />
+                      <span>
+                        <span className="block font-medium">{tr("td-required")}</span>
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {tr("td-required-hint")}
+                        </span>
+                      </span>
+                    </Label>
+                    <details className="rounded-md border px-3 py-2">
+                      <summary className="cursor-pointer text-sm font-medium">
+                        {tr("design-advanced-column-options")}
+                      </summary>
+                      <div className="mt-3 flex flex-wrap gap-4 border-t pt-3">
+                        {newAutomaticallyIndexed ? (
+                          <Badge variant="secondary" className="font-normal text-muted-foreground">
+                            {tr("td-indexed-automatically-tag")}
+                          </Badge>
+                        ) : (
+                          <Label className="flex items-center gap-2 text-sm">
+                            <Checkbox
+                              checked={newIndexed}
+                              disabled={!!newTypeMeta.compound}
+                              onCheckedChange={(checked) => setNewIndexed(!!checked)}
+                            />
+                            {tr("td-col-indexed")}
+                          </Label>
+                        )}
+                        {newType === "from" ? (
+                          <Badge variant="secondary" className="font-normal">
+                            {tr("column-flag-read-only")}
+                          </Badge>
+                        ) : (
+                          <Label className="flex items-center gap-2 text-sm">
+                            <Checkbox
+                              checked={newQuantityLedger}
+                              disabled={(newTypeMeta.allows_quantity_ledger ?? newTypeMeta.allowsQuantityLedger) === false}
+                              onCheckedChange={(checked) => setNewQuantityLedger(!!checked)}
+                            />
+                            {tr("td-quantity-ledger")}
+                          </Label>
+                        )}
+                        {newTypeRequiresCurrency && (
+                          <Label className="flex items-center gap-2 text-sm">
+                            <Checkbox
+                              checked={newRounded}
+                              onCheckedChange={(checked) => setNewRounded(!!checked)}
+                            />
+                            {tr("gui-half-up-rounding")}
+                          </Label>
+                        )}
+                      </div>
+                    </details>
+                    <Button type="submit" disabled={!canAddColumn}>
+                      <Plus className="mr-2 h-4 w-4" />
+                      {tr("design-add-column-to-list")}
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
 
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">
-                {tr("design-pending-structural-changes", { count: staged.length })}
-              </CardTitle>
-              <CardDescription>{tr("design-pending-structural-description")}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {staged.map((column, index) => (
-                <div key={index} className="flex items-center gap-2 rounded-md border px-3 py-2">
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">
-                    {column.name}
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {column.linked_value
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">
+                    {tr("design-pending-structural-changes", { count: staged.length })}
+                  </CardTitle>
+                  <CardDescription>{tr("design-pending-structural-description")}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {staged.map((column, index) => (
+                    <div key={index} className="flex items-center gap-2 rounded-md border px-3 py-2">
+                      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{column.name}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {column.linked_value
                       ? `${column.linked_value.link_column} → ${column.linked_value.source_column}`
                       : column.field_type}
-                  </span>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    disabled={index === 0}
-                    onClick={() => moveStagedColumn(index, -1)}
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    disabled={index === staged.length - 1}
-                    onClick={() => moveStagedColumn(index, 1)}
-                  >
-                    <ArrowDown className="h-4 w-4" />
-                  </Button>
-                  {projectionLinkFromColumn(column) && (
-                    <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>
+                      </span>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        disabled={index === 0}
+                        onClick={() => moveStagedColumn(index, -1)}
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        disabled={index === staged.length - 1}
+                        onClick={() => moveStagedColumn(index, 1)}
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </Button>
+                      {projectionLinkFromColumn(column) && (
+                        <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => removeStagedColumn(index)}>
+                        {tr("common-remove")}
+                      </Button>
+                    </div>
+                  ))}
+                  {staged.length === 0 && (
+                    <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>
                   )}
-                  <Button size="sm" variant="ghost" onClick={() => removeStagedColumn(index)}>
-                    {tr("common-remove")}
-                  </Button>
-                </div>
-              ))}
-              {staged.length === 0 && (
-                <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>
-              )}
-              {hasData && (
-                <p className="text-xs text-amber-600">
-                  {tr("gui-this-table-contains-rows-additions-are-append-only")}
-                </p>
-              )}
-              <div className="flex justify-end border-t pt-3">
-                <Button
-                  disabled={busy || !tableIsWritable || staged.length === 0}
-                  onClick={() => applyDefinition("add")}
-                >
-                  <Save className="mr-2 h-4 w-4" />
-                  {busy ? tr("msg-applying") : tr("design-save-pending-changes")}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base"><Wrench className="h-4 w-4 text-primary" />{tr("design-rename-table-title")}</CardTitle>
-              <CardDescription>{hasData ? tr("design-rename-table-populated-hint") : tr("design-rename-table-description")}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="new-table-name">{tr("design-new-table-name")}</Label>
-                <Input id="new-table-name" value={newTableName} onChange={(e) => setNewTableName(e.target.value)} disabled={busy || hasData || !tableIsWritable} />
-              </div>
-              <div className="flex justify-end border-t pt-3">
-                <Button variant="outline" disabled={busy || hasData || !tableIsWritable || !newTableName.trim() || newTableName.trim() === table} onClick={() => applyDefinition("rename")}>
-                  <Save className="mr-2 h-4 w-4" />{busy ? tr("msg-applying") : tr("design-rename-table-button")}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-base">{tr("gui-existing-columns")}</CardTitle><CardDescription>{columnCountsLabel}</CardDescription></CardHeader>
-            <CardContent className="space-y-2">
-              {columns.map((col) => {
-                const flags = flagsFor(col);
-                return (
-                  <div key={col.column_id} className="flex flex-col items-start gap-3 rounded-lg border p-2 md:flex-row md:items-center">
-                    <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[200px]">{col.name}</span>
-                    <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:flex-1">{col.field_type}{col.sql_type ? tr("dynamic-sql-type", { sql_type: col.sql_type }) : ""}</span>
-                    <span className="flex max-w-full flex-wrap gap-1 md:max-w-[260px]">{flags.map((f) => <Badge key={f} variant="secondary" className="text-[10px]">{f}</Badge>)}{col.required && <Badge variant="secondary">{tr("column-flag-required")}</Badge>}</span>
-                    <Label className="flex items-center gap-2 text-xs shrink-0">
-                      <Checkbox checked={col.selected_for_removal} disabled={!col.removable || hasData || !canAdjustDefinition} onCheckedChange={() => {
-                        setColumns((prev) => prev.map((c) => c.column_id === col.column_id ? { ...c, selected_for_removal: !c.selected_for_removal } : c));
-                      }} /> {tr("common-remove")}</Label>
+                  {hasData && (
+                    <p className="text-xs text-amber-600">
+                      {tr("gui-this-table-contains-rows-additions-are-append-only")}
+                    </p>
+                  )}
+                  <div className="flex justify-end border-t pt-3">
+                    <Button
+                      disabled={busy || !tableIsWritable || staged.length === 0}
+                      onClick={() => applyDefinition("add")}
+                    >
+                      <Save className="mr-2 h-4 w-4" />
+                      {busy ? tr("msg-applying") : tr("design-save-pending-changes")}
+                    </Button>
                   </div>
-                );
-              })}
-              {columns.length === 0 && <p className="text-sm text-muted-foreground">{tr("gui-no-columns")}</p>}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-                <span className="text-sm text-muted-foreground">{tr("design-removal-selection", { count: columns.filter((column) => column.selected_for_removal).length })}</span>
-                <Button variant="destructive" disabled={busy || hasData || !canAdjustDefinition || !columns.some((column) => column.selected_for_removal)} onClick={() => applyDefinition("remove")}>
-                  <Trash2 className="mr-2 h-4 w-4" />{busy ? tr("msg-applying") : tr("design-remove-columns-button")}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+                </CardContent>
+              </Card>
 
-          <Card>
-            <CardHeader className="pb-5">
-              <CardTitle>{tr("gui-table-indexes-title")}</CardTitle>
-              <CardDescription>{tr("gui-table-indexes-hint")}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {columns.filter((column) => !column.system).map((column) => {
-                  const automatic = isAutomaticallyIndexedColumn(column);
-                  return (
-                    <Label key={column.column_id} className="flex min-h-12 items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
-                      <Checkbox
-                        checked={automatic || stagedTableIndexes.includes(column.name)}
-                        disabled={busy || !tableIsWritable || automatic}
-                        onCheckedChange={() => toggleTableIndex(column.name)}
-                      />
-                      <code className="min-w-0 flex-1 truncate font-mono font-semibold" title={column.name}>{column.name}</code>
-                      {automatic && <Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge>}
-                    </Label>
-                  );
-                })}
-              </div>
-              {tableIsWritable && (
-                <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-                  {indexesDirty && <span className="mr-auto text-xs text-muted-foreground">{tr("gui-table-indexes-unsaved")}</span>}
-                  <Button variant="outline" disabled={busy || !indexesDirty} onClick={() => setStagedTableIndexes(tableIndexes)}>{tr("td-order-reset")}</Button>
-                  <Button disabled={busy || !indexesDirty} onClick={saveTableIndexes}>{tr("common-save")}</Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Wrench className="h-4 w-4 text-primary" />
+                    {tr("design-rename-table-title")}
+                  </CardTitle>
+                  <CardDescription>
+                    {hasData ? tr("design-rename-table-populated-hint") : tr("design-rename-table-description")}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="new-table-name">{tr("design-new-table-name")}</Label>
+                    <Input
+                      id="new-table-name"
+                      value={newTableName}
+                      onChange={(e) => setNewTableName(e.target.value)}
+                      disabled={busy || hasData || !tableIsWritable}
+                    />
+                  </div>
+                  <div className="flex justify-end border-t pt-3">
+                    <Button
+                      variant="outline"
+                      disabled={busy || hasData || !tableIsWritable || !newTableName.trim() || newTableName.trim() === table}
+                      onClick={() => applyDefinition("rename")}
+                    >
+                      <Save className="mr-2 h-4 w-4" />
+                      {busy ? tr("msg-applying") : tr("design-rename-table-button")}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
 
-          <Card>
-            <CardHeader className="pb-5">
-              <CardTitle>{tr("gui-required-columns-title")}</CardTitle>
-              <CardDescription>{tr("gui-required-columns-hint")}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {columns.filter((column) => !column.system).map((column) => {
-                const locked = !column.linked_value && (column.generated || !!column.generated_from);
-                const required = stagedRequired[column.column_id] ?? column.required;
-                const changed = required !== column.required;
-                const cannotEnableWhileHidden = !column.required && column.hidden_from_forms;
-                return (
-                  <div key={column.column_id} className="flex flex-col items-start gap-3 rounded-lg border p-3 sm:flex-row sm:items-center">
-                    <Label className="flex min-w-0 flex-1 items-center gap-3 text-sm">
-                      <Checkbox
-                        checked={required}
-                        disabled={busy || !tableIsWritable || locked || cannotEnableWhileHidden}
-                        onCheckedChange={(value) => setStagedRequired((current) => ({ ...current, [column.column_id]: !!value }))}
-                      />
-                      <code className="min-w-0 truncate font-mono font-semibold" title={column.name}>{column.name}</code>
-                    </Label>
-                    <span className="flex flex-wrap gap-1">
-                      {locked && <Badge variant="secondary">{tr("column-flag-generated")}</Badge>}
-                      {cannotEnableWhileHidden && <Badge variant="secondary">{tr("column-flag-hidden-from-forms")}</Badge>}
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">{tr("gui-existing-columns")}</CardTitle>
+                  <CardDescription>{columnCountsLabel}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {columns.map((col) => {
+                    const flags = flagsFor(col);
+                    return (
+                      <div
+                        key={col.column_id}
+                        className="flex flex-col items-start gap-3 rounded-lg border p-2 md:flex-row md:items-center"
+                      >
+                        <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[200px]">
+                          {col.name}
+                        </span>
+                        <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:flex-1">
+                          {col.field_type}
+                          {col.sql_type ? tr("dynamic-sql-type", { sql_type: col.sql_type }) : ""}
+                        </span>
+                        <span className="flex max-w-full flex-wrap gap-1 md:max-w-[260px]">
+                          {flags.map((f) => (
+                            <Badge key={f} variant="secondary" className="text-[10px]">{f}</Badge>
+                          ))}
+                          {col.required && (
+                            <Badge variant="secondary">{tr("column-flag-required")}</Badge>
+                          )}
+                        </span>
+                        <Label className="flex items-center gap-2 text-xs shrink-0">
+                          <Checkbox
+                            checked={col.selected_for_removal}
+                            disabled={!col.removable || hasData || !canAdjustDefinition}
+                            onCheckedChange={() => {
+                              setColumns((prev) => prev.map((c) => c.column_id === col.column_id
+                                ? { ...c, selected_for_removal: !c.selected_for_removal }
+                                : c));
+                            }}
+                          />
+                          {" "}
+                          {tr("common-remove")}
+                        </Label>
+                      </div>
+                    );
+                  })}
+                  {columns.length === 0 && (
+                    <p className="text-sm text-muted-foreground">{tr("gui-no-columns")}</p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                    <span className="text-sm text-muted-foreground">
+                      {tr("design-removal-selection", { count: columns.filter((column) => column.selected_for_removal).length })}
                     </span>
-                    <Button size="sm" disabled={busy || !tableIsWritable || locked || !changed} onClick={() => saveColumnRequired(column)}>{tr("common-save")}</Button>
+                    <Button
+                      variant="destructive"
+                      disabled={busy || hasData || !canAdjustDefinition || !columns.some((column) => column.selected_for_removal)}
+                      onClick={() => applyDefinition("remove")}
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      {busy ? tr("msg-applying") : tr("design-remove-columns-button")}
+                    </Button>
                   </div>
-                );
-              })}
-            </CardContent>
-          </Card>
+                </CardContent>
+              </Card>
 
-          </>}
+              <Card>
+                <CardHeader className="pb-5">
+                  <CardTitle>{tr("gui-table-indexes-title")}</CardTitle>
+                  <CardDescription>{tr("gui-table-indexes-hint")}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {columns.filter((column) => !column.system).map((column) => {
+                      const automatic = isAutomaticallyIndexedColumn(column);
+                      return (
+                        <Label
+                          key={column.column_id}
+                          className="flex min-h-12 items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                        >
+                          <Checkbox
+                            checked={automatic || stagedTableIndexes.includes(column.name)}
+                            disabled={busy || !tableIsWritable || automatic}
+                            onCheckedChange={() => toggleTableIndex(column.name)}
+                          />
+                          <code
+                            className="min-w-0 flex-1 truncate font-mono font-semibold"
+                            title={column.name}
+                          >
+                            {column.name}
+                          </code>
+                          {automatic && (
+                            <Badge variant="secondary" className="font-normal text-muted-foreground">
+                              {tr("td-indexed-automatically-tag")}
+                            </Badge>
+                          )}
+                        </Label>
+                      );
+                    })}
+                  </div>
+                  {tableIsWritable && (
+                    <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+                      {indexesDirty && (
+                        <span className="mr-auto text-xs text-muted-foreground">
+                          {tr("gui-table-indexes-unsaved")}
+                        </span>
+                      )}
+                      <Button
+                        variant="outline"
+                        disabled={busy || !indexesDirty}
+                        onClick={() => setStagedTableIndexes(tableIndexes)}
+                      >
+                        {tr("td-order-reset")}
+                      </Button>
+                      <Button disabled={busy || !indexesDirty} onClick={saveTableIndexes}>
+                        {tr("common-save")}
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-5">
+                  <CardTitle>{tr("gui-required-columns-title")}</CardTitle>
+                  <CardDescription>{tr("gui-required-columns-hint")}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {columns.filter((column) => !column.system).map((column) => {
+                    const locked = !column.linked_value && (column.generated || !!column.generated_from);
+                    const required = stagedRequired[column.column_id] ?? column.required;
+                    const changed = required !== column.required;
+                    const cannotEnableWhileHidden = !column.required && column.hidden_from_forms;
+                    return (
+                      <div
+                        key={column.column_id}
+                        className="flex flex-col items-start gap-3 rounded-lg border p-3 sm:flex-row sm:items-center"
+                      >
+                        <Label className="flex min-w-0 flex-1 items-center gap-3 text-sm">
+                          <Checkbox
+                            checked={required}
+                            disabled={busy || !tableIsWritable || locked || cannotEnableWhileHidden}
+                            onCheckedChange={(value) => setStagedRequired((current) => ({ ...current, [column.column_id]: !!value }))}
+                          />
+                          <code className="min-w-0 truncate font-mono font-semibold" title={column.name}>
+                            {column.name}
+                          </code>
+                        </Label>
+                        <span className="flex flex-wrap gap-1">
+                          {locked && (
+                            <Badge variant="secondary">{tr("column-flag-generated")}</Badge>
+                          )}
+                          {cannotEnableWhileHidden && (
+                            <Badge variant="secondary">{tr("column-flag-hidden-from-forms")}</Badge>
+                          )}
+                        </span>
+                        <Button
+                          size="sm"
+                          disabled={busy || !tableIsWritable || locked || !changed}
+                          onClick={() => saveColumnRequired(column)}
+                        >
+                          {tr("common-save")}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            </>
+          )}
         </TabsContent>
 
         <TabsContent value="presentation" className="space-y-3">
-          {!table ? <Card className="border-dashed"><CardContent className="py-10 text-center text-sm text-muted-foreground">{tr("design-select-table-for-section")}</CardContent></Card> : <>
-          <p className="text-xs text-muted-foreground">{tr("gui-presentation-draft-hint")}</p>
-          {presentationColumns.map((col, idx) => (
-            <div
-              key={col.column_id}
-              className={`relative flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:flex-wrap md:items-center ${draggedColumn === col.column_id ? "opacity-50" : ""}`}
-              data-presentation-column={col.column_id}
-            >
-              {columnDropTarget?.id === col.column_id && draggedColumn !== col.column_id && <div className={`pointer-events-none absolute inset-x-0 h-0.5 bg-primary ${columnDropTarget.after ? "-bottom-1.5" : "-top-1.5"}`} />}
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="touch-none cursor-grab active:cursor-grabbing"
-                disabled={busy || !tableIsWritable}
-                title={tr("gui-presentation-drag-column")}
-                aria-label={tr("gui-presentation-drag-column")}
-                onPointerDown={(event) => {
-                  if (event.button !== 0 || busy || !tableIsWritable) return;
-                  event.preventDefault();
-                  columnDragCleanup.current?.();
-                  const handle = event.currentTarget;
-                  const row = handle.parentElement!;
-                  const bounds = row.getBoundingClientRect();
-                  const preview = row.cloneNode(true) as HTMLElement;
-                  preview.removeAttribute("data-presentation-column");
-                  preview.setAttribute("aria-hidden", "true");
-                  preview.inert = true;
-                  preview.classList.add("bg-background", "shadow-xl", "ring-2", "ring-primary");
-                  Object.assign(preview.style, {
-                    position: "fixed", left: "0", top: "0", margin: "0",
-                    width: `${bounds.width}px`, pointerEvents: "none", zIndex: "9999",
-                    transform: `translate(${bounds.left}px, ${bounds.top}px)`,
-                  });
-                  document.body.appendChild(preview);
-                  handle.setPointerCapture(event.pointerId);
-                  setDraggedColumn(col.column_id);
-                  let target: { id: string; after: boolean } | null = null;
-                  const move = (pointer: PointerEvent) => {
-                    if (pointer.pointerId !== event.pointerId) return;
-                    preview.style.transform = `translate(${pointer.clientX - event.clientX + bounds.left}px, ${pointer.clientY - event.clientY + bounds.top}px)`;
-                    const hovered = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-presentation-column]");
-                    const id = hovered?.dataset.presentationColumn;
-                    const rect = hovered?.getBoundingClientRect();
-                    target = id && rect && id !== col.column_id ? { id, after: pointer.clientY > rect.top + rect.height / 2 } : null;
-                    setColumnDropTarget(target);
-                  };
-                  const cleanup = () => {
-                    preview.remove();
-                    if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
-                    window.removeEventListener("pointermove", move);
-                    window.removeEventListener("pointerup", finish);
-                    window.removeEventListener("pointercancel", cancel);
-                    window.removeEventListener("keydown", keydown);
-                    window.removeEventListener("blur", cleanup);
-                    setDraggedColumn(null);
-                    setColumnDropTarget(null);
-                    columnDragCleanup.current = null;
-                  };
-                  const finish = (pointer: PointerEvent) => {
-                    if (pointer.pointerId !== event.pointerId) return;
-                    move(pointer);
-                    const destination = target;
-                    if (destination) setStagedColumnOrder((current) => {
-                      if (!current.includes(col.column_id) || !current.includes(destination.id)) return current;
-                      const ordered = current.filter((id) => id !== col.column_id);
-                      ordered.splice(ordered.indexOf(destination.id) + (destination.after ? 1 : 0), 0, col.column_id);
-                      return ordered;
-                    });
-                    cleanup();
-                  };
-                  const cancel = (pointer: PointerEvent) => { if (pointer.pointerId === event.pointerId) cleanup(); };
-                  const keydown = (key: KeyboardEvent) => { if (key.key === "Escape") cleanup(); };
-                  columnDragCleanup.current = cleanup;
-                  window.addEventListener("pointermove", move);
-                  window.addEventListener("pointerup", finish);
-                  window.addEventListener("pointercancel", cancel);
-                  window.addEventListener("keydown", keydown);
-                  window.addEventListener("blur", cleanup);
-                }}
-              ><GripVertical className="h-4 w-4" /></Button>
-              <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[160px]">{col.name}</span>
-              <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">{col.linked_value ? tr("builder-from-type") : col.field_type}</span>
-              <Input value={stagedAliases[col.column_id] ?? col.name} onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))} placeholder={tr("gui-alias")} className="w-full md:w-[180px]" disabled={busy || !col.renameable || !tableIsWritable} />
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy || !tableIsWritable || (!col.hidden_from_forms && (col.required || col.row_display))}
-                onClick={() => setColumnFormVisibility(col)}
-              >
-                {col.hidden_from_forms ? tr("td-show-in-forms") : tr("td-hide-from-forms")}
-              </Button>
-              <div className="flex flex-wrap gap-1 md:ml-auto">
-                <Button size="icon" variant="ghost" disabled={busy || idx === 0 || !tableIsWritable} onClick={() => moveColumn(col.column_id, -1)}><ArrowUp className="h-4 w-4" /></Button>
-                <Button size="icon" variant="ghost" disabled={busy || idx === presentationColumns.length - 1 || !tableIsWritable} onClick={() => moveColumn(col.column_id, 1)}><ArrowDown className="h-4 w-4" /></Button>
-              </div>
-              {col.option_value_aliases.length > 0 && (
-                <div className="w-full space-y-2 border-t pt-3">
-                  <div><p className="text-sm font-medium">{tr("option-value-aliases")}</p><p className="text-xs text-muted-foreground">{tr("option-value-aliases-description")}</p></div>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {col.option_value_aliases.map((option) => (
-                      <div key={option.value} className="flex min-w-0 items-center gap-2">
-                        <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs" title={option.value}>{option.value}</code>
-                        <Input
-                          value={stagedOptionAliases[col.column_id]?.[option.value] ?? option.alias}
-                          onChange={(e) => setStagedOptionAliases((current) => ({
-                            ...current,
-                            [col.column_id]: { ...current[col.column_id], [option.value]: e.target.value },
-                          }))}
-                          aria-label={tr("option-alias-for-value", { value: option.value })}
-                          className="min-w-0 flex-1"
-                          disabled={!tableIsWritable}
-                        />
-                      </div>
-                    ))}
-                  </div>
+          {!table ? (
+            <Card className="border-dashed">
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                {tr("design-select-table-for-section")}
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              <p className="text-xs text-muted-foreground">{tr("gui-presentation-draft-hint")}</p>
+              {presentationColumns.map((col, idx) => (
+                <div
+                  key={col.column_id}
+                  className={`relative flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:flex-wrap md:items-center ${draggedColumn === col.column_id ? "opacity-50" : ""}`}
+                  data-presentation-column={col.column_id}
+                >
+                  {columnDropTarget?.id === col.column_id && draggedColumn !== col.column_id && (
+                    <div
+                      className={`pointer-events-none absolute inset-x-0 h-0.5 bg-primary ${columnDropTarget.after ? "-bottom-1.5" : "-top-1.5"}`}
+                    />
+                  )}
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="touch-none cursor-grab active:cursor-grabbing"
+                    disabled={busy || !tableIsWritable}
+                    title={tr("gui-presentation-drag-column")}
+                    aria-label={tr("gui-presentation-drag-column")}
+                    onPointerDown={(event) => beginColumnDrag(event, col.column_id)}
+                  >
+                    <GripVertical className="h-4 w-4" />
+                  </Button>
+                  <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[160px]">
+                    {col.name}
+                  </span>
+                  <span className="min-w-0 w-full break-words text-xs text-muted-foreground md:w-[130px]">
+                    {col.linked_value ? tr("builder-from-type") : col.field_type}
+                  </span>
+                  <Input
+                    value={stagedAliases[col.column_id] ?? col.name}
+                    onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))}
+                    placeholder={tr("gui-alias")}
+                    className="w-full md:w-[180px]"
+                    disabled={busy || !col.renameable || !tableIsWritable}
+                  />
                   <Button
                     size="sm"
-                    disabled={busy || !tableIsWritable || !col.option_value_aliases.some((option) => (stagedOptionAliases[col.column_id]?.[option.value] ?? option.alias).trim() !== option.alias)}
-                    onClick={() => saveOptionAliases(col)}
-                  >{tr("save-option-aliases")}</Button>
+                    variant="outline"
+                    disabled={busy || !tableIsWritable || (!col.hidden_from_forms && (col.required || col.row_display))}
+                    onClick={() => setColumnFormVisibility(col)}
+                  >
+                    {col.hidden_from_forms ? tr("td-show-in-forms") : tr("td-hide-from-forms")}
+                  </Button>
+                  <div className="flex flex-wrap gap-1 md:ml-auto">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      disabled={busy || idx === 0 || !tableIsWritable}
+                      onClick={() => moveColumn(col.column_id, -1)}
+                    >
+                      <ArrowUp className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      disabled={busy || idx === presentationColumns.length - 1 || !tableIsWritable}
+                      onClick={() => moveColumn(col.column_id, 1)}
+                    >
+                      <ArrowDown className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  {col.option_value_aliases.length > 0 && (
+                    <div className="w-full space-y-2 border-t pt-3">
+                      <div>
+                        <p className="text-sm font-medium">{tr("option-value-aliases")}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {tr("option-value-aliases-description")}
+                        </p>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {col.option_value_aliases.map((option) => (
+                          <div key={option.value} className="flex min-w-0 items-center gap-2">
+                            <code
+                              className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs"
+                              title={option.value}
+                            >
+                              {option.value}
+                            </code>
+                            <Input
+                              value={stagedOptionAliases[col.column_id]?.[option.value] ?? option.alias}
+                              onChange={(event) => changeOptionAlias(col.column_id, option.value, event.target.value)}
+                              aria-label={tr("option-alias-for-value", { value: option.value })}
+                              className="min-w-0 flex-1"
+                              disabled={!tableIsWritable}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      <Button
+                        size="sm"
+                        disabled={busy || !tableIsWritable || !optionAliasesChanged(col)}
+                        onClick={() => saveOptionAliases(col)}
+                      >
+                        {tr("save-option-aliases")}
+                      </Button>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          ))}
-          {tableIsWritable && columns.length > 0 && (
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-              {presentationDirty && <span className="mr-auto text-xs text-muted-foreground">{tr("gui-presentation-unsaved")}</span>}
-              <Button variant="outline" disabled={busy || !presentationDirty} onClick={resetPresentation}>{tr("td-order-reset")}</Button>
-              <Button disabled={busy || !presentationDirty} onClick={savePresentation}>{tr("common-save")}</Button>
-            </div>
-          )}
-
-          <Card>
-            <CardHeader className="pb-5">
-              <CardTitle>{tr("builder-row-display")}</CardTitle>
-              <CardDescription>{tr("builder-row-display-hint").replace(/<\/?code>/g, "")}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
-                  <Checkbox checked={stagedRowDisplayColumns.length === 0} disabled={busy || !tableIsWritable} onCheckedChange={() => toggleRowDisplayColumn("id")} />
-                  <code className="font-mono font-semibold">id</code>
-                </Label>
-                {rowDisplayCandidates.map((column) => {
-                  const position = stagedRowDisplayColumns.indexOf(column.name);
-                  return (
-                    <Label key={column.column_id} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
-                      <Checkbox checked={position !== -1} disabled={busy || !tableIsWritable} onCheckedChange={() => toggleRowDisplayColumn(column.name)} />
-                      <code className="min-w-0 flex-1 truncate font-mono font-semibold" title={column.name}>{column.name}</code>
-                      {position !== -1 && <Badge variant="secondary" className="tabular-nums">{position + 1}</Badge>}
-                    </Label>
-                  );
-                })}
-              </div>
-              {tableIsWritable && (
+              ))}
+              {tableIsWritable && columns.length > 0 && (
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-                  {rowDisplayDirty && <span className="mr-auto text-xs text-muted-foreground">{tr("gui-row-display-unsaved")}</span>}
-                  <Button variant="outline" disabled={busy || !rowDisplayDirty} onClick={() => setStagedRowDisplayColumns(rowDisplayColumns)}>{tr("td-order-reset")}</Button>
-                  <Button disabled={busy || !rowDisplayDirty} onClick={saveRowDisplayColumns}>{tr("common-save")}</Button>
+                  {presentationDirty && (
+                    <span className="mr-auto text-xs text-muted-foreground">
+                      {tr("gui-presentation-unsaved")}
+                    </span>
+                  )}
+                  <Button variant="outline" disabled={busy || !presentationDirty} onClick={resetPresentation}>
+                    {tr("td-order-reset")}
+                  </Button>
+                  <Button disabled={busy || !presentationDirty} onClick={savePresentation}>
+                    {tr("common-save")}
+                  </Button>
                 </div>
               )}
-            </CardContent>
-          </Card>
-          </>}
+
+              <Card>
+                <CardHeader className="pb-5">
+                  <CardTitle>{tr("builder-row-display")}</CardTitle>
+                  <CardDescription>
+                    {tr("builder-row-display-hint").replace(/<\/?code>/g, "")}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <Label
+                      className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                    >
+                      <Checkbox
+                        checked={stagedRowDisplayColumns.length === 0}
+                        disabled={busy || !tableIsWritable}
+                        onCheckedChange={() => toggleRowDisplayColumn("id")}
+                      />
+                      <code className="font-mono font-semibold">id</code>
+                    </Label>
+                    {rowDisplayCandidates.map((column) => {
+                      const position = stagedRowDisplayColumns.indexOf(column.name);
+                      return (
+                        <Label
+                          key={column.column_id}
+                          className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                        >
+                          <Checkbox
+                            checked={position !== -1}
+                            disabled={busy || !tableIsWritable}
+                            onCheckedChange={() => toggleRowDisplayColumn(column.name)}
+                          />
+                          <code
+                            className="min-w-0 flex-1 truncate font-mono font-semibold"
+                            title={column.name}
+                          >
+                            {column.name}
+                          </code>
+                          {position !== -1 && (
+                            <Badge variant="secondary" className="tabular-nums">{position + 1}</Badge>
+                          )}
+                        </Label>
+                      );
+                    })}
+                  </div>
+                  {tableIsWritable && (
+                    <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+                      {rowDisplayDirty && (
+                        <span className="mr-auto text-xs text-muted-foreground">
+                          {tr("gui-row-display-unsaved")}
+                        </span>
+                      )}
+                      <Button
+                        variant="outline"
+                        disabled={busy || !rowDisplayDirty}
+                        onClick={() => setStagedRowDisplayColumns(rowDisplayColumns)}
+                      >
+                        {tr("td-order-reset")}
+                      </Button>
+                      <Button disabled={busy || !rowDisplayDirty} onClick={saveRowDisplayColumns}>
+                        {tr("common-save")}
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </>
+          )}
         </TabsContent>
 
         <TabsContent value="profile" className="space-y-4">
           <Card>
             <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-2 text-base"><Download className="h-4 w-4 text-primary" />{tr("blueprint-export-title")}</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Download className="h-4 w-4 text-primary" />
+                {tr("blueprint-export-title")}
+              </CardTitle>
               <CardDescription>{tr("blueprint-export-description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" disabled={busy} onClick={() => void exportBlueprint([])}><Download className="h-4 w-4" />{tr("blueprint-export-profile")}</Button>
-                <Button variant="outline" disabled={busy || !table} onClick={() => void exportBlueprint([table])}><Download className="h-4 w-4" />{tr("blueprint-export-table", { table: table || tr("design-table-placeholder") })}</Button>
+                <Button variant="outline" disabled={busy} onClick={() => void exportBlueprint([])}>
+                  <Download className="h-4 w-4" />
+                  {tr("blueprint-export-profile")}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy || !table}
+                  onClick={() => void exportBlueprint([table])}
+                >
+                  <Download className="h-4 w-4" />
+                  {tr("blueprint-export-table", { table: table || tr("design-table-placeholder") })}
+                </Button>
               </div>
-              <Alert><AlertDescription>{tr("blueprint-no-data-hint")}</AlertDescription></Alert>
-              {blueprintExportError && <Alert variant="destructive"><AlertDescription>{blueprintExportError}</AlertDescription></Alert>}
-              {blueprintExportSuccess && <Alert><AlertDescription>{blueprintExportSuccess}</AlertDescription></Alert>}
+              <Alert>
+                <AlertDescription>{tr("blueprint-no-data-hint")}</AlertDescription>
+              </Alert>
+              {blueprintExportError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{blueprintExportError}</AlertDescription>
+                </Alert>
+              )}
+              {blueprintExportSuccess && (
+                <Alert>
+                  <AlertDescription>{blueprintExportSuccess}</AlertDescription>
+                </Alert>
+              )}
             </CardContent>
           </Card>
           <Card>
             <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-2 text-base"><Upload className="h-4 w-4 text-primary" />{tr("blueprint-import-title")}</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Upload className="h-4 w-4 text-primary" />
+                {tr("blueprint-import-title")}
+              </CardTitle>
               <CardDescription>{tr("blueprint-import-description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                 <div className="space-y-1.5">
                   <Label>{tr("blueprint-file")}</Label>
-                  <Button className="w-full justify-start" variant="outline" disabled={busy} onClick={() => void chooseBlueprint()}><Upload className="h-4 w-4" />{blueprintFile || tr("blueprint-choose-file")}</Button>
+                  <Button
+                    className="w-full justify-start"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void chooseBlueprint()}
+                  >
+                    <Upload className="h-4 w-4" />
+                    {blueprintFile || tr("blueprint-choose-file")}
+                  </Button>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="blueprint-target">{tr("copy-destination-profile")}</Label>
-                  <Input id="blueprint-target" value={blueprintTarget} onChange={(event) => { setBlueprintTarget(event.target.value); setBlueprintPlan(null); setBlueprintImportError(""); }} disabled={busy} />
+                  <Input
+                    id="blueprint-target"
+                    value={blueprintTarget}
+                    onChange={(event) => {
+                      setBlueprintTarget(event.target.value);
+                      setBlueprintPlan(null);
+                      setBlueprintImportError("");
+                    }}
+                    disabled={busy}
+                  />
                 </div>
-                <Button disabled={busy || !blueprintJson || !blueprintTarget} onClick={() => void preflightBlueprint()}>{tr("blueprint-preflight")}</Button>
+                <Button
+                  disabled={busy || !blueprintJson || !blueprintTarget}
+                  onClick={() => void preflightBlueprint()}
+                >
+                  {tr("blueprint-preflight")}
+                </Button>
               </div>
-              {blueprintPlan && <div className="space-y-2 rounded-md border p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">{tr("blueprint-plan")}</span>
-                  <Badge variant={Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport) ? "secondary" : "destructive"}>{Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport) ? tr("blueprint-ready") : tr("blueprint-conflicts")}</Badge>
+              {blueprintPlan && (
+                <div className="space-y-2 rounded-md border p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium">{tr("blueprint-plan")}</span>
+                    <Badge
+                      variant={Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport) ? "secondary" : "destructive"}
+                    >
+                      {Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport) ? tr("blueprint-ready") : tr("blueprint-conflicts")}
+                    </Badge>
+                  </div>
+                  <div className="max-h-52 space-y-1 overflow-y-auto text-sm">
+                    {(blueprintPlan.actions ?? []).map((action: any, index: number) => (
+                      <div
+                        key={`${action.resource}-${index}`}
+                        className="grid gap-1 rounded bg-muted/30 px-2 py-1 sm:grid-cols-[5rem_1fr_2fr]"
+                      >
+                        <code>{action.action}</code>
+                        <code className="break-all">{action.resource}</code>
+                        <span className="text-muted-foreground">{action.detail}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex justify-end pt-2">
+                    <Button
+                      disabled={busy || !Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport)}
+                      onClick={() => void importBlueprint()}
+                    >
+                      <Upload className="h-4 w-4" />
+                      {tr("blueprint-import")}
+                    </Button>
+                  </div>
                 </div>
-                <div className="max-h-52 space-y-1 overflow-y-auto text-sm">
-                  {(blueprintPlan.actions ?? []).map((action: any, index: number) => <div key={`${action.resource}-${index}`} className="grid gap-1 rounded bg-muted/30 px-2 py-1 sm:grid-cols-[5rem_1fr_2fr]">
-                    <code>{action.action}</code><code className="break-all">{action.resource}</code><span className="text-muted-foreground">{action.detail}</span>
-                  </div>)}
-                </div>
-                <div className="flex justify-end pt-2">
-                  <Button disabled={busy || !Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport)} onClick={() => void importBlueprint()}><Upload className="h-4 w-4" />{tr("blueprint-import")}</Button>
-                </div>
-              </div>}
-              {blueprintImportError && <Alert variant="destructive"><AlertDescription>{blueprintImportError}</AlertDescription></Alert>}
-              {blueprintImportSuccess && <Alert><AlertDescription>{blueprintImportSuccess}</AlertDescription></Alert>}
+              )}
+              {blueprintImportError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{blueprintImportError}</AlertDescription>
+                </Alert>
+              )}
+              {blueprintImportSuccess && (
+                <Alert>
+                  <AlertDescription>{blueprintImportSuccess}</AlertDescription>
+                </Alert>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -1948,79 +2272,178 @@ export default function DesignPage() {
         <TabsContent value="copy-table" className="space-y-4">
           <Card>
             <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-2 text-base"><Copy className="h-4 w-4 text-primary" />{tr("copy-tables-title")}</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Copy className="h-4 w-4 text-primary" />
+                {tr("copy-tables-title")}
+              </CardTitle>
               <CardDescription>{tr("copy-tables-description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label>{tr("copy-source-profile")}</Label>
-                  <div className="flex h-10 items-center rounded-md border bg-muted/30 px-3 text-sm font-medium">{profile}</div>
+                  <div
+                    className="flex h-10 items-center rounded-md border bg-muted/30 px-3 text-sm font-medium"
+                  >
+                    {profile}
+                  </div>
                 </div>
                 <div className="space-y-1.5">
                   <Label>{tr("copy-destination-profile")}</Label>
-                  <Select value={copyDestination} onValueChange={(value) => { setCopyDestination(value); setError(""); setOk(""); setCopyError(""); }} disabled={busy}>
-                    <SelectTrigger><SelectValue placeholder={tr("copy-choose-destination")} /></SelectTrigger>
+                  <Select
+                    value={copyDestination}
+                    onValueChange={(value) => {
+                      setCopyDestination(value);
+                      setError("");
+                      setOk("");
+                      setCopyError("");
+                    }}
+                    disabled={busy}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder={tr("copy-choose-destination")} />
+                    </SelectTrigger>
                     <SelectContent>
-                      {copyExistingDestinations.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}
+                      {copyExistingDestinations.map((candidate) => (
+                        <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
+                      ))}
                       <SelectItem value={NEW_COPY_PROFILE}>{tr("copy-create-new-profile")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               </div>
 
-              {copyDestination === NEW_COPY_PROFILE && <div className="space-y-1.5">
-                <Label htmlFor="copy-new-profile">{tr("copy-new-profile-name")}</Label>
-                <Input id="copy-new-profile" value={copyNewTarget} onChange={(event) => { setCopyNewTarget(event.target.value); setCopyError(""); }} placeholder={tr("gui-target-profile-name")} disabled={busy} />
-              </div>}
+              {copyDestination === NEW_COPY_PROFILE && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="copy-new-profile">{tr("copy-new-profile-name")}</Label>
+                  <Input
+                    id="copy-new-profile"
+                    value={copyNewTarget}
+                    onChange={(event) => {
+                      setCopyNewTarget(event.target.value);
+                      setCopyError("");
+                    }}
+                    placeholder={tr("gui-target-profile-name")}
+                    disabled={busy}
+                  />
+                </div>
+              )}
 
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <Label className="mr-auto">{tr("copy-tables-to-copy")}</Label>
-                  <Button type="button" size="sm" variant="outline" disabled={busy || copySelectedTables.length === copyAvailableTables.length} onClick={() => { setCopySelectedTables(copyAvailableTables); setCopyError(""); }}>{tr("copy-select-all")}</Button>
-                  <Button type="button" size="sm" variant="ghost" disabled={busy || copySelectedTables.length === 0} onClick={() => { setCopySelectedTables([]); setCopyError(""); }}>{tr("copy-clear-selection")}</Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy || copySelectedTables.length === copyAvailableTables.length}
+                    onClick={() => {
+                      setCopySelectedTables(copyAvailableTables);
+                      setCopyError("");
+                    }}
+                  >
+                    {tr("copy-select-all")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || copySelectedTables.length === 0}
+                    onClick={() => {
+                      setCopySelectedTables([]);
+                      setCopyError("");
+                    }}
+                  >
+                    {tr("copy-clear-selection")}
+                  </Button>
                 </div>
-                {copyAvailableTables.length > 0 ? <div className="grid max-h-56 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {copyAvailableTables.map((candidate) => {
-                    const checked = copySelectedTables.includes(candidate);
-                    const conflict = copyTargetTables.includes(candidate);
-                    const dependencies = (copyDependencies[candidate] ?? []).filter((dependency) => copyAvailableTables.includes(dependency));
-                    return <Label key={candidate} className="flex min-h-10 cursor-pointer items-start gap-3 rounded-md border bg-muted/20 px-3 py-2 text-sm">
-                      <Checkbox className="mt-0.5" checked={checked} disabled={busy} onCheckedChange={(value) => {
-                        setCopySelectedTables((current) => value
-                          ? expandCopyTableSelection([...current, candidate], copyAvailableTables, copyDependencies, copyTargetTables)
-                          : current.filter((selected) => selected !== candidate));
-                        setCopyError("");
-                      }} />
-                      <span className="min-w-0 flex-1">
-                        <code className="block truncate font-mono font-semibold" title={candidate}>{candidate}</code>
-                        {dependencies.length > 0 && <span className="block truncate text-xs font-normal text-muted-foreground" title={dependencies.join(", ")}>{tr("copy-requires-tables", { tables: dependencies.join(", ") })}</span>}
-                      </span>
-                      {conflict && <Badge variant="destructive">{tr("copy-already-exists")}</Badge>}
-                    </Label>;
-                  })}
-                </div> : <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">{tr("copy-no-tables")}</p>}
+                {copyAvailableTables.length > 0 ? (
+                  <div
+                    className="grid max-h-56 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-2 lg:grid-cols-3"
+                  >
+                    {copyAvailableTables.map((candidate) => {
+                      const checked = copySelectedTables.includes(candidate);
+                      const conflict = copyTargetTables.includes(candidate);
+                      const dependencies = (copyDependencies[candidate] ?? []).filter((dependency) => copyAvailableTables.includes(dependency));
+                      return (
+                        <Label
+                          key={candidate}
+                          className="flex min-h-10 cursor-pointer items-start gap-3 rounded-md border bg-muted/20 px-3 py-2 text-sm"
+                        >
+                          <Checkbox
+                            className="mt-0.5"
+                            checked={checked}
+                            disabled={busy}
+                            onCheckedChange={(value) => {
+                              setCopySelectedTables((current) => value
+                                ? expandCopyTableSelection([...current, candidate], copyAvailableTables, copyDependencies, copyTargetTables)
+                                : current.filter((selected) => selected !== candidate));
+                              setCopyError("");
+                            }}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <code className="block truncate font-mono font-semibold" title={candidate}>
+                              {candidate}
+                            </code>
+                            {dependencies.length > 0 && (
+                              <span
+                                className="block truncate text-xs font-normal text-muted-foreground"
+                                title={dependencies.join(", ")}
+                              >
+                                {tr("copy-requires-tables", { tables: dependencies.join(", ") })}
+                              </span>
+                            )}
+                          </span>
+                          {conflict && (
+                            <Badge variant="destructive">{tr("copy-already-exists")}</Badge>
+                          )}
+                        </Label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                    {tr("copy-no-tables")}
+                  </p>
+                )}
               </div>
 
               <Alert>
                 <AlertDescription>{tr("copy-no-rows-hint")}</AlertDescription>
               </Alert>
-              {copyError && <Alert variant="destructive">
-                <AlertDescription>{copyError}</AlertDescription>
-              </Alert>}
-              {copyConflicts.length > 0 && <Alert variant="destructive">
-                <AlertDescription>{tr("copy-conflict-error", { tables: copyConflicts.join(", ") })}</AlertDescription>
-              </Alert>}
-              {copyTarget === profile && <Alert variant="destructive">
-                <AlertDescription>{tr("copy-same-profile-error")}</AlertDescription>
-              </Alert>}
-              {copyMissingDependencies.length > 0 && <Alert variant="destructive">
-                <AlertDescription>{tr("copy-dependency-error", { tables: copyMissingDependencies.join(", ") })}</AlertDescription>
-              </Alert>}
+              {copyError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{copyError}</AlertDescription>
+                </Alert>
+              )}
+              {copyConflicts.length > 0 && (
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    {tr("copy-conflict-error", { tables: copyConflicts.join(", ") })}
+                  </AlertDescription>
+                </Alert>
+              )}
+              {copyTarget === profile && (
+                <Alert variant="destructive">
+                  <AlertDescription>{tr("copy-same-profile-error")}</AlertDescription>
+                </Alert>
+              )}
+              {copyMissingDependencies.length > 0 && (
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    {tr("copy-dependency-error", { tables: copyMissingDependencies.join(", ") })}
+                  </AlertDescription>
+                </Alert>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                <span className="text-sm text-muted-foreground">{tr("copy-selection-summary", { count: copySelectedTables.length })}</span>
-                <Button disabled={busy || copyTargetLoading || !copyTarget || copyTarget === profile || copySelectedTables.length === 0 || copyConflicts.length > 0 || copyMissingDependencies.length > 0} onClick={doCopyTables}>
+                <span className="text-sm text-muted-foreground">
+                  {tr("copy-selection-summary", { count: copySelectedTables.length })}
+                </span>
+                <Button
+                  disabled={!canCopyTables}
+                  onClick={doCopyTables}
+                >
                   {!busy && !copyTargetLoading && <Copy className="h-4 w-4" />}
                   {busy ? tr("msg-working") : copyTargetLoading ? tr("copy-checking-destination") : tr("copy-button", { count: copySelectedTables.length })}
                 </Button>
@@ -2030,158 +2453,461 @@ export default function DesignPage() {
         </TabsContent>
 
         <TabsContent value="danger" className="space-y-4">
-          {table && <Card className="border-destructive/50">
-            <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-2 text-base text-destructive"><Trash2 className="h-4 w-4" />{tr("gui-danger-zone")}</CardTitle>
-              <CardDescription>{tr("td-delete-hint")}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="delete-table-confirmation">{tr("dynamic-type-table-to-confirm-deletion", { table: normalizedDeleteTarget })}</Label>
-                <code className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">{normalizedDeleteTarget}</code>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Input id="delete-table-confirmation" value={deleteConfirmation} onChange={(e) => { setDeleteConfirmation(e.target.value); setError(""); }} placeholder={normalizedDeleteTarget} className="w-full sm:w-[260px]" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
-                <Button variant="destructive" disabled={busy || !normalizedDeleteTarget || normalizedDeleteConfirmation !== normalizedDeleteTarget || !tableIsWritable} onClick={doDelete}>{busy ? tr("msg-deleting") : tr("msg-delete-this-table")}</Button>
-              </div>
-            </CardContent>
-          </Card>}
-          {profile && profile !== "global" && <Card className="border-destructive/50">
-            <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-2 text-base text-destructive"><Trash2 className="h-4 w-4" />{tr("delete-profile-title")}</CardTitle>
-              <CardDescription>{tr("delete-profile-hint")}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="delete-profile-confirmation">{tr("dynamic-type-profile-to-confirm-deletion", { profile: normalizedDeleteProfileTarget })}</Label>
-                <code className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">{normalizedDeleteProfileTarget}</code>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Input id="delete-profile-confirmation" value={deleteProfileConfirmation} onChange={(e) => { setDeleteProfileConfirmation(e.target.value); setError(""); }} placeholder={normalizedDeleteProfileTarget} className="w-full sm:w-[260px]" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
-                <Button variant="destructive" disabled={busy || !normalizedDeleteProfileTarget || normalizedDeleteProfileConfirmation !== normalizedDeleteProfileTarget} onClick={doDeleteProfile}>{busy ? tr("msg-deleting") : tr("delete-profile-button")}</Button>
-              </div>
-            </CardContent>
-          </Card>}
+          {table && (
+            <Card className="border-destructive/50">
+              <CardHeader className="pb-4">
+                <CardTitle className="flex items-center gap-2 text-base text-destructive">
+                  <Trash2 className="h-4 w-4" />
+                  {tr("gui-danger-zone")}
+                </CardTitle>
+                <CardDescription>{tr("td-delete-hint")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="delete-table-confirmation">
+                    {tr("dynamic-type-table-to-confirm-deletion", { table: normalizedDeleteTarget })}
+                  </Label>
+                  <code
+                    className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all"
+                  >
+                    {normalizedDeleteTarget}
+                  </code>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    id="delete-table-confirmation"
+                    value={deleteConfirmation}
+                    onChange={(e) => {
+                      setDeleteConfirmation(e.target.value);
+                      setError("");
+                    }}
+                    placeholder={normalizedDeleteTarget}
+                    className="w-full sm:w-[260px]"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                  />
+                  <Button
+                    variant="destructive"
+                    disabled={busy || !normalizedDeleteTarget || normalizedDeleteConfirmation !== normalizedDeleteTarget || !tableIsWritable}
+                    onClick={doDelete}
+                  >
+                    {busy ? tr("msg-deleting") : tr("msg-delete-this-table")}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+          {profile && profile !== "global" && (
+            <Card className="border-destructive/50">
+              <CardHeader className="pb-4">
+                <CardTitle className="flex items-center gap-2 text-base text-destructive">
+                  <Trash2 className="h-4 w-4" />
+                  {tr("delete-profile-title")}
+                </CardTitle>
+                <CardDescription>{tr("delete-profile-hint")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="delete-profile-confirmation">
+                    {tr("dynamic-type-profile-to-confirm-deletion", { profile: normalizedDeleteProfileTarget })}
+                  </Label>
+                  <code
+                    className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all"
+                  >
+                    {normalizedDeleteProfileTarget}
+                  </code>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    id="delete-profile-confirmation"
+                    value={deleteProfileConfirmation}
+                    onChange={(e) => {
+                      setDeleteProfileConfirmation(e.target.value);
+                      setError("");
+                    }}
+                    placeholder={normalizedDeleteProfileTarget}
+                    className="w-full sm:w-[260px]"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                  />
+                  <Button
+                    variant="destructive"
+                    disabled={busy || !normalizedDeleteProfileTarget || normalizedDeleteProfileConfirmation !== normalizedDeleteProfileTarget}
+                    onClick={doDeleteProfile}
+                  >
+                    {busy ? tr("msg-deleting") : tr("delete-profile-button")}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
 
         <TabsContent value="documents" className="space-y-4">
           <Card>
             <CardHeader>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-                <div className="min-w-0 flex-1"><CardTitle>{tr("gui-table-from-invoice-template")}</CardTitle><CardDescription>{tr("gui-generates-a-table-family-from-a-typst-invoice-template-")}</CardDescription></div>
+                <div className="min-w-0 flex-1">
+                  <CardTitle>{tr("gui-table-from-invoice-template")}</CardTitle>
+                  <CardDescription>
+                    {tr("gui-generates-a-table-family-from-a-typst-invoice-template-")}
+                  </CardDescription>
+                </div>
                 <div className="w-full space-y-1 sm:w-56">
                   <Label>{tr("analytics-profile")}</Label>
                   <Select value={profile} onValueChange={selectDocumentProfile} disabled={busy}>
-                    <SelectTrigger className="w-full"><SelectValue placeholder={tr("gui-choose-profile")} /></SelectTrigger>
-                    <SelectContent>{Array.from(new Set([profile, ...ws.profiles].filter(Boolean))).map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder={tr("gui-choose-profile")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Array.from(new Set([profile, ...ws.profiles].filter(Boolean))).map((candidate) => (
+                        <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
+                      ))}
+                    </SelectContent>
                   </Select>
                 </div>
               </div>
             </CardHeader>
             <CardContent className="space-y-5">
               <section className="space-y-3 rounded-lg border bg-muted/20 p-4">
-                <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{tr("invoice-use-published-heading")}</h3><Badge variant="secondary">{templateCatalogue.length}</Badge><Button size="sm" variant="ghost" className="ml-auto" onClick={loadInvoiceCatalogue}>{tr("gui-refresh")}</Button></div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-semibold">{tr("invoice-use-published-heading")}</h3>
+                  <Badge variant="secondary">{templateCatalogue.length}</Badge>
+                  <Button size="sm" variant="ghost" className="ml-auto" onClick={loadInvoiceCatalogue}>
+                    {tr("gui-refresh")}
+                  </Button>
+                </div>
                 <p className="text-xs text-muted-foreground">{tr("invoice-use-published-description")}</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <Select value={selectedCatalogueTemplateName} onValueChange={(name) => {
-                    const selected = templateCatalogue.find((candidate) => candidate.templateName === name);
-                    if (!selected) return;
-                    setSelectedCatalogueTemplateName(selected.templateName); setTemplateCompilerVersion(selected.compilerVersion); setTemplatePath(""); setTemplateSource(""); setImportedTemplateFields([]); setTemplateName(""); setTemplateTable(""); clearTemplatePreview();
-                  }}>
-                    <SelectTrigger className="min-w-0 flex-1"><SelectValue placeholder={tr("invoice-select-published-template")} /></SelectTrigger>
-                    <SelectContent>{templateCatalogue.map((template) => <SelectItem key={template.templateName} value={template.templateName}>{template.templateName} · v{template.version} · {template.inputTableName}</SelectItem>)}</SelectContent>
+                  <Select
+                    value={selectedCatalogueTemplateName}
+                    onValueChange={(name) => {
+                      const selected = templateCatalogue.find((candidate) => candidate.templateName === name);
+                      if (!selected) return;
+                      setSelectedCatalogueTemplateName(selected.templateName);
+                      setTemplateCompilerVersion(selected.compilerVersion);
+                      setTemplatePath("");
+                      setTemplateSource("");
+                      setImportedTemplateFields([]);
+                      setTemplateName("");
+                      setTemplateTable("");
+                      clearTemplatePreview();
+                    }}
+                  >
+                    <SelectTrigger className="min-w-0 flex-1">
+                      <SelectValue placeholder={tr("invoice-select-published-template")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {templateCatalogue.map((template) => (
+                        <SelectItem key={template.templateName} value={template.templateName}>
+                          {template.templateName}
+                          {" · v"}
+                          {template.version}
+                          {" · "}
+                          {template.inputTableName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
                   </Select>
-                  <Button variant="secondary" disabled={busy || !selectedCatalogueTemplate || isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName)} onClick={() => selectedCatalogueTemplate && reviewPublishedTemplate(selectedCatalogueTemplate)}>{selectedCatalogueTemplate && isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? tr("invoice-template-enabled") : tr("invoice-review-mapping")}</Button>
+                  <Button
+                    variant="secondary"
+                    disabled={busy || !selectedCatalogueTemplate || isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName)}
+                    onClick={() => selectedCatalogueTemplate && reviewPublishedTemplate(selectedCatalogueTemplate)}
+                  >
+                    {selectedCatalogueTemplate && isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName)
+                      ? tr("invoice-template-enabled")
+                      : tr("invoice-review-mapping")}
+                  </Button>
                 </div>
-                {selectedCatalogueTemplate && <div className="flex flex-wrap gap-1.5 text-xs"><Badge variant={isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? "default" : "outline"}>{isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? tr("invoice-template-enabled") : tr("invoice-template-not-enabled")}</Badge><Badge variant="outline">{selectedCatalogueTemplate.compilerVersion || tr("invoice-compiler-unspecified")}</Badge>{selectedCatalogueTemplate.sourceSha256 && <Badge variant="outline">SHA-256 {selectedCatalogueTemplate.sourceSha256.slice(0, 12)}…</Badge>}{selectedCatalogueTemplate.createdAt && <span className="self-center text-muted-foreground">{selectedCatalogueTemplate.createdAt}</span>}</div>}
-                {selectedCatalogueTemplate && <details className="rounded-md border bg-background p-2 text-xs"><summary className="cursor-pointer font-medium">{tr("invoice-current-published-source", { version: String(selectedCatalogueTemplate.version) })}</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words"><code>{selectedCatalogueTemplate.sourceCode}</code></pre></details>}
-                {templateCatalogueError && <p className="text-xs text-destructive">{templateCatalogueError}</p>}
+                {selectedCatalogueTemplate && (
+                  <div className="flex flex-wrap gap-1.5 text-xs">
+                    <Badge
+                      variant={isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? "default" : "outline"}
+                    >
+                      {isInvoiceTemplateEnabled(selectedCatalogueTemplate.templateName) ? tr("invoice-template-enabled") : tr("invoice-template-not-enabled")}
+                    </Badge>
+                    <Badge variant="outline">
+                      {selectedCatalogueTemplate.compilerVersion || tr("invoice-compiler-unspecified")}
+                    </Badge>
+                    {selectedCatalogueTemplate.sourceSha256 && (
+                      <Badge variant="outline">
+                        {"SHA-256 "}
+                        {selectedCatalogueTemplate.sourceSha256.slice(0, 12)}
+                        …
+                      </Badge>
+                    )}
+                    {selectedCatalogueTemplate.createdAt && (
+                      <span className="self-center text-muted-foreground">
+                        {selectedCatalogueTemplate.createdAt}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {selectedCatalogueTemplate && (
+                  <details className="rounded-md border bg-background p-2 text-xs">
+                    <summary className="cursor-pointer font-medium">
+                      {tr("invoice-current-published-source", { version: String(selectedCatalogueTemplate.version) })}
+                    </summary>
+                    <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words">
+                      <code>{selectedCatalogueTemplate.sourceCode}</code>
+                    </pre>
+                  </details>
+                )}
+                {templateCatalogueError && (
+                  <p className="text-xs text-destructive">{templateCatalogueError}</p>
+                )}
               </section>
 
-              <div className="flex items-center gap-3 text-xs font-medium uppercase tracking-wide text-muted-foreground"><span className="h-px flex-1 bg-border" />{tr("invoice-or-import-new")}<span className="h-px flex-1 bg-border" /></div>
+              <div
+                className="flex items-center gap-3 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+              >
+                <span className="h-px flex-1 bg-border" />
+                {tr("invoice-or-import-new")}
+                <span className="h-px flex-1 bg-border" />
+              </div>
 
               <section className="space-y-3 rounded-lg border p-4">
-                <div><h3 className="font-semibold">{tr("invoice-import-step-heading")}</h3><p className="text-xs text-muted-foreground">{tr("invoice-import-step-description")}</p></div>
-                <Button type="button" onClick={pickInvoiceTemplate} disabled={busy}>{tr("invoice-import-typst-file")}</Button>
-                {templatePath && <div className="space-y-1"><Label>{tr("invoice-imported-file")}</Label><Input value={templatePath} readOnly className="font-mono text-xs" /></div>}
-                {importedTemplateFields.length > 0 && <div className="space-y-2 rounded-md bg-muted/40 p-3"><div className="flex flex-wrap items-center gap-2"><Badge>{tr("invoice-import-read-success", { count: String(importedTemplateFields.length) })}</Badge><span className="text-xs text-muted-foreground">{tr("invoice-detected-fields-description")}</span></div><div className="flex flex-wrap gap-1.5">{importedTemplateFields.map((field) => <code key={field} className="rounded bg-background px-2 py-1 text-xs">{field}</code>)}</div></div>}
+                <div>
+                  <h3 className="font-semibold">{tr("invoice-import-step-heading")}</h3>
+                  <p className="text-xs text-muted-foreground">{tr("invoice-import-step-description")}</p>
+                </div>
+                <Button type="button" onClick={pickInvoiceTemplate} disabled={busy}>
+                  {tr("invoice-import-typst-file")}
+                </Button>
+                {templatePath && (
+                  <div className="space-y-1">
+                    <Label>{tr("invoice-imported-file")}</Label>
+                    <Input value={templatePath} readOnly className="font-mono text-xs" />
+                  </div>
+                )}
+                {importedTemplateFields.length > 0 && (
+                  <div className="space-y-2 rounded-md bg-muted/40 p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge>
+                        {tr("invoice-import-read-success", { count: String(importedTemplateFields.length) })}
+                      </Badge>
+                      <span className="text-xs text-muted-foreground">
+                        {tr("invoice-detected-fields-description")}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {importedTemplateFields.map((field) => (
+                        <code key={field} className="rounded bg-background px-2 py-1 text-xs">{field}</code>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </section>
 
               <section className="space-y-3 rounded-lg border p-4">
-                <div><h3 className="font-semibold">{tr("invoice-details-step-heading")}</h3><p className="text-xs text-muted-foreground">{tr("invoice-details-step-description")}</p></div>
+                <div>
+                  <h3 className="font-semibold">{tr("invoice-details-step-heading")}</h3>
+                  <p className="text-xs text-muted-foreground">{tr("invoice-details-step-description")}</p>
+                </div>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1"><Label htmlFor="invoice-template-name">{tr("invoice-template-name-placeholder")}</Label><Input id="invoice-template-name" value={templateName} onChange={(e) => { setTemplateName(e.target.value); clearTemplatePreview(); }} /></div>
-                  <div className="space-y-1"><Label htmlFor="invoice-input-table">{tr("invoice-input-table-placeholder")}</Label><Input id="invoice-input-table" value={templateTable} onChange={(e) => { setTemplateTable(e.target.value); clearTemplatePreview(); }} /></div>
+                  <div className="space-y-1">
+                    <Label htmlFor="invoice-template-name">{tr("invoice-template-name-placeholder")}</Label>
+                    <Input
+                      id="invoice-template-name"
+                      value={templateName}
+                      onChange={(e) => {
+                        setTemplateName(e.target.value);
+                        clearTemplatePreview();
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="invoice-input-table">{tr("invoice-input-table-placeholder")}</Label>
+                    <Input
+                      id="invoice-input-table"
+                      value={templateTable}
+                      onChange={(e) => {
+                        setTemplateTable(e.target.value);
+                        clearTemplatePreview();
+                      }}
+                    />
+                  </div>
                 </div>
               </section>
 
               <section className="space-y-3 rounded-lg border p-4">
-                <div><h3 className="font-semibold">{tr("invoice-preview-step-heading")}</h3><p className="text-xs text-muted-foreground">{tr("invoice-preview-step-description")}</p></div>
-                <div><Label htmlFor="invoice-template-sample">{tr("invoice-template-sample-data")}</Label><p className="text-xs text-muted-foreground">{tr("invoice-template-sample-data-description")}</p></div>
-                <Textarea id="invoice-template-sample" value={templateSampleJson} onChange={(event) => { setTemplateSampleJson(event.target.value); clearTemplatePreview(); }} spellCheck={false} className="min-h-40 resize-y whitespace-pre font-mono text-xs" />
-                <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="secondary" disabled={busy || !templateSource || !templateName.trim() || !templateTable.trim()} onClick={previewInvoiceTemplate}>{busy ? tr("print-invoice-rendering-pdf") : tr("invoice-template-preview-pdf")}</Button>{templatePreviewCompiler && <span className="text-xs text-muted-foreground">{templatePreviewCompiler}</span>}</div>
-                {(!templateSource || !templateName.trim() || !templateTable.trim()) && <p className="text-xs text-amber-700 dark:text-amber-400">{tr("invoice-preview-disabled-hint")}</p>}
-                {templatePreviewUrl && <div className="overflow-hidden rounded-lg border bg-muted/20"><object data={templatePreviewUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full"><p className="p-4 text-sm text-muted-foreground">{tr("print-invoice-preview-unavailable")}</p></object></div>}
-                <div className="flex flex-wrap items-center gap-2"><Input value={templateCompilerVersion} readOnly placeholder={tr("invoice-typst-version-placeholder")} className="w-full sm:w-[200px]" />{typstStatus && <p className={`text-xs ${typstStatus.available ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>{typstStatus.available ? tr("invoice-typst-ready", { version: typstStatus.version }) : tr("invoice-typst-unavailable", { error: typstStatus.error })}</p>}</div>
+                <div>
+                  <h3 className="font-semibold">{tr("invoice-preview-step-heading")}</h3>
+                  <p className="text-xs text-muted-foreground">{tr("invoice-preview-step-description")}</p>
+                </div>
+                <div>
+                  <Label htmlFor="invoice-template-sample">{tr("invoice-template-sample-data")}</Label>
+                  <p className="text-xs text-muted-foreground">
+                    {tr("invoice-template-sample-data-description")}
+                  </p>
+                </div>
+                <Textarea
+                  id="invoice-template-sample"
+                  value={templateSampleJson}
+                  onChange={(event) => {
+                    setTemplateSampleJson(event.target.value);
+                    clearTemplatePreview();
+                  }}
+                  spellCheck={false}
+                  className="min-h-40 resize-y whitespace-pre font-mono text-xs"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={busy || !templateSource || !templateName.trim() || !templateTable.trim()}
+                    onClick={previewInvoiceTemplate}
+                  >
+                    {busy ? tr("print-invoice-rendering-pdf") : tr("invoice-template-preview-pdf")}
+                  </Button>
+                  {templatePreviewCompiler && (
+                    <span className="text-xs text-muted-foreground">{templatePreviewCompiler}</span>
+                  )}
+                </div>
+                {(!templateSource || !templateName.trim() || !templateTable.trim()) && (
+                  <p className="text-xs text-amber-700 dark:text-amber-400">
+                    {tr("invoice-preview-disabled-hint")}
+                  </p>
+                )}
+                {templatePreviewUrl && (
+                  <div className="overflow-hidden rounded-lg border bg-muted/20">
+                    <object
+                      data={templatePreviewUrl}
+                      type="application/pdf"
+                      className="h-[clamp(28rem,60vh,50rem)] w-full"
+                    >
+                      <p className="p-4 text-sm text-muted-foreground">
+                        {tr("print-invoice-preview-unavailable")}
+                      </p>
+                    </object>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    value={templateCompilerVersion}
+                    readOnly
+                    placeholder={tr("invoice-typst-version-placeholder")}
+                    className="w-full sm:w-[200px]"
+                  />
+                  {typstStatus && (
+                    <p
+                      className={`text-xs ${typstStatus.available ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}
+                    >
+                      {typstStatus.available
+                        ? tr("invoice-typst-ready", { version: typstStatus.version })
+                        : tr("invoice-typst-unavailable", { error: typstStatus.error })}
+                    </p>
+                  )}
+                </div>
               </section>
 
-              <details className="rounded-lg border bg-muted/20 p-3 text-xs"><summary className="cursor-pointer font-medium">{tr("invoice-contract-format-help")}</summary><p className="mt-2 text-muted-foreground">{tr("invoice-contract-format-description")}</p><pre className="mt-2 overflow-x-auto rounded-lg border bg-background p-3"><code>#let komp_ac_fields = (&#10;  &quot;invoice.number&quot;,&#10;  &quot;items[].description&quot;,&#10;)&#10;&#10;#let komp_ac_render(data) = [&#10;  = Invoice #data.number&#10;]</code></pre></details>
+              <details className="rounded-lg border bg-muted/20 p-3 text-xs">
+                <summary className="cursor-pointer font-medium">{tr("invoice-contract-format-help")}</summary>
+                <p className="mt-2 text-muted-foreground">{tr("invoice-contract-format-description")}</p>
+                <pre className="mt-2 overflow-x-auto rounded-lg border bg-background p-3">
+                  <code>
+                    #let komp_ac_fields = (&#10;  &quot;invoice.number&quot;,&#10;  &quot;items[].description&quot;,&#10;)&#10;&#10;#let komp_ac_render(data) = [&#10;  = Invoice #data.number&#10;]
+                  </code>
+                </pre>
+              </details>
             </CardContent>
           </Card>
-          {templateMapping && <InvoiceTemplateMappingEditor
-            key={`${templateMapping.templateName}:${templateMapping.inputTableName}:${templateMapping.versionLabel}:${templateMapping.fieldPaths.join("|")}`}
-            profileName={profile}
-            templateName={templateMapping.templateName}
-            inputTableName={templateMapping.inputTableName}
-            templateVersionLabel={templateMapping.versionLabel}
-            heading={templateMapping.candidate ? tr("invoice-mapping-step-heading") : tr("invoice-mapping-heading")}
-            fieldPaths={templateMapping.fieldPaths}
-            columnTypes={columnTypes}
-            linkTargets={linkTargets}
-            sourceTables={invoiceSourceTables}
-            busy={busy}
-            submitLabel={templateMapping.candidate ? tr("invoice-publish-and-apply") : tr("invoice-apply-mapping")}
-            onSubmit={applyReviewedTemplateMapping}
-          />}
+          {templateMapping && (
+            <InvoiceTemplateMappingEditor
+              key={`${templateMapping.templateName}:${templateMapping.inputTableName}:${templateMapping.versionLabel}:${templateMapping.fieldPaths.join("|")}`}
+              profileName={profile}
+              templateName={templateMapping.templateName}
+              inputTableName={templateMapping.inputTableName}
+              templateVersionLabel={templateMapping.versionLabel}
+              heading={templateMapping.candidate ? tr("invoice-mapping-step-heading") : tr("invoice-mapping-heading")}
+              fieldPaths={templateMapping.fieldPaths}
+              columnTypes={columnTypes}
+              linkTargets={linkTargets}
+              sourceTables={invoiceSourceTables}
+              busy={busy}
+              submitLabel={templateMapping.candidate ? tr("invoice-publish-and-apply") : tr("invoice-apply-mapping")}
+              onSubmit={applyReviewedTemplateMapping}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="history" className="space-y-3">
           <Button variant="outline" size="sm" onClick={loadHistory}>{tr("gui-reload")}</Button>
-          {history.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-no-renames-recorded")}</p> : (
+          {history.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{tr("gui-no-renames-recorded")}</p>
+          ) : (
             <div className="space-y-2">
               {history.map((e: any, i: number) => (
-                <div key={i} className="flex flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:flex-wrap">
-                  <span className="min-w-0 w-full break-words font-semibold sm:w-[140px]">{e.table_name ?? e.tableName}</span>
-                  <span className="min-w-0 basis-full break-words text-primary sm:flex-1">{e.old_alias} → {e.new_alias}</span>
-                  <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:w-[190px]">{e.changed_at}</span>
+                <div
+                  key={i}
+                  className="flex flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:flex-wrap"
+                >
+                  <span className="min-w-0 w-full break-words font-semibold sm:w-[140px]">
+                    {e.table_name ?? e.tableName}
+                  </span>
+                  <span className="min-w-0 basis-full break-words text-primary sm:flex-1">
+                    {e.old_alias}
+                    {" → "}
+                    {e.new_alias}
+                  </span>
+                  <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:w-[190px]">
+                    {e.changed_at}
+                  </span>
                 </div>
               ))}
             </div>
           )}
         </TabsContent>
       </Tabs>
-      <Dialog open={!!copySuccess} onOpenChange={(open) => { if (!open) setCopySuccess(null); }}>
+      <Dialog
+        open={!!copySuccess}
+        onOpenChange={(open) => {
+          if (!open) setCopySuccess(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-green-600" />{tr("copy-success-title")}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              {tr("copy-success-title")}
+            </DialogTitle>
             <DialogDescription className="space-y-1">
               <span className="block">{copySuccess ? tr("copy-success-description", copySuccess) : ""}</span>
               <span className="block">{copySuccess ? tr("copy-success-scripts", copySuccess) : ""}</span>
             </DialogDescription>
           </DialogHeader>
-          {copySuccess?.warnings && <Alert className="border-amber-500/50 bg-amber-500/5">
-            <ShieldAlert className="h-4 w-4 text-amber-600" />
-            <AlertDescription><span className="mb-1 block font-medium text-foreground">{tr("copy-success-warnings-title")}</span>{copySuccess.warnings}</AlertDescription>
-          </Alert>}
+          {copySuccess?.warnings && (
+            <Alert className="border-amber-500/50 bg-amber-500/5">
+              <ShieldAlert className="h-4 w-4 text-amber-600" />
+              <AlertDescription>
+                <span className="mb-1 block font-medium text-foreground">
+                  {tr("copy-success-warnings-title")}
+                </span>
+                {copySuccess.warnings}
+              </AlertDescription>
+            </Alert>
+          )}
           <DialogFooter showCloseButton />
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!deletedProfileSuccess} onOpenChange={(open) => { if (!open) setDeletedProfileSuccess(null); }}>
+      <Dialog
+        open={!!deletedProfileSuccess}
+        onOpenChange={(open) => {
+          if (!open) setDeletedProfileSuccess(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-green-600" />{tr("delete-profile-success-title")}</DialogTitle>
-            <DialogDescription>{deletedProfileSuccess ? tr("dynamic-profile-profile-deleted", { profile: deletedProfileSuccess }) : ""}</DialogDescription>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              {tr("delete-profile-success-title")}
+            </DialogTitle>
+            <DialogDescription>
+              {deletedProfileSuccess ? tr("dynamic-profile-profile-deleted", { profile: deletedProfileSuccess }) : ""}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter showCloseButton />
         </DialogContent>

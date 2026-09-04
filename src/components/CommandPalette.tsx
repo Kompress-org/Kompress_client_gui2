@@ -129,7 +129,11 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
       >
         <Search className="h-3.5 w-3.5" />
         <span className="hidden md:inline">{tr("gui-search-commands")}</span>
-        <kbd className="ml-auto hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[10px] lg:inline">{tr("gui-k")}</kbd>
+        <kbd
+          className="ml-auto hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[10px] lg:inline"
+        >
+          {tr("gui-k")}
+        </kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} showCloseButton={false}>
         <CommandInput placeholder={tr("gui-go-to-tables-import-admin")} />
@@ -140,7 +144,9 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               <CommandItem key={e.to} onSelect={() => go(e.to)}>
                 <e.icon className="mr-2 h-4 w-4" />
                 {e.label}
-                {e.to === "/record" && !ws.selectedTable && <span className="ml-auto text-xs text-muted-foreground">{tr("gui-needs-table")}</span>}
+                {e.to === "/record" && !ws.selectedTable && (
+                  <span className="ml-auto text-xs text-muted-foreground">{tr("gui-needs-table")}</span>
+                )}
               </CommandItem>
             ))}
           </CommandGroup>
@@ -173,7 +179,10 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           <CommandSeparator />
           <CommandGroup heading={tr("settings-tab-account")}>
             <CommandItem onSelect={() => go("/settings")}>
-              <Settings className="mr-2 h-4 w-4" /> {tr("nav-settings")}</CommandItem>
+              <Settings className="mr-2 h-4 w-4" />
+              {" "}
+              {tr("nav-settings")}
+            </CommandItem>
           </CommandGroup>
         </CommandList>
       </CommandDialog>

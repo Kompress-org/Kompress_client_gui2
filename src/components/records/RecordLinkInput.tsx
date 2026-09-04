@@ -134,8 +134,13 @@ export function RecordLinkInput({
       >
         <div className="max-h-72 overflow-auto">
           {columns.length > 0 && suggestions.length > 0 && (
-            <div className="sticky top-0 grid border-b bg-muted/95 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(9rem, 1fr))` }}>
-              {columns.map((column) => <div key={column} className="px-3 py-2">{column}</div>)}
+            <div
+              className="sticky top-0 grid border-b bg-muted/95 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+              style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(9rem, 1fr))` }}
+            >
+              {columns.map((column) => (
+                <div key={column} className="px-3 py-2">{column}</div>
+              ))}
             </div>
           )}
           {suggestions.map((suggestion, index) => (
@@ -155,12 +160,20 @@ export function RecordLinkInput({
               }}
             >
               {(suggestion.values.length > 0 ? suggestion.values : [suggestion.display]).map((value, valueIndex) => (
-                <span key={`${columns[valueIndex] ?? valueIndex}`} className="truncate px-3 py-2.5" title={value}>{value || "—"}</span>
+                <span
+                  key={`${columns[valueIndex] ?? valueIndex}`}
+                  className="truncate px-3 py-2.5"
+                  title={value}
+                >
+                  {value || "—"}
+                </span>
               ))}
             </button>
           ))}
           {suggestions.length === 0 && (
-            <div className={`px-3 py-5 text-center text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>
+            <div
+              className={`px-3 py-5 text-center text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}
+            >
               {busy ? tr("msg-searching") : error || tr("msg-no-results-2")}
             </div>
           )}

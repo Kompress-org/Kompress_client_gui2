@@ -268,16 +268,43 @@ export default function DocumentsPage() {
   }
 
   return (
-    <div data-dirty={content !== savedContent ? "true" : undefined} className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
+    <div
+      data-dirty={content !== savedContent ? "true" : undefined}
+      className="min-w-0 max-w-full space-y-4 overflow-x-hidden"
+    >
       <div className="flex flex-wrap items-end gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Files className="h-6 w-6 text-primary" />{tr("nav-documents")}</h1>
-          <p className="text-sm text-muted-foreground">{tr("documents-page-description", { scope: scope === "table" && table ? `${profile}/${table}` : profile })}</p>
+          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+            <Files className="h-6 w-6 text-primary" />
+            {tr("nav-documents")}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {tr("documents-page-description", { scope: scope === "table" && table ? `${profile}/${table}` : profile })}
+          </p>
         </div>
         <div className="ml-auto flex gap-2">
-          <Button variant={scope === "profile" ? "secondary" : "outline"} size="sm" disabled={busy} onClick={() => changeScope("profile")}>{tr("documents-whole-profile")}</Button>
-          {table && <Button variant={scope === "table" ? "secondary" : "outline"} size="sm" disabled={busy} onClick={() => changeScope("table")}>{tr("documents-current-table")}</Button>}
-          <Button variant="outline" size="sm" onClick={() => void load()} disabled={busy}><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />{tr("gui-refresh")}</Button>
+          <Button
+            variant={scope === "profile" ? "secondary" : "outline"}
+            size="sm"
+            disabled={busy}
+            onClick={() => changeScope("profile")}
+          >
+            {tr("documents-whole-profile")}
+          </Button>
+          {table && (
+            <Button
+              variant={scope === "table" ? "secondary" : "outline"}
+              size="sm"
+              disabled={busy}
+              onClick={() => changeScope("table")}
+            >
+              {tr("documents-current-table")}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => void load()} disabled={busy}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />
+            {tr("gui-refresh")}
+          </Button>
         </div>
       </div>
       <Card>
@@ -285,41 +312,86 @@ export default function DocumentsPage() {
           <div className="space-y-1.5">
             <Label htmlFor="documents-profile">{tr("documents-profile")}</Label>
             <Select value={profile} onValueChange={selectProfile} disabled={availableProfiles.length === 0}>
-              <SelectTrigger id="documents-profile"><SelectValue placeholder={tr("documents-profile-placeholder")} /></SelectTrigger>
-              <SelectContent>{availableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+              <SelectTrigger id="documents-profile">
+                <SelectValue placeholder={tr("documents-profile-placeholder")} />
+              </SelectTrigger>
+              <SelectContent>
+                {availableProfiles.map((candidate) => (
+                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="documents-table">{tr("documents-table")}</Label>
-            <Select value={table} onValueChange={selectTable} disabled={!profile || availableTables.length === 0}>
-              <SelectTrigger id="documents-table"><SelectValue placeholder={tr("documents-table-placeholder")} /></SelectTrigger>
-              <SelectContent>{availableTables.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+            <Select
+              value={table}
+              onValueChange={selectTable}
+              disabled={!profile || availableTables.length === 0}
+            >
+              <SelectTrigger id="documents-table">
+                <SelectValue placeholder={tr("documents-table-placeholder")} />
+              </SelectTrigger>
+              <SelectContent>
+                {availableTables.map((candidate) => (
+                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </div>
         </CardContent>
       </Card>
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
-      {success && <Alert><AlertDescription className="whitespace-pre-wrap">{success}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
+      {success && (
+        <Alert>
+          <AlertDescription className="whitespace-pre-wrap">{success}</AlertDescription>
+        </Alert>
+      )}
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
         <Card className="flex min-w-0 flex-col">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
               <CardTitle className="text-base">{tr("nav-documents")}</CardTitle>
-              <Badge variant="secondary" className="ml-auto">{filtered.length} / {docs.length} {tr("msg-item-s")}</Badge>
+              <Badge variant="secondary" className="ml-auto">
+                {filtered.length}
+                {" / "}
+                {docs.length}
+                {" "}
+                {tr("msg-item-s")}
+              </Badge>
             </div>
-            <CardDescription>{tr("gui-snapshot-versions-are-immutable-opening-a-version-fetch")}</CardDescription>
+            <CardDescription>
+              {tr("gui-snapshot-versions-are-immutable-opening-a-version-fetch")}
+            </CardDescription>
             <div className="pt-2">
               <Label className="sr-only">{tr("gui-filter")}</Label>
-              <Input placeholder={tr("documents-filter-placeholder")} value={filter} onChange={(e) => setFilter(e.target.value)} className="h-8" />
+              <Input
+                placeholder={tr("documents-filter-placeholder")}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                className="h-8"
+              />
             </div>
           </CardHeader>
           <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
             <div className="flex gap-2">
-              <Button onClick={() => void load()} disabled={busy} size="sm" className="w-full"><RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} /> {busy ? tr("msg-loading") : tr("msg-load-documents")}</Button>
+              <Button onClick={() => void load()} disabled={busy} size="sm" className="w-full">
+                <RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />
+                {" "}
+                {busy ? tr("msg-loading") : tr("msg-load-documents")}
+              </Button>
             </div>
             <Separator />
             {busy ? (
-              <div className="space-y-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>
+              <div className="space-y-2">
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+              </div>
             ) : (
               <ScrollArea className="max-h-[min(32rem,55vh)] min-h-0 flex-1">
                 <div className="min-w-0 divide-y rounded-lg border">
@@ -331,17 +403,48 @@ export default function DocumentsPage() {
                     const invoiceNumber = invoiceIdentifier(d.data_json ?? d.dataJson);
                     const isSelected = id === selectedId;
                     return (
-                      <Button type="button" variant="ghost" key={id || d.label} onClick={()=>openDoc(id, version || undefined, version || undefined)} className={`h-auto min-w-0 w-full justify-start rounded-none px-3 py-2.5 text-left ${isSelected?"bg-accent":""}`}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        key={id || d.label}
+                        onClick={()=>openDoc(id, version || undefined, version || undefined)}
+                        className={`h-auto min-w-0 w-full justify-start rounded-none px-3 py-2.5 text-left ${isSelected?"bg-accent":""}`}
+                      >
                         <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium truncate">{d.label ?? (invoiceNumber ? tr("documents-invoice-label", { number: invoiceNumber }) : tr("dynamic-document-id", { id }))}</div>
-                          <div className="flex min-w-0 flex-wrap gap-x-2 whitespace-normal break-all [overflow-wrap:anywhere] text-xs text-muted-foreground">{tr("msg-v")}{version} · {d.updated_at ?? d.updatedAt ?? d.created_at ?? d.createdAt ?? ""} {source?.record_id != null || source?.recordId != null ? `${source.table_name ?? source.tableName} #${source.record_id ?? source.recordId}` : ""}</div>
+                          <div className="text-sm font-medium truncate">
+                            {d.label ?? (invoiceNumber ? tr("documents-invoice-label", { number: invoiceNumber }) : tr("dynamic-document-id", { id }))}
+                          </div>
+                          <div
+                            className="flex min-w-0 flex-wrap gap-x-2 whitespace-normal break-all [overflow-wrap:anywhere] text-xs text-muted-foreground"
+                          >
+                            {tr("msg-v")}
+                            {version}
+                            {" · "}
+                            {d.updated_at ?? d.updatedAt ?? d.created_at ?? d.createdAt ?? ""}
+                            {" "}
+                            {source?.record_id != null || source?.recordId != null
+                              ? `${source.table_name ?? source.tableName} #${source.record_id ?? source.recordId}`
+                              : ""}
+                          </div>
                         </div>
                         <Eye className="h-3 w-3 text-muted-foreground shrink-0" />
                       </Button>
                     );
                   })}
-                  {filtered.length===0 && <div className="p-8 text-center space-y-2"><SearchX className="mx-auto h-6 w-6 text-muted-foreground" /><p className="text-sm text-muted-foreground">{docs.length===0 ? tr("msg-no-documents-load-to-fetch") : tr("msg-no-documents-match-the-filter")}</p>{filter && <Button variant="ghost" size="sm" onClick={() => setFilter("")}>{tr("gui-clear-filter")}</Button>}</div>}
+                  {filtered.length===0 && (
+                    <div className="p-8 text-center space-y-2">
+                      <SearchX className="mx-auto h-6 w-6 text-muted-foreground" />
+                      <p className="text-sm text-muted-foreground">
+                        {docs.length===0 ? tr("msg-no-documents-load-to-fetch") : tr("msg-no-documents-match-the-filter")}
+                      </p>
+                      {filter && (
+                        <Button variant="ghost" size="sm" onClick={() => setFilter("")}>
+                          {tr("gui-clear-filter")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </ScrollArea>
             )}
@@ -350,39 +453,148 @@ export default function DocumentsPage() {
         <Card className="flex min-w-0 flex-col">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
-              <CardTitle className="text-base">{tr("msg-snapshot")}{selectedId ? tr("dynamic-selectedid-value2", { selectedId: selectedId, value2: selectedVersion != null ? ` v${selectedVersion}` : "" }) : ""}</CardTitle>
-              {selectedId && <div className="ml-auto flex items-center gap-1"><Button size="icon" variant="ghost" aria-label={tr("documents-previous-version")} disabled={opening || !selectedVersion || selectedVersion <= 1} onClick={() => openDoc(selectedId, (selectedVersion ?? 1) - 1, latestVersion ?? undefined)}><ChevronLeft className="h-4 w-4" /></Button><span className="min-w-14 text-center text-xs text-muted-foreground">v{selectedVersion ?? "?"} / {latestVersion ?? "?"}</span><Button size="icon" variant="ghost" aria-label={tr("documents-next-version")} disabled={opening || !selectedVersion || !latestVersion || selectedVersion >= latestVersion} onClick={() => openDoc(selectedId, (selectedVersion ?? 0) + 1, latestVersion ?? undefined)}><ChevronRight className="h-4 w-4" /></Button></div>}
-              {selectedId && <Badge variant="outline" className="font-mono text-xs">{tr("gui-json")}</Badge>}
+              <CardTitle className="text-base">
+                {tr("msg-snapshot")}
+                {selectedId ? tr("dynamic-selectedid-value2", { selectedId: selectedId, value2: selectedVersion != null ? ` v${selectedVersion}` : "" }) : ""}
+              </CardTitle>
+              {selectedId && (
+                <div className="ml-auto flex items-center gap-1">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={tr("documents-previous-version")}
+                    disabled={opening || !selectedVersion || selectedVersion <= 1}
+                    onClick={() => openDoc(selectedId, (selectedVersion ?? 1) - 1, latestVersion ?? undefined)}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <span className="min-w-14 text-center text-xs text-muted-foreground">
+                    v
+                    {selectedVersion ?? "?"}
+                    {" / "}
+                    {latestVersion ?? "?"}
+                  </span>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={tr("documents-next-version")}
+                    disabled={opening || !selectedVersion || !latestVersion || selectedVersion >= latestVersion}
+                    onClick={() => openDoc(selectedId, (selectedVersion ?? 0) + 1, latestVersion ?? undefined)}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
+              {selectedId && (
+                <Badge variant="outline" className="font-mono text-xs">{tr("gui-json")}</Badge>
+              )}
             </div>
             <CardDescription>{tr("documents-versioned-data-description")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
-            {selectedDocument && <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-xs">
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant="secondary">{tr("documents-template-version", { version: String(selectedDocument.template_version_id ?? selectedDocument.templateVersionId ?? "?") })}</Badge>
-                <Badge variant="outline">{selectedDocument.change_kind ?? selectedDocument.changeKind ?? tr("documents-change-unknown")}</Badge>
+            {selectedDocument && (
+              <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-xs">
+                <div className="flex flex-wrap gap-1.5">
+                  <Badge variant="secondary">
+                    {tr("documents-template-version", { version: String(selectedDocument.template_version_id ?? selectedDocument.templateVersionId ?? "?") })}
+                  </Badge>
+                  <Badge variant="outline">
+                    {selectedDocument.change_kind ?? selectedDocument.changeKind ?? tr("documents-change-unknown")}
+                  </Badge>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(selectedDocument.source_records ?? selectedDocument.sourceRecords ?? []).map((source: any) => {
+                    const sourceTable = source.table_name ?? source.tableName ?? "?";
+                    const sourceId = String(source.record_id ?? source.recordId ?? "?");
+                    return (
+                      <Button
+                        key={`${source.profile_name ?? source.profileName}:${sourceTable}:${sourceId}`}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 font-mono text-xs"
+                        onClick={() => openSourceRecord(source)}
+                      >
+                        {sourceTable}
+                        {" #"}
+                        {sourceId}
+                        <ExternalLink className="ml-1 h-3 w-3" />
+                      </Button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">{(selectedDocument.source_records ?? selectedDocument.sourceRecords ?? []).map((source: any) => {
-                const sourceTable = source.table_name ?? source.tableName ?? "?";
-                const sourceId = String(source.record_id ?? source.recordId ?? "?");
-                return <Button key={`${source.profile_name ?? source.profileName}:${sourceTable}:${sourceId}`} type="button" size="sm" variant="outline" className="h-7 font-mono text-xs" onClick={() => openSourceRecord(source)}>{sourceTable} #{sourceId}<ExternalLink className="ml-1 h-3 w-3" /></Button>;
-              })}</div>
-            </div>}
-            {invoiceReviewData && <details open className="space-y-2"><summary className="cursor-pointer text-sm font-medium">{tr("invoice-readable-review")}</summary><InvoiceDataReview data={invoiceReviewData} /></details>}
+            )}
+            {invoiceReviewData && (
+              <details open className="space-y-2">
+                <summary className="cursor-pointer text-sm font-medium">
+                  {tr("invoice-readable-review")}
+                </summary>
+                <InvoiceDataReview data={invoiceReviewData} />
+              </details>
+            )}
             {opening ? <Skeleton className="h-[420px] w-full" /> : (
-              <div className="space-y-1.5"><Label htmlFor="document-json-editor">{tr("invoice-exact-json")}</Label><Textarea id="document-json-editor" value={content} readOnly={selectedVersion !== latestVersion} onChange={(e)=>{ setContent(e.target.value); clearPdfPreview(); }} placeholder={tr("gui-open-a-document-to-view-its-exact-snapshot-versioned-ro")} className="h-[clamp(20rem,52vh,36rem)] min-h-0 max-w-full flex-none resize-y overflow-auto whitespace-pre font-mono text-xs" /></div>
+              <div className="space-y-1.5">
+                <Label htmlFor="document-json-editor">{tr("invoice-exact-json")}</Label>
+                <Textarea
+                  id="document-json-editor"
+                  value={content}
+                  readOnly={selectedVersion !== latestVersion}
+                  onChange={(e)=>{
+                    setContent(e.target.value);
+                    clearPdfPreview();
+                  }}
+                  placeholder={tr("gui-open-a-document-to-view-its-exact-snapshot-versioned-ro")}
+                  className="h-[clamp(20rem,52vh,36rem)] min-h-0 max-w-full flex-none resize-y overflow-auto whitespace-pre font-mono text-xs"
+                />
+              </div>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button disabled={!selectedId || selectedVersion !== latestVersion || content === savedContent || opening} onClick={saveAdjustment}><Save className="mr-2 h-4 w-4" />{tr("documents-save-adjustment")}</Button>
-              <Button variant="outline" disabled={!selectedId || opening} onClick={saveSnapshot}><Download className="mr-2 h-4 w-4" />{tr("gui-export")}</Button>
-              <Button variant="secondary" disabled={!selectedId || opening || rendering} onClick={renderArchivedPdf}><Eye className="mr-2 h-4 w-4" />{rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf")}</Button>
-              <Button variant="outline" disabled={!pdfBytes} onClick={savePdf}><FileDown className="mr-2 h-4 w-4" />{tr("print-invoice-save-pdf")}</Button>
-              <span className="text-xs text-muted-foreground self-center ml-auto">{content ? tr("dynamic-length-chars", { length: content.length }) : ""}</span>
+              <Button
+                disabled={!selectedId || selectedVersion !== latestVersion || content === savedContent || opening}
+                onClick={saveAdjustment}
+              >
+                <Save className="mr-2 h-4 w-4" />
+                {tr("documents-save-adjustment")}
+              </Button>
+              <Button variant="outline" disabled={!selectedId || opening} onClick={saveSnapshot}>
+                <Download className="mr-2 h-4 w-4" />
+                {tr("gui-export")}
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={!selectedId || opening || rendering}
+                onClick={renderArchivedPdf}
+              >
+                <Eye className="mr-2 h-4 w-4" />
+                {rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf")}
+              </Button>
+              <Button variant="outline" disabled={!pdfBytes} onClick={savePdf}>
+                <FileDown className="mr-2 h-4 w-4" />
+                {tr("print-invoice-save-pdf")}
+              </Button>
+              <span className="text-xs text-muted-foreground self-center ml-auto">
+                {content ? tr("dynamic-length-chars", { length: content.length }) : ""}
+              </span>
             </div>
-            {selectedId && selectedVersion !== latestVersion && <p className="text-xs text-muted-foreground">{tr("documents-historical-read-only")}</p>}
-            {compilerVersion && <p className="text-right text-xs text-muted-foreground">{compilerVersion}</p>}
-            {compilerMismatch && <p className="text-xs text-amber-700 dark:text-amber-400">{compilerMismatch}</p>}
-            {pdfUrl && <div className="overflow-hidden rounded-lg border bg-muted/20"><object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full"><p className="p-4 text-sm text-muted-foreground">{tr("print-invoice-preview-unavailable")}</p></object></div>}
+            {selectedId && selectedVersion !== latestVersion && (
+              <p className="text-xs text-muted-foreground">{tr("documents-historical-read-only")}</p>
+            )}
+            {compilerVersion && (
+              <p className="text-right text-xs text-muted-foreground">{compilerVersion}</p>
+            )}
+            {compilerMismatch && (
+              <p className="text-xs text-amber-700 dark:text-amber-400">{compilerMismatch}</p>
+            )}
+            {pdfUrl && (
+              <div className="overflow-hidden rounded-lg border bg-muted/20">
+                <object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full">
+                  <p className="p-4 text-sm text-muted-foreground">
+                    {tr("print-invoice-preview-unavailable")}
+                  </p>
+                </object>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

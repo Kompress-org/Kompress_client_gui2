@@ -1459,16 +1459,44 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   if (viewMode === "grid") {
     return (
       <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
-        <div className="sticky top-10 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
-          <Button type="button" variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label={tr("gui-back-to-tables")}><ArrowLeft className="h-4 w-4" /></Button>
+        <div
+          className="sticky top-10 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-sm backdrop-blur"
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="-ml-1 h-7 w-7 shrink-0"
+            onClick={() => leaveRecord("/tables")}
+            aria-label={tr("gui-back-to-tables")}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold tracking-tight">{table}</h1>
             <p className="truncate text-[11px] text-muted-foreground">{profile}</p>
           </div>
-          {gridDirty && <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">{tr("record-unsaved-grid")}</span>}
-          <div className="inline-flex rounded-md border bg-muted/40 p-0.5" aria-label={tr("record-view-label")}>
-            <Button type="button" size="sm" variant="ghost" className="h-7 rounded-sm px-3" onClick={() => setRecordView("form")}>{tr("record-view-form")}</Button>
-            <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">{tr("record-view-grid")}</Button>
+          {gridDirty && (
+            <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+              {tr("record-unsaved-grid")}
+            </span>
+          )}
+          <div
+            className="inline-flex rounded-md border bg-muted/40 p-0.5"
+            aria-label={tr("record-view-label")}
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 rounded-sm px-3"
+              onClick={() => setRecordView("form")}
+            >
+              {tr("record-view-form")}
+            </Button>
+            <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">
+              {tr("record-view-grid")}
+            </Button>
           </div>
         </div>
         <RecordGridView
@@ -1494,7 +1522,11 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     return (
       <div className="space-y-3 p-6 text-sm text-muted-foreground">
         <div>{busy ? tr("msg-loading-form") : tr("msg-no-record-loaded")}</div>
-        {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap break-words text-xs">{error}</AlertDescription></Alert>}
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription className="whitespace-pre-wrap break-words text-xs">{error}</AlertDescription>
+          </Alert>
+        )}
       </div>
     );
   }
@@ -1517,36 +1549,160 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           : tr("record-filter-not-match")
     : "";
   const titleText = form?.activeFilter ? tr("record-title-filtered", { table }) : (table ?? "");
+  const navigationDisabled = viewingArchived || busy || form.hasUnsavedChanges;
+  const positionUnavailable = navigationMode === "position" && !exactPositionKnown;
+  const previousRecordDisabled = navigationDisabled || (recordFilter
+    ? !filteredNavigationTarget(recordFilter.ids, form.id, -1)
+    : positionUnavailable || (!form.id && form.currentPosition <= 1));
+  const nextRecordDisabled = navigationDisabled || (recordFilter
+    ? !filteredNavigationTarget(recordFilter.ids, form.id, 1)
+    : positionUnavailable || !form.id);
+
 
   return (
     <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
       <div className="sticky top-10 z-20 rounded-lg border bg-card/95 px-3 py-1.5 shadow-sm backdrop-blur">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="-ml-1 h-7 w-7 shrink-0" onClick={() => leaveRecord("/tables")} aria-label={tr("gui-back-to-tables")}><ArrowLeft className="h-4 w-4" /></Button>
+          <Button
+            type="button"
+            tabIndex={editing ? -1 : undefined}
+            variant="ghost"
+            size="icon-sm"
+            className="-ml-1 h-7 w-7 shrink-0"
+            onClick={() => leaveRecord("/tables")}
+            aria-label={tr("gui-back-to-tables")}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
           <div className="mr-1 flex min-w-[120px] flex-1 items-baseline gap-2">
             <h1 className="min-w-0 break-all text-base font-semibold tracking-tight">{titleText}</h1>
             <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
           </div>
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, -1) : (navigationMode === "position" && !exactPositionKnown) || (!form.id && form.currentPosition <= 1))} onClick={() => handlePrevNext(-1)}><ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline ml-1">{tr("gui-prev")}</span></Button>
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="outline" size="sm" className="h-7" disabled={viewingArchived || busy || form.hasUnsavedChanges || (recordFilter ? !filteredNavigationTarget(recordFilter.ids, form.id, 1) : (navigationMode === "position" && !exactPositionKnown) || !form.id)} onClick={() => handlePrevNext(1)}><span className="hidden sm:inline mr-1">{tr("gui-next")}</span> <ArrowRight className="h-3.5 w-3.5" /></Button>
-          <span className="shrink-0 px-1 font-mono text-xs text-muted-foreground tabular-nums">{recordFilter ? filterPositionText : positionText}</span>
-          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="sm" className="h-7" onClick={() => setToolsOpen((v) => !v)}>{toolsOpen ? tr("msg-hide") : tr("gui-more")}</Button>
-          {recordFilter && <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">{tr("msg-filtered")}{recordFilter.limited ? tr("msg-first-2-000") : ""}</span>}
-          {dirty && <span className="shrink-0 text-[11px] text-amber-600">{tr("gui-unsaved")}</span>}
-          {busy && <span className="shrink-0 text-[11px] text-muted-foreground">{tr("gui-working")}</span>}
+          <Button
+            type="button"
+            tabIndex={editing ? -1 : undefined}
+            variant="outline"
+            size="sm"
+            className="h-7"
+            disabled={previousRecordDisabled}
+            onClick={() => handlePrevNext(-1)}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {" "}
+            <span className="hidden sm:inline ml-1">{tr("gui-prev")}</span>
+          </Button>
+          <Button
+            type="button"
+            tabIndex={editing ? -1 : undefined}
+            variant="outline"
+            size="sm"
+            className="h-7"
+            disabled={nextRecordDisabled}
+            onClick={() => handlePrevNext(1)}
+          >
+            <span className="hidden sm:inline mr-1">{tr("gui-next")}</span>
+            {" "}
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
+          <span className="shrink-0 px-1 font-mono text-xs text-muted-foreground tabular-nums">
+            {recordFilter ? filterPositionText : positionText}
+          </span>
+          <Button
+            type="button"
+            tabIndex={editing ? -1 : undefined}
+            variant="ghost"
+            size="sm"
+            className="h-7"
+            onClick={() => setToolsOpen((v) => !v)}
+          >
+            {toolsOpen ? tr("msg-hide") : tr("gui-more")}
+          </Button>
+          {recordFilter && (
+            <span
+              className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200"
+            >
+              {tr("msg-filtered")}
+              {recordFilter.limited ? tr("msg-first-2-000") : ""}
+            </span>
+          )}
+          {dirty && (
+            <span className="shrink-0 text-[11px] text-amber-600">{tr("gui-unsaved")}</span>
+          )}
+          {busy && (
+            <span className="shrink-0 text-[11px] text-muted-foreground">{tr("gui-working")}</span>
+          )}
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
             {viewingArchived ? (
-              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">{tr("gui-archived")}{archivedVersion ? tr("dynamic-v-archivedversion", { archivedVersion: archivedVersion }) : ""} {tr("msg-read-only")}</span>
+              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                {tr("gui-archived")}
+                {archivedVersion ? tr("dynamic-v-archivedversion", { archivedVersion: archivedVersion }) : ""}
+                {" "}
+                {tr("msg-read-only")}
+              </span>
             ) : !editing ? (
               <>
-                <Button type="button" size="sm" className="h-7" disabled={busy || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)} title={form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined)} onClick={enterEditMode}>{tr("gui-edit")}</Button>
-                <Button type="button" size="sm" variant="outline" className="h-7" disabled={busy || !recordAccess.canInsert} title={!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined} onClick={() => startNewRow(form)}>{tr("gui-new")}</Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7"
+                  disabled={busy || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
+                  title={form.id
+                    ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined)
+                    : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined)}
+                  onClick={enterEditMode}
+                >
+                  {tr("gui-edit")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7"
+                  disabled={busy || !recordAccess.canInsert}
+                  title={!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined}
+                  onClick={() => startNewRow(form)}
+                >
+                  {tr("gui-new")}
+                </Button>
               </>
             ) : (
               <>
-                <Button type="button" tabIndex={-1} size="sm" variant="ghost" className="h-7" disabled={busy} onClick={discardInline}>{dirty ? tr("common-discard") : tr("common-cancel")}</Button>
-                <Button type="button" tabIndex={-1} size="sm" className="h-7" disabled={busy || !dirty || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)} title={form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined)} onClick={() => handleSave()}>{tr("common-save")}</Button>
-                <Button type="button" tabIndex={-1} size="sm" variant="secondary" className="h-7" disabled={busy || !dirty || !recordAccess.canInsert || (form.id ? !recordAccess.canUpdate : false)} title={!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined} onClick={() => handleSave({ andNext: true })}>{tr("gui-save-next")}</Button>
+                <Button
+                  type="button"
+                  tabIndex={-1}
+                  size="sm"
+                  variant="ghost"
+                  className="h-7"
+                  disabled={busy}
+                  onClick={discardInline}
+                >
+                  {dirty ? tr("common-discard") : tr("common-cancel")}
+                </Button>
+                <Button
+                  type="button"
+                  tabIndex={-1}
+                  size="sm"
+                  className="h-7"
+                  disabled={busy || !dirty || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
+                  title={form.id
+                    ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined)
+                    : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined)}
+                  onClick={() => handleSave()}
+                >
+                  {tr("common-save")}
+                </Button>
+                <Button
+                  type="button"
+                  tabIndex={-1}
+                  size="sm"
+                  variant="secondary"
+                  className="h-7"
+                  disabled={busy || !dirty || !recordAccess.canInsert || (form.id ? !recordAccess.canUpdate : false)}
+                  title={!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined}
+                  onClick={() => handleSave({ andNext: true })}
+                >
+                  {tr("gui-save-next")}
+                </Button>
               </>
             )}
           </div>
@@ -1554,25 +1710,49 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       </div>
 
       {!viewingArchived && (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) && (
-        <Alert className="border-amber-500/30 bg-amber-500/10"><AlertDescription className="text-xs">
-          {form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required")}
-        </AlertDescription></Alert>
+        <Alert className="border-amber-500/30 bg-amber-500/10">
+          <AlertDescription className="text-xs">
+            {form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required")}
+          </AlertDescription>
+        </Alert>
       )}
 
       {newerLinkedValues(form).map((link) => (
-        <section key={link.linkColumn} className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+        <section
+          key={link.linkColumn}
+          className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>
-            <Button type="button" size="sm" variant="outline" disabled={busy || editing || dirty || viewingArchived || !!mutationGuard || !recordAccess.canUpdate}
-              onClick={() => void acceptLinkedVersion(link.linkColumn, link.id, link.version)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy || editing || dirty || viewingArchived || !!mutationGuard || !recordAccess.canUpdate}
+              onClick={() => void acceptLinkedVersion(link.linkColumn, link.id, link.version)}
+            >
               {tr("record-link-accept")}
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">{tr("record-link-snapshot-hint")}</p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead><tr><th className="p-1">{tr("td-column-name")}</th><th className="p-1">{tr("record-link-saved")}</th><th className="p-1">{tr("record-link-latest")}</th></tr></thead>
-              <tbody>{link.values.map((value) => <tr key={value.column}><th className="p-1 font-normal">{value.column}</th><td className="p-1 whitespace-pre-wrap">{value.saved || "—"}</td><td className="p-1 whitespace-pre-wrap">{value.latest || "—"}</td></tr>)}</tbody>
+              <thead>
+                <tr>
+                  <th className="p-1">{tr("td-column-name")}</th>
+                  <th className="p-1">{tr("record-link-saved")}</th>
+                  <th className="p-1">{tr("record-link-latest")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {link.values.map((value) => (
+                  <tr key={value.column}>
+                    <th className="p-1 font-normal">{value.column}</th>
+                    <td className="p-1 whitespace-pre-wrap">{value.saved || "—"}</td>
+                    <td className="p-1 whitespace-pre-wrap">{value.latest || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
         </section>
@@ -1580,302 +1760,662 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
       {!viewingArchived && recoverableDrafts.map((draft) => (
         <Alert key={draft.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <div><AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle><AlertDescription className="text-xs">{tr("msg-a-locally-saved")}{isNewRecordDraftId(draft.recordId) ? tr("record-grid-new-row") : tr("dynamic-row-recordid", { recordId: draft.recordId })} {tr("msg-draft-is-available")}</AlertDescription></div>
-          <div className="flex gap-1.5"><Button type="button" size="sm" variant="outline" className="h-7" onClick={() => discardRecoverableDraft(draft)}>{tr("common-discard")}</Button><Button type="button" size="sm" className="h-7" onClick={() => restoreDraft(draft)}>{tr("gui-restore")}</Button></div>
+          <div>
+            <AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle>
+            <AlertDescription className="text-xs">
+              {tr("msg-a-locally-saved")}
+              {isNewRecordDraftId(draft.recordId) ? tr("record-grid-new-row") : tr("dynamic-row-recordid", { recordId: draft.recordId })}
+              {" "}
+              {tr("msg-draft-is-available")}
+            </AlertDescription>
+          </div>
+          <div className="flex gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7"
+              onClick={() => discardRecoverableDraft(draft)}
+            >
+              {tr("common-discard")}
+            </Button>
+            <Button type="button" size="sm" className="h-7" onClick={() => restoreDraft(draft)}>
+              {tr("gui-restore")}
+            </Button>
+          </div>
         </Alert>
       ))}
 
       {toolsOpen && (
         <div className="rounded-lg border bg-muted/30 p-2 flex flex-wrap gap-1.5">
-          <div className="inline-flex shrink-0 rounded-md border bg-background p-0.5" aria-label={tr("record-view-label")}>
-            <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">{tr("record-view-form")}</Button>
-            <Button type="button" size="sm" variant="ghost" className="h-7 rounded-sm px-3" onClick={() => setRecordView("grid")}>{tr("record-view-grid")}</Button>
+          <div
+            className="inline-flex shrink-0 rounded-md border bg-background p-0.5"
+            aria-label={tr("record-view-label")}
+          >
+            <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">
+              {tr("record-view-form")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 rounded-sm px-3"
+              onClick={() => setRecordView("grid")}
+            >
+              {tr("record-view-grid")}
+            </Button>
           </div>
           <div className="flex flex-1 min-w-[180px] gap-1.5">
-            <Input tabIndex={editing ? -1 : undefined} value={filterQ} onChange={(e) => setFilterQ(e.target.value)} placeholder={tr("gui-search-backed-filter")} className="h-7 flex-1" onKeyDown={(e) => { if (e.key === "Enter") void applyRecordFilter(); }} />
-            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={!filterQ.trim() || busy || dirty} onClick={() => void applyRecordFilter()}>{tr("gui-filter")}</Button>
-            {recordFilter && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="ghost" className="h-7" disabled={busy || dirty} onClick={clearRecordFilter}>{tr("grants-clear")}</Button>}
+            <Input
+              tabIndex={editing ? -1 : undefined}
+              value={filterQ}
+              onChange={(e) => setFilterQ(e.target.value)}
+              placeholder={tr("gui-search-backed-filter")}
+              className="h-7 flex-1"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void applyRecordFilter();
+              }}
+            />
+            <Button
+              type="button"
+              tabIndex={editing ? -1 : undefined}
+              size="sm"
+              className="h-7"
+              disabled={!filterQ.trim() || busy || dirty}
+              onClick={() => void applyRecordFilter()}
+            >
+              {tr("gui-filter")}
+            </Button>
+            {recordFilter && (
+              <Button
+                type="button"
+                tabIndex={editing ? -1 : undefined}
+                size="sm"
+                variant="ghost"
+                className="h-7"
+                disabled={busy || dirty}
+                onClick={clearRecordFilter}
+              >
+                {tr("grants-clear")}
+              </Button>
+            )}
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" onClick={() => setWorkspacePickerOpen(true)}>{tr("nav-search")}</Button>
+            <Button
+              type="button"
+              tabIndex={editing ? -1 : undefined}
+              size="sm"
+              variant="outline"
+              className="h-7"
+              onClick={() => setWorkspacePickerOpen(true)}
+            >
+              {tr("nav-search")}
+            </Button>
           </div>
           <div className="ml-auto flex gap-1.5">
-            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="outline" className="h-7" disabled={busy || !recordId || confirmArchive || !!archiveBlockedReason || !recordAccess.canArchive} title={!recordAccess.canArchive ? tr("record-permission-archive-required") : archiveBlockedReason ?? undefined} onClick={() => {
-              if (archiveBlockedReason) { setError(archiveBlockedReason); return; }
-              setConfirmArchive(true);
-            }}>{tr("gui-archive")}</Button>}
-            {!viewingArchived && <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" variant="destructive" className="h-7" disabled={busy || dirty || !recordId || confirmDelete || !recordAccess.canDelete} title={!recordAccess.canDelete ? tr("record-permission-delete-required") : dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined} onClick={() => setConfirmDelete(true)}>{tr("td-tab-delete")}</Button>}
+            {!viewingArchived && (
+              <Button
+                type="button"
+                tabIndex={editing ? -1 : undefined}
+                size="sm"
+                variant="outline"
+                className="h-7"
+                disabled={busy || !recordId || confirmArchive || !!archiveBlockedReason || !recordAccess.canArchive}
+                title={!recordAccess.canArchive ? tr("record-permission-archive-required") : archiveBlockedReason ?? undefined}
+                onClick={() => {
+                  if (archiveBlockedReason) {
+                    setError(archiveBlockedReason);
+                    return;
+                  }
+                  setConfirmArchive(true);
+                }}
+              >
+                {tr("gui-archive")}
+              </Button>
+            )}
+            {!viewingArchived && (
+              <Button
+                type="button"
+                tabIndex={editing ? -1 : undefined}
+                size="sm"
+                variant="destructive"
+                className="h-7"
+                disabled={busy || dirty || !recordId || confirmDelete || !recordAccess.canDelete}
+                title={!recordAccess.canDelete
+                  ? tr("record-permission-delete-required")
+                  : dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined}
+                onClick={() => setConfirmDelete(true)}
+              >
+                {tr("td-tab-delete")}
+              </Button>
+            )}
           </div>
         </div>
       )}
 
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap break-words text-xs">{error}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="whitespace-pre-wrap break-words text-xs">{error}</AlertDescription>
+        </Alert>
+      )}
 
       {conflictReady && !viewingArchived && (
-        <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
+        <Alert
+          className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2"
+        >
           <div className="text-xs">
             <AlertTitle className="text-xs">{tr("gui-draft-rebased")}</AlertTitle>
-            <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">{tr("gui-your-choices-are-ready-against-the-latest-server-versio")}</AlertDescription>
+            <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">
+              {tr("gui-your-choices-are-ready-against-the-latest-server-versio")}
+            </AlertDescription>
           </div>
-          <Button type="button" tabIndex={editing ? -1 : undefined} size="sm" className="h-7" disabled={busy} onClick={() => { setConflictReady(false); void handleSave(); }}>{tr("gui-retry-save")}</Button>
+          <Button
+            type="button"
+            tabIndex={editing ? -1 : undefined}
+            size="sm"
+            className="h-7"
+            disabled={busy}
+            onClick={() => {
+              setConflictReady(false);
+              void handleSave();
+            }}
+          >
+            {tr("gui-retry-save")}
+          </Button>
         </Alert>
       )}
 
       {confirmDelete && !viewingArchived && (
-        <Alert variant="destructive" inline className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <div className="text-xs"><AlertTitle className="text-xs">{tr("msg-delete-record")}{recordId} {tr("msg-permanently")}</AlertTitle><AlertDescription className="text-xs">{tr("gui-this-cannot-be-undone")}</AlertDescription></div>
-          <div className="flex gap-1.5"><Button type="button" autoFocus variant="outline" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmDelete(false)}>{tr("gui-keep")}</Button><Button type="button" variant="destructive" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" disabled={busy || dirty} onClick={handleDelete}>{tr("td-tab-delete")}</Button></div>
+        <Alert
+          variant="destructive"
+          inline
+          className="flex flex-wrap items-center justify-between gap-2 py-2"
+        >
+          <div className="text-xs">
+            <AlertTitle className="text-xs">
+              {tr("msg-delete-record")}
+              {recordId}
+              {" "}
+              {tr("msg-permanently")}
+            </AlertTitle>
+            <AlertDescription className="text-xs">{tr("gui-this-cannot-be-undone")}</AlertDescription>
+          </div>
+          <div className="flex gap-1.5">
+            <Button
+              type="button"
+              autoFocus
+              variant="outline"
+              size="sm"
+              className="h-7 [@media(pointer:coarse)]:min-h-10"
+              onClick={() => setConfirmDelete(false)}
+            >
+              {tr("gui-keep")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="h-7 [@media(pointer:coarse)]:min-h-10"
+              disabled={busy || dirty}
+              onClick={handleDelete}
+            >
+              {tr("td-tab-delete")}
+            </Button>
+          </div>
         </Alert>
       )}
       {confirmArchive && !viewingArchived && (
-        <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
-          <div className="text-xs"><AlertTitle className="text-xs">{tr("msg-archive-version")}{recordId}?</AlertTitle><AlertDescription className="text-xs text-amber-900 dark:text-amber-200">{tr("gui-existing-refs-keep-this-version")}</AlertDescription></div>
-          <div className="flex gap-1.5"><Button type="button" autoFocus variant="outline" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmArchive(false)}>{tr("common-cancel")}</Button><Button type="button" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" disabled={busy} onClick={handleArchive}>{tr("gui-archive")}</Button></div>
+        <Alert
+          className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2"
+        >
+          <div className="text-xs">
+            <AlertTitle className="text-xs">{tr("msg-archive-version")}{recordId}?</AlertTitle>
+            <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">
+              {tr("gui-existing-refs-keep-this-version")}
+            </AlertDescription>
+          </div>
+          <div className="flex gap-1.5">
+            <Button
+              type="button"
+              autoFocus
+              variant="outline"
+              size="sm"
+              className="h-7 [@media(pointer:coarse)]:min-h-10"
+              onClick={() => setConfirmArchive(false)}
+            >
+              {tr("common-cancel")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 [@media(pointer:coarse)]:min-h-10"
+              disabled={busy}
+              onClick={handleArchive}
+            >
+              {tr("gui-archive")}
+            </Button>
+          </div>
         </Alert>
       )}
 
-      {tableHasLedger && ledgerFullscreen && <button type="button" className="fixed inset-0 z-50 bg-black/35" aria-label={tr("record-ledger-exit-fullscreen")} onClick={() => setLedgerFullscreen(false)} />}
+      {tableHasLedger && ledgerFullscreen && (
+        <button
+          type="button"
+          className="fixed inset-0 z-50 bg-black/35"
+          aria-label={tr("record-ledger-exit-fullscreen")}
+          onClick={() => setLedgerFullscreen(false)}
+        />
+      )}
 
       {/* Compact property sheet + persistent record/field inspector. */}
-      <Card data-ledger-fullscreen={ledgerFullscreen || undefined} className="record-form-container overflow-hidden shadow-sm">
+      <Card
+        data-ledger-fullscreen={ledgerFullscreen || undefined}
+        className="record-form-container overflow-hidden shadow-sm"
+      >
         <CardContent className="p-0">
           {fieldViews.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">{busy ? tr("common-loading") : tr("msg-no-fields")}</div>
+            <div className="py-10 text-center text-sm text-muted-foreground">
+              {busy ? tr("common-loading") : tr("msg-no-fields")}
+            </div>
           ) : (
             <div data-has-ledger={tableHasLedger || undefined} className="record-form-layout grid">
               <section className="min-w-0">
-                <div className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("record-inspector-heading")}</div>
+                <div
+                  className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+                >
+                  {tr("record-inspector-heading")}
+                </div>
                 <div className="divide-y">
-                {fieldViews.map((f) => {
-                const isActive = f.index === active;
-                return (
-                  <div
-                    key={f.def.dataKey}
-                    onClick={() => {
-                      if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
-                      setActive(f.index);
-                      if (editing) beginFieldEdit(f);
-                    }}
-                    onDoubleClick={() => beginFieldEdit(f)}
-                    className={`record-field-row group grid cursor-pointer grid-cols-1 text-left ${isActive ? "bg-accent/55 shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted/30"} ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
-                  >
-                    <div className="record-field-label flex min-w-0 items-center gap-2 px-3 py-2.5">
-                      <div className="min-w-0 flex-1">
-                        <div className={`truncate text-xs font-medium leading-tight ${isActive ? "text-primary" : ""}`} title={f.def.originalDisplayName}>
-                          {f.def.originalDisplayName}
-                          {f.isComputedScript && <span className="ml-1 font-normal text-muted-foreground">{tr("gui-auto")}</span>}
+                  {fieldViews.map((f) => {
+                    const isActive = f.index === active;
+                    return (
+                      <div
+                        key={f.def.dataKey}
+                        onClick={() => {
+                          if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
+                          setActive(f.index);
+                          if (editing) beginFieldEdit(f);
+                        }}
+                        onDoubleClick={() => beginFieldEdit(f)}
+                        className={`record-field-row group grid cursor-pointer grid-cols-1 text-left ${isActive ? "bg-accent/55 shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted/30"} ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
+                      >
+                        <div className="record-field-label flex min-w-0 items-center gap-2 px-3 py-2.5">
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className={`truncate text-xs font-medium leading-tight ${isActive ? "text-primary" : ""}`}
+                              title={f.def.originalDisplayName}
+                            >
+                              {f.def.originalDisplayName}
+                              {f.isComputedScript && (
+                                <span className="ml-1 font-normal text-muted-foreground">
+                                  {tr("gui-auto")}
+                                </span>
+                              )}
+                            </div>
+                            {f.filterLocked && (
+                              <div className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
+                                {tr("msg-locked")}
+                              </div>
+                            )}
+                          </div>
+                          <div className="ml-auto flex shrink-0 items-center gap-1">
+                            {f.modified && (
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                                title={tr("gui-modified")}
+                              />
+                            )}
+                            {f.diagnostic && (
+                              <Tooltip delayDuration={0}>
+                                <TooltipTrigger asChild>
+                                  <span
+                                    className="inline-flex h-8 w-8 -my-2 cursor-help items-center justify-center rounded hover:bg-muted"
+                                  >
+                                    {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-4 w-4 text-amber-500" /> : <CircleAlert className="h-4 w-4 text-destructive" />}
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent
+                                  side="left"
+                                  className="max-w-[320px] whitespace-pre-wrap break-words text-xs"
+                                >
+                                  {f.diagnostic}
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
+                          </div>
                         </div>
-                        {f.filterLocked && <div className="mt-0.5 text-[10px] leading-tight text-muted-foreground">{tr("msg-locked")}</div>}
-                      </div>
-                      <div className="ml-auto flex shrink-0 items-center gap-1">
-                        {f.modified && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title={tr("gui-modified")} />}
-                        {f.diagnostic && (
-                          <Tooltip delayDuration={0}>
-                            <TooltipTrigger asChild>
-                              <span className="inline-flex h-8 w-8 -my-2 cursor-help items-center justify-center rounded hover:bg-muted">
-                                {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-4 w-4 text-amber-500" /> : <CircleAlert className="h-4 w-4 text-destructive" />}
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent side="left" className="max-w-[320px] whitespace-pre-wrap break-words text-xs">
-                              {f.diagnostic}
-                            </TooltipContent>
-                          </Tooltip>
-                        )}
-                      </div>
-                    </div>
 
-                    <div className="record-field-value min-w-0 space-y-1.5 px-3 sm:px-4">
-                      {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isAccountPath ? (
-                        <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
-                          <AccountPathInput
-                            profile={profile}
-                            value={f.value}
-                            onChange={(value) => updateField(f.def.dataKey, value)}
-                            placeholder={f.def.originalDisplayName}
-                            autoFocus
-                          />
-                        </div>
-                      ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
-                        <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
-                          <RecordLinkInput
-                            profile={profile}
-                            targetTable={f.def.linkTargetTable!}
-                            displayColumns={f.def.linkDisplayColumns ?? []}
-                            selected={!!f.value}
-                            selectedDisplay={f.linkDisplay ?? ""}
-                            onClearSelection={() => updateField(f.def.dataKey, "")}
-                            onSelect={(id, displayValues) => updateLinkField(f.index, id, displayValues)}
-                            placeholder={f.def.originalDisplayName}
-                            autoFocus
-                          />
-                          {f.def.linkTargetTable && (
-                            <Button type="button" variant="outline" size="sm" className="h-8 shrink-0 [@media(pointer:coarse)]:min-h-10" onClick={() => { setLinkPickerField(f.def.dataKey); setLinkPickerTarget(f.def.linkTargetTable!); setLinkPickerOpen(true); }}>{tr("gui-pick")}</Button>
+                        <div className="record-field-value min-w-0 space-y-1.5 px-3 sm:px-4">
+                          {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isAccountPath ? (
+                            <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
+                              <AccountPathInput
+                                profile={profile}
+                                value={f.value}
+                                onChange={(value) => updateField(f.def.dataKey, value)}
+                                placeholder={f.def.originalDisplayName}
+                                autoFocus
+                              />
+                            </div>
+                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
+                            <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
+                              <RecordLinkInput
+                                profile={profile}
+                                targetTable={f.def.linkTargetTable!}
+                                displayColumns={f.def.linkDisplayColumns ?? []}
+                                selected={!!f.value}
+                                selectedDisplay={f.linkDisplay ?? ""}
+                                onClearSelection={() => updateField(f.def.dataKey, "")}
+                                onSelect={(id, displayValues) => updateLinkField(f.index, id, displayValues)}
+                                placeholder={f.def.originalDisplayName}
+                                autoFocus
+                              />
+                              {f.def.linkTargetTable && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-8 shrink-0 [@media(pointer:coarse)]:min-h-10"
+                                  onClick={() => {
+                                    setLinkPickerField(f.def.dataKey);
+                                    setLinkPickerTarget(f.def.linkTargetTable!);
+                                    setLinkPickerOpen(true);
+                                  }}
+                                >
+                                  {tr("gui-pick")}
+                                </Button>
+                              )}
+                            </div>
+                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
+                            <div className="space-y-1.5" data-record-field-editor>
+                              <Input
+                                value={f.value}
+                                onChange={(e) => updateField(f.def.dataKey, e.target.value)}
+                                placeholder={f.def.originalDisplayName}
+                                className="h-8 text-sm"
+                                type={f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric")
+                                  ? "text"
+                                  : f.def.dataType.toLowerCase().includes("password") ? "password" : "text"}
+                                autoFocus={isActive}
+                              />
+                            </div>
+                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
+                            <div className="flex gap-1.5" data-record-field-editor>
+                              <Button
+                                type="button"
+                                autoFocus
+                                size="sm"
+                                className="h-7 [@media(pointer:coarse)]:min-h-10"
+                                variant={f.value === "true" ? "default" : "outline"}
+                                onClick={() => updateField(f.def.dataKey, "true")}
+                              >
+                                {tr("common-yes")}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 [@media(pointer:coarse)]:min-h-10"
+                                variant={f.value === "false" ? "default" : "outline"}
+                                onClick={() => updateField(f.def.dataKey, "false")}
+                              >
+                                {tr("common-no")}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 [@media(pointer:coarse)]:min-h-10"
+                                onClick={() => updateField(f.def.dataKey, "")}
+                              >
+                                {tr("grants-clear")}
+                              </Button>
+                            </div>
+                          ) : (
+                            <div
+                              className={f.def.isLink ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}
+                            >
+                              <div
+                                className={`min-w-0 flex-1 truncate text-sm ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`}
+                                title={f.linkDisplay ?? f.displayValue}
+                              >
+                                {f.linkDisplay ?? f.displayValue}
+                              </div>
+                              {f.def.isLink && (
+                                <Button
+                                  type="button"
+                                  tabIndex={isActive && !!f.value ? (editing ? -1 : undefined) : -1}
+                                  aria-hidden={!isActive || !f.value}
+                                  aria-label={tr("gui-open")}
+                                  title={tr("gui-open")}
+                                  variant="outline"
+                                  size="icon-sm"
+                                  className={`h-[32px] w-[32px] shrink-0 p-0 ${isActive && !!f.value ? "" : "invisible pointer-events-none"}`}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    handleGoToDefinition(f);
+                                  }}
+                                >
+                                  <ExternalLink className="h-[14px] w-[14px]" />
+                                </Button>
+                              )}
+                            </div>
                           )}
                         </div>
-                      ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && !f.isBoolean ? (
-                        <div className="space-y-1.5" data-record-field-editor>
-                          <Input
-                            value={f.value}
-                            onChange={(e) => updateField(f.def.dataKey, e.target.value)}
-                            placeholder={f.def.originalDisplayName}
-                            className="h-8 text-sm"
-                            type={f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric") ? "text" : f.def.dataType.toLowerCase().includes("password") ? "password" : "text"}
-                            autoFocus={isActive}
-                          />
-                        </div>
-                      ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.isBoolean ? (
-                        <div className="flex gap-1.5" data-record-field-editor>
-                          <Button type="button" autoFocus size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" variant={f.value === "true" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "true")}>{tr("common-yes")}</Button>
-                          <Button type="button" size="sm" className="h-7 [@media(pointer:coarse)]:min-h-10" variant={f.value === "false" ? "default" : "outline"} onClick={() => updateField(f.def.dataKey, "false")}>{tr("common-no")}</Button>
-                          <Button type="button" size="sm" variant="ghost" className="h-7 [@media(pointer:coarse)]:min-h-10" onClick={() => updateField(f.def.dataKey, "")}>{tr("grants-clear")}</Button>
-                        </div>
-                      ) : (
-                        <div className={f.def.isLink ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
-                          <div className={`min-w-0 flex-1 truncate text-sm ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`} title={f.linkDisplay ?? f.displayValue}>{f.linkDisplay ?? f.displayValue}</div>
-                          {f.def.isLink && (
-                            <Button
-                              type="button"
-                              tabIndex={isActive && !!f.value ? (editing ? -1 : undefined) : -1}
-                              aria-hidden={!isActive || !f.value}
-                              aria-label={tr("gui-open")}
-                              title={tr("gui-open")}
-                              variant="outline"
-                              size="icon-sm"
-                              className={`h-[32px] w-[32px] shrink-0 p-0 ${isActive && !!f.value ? "" : "invisible pointer-events-none"}`}
-                              onClick={(event) => { event.stopPropagation(); handleGoToDefinition(f); }}
-                            ><ExternalLink className="h-[14px] w-[14px]" /></Button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
 
-              {tableHasLedger && <aside data-fullscreen={ledgerFullscreen || undefined} className="record-ledger-panel flex min-h-0 flex-col border-t bg-card" aria-label={tr("gui-ledger-2")}>
-                <div className="flex min-h-9 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2">
-                  <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("gui-ledger-2")}</h2>
-                  {ledgerFullscreen && (
-                    <Input
-                      value={ledgerSearch}
-                      onChange={(event) => setLedgerSearch(event.target.value)}
-                      placeholder={tr("record-ledger-search")}
-                      className="h-8 min-w-[14rem] flex-1 sm:max-w-md"
-                      autoFocus
-                    />
-                  )}
-                  <div className="ml-auto flex items-center gap-1.5">
-                    {dirty && journalPreview && <Badge variant="outline" className="text-[10px]">{tr("record-ledger-saved")}</Badge>}
-                    {ledgerBalanced && <Badge variant="secondary" className="text-[10px] text-emerald-700 dark:text-emerald-300">{tr("record-ledger-balanced")}</Badge>}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="h-7 w-7"
-                      aria-label={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
-                      title={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
-                      onClick={() => setLedgerFullscreen((open) => !open)}
+              {tableHasLedger && (
+                <aside
+                  data-fullscreen={ledgerFullscreen || undefined}
+                  className="record-ledger-panel flex min-h-0 flex-col border-t bg-card"
+                  aria-label={tr("gui-ledger-2")}
+                >
+                  <div className="flex min-h-9 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2">
+                    <h2
+                      className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
                     >
-                      {ledgerFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="record-ledger-content min-h-0 flex-1 p-4">
-                  {journalLoading ? (
-                    <div className="py-10 text-center text-xs text-muted-foreground">{tr("gui-loading-journal")}</div>
-                  ) : journalError ? (
-                    <Alert variant="destructive"><AlertDescription className="break-words text-xs">{journalError}</AlertDescription></Alert>
-                  ) : ledgerNotPosted ? (
-                    <div className="py-10 text-center">
-                      <Badge variant="secondary">{tr("gui-not-posted")}</Badge>
-                      <p className="mt-2 text-xs text-muted-foreground">{tr("gui-this-committed-row-has-no-journal")}</p>
-                    </div>
-                  ) : !ledgerMatchesCurrent || !journalPreview ? (
-                    <div className="py-10 text-center text-xs text-muted-foreground">{tr("record-ledger-after-save")}</div>
-                  ) : (
-                    <div className="space-y-4 text-xs">
-                      {(journalPreview.name || journalPreview.accountingDate || journalPreview.currency) && (
-                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-                          {journalPreview.name && <span className="truncate font-medium text-foreground">{journalPreview.name}</span>}
-                          {journalPreview.accountingDate && <span>{journalPreview.accountingDate}</span>}
-                          {journalPreview.currency && <span>{journalPreview.currency}</span>}
-                          {journalPreview.closed && <Badge variant="outline" className="text-[10px]">{tr("msg-closed")}</Badge>}
-                        </div>
+                      {tr("gui-ledger-2")}
+                    </h2>
+                    {ledgerFullscreen && (
+                      <Input
+                        value={ledgerSearch}
+                        onChange={(event) => setLedgerSearch(event.target.value)}
+                        placeholder={tr("record-ledger-search")}
+                        className="h-8 min-w-[14rem] flex-1 sm:max-w-md"
+                        autoFocus
+                      />
+                    )}
+                    <div className="ml-auto flex items-center gap-1.5">
+                      {dirty && journalPreview && (
+                        <Badge variant="outline" className="text-[10px]">{tr("record-ledger-saved")}</Badge>
                       )}
+                      {ledgerBalanced && (
+                        <Badge
+                          variant="secondary"
+                          className="text-[10px] text-emerald-700 dark:text-emerald-300"
+                        >
+                          {tr("record-ledger-balanced")}
+                        </Badge>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="h-7 w-7"
+                        aria-label={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
+                        title={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
+                        onClick={() => setLedgerFullscreen((open) => !open)}
+                      >
+                        {ledgerFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                      </Button>
+                    </div>
+                  </div>
 
-                      <div className="border-y">
-                        <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] gap-3 border-b bg-muted/20 px-2 py-1.5 font-medium text-muted-foreground">
-                          <span>{tr("record-ledger-account")}</span>
-                          <span className="text-right">{tr("gui-debit")}</span>
-                          <span className="text-right">{tr("gui-credit")}</span>
-                        </div>
-                        <div className="divide-y">
-                          {visibleJournalLines.map((line) => {
-                            const debit = line.side === tr("gui-debit");
-                            const foreignCurrency = !!line.originalCurrency
+                  <div className="record-ledger-content min-h-0 flex-1 p-4">
+                    {journalLoading ? (
+                      <div className="py-10 text-center text-xs text-muted-foreground">
+                        {tr("gui-loading-journal")}
+                      </div>
+                    ) : journalError ? (
+                      <Alert variant="destructive">
+                        <AlertDescription className="break-words text-xs">{journalError}</AlertDescription>
+                      </Alert>
+                    ) : ledgerNotPosted ? (
+                      <div className="py-10 text-center">
+                        <Badge variant="secondary">{tr("gui-not-posted")}</Badge>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {tr("gui-this-committed-row-has-no-journal")}
+                        </p>
+                      </div>
+                    ) : !ledgerMatchesCurrent || !journalPreview ? (
+                      <div className="py-10 text-center text-xs text-muted-foreground">
+                        {tr("record-ledger-after-save")}
+                      </div>
+                    ) : (
+                      <div className="space-y-4 text-xs">
+                        {(journalPreview.name || journalPreview.accountingDate || journalPreview.currency) && (
+                          <div
+                            className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground"
+                          >
+                            {journalPreview.name && (
+                              <span className="truncate font-medium text-foreground">
+                                {journalPreview.name}
+                              </span>
+                            )}
+                            {journalPreview.accountingDate && (
+                              <span>{journalPreview.accountingDate}</span>
+                            )}
+                            {journalPreview.currency && (
+                              <span>{journalPreview.currency}</span>
+                            )}
+                            {journalPreview.closed && (
+                              <Badge variant="outline" className="text-[10px]">{tr("msg-closed")}</Badge>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="border-y">
+                          <div
+                            className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] gap-3 border-b bg-muted/20 px-2 py-1.5 font-medium text-muted-foreground"
+                          >
+                            <span>{tr("record-ledger-account")}</span>
+                            <span className="text-right">{tr("gui-debit")}</span>
+                            <span className="text-right">{tr("gui-credit")}</span>
+                          </div>
+                          <div className="divide-y">
+                            {visibleJournalLines.map((line) => {
+                              const debit = line.side === tr("gui-debit");
+                              const foreignCurrency = !!line.originalCurrency
                               && line.originalCurrency.toUpperCase() !== journalPreview.currency.toUpperCase();
-                            const amount = (
-                              <div className="whitespace-nowrap text-right tabular-nums">
-                                <div className="font-medium">{line.amount}</div>
-                                {foreignCurrency && <div className="text-[10px] text-muted-foreground">{line.originalAmount || "—"} {line.originalCurrency}</div>}
-                              </div>
-                            );
-                            return (
-                              <div key={line.id || line.lineNumber} className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3 px-2 py-1.5">
-                                <div className="min-w-0">
-                                  <div className="truncate font-medium" title={line.account}>{line.account || tr("msg-no-account")}</div>
-                                  {line.description && <div className="truncate text-[10px] text-muted-foreground" title={line.description}>{line.description}</div>}
+                              const amount = (
+                                <div className="whitespace-nowrap text-right tabular-nums">
+                                  <div className="font-medium">{line.amount}</div>
+                                  {foreignCurrency && (
+                                    <div className="text-[10px] text-muted-foreground">
+                                      {line.originalAmount || "—"}
+                                      {" "}
+                                      {line.originalCurrency}
+                                    </div>
+                                  )}
                                 </div>
-                                <div>{debit ? amount : null}</div>
-                                <div>{debit ? null : amount}</div>
+                              );
+                              return (
+                                <div
+                                  key={line.id || line.lineNumber}
+                                  className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3 px-2 py-1.5"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="truncate font-medium" title={line.account}>
+                                      {line.account || tr("msg-no-account")}
+                                    </div>
+                                    {line.description && (
+                                      <div
+                                        className="truncate text-[10px] text-muted-foreground"
+                                        title={line.description}
+                                      >
+                                        {line.description}
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div>{debit ? amount : null}</div>
+                                  <div>{debit ? null : amount}</div>
+                                </div>
+                              );
+                            })}
+                            {visibleJournalLines.length === 0 && (
+                              <div className="py-8 text-center text-muted-foreground">
+                                {normalizedLedgerSearch ? tr("record-ledger-no-search-results") : tr("gui-no-active-lines")}
                               </div>
-                            );
-                          })}
-                          {visibleJournalLines.length === 0 && <div className="py-8 text-center text-muted-foreground">{normalizedLedgerSearch ? tr("record-ledger-no-search-results") : tr("gui-no-active-lines")}</div>}
+                            )}
+                          </div>
                         </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {journalPreview && ledgerMatchesCurrent && !journalLoading && !journalError && (
+                    <div className="border-t bg-muted/20 px-6 py-2.5 text-xs tabular-nums">
+                      <div
+                        className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3"
+                      >
+                        <div className="font-semibold">{tr("record-ledger-total")}</div>
+                        <div className="whitespace-nowrap text-right font-semibold">
+                          {journalPreview.totalDebit}
+                        </div>
+                        <div className="whitespace-nowrap text-right font-semibold">
+                          {journalPreview.totalCredit}
+                        </div>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between border-t pt-2">
+                        <span className="text-muted-foreground">{tr("gui-balance-cd")}</span>
+                        <span className="font-semibold">{journalPreview.balance}</span>
                       </div>
                     </div>
                   )}
-                </div>
-
-                {journalPreview && ledgerMatchesCurrent && !journalLoading && !journalError && (
-                  <div className="border-t bg-muted/20 px-6 py-2.5 text-xs tabular-nums">
-                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3">
-                      <div className="font-semibold">{tr("record-ledger-total")}</div>
-                      <div className="whitespace-nowrap text-right font-semibold">{journalPreview.totalDebit}</div>
-                      <div className="whitespace-nowrap text-right font-semibold">{journalPreview.totalCredit}</div>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between border-t pt-2">
-                      <span className="text-muted-foreground">{tr("gui-balance-cd")}</span>
-                      <span className="font-semibold">{journalPreview.balance}</span>
-                    </div>
-                  </div>
-                )}
-              </aside>}
+                </aside>
+              )}
             </div>
           )}
         </CardContent>
       </Card>
-      <p className="text-center text-xs text-muted-foreground">{viewingArchived ? tr("msg-focus-archived-version-is-read-only") : editing ? tr("record-edit-mode-help") : tr("record-read-mode-help")}</p>
+      <p className="text-center text-xs text-muted-foreground">
+        {viewingArchived ? tr("msg-focus-archived-version-is-read-only") : editing ? tr("record-edit-mode-help") : tr("record-read-mode-help")}
+      </p>
 
-      <LinkPicker open={isActive && editing && !viewingArchived && linkPickerOpen} onOpenChange={setLinkPickerOpen} fieldName={linkPickerField} targetTable={linkPickerTarget} onSelect={(id, displayValues) => {
-        const fieldIndex = form?.fields.findIndex((field) => field.dataKey === linkPickerField) ?? -1;
-        if (fieldIndex >= 0) updateLinkField(fieldIndex, id, displayValues);
-      }} />
-      <WorkspacePicker open={isActive && workspacePickerOpen} onOpenChange={setWorkspacePickerOpen} onSelect={(p, t, id, version) => {
-        requestExactRecord(p, t, id, version);
-      }} />
+      <LinkPicker
+        open={isActive && editing && !viewingArchived && linkPickerOpen}
+        onOpenChange={setLinkPickerOpen}
+        fieldName={linkPickerField}
+        targetTable={linkPickerTarget}
+        onSelect={(id, displayValues) => {
+          const fieldIndex = form?.fields.findIndex((field) => field.dataKey === linkPickerField) ?? -1;
+          if (fieldIndex >= 0) updateLinkField(fieldIndex, id, displayValues);
+        }}
+      />
+      <WorkspacePicker
+        open={isActive && workspacePickerOpen}
+        onOpenChange={setWorkspacePickerOpen}
+        onSelect={(p, t, id, version) => {
+          requestExactRecord(p, t, id, version);
+        }}
+      />
 
-      <Dialog open={isActive && conflictState !== null} onOpenChange={(open) => {
-        if (!open) setConflictState(null);
-      }}>
-        <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-4xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+      <Dialog
+        open={isActive && conflictState !== null}
+        onOpenChange={(open) => {
+          if (!open) setConflictState(null);
+        }}
+      >
+        <DialogContent
+          className="grid max-h-[calc(100dvh-2rem)] max-w-4xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
+        >
           <DialogHeader>
             <DialogTitle>{tr("gui-review-concurrent-changes")}</DialogTitle>
-            <DialogDescription>{tr("gui-this-record-changed-on-the-server-after-you-opened-it-c")}</DialogDescription>
+            <DialogDescription>
+              {tr("gui-this-record-changed-on-the-server-after-you-opened-it-c")}
+            </DialogDescription>
           </DialogHeader>
           {conflictState && (() => {
             const changedFields = conflictState.review.fields.filter((field) => field.classification !== "unchanged");
@@ -1887,38 +2427,76 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
               <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
                 <div className="min-h-0 space-y-2 overflow-y-auto pr-1">
                   {changedFields.length === 0 ? (
-                    <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">{tr("gui-no-field-level-differences-were-found-the-latest-server")}</div>
+                    <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                      {tr("gui-no-field-level-differences-were-found-the-latest-server")}
+                    </div>
                   ) : changedFields.map((field) => (
                     <div key={field.dataKey} className="space-y-2 rounded-md border p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="min-w-0 truncate text-sm font-medium" title={field.displayName}>{field.displayName}</span>
-                        <Badge variant={field.classification === "divergent" ? "default" : "outline"}>{conflictClassificationLabel(field.classification)}</Badge>
+                        <span className="min-w-0 truncate text-sm font-medium" title={field.displayName}>
+                          {field.displayName}
+                        </span>
+                        <Badge variant={field.classification === "divergent" ? "default" : "outline"}>
+                          {conflictClassificationLabel(field.classification)}
+                        </Badge>
                       </div>
                       <div className="grid gap-2 sm:grid-cols-2">
                         <div className="min-w-0 rounded bg-muted/40 p-2">
-                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{tr("gui-your-draft")}</div>
-                          <div className="mt-1 break-words whitespace-pre-wrap text-sm">{field.mineValue || "—"}</div>
+                          <div
+                            className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+                          >
+                            {tr("gui-your-draft")}
+                          </div>
+                          <div className="mt-1 break-words whitespace-pre-wrap text-sm">
+                            {field.mineValue || "—"}
+                          </div>
                         </div>
                         <div className="min-w-0 rounded bg-muted/40 p-2">
-                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{tr("gui-current-server")}</div>
-                          <div className="mt-1 break-words whitespace-pre-wrap text-sm">{field.serverValue || "—"}</div>
+                          <div
+                            className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+                          >
+                            {tr("gui-current-server")}
+                          </div>
+                          <div className="mt-1 break-words whitespace-pre-wrap text-sm">
+                            {field.serverValue || "—"}
+                          </div>
                         </div>
                       </div>
                       {field.classification === "divergent" && (
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="mr-1 text-xs text-muted-foreground">{tr("gui-keep-2")}</span>
-                          <Button size="xs" variant={conflictState.choices[field.dataKey] === "mine" ? "default" : "outline"} onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "mine" } } : previous)}>{tr("gui-mine")}</Button>
-                          <Button size="xs" variant={conflictState.choices[field.dataKey] === "server" ? "default" : "outline"} onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "server" } } : previous)}>{tr("gui-server")}</Button>
+                          <Button
+                            size="xs"
+                            variant={conflictState.choices[field.dataKey] === "mine" ? "default" : "outline"}
+                            onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "mine" } } : previous)}
+                          >
+                            {tr("gui-mine")}
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant={conflictState.choices[field.dataKey] === "server" ? "default" : "outline"}
+                            onClick={() => setConflictState((previous) => previous ? { ...previous, choices: { ...previous.choices, [field.dataKey]: "server" } } : previous)}
+                          >
+                            {tr("gui-server")}
+                          </Button>
                         </div>
                       )}
-                      {field.classification === "server-refreshed" && <p className="text-xs text-muted-foreground">{tr("gui-this-value-is-server-owned-and-will-be-refreshed-automa")}</p>}
+                      {field.classification === "server-refreshed" && (
+                        <p className="text-xs text-muted-foreground">
+                          {tr("gui-this-value-is-server-owned-and-will-be-refreshed-automa")}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
                 <DialogFooter>
-                  <Button variant="outline" onClick={() => setConflictState(null)}>{tr("gui-keep-editing")}</Button>
+                  <Button variant="outline" onClick={() => setConflictState(null)}>
+                    {tr("gui-keep-editing")}
+                  </Button>
                   <Button variant="ghost" onClick={discardConflict}>{tr("gui-use-server-version")}</Button>
-                  <Button disabled={missingChoices || busy} onClick={applyConflictChoices}>{tr("gui-apply-choices")}</Button>
+                  <Button disabled={missingChoices || busy} onClick={applyConflictChoices}>
+                    {tr("gui-apply-choices")}
+                  </Button>
                 </DialogFooter>
               </div>
             );
@@ -1926,7 +2504,11 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         </DialogContent>
       </Dialog>
 
-      {viewingArchived && <Alert className="border-amber-500/30 bg-amber-500/10"><AlertDescription className="text-xs">{tr("gui-archived-version-read-only")}</AlertDescription></Alert>}
+      {viewingArchived && (
+        <Alert className="border-amber-500/30 bg-amber-500/10">
+          <AlertDescription className="text-xs">{tr("gui-archived-version-read-only")}</AlertDescription>
+        </Alert>
+      )}
     </div>
   );
 }

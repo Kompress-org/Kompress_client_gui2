@@ -66,10 +66,57 @@ export function AdminBreadcrumbs() {
   return (
     <nav aria-label="Breadcrumb" className="mb-2 min-w-0 text-xs">
       <ol className="flex min-w-0 flex-wrap items-center gap-1">
-        <li><button type="button" aria-current={activeAdmin ? "page" : undefined} className={activeAdmin ? currentClass : linkClass} onClick={() => go("/admin")}>{t("nav-admin")}</button></li>
-        {tool && <li className="flex min-w-0 items-center gap-1"><ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><button type="button" aria-current={currentTool ? "page" : undefined} className={currentTool ? currentClass : linkClass} onClick={() => go(toolPath)}>{t(tool.labelKey)}</button></li>}
-        {showProfileContext && <li className="flex min-w-0 items-center gap-1"><ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><button type="button" aria-current={activeProfile ? "page" : undefined} className={`${activeProfile ? currentClass : linkClass} max-w-48 truncate`} title={profile} onClick={() => go(profilePath)}>{profile}</button></li>}
-        {showTableContext && <li className="flex min-w-0 items-center gap-1"><ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><button type="button" aria-current={activeTable ? "page" : undefined} className={`${activeTable ? currentClass : linkClass} max-w-56 truncate`} title={ws.selectedTable} onClick={() => go(tablePath)}>{ws.selectedTable}</button></li>}
+        <li>
+          <button
+            type="button"
+            aria-current={activeAdmin ? "page" : undefined}
+            className={activeAdmin ? currentClass : linkClass}
+            onClick={() => go("/admin")}
+          >
+            {t("nav-admin")}
+          </button>
+        </li>
+        {tool && (
+          <li className="flex min-w-0 items-center gap-1">
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <button
+              type="button"
+              aria-current={currentTool ? "page" : undefined}
+              className={currentTool ? currentClass : linkClass}
+              onClick={() => go(toolPath)}
+            >
+              {t(tool.labelKey)}
+            </button>
+          </li>
+        )}
+        {showProfileContext && (
+          <li className="flex min-w-0 items-center gap-1">
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <button
+              type="button"
+              aria-current={activeProfile ? "page" : undefined}
+              className={`${activeProfile ? currentClass : linkClass} max-w-48 truncate`}
+              title={profile}
+              onClick={() => go(profilePath)}
+            >
+              {profile}
+            </button>
+          </li>
+        )}
+        {showTableContext && (
+          <li className="flex min-w-0 items-center gap-1">
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <button
+              type="button"
+              aria-current={activeTable ? "page" : undefined}
+              className={`${activeTable ? currentClass : linkClass} max-w-56 truncate`}
+              title={ws.selectedTable}
+              onClick={() => go(tablePath)}
+            >
+              {ws.selectedTable}
+            </button>
+          </li>
+        )}
       </ol>
     </nav>
   );

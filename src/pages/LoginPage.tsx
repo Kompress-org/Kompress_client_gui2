@@ -85,43 +85,122 @@ export default function LoginPage() {
             <CardTitle className="break-words text-2xl leading-tight">{t("login-welcome")}</CardTitle>
             <CardDescription className="break-words">{t("login-description")}</CardDescription>
           </CardHeader>
-          <CardContent className={`min-w-0 px-[24px] ${conn.status !== "ready" ? "grid gap-[20px] lg:grid-cols-2 lg:items-start" : "mx-auto w-full max-w-[620px]"}`}>
+          <CardContent
+            className={`min-w-0 px-[24px] ${conn.status !== "ready" ? "grid gap-[20px] lg:grid-cols-2 lg:items-start" : "mx-auto w-full max-w-[620px]"}`}
+          >
             {conn.status !== "ready" && (
               <div className="min-w-0 space-y-[12px] rounded-lg border bg-muted/40 p-[16px]">
                 <div className="space-y-[4px]">
                   <div className="break-words text-sm font-semibold leading-normal">{t("login-backend")}</div>
-                  <div className="break-words text-sm leading-normal text-muted-foreground">{conn.status === "connecting" ? t("login-connecting-server") : t("login-server-unreachable")}</div>
+                  <div className="break-words text-sm leading-normal text-muted-foreground">
+                    {conn.status === "connecting" ? t("login-connecting-server") : t("login-server-unreachable")}
+                  </div>
                 </div>
                 <div className="flex min-w-0 flex-col gap-[8px] sm:flex-row sm:items-start">
-                  <Input aria-label={tr("gui-grpc-endpoint")} value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder={tr("gui-grpc-endpoint")} disabled={conn.busy} className="h-auto min-h-[44px] min-w-0 py-[6px]" />
-                  <Button onClick={retryConnection} disabled={conn.busy} variant="secondary" className="h-auto min-h-[44px] whitespace-normal py-[6px] text-center">{conn.busy ? t("login-connecting") : t("common-retry")}</Button>
+                  <Input
+                    aria-label={tr("gui-grpc-endpoint")}
+                    value={endpoint}
+                    onChange={(e) => setEndpoint(e.target.value)}
+                    placeholder={tr("gui-grpc-endpoint")}
+                    disabled={conn.busy}
+                    className="h-auto min-h-[44px] min-w-0 py-[6px]"
+                  />
+                  <Button
+                    onClick={retryConnection}
+                    disabled={conn.busy}
+                    variant="secondary"
+                    className="h-auto min-h-[44px] whitespace-normal py-[6px] text-center"
+                  >
+                    {conn.busy ? t("login-connecting") : t("common-retry")}
+                  </Button>
                 </div>
-                {conn.error && <div role="alert" className="break-all rounded-md border border-destructive/40 bg-destructive-surface px-3 py-2 text-sm leading-normal text-destructive-surface-foreground">{conn.error}</div>}
-                <div className="break-all text-xs leading-normal text-muted-foreground">{t("login-server", { endpoint: conn.endpoint, status: conn.status })}</div>
+                {conn.error && (
+                  <div
+                    role="alert"
+                    className="break-all rounded-md border border-destructive/40 bg-destructive-surface px-3 py-2 text-sm leading-normal text-destructive-surface-foreground"
+                  >
+                    {conn.error}
+                  </div>
+                )}
+                <div className="break-all text-xs leading-normal text-muted-foreground">
+                  {t("login-server", { endpoint: conn.endpoint, status: conn.status })}
+                </div>
               </div>
             )}
 
             <div className="min-w-0 space-y-[14px]">
-              {error && error !== conn.error && <Alert variant="destructive"><AlertDescription className="break-words leading-normal">{error}</AlertDescription></Alert>}
+              {error && error !== conn.error && (
+                <Alert variant="destructive">
+                  <AlertDescription className="break-words leading-normal">{error}</AlertDescription>
+                </Alert>
+              )}
 
               <form onSubmit={onLogin} className="space-y-[14px]">
                 <div className="min-w-0 space-y-[4px]">
-                  <Label htmlFor="login-identifier" className="h-auto whitespace-normal break-words leading-normal">{t("login-username-or-email")}</Label>
-                  <Input id="login-identifier" className="h-auto min-h-[44px] py-[6px]" placeholder={tr("gui-you-example-com")} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
+                  <Label
+                    htmlFor="login-identifier"
+                    className="h-auto whitespace-normal break-words leading-normal"
+                  >
+                    {t("login-username-or-email")}
+                  </Label>
+                  <Input
+                    id="login-identifier"
+                    className="h-auto min-h-[44px] py-[6px]"
+                    placeholder={tr("gui-you-example-com")}
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    autoComplete="username"
+                    autoFocus
+                  />
                 </div>
                 <div className="min-w-0 space-y-[4px]">
-                  <Label htmlFor="login-password" className="h-auto whitespace-normal break-words leading-normal">{t("login-password")} <span className="font-normal text-muted-foreground">{t("login-optional")}</span></Label>
-                  <Input id="login-password" className="h-auto min-h-[44px] py-[6px]" type="password" placeholder={t("login-password-placeholder")} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+                  <Label
+                    htmlFor="login-password"
+                    className="h-auto whitespace-normal break-words leading-normal"
+                  >
+                    {t("login-password")}
+                    {" "}
+                    <span className="font-normal text-muted-foreground">{t("login-optional")}</span>
+                  </Label>
+                  <Input
+                    id="login-password"
+                    className="h-auto min-h-[44px] py-[6px]"
+                    type="password"
+                    placeholder={t("login-password-placeholder")}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                  />
                 </div>
-                <Button type="submit" className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center" disabled={auth.busy}>{auth.busy ? t("login-signing-in") : t("login-title")}</Button>
+                <Button
+                  type="submit"
+                  className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center"
+                  disabled={auth.busy}
+                >
+                  {auth.busy ? t("login-signing-in") : t("login-title")}
+                </Button>
               </form>
 
               <Separator />
               <div className="space-y-[8px]">
-                <p className="break-words text-center text-sm leading-normal text-muted-foreground">{t("login-no-account")}</p>
-                <Button type="button" className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center" variant="outline" disabled={auth.busy} onClick={() => nav("/register")}>{t("login-create-account")}</Button>
+                <p className="break-words text-center text-sm leading-normal text-muted-foreground">
+                  {t("login-no-account")}
+                </p>
+                <Button
+                  type="button"
+                  className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center"
+                  variant="outline"
+                  disabled={auth.busy}
+                  onClick={() => nav("/register")}
+                >
+                  {t("login-create-account")}
+                </Button>
               </div>
-              {conn.status === "ready" && <div className="break-all text-center text-xs leading-normal text-muted-foreground">{t("login-server", { endpoint: conn.endpoint, status: conn.status })}</div>}
+              {conn.status === "ready" && (
+                <div className="break-all text-center text-xs leading-normal text-muted-foreground">
+                  {t("login-server", { endpoint: conn.endpoint, status: conn.status })}
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>

@@ -57,40 +57,139 @@ export default function RegisterPage() {
             <CardDescription className="break-words">{t("register-description")}</CardDescription>
           </CardHeader>
           <CardContent className="min-w-0 space-y-[14px] px-[24px]">
-            {error && <Alert variant="destructive"><AlertDescription className="break-words">{error}</AlertDescription></Alert>}
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription className="break-words">{error}</AlertDescription>
+              </Alert>
+            )}
 
             <form onSubmit={onRegister} className="grid grid-cols-1 gap-x-[20px] gap-y-[12px] md:grid-cols-2">
               <div className="min-w-0 space-y-[4px]">
-                <Label htmlFor="register-username" className="h-auto whitespace-normal break-words leading-normal">{t("field-username")}</Label>
-                <Input id="register-username" className="h-auto min-h-[44px] py-[6px]" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t("field-username")} autoComplete="username" autoFocus />
+                <Label
+                  htmlFor="register-username"
+                  className="h-auto whitespace-normal break-words leading-normal"
+                >
+                  {t("field-username")}
+                </Label>
+                <Input
+                  id="register-username"
+                  className="h-auto min-h-[44px] py-[6px]"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder={t("field-username")}
+                  autoComplete="username"
+                  autoFocus
+                />
               </div>
               <div className="min-w-0 space-y-[4px]">
-                <Label htmlFor="register-email" className="h-auto whitespace-normal break-words leading-normal">{t("field-email")}</Label>
-                <Input id="register-email" className="h-auto min-h-[44px] py-[6px]" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={tr("gui-you-example-com")} autoComplete="email" />
+                <Label
+                  htmlFor="register-email"
+                  className="h-auto whitespace-normal break-words leading-normal"
+                >
+                  {t("field-email")}
+                </Label>
+                <Input
+                  id="register-email"
+                  className="h-auto min-h-[44px] py-[6px]"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={tr("gui-you-example-com")}
+                  autoComplete="email"
+                />
               </div>
               <div className="min-w-0 space-y-[4px]">
-                <Label htmlFor="register-password" className="h-auto whitespace-normal break-words leading-normal">{t("login-password")} <span className="font-normal text-muted-foreground">{t("login-optional")}</span></Label>
-                <Input id="register-password" className="h-auto min-h-[44px] py-[6px]" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("login-password-placeholder")} autoComplete="new-password" />
+                <Label
+                  htmlFor="register-password"
+                  className="h-auto whitespace-normal break-words leading-normal"
+                >
+                  {t("login-password")}
+                  {" "}
+                  <span className="font-normal text-muted-foreground">{t("login-optional")}</span>
+                </Label>
+                <Input
+                  id="register-password"
+                  className="h-auto min-h-[44px] py-[6px]"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t("login-password-placeholder")}
+                  autoComplete="new-password"
+                />
               </div>
               <div className="min-w-0 space-y-[4px]">
-                <Label htmlFor="register-confirmation" className="h-auto whitespace-normal break-words leading-normal">{t("register-confirm-password")}</Label>
-                <Input id="register-confirmation" className="h-auto min-h-[44px] py-[6px]" type="password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} placeholder={t("register-confirm-password")} autoComplete="new-password" />
+                <Label
+                  htmlFor="register-confirmation"
+                  className="h-auto whitespace-normal break-words leading-normal"
+                >
+                  {t("register-confirm-password")}
+                </Label>
+                <Input
+                  id="register-confirmation"
+                  className="h-auto min-h-[44px] py-[6px]"
+                  type="password"
+                  value={confirmation}
+                  onChange={(e) => setConfirmation(e.target.value)}
+                  placeholder={t("register-confirm-password")}
+                  autoComplete="new-password"
+                />
               </div>
               <div className="min-w-0 space-y-[4px]">
-                <Label htmlFor="register-timezone" className="h-auto whitespace-normal break-words leading-normal">{t("field-timezone")}</Label>
-                <Input id="register-timezone" className="h-auto min-h-[44px] py-[6px]" value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder={tr("gui-europe-bratislava")} autoComplete="off" />
+                <Label
+                  htmlFor="register-timezone"
+                  className="h-auto whitespace-normal break-words leading-normal"
+                >
+                  {t("field-timezone")}
+                </Label>
+                <Input
+                  id="register-timezone"
+                  className="h-auto min-h-[44px] py-[6px]"
+                  value={timezone}
+                  onChange={(e) => setTimezone(e.target.value)}
+                  placeholder={tr("gui-europe-bratislava")}
+                  autoComplete="off"
+                />
               </div>
               <div className="min-w-0 space-y-[4px]">
-                <Label htmlFor="register-phone-country" className="h-auto whitespace-normal break-words leading-normal">{t("field-phone-country")}</Label>
-                <Input id="register-phone-country" className="h-auto min-h-[44px] py-[6px] uppercase" value={phoneCountry} onChange={(e) => setPhoneCountry(e.target.value.toUpperCase())} placeholder={tr("gui-sk")} autoComplete="country" maxLength={2} />
+                <Label
+                  htmlFor="register-phone-country"
+                  className="h-auto whitespace-normal break-words leading-normal"
+                >
+                  {t("field-phone-country")}
+                </Label>
+                <Input
+                  id="register-phone-country"
+                  className="h-auto min-h-[44px] py-[6px] uppercase"
+                  value={phoneCountry}
+                  onChange={(e) => setPhoneCountry(e.target.value.toUpperCase())}
+                  placeholder={tr("gui-sk")}
+                  autoComplete="country"
+                  maxLength={2}
+                />
               </div>
-              <Button type="submit" className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center md:col-span-2" disabled={auth.busy}>{auth.busy ? t("register-creating") : t("register-button")}</Button>
+              <Button
+                type="submit"
+                className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center md:col-span-2"
+                disabled={auth.busy}
+              >
+                {auth.busy ? t("register-creating") : t("register-button")}
+              </Button>
             </form>
 
             <Separator />
             <div className="flex min-w-0 flex-col gap-[8px] md:flex-row md:items-center md:justify-between">
-              <p className="break-words text-sm leading-normal text-muted-foreground">{t("register-have-account")}</p>
-              <Button type="button" className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center md:w-auto" variant="outline" disabled={auth.busy} onClick={() => nav("/login")}>{t("register-back-login")}</Button>
+              <p className="break-words text-sm leading-normal text-muted-foreground">
+                {t("register-have-account")}
+              </p>
+              <Button
+                type="button"
+                className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center md:w-auto"
+                variant="outline"
+                disabled={auth.busy}
+                onClick={() => nav("/login")}
+              >
+                {t("register-back-login")}
+              </Button>
             </div>
           </CardContent>
         </Card>

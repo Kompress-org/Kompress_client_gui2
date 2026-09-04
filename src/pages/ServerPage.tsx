@@ -115,7 +115,38 @@ function ReadyBadge({ ready }: { ready: boolean | undefined }) {
 }
 
 function OperationCard({ operation }: { operation: Operation }) {
-  return <Card><CardHeader><CardTitle className="text-base">{tr("server-latest-operation")}</CardTitle><CardDescription>{operation.message}</CardDescription></CardHeader><CardContent className="space-y-3"><Badge variant={operation.status === 3 ? "destructive" : operation.status === 2 ? "default" : "secondary"}>{operation.status === 1 ? tr("server-running") : operation.status === 2 ? tr("server-succeeded") : tr("server-failed")}</Badge>{operation.artifact_path && <div className="text-sm"><div className="font-medium">{tr("server-artifact-path")}</div><code className="break-all text-xs">{operation.artifact_path}</code></div>}{operation.artifact_sha256 && <div className="text-sm"><div className="font-medium">SHA-256</div><code className="break-all text-xs">{operation.artifact_sha256}</code></div>}{operation.output && <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{operation.output}</pre>}</CardContent></Card>;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">{tr("server-latest-operation")}</CardTitle>
+        <CardDescription>{operation.message}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <Badge
+          variant={operation.status === 3 ? "destructive" : operation.status === 2 ? "default" : "secondary"}
+        >
+          {operation.status === 1 ? tr("server-running") : operation.status === 2 ? tr("server-succeeded") : tr("server-failed")}
+        </Badge>
+        {operation.artifact_path && (
+          <div className="text-sm">
+            <div className="font-medium">{tr("server-artifact-path")}</div>
+            <code className="break-all text-xs">{operation.artifact_path}</code>
+          </div>
+        )}
+        {operation.artifact_sha256 && (
+          <div className="text-sm">
+            <div className="font-medium">SHA-256</div>
+            <code className="break-all text-xs">{operation.artifact_sha256}</code>
+          </div>
+        )}
+        {operation.output && (
+          <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">
+            {operation.output}
+          </pre>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function ServerPage() {
@@ -183,6 +214,16 @@ export default function ServerPage() {
     } finally {
       setDatabaseBusy("");
     }
+  }
+
+  function canMigrateDatabase(database: DatabaseInfo) {
+    return isManagedDatabaseName(database.database_name)
+      && !database.active
+      && database.connectable
+      && !database.migration_dirty
+      && database.pending_migrations !== 0
+      && !databaseBusy
+      && !restoreBusy;
   }
 
   async function migrateDatabase(database: DatabaseInfo) {
@@ -296,184 +337,583 @@ export default function ServerPage() {
   return (
     <div className="min-w-0 space-y-4">
       <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><ServerCog className="h-6 w-6 text-primary" />{tr("nav-server")}</h1>
+        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+          <ServerCog className="h-6 w-6 text-primary" />
+          {tr("nav-server")}
+        </h1>
         <p className="text-sm text-muted-foreground">{tr("server-page-description")}</p>
       </div>
 
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
 
       <Tabs defaultValue="health" className="space-y-4">
         <TabsList className="h-auto max-w-full flex-wrap">
-          <TabsTrigger value="health"><HeartPulse className="mr-1 h-4 w-4" />{tr("server-category-health")}</TabsTrigger>
-          {canManageServer && <TabsTrigger value="databases"><Database className="mr-1 h-4 w-4" />{tr("server-category-databases")}</TabsTrigger>}
-          {canManageServer && <TabsTrigger value="sqlx"><Workflow className="mr-1 h-4 w-4" />{tr("server-category-sqlx")}</TabsTrigger>}
-          {canManageServer && <TabsTrigger value="pgbackrest"><DatabaseBackup className="mr-1 h-4 w-4" />{tr("server-category-pgbackrest")}</TabsTrigger>}
-          {canManageServer && <TabsTrigger value="dumps"><FileArchive className="mr-1 h-4 w-4" />{tr("server-category-dumps")}</TabsTrigger>}
+          <TabsTrigger value="health">
+            <HeartPulse className="mr-1 h-4 w-4" />
+            {tr("server-category-health")}
+          </TabsTrigger>
+          {canManageServer && (
+            <TabsTrigger value="databases">
+              <Database className="mr-1 h-4 w-4" />
+              {tr("server-category-databases")}
+            </TabsTrigger>
+          )}
+          {canManageServer && (
+            <TabsTrigger value="sqlx">
+              <Workflow className="mr-1 h-4 w-4" />
+              {tr("server-category-sqlx")}
+            </TabsTrigger>
+          )}
+          {canManageServer && (
+            <TabsTrigger value="pgbackrest">
+              <DatabaseBackup className="mr-1 h-4 w-4" />
+              {tr("server-category-pgbackrest")}
+            </TabsTrigger>
+          )}
+          {canManageServer && (
+            <TabsTrigger value="dumps">
+              <FileArchive className="mr-1 h-4 w-4" />
+              {tr("server-category-dumps")}
+            </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="health">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base"><HeartPulse className="h-4 w-4" />{tr("server-health")}</CardTitle>
-              <CardDescription>{health ? `${health.endpoint} · ${tr("server-version")} ${health.server_version}` : tr("msg-loading")}</CardDescription>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <HeartPulse className="h-4 w-4" />
+                {tr("server-health")}
+              </CardTitle>
+              <CardDescription>
+                {health ? `${health.endpoint} · ${tr("server-version")} ${health.server_version}` : tr("msg-loading")}
+              </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-database")}</div><HealthBadge healthy={health?.database_healthy} /><div className="mt-1 break-all text-xs text-muted-foreground">{health?.database_name || "—"}</div></div>
+              <div className="rounded-md border p-3">
+                <div className="mb-2 text-sm font-medium">{tr("server-database")}</div>
+                <HealthBadge healthy={health?.database_healthy} />
+                <div className="mt-1 break-all text-xs text-muted-foreground">
+                  {health?.database_name || "—"}
+                </div>
+              </div>
               <div className="rounded-md border p-3">
                 <div className="mb-2 text-sm font-medium">{tr("server-search")}</div>
                 <HealthBadge healthy={health?.search_healthy} />
-                <div className="mt-1 text-xs text-muted-foreground">{health ? tr(!health.search_enabled ? "server-search-disabled" : !health.search_ready ? "server-search-initializing" : health.search_pending_jobs > 0 ? "server-search-catching-up" : "server-search-caught-up") : tr("msg-loading")}</div>
-                <div className="mt-1 text-xs text-muted-foreground">{health ? tr("server-search-pending", { count: health.search_pending_jobs }) : tr("msg-loading")}</div>
-                <Button type="button" variant="ghost" size="sm" className="mt-1 h-auto px-1 py-1" onClick={() => setSearchDetailsOpen((open) => !open)}>
-                  <ChevronDown className={`mr-1 h-4 w-4 transition-transform ${searchDetailsOpen ? "" : "-rotate-90"}`} />
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {health
+                    ? tr(
+                      !health.search_enabled
+                        ? "server-search-disabled"
+                        : !health.search_ready
+                          ? "server-search-initializing"
+                          : health.search_pending_jobs > 0 ? "server-search-catching-up" : "server-search-caught-up"
+                    )
+                    : tr("msg-loading")}
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {health ? tr("server-search-pending", { count: health.search_pending_jobs }) : tr("msg-loading")}
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-1 h-auto px-1 py-1"
+                  onClick={() => setSearchDetailsOpen((open) => !open)}
+                >
+                  <ChevronDown
+                    className={`mr-1 h-4 w-4 transition-transform ${searchDetailsOpen ? "" : "-rotate-90"}`}
+                  />
                   {tr(searchDetailsOpen ? "server-hide-search-details" : "server-show-search-details")}
                 </Button>
               </div>
-              <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-ecb")}</div><HealthBadge healthy={health?.ecb_healthy} /><div className="mt-1 text-xs text-muted-foreground">{health?.ecb_status || "—"}</div></div>
-              <div className="rounded-md border p-3"><div className="mb-2 text-sm font-medium">{tr("server-pgbackrest")}</div><HealthBadge healthy={health?.backup_healthy} /></div>
-            </CardContent>
-            {searchDetailsOpen && <CardContent className="pt-0">
-              <div className="space-y-3 rounded-md border p-3">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div><div className="text-xs text-muted-foreground">{tr("server-search-waiting")}</div><div className="text-lg font-semibold">{health?.search_pending_jobs ?? "—"}</div></div>
-                  <div><div className="text-xs text-muted-foreground">{tr("server-search-retrying")}</div><div className="text-lg font-semibold">{health?.search_retrying_jobs ?? "—"}</div></div>
-                </div>
-                <div>
-                  <div className="mb-2 text-sm font-medium">{tr("server-search-errors")}</div>
-                  {health?.search_errors.length ? <div className="space-y-2">{health.search_errors.map((searchError) => <div key={searchError.job_id} className="rounded-md bg-muted p-3 text-xs">
-                    <div className="font-medium">{tr("server-search-error-context", { profile: searchError.profile_name, table: searchError.table_name, row: searchError.row_id, operation: searchError.operation, attempts: searchError.attempts })}</div>
-                    <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words">{searchError.last_error}</pre>
-                  </div>)}</div> : <div className="text-xs text-muted-foreground">{tr("server-search-no-errors")}</div>}
-                </div>
+              <div className="rounded-md border p-3">
+                <div className="mb-2 text-sm font-medium">{tr("server-ecb")}</div>
+                <HealthBadge healthy={health?.ecb_healthy} />
+                <div className="mt-1 text-xs text-muted-foreground">{health?.ecb_status || "—"}</div>
               </div>
-            </CardContent>}
-            <CardContent className="pt-0"><Button variant="outline" size="sm" disabled={loading || busy} onClick={() => void loadHealth()}>{tr("gui-refresh")}</Button></CardContent>
+              <div className="rounded-md border p-3">
+                <div className="mb-2 text-sm font-medium">{tr("server-pgbackrest")}</div>
+                <HealthBadge healthy={health?.backup_healthy} />
+              </div>
+            </CardContent>
+            {searchDetailsOpen && (
+              <CardContent className="pt-0">
+                <div className="space-y-3 rounded-md border p-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <div className="text-xs text-muted-foreground">{tr("server-search-waiting")}</div>
+                      <div className="text-lg font-semibold">{health?.search_pending_jobs ?? "—"}</div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-muted-foreground">{tr("server-search-retrying")}</div>
+                      <div className="text-lg font-semibold">{health?.search_retrying_jobs ?? "—"}</div>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mb-2 text-sm font-medium">{tr("server-search-errors")}</div>
+                    {health?.search_errors.length ? (
+                      <div className="space-y-2">
+                        {health.search_errors.map((searchError) => (
+                          <div key={searchError.job_id} className="rounded-md bg-muted p-3 text-xs">
+                            <div className="font-medium">
+                              {tr(
+                                "server-search-error-context",
+                                {
+                                  profile: searchError.profile_name,
+                                  table: searchError.table_name,
+                                  row: searchError.row_id,
+                                  operation: searchError.operation,
+                                  attempts: searchError.attempts
+                                }
+                              )}
+                            </div>
+                            <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words">
+                              {searchError.last_error}
+                            </pre>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-muted-foreground">{tr("server-search-no-errors")}</div>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            )}
+            <CardContent className="pt-0">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={loading || busy}
+                onClick={() => void loadHealth()}
+              >
+                {tr("gui-refresh")}
+              </Button>
+            </CardContent>
           </Card>
         </TabsContent>
 
-        {canManageServer && <TabsContent value="databases" className="space-y-4">
-          <Card>
-            <CardHeader><CardTitle className="text-base">{tr("server-create-database")}</CardTitle><CardDescription>{tr("server-create-database-help")}</CardDescription></CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Input className="w-full sm:max-w-sm" value={newDatabase} onChange={(event) => setNewDatabase(event.target.value.toLowerCase())} placeholder={tr("server-database-name")} />
-              <Button disabled={!!databaseBusy || restoreBusy || !isManagedDatabaseName(newDatabase)} onClick={() => void createDatabase()}>{tr("server-create-database")}</Button>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader><CardTitle className="text-base">{tr("server-databases")}</CardTitle><CardDescription>{tr("server-mode", { mode: databaseMode || "—" })}</CardDescription></CardHeader>
-            <CardContent className="space-y-2">
-              {databases.map((database) => <div key={database.database_name} className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><span className="break-all font-medium">{database.database_name}</span>{database.active && <Badge>{tr("server-active")}</Badge>}{database.application_database && <Badge variant="secondary">Komp</Badge>}</div>
-                  <div className="text-xs text-muted-foreground">{formatBytes(database.size_bytes)} · {database.status}</div>
-                </div>
-              </div>)}
-              {databases.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground">{tr("msg-loading")}</div>}
-              <Button variant="outline" size="sm" disabled={!!databaseBusy} onClick={() => void loadDatabases()}>{tr("gui-refresh")}</Button>
-            </CardContent>
-          </Card>
-          <Alert><AlertDescription>{tr("server-no-delete")}</AlertDescription></Alert>
-        </TabsContent>}
-
-        {canManageServer && <TabsContent value="sqlx" className="space-y-4">
-          <Card>
-            <CardHeader><CardTitle className="text-base">{tr("server-sqlx-migrations")}</CardTitle><CardDescription>{tr("server-sqlx-help")}</CardDescription></CardHeader>
-            <CardContent className="space-y-2">
-              {databases.filter((database) => database.database_name !== "postgres").map((database) => <div key={database.database_name} className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center">
-                <div className="min-w-0 flex-1"><div className="font-medium">{database.database_name}</div><div className="text-xs text-muted-foreground">{tr("server-migration-counts", { applied: database.applied_migrations, pending: database.pending_migrations })} · {database.status}</div></div>
-                <Button disabled={!isManagedDatabaseName(database.database_name) || database.active || !database.connectable || database.migration_dirty || database.pending_migrations === 0 || !!databaseBusy || restoreBusy} onClick={() => void migrateDatabase(database)}>{databaseBusy === database.database_name ? tr("msg-working") : tr("server-run-migrations")}</Button>
-              </div>)}
-            </CardContent>
-          </Card>
-        </TabsContent>}
-
-        {canManageServer && <TabsContent value="pgbackrest" className="space-y-4">
-          <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2 text-base"><DatabaseBackup className="h-4 w-4" />{tr("server-pgbackrest-operations")}</CardTitle><CardDescription>{tr("server-pgbackrest-description")}</CardDescription></CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Button disabled={busy || restoreBusy} onClick={() => void start(() => api.startBackup("full"), tr("server-confirm-full"))}>{tr("server-full-backup")}</Button>
-              <Button disabled={busy || restoreBusy} variant="outline" onClick={() => void start(() => api.startBackup("diff"), tr("server-confirm-diff"))}>{tr("server-diff-backup")}</Button>
-              <Button disabled={busy || restoreBusy} variant="outline" onClick={() => void start(() => api.startBackup("incr"), tr("server-confirm-incr"))}>{tr("server-incr-backup")}</Button>
-              <Button disabled={busy || restoreBusy} variant="secondary" onClick={() => void start(api.startBackupCheck, tr("server-confirm-check"))}>{tr("server-check-backup")}</Button>
-            </CardContent>
-          </Card>
-          {operation && operation.kind !== 3 && <OperationCard operation={operation} />}
-          {health?.backup_output && <Card><CardHeader><CardTitle className="text-base">pgBackRest info</CardTitle></CardHeader><CardContent><pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{health.backup_output}</pre></CardContent></Card>}
-        </TabsContent>}
-
-        {canManageServer && <TabsContent value="dumps" className="space-y-4">
-          <Card>
-            <CardHeader><CardTitle className="text-base">{tr("server-storage-diagnostics")}</CardTitle><CardDescription>{tr("server-storage-description")}</CardDescription></CardHeader>
-            <CardContent className="space-y-3">
-              <div className="grid gap-3 lg:grid-cols-2">
-                <div className="space-y-2 rounded-md border p-3">
-                  <div className="flex items-center justify-between gap-3"><div className="text-sm font-medium">{tr("server-dump-storage-ready")}</div><ReadyBadge ready={health ? dumpStorageReady : undefined} /></div>
-                  <code className="block break-all text-xs">{health?.dump_directory || "—"}</code>
-                  <div className="text-xs text-muted-foreground">{health ? tr(dumpStorageReady ? "server-dump-storage-ready-help" : "server-dump-storage-not-ready-help") : tr("msg-loading")}</div>
-                </div>
-                <div className="space-y-2 rounded-md border p-3">
-                  <div className="flex items-center justify-between gap-3"><div className="text-sm font-medium">{tr("server-database-management-ready")}</div><ReadyBadge ready={health ? databaseManagementReady : undefined} /></div>
-                  <div className="text-xs"><span className="font-medium">{health?.database_name || "—"}</span> · {health?.database_user || "—"}</div>
-                  <div className="text-xs text-muted-foreground">{health ? tr(databaseManagementReady ? "server-database-management-ready-help" : "server-database-management-not-ready-help") : tr("msg-loading")}</div>
-                </div>
-              </div>
-              <Collapsible open={storageDetailsOpen} onOpenChange={setStorageDetailsOpen}>
-                <CollapsibleTrigger asChild><Button type="button" variant="ghost" size="sm" className="px-2"><ChevronDown className={`mr-1 h-4 w-4 transition-transform ${storageDetailsOpen ? "" : "-rotate-90"}`} />{tr(storageDetailsOpen ? "server-hide-storage-details" : "server-show-storage-details")}</Button></CollapsibleTrigger>
-                <CollapsibleContent className="pt-2">
-                  <div className="grid gap-3 lg:grid-cols-2">
-                    <div className="space-y-3 rounded-md border p-3">
-                      <div><div className="text-sm font-medium">{tr("server-dump-directory")}</div><code className="break-all text-xs">{health?.dump_directory || "—"}</code></div>
-                      <div className="flex flex-wrap gap-2">
-                        <span className="flex items-center gap-1 text-xs">{tr("server-exists")} <AccessBadge allowed={health?.dump_directory_exists} /></span>
-                        <span className="flex items-center gap-1 text-xs">{tr("server-readable")} <AccessBadge allowed={health?.dump_directory_readable} /></span>
-                        <span className="flex items-center gap-1 text-xs">{tr("server-writable")} <AccessBadge allowed={health?.dump_directory_writable} /></span>
+        {canManageServer && (
+          <TabsContent value="databases" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{tr("server-create-database")}</CardTitle>
+                <CardDescription>{tr("server-create-database-help")}</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap gap-2">
+                <Input
+                  className="w-full sm:max-w-sm"
+                  value={newDatabase}
+                  onChange={(event) => setNewDatabase(event.target.value.toLowerCase())}
+                  placeholder={tr("server-database-name")}
+                />
+                <Button
+                  disabled={!!databaseBusy || restoreBusy || !isManagedDatabaseName(newDatabase)}
+                  onClick={() => void createDatabase()}
+                >
+                  {tr("server-create-database")}
+                </Button>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{tr("server-databases")}</CardTitle>
+                <CardDescription>{tr("server-mode", { mode: databaseMode || "—" })}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {databases.map((database) => (
+                  <div
+                    key={database.database_name}
+                    className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="break-all font-medium">{database.database_name}</span>
+                        {database.active && (
+                          <Badge>{tr("server-active")}</Badge>
+                        )}
+                        {database.application_database && (
+                          <Badge variant="secondary">Komp</Badge>
+                        )}
                       </div>
-                      <div className="text-xs text-muted-foreground">{tr("server-permissions")}: {health?.dump_directory_permissions || "—"} · {tr("server-owner")}: {health?.dump_directory_owner || "—"}</div>
-                    </div>
-                    <div className="space-y-3 rounded-md border p-3">
-                      <div><div className="text-sm font-medium">{tr("server-postgres-data-directory")}</div>{health?.postgres_data_directory ? <code className="break-all text-xs">{health.postgres_data_directory}</code> : <div className="text-xs text-muted-foreground">{tr("server-postgres-location-restricted")}</div>}</div>
-                      <div className="grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
-                        <span>{tr("server-database-user")}: <strong className="text-foreground">{health?.database_user || "—"}</strong></span>
-                        <span>{tr("server-database-owner")}: <strong className="text-foreground">{health?.database_owner || "—"}</strong></span>
-                        <span>{tr("server-default-tablespace")}: <strong className="text-foreground">{health?.database_default_tablespace || "—"}</strong></span>
+                      <div className="text-xs text-muted-foreground">
+                        {formatBytes(database.size_bytes)}
+                        {" · "}
+                        {database.status}
                       </div>
-                      <div className="flex flex-wrap gap-2">
-                        <span className="flex items-center gap-1 text-xs">{tr("server-owns-active-database")} <AccessBadge allowed={health?.database_user_owns_database} /></span>
-                        <span className="flex items-center gap-1 text-xs">{tr("server-can-connect")} <AccessBadge allowed={health?.database_user_can_connect} /></span>
-                        <span className="flex items-center gap-1 text-xs">{tr("server-can-create-databases")} <AccessBadge allowed={health?.database_user_can_create_database} /></span>
-                      </div>
-                      <div className="text-xs text-muted-foreground">{tr("server-postgres-location-help")}</div>
                     </div>
                   </div>
-                </CollapsibleContent>
-              </Collapsible>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileArchive className="h-4 w-4" />{tr("server-dump-operations")}</CardTitle><CardDescription>{tr("server-dump-description")}</CardDescription></CardHeader>
-            <CardContent><Button disabled={busy || restoreBusy} onClick={() => void start(api.startDatabaseDump, tr("server-confirm-dump"))}>{tr("server-create-dump")}</Button></CardContent>
-          </Card>
-          {operation && operation.kind === 3 && <OperationCard operation={operation} />}
-          <Card>
-            <CardHeader><CardTitle className="text-base">{tr("server-restore-dump")}</CardTitle><CardDescription>{tr("server-restore-description")}</CardDescription></CardHeader>
-            <CardContent className="space-y-3">
-              <Select value={restoreDatabase} onValueChange={setRestoreDatabase} disabled={restoreBusy || busy}>
-                <SelectTrigger className="w-full sm:max-w-sm"><SelectValue placeholder={tr("server-select-empty-database")} /></SelectTrigger>
-                <SelectContent>{databases.filter((database) => database.empty && !database.active && database.connectable).map((database) => <SelectItem key={database.database_name} value={database.database_name}>{database.database_name}</SelectItem>)}</SelectContent>
-              </Select>
-              <Select value={restoreDumpFile} onValueChange={setRestoreDumpFile} disabled={restoreBusy || busy}>
-                <SelectTrigger className="w-full sm:max-w-lg"><SelectValue placeholder={tr("server-select-server-dump")} /></SelectTrigger>
-                <SelectContent>{serverDumps.map((dump) => <SelectItem key={dump.file_name} value={dump.file_name}>{dump.file_name} · {formatBytes(dump.size_bytes)}</SelectItem>)}</SelectContent>
-              </Select>
-              {health && (health.local_dump_copy_available
-                ? <Button variant="outline" disabled={restoreBusy || busy} onClick={() => void chooseLocalDump()}><Upload className="mr-2 h-4 w-4" />{tr("server-copy-local-dump")}</Button>
-                : <div className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground"><p>{tr("server-remote-dump-instructions")}</p><code className="block break-all text-xs text-foreground">{health.dump_directory || "PG_DUMP_DIR"}</code></div>)}
-              {selectedDump && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>{tr("server-selected-dump-permissions")}: {selectedDump.permissions || "—"}</span><span>· {tr("server-owner")}: {selectedDump.owner || "—"}</span><span className="flex items-center gap-1">· {tr("server-readable")} <AccessBadge allowed={selectedDump.readable} /></span></div>}
-              <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={restoreBusy || busy} onClick={() => void loadServerDumps()}>{tr("gui-refresh")}</Button><Button disabled={restoreBusy || busy || !restoreDatabase || !restoreDumpFile || !selectedDump?.readable} onClick={() => void restoreDump()}>{restoreBusy ? tr("msg-working") : tr("server-restore-dump")}</Button></div>
-              {restoreMessage && <Alert><AlertDescription>{restoreMessage}</AlertDescription></Alert>}
-            </CardContent>
-          </Card>
-        </TabsContent>}
+                ))}
+                {databases.length === 0 && (
+                  <div className="py-6 text-center text-sm text-muted-foreground">{tr("msg-loading")}</div>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!!databaseBusy}
+                  onClick={() => void loadDatabases()}
+                >
+                  {tr("gui-refresh")}
+                </Button>
+              </CardContent>
+            </Card>
+            <Alert>
+              <AlertDescription>{tr("server-no-delete")}</AlertDescription>
+            </Alert>
+          </TabsContent>
+        )}
+
+        {canManageServer && (
+          <TabsContent value="sqlx" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{tr("server-sqlx-migrations")}</CardTitle>
+                <CardDescription>{tr("server-sqlx-help")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {databases.filter((database) => database.database_name !== "postgres").map((database) => (
+                  <div
+                    key={database.database_name}
+                    className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium">{database.database_name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {tr("server-migration-counts", { applied: database.applied_migrations, pending: database.pending_migrations })}
+                        {" · "}
+                        {database.status}
+                      </div>
+                    </div>
+                    <Button
+                      disabled={!canMigrateDatabase(database)}
+                      onClick={() => void migrateDatabase(database)}
+                    >
+                      {databaseBusy === database.database_name ? tr("msg-working") : tr("server-run-migrations")}
+                    </Button>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
+
+        {canManageServer && (
+          <TabsContent value="pgbackrest" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <DatabaseBackup className="h-4 w-4" />
+                  {tr("server-pgbackrest-operations")}
+                </CardTitle>
+                <CardDescription>{tr("server-pgbackrest-description")}</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap gap-2">
+                <Button
+                  disabled={busy || restoreBusy}
+                  onClick={() => void start(() => api.startBackup("full"), tr("server-confirm-full"))}
+                >
+                  {tr("server-full-backup")}
+                </Button>
+                <Button
+                  disabled={busy || restoreBusy}
+                  variant="outline"
+                  onClick={() => void start(() => api.startBackup("diff"), tr("server-confirm-diff"))}
+                >
+                  {tr("server-diff-backup")}
+                </Button>
+                <Button
+                  disabled={busy || restoreBusy}
+                  variant="outline"
+                  onClick={() => void start(() => api.startBackup("incr"), tr("server-confirm-incr"))}
+                >
+                  {tr("server-incr-backup")}
+                </Button>
+                <Button
+                  disabled={busy || restoreBusy}
+                  variant="secondary"
+                  onClick={() => void start(api.startBackupCheck, tr("server-confirm-check"))}
+                >
+                  {tr("server-check-backup")}
+                </Button>
+              </CardContent>
+            </Card>
+            {operation && operation.kind !== 3 && <OperationCard operation={operation} />}
+            {health?.backup_output && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">pgBackRest info</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">
+                    {health.backup_output}
+                  </pre>
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+        )}
+
+        {canManageServer && (
+          <TabsContent value="dumps" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{tr("server-storage-diagnostics")}</CardTitle>
+                <CardDescription>{tr("server-storage-description")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid gap-3 lg:grid-cols-2">
+                  <div className="space-y-2 rounded-md border p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="text-sm font-medium">{tr("server-dump-storage-ready")}</div>
+                      <ReadyBadge ready={health ? dumpStorageReady : undefined} />
+                    </div>
+                    <code className="block break-all text-xs">{health?.dump_directory || "—"}</code>
+                    <div className="text-xs text-muted-foreground">
+                      {health ? tr(dumpStorageReady ? "server-dump-storage-ready-help" : "server-dump-storage-not-ready-help") : tr("msg-loading")}
+                    </div>
+                  </div>
+                  <div className="space-y-2 rounded-md border p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="text-sm font-medium">{tr("server-database-management-ready")}</div>
+                      <ReadyBadge ready={health ? databaseManagementReady : undefined} />
+                    </div>
+                    <div className="text-xs">
+                      <span className="font-medium">{health?.database_name || "—"}</span>
+                      {" · "}
+                      {health?.database_user || "—"}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {health
+                        ? tr(
+                          databaseManagementReady
+                            ? "server-database-management-ready-help"
+                            : "server-database-management-not-ready-help"
+                        )
+                        : tr("msg-loading")}
+                    </div>
+                  </div>
+                </div>
+                <Collapsible open={storageDetailsOpen} onOpenChange={setStorageDetailsOpen}>
+                  <CollapsibleTrigger asChild>
+                    <Button type="button" variant="ghost" size="sm" className="px-2">
+                      <ChevronDown
+                        className={`mr-1 h-4 w-4 transition-transform ${storageDetailsOpen ? "" : "-rotate-90"}`}
+                      />
+                      {tr(storageDetailsOpen ? "server-hide-storage-details" : "server-show-storage-details")}
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="pt-2">
+                    <div className="grid gap-3 lg:grid-cols-2">
+                      <div className="space-y-3 rounded-md border p-3">
+                        <div>
+                          <div className="text-sm font-medium">{tr("server-dump-directory")}</div>
+                          <code className="break-all text-xs">{health?.dump_directory || "—"}</code>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <span className="flex items-center gap-1 text-xs">
+                            {tr("server-exists")}
+                            {" "}
+                            <AccessBadge allowed={health?.dump_directory_exists} />
+                          </span>
+                          <span className="flex items-center gap-1 text-xs">
+                            {tr("server-readable")}
+                            {" "}
+                            <AccessBadge allowed={health?.dump_directory_readable} />
+                          </span>
+                          <span className="flex items-center gap-1 text-xs">
+                            {tr("server-writable")}
+                            {" "}
+                            <AccessBadge allowed={health?.dump_directory_writable} />
+                          </span>
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {tr("server-permissions")}
+                          {": "}
+                          {health?.dump_directory_permissions || "—"}
+                          {" · "}
+                          {tr("server-owner")}
+                          {": "}
+                          {health?.dump_directory_owner || "—"}
+                        </div>
+                      </div>
+                      <div className="space-y-3 rounded-md border p-3">
+                        <div>
+                          <div className="text-sm font-medium">{tr("server-postgres-data-directory")}</div>
+                          {health?.postgres_data_directory ? (
+                            <code className="break-all text-xs">{health.postgres_data_directory}</code>
+                          ) : (
+                            <div className="text-xs text-muted-foreground">
+                              {tr("server-postgres-location-restricted")}
+                            </div>
+                          )}
+                        </div>
+                        <div className="grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                          <span>
+                            {tr("server-database-user")}
+                            {": "}
+                            <strong className="text-foreground">{health?.database_user || "—"}</strong>
+                          </span>
+                          <span>
+                            {tr("server-database-owner")}
+                            {": "}
+                            <strong className="text-foreground">{health?.database_owner || "—"}</strong>
+                          </span>
+                          <span>
+                            {tr("server-default-tablespace")}
+                            {": "}
+                            <strong className="text-foreground">
+                              {health?.database_default_tablespace || "—"}
+                            </strong>
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <span className="flex items-center gap-1 text-xs">
+                            {tr("server-owns-active-database")}
+                            {" "}
+                            <AccessBadge allowed={health?.database_user_owns_database} />
+                          </span>
+                          <span className="flex items-center gap-1 text-xs">
+                            {tr("server-can-connect")}
+                            {" "}
+                            <AccessBadge allowed={health?.database_user_can_connect} />
+                          </span>
+                          <span className="flex items-center gap-1 text-xs">
+                            {tr("server-can-create-databases")}
+                            {" "}
+                            <AccessBadge allowed={health?.database_user_can_create_database} />
+                          </span>
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {tr("server-postgres-location-help")}
+                        </div>
+                      </div>
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <FileArchive className="h-4 w-4" />
+                  {tr("server-dump-operations")}
+                </CardTitle>
+                <CardDescription>{tr("server-dump-description")}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button
+                  disabled={busy || restoreBusy}
+                  onClick={() => void start(api.startDatabaseDump, tr("server-confirm-dump"))}
+                >
+                  {tr("server-create-dump")}
+                </Button>
+              </CardContent>
+            </Card>
+            {operation && operation.kind === 3 && <OperationCard operation={operation} />}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{tr("server-restore-dump")}</CardTitle>
+                <CardDescription>{tr("server-restore-description")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Select
+                  value={restoreDatabase}
+                  onValueChange={setRestoreDatabase}
+                  disabled={restoreBusy || busy}
+                >
+                  <SelectTrigger className="w-full sm:max-w-sm">
+                    <SelectValue placeholder={tr("server-select-empty-database")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {databases.filter((database) => database.empty && !database.active && database.connectable).map((database) => (
+                      <SelectItem key={database.database_name} value={database.database_name}>
+                        {database.database_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={restoreDumpFile}
+                  onValueChange={setRestoreDumpFile}
+                  disabled={restoreBusy || busy}
+                >
+                  <SelectTrigger className="w-full sm:max-w-lg">
+                    <SelectValue placeholder={tr("server-select-server-dump")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {serverDumps.map((dump) => (
+                      <SelectItem key={dump.file_name} value={dump.file_name}>
+                        {dump.file_name}
+                        {" · "}
+                        {formatBytes(dump.size_bytes)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {health && (health.local_dump_copy_available
+                ? (
+                  <Button
+                    variant="outline"
+                    disabled={restoreBusy || busy}
+                    onClick={() => void chooseLocalDump()}
+                  >
+                    <Upload className="mr-2 h-4 w-4" />
+                    {tr("server-copy-local-dump")}
+                  </Button>
+                )
+                : (
+                  <div className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
+                    <p>{tr("server-remote-dump-instructions")}</p>
+                    <code className="block break-all text-xs text-foreground">
+                      {health.dump_directory || "PG_DUMP_DIR"}
+                    </code>
+                  </div>
+                ))}
+                {selectedDump && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span>
+                      {tr("server-selected-dump-permissions")}
+                      {": "}
+                      {selectedDump.permissions || "—"}
+                    </span>
+                    <span>· {tr("server-owner")}: {selectedDump.owner || "—"}</span>
+                    <span className="flex items-center gap-1">
+                      {"· "}
+                      {tr("server-readable")}
+                      {" "}
+                      <AccessBadge allowed={selectedDump.readable} />
+                    </span>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={restoreBusy || busy}
+                    onClick={() => void loadServerDumps()}
+                  >
+                    {tr("gui-refresh")}
+                  </Button>
+                  <Button
+                    disabled={restoreBusy || busy || !restoreDatabase || !restoreDumpFile || !selectedDump?.readable}
+                    onClick={() => void restoreDump()}
+                  >
+                    {restoreBusy ? tr("msg-working") : tr("server-restore-dump")}
+                  </Button>
+                </div>
+                {restoreMessage && (
+                  <Alert>
+                    <AlertDescription>{restoreMessage}</AlertDescription>
+                  </Alert>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   );

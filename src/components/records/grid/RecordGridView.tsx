@@ -513,40 +513,106 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     : tr("record-grid-records", { count: rows.length });
 
   return (
-    <section className="flex min-h-[640px] flex-col overflow-hidden rounded-lg border bg-card shadow-sm" data-dirty={dirtyKeys.size > 0 ? "true" : undefined}>
+    <section
+      className="flex min-h-[640px] flex-col overflow-hidden rounded-lg border bg-card shadow-sm"
+      data-dirty={dirtyKeys.size > 0 ? "true" : undefined}
+    >
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <form className="flex min-w-[220px] flex-1 items-center gap-1.5" onSubmit={(event) => { event.preventDefault(); void loadRows(query); }}>
+        <form
+          className="flex min-w-[220px] flex-1 items-center gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void loadRows(query);
+          }}
+        >
           <div className="relative min-w-[180px] flex-1 sm:max-w-sm">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(event) => setQuery(event.target.value)} className="h-8 pl-8" placeholder={tr("record-grid-search-placeholder")} aria-label={tr("record-grid-search")} />
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="h-8 pl-8"
+              placeholder={tr("record-grid-search-placeholder")}
+              aria-label={tr("record-grid-search")}
+            />
           </div>
-          <Button type="submit" variant="outline" size="sm" className="h-8" disabled={loading || dirtyKeys.size > 0}>{tr("record-grid-search")}</Button>
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            className="h-8"
+            disabled={loading || dirtyKeys.size > 0}
+          >
+            {tr("record-grid-search")}
+          </Button>
         </form>
 
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="h-8"><Columns3 className="h-3.5 w-3.5" /> {tr("record-grid-columns")}</Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8">
+              <Columns3 className="h-3.5 w-3.5" />
+              {" "}
+              {tr("record-grid-columns")}
+            </Button>
+          </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="max-h-80 w-56">
             {fields.map((field) => (
-              <DropdownMenuCheckboxItem key={field.dataKey} checked={!hiddenColumns.has(field.dataKey)} onCheckedChange={(checked) => setHiddenColumns((previous) => {
-                const next = new Set(previous);
-                if (checked) next.delete(field.dataKey); else next.add(field.dataKey);
-                return next;
-              })}>{field.originalDisplayName}</DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem
+                key={field.dataKey}
+                checked={!hiddenColumns.has(field.dataKey)}
+                onCheckedChange={(checked) => setHiddenColumns((previous) => {
+                  const next = new Set(previous);
+                  if (checked) next.delete(field.dataKey); else next.add(field.dataKey);
+                  return next;
+                })}
+              >
+                {field.originalDisplayName}
+              </DropdownMenuCheckboxItem>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Button variant="outline" size="sm" className="h-8" onClick={() => setDensity((value) => value === "compact" ? "comfortable" : "compact")}>
-          <SlidersHorizontal className="h-3.5 w-3.5" /> {density === "compact" ? tr("record-grid-compact") : tr("record-grid-comfortable")}
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8"
+          onClick={() => setDensity((value) => value === "compact" ? "comfortable" : "compact")}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          {" "}
+          {density === "compact" ? tr("record-grid-compact") : tr("record-grid-comfortable")}
         </Button>
-        <Button size="sm" className="h-8" onClick={addRow} disabled={loading || saving || !canInsert} title={!canInsert ? tr("record-permission-insert-required") : undefined}><Plus className="h-3.5 w-3.5" /> {tr("record-grid-new-row")}</Button>
+        <Button
+          size="sm"
+          className="h-8"
+          onClick={addRow}
+          disabled={loading || saving || !canInsert}
+          title={!canInsert ? tr("record-permission-insert-required") : undefined}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          {" "}
+          {tr("record-grid-new-row")}
+        </Button>
       </div>
 
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-      {(!canInsert || !canUpdate) && <div className="border-b bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-        {[!canInsert ? tr("record-permission-insert-required") : "", !canUpdate ? tr("record-permission-update-required") : ""].filter(Boolean).join(" ")}
-      </div>}
-      {selectedError && <div className="border-b bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{tr("record-grid-row-error", { row: selectedRow?.__id || tr("record-state-new"), message: selectedError })}</div>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {(!canInsert || !canUpdate) && (
+        <div className="border-b bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+          {[!canInsert ? tr("record-permission-insert-required") : "", !canUpdate ? tr("record-permission-update-required") : ""].filter(Boolean).join(
+            " "
+          )}
+        </div>
+      )}
+      {selectedError && (
+        <div className="border-b bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+          {tr("record-grid-row-error", { row: selectedRow?.__id || tr("record-state-new"), message: selectedError })}
+        </div>
+      )}
 
       <div className="h-[calc(100dvh-15rem)] min-h-[360px] flex-1">
         <AgGridReact<GridRow>
@@ -572,19 +638,61 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
               rowErrors.has(params.data.__key) ? "record-grid-row-error" : "",
               dirtyKeys.has(params.data.__key) ? "record-grid-row-dirty" : "",
               openedRecordId && params.data.__id === openedRecordId ? "record-grid-row-opened" : "",
-            ].filter(Boolean).join(" ") || undefined;
+            ].filter(
+              Boolean
+            ).join(
+              " "
+            ) || undefined;
           }}
         />
       </div>
 
       <footer className="flex min-h-11 flex-wrap items-center gap-2 border-t bg-muted/20 px-3 py-2 text-xs">
-        <span className="text-muted-foreground">{loadedLabel}{totalCount > GRID_LIMIT ? ` · ${tr("record-grid-first-limit", { limit: GRID_LIMIT.toLocaleString() })}` : ""}</span>
-        {dirtyKeys.size > 0 && <span className="font-medium text-amber-700 dark:text-amber-300">{tr("record-grid-modified", { count: dirtyKeys.size })}</span>}
+        <span className="text-muted-foreground">
+          {loadedLabel}
+          {totalCount > GRID_LIMIT ? ` · ${tr("record-grid-first-limit", { limit: GRID_LIMIT.toLocaleString() })}` : ""}
+        </span>
+        {dirtyKeys.size > 0 && (
+          <span className="font-medium text-amber-700 dark:text-amber-300">
+            {tr("record-grid-modified", { count: dirtyKeys.size })}
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-1.5">
-          <Button variant="ghost" size="sm" className="h-7" disabled={loading || saving || dirtyKeys.size > 0} onClick={() => void loadRows(query)}><RefreshCw className="h-3.5 w-3.5" /> {tr("record-grid-refresh")}</Button>
-          <Button variant="outline" size="sm" className="h-7" disabled={!selectedRow?.__id || dirtyKeys.size > 0} onClick={() => selectedRow?.__id && onOpenForm(selectedRow.__id)}><ExternalLink className="h-3.5 w-3.5" /> {tr("record-grid-open-form")}</Button>
-          {dirtyKeys.size > 0 && <Button variant="ghost" size="sm" className="h-7" disabled={saving} onClick={discardChanges}>{tr("common-discard")}</Button>}
-          <Button size="sm" className="h-7" disabled={dirtyKeys.size === 0 || saving} onClick={() => void saveChanges()}>{saving ? tr("record-grid-saving") : tr("record-grid-save-changes")}</Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7"
+            disabled={loading || saving || dirtyKeys.size > 0}
+            onClick={() => void loadRows(query)}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            {" "}
+            {tr("record-grid-refresh")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7"
+            disabled={!selectedRow?.__id || dirtyKeys.size > 0}
+            onClick={() => selectedRow?.__id && onOpenForm(selectedRow.__id)}
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            {" "}
+            {tr("record-grid-open-form")}
+          </Button>
+          {dirtyKeys.size > 0 && (
+            <Button variant="ghost" size="sm" className="h-7" disabled={saving} onClick={discardChanges}>
+              {tr("common-discard")}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            className="h-7"
+            disabled={dirtyKeys.size === 0 || saving}
+            onClick={() => void saveChanges()}
+          >
+            {saving ? tr("record-grid-saving") : tr("record-grid-save-changes")}
+          </Button>
         </div>
       </footer>
     </section>

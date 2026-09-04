@@ -272,8 +272,19 @@ export default function AdminPage() {
   if (!isAdmin) {
     return (
       <div className="space-y-4">
-        <Alert><AlertDescription className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0" />{tr("gui-admin-console-is-available-to-admin-and-superadmin-role")}<span className="font-medium">{auth.role || "—"}</span>.</AlertDescription></Alert>
-        <Card className="border-dashed"><CardContent className="py-8 text-center text-sm text-muted-foreground">{tr("gui-ask-an-admin-to-grant-you-access-or-switch-to-an-admin-")}</CardContent></Card>
+        <Alert>
+          <AlertDescription className="flex gap-2">
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            {tr("gui-admin-console-is-available-to-admin-and-superadmin-role")}
+            <span className="font-medium">{auth.role || "—"}</span>
+            .
+          </AlertDescription>
+        </Alert>
+        <Card className="border-dashed">
+          <CardContent className="py-8 text-center text-sm text-muted-foreground">
+            {tr("gui-ask-an-admin-to-grant-you-access-or-switch-to-an-admin-")}
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -281,24 +292,38 @@ export default function AdminPage() {
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Settings2 className="h-6 w-6 text-primary" />{tr("nav-admin")}</h1>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <Settings2 className="h-6 w-6 text-primary" />
+          {tr("nav-admin")}
+        </h1>
         <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
           <span>{tr("gui-profile-tables-columns-shared-tables-live-in")}</span>
-          <span className="break-all font-medium text-foreground">{sharedProfile ? tr("dynamic-sharedprofile-global", { sharedProfile: sharedProfile }) : tr("msg-the-shared-profile")}</span>
+          <span className="break-all font-medium text-foreground">
+            {sharedProfile ? tr("dynamic-sharedprofile-global", { sharedProfile: sharedProfile }) : tr("msg-the-shared-profile")}
+          </span>
           <span>{tr("gui-and-are-visible-from-every-profile")}</span>
         </p>
       </div>
 
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
 
       {loading ? (
         <Skeleton className="min-h-[320px] w-full flex-1 lg:min-h-0" />
       ) : (
-        <Card className="grid min-h-[480px] grid-cols-1 gap-0 overflow-hidden py-0 lg:grid-cols-[0.8fr_1fr_1.2fr]">
+        <Card
+          className="grid min-h-[480px] grid-cols-1 gap-0 overflow-hidden py-0 lg:grid-cols-[0.8fr_1fr_1.2fr]"
+        >
           {/* Profiles */}
           <section className="flex min-h-0 min-w-0 flex-col gap-4 py-4">
             <CardHeader className="px-4 pb-2">
-              <CardTitle className="text-base flex items-center gap-2"><Layers className="h-4 w-4" />{tr("admin-profiles")}</CardTitle>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Layers className="h-4 w-4" />
+                {tr("admin-profiles")}
+              </CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-4">
               <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
@@ -310,17 +335,37 @@ export default function AdminPage() {
                       className={`flex min-w-0 w-full flex-wrap items-center gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedProfile === p.scope ? "bg-accent" : ""}`}
                     >
                       {p.global ? <Globe className="h-4 w-4 text-primary shrink-0" /> : <Database className="h-4 w-4 text-muted-foreground shrink-0" />}
-                      <span className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary" : ""}`}>{p.label}</span>
-                      {p.global && <Badge variant="secondary" className="text-[10px]">{tr("admin-shared-by-every-profile")}</Badge>}
-                      <span className="ml-auto break-words text-xs text-muted-foreground">{p.tableCount} {tr("msg-tables")}</span>
+                      <span
+                        className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary" : ""}`}
+                      >
+                        {p.label}
+                      </span>
+                      {p.global && (
+                        <Badge variant="secondary" className="text-[10px]">
+                          {tr("admin-shared-by-every-profile")}
+                        </Badge>
+                      )}
+                      <span className="ml-auto break-words text-xs text-muted-foreground">
+                        {p.tableCount}
+                        {" "}
+                        {tr("msg-tables")}
+                      </span>
                     </button>
                   ))}
-                  {profiles.length === 0 && <div className="p-6 text-center text-sm text-muted-foreground">{tr("gui-no-profiles")}</div>}
+                  {profiles.length === 0 && (
+                    <div className="p-6 text-center text-sm text-muted-foreground">
+                      {tr("gui-no-profiles")}
+                    </div>
+                  )}
                 </div>
               </ScrollArea>
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => nav("/create-table")}>{tr("builder-create-table")}</Button>
-                <Button size="sm" variant="ghost" disabled={refreshing} onClick={() => void load()}>{tr("gui-refresh")}</Button>
+                <Button size="sm" variant="outline" onClick={() => nav("/create-table")}>
+                  {tr("builder-create-table")}
+                </Button>
+                <Button size="sm" variant="ghost" disabled={refreshing} onClick={() => void load()}>
+                  {tr("gui-refresh")}
+                </Button>
               </div>
             </CardContent>
           </section>
@@ -328,12 +373,23 @@ export default function AdminPage() {
           {/* Tables */}
           <section className="flex min-h-0 min-w-0 flex-col gap-4 border-t py-4 lg:border-l lg:border-t-0">
             <CardHeader className="px-4 pb-2">
-              <CardTitle className="text-base flex items-center gap-2"><Table2 className="h-4 w-4" />{tr("admin-tables-heading")}</CardTitle>
-              <CardDescription>{selectedProfile ? tr("dynamic-length-table-s-in-selectedprofile", { length: tables.length, selectedProfile: selectedProfile }) : tr("msg-select-a-profile")}</CardDescription>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Table2 className="h-4 w-4" />
+                {tr("admin-tables-heading")}
+              </CardTitle>
+              <CardDescription>
+                {selectedProfile
+                  ? tr("dynamic-length-table-s-in-selectedprofile", { length: tables.length, selectedProfile: selectedProfile })
+                  : tr("msg-select-a-profile")}
+              </CardDescription>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-4">
               {!selectedProfile ? (
-                <div className="flex min-h-[240px] flex-1 items-center justify-center text-center text-sm text-muted-foreground">{tr("gui-select-a-profile-to-browse-its-tables")}</div>
+                <div
+                  className="flex min-h-[240px] flex-1 items-center justify-center text-center text-sm text-muted-foreground"
+                >
+                  {tr("gui-select-a-profile-to-browse-its-tables")}
+                </div>
               ) : (
                 <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
                   <div className="divide-y">
@@ -344,8 +400,26 @@ export default function AdminPage() {
                         className={`flex min-w-0 w-full flex-wrap items-start gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedTable === t.name ? "bg-accent" : ""}`}
                       >
                         <div className="flex-1 min-w-0">
-                          <div className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary" : ""}`}>
-                            {t.name} {t.global ? <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge> : <Badge variant="outline" className="text-[10px]">{tr("grants-profile-prefix")} {t.ownerProfile}</Badge>} {t.tableKind === "system" && <Badge variant="outline" className="text-[10px]">{tr("column-flag-system")}</Badge>}
+                          <div
+                            className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary" : ""}`}
+                          >
+                            {t.name}
+                            {" "}
+                            {t.global ? (
+                              <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px]">
+                                {tr("grants-profile-prefix")}
+                                {" "}
+                                {t.ownerProfile}
+                              </Badge>
+                            )}
+                            {" "}
+                            {t.tableKind === "system" && (
+                              <Badge variant="outline" className="text-[10px]">
+                                {tr("column-flag-system")}
+                              </Badge>
+                            )}
                           </div>
                           <div className="break-words text-xs text-muted-foreground">
                             {t.dependsOn.length ? tr("dynamic-value1", { value1: t.dependsOn.join(", ") }) : tr("msg-no-dependencies")}
@@ -354,15 +428,48 @@ export default function AdminPage() {
                         </div>
                       </button>
                     ))}
-                    {tables.length === 0 && <div className="p-6 text-center text-sm text-muted-foreground">{tr("gui-no-tables-in-this-profile")}</div>}
+                    {tables.length === 0 && (
+                      <div className="p-6 text-center text-sm text-muted-foreground">
+                        {tr("gui-no-tables-in-this-profile")}
+                      </div>
+                    )}
                   </div>
                 </ScrollArea>
               )}
               <div className="flex flex-wrap gap-1.5">
-                <Button size="sm" variant="secondary" disabled={!selectedTable} onClick={() => selectedTable && nav("/record")}>{tr("gui-open-record")}<ArrowRight className="ml-1 h-3 w-3" /></Button>
-                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageTables} onClick={() => nav("/design")}>{tr("nav-design")}</Button>
-                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageScripts} onClick={() => nav("/logic")}>{tr("gui-logic")}</Button>
-                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canManageValidations} onClick={() => nav("/validation")}>{tr("nav-validations")}</Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={!selectedTable}
+                  onClick={() => selectedTable && nav("/record")}
+                >
+                  {tr("gui-open-record")}
+                  <ArrowRight className="ml-1 h-3 w-3" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!selectedTable || !caps.canManageTables}
+                  onClick={() => nav("/design")}
+                >
+                  {tr("nav-design")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!selectedTable || !caps.canManageScripts}
+                  onClick={() => nav("/logic")}
+                >
+                  {tr("gui-logic")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!selectedTable || !caps.canManageValidations}
+                  onClick={() => nav("/validation")}
+                >
+                  {tr("nav-validations")}
+                </Button>
               </div>
             </CardContent>
           </section>
@@ -370,61 +477,111 @@ export default function AdminPage() {
           {/* Columns */}
           <section className="flex min-h-0 min-w-0 flex-col gap-4 border-t py-4 lg:border-l lg:border-t-0">
             <CardHeader className="px-4 pb-2">
-              <CardTitle className="text-base flex items-center gap-2"><Wrench className="h-4 w-4" />{tr("admin-columns")}</CardTitle>
-              <CardDescription>{selectedTable ? tr("dynamic-length-user-length-2-system", { length: userColumns.length, length_2: systemColumns.length }) : tr("msg-select-a-table")}</CardDescription>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Wrench className="h-4 w-4" />
+                {tr("admin-columns")}
+              </CardTitle>
+              <CardDescription>
+                {selectedTable
+                  ? tr("dynamic-length-user-length-2-system", { length: userColumns.length, length_2: systemColumns.length })
+                  : tr("msg-select-a-table")}
+              </CardDescription>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-3 px-4">
               <div className="min-h-0 flex-1 overflow-y-auto">
-              {columnsLoading ? (
-                <Skeleton className="min-h-[180px] w-full" />
-              ) : !selectedTable ? (
-                <div className="py-10 text-center text-sm text-muted-foreground">{tr("admin-select-table-inspect")}</div>
-              ) : columns.length === 0 ? (
-                <div className="py-10 text-center text-sm text-muted-foreground">{tr("gui-no-columns")}</div>
-              ) : (
-                <>
-                  {userColumns.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("gui-user-columns")}</div>
-                      <div className="max-h-[180px] divide-y overflow-auto rounded-md border">
-                        {userColumns.map((c) => (
-                          <div key={c.name} className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5">
-                            <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
-                            <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
-                            <span className="flex flex-wrap gap-1">
-                              {c.primaryKey && <Badge variant="secondary" className="text-[10px]">{tr("gui-pk")}</Badge>}
-                              {!c.nullable && <Badge variant="outline" className="text-[10px]">{tr("column-flag-required")}</Badge>}
-                              {c.quantityLedger && <Badge variant="outline" className="text-[10px]">{tr("gui-ledger")}</Badge>}
-                            </span>
-                          </div>
-                        ))}
+                {columnsLoading ? (
+                  <Skeleton className="min-h-[180px] w-full" />
+                ) : !selectedTable ? (
+                  <div className="py-10 text-center text-sm text-muted-foreground">
+                    {tr("admin-select-table-inspect")}
+                  </div>
+                ) : columns.length === 0 ? (
+                  <div className="py-10 text-center text-sm text-muted-foreground">
+                    {tr("gui-no-columns")}
+                  </div>
+                ) : (
+                  <>
+                    {userColumns.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          {tr("gui-user-columns")}
+                        </div>
+                        <div className="max-h-[180px] divide-y overflow-auto rounded-md border">
+                          {userColumns.map((c) => (
+                            <div
+                              key={c.name}
+                              className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5"
+                            >
+                              <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
+                              <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
+                              <span className="flex flex-wrap gap-1">
+                                {c.primaryKey && (
+                                  <Badge variant="secondary" className="text-[10px]">{tr("gui-pk")}</Badge>
+                                )}
+                                {!c.nullable && (
+                                  <Badge variant="outline" className="text-[10px]">
+                                    {tr("column-flag-required")}
+                                  </Badge>
+                                )}
+                                {c.quantityLedger && (
+                                  <Badge variant="outline" className="text-[10px]">{tr("gui-ledger")}</Badge>
+                                )}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                  {systemColumns.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("gui-system-columns")}</div>
-                      <div className="max-h-[120px] divide-y overflow-auto rounded-md border bg-muted/20">
-                        {systemColumns.map((c) => (
-                          <div key={c.name} className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5">
-                            <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
-                            <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
-                            <Badge variant="secondary" className="text-[10px]">{tr("column-flag-system")}</Badge>
-                          </div>
-                        ))}
+                    )}
+                    {systemColumns.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          {tr("gui-system-columns")}
+                        </div>
+                        <div className="max-h-[120px] divide-y overflow-auto rounded-md border bg-muted/20">
+                          {systemColumns.map((c) => (
+                            <div
+                              key={c.name}
+                              className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5"
+                            >
+                              <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
+                              <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
+                              <Badge variant="secondary" className="text-[10px]">
+                                {tr("column-flag-system")}
+                              </Badge>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                  {userColumns.length === 0 && systemColumns.length === 0 && <div className="py-6 text-center text-xs text-muted-foreground">{tr("gui-no-columns-to-display")}</div>}
-                </>
-              )}
+                    )}
+                    {userColumns.length === 0 && systemColumns.length === 0 && (
+                      <div className="py-6 text-center text-xs text-muted-foreground">
+                        {tr("gui-no-columns-to-display")}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
 
               <Separator />
 
               <div className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-3">
-                <Button size="sm" variant="outline" disabled={!selectedTable || !selectedProfile || !caps.canImport} onClick={() => nav("/import")}><Users className="mr-1 h-3 w-3" />{tr("nav-import")}</Button>
-                <Button size="sm" variant="outline" disabled={!selectedTable || !caps.canExport} onClick={() => nav("/export")}>{tr("nav-export")}</Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!selectedTable || !selectedProfile || !caps.canImport}
+                  onClick={() => nav("/import")}
+                >
+                  <Users className="mr-1 h-3 w-3" />
+                  {tr("nav-import")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!selectedTable || !caps.canExport}
+                  onClick={() => nav("/export")}
+                >
+                  {tr("nav-export")}
+                </Button>
                 <Button size="sm" variant="outline" onClick={() => nav("/search")}>{tr("nav-search")}</Button>
               </div>
             </CardContent>
@@ -435,12 +592,17 @@ export default function AdminPage() {
       {!loading && (
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><RefreshCw className="h-4 w-4" />{tr("admin-reindex-title")}</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <RefreshCw className="h-4 w-4" />
+              {tr("admin-reindex-title")}
+            </CardTitle>
             <CardDescription>{tr("admin-reindex-description")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {!selectedProfile || selectedProfile === sharedProfile ? (
-              <Alert><AlertDescription>{tr("admin-reindex-select-profile")}</AlertDescription></Alert>
+              <Alert>
+                <AlertDescription>{tr("admin-reindex-select-profile")}</AlertDescription>
+              </Alert>
             ) : (
               <>
                 <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
@@ -450,28 +612,66 @@ export default function AdminPage() {
                   </div>
                   <div className="space-y-2">
                     <Label>{tr("admin-reindex-table")}</Label>
-                    <Select value={reindexTable} onValueChange={setReindexTable} disabled={reindexBusy !== null || reindexTables.length === 0}>
-                      <SelectTrigger><SelectValue placeholder={tr("msg-select-a-table")} /></SelectTrigger>
-                      <SelectContent>{reindexTables.map((table) => <SelectItem key={table.name} value={table.name}>{table.name}{table.global ? ` · ${tr("gui-global")}` : ""}</SelectItem>)}</SelectContent>
+                    <Select
+                      value={reindexTable}
+                      onValueChange={setReindexTable}
+                      disabled={reindexBusy !== null || reindexTables.length === 0}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder={tr("msg-select-a-table")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {reindexTables.map((table) => (
+                          <SelectItem key={table.name} value={table.name}>
+                            {table.name}
+                            {table.global ? ` · ${tr("gui-global")}` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
                     </Select>
                   </div>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="reindex-row-ids">{tr("admin-reindex-row-ids")}</Label>
-                  <Input id="reindex-row-ids" value={reindexRowIds} onChange={(event) => setReindexRowIds(event.target.value)} disabled={reindexBusy !== null} placeholder={tr("admin-reindex-row-placeholder")} />
+                  <Input
+                    id="reindex-row-ids"
+                    value={reindexRowIds}
+                    onChange={(event) => setReindexRowIds(event.target.value)}
+                    disabled={reindexBusy !== null}
+                    placeholder={tr("admin-reindex-row-placeholder")}
+                  />
                   <p className="text-xs text-muted-foreground">{tr("admin-reindex-row-help")}</p>
                 </div>
-                {reindexError && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{reindexError}</AlertDescription></Alert>}
-                {reindexResult && <Alert><AlertDescription>{reindexResult}</AlertDescription></Alert>}
+                {reindexError && (
+                  <Alert variant="destructive">
+                    <AlertDescription className="whitespace-pre-wrap">{reindexError}</AlertDescription>
+                  </Alert>
+                )}
+                {reindexResult && (
+                  <Alert>
+                    <AlertDescription>{reindexResult}</AlertDescription>
+                  </Alert>
+                )}
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" disabled={reindexBusy !== null || !reindexTable || !reindexRowIds.trim()} onClick={() => void runReindex("chunk")}>
-                    {reindexBusy === "chunk" && <Loader2 className="h-4 w-4 animate-spin" />}{tr("admin-reindex-chunk")}
+                  <Button
+                    variant="outline"
+                    disabled={reindexBusy !== null || !reindexTable || !reindexRowIds.trim()}
+                    onClick={() => void runReindex("chunk")}
+                  >
+                    {reindexBusy === "chunk" && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {tr("admin-reindex-chunk")}
                   </Button>
-                  <Button variant="secondary" disabled={reindexBusy !== null || !reindexTable} onClick={() => void runReindex("table")}>
-                    {reindexBusy === "table" && <Loader2 className="h-4 w-4 animate-spin" />}{tr("admin-reindex-whole-table")}
+                  <Button
+                    variant="secondary"
+                    disabled={reindexBusy !== null || !reindexTable}
+                    onClick={() => void runReindex("table")}
+                  >
+                    {reindexBusy === "table" && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {tr("admin-reindex-whole-table")}
                   </Button>
                   <Button disabled={reindexBusy !== null} onClick={() => void runReindex("profile")}>
-                    {reindexBusy === "profile" && <Loader2 className="h-4 w-4 animate-spin" />}{tr("admin-reindex-whole-profile")}
+                    {reindexBusy === "profile" && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {tr("admin-reindex-whole-profile")}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">{tr("admin-reindex-maintenance-note")}</p>

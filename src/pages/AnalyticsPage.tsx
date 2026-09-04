@@ -273,40 +273,94 @@ export default function AnalyticsPage() {
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><BarChart3 className="h-6 w-6 text-primary" />{tr("nav-analytics")}</h1>
-        <p className="text-sm text-muted-foreground">{tr("gui-read-only-catalog-and-select-runner-streaming-batches-s")}<code className="text-xs">{tr("gui-web-src-pages-analytics-ui-rs")}</code>.</p>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <BarChart3 className="h-6 w-6 text-primary" />
+          {tr("nav-analytics")}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {tr("gui-read-only-catalog-and-select-runner-streaming-batches-s")}
+          <code className="text-xs">{tr("gui-web-src-pages-analytics-ui-rs")}</code>
+          .
+        </p>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <Select value={profile} onValueChange={setProfile}>
-          <SelectTrigger className="w-full sm:max-w-xs"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
-          <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+          <SelectTrigger className="w-full sm:max-w-xs">
+            <SelectValue placeholder={tr("analytics-profile")} />
+          </SelectTrigger>
+          <SelectContent>
+            {ws.profiles.map((p) => (
+              <SelectItem key={p} value={p}>{p}</SelectItem>
+            ))}
+          </SelectContent>
         </Select>
-        <Button variant="outline" onClick={loadCatalog} disabled={catalogBusy}>{catalogBusy ? tr("msg-loading") : tr("msg-load-catalog")}</Button>
-        <span className="text-xs text-muted-foreground self-center">{catalog.length ? tr("dynamic-length-table-s", { length: catalog.length }) : ""}</span>
+        <Button variant="outline" onClick={loadCatalog} disabled={catalogBusy}>
+          {catalogBusy ? tr("msg-loading") : tr("msg-load-catalog")}
+        </Button>
+        <span className="text-xs text-muted-foreground self-center">
+          {catalog.length ? tr("dynamic-length-table-s", { length: catalog.length }) : ""}
+        </span>
       </div>
 
       {catalog.length > 0 && (
         <Card>
           <CardHeader className="min-w-0 pb-2">
-            <CardTitle className="text-base flex items-center gap-2"><Database className="h-4 w-4" />{tr("gui-catalog")}</CardTitle>
-            <CardDescription className="break-words">{catalog.length} {tr("msg-table-s-available-click-a-column-to-insert-its-quoted-i")}</CardDescription>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Database className="h-4 w-4" />
+              {tr("gui-catalog")}
+            </CardTitle>
+            <CardDescription className="break-words">
+              {catalog.length}
+              {" "}
+              {tr("msg-table-s-available-click-a-column-to-insert-its-quoted-i")}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {catalog.map((table) => {
               const isOpen = !!expanded[table.name];
               return (
-                <Collapsible key={table.name} className="rounded-lg border bg-card" open={isOpen} onOpenChange={(open) => setExpanded((prev) => ({ ...prev, [table.name]: open }))}>
+                <Collapsible
+                  key={table.name}
+                  className="rounded-lg border bg-card"
+                  open={isOpen}
+                  onOpenChange={(open) => setExpanded((prev) => ({ ...prev, [table.name]: open }))}
+                >
                   <div className="flex flex-wrap items-center px-1 py-1">
                     <CollapsibleTrigger asChild>
-                      <Button type="button" variant="ghost" className="h-auto min-w-0 flex-1 flex-wrap justify-start whitespace-normal px-2 py-1 text-left">
-                        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="h-auto min-w-0 flex-1 flex-wrap justify-start whitespace-normal px-2 py-1 text-left"
+                      >
+                        <ChevronDown
+                          className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`}
+                        />
                         <code className="min-w-0 break-all text-sm font-semibold">{table.name}</code>
-                        <span className="min-w-0 break-words text-xs text-muted-foreground">{table.columns.length} {tr("msg-columns")}{table.links.length ? tr("dynamic-length-link-s", { length: table.links.length }) : ""}</span>
+                        <span className="min-w-0 break-words text-xs text-muted-foreground">
+                          {table.columns.length}
+                          {" "}
+                          {tr("msg-columns")}
+                          {table.links.length ? tr("dynamic-length-link-s", { length: table.links.length }) : ""}
+                        </span>
                       </Button>
                     </CollapsibleTrigger>
-                    <Button size="sm" variant="ghost" className="h-auto min-h-6 whitespace-normal text-xs" onClick={() => { setSql(table.starterQuery); sqlRef.current?.focus(); }}>{tr("analytics-use-starter")}</Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-auto min-h-6 whitespace-normal text-xs"
+                      onClick={() => {
+                        setSql(table.starterQuery);
+                        sqlRef.current?.focus();
+                      }}
+                    >
+                      {tr("analytics-use-starter")}
+                    </Button>
                   </div>
                   <CollapsibleContent className="border-t px-3 py-2 space-y-2">
                     <div className="flex flex-wrap gap-1">
@@ -321,7 +375,9 @@ export default function AnalyticsPage() {
                           title={tr("analytics-column-insert-title", { details: col.details, value: col.insertText })}
                         >
                           <span className="min-w-0 break-all font-semibold">{col.name}</span>
-                          <span className="min-w-0 break-words text-muted-foreground sm:ml-2">{col.details}</span>
+                          <span className="min-w-0 break-words text-muted-foreground sm:ml-2">
+                            {col.details}
+                          </span>
                         </Button>
                       ))}
                     </div>
@@ -329,7 +385,21 @@ export default function AnalyticsPage() {
                       <div className="break-words text-xs">
                         <span className="font-medium">{tr("gui-links")}</span>
                         {table.links.map((link, idx) => (
-                          <span key={idx} className="mr-3"><code className="break-all">{link.sourceColumn}</code> → <code className="break-all">{link.linkedTable}</code> {link.required ? <Badge variant="secondary" className="ml-1 text-[10px]">{tr("column-flag-required")}</Badge> : <Badge variant="outline" className="ml-1 text-[10px]">{tr("gui-optional")}</Badge>}</span>
+                          <span key={idx} className="mr-3">
+                            <code className="break-all">{link.sourceColumn}</code>
+                            {" → "}
+                            <code className="break-all">{link.linkedTable}</code>
+                            {" "}
+                            {link.required ? (
+                              <Badge variant="secondary" className="ml-1 text-[10px]">
+                                {tr("column-flag-required")}
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="ml-1 text-[10px]">
+                                {tr("gui-optional")}
+                              </Badge>
+                            )}
+                          </span>
                         ))}
                       </div>
                     )}
@@ -339,12 +409,29 @@ export default function AnalyticsPage() {
             })}
             {llmContext && (
               <Collapsible className="rounded-lg border bg-muted/20">
-                <CollapsibleTrigger asChild><Button type="button" variant="ghost" className="h-auto w-full flex-wrap justify-start whitespace-normal rounded-b-none px-3 py-2 text-left text-sm font-medium">
-                  <Sparkles className="h-4 w-4 shrink-0" /> {tr("msg-llm-context")}<span className="text-xs font-normal text-muted-foreground">{tr("gui-copy-for-an-external-model")}</span>
-                </Button></CollapsibleTrigger>
+                <CollapsibleTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-auto w-full flex-wrap justify-start whitespace-normal rounded-b-none px-3 py-2 text-left text-sm font-medium"
+                  >
+                    <Sparkles className="h-4 w-4 shrink-0" />
+                    {" "}
+                    {tr("msg-llm-context")}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {tr("gui-copy-for-an-external-model")}
+                    </span>
+                  </Button>
+                </CollapsibleTrigger>
                 <CollapsibleContent className="border-t p-3 space-y-2">
-                  <p className="text-xs text-muted-foreground">{tr("gui-same-text-as-the-web-catalog-s-llm-context-block-profil")}</p>
-                  <Textarea value={llmContext} readOnly className="h-48 min-h-0 max-w-full resize-y overflow-auto whitespace-pre font-mono text-xs" />
+                  <p className="text-xs text-muted-foreground">
+                    {tr("gui-same-text-as-the-web-catalog-s-llm-context-block-profil")}
+                  </p>
+                  <Textarea
+                    value={llmContext}
+                    readOnly
+                    className="h-48 min-h-0 max-w-full resize-y overflow-auto whitespace-pre font-mono text-xs"
+                  />
                   <Button
                     size="sm"
                     variant="outline"
@@ -354,7 +441,17 @@ export default function AnalyticsPage() {
                       setTimeout(() => setCopied(false), 2000);
                     }}
                   >
-                    {copied ? <><Check className="mr-2 h-4 w-4" />{tr("analytics-copied")}</> : <><Copy className="mr-2 h-4 w-4" />{tr("analytics-copy-context")}</>}
+                    {copied ? (
+                      <>
+                        <Check className="mr-2 h-4 w-4" />
+                        {tr("analytics-copied")}
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="mr-2 h-4 w-4" />
+                        {tr("analytics-copy-context")}
+                      </>
+                    )}
                   </Button>
                 </CollapsibleContent>
               </Collapsible>
@@ -363,13 +460,31 @@ export default function AnalyticsPage() {
         </Card>
       )}
       {catalog.length === 0 && !catalogBusy && profile && (
-        <Card className="border-dashed"><CardContent className="py-8 text-center text-sm text-muted-foreground flex flex-col items-center gap-2"><Search className="h-6 w-6" />{tr("gui-no-tables-in-this-profile-s-analytics-catalog-load-the-")}</CardContent></Card>
+        <Card className="border-dashed">
+          <CardContent
+            className="py-8 text-center text-sm text-muted-foreground flex flex-col items-center gap-2"
+          >
+            <Search className="h-6 w-6" />
+            {tr("gui-no-tables-in-this-profile-s-analytics-catalog-load-the-")}
+          </CardContent>
+        </Card>
       )}
 
       <Card>
-        <CardHeader><CardTitle>{tr("gui-query")}</CardTitle><CardDescription>{tr("gui-single-read-only-select-add-a-limit-unless-the-result-i")}</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle>{tr("gui-query")}</CardTitle>
+          <CardDescription>
+            {tr("gui-single-read-only-select-add-a-limit-unless-the-result-i")}
+          </CardDescription>
+        </CardHeader>
         <CardContent className="space-y-3">
-          <Textarea ref={sqlRef} value={sql} onChange={(e) => setSql(e.target.value)} placeholder={tr("gui-select")} className="h-40 min-h-0 max-w-full resize-y overflow-auto whitespace-pre font-mono text-xs" />
+          <Textarea
+            ref={sqlRef}
+            value={sql}
+            onChange={(e) => setSql(e.target.value)}
+            placeholder={tr("gui-select")}
+            className="h-40 min-h-0 max-w-full resize-y overflow-auto whitespace-pre font-mono text-xs"
+          />
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <div className="space-y-1">
               <Label>{tr("analytics-max-rows")}</Label>
@@ -377,39 +492,120 @@ export default function AnalyticsPage() {
             </div>
             <div className="space-y-1">
               <Label>{tr("analytics-chart")}</Label>
-              <Select value={chartType} onValueChange={(v) => { setChartType(v); setChartError(""); }}>
-                <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="table">{tr("td-col-table")}</SelectItem><SelectItem value="bar">{tr("analytics-chart-bar")}</SelectItem><SelectItem value="line">{tr("analytics-chart-line")}</SelectItem><SelectItem value="pie">{tr("analytics-chart-pie")}</SelectItem><SelectItem value="scatter">{tr("analytics-chart-scatter")}</SelectItem></SelectContent>
+              <Select
+                value={chartType}
+                onValueChange={(v) => {
+                  setChartType(v);
+                  setChartError("");
+                }}
+              >
+                <SelectTrigger className="w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="table">{tr("td-col-table")}</SelectItem>
+                  <SelectItem value="bar">{tr("analytics-chart-bar")}</SelectItem>
+                  <SelectItem value="line">{tr("analytics-chart-line")}</SelectItem>
+                  <SelectItem value="pie">{tr("analytics-chart-pie")}</SelectItem>
+                  <SelectItem value="scatter">{tr("analytics-chart-scatter")}</SelectItem>
+                </SelectContent>
               </Select>
             </div>
-            <Button className="self-end" onClick={run} disabled={busy}>{busy ? tr("msg-running") : tr("msg-run-query")}</Button>
-            {status && <Badge variant="secondary" className="self-end">{status}</Badge>}
+            <Button className="self-end" onClick={run} disabled={busy}>
+              {busy ? tr("msg-running") : tr("msg-run-query")}
+            </Button>
+            {status && (
+              <Badge variant="secondary" className="self-end">{status}</Badge>
+            )}
           </div>
-          {chartError && <Alert variant="destructive"><AlertDescription>{chartError}</AlertDescription></Alert>}
+          {chartError && (
+            <Alert variant="destructive">
+              <AlertDescription>{chartError}</AlertDescription>
+            </Alert>
+          )}
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>{tr("gui-results")}</CardTitle><CardDescription>{rows.length} {tr("msg-row-s")}{columns.length} {tr("msg-column-s")}{chartType !== "table" && chartOption ? tr("dynamic-charttype-chart", { chartType: chartType }) : ""}</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle>{tr("gui-results")}</CardTitle>
+          <CardDescription>
+            {rows.length}
+            {" "}
+            {tr("msg-row-s")}
+            {columns.length}
+            {" "}
+            {tr("msg-column-s")}
+            {chartType !== "table" && chartOption ? tr("dynamic-charttype-chart", { chartType: chartType }) : ""}
+          </CardDescription>
+        </CardHeader>
         <CardContent className="space-y-3">
           {chartType !== "table" && chartOption && (
             <>
-              <div ref={chartRef} className="h-[clamp(16rem,45vh,24rem)] w-full min-w-0 rounded-lg border bg-card" />
+              <div
+                ref={chartRef}
+                className="h-[clamp(16rem,45vh,24rem)] w-full min-w-0 rounded-lg border bg-card"
+              />
               <Separator />
-              <Collapsible className="text-xs"><CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">{tr("gui-chart-option-json-echarts")}</Button></CollapsibleTrigger><CollapsibleContent><pre className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-[11px]">{JSON.stringify(chartOption, null, 2)}</pre></CollapsibleContent></Collapsible>
+              <Collapsible className="text-xs">
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">
+                    {tr("gui-chart-option-json-echarts")}
+                  </Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <pre
+                    className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-[11px]"
+                  >
+                    {JSON.stringify(chartOption, null, 2)}
+                  </pre>
+                </CollapsibleContent>
+              </Collapsible>
               <Separator />
             </>
           )}
-          <div className="max-h-[min(32rem,60vh)] max-w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border">
+          <div
+            className="max-h-[min(32rem,60vh)] max-w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border"
+          >
             <Table className="min-w-max">
-              <TableHeader><TableRow>{columns.map((c) => <TableHead key={c} className="font-mono text-xs whitespace-nowrap">{c}</TableHead>)}</TableRow></TableHeader>
+              <TableHeader>
+                <TableRow>
+                  {columns.map((c) => (
+                    <TableHead key={c} className="font-mono text-xs whitespace-nowrap">{c}</TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
               <TableBody>
-                {rows.slice(0, 500).map((r, i) => <TableRow key={i}>{r.map((cell, j) => <TableCell key={j} className="font-mono text-xs max-w-[260px] truncate">{cell}</TableCell>)}</TableRow>)}
-                {rows.length === 0 && <TableRow><TableCell colSpan={columns.length || 1} className="text-center text-muted-foreground py-8">{tr("gui-no-rows-run-a-query")}</TableCell></TableRow>}
+                {rows.slice(0, 500).map((r, i) => (
+                  <TableRow key={i}>
+                    {r.map((cell, j) => (
+                      <TableCell key={j} className="font-mono text-xs max-w-[260px] truncate">
+                        {cell}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+                {rows.length === 0 && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={columns.length || 1}
+                      className="text-center text-muted-foreground py-8"
+                    >
+                      {tr("gui-no-rows-run-a-query")}
+                    </TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </div>
-          {rows.length > 500 && <p className="text-xs text-muted-foreground">{tr("msg-showing-first-500-of")}{rows.length} {tr("msg-rows")}</p>}
+          {rows.length > 500 && (
+            <p className="text-xs text-muted-foreground">
+              {tr("msg-showing-first-500-of")}
+              {rows.length}
+              {" "}
+              {tr("msg-rows")}
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>

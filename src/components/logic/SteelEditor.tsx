@@ -316,23 +316,27 @@ export function SteelEditor({
   return (
     <div className="min-w-0 max-w-full space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <label className="text-sm font-medium" htmlFor={editorId}>
-          {tr("msg-steel-source")}</label>
+        <label className="text-sm font-medium" htmlFor={editorId}>{tr("msg-steel-source")}</label>
         <span className="text-xs text-muted-foreground">
-          {tr("msg-complete-with")}<kbd className="rounded border bg-muted px-1 font-mono">{tr("msg-ctrl-space")}</kbd>
+          {tr("msg-complete-with")}
+          <kbd className="rounded border bg-muted px-1 font-mono">{tr("msg-ctrl-space")}</kbd>
         </span>
       </div>
       <p className="sr-only" id={descriptionId}>
-        {tr("msg-steel-code-editor-suggestions-may-appear-while-typing-u")}</p>
+        {tr("msg-steel-code-editor-suggestions-may-appear-while-typing-u")}
+      </p>
 
       <div
         className={cn(
           "relative isolate max-w-full rounded-md border bg-background shadow-xs",
           "focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
-          disabled && "opacity-60",
+          disabled && "opacity-60"
         )}
       >
-        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-11 overflow-hidden rounded-l-md border-r bg-muted/45">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-11 overflow-hidden rounded-l-md border-r bg-muted/45"
+        >
           <div className="py-3 font-mono text-xs leading-5 text-muted-foreground" ref={gutterRef}>
             {Array.from({ length: lineCount }, (_, index) => {
               const line = index + 1;
@@ -343,7 +347,7 @@ export function SteelEditor({
                     <span
                       className={cn(
                         "absolute left-1.5 top-[0.45rem] size-1.5 rounded-full",
-                        severityPresentation[severity].dot,
+                        severityPresentation[severity].dot
                       )}
                     />
                   ) : null}
@@ -374,7 +378,7 @@ export function SteelEditor({
           className={cn(
             "relative z-20 block min-h-72 w-full max-w-full resize-none overflow-x-auto overflow-y-hidden bg-transparent py-3 pl-[3.5rem] pr-3",
             "whitespace-pre font-mono text-sm leading-5 text-transparent caret-foreground outline-none placeholder:text-muted-foreground/60",
-            "selection:bg-primary/25 disabled:cursor-not-allowed",
+            "selection:bg-primary/25 disabled:cursor-not-allowed"
           )}
           disabled={disabled}
           id={editorId}
@@ -413,7 +417,7 @@ export function SteelEditor({
                 className={cn(
                   "flex w-full items-start justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-sm",
                   "hover:bg-accent hover:text-accent-foreground",
-                  index === boundedCompletion && "bg-accent text-accent-foreground",
+                  index === boundedCompletion && "bg-accent text-accent-foreground"
                 )}
                 id={`${completionId}-${index}`}
                 key={`${completion.label}:${completion.replacement.start}:${index}`}
@@ -423,7 +427,9 @@ export function SteelEditor({
                 tabIndex={-1}
                 type="button"
               >
-                <code className="min-w-0 overflow-hidden text-ellipsis font-mono font-medium">{completion.label}</code>
+                <code className="min-w-0 overflow-hidden text-ellipsis font-mono font-medium">
+                  {completion.label}
+                </code>
                 <span className="truncate text-xs text-muted-foreground">{completion.detail}</span>
               </button>
             ))}
@@ -431,9 +437,7 @@ export function SteelEditor({
         ) : null}
       </div>
 
-      <div className="sr-only" id={diagnosticsId} role="status" aria-live="polite">
-        {status}
-      </div>
+      <div className="sr-only" id={diagnosticsId} role="status" aria-live="polite">{status}</div>
 
       <div className="space-y-1" aria-label={tr("msg-steel-diagnostics")}>
         {analysis.diagnostics.length === 0 ? (
@@ -450,15 +454,21 @@ export function SteelEditor({
                   aria-hidden="true"
                   className={cn(
                     "mt-px flex size-4 shrink-0 items-center justify-center rounded-full border font-bold leading-none",
-                    presentation.text,
+                    presentation.text
                   )}
                 >
                   {presentation.icon}
                 </span>
                 <p className="min-w-0 break-words">
                   <span className={cn("font-medium", presentation.text)}>
-                    {tr(presentation.labelKey)} {tr("msg-line")}{diagnostic.startPosition.line}{tr("msg-column")}{diagnostic.startPosition.column}
-                  </span>{" "}
+                    {tr(presentation.labelKey)}
+                    {" "}
+                    {tr("msg-line")}
+                    {diagnostic.startPosition.line}
+                    {tr("msg-column")}
+                    {diagnostic.startPosition.column}
+                  </span>
+                  {" "}
                   <span className="text-foreground/85">{diagnostic.message}</span>
                 </p>
               </div>

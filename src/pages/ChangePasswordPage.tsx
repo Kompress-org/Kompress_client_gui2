@@ -31,15 +31,35 @@ export default function ChangePasswordPage() {
         <h1 className="text-2xl font-bold tracking-tight">{tr("password-title")}</h1>
         <p className="text-sm text-muted-foreground">{tr("gui-update-your-account-password")}</p>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-      {ok && <Alert><AlertDescription>{ok}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {ok && (
+        <Alert>
+          <AlertDescription>{ok}</AlertDescription>
+        </Alert>
+      )}
       <Card>
-        <CardHeader><CardTitle>{tr("nav-password")}</CardTitle><CardDescription>{tr("settings-change-password-description")}</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle>{tr("nav-password")}</CardTitle>
+          <CardDescription>{tr("settings-change-password-description")}</CardDescription>
+        </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-3">
-            <div className="space-y-2"><Label>{tr("field-current-password")}</Label><Input type="password" value={current} onChange={(e)=>setCurrent(e.target.value)} /></div>
-            <div className="space-y-2"><Label>{tr("field-new-password")}</Label><Input type="password" value={next} onChange={(e)=>setNext(e.target.value)} /></div>
-            <div className="space-y-2"><Label>{tr("field-confirm-new-password")}</Label><Input type="password" value={confirm} onChange={(e)=>setConfirm(e.target.value)} /></div>
+            <div className="space-y-2">
+              <Label>{tr("field-current-password")}</Label>
+              <Input type="password" value={current} onChange={(e)=>setCurrent(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>{tr("field-new-password")}</Label>
+              <Input type="password" value={next} onChange={(e)=>setNext(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>{tr("field-confirm-new-password")}</Label>
+              <Input type="password" value={confirm} onChange={(e)=>setConfirm(e.target.value)} />
+            </div>
             <Button type="submit" disabled={busy}>{busy?tr("msg-saving"):tr("msg-change-password")}</Button>
           </form>
         </CardContent>

@@ -216,12 +216,18 @@ export function InvoiceTemplateMappingEditor(props: Props) {
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle>{props.heading}</CardTitle>
           <Badge variant="secondary">{props.templateVersionLabel}</Badge>
-          <Badge variant="outline">{tr("invoice-mapping-field-count", { count: String(props.fieldPaths.length) })}</Badge>
+          <Badge variant="outline">
+            {tr("invoice-mapping-field-count", { count: String(props.fieldPaths.length) })}
+          </Badge>
         </div>
         <CardDescription>{tr("invoice-mapping-description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {localError && <Alert variant="destructive"><AlertDescription>{localError}</AlertDescription></Alert>}
+        {localError && (
+          <Alert variant="destructive">
+            <AlertDescription>{localError}</AlertDescription>
+          </Alert>
+        )}
         {draft.tables.map((table) => {
           const parentTable = table.parentScope === null ? null : draft.tables.find((candidate) => candidate.scope === table.parentScope);
           const regularColumns = table.columns.filter((column) => !column.parentLink && baseType(column.fieldType) !== "accounting");
@@ -252,109 +258,311 @@ export function InvoiceTemplateMappingEditor(props: Props) {
             <div key={table.scope || "root"} className="space-y-3 rounded-lg border p-3">
               <div className="flex flex-wrap items-end gap-2">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <Label>{table.scope ? tr("invoice-mapping-scope", { scope: table.scope }) : tr("invoice-mapping-root-scope")}</Label>
-                  <Input value={table.tableName} disabled={!table.scope} onChange={(event) => updateTable(table.scope, (current) => ({ ...current, tableName: event.target.value }))} />
+                  <Label>
+                    {table.scope ? tr("invoice-mapping-scope", { scope: table.scope }) : tr("invoice-mapping-root-scope")}
+                  </Label>
+                  <Input
+                    value={table.tableName}
+                    disabled={!table.scope}
+                    onChange={(event) => updateTable(table.scope, (current) => ({ ...current, tableName: event.target.value }))}
+                  />
                 </div>
-                <Badge variant="outline">{tr("invoice-mapping-column-count", { count: String(table.columns.length) })}</Badge>
+                <Badge variant="outline">
+                  {tr("invoice-mapping-column-count", { count: String(table.columns.length) })}
+                </Badge>
               </div>
 
-              {grouped.size > 0 && <div className="space-y-3">
-                <Label>{tr("invoice-source-records")}</Label>
-                {[...grouped].map(([group, bindings]) => {
-                  const key = sourceGroupKey(table.scope, group);
-                  const selectedSource = sourceTableByGroup[key] ?? "";
-                  const sourceTable = props.sourceTables.find((candidate) => candidate.name === selectedSource);
-                  return <div key={group} className="space-y-2 rounded-md border bg-background p-3">
-                    <div className="grid items-end gap-2 md:grid-cols-[minmax(10rem,0.7fr)_minmax(12rem,1fr)]">
-                      <div><p className="text-sm font-medium"><code>{group}.*</code></p><p className="text-xs text-muted-foreground">{tr("invoice-source-record-description")}</p></div>
-                      <div className="space-y-1"><Label>{tr("invoice-source-table")}</Label><Select value={selectedSource || "__none__"} onValueChange={(value) => selectSourceTable(table.scope, group, value)}><SelectTrigger><SelectValue placeholder={tr("invoice-source-table-placeholder")} /></SelectTrigger><SelectContent><SelectItem value="__none__">{tr("invoice-source-no-table")}</SelectItem>{props.sourceTables.filter((candidate) => candidate.name !== table.tableName).map((candidate) => <SelectItem key={candidate.name} value={candidate.name}>{candidate.name}</SelectItem>)}</SelectContent></Select></div>
-                    </div>
-                    {sourceTable && <div className="space-y-1.5">{bindings.map((binding) => {
-                      const leaf = relativeFieldSegments(binding.fieldPath, table.scope).at(-1) ?? binding.fieldPath;
-                      const value = binding.sourceTableName === sourceTable.name ? binding.sourceColumnName : "__local__";
-                      return <div key={binding.fieldPath} className="grid items-center gap-2 md:grid-cols-[minmax(12rem,1fr)_auto_minmax(12rem,1fr)]"><code className="break-all rounded bg-muted px-2 py-1 text-xs">{binding.fieldPath}</code><span className="text-xs text-muted-foreground">→</span><Select value={value} onValueChange={(selected) => selectSourceColumn(table.scope, group, binding.fieldPath, selected)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__local__">{tr("invoice-source-create-local", { column: leaf })}</SelectItem>{sourceTable.columns.map((column) => <SelectItem key={column.name} value={column.name}>{sourceTable.name}.{column.name}</SelectItem>)}</SelectContent></Select></div>;
-                    })}</div>}
-                  </div>;
-                })}
-              </div>}
+              {grouped.size > 0 && (
+                <div className="space-y-3">
+                  <Label>{tr("invoice-source-records")}</Label>
+                  {[...grouped].map(([group, bindings]) => {
+                    const key = sourceGroupKey(table.scope, group);
+                    const selectedSource = sourceTableByGroup[key] ?? "";
+                    const sourceTable = props.sourceTables.find((candidate) => candidate.name === selectedSource);
+                    return (
+                      <div key={group} className="space-y-2 rounded-md border bg-background p-3">
+                        <div
+                          className="grid items-end gap-2 md:grid-cols-[minmax(10rem,0.7fr)_minmax(12rem,1fr)]"
+                        >
+                          <div>
+                            <p className="text-sm font-medium">
+                              <code>{group}.*</code>
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {tr("invoice-source-record-description")}
+                            </p>
+                          </div>
+                          <div className="space-y-1">
+                            <Label>{tr("invoice-source-table")}</Label>
+                            <Select
+                              value={selectedSource || "__none__"}
+                              onValueChange={(value) => selectSourceTable(table.scope, group, value)}
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder={tr("invoice-source-table-placeholder")} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__none__">{tr("invoice-source-no-table")}</SelectItem>
+                                {props.sourceTables.filter((candidate) => candidate.name !== table.tableName).map((candidate) => (
+                                  <SelectItem key={candidate.name} value={candidate.name}>
+                                    {candidate.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                        {sourceTable && (
+                          <div className="space-y-1.5">
+                            {bindings.map((binding) => {
+                              const leaf = relativeFieldSegments(binding.fieldPath, table.scope).at(-1) ?? binding.fieldPath;
+                              const value = binding.sourceTableName === sourceTable.name ? binding.sourceColumnName : "__local__";
+                              return (
+                                <div
+                                  key={binding.fieldPath}
+                                  className="grid items-center gap-2 md:grid-cols-[minmax(12rem,1fr)_auto_minmax(12rem,1fr)]"
+                                >
+                                  <code className="break-all rounded bg-muted px-2 py-1 text-xs">
+                                    {binding.fieldPath}
+                                  </code>
+                                  <span className="text-xs text-muted-foreground">→</span>
+                                  <Select
+                                    value={value}
+                                    onValueChange={(selected) => selectSourceColumn(table.scope, group, binding.fieldPath, selected)}
+                                  >
+                                    <SelectTrigger>
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="__local__">
+                                        {tr("invoice-source-create-local", { column: leaf })}
+                                      </SelectItem>
+                                      {sourceTable.columns.map((column) => (
+                                        <SelectItem key={column.name} value={column.name}>
+                                          {sourceTable.name}
+                                          .
+                                          {column.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="space-y-2">
                 {table.columns.map((column) => {
                   const type = baseType(column.fieldType);
                   return (
-                    <div key={column.id} className="grid gap-2 rounded-md bg-muted/30 p-2 md:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(7rem,0.8fr)_auto]">
-                      <Input value={column.name} onChange={(event) => updateColumn(table.scope, column.id, (current) => ({ ...current, name: event.target.value }))} placeholder={tr("gui-column-name")} />
+                    <div
+                      key={column.id}
+                      className="grid gap-2 rounded-md bg-muted/30 p-2 md:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(7rem,0.8fr)_auto]"
+                    >
+                      <Input
+                        value={column.name}
+                        onChange={(event) => updateColumn(table.scope, column.id, (current) => ({ ...current, name: event.target.value }))}
+                        placeholder={tr("gui-column-name")}
+                      />
                       {column.parentLink ? <Input value={`link(${parentTable?.tableName ?? ""})`} disabled /> : (
-                        <Select value={type} onValueChange={(value) => changeColumnType(table.scope, column, value)}>
-                          <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                          <SelectContent>{availableTypes.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate.toLocaleUpperCase()}</SelectItem>)}</SelectContent>
+                        <Select
+                          value={type}
+                          onValueChange={(value) => changeColumnType(table.scope, column, value)}
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {availableTypes.map((candidate) => (
+                              <SelectItem key={candidate} value={candidate}>
+                                {candidate.toLocaleUpperCase()}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
                         </Select>
                       )}
                       {type === "link" && !column.parentLink ? (
-                        <Select value={linkTarget(column.fieldType)} onValueChange={(target) => updateColumn(table.scope, column.id, (current) => ({ ...current, fieldType: `link(${target})` }))}>
-                          <SelectTrigger className="w-full"><SelectValue placeholder={tr("import-target-tables")} /></SelectTrigger>
-                          <SelectContent>{availableLinkTargets.filter((target) => target !== table.tableName).map((target) => <SelectItem key={target} value={target}>{target}</SelectItem>)}</SelectContent>
+                        <Select
+                          value={linkTarget(column.fieldType)}
+                          onValueChange={(target) => updateColumn(table.scope, column.id, (current) => ({ ...current, fieldType: `link(${target})` }))}
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder={tr("import-target-tables")} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {availableLinkTargets.filter((target) => target !== table.tableName).map((target) => (
+                              <SelectItem key={target} value={target}>{target}</SelectItem>
+                            ))}
+                          </SelectContent>
                         </Select>
-                      ) : ["money", "accounting"].includes(type) ? <Input value={column.currency} maxLength={3} onChange={(event) => updateColumn(table.scope, column.id, (current) => ({ ...current, currency: event.target.value.toLocaleUpperCase() }))} placeholder={tr("td-currency")} /> : <span />}
+                      ) : ["money", "accounting"].includes(type) ? (
+                        <Input
+                          value={column.currency}
+                          maxLength={3}
+                          onChange={(event) => updateColumn(table.scope, column.id, (current) => ({ ...current, currency: event.target.value.toLocaleUpperCase() }))}
+                          placeholder={tr("td-currency")}
+                        />
+                      ) : <span />}
                       <div className="flex flex-wrap items-center justify-end gap-2">
-                        <Label className="flex items-center gap-1 text-xs"><Checkbox checked={column.required} disabled={column.parentLink || ["accounting", "accounting_transfer"].includes(type)} onCheckedChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, required: !!value }))} />{tr("td-required")}</Label>
-                        <Label className="flex items-center gap-1 text-xs"><Checkbox checked={column.indexed} disabled={column.parentLink || ["link", "accounting", "accounting_transfer"].includes(type)} onCheckedChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, indexed: !!value }))} />{tr("td-col-indexed")}</Label>
-                        {!column.parentLink && !["accounting", "accounting_transfer"].includes(type) && <Label className="flex items-center gap-1 text-xs"><Checkbox checked={column.quantityLedger} onCheckedChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, quantityLedger: !!value }))} />{tr("td-quantity-ledger")}</Label>}
-                        {["money", "accounting"].includes(type) && <Label className="flex items-center gap-1 text-xs"><Checkbox checked={column.rounded} onCheckedChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, rounded: !!value }))} />{tr("gui-half-up-rounding")}</Label>}
-                        {type === "boolean" && <Select value={String(column.booleanLedger)} onValueChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, booleanLedger: Number(value) }))}><SelectTrigger size="sm"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="0">—</SelectItem><SelectItem value="1">ANY</SelectItem><SelectItem value="2">ALL</SelectItem></SelectContent></Select>}
-                        {!column.parentLink && <Button type="button" size="sm" variant="ghost" onClick={() => removeColumn(table.scope, column)}>{tr("common-remove")}</Button>}
+                        <Label className="flex items-center gap-1 text-xs">
+                          <Checkbox
+                            checked={column.required}
+                            disabled={column.parentLink || ["accounting", "accounting_transfer"].includes(type)}
+                            onCheckedChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, required: !!value }))}
+                          />
+                          {tr("td-required")}
+                        </Label>
+                        <Label className="flex items-center gap-1 text-xs">
+                          <Checkbox
+                            checked={column.indexed}
+                            disabled={column.parentLink || ["link", "accounting", "accounting_transfer"].includes(type)}
+                            onCheckedChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, indexed: !!value }))}
+                          />
+                          {tr("td-col-indexed")}
+                        </Label>
+                        {!column.parentLink && !["accounting", "accounting_transfer"].includes(type) && (
+                          <Label className="flex items-center gap-1 text-xs">
+                            <Checkbox
+                              checked={column.quantityLedger}
+                              onCheckedChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, quantityLedger: !!value }))}
+                            />
+                            {tr("td-quantity-ledger")}
+                          </Label>
+                        )}
+                        {["money", "accounting"].includes(type) && (
+                          <Label className="flex items-center gap-1 text-xs">
+                            <Checkbox
+                              checked={column.rounded}
+                              onCheckedChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, rounded: !!value }))}
+                            />
+                            {tr("gui-half-up-rounding")}
+                          </Label>
+                        )}
+                        {type === "boolean" && (
+                          <Select
+                            value={String(column.booleanLedger)}
+                            onValueChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, booleanLedger: Number(value) }))}
+                          >
+                            <SelectTrigger size="sm">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="0">—</SelectItem>
+                              <SelectItem value="1">ANY</SelectItem>
+                              <SelectItem value="2">ALL</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        )}
+                        {!column.parentLink && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => removeColumn(table.scope, column)}
+                          >
+                            {tr("common-remove")}
+                          </Button>
+                        )}
                       </div>
                     </div>
                   );
                 })}
-                <Button type="button" size="sm" variant="outline" onClick={() => addColumn(table.scope)}>{tr("invoice-mapping-add-column")}</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => addColumn(table.scope)}>
+                  {tr("invoice-mapping-add-column")}
+                </Button>
               </div>
 
               <div className="space-y-2">
                 <Label>{tr("builder-row-display")}</Label>
-                <p className="text-sm leading-relaxed text-muted-foreground">{tr("builder-row-display-hint").replace(/<\/?code>/g, "")}</p>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {tr("builder-row-display-hint").replace(/<\/?code>/g, "")}
+                </p>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
-                    <Checkbox checked={rowDisplayColumns.length === 0} onCheckedChange={() => toggleRowDisplay(table.scope, "id")} />
+                  <Label
+                    className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                  >
+                    <Checkbox
+                      checked={rowDisplayColumns.length === 0}
+                      onCheckedChange={() => toggleRowDisplay(table.scope, "id")}
+                    />
                     <code className="font-mono font-semibold">id</code>
                   </Label>
                   {rowDisplayCandidates.map((name) => {
                     const position = rowDisplayColumns.indexOf(name);
                     return (
-                      <Label key={name} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
-                        <Checkbox checked={position !== -1} onCheckedChange={() => toggleRowDisplay(table.scope, name)} />
-                        <code className="min-w-0 flex-1 truncate font-mono font-semibold" title={name}>{name}</code>
-                        {position !== -1 && <Badge variant="secondary" className="tabular-nums">{position + 1}</Badge>}
+                      <Label
+                        key={name}
+                        className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                      >
+                        <Checkbox
+                          checked={position !== -1}
+                          onCheckedChange={() => toggleRowDisplay(table.scope, name)}
+                        />
+                        <code className="min-w-0 flex-1 truncate font-mono font-semibold" title={name}>
+                          {name}
+                        </code>
+                        {position !== -1 && (
+                          <Badge variant="secondary" className="tabular-nums">{position + 1}</Badge>
+                        )}
                       </Label>
                     );
                   })}
                 </div>
               </div>
 
-              {fields.length > 0 && <div className="space-y-2">
-                <Label>{tr("invoice-mapping-fields")}</Label>
-                {fields.map((binding) => {
-                  const value = binding.accountingRole ? `accounting:${binding.accountingRole}` : binding.columnId ? `column:${binding.columnId}` : "unassigned";
-                  return (
-                    <div key={binding.fieldPath} className="grid items-center gap-2 md:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)]">
-                      <code className="break-all rounded bg-muted px-2 py-1 text-xs">{binding.fieldPath}</code>
-                      <Select value={value} onValueChange={(selected) => setBinding(binding.fieldPath, selected)}>
-                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="unassigned">{tr("invoice-mapping-unassigned")}</SelectItem>
-                          {regularColumns.map((column) => <SelectItem key={column.id} value={`column:${column.id}`}>{column.name || tr("invoice-mapping-unnamed-column")}</SelectItem>)}
-                          {hasAccounting && ACCOUNTING_ROLES.map((role) => <SelectItem key={role.value} value={`accounting:${role.value}`}>ACCOUNTING · {role.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  );
-                })}
-              </div>}
+              {fields.length > 0 && (
+                <div className="space-y-2">
+                  <Label>{tr("invoice-mapping-fields")}</Label>
+                  {fields.map((binding) => {
+                    const value = binding.accountingRole ? `accounting:${binding.accountingRole}` : binding.columnId ? `column:${binding.columnId}` : "unassigned";
+                    return (
+                      <div
+                        key={binding.fieldPath}
+                        className="grid items-center gap-2 md:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)]"
+                      >
+                        <code className="break-all rounded bg-muted px-2 py-1 text-xs">
+                          {binding.fieldPath}
+                        </code>
+                        <Select
+                          value={value}
+                          onValueChange={(selected) => setBinding(binding.fieldPath, selected)}
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="unassigned">{tr("invoice-mapping-unassigned")}</SelectItem>
+                            {regularColumns.map((column) => (
+                              <SelectItem key={column.id} value={`column:${column.id}`}>
+                                {column.name || tr("invoice-mapping-unnamed-column")}
+                              </SelectItem>
+                            ))}
+                            {hasAccounting && ACCOUNTING_ROLES.map((role) => (
+                              <SelectItem key={role.value} value={`accounting:${role.value}`}>
+                                {"ACCOUNTING · "}
+                                {role.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" disabled={props.busy} onClick={submit}>{props.busy ? tr("msg-working") : props.submitLabel}</Button>
+          <Button type="button" disabled={props.busy} onClick={submit}>
+            {props.busy ? tr("msg-working") : props.submitLabel}
+          </Button>
           <p className="text-xs text-muted-foreground">{tr("invoice-mapping-submit-note")}</p>
         </div>
       </CardContent>

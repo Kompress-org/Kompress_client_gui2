@@ -385,19 +385,49 @@ export default function SettingsPage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold tracking-tight">{t("settings-title")}</h1>
           <p className="text-sm text-muted-foreground">{t("settings-description")}</p>
-          <p className={`mt-1 text-xs ${isDirty ? "font-medium text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
+          <p
+            className={`mt-1 text-xs ${isDirty ? "font-medium text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}
+          >
             {!loaded ? (settingsLoadError ? t("settings-unavailable") : t("settings-loading")) : isDirty ? t("settings-unsaved") : t("settings-saved")}
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
-          <Button className="flex-1 sm:flex-none" variant="outline" disabled={!isDirty || saving} onClick={discardSettings}>{t("common-discard")}</Button>
-          <Button className="flex-1 sm:flex-none" disabled={!isDirty || saving} onClick={() => void persistSettings()}>{saving ? t("common-saving") : t("settings-save-changes")}</Button>
+          <Button
+            className="flex-1 sm:flex-none"
+            variant="outline"
+            disabled={!isDirty || saving}
+            onClick={discardSettings}
+          >
+            {t("common-discard")}
+          </Button>
+          <Button
+            className="flex-1 sm:flex-none"
+            disabled={!isDirty || saving}
+            onClick={() => void persistSettings()}
+          >
+            {saving ? t("common-saving") : t("settings-save-changes")}
+          </Button>
         </div>
       </div>
 
-      {settingsLoadError && <Alert variant="destructive"><AlertDescription className="break-words">{tr("msg-settings-could-not-be-loaded-so-no-configuration-change")}{settingsLoadError}</AlertDescription></Alert>}
+      {settingsLoadError && (
+        <Alert variant="destructive">
+          <AlertDescription className="break-words">
+            {tr("msg-settings-could-not-be-loaded-so-no-configuration-change")}
+            {settingsLoadError}
+          </AlertDescription>
+        </Alert>
+      )}
 
-      <Tabs value={activeTab} onValueChange={(value) => { const tab = settingsTabFromQuery(value); setActiveTab(tab); setSearchParams(tab === "appearance" ? {} : { tab }); }} className="w-full">
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => {
+          const tab = settingsTabFromQuery(value);
+          setActiveTab(tab);
+          setSearchParams(tab === "appearance" ? {} : { tab });
+        }}
+        className="w-full"
+      >
         <TabsList className="h-auto max-w-full flex-wrap">
           <TabsTrigger value="appearance">{t("settings-tab-appearance")}</TabsTrigger>
           <TabsTrigger value="record">{t("settings-tab-record")}</TabsTrigger>
@@ -408,32 +438,103 @@ export default function SettingsPage() {
 
         <TabsContent value="appearance" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>{tr("gui-theme")}</CardTitle><CardDescription>{tr("gui-select-a-theme-to-preview-it-immediately-it-is-only-per")}</CardDescription></CardHeader>
+            <CardHeader>
+              <CardTitle>{tr("gui-theme")}</CardTitle>
+              <CardDescription>
+                {tr("gui-select-a-theme-to-preview-it-immediately-it-is-only-per")}
+              </CardDescription>
+            </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
-                <Input placeholder={tr("gui-search-themes")} value={themeSearch} onChange={(event) => setThemeSearch(event.target.value)} className="w-full min-w-0 sm:max-w-xs" />
-                <span className="min-w-0 break-words text-xs text-muted-foreground">{tr("msg-showing")}{filteredCurated.length} {tr("msg-featured")}{showAllThemes ? tr("dynamic-length-more", { length: filteredExtra.length }) : ""} {tr("msg-saved-2")}<span className="break-all font-medium text-foreground">{saved.theme}</span></span>
+                <Input
+                  placeholder={tr("gui-search-themes")}
+                  value={themeSearch}
+                  onChange={(event) => setThemeSearch(event.target.value)}
+                  className="w-full min-w-0 sm:max-w-xs"
+                />
+                <span className="min-w-0 break-words text-xs text-muted-foreground">
+                  {tr("msg-showing")}
+                  {filteredCurated.length}
+                  {" "}
+                  {tr("msg-featured")}
+                  {showAllThemes ? tr("dynamic-length-more", { length: filteredExtra.length }) : ""}
+                  {" "}
+                  {tr("msg-saved-2")}
+                  <span className="break-all font-medium text-foreground">{saved.theme}</span>
+                </span>
               </div>
-              {themeChanged && <Alert><AlertDescription>{tr("gui-previewing")}<span className="font-medium">{draft.theme}</span>{tr("gui-save-changes-to-keep-it-or-discard-to-return-to")}<span className="font-medium">{saved.theme}</span>.</AlertDescription></Alert>}
+              {themeChanged && (
+                <Alert>
+                  <AlertDescription>
+                    {tr("gui-previewing")}
+                    <span className="font-medium">{draft.theme}</span>
+                    {tr("gui-save-changes-to-keep-it-or-discard-to-return-to")}
+                    <span className="font-medium">{saved.theme}</span>
+                    .
+                  </AlertDescription>
+                </Alert>
+              )}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
-                {filteredCurated.map((theme) => <ThemePreviewCard key={theme.id} id={theme.id} label={theme.label} blurb={theme.blurb} swatches={theme.swatches} selected={saved.theme === theme.id} active={draft.theme === theme.id} onSelect={() => previewTheme(theme.id)} />)}
+                {filteredCurated.map((theme) => (
+                  <ThemePreviewCard
+                    key={theme.id}
+                    id={theme.id}
+                    label={theme.label}
+                    blurb={theme.blurb}
+                    swatches={theme.swatches}
+                    selected={saved.theme === theme.id}
+                    active={draft.theme === theme.id}
+                    onSelect={() => previewTheme(theme.id)}
+                  />
+                ))}
               </div>
-              {filteredCurated.length === 0 && <p className="text-sm text-muted-foreground">{tr("msg-no-featured-themes-match")}{themeSearch}”.</p>}
+              {filteredCurated.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  {tr("msg-no-featured-themes-match")}
+                  {themeSearch}
+                  ”.
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>{showAllThemes ? tr("msg-hide-all-themes") : tr("dynamic-show-all-themes-length", { length: extraThemes.length })}</Button>
-                <span className="text-xs text-muted-foreground">{tr("gui-additional-themes-from-your-local-theme-directory")}</span>
+                <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>
+                  {showAllThemes ? tr("msg-hide-all-themes") : tr("dynamic-show-all-themes-length", { length: extraThemes.length })}
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  {tr("gui-additional-themes-from-your-local-theme-directory")}
+                </span>
               </div>
               {showAllThemes && (
                 <div className="space-y-2">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("gui-all-themes")}</div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {tr("gui-all-themes")}
+                  </div>
                   <div className="grid max-h-[320px] grid-cols-2 gap-2 overflow-auto p-1 md:grid-cols-4">
-                    {filteredExtra.map((id) => <Button type="button" variant="outline" size="xs" key={id} onClick={() => previewTheme(id)} className={`h-auto justify-start truncate px-2 py-1.5 font-mono ${saved.theme === id ? "border-primary" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-primary" : ""}`} title={tr("theme-preview", { theme: id })}>{id}</Button>)}
-                    {filteredExtra.length === 0 && <span className="col-span-full text-xs text-muted-foreground">{tr("gui-no-themes-match")}</span>}
+                    {filteredExtra.map((id) => (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        key={id}
+                        onClick={() => previewTheme(id)}
+                        className={`h-auto justify-start truncate px-2 py-1.5 font-mono ${saved.theme === id ? "border-primary" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-primary" : ""}`}
+                        title={tr("theme-preview", { theme: id })}
+                      >
+                        {id}
+                      </Button>
+                    ))}
+                    {filteredExtra.length === 0 && (
+                      <span className="col-span-full text-xs text-muted-foreground">
+                        {tr("gui-no-themes-match")}
+                      </span>
+                    )}
                   </div>
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/20 p-3">
-                <div className="h-10 flex-1 rounded" style={{ background: "var(--background)", border: "1px solid var(--border)" }} />
+                <div
+                  className="h-10 flex-1 rounded"
+                  style={{ background: "var(--background)", border: "1px solid var(--border)" }}
+                />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--primary)" }} />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--muted)" }} />
                 <span className="text-xs text-muted-foreground">{tr("gui-live-preview")}</span>
@@ -442,30 +543,60 @@ export default function SettingsPage() {
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>{tr("gui-typography")}</CardTitle><CardDescription>{tr("gui-choose-how-text-is-displayed-throughout-the-application")}</CardDescription></CardHeader>
+            <CardHeader>
+              <CardTitle>{tr("gui-typography")}</CardTitle>
+              <CardDescription>
+                {tr("gui-choose-how-text-is-displayed-throughout-the-application")}
+              </CardDescription>
+            </CardHeader>
             <CardContent className="max-w-md space-y-4">
               <div className="space-y-2">
                 <Label>{tr("gui-font-family")}</Label>
-                <Select value={draft.fontFamily || "default"} onValueChange={(value) => updateDraft({ fontFamily: value === "default" ? "" : value })}>
-                  <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={tr("gui-default")} /></SelectTrigger>
-                  <SelectContent><SelectItem value="default">{tr("gui-default")}</SelectItem><SelectItem value="sans-serif">{tr("gui-sans-serif")}</SelectItem><SelectItem value="serif">{tr("gui-serif")}</SelectItem><SelectItem value="monospace">{tr("gui-monospace")}</SelectItem></SelectContent>
+                <Select
+                  value={draft.fontFamily || "default"}
+                  onValueChange={(value) => updateDraft({ fontFamily: value === "default" ? "" : value })}
+                >
+                  <SelectTrigger className="w-full min-w-0">
+                    <SelectValue placeholder={tr("gui-default")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="default">{tr("gui-default")}</SelectItem>
+                    <SelectItem value="sans-serif">{tr("gui-sans-serif")}</SelectItem>
+                    <SelectItem value="serif">{tr("gui-serif")}</SelectItem>
+                    <SelectItem value="monospace">{tr("gui-monospace")}</SelectItem>
+                  </SelectContent>
                 </Select>
               </div>
               <div className="space-y-2">
                 <Label>{tr("msg-font-size")}</Label>
-                <Select value={String(draft.fontSize)} onValueChange={(value) => updateDraft({ fontSize: Number(value) })}>
-                  <SelectTrigger className="w-24"><SelectValue /></SelectTrigger>
-                  <SelectContent>{fontSizeOptions.map((fontSize) => <SelectItem key={fontSize} value={String(fontSize)}>{fontSize}</SelectItem>)}</SelectContent>
+                <Select
+                  value={String(draft.fontSize)}
+                  onValueChange={(value) => updateDraft({ fontSize: Number(value) })}
+                >
+                  <SelectTrigger className="w-24">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {fontSizeOptions.map((fontSize) => (
+                      <SelectItem key={fontSize} value={String(fontSize)}>{fontSize}</SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>{tr("gui-rendering")}</CardTitle><CardDescription>{tr("gui-configure-how-the-application-draws-its-interface")}</CardDescription></CardHeader>
+            <CardHeader>
+              <CardTitle>{tr("gui-rendering")}</CardTitle>
+              <CardDescription>{tr("gui-configure-how-the-application-draws-its-interface")}</CardDescription>
+            </CardHeader>
             <CardContent className="max-w-md">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-                <div className="min-w-0"><div className="text-sm font-medium">{tr("gui-gpu-renderer")}</div><div className="text-xs text-muted-foreground">{tr("gui-takes-effect-after-restart")}</div></div>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">{tr("gui-gpu-renderer")}</div>
+                  <div className="text-xs text-muted-foreground">{tr("gui-takes-effect-after-restart")}</div>
+                </div>
                 <Switch checked={draft.gpu} onCheckedChange={(gpu) => updateDraft({ gpu })} />
               </div>
             </CardContent>
@@ -474,14 +605,32 @@ export default function SettingsPage() {
 
         <TabsContent value="record" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>{tr("gui-record-navigation")}</CardTitle><CardDescription>{tr("gui-choose-how-the-record-page-numbers-rows-these-settings-")}</CardDescription></CardHeader>
+            <CardHeader>
+              <CardTitle>{tr("gui-record-navigation")}</CardTitle>
+              <CardDescription>
+                {tr("gui-choose-how-the-record-page-numbers-rows-these-settings-")}
+              </CardDescription>
+            </CardHeader>
             <CardContent className="max-w-lg space-y-5">
-              {recordSettingsError && <Alert variant="destructive"><AlertDescription className="break-words">{recordSettingsError}</AlertDescription></Alert>}
+              {recordSettingsError && (
+                <Alert variant="destructive">
+                  <AlertDescription className="break-words">{recordSettingsError}</AlertDescription>
+                </Alert>
+              )}
               <div className="space-y-2">
                 <Label>{tr("gui-default-for-all-tables")}</Label>
-                <Select value={recordGlobalMode} disabled={recordSettingsBusy} onValueChange={(value: "id" | "position") => void updateGlobalRecordMode(value)}>
-                  <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="id">{tr("gui-id-stable-row-ids-gaps-remain")}</SelectItem><SelectItem value="position">{tr("gui-position-contiguous-visible-rows")}</SelectItem></SelectContent>
+                <Select
+                  value={recordGlobalMode}
+                  disabled={recordSettingsBusy}
+                  onValueChange={(value: "id" | "position") => void updateGlobalRecordMode(value)}
+                >
+                  <SelectTrigger className="w-full min-w-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="id">{tr("gui-id-stable-row-ids-gaps-remain")}</SelectItem>
+                    <SelectItem value="position">{tr("gui-position-contiguous-visible-rows")}</SelectItem>
+                  </SelectContent>
                 </Select>
               </div>
               <div className="space-y-2 border-t pt-4">
@@ -489,17 +638,37 @@ export default function SettingsPage() {
                 {recordPath ? (
                   <>
                     <div className="break-all font-mono text-xs text-muted-foreground">{recordPath}</div>
-                    <Select value={recordTableMode} disabled={recordSettingsBusy} onValueChange={(value: "inherit" | "id" | "position") => void updateTableRecordMode(value)}>
-                      <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
+                    <Select
+                      value={recordTableMode}
+                      disabled={recordSettingsBusy}
+                      onValueChange={(value: "inherit" | "id" | "position") => void updateTableRecordMode(value)}
+                    >
+                      <SelectTrigger className="w-full min-w-0">
+                        <SelectValue />
+                      </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="inherit">{tr("msg-use-default")}{recordNavigationModeLabel(recordGlobalMode)})</SelectItem>
+                        <SelectItem value="inherit">
+                          {tr("msg-use-default")}
+                          {recordNavigationModeLabel(recordGlobalMode)}
+                          )
+                        </SelectItem>
                         <SelectItem value="id">{tr("gui-id-stable-row-ids")}</SelectItem>
                         <SelectItem value="position">{tr("gui-position-contiguous-visible-rows")}</SelectItem>
                       </SelectContent>
                     </Select>
-                    <p className="text-xs text-muted-foreground">{tr("gui-effective-mode")}<span className="font-medium text-foreground">{recordNavigationModeLabel(recordEffectiveMode)}</span>{tr("gui-reopen-the-record-page-to-use-the-updated-mode")}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {tr("gui-effective-mode")}
+                      <span className="font-medium text-foreground">
+                        {recordNavigationModeLabel(recordEffectiveMode)}
+                      </span>
+                      {tr("gui-reopen-the-record-page-to-use-the-updated-mode")}
+                    </p>
                   </>
-                ) : <p className="text-sm text-muted-foreground">{tr("gui-select-a-table-first-then-return-here-to-set-its-overri")}</p>}
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    {tr("gui-select-a-table-first-then-return-here-to-set-its-overri")}
+                  </p>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -507,26 +676,70 @@ export default function SettingsPage() {
 
         <TabsContent value="connection" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>{tr("login-backend")}</CardTitle><CardDescription>{tr("gui-change-the-grpc-endpoint-test-the-draft-then-save-it-wi")}</CardDescription></CardHeader>
+            <CardHeader>
+              <CardTitle>{tr("login-backend")}</CardTitle>
+              <CardDescription>
+                {tr("gui-change-the-grpc-endpoint-test-the-draft-then-save-it-wi")}
+              </CardDescription>
+            </CardHeader>
             <CardContent className="max-w-lg space-y-3">
-              <div className="min-w-0 space-y-2"><Label>{tr("gui-grpc-endpoint")}</Label><Input className="w-full min-w-0" value={draft.endpoint} onChange={(event) => { updateDraft({ endpoint: event.target.value }); setConnectionResult(""); setConnectionError(""); }} placeholder={tr("gui-http-1-50051")} /></div>
-              <div className="flex flex-wrap items-center gap-3">
-                <Button variant="outline" disabled={testingConnection || !draft.endpoint.trim()} onClick={() => void testConnection()}>{testingConnection ? tr("msg-testing") : tr("msg-test-connection")}</Button>
-                {connectionResult && <span className="text-xs text-emerald-600">{tr("gui-connection-ready")}</span>}
-                {connectionError && <Alert variant="destructive"><AlertDescription>{connectionError}</AlertDescription></Alert>}
+              <div className="min-w-0 space-y-2">
+                <Label>{tr("gui-grpc-endpoint")}</Label>
+                <Input
+                  className="w-full min-w-0"
+                  value={draft.endpoint}
+                  onChange={(event) => {
+                    updateDraft({ endpoint: event.target.value });
+                    setConnectionResult("");
+                    setConnectionError("");
+                  }}
+                  placeholder={tr("gui-http-1-50051")}
+                />
               </div>
-              <div className="break-words text-xs text-muted-foreground">{tr("gui-active-endpoint")}<span className="break-all font-mono">{conn.endpoint}</span></div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  variant="outline"
+                  disabled={testingConnection || !draft.endpoint.trim()}
+                  onClick={() => void testConnection()}
+                >
+                  {testingConnection ? tr("msg-testing") : tr("msg-test-connection")}
+                </Button>
+                {connectionResult && (
+                  <span className="text-xs text-emerald-600">{tr("gui-connection-ready")}</span>
+                )}
+                {connectionError && (
+                  <Alert variant="destructive">
+                    <AlertDescription>{connectionError}</AlertDescription>
+                  </Alert>
+                )}
+              </div>
+              <div className="break-words text-xs text-muted-foreground">
+                {tr("gui-active-endpoint")}
+                <span className="break-all font-mono">{conn.endpoint}</span>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="language" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>{t("settings-tab-language")}</CardTitle><CardDescription>{t("settings-language-description")}</CardDescription></CardHeader>
+            <CardHeader>
+              <CardTitle>{t("settings-tab-language")}</CardTitle>
+              <CardDescription>{t("settings-language-description")}</CardDescription>
+            </CardHeader>
             <CardContent className="max-w-md space-y-3">
-              <Select value={draft.language} onValueChange={(language) => updateDraft({ language: language as SettingsDraft["language"] })}>
-                <SelectTrigger className="w-full min-w-0"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="en">{tr("gui-english")}</SelectItem><SelectItem value="sk">{tr("gui-slovencina")}</SelectItem><SelectItem value="cs">{tr("gui-cestina")}</SelectItem></SelectContent>
+              <Select
+                value={draft.language}
+                onValueChange={(language) => updateDraft({ language: language as SettingsDraft["language"] })}
+              >
+                <SelectTrigger className="w-full min-w-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="en">{tr("gui-english")}</SelectItem>
+                  <SelectItem value="sk">{tr("gui-slovencina")}</SelectItem>
+                  <SelectItem value="cs">{tr("gui-cestina")}</SelectItem>
+                </SelectContent>
               </Select>
             </CardContent>
           </Card>
@@ -534,19 +747,67 @@ export default function SettingsPage() {
 
         <TabsContent value="account" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>{t("settings-account")}</CardTitle><CardDescription>{t("settings-account-description", { username: auth.username, role: auth.role })}</CardDescription></CardHeader>
-            <CardContent className="space-y-3"><Button variant="destructive" onClick={async () => { if (!confirmDiscardUnsavedChanges()) return; await api.logout(); auth.clear(); ws.clearRecordBuffers(); nav("/login", { replace: true }); }}>{t("nav-sign-out")}</Button></CardContent>
+            <CardHeader>
+              <CardTitle>{t("settings-account")}</CardTitle>
+              <CardDescription>
+                {t("settings-account-description", { username: auth.username, role: auth.role })}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Button
+                variant="destructive"
+                onClick={async () => {
+                  if (!confirmDiscardUnsavedChanges()) return;
+                  await api.logout();
+                  auth.clear();
+                  ws.clearRecordBuffers();
+                  nav("/login", { replace: true });
+                }}
+              >
+                {t("nav-sign-out")}
+              </Button>
+            </CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle>{t("settings-change-password")}</CardTitle><CardDescription>{t("settings-change-password-description")}</CardDescription></CardHeader>
+            <CardHeader>
+              <CardTitle>{t("settings-change-password")}</CardTitle>
+              <CardDescription>{t("settings-change-password-description")}</CardDescription>
+            </CardHeader>
             <CardContent className="max-w-md space-y-3">
-              {pwError && <Alert variant="destructive"><AlertDescription className="break-words">{pwError}</AlertDescription></Alert>}
-              {pwOk && <Alert><AlertDescription>{pwOk}</AlertDescription></Alert>}
+              {pwError && (
+                <Alert variant="destructive">
+                  <AlertDescription className="break-words">{pwError}</AlertDescription>
+                </Alert>
+              )}
+              {pwOk && (
+                <Alert>
+                  <AlertDescription>{pwOk}</AlertDescription>
+                </Alert>
+              )}
               <form onSubmit={submitPassword} className="space-y-3">
-                <div className="space-y-2"><Label>{t("field-current-password")}</Label><Input type="password" value={pwCurrent} onChange={(event) => setPwCurrent(event.target.value)} /></div>
-                <div className="space-y-2"><Label>{t("field-new-password")}</Label><Input type="password" value={pwNext} onChange={(event) => setPwNext(event.target.value)} /></div>
-                <div className="space-y-2"><Label>{t("field-confirm-new-password")}</Label><Input type="password" value={pwConfirm} onChange={(event) => setPwConfirm(event.target.value)} /></div>
-                <Button type="submit" disabled={pwBusy}>{pwBusy ? t("common-saving") : t("settings-change-password")}</Button>
+                <div className="space-y-2">
+                  <Label>{t("field-current-password")}</Label>
+                  <Input
+                    type="password"
+                    value={pwCurrent}
+                    onChange={(event) => setPwCurrent(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>{t("field-new-password")}</Label>
+                  <Input type="password" value={pwNext} onChange={(event) => setPwNext(event.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label>{t("field-confirm-new-password")}</Label>
+                  <Input
+                    type="password"
+                    value={pwConfirm}
+                    onChange={(event) => setPwConfirm(event.target.value)}
+                  />
+                </div>
+                <Button type="submit" disabled={pwBusy}>
+                  {pwBusy ? t("common-saving") : t("settings-change-password")}
+                </Button>
               </form>
             </CardContent>
           </Card>

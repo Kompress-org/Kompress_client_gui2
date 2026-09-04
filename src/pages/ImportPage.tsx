@@ -249,44 +249,545 @@ export default function ImportPage() {
     try { setProgress(await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches))); setProgressOpen(true); }
     catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
   }
+  function changeTable(value: string) {
+    setTable(value);
+    resetPreparation();
+    if (csvData.trim()) void inspectCsv(csvData, value);
+  }
+
+  function changeDateFormat(value: string) {
+    setDateFormat(value as ImportDateFormat);
+    setPreview(null);
+  }
+
+  function changeCsvData(value: string) {
+    setCsvData(value);
+    setFileName("");
+    resetPreparation();
+  }
+
+  function allowSourceDrop(event: ReactDragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+  }
+
+  function dropSources(event: ReactDragEvent<HTMLDivElement>, destinationIndex: number) {
+    event.preventDefault();
+    const positions = event.dataTransfer.getData("text/plain")
+      .split(",")
+      .map(Number)
+      .filter(Number.isInteger);
+    assignSources(positions, destinationIndex);
+  }
+
+  function changeLinkMatch(destinationKey: string, value: string) {
+    setLinkMatches((current) => ({ ...current, [destinationKey]: value as ImportLinkMatch }));
+    setPreview(null);
+  }
+
+  function clearDestination(event: ReactMouseEvent<HTMLButtonElement>, destinationKey: string) {
+    event.stopPropagation();
+    setDestination(destinationKey, "unmapped");
+  }
+
   const ignoredLabels = preview?.ignoredPositions.map((position) => { const source = sources.find((candidate) => candidate.position === position); return source ? sourceLabel(source) : String(position); }) ?? [];
 
-  return <div className="space-y-4">
-    <div><h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><FileInput className="h-6 w-6 text-primary" />{tr("import-title")}</h1><p className="text-sm text-muted-foreground">{tr("import-lead")}</p></div>
-    {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
-    {progress?.status === "failed" && <Alert variant="destructive"><AlertDescription className="space-y-3"><p className="whitespace-pre-wrap">{progress.csvRow != null ? tr("import-failure-no-rows-message", { row: progress.csvRow, error: progress.error ?? "" }) : `${tr("import-error-title")}\n${progress.error ?? ""}`}</p>{progress.failedData?.length > 0 && <div><p className="font-medium">{tr("import-failed-row-data")}</p><dl className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)]">{progress.failedData.map((field) => <div key={field.column} className="grid min-w-0 grid-cols-subgrid sm:col-span-2"><dt className="font-mono text-xs">{field.column}</dt><dd className="break-all font-mono text-xs">{field.value || tr("invoice-review-empty")}</dd></div>)}</dl></div>}</AlertDescription></Alert>}
-    {progress?.status === "running" && <Card><CardHeader><CardTitle>{tr("import-progress-heading", { table: progress.tableName })}</CardTitle><CardDescription>{tr("import-progress-hint")}</CardDescription></CardHeader><CardContent className="space-y-4">
-      <p className="text-sm font-medium">{tr("import-progress-rows", { inserted: progress.stagedRows, total: progress.totalRows })}</p><Progress value={progress.percent} aria-label={tr("import-progress-label")} />
-      <dl className="grid gap-3 text-sm sm:grid-cols-3"><div><dt className="text-muted-foreground">{tr("import-progress-elapsed")}</dt><dd>{duration(progress.elapsedSeconds)}</dd></div><div><dt className="text-muted-foreground">{tr("import-progress-rate")}</dt><dd>{progress.rowsPerSecond == null ? tr("import-progress-unknown-yet") : tr("import-progress-rate-value", { rows: progress.rowsPerSecond })}</dd></div><div><dt className="text-muted-foreground">{tr("import-progress-remaining")}</dt><dd>{duration(progress.remainingSeconds)}</dd></div></dl>
-    </CardContent></Card>}
-    <Dialog open={progress?.status === "running" && progressOpen} onOpenChange={setProgressOpen}><DialogContent><DialogHeader><DialogTitle>{tr("import-progress-heading", { table: progress?.tableName ?? table })}</DialogTitle><DialogDescription>{tr("import-progress-hint")}</DialogDescription></DialogHeader>{progress?.status === "running" && <div className="space-y-4">
-      <p className="text-sm font-medium">{tr("import-progress-rows", { inserted: progress.stagedRows, total: progress.totalRows })}</p><Progress value={progress.percent} aria-label={tr("import-progress-label")} />
-      <dl className="grid gap-3 text-sm sm:grid-cols-3"><div><dt className="text-muted-foreground">{tr("import-progress-elapsed")}</dt><dd>{duration(progress.elapsedSeconds)}</dd></div><div><dt className="text-muted-foreground">{tr("import-progress-rate")}</dt><dd>{progress.rowsPerSecond == null ? tr("import-progress-unknown-yet") : tr("import-progress-rate-value", { rows: progress.rowsPerSecond })}</dd></div><div><dt className="text-muted-foreground">{tr("import-progress-remaining")}</dt><dd>{duration(progress.remainingSeconds)}</dd></div></dl>
-    </div>}<DialogFooter showCloseButton /></DialogContent></Dialog>
-    <Card><CardHeader><CardTitle>{tr("import-csv-file")}</CardTitle>{inspection && <CardDescription>{tr("import-carried", { scope: profile, table })}</CardDescription>}</CardHeader><CardContent className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="space-y-2"><Label>{tr("import-scope")}</Label><Select value={profile} onValueChange={changeProfile} disabled={busy}><SelectTrigger className="w-full"><SelectValue placeholder={tr("import-choose-scope")} /></SelectTrigger><SelectContent>{scopes.map((scope) => <SelectItem key={scope.name} value={scope.name}>{scope.label}</SelectItem>)}</SelectContent></Select></div>
-        <div className="space-y-2"><Label>{tr("import-target-tables")}</Label><Select value={table} onValueChange={(value) => { setTable(value); resetPreparation(); if (csvData.trim()) void inspectCsv(csvData, value); }} disabled={!profile || busy}><SelectTrigger className="w-full"><SelectValue placeholder={tr("import-choose-table")} /></SelectTrigger><SelectContent>{tables.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent></Select></div>
-        <div className="space-y-2 md:col-span-2"><Label>{tr("import-csv-file")}</Label><div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" onClick={() => void pickFile()} disabled={busy}><Upload className="mr-2 h-4 w-4" />{tr("gui-browse")}</Button>{fileName && <Badge variant="secondary" className="max-w-full break-all">{fileName}</Badge>}</div></div>
-        <div className="space-y-2"><Label>{tr("import-date-format")}</Label><Select value={dateFormat} onValueChange={(value) => { setDateFormat(value as ImportDateFormat); setPreview(null); }}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{DATE_FORMATS.map((format) => <SelectItem key={format.value} value={format.value}>{tr(format.key)}</SelectItem>)}</SelectContent></Select><p className="text-xs text-muted-foreground">{tr("import-date-format-hint")}</p></div>
-        <details className="space-y-2 md:col-span-2"><summary className="cursor-pointer text-sm font-medium">{tr("import-csv-data")}</summary><div className="mt-2 space-y-2"><Textarea id="csv-data" rows={12} value={csvData} onChange={(event) => { setCsvData(event.target.value); setFileName(""); resetPreparation(); }} className="font-mono text-xs" /><p className="text-xs text-muted-foreground">{tr("import-csv-format-hint")}</p></div></details>
-      </div><div className="flex justify-between gap-2"><Button variant="ghost" onClick={() => navigate("/")}>{tr("common-cancel")}</Button><Button onClick={() => void inspectCsv()} disabled={busy || !profile || !table || !csvData.trim()}>{tr("import-read-columns")}</Button></div>
-      {inspection && <section className="space-y-4 border-t pt-5"><div><h2 className="text-lg font-semibold">{tr("import-mapping-heading", { table })}</h2><p className="text-sm text-muted-foreground">{tr("import-mapping-hint")}</p></div><div className="flex flex-wrap gap-2"><Badge variant="secondary">{usedSources.size} {tr("import-summary-mapped-short")}</Badge><Badge variant="outline">{destinations.length - usedSources.size} {tr("import-summary-attention-short")}</Badge><span className="text-sm text-muted-foreground">{tr("import-mapping-rows", { rows: inspection.sourceRows })}</span></div>
-        {verificationDestinations.length > 0 && <Alert><AlertDescription>{tr("import-from-verification-hint")}</AlertDescription></Alert>}
-        <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" size="sm" onClick={mapInOrder}>{tr("import-map-in-order")}</Button><Button type="button" variant="secondary" size="sm" onClick={clearMappings}>{tr("import-clear-all-mappings")}</Button><Button type="button" variant="outline" size="sm" onClick={selectAllSources}>{tr("import-select-all-columns")}</Button><Button type="button" variant="outline" size="sm" onClick={clearSourceSelection}>{tr("import-clear-selection")}</Button></div>
-        <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]"><section className="min-w-0 rounded-lg border p-2"><div className="flex h-10 items-center justify-between gap-2"><h3 className="font-semibold">{tr("import-csv-columns")}</h3><span className="text-xs text-muted-foreground">{selectedSources.size} / {sources.length}</span></div><div className="space-y-1">{sources.map((source) => {
-          const selected = selectedSources.has(source.position); const target = usedSources.get(source.position);
-          return <button key={source.position} type="button" draggable onClick={(event) => chooseSource(source.position, event)} onDragStart={(event) => beginSourceDrag(source.position, event)} className={`flex h-11 w-full min-w-0 items-center gap-2 rounded-md border px-2 text-left ${selected ? "border-primary bg-primary/10" : target ? "border-green-500/60 bg-green-500/5" : "hover:bg-muted"}`}>{selected && <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9px] font-semibold text-primary-foreground">{selectedSourceOrder.get(source.position)}</span>}<code className="min-w-0 flex-1 truncate text-xs">{source.name || tr("import-source-column", { position: source.position })}</code><small className="max-w-[35%] truncate text-muted-foreground">{source.example}</small>{target && <small className="max-w-[30%] truncate text-green-700 dark:text-green-300">→ {target}</small>}</button>;
-        })}</div></section><section className="min-w-0 rounded-lg border p-2"><div className="flex h-10 items-center"><h3 className="font-semibold">{tr("import-table-columns")}</h3></div><div className="space-y-1">{destinations.map((destination, index) => {
-          const chosen = mapping[destination.key];
-          return <div key={destination.key} onClick={() => assignSources(orderedSelectedSources, index)} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }} onDrop={(event) => { event.preventDefault(); assignSources(event.dataTransfer.getData("text/plain").split(",").map(Number).filter(Number.isInteger), index); }} className={`grid min-h-11 min-w-0 grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)_2rem] items-center gap-2 rounded-md border px-2 py-1 ${chosen ? "border-primary/50" : ""}`}><div className="min-w-0"><div className="flex min-w-0 items-center gap-1"><code className="min-w-0 truncate text-xs">{destination.name}</code>{destination.required && <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px]">{tr("import-required-short")}</Badge>}{destination.verification && <Badge variant="secondary" className="shrink-0 px-1 py-0 text-[9px]">{tr("import-from-verify-short")}</Badge>}</div>{destination.link && <small className="block truncate text-muted-foreground">→ {destination.linkTarget}</small>}{destination.verification && <small className="block truncate text-muted-foreground">← {destination.verificationSource}</small>}</div><div className="min-w-0 space-y-1" onClick={(event) => event.stopPropagation()}><Select value={chosen == null ? "unmapped" : String(chosen)} onValueChange={(value) => setDestination(destination.key, value)}><SelectTrigger className="h-8 w-full px-2 text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unmapped">{tr("import-destination-unmapped")}</SelectItem>{sources.map((source) => <SelectItem key={source.position} value={String(source.position)} disabled={usedSources.has(source.position) && chosen !== source.position}>{sourceLabel(source)}</SelectItem>)}</SelectContent></Select>{destination.link && <Select value={linkMatches[destination.key] ?? "id"} onValueChange={(value) => { setLinkMatches((current) => ({ ...current, [destination.key]: value as ImportLinkMatch })); setPreview(null); }}><SelectTrigger className="h-8 w-full px-2 text-xs" aria-label={tr("import-link-match-mode")}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="id">{tr("import-link-match-id")}</SelectItem><SelectItem value="display">{tr("import-link-match-display", { columns: destination.linkDisplayColumns.join(" + ") || tr("import-link-no-display-columns") })}</SelectItem></SelectContent></Select>}</div><Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={tr("import-clear-mapping")} aria-label={tr("import-clear-mapping")} disabled={chosen == null} onClick={(event) => { event.stopPropagation(); setDestination(destination.key, "unmapped"); }}><X className="h-3.5 w-3.5" /></Button></div>;
-        })}</div></section></div><div className="flex justify-end"><Button onClick={() => void preparePreview()} disabled={busy || usedSources.size === 0}>{tr("import-to-preview")}</Button></div></section>}
-      {preview && <section className="space-y-5 border-t pt-5"><h2 className="text-lg font-semibold">{tr("import-preview-heading", { table })}</h2><dl className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4"><div><dt className="text-muted-foreground">{tr("import-summary-rows")}</dt><dd className="font-semibold">{preview.sourceRows}</dd></div><div><dt className="text-muted-foreground">{tr("import-summary-columns-used")}</dt><dd>{preview.columns.join(", ")}</dd></div><div><dt className="text-muted-foreground">{tr("import-summary-ignored")}</dt><dd>{ignoredLabels.join(", ") || "—"}</dd></div><div><dt className="text-muted-foreground">{tr("import-summary-empty")}</dt><dd>{preview.emptyColumns.join(", ") || "—"}</dd></div></dl>
-        {preview.missingRequired.length > 0 && <Alert variant="destructive"><AlertDescription>{tr("import-summary-missing-required", { columns: preview.missingRequired.join(", ") })}</AlertDescription></Alert>}
-        <div className="max-h-[420px] overflow-auto rounded-lg border"><Table><TableHeader className="sticky top-0 z-10 bg-card"><TableRow>{preview.columns.map((column) => <TableHead key={column} className="whitespace-nowrap font-mono text-xs">{column}</TableHead>)}</TableRow></TableHeader><TableBody>{preview.rows.map((row, rowIndex) => <TableRow key={rowIndex}>{preview.columns.map((column, columnIndex) => <TableCell key={column} className="max-w-[220px] truncate font-mono text-xs" title={row[columnIndex] ?? ""}>{row[columnIndex] ?? ""}</TableCell>)}</TableRow>)}</TableBody></Table></div>
-        {preview.hiddenRows > 0 && <p className="text-xs text-muted-foreground">{tr("import-preview-more-rows", { rows: preview.hiddenRows })}</p>}<details className="rounded-lg border p-3"><summary className="cursor-pointer font-medium">{tr("import-prepared-csv")}</summary><p className="mt-2 text-xs text-muted-foreground">{tr("import-prepared-csv-hint")}</p><pre className="mt-2 max-h-[300px] overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs">{preview.csv}</pre></details>
-        <div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={() => void downloadPrepared()}><Download className="mr-2 h-4 w-4" />{tr("import-download-prepared")}</Button><Button onClick={() => void startImport()} disabled={busy || progress?.status === "running"}><Upload className="mr-2 h-4 w-4" />{tr("import-import-rows")}</Button></div></section>}
-    </CardContent></Card>
-    <Dialog open={successOpen} onOpenChange={setSuccessOpen}><DialogContent><DialogHeader><DialogTitle className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-green-600" />{tr("import-success-title")}</DialogTitle><DialogDescription>{tr("import-success-message", { inserted: progress?.insertedRows ?? 0, source_rows: progress?.totalRows ?? 0, table: progress?.tableName ?? table })}</DialogDescription></DialogHeader><DialogFooter showCloseButton /></DialogContent></Dialog>
-  </div>;
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+          <FileInput className="h-6 w-6 text-primary" />
+          {tr("import-title")}
+        </h1>
+        <p className="text-sm text-muted-foreground">{tr("import-lead")}</p>
+      </div>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {error}
+          </AlertDescription>
+        </Alert>
+      )}
+      {progress?.status === "failed" && (
+        <Alert variant="destructive">
+          <AlertDescription className="space-y-3">
+            <p className="whitespace-pre-wrap">
+              {progress.csvRow != null
+                ? tr("import-failure-no-rows-message", { row: progress.csvRow, error: progress.error ?? "" })
+                : `${tr("import-error-title")}\n${progress.error ?? ""}`}
+            </p>
+            {progress.failedData?.length > 0 && (
+              <div>
+                <p className="font-medium">{tr("import-failed-row-data")}</p>
+                <dl className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)]">
+                  {progress.failedData.map((field) => (
+                    <div key={field.column} className="grid min-w-0 grid-cols-subgrid sm:col-span-2">
+                      <dt className="font-mono text-xs">{field.column}</dt>
+                      <dd className="break-all font-mono text-xs">
+                        {field.value || tr("invoice-review-empty")}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {progress?.status === "running" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{tr("import-progress-heading", { table: progress.tableName })}</CardTitle>
+            <CardDescription>{tr("import-progress-hint")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm font-medium">
+              {tr("import-progress-rows", { inserted: progress.stagedRows, total: progress.totalRows })}
+            </p>
+            <Progress value={progress.percent} aria-label={tr("import-progress-label")} />
+            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-muted-foreground">{tr("import-progress-elapsed")}</dt>
+                <dd>{duration(progress.elapsedSeconds)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{tr("import-progress-rate")}</dt>
+                <dd>
+                  {progress.rowsPerSecond == null ? tr("import-progress-unknown-yet") : tr("import-progress-rate-value", { rows: progress.rowsPerSecond })}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{tr("import-progress-remaining")}</dt>
+                <dd>{duration(progress.remainingSeconds)}</dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+      )}
+      <Dialog open={progress?.status === "running" && progressOpen} onOpenChange={setProgressOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {tr("import-progress-heading", { table: progress?.tableName ?? table })}
+            </DialogTitle>
+            <DialogDescription>{tr("import-progress-hint")}</DialogDescription>
+          </DialogHeader>
+          {progress?.status === "running" && (
+            <div className="space-y-4">
+              <p className="text-sm font-medium">
+                {tr("import-progress-rows", { inserted: progress.stagedRows, total: progress.totalRows })}
+              </p>
+              <Progress value={progress.percent} aria-label={tr("import-progress-label")} />
+              <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                <div>
+                  <dt className="text-muted-foreground">{tr("import-progress-elapsed")}</dt>
+                  <dd>{duration(progress.elapsedSeconds)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">{tr("import-progress-rate")}</dt>
+                  <dd>
+                    {progress.rowsPerSecond == null ? tr("import-progress-unknown-yet") : tr("import-progress-rate-value", { rows: progress.rowsPerSecond })}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">{tr("import-progress-remaining")}</dt>
+                  <dd>{duration(progress.remainingSeconds)}</dd>
+                </div>
+              </dl>
+            </div>
+          )}
+          <DialogFooter showCloseButton />
+        </DialogContent>
+      </Dialog>
+      <Card>
+        <CardHeader>
+          <CardTitle>{tr("import-csv-file")}</CardTitle>
+          {inspection && (
+            <CardDescription>{tr("import-carried", { scope: profile, table })}</CardDescription>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label>{tr("import-scope")}</Label>
+              <Select value={profile} onValueChange={changeProfile} disabled={busy}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={tr("import-choose-scope")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {scopes.map((scope) => (
+                    <SelectItem key={scope.name} value={scope.name}>{scope.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>{tr("import-target-tables")}</Label>
+              <Select
+                value={table}
+                onValueChange={changeTable}
+                disabled={!profile || busy}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={tr("import-choose-table")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {tables.map((candidate) => (
+                    <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2 md:col-span-2">
+              <Label>{tr("import-csv-file")}</Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="outline" onClick={() => void pickFile()} disabled={busy}>
+                  <Upload className="mr-2 h-4 w-4" />
+                  {tr("gui-browse")}
+                </Button>
+                {fileName && (
+                  <Badge variant="secondary" className="max-w-full break-all">{fileName}</Badge>
+                )}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>{tr("import-date-format")}</Label>
+              <Select
+                value={dateFormat}
+                onValueChange={changeDateFormat}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DATE_FORMATS.map((format) => (
+                    <SelectItem key={format.value} value={format.value}>{tr(format.key)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">{tr("import-date-format-hint")}</p>
+            </div>
+            <details className="space-y-2 md:col-span-2">
+              <summary className="cursor-pointer text-sm font-medium">{tr("import-csv-data")}</summary>
+              <div className="mt-2 space-y-2">
+                <Textarea
+                  id="csv-data"
+                  rows={12}
+                  value={csvData}
+                  onChange={(event) => changeCsvData(event.target.value)}
+                  className="font-mono text-xs"
+                />
+                <p className="text-xs text-muted-foreground">{tr("import-csv-format-hint")}</p>
+              </div>
+            </details>
+          </div>
+          <div className="flex justify-between gap-2">
+            <Button variant="ghost" onClick={() => navigate("/")}>{tr("common-cancel")}</Button>
+            <Button
+              onClick={() => void inspectCsv()}
+              disabled={busy || !profile || !table || !csvData.trim()}
+            >
+              {tr("import-read-columns")}
+            </Button>
+          </div>
+          {inspection && (
+            <section className="space-y-4 border-t pt-5">
+              <div>
+                <h2 className="text-lg font-semibold">{tr("import-mapping-heading", { table })}</h2>
+                <p className="text-sm text-muted-foreground">{tr("import-mapping-hint")}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="secondary">{usedSources.size} {tr("import-summary-mapped-short")}</Badge>
+                <Badge variant="outline">
+                  {destinations.length - usedSources.size}
+                  {" "}
+                  {tr("import-summary-attention-short")}
+                </Badge>
+                <span className="text-sm text-muted-foreground">
+                  {tr("import-mapping-rows", { rows: inspection.sourceRows })}
+                </span>
+              </div>
+              {verificationDestinations.length > 0 && (
+                <Alert>
+                  <AlertDescription>{tr("import-from-verification-hint")}</AlertDescription>
+                </Alert>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="secondary" size="sm" onClick={mapInOrder}>
+                  {tr("import-map-in-order")}
+                </Button>
+                <Button type="button" variant="secondary" size="sm" onClick={clearMappings}>
+                  {tr("import-clear-all-mappings")}
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={selectAllSources}>
+                  {tr("import-select-all-columns")}
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={clearSourceSelection}>
+                  {tr("import-clear-selection")}
+                </Button>
+              </div>
+              <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+                <section className="min-w-0 rounded-lg border p-2">
+                  <div className="flex h-10 items-center justify-between gap-2">
+                    <h3 className="font-semibold">{tr("import-csv-columns")}</h3>
+                    <span className="text-xs text-muted-foreground">
+                      {selectedSources.size}
+                      {" / "}
+                      {sources.length}
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    {sources.map((source) => {
+                      const selected = selectedSources.has(source.position);
+                      const target = usedSources.get(source.position);
+                      return (
+                        <button
+                          key={source.position}
+                          type="button"
+                          draggable
+                          onClick={(event) => chooseSource(source.position, event)}
+                          onDragStart={(event) => beginSourceDrag(source.position, event)}
+                          className={`flex h-11 w-full min-w-0 items-center gap-2 rounded-md border px-2 text-left ${selected
+                            ? "border-primary bg-primary/10"
+                            : target ? "border-green-500/60 bg-green-500/5" : "hover:bg-muted"}`}
+                        >
+                          {selected && (
+                            <span
+                              className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9px] font-semibold text-primary-foreground"
+                            >
+                              {selectedSourceOrder.get(source.position)}
+                            </span>
+                          )}
+                          <code className="min-w-0 flex-1 truncate text-xs">
+                            {source.name || tr("import-source-column", { position: source.position })}
+                          </code>
+                          <small className="max-w-[35%] truncate text-muted-foreground">
+                            {source.example}
+                          </small>
+                          {target && (
+                            <small className="max-w-[30%] truncate text-green-700 dark:text-green-300">
+                              {"→ "}
+                              {target}
+                            </small>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+                <section className="min-w-0 rounded-lg border p-2">
+                  <div className="flex h-10 items-center">
+                    <h3 className="font-semibold">{tr("import-table-columns")}</h3>
+                  </div>
+                  <div className="space-y-1">
+                    {destinations.map((destination, index) => {
+                      const chosen = mapping[destination.key];
+                      return (
+                        <div
+                          key={destination.key}
+                          onClick={() => assignSources(orderedSelectedSources, index)}
+                          onDragOver={allowSourceDrop}
+                          onDrop={(event) => dropSources(event, index)}
+                          className={`grid min-h-11 min-w-0 grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)_2rem] items-center gap-2 rounded-md border px-2 py-1 ${chosen ? "border-primary/50" : ""}`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex min-w-0 items-center gap-1">
+                              <code className="min-w-0 truncate text-xs">{destination.name}</code>
+                              {destination.required && (
+                                <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px]">
+                                  {tr("import-required-short")}
+                                </Badge>
+                              )}
+                              {destination.verification && (
+                                <Badge variant="secondary" className="shrink-0 px-1 py-0 text-[9px]">
+                                  {tr("import-from-verify-short")}
+                                </Badge>
+                              )}
+                            </div>
+                            {destination.link && (
+                              <small className="block truncate text-muted-foreground">
+                                {"→ "}
+                                {destination.linkTarget}
+                              </small>
+                            )}
+                            {destination.verification && (
+                              <small className="block truncate text-muted-foreground">
+                                {"← "}
+                                {destination.verificationSource}
+                              </small>
+                            )}
+                          </div>
+                          <div className="min-w-0 space-y-1" onClick={(event) => event.stopPropagation()}>
+                            <Select
+                              value={chosen == null ? "unmapped" : String(chosen)}
+                              onValueChange={(value) => setDestination(destination.key, value)}
+                            >
+                              <SelectTrigger className="h-8 w-full px-2 text-xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="unmapped">{tr("import-destination-unmapped")}</SelectItem>
+                                {sources.map((source) => (
+                                  <SelectItem
+                                    key={source.position}
+                                    value={String(source.position)}
+                                    disabled={usedSources.has(source.position) && chosen !== source.position}
+                                  >
+                                    {sourceLabel(source)}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            {destination.link && (
+                              <Select
+                                value={linkMatches[destination.key] ?? "id"}
+                                onValueChange={(value) => changeLinkMatch(destination.key, value)}
+                              >
+                                <SelectTrigger
+                                  className="h-8 w-full px-2 text-xs"
+                                  aria-label={tr("import-link-match-mode")}
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="id">{tr("import-link-match-id")}</SelectItem>
+                                  <SelectItem value="display">
+                                    {tr("import-link-match-display", { columns: destination.linkDisplayColumns.join(" + ") || tr("import-link-no-display-columns") })}
+                                  </SelectItem>
+                                </SelectContent>
+                              </Select>
+                            )}
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            title={tr("import-clear-mapping")}
+                            aria-label={tr("import-clear-mapping")}
+                            disabled={chosen == null}
+                            onClick={(event) => clearDestination(event, destination.key)}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              </div>
+              <div className="flex justify-end">
+                <Button onClick={() => void preparePreview()} disabled={busy || usedSources.size === 0}>
+                  {tr("import-to-preview")}
+                </Button>
+              </div>
+            </section>
+          )}
+          {preview && (
+            <section className="space-y-5 border-t pt-5">
+              <h2 className="text-lg font-semibold">{tr("import-preview-heading", { table })}</h2>
+              <dl className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+                <div>
+                  <dt className="text-muted-foreground">{tr("import-summary-rows")}</dt>
+                  <dd className="font-semibold">{preview.sourceRows}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">{tr("import-summary-columns-used")}</dt>
+                  <dd>{preview.columns.join(", ")}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">{tr("import-summary-ignored")}</dt>
+                  <dd>{ignoredLabels.join(", ") || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">{tr("import-summary-empty")}</dt>
+                  <dd>{preview.emptyColumns.join(", ") || "—"}</dd>
+                </div>
+              </dl>
+              {preview.missingRequired.length > 0 && (
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    {tr("import-summary-missing-required", { columns: preview.missingRequired.join(", ") })}
+                  </AlertDescription>
+                </Alert>
+              )}
+              <div className="max-h-[420px] overflow-auto rounded-lg border">
+                <Table>
+                  <TableHeader className="sticky top-0 z-10 bg-card">
+                    <TableRow>
+                      {preview.columns.map((column) => (
+                        <TableHead key={column} className="whitespace-nowrap font-mono text-xs">
+                          {column}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {preview.rows.map((row, rowIndex) => (
+                      <TableRow key={rowIndex}>
+                        {preview.columns.map((column, columnIndex) => (
+                          <TableCell
+                            key={column}
+                            className="max-w-[220px] truncate font-mono text-xs"
+                            title={row[columnIndex] ?? ""}
+                          >
+                            {row[columnIndex] ?? ""}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              {preview.hiddenRows > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {tr("import-preview-more-rows", { rows: preview.hiddenRows })}
+                </p>
+              )}
+              <details className="rounded-lg border p-3">
+                <summary className="cursor-pointer font-medium">{tr("import-prepared-csv")}</summary>
+                <p className="mt-2 text-xs text-muted-foreground">{tr("import-prepared-csv-hint")}</p>
+                <pre
+                  className="mt-2 max-h-[300px] overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs"
+                >
+                  {preview.csv}
+                </pre>
+              </details>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="secondary" onClick={() => void downloadPrepared()}>
+                  <Download className="mr-2 h-4 w-4" />
+                  {tr("import-download-prepared")}
+                </Button>
+                <Button onClick={() => void startImport()} disabled={busy || progress?.status === "running"}>
+                  <Upload className="mr-2 h-4 w-4" />
+                  {tr("import-import-rows")}
+                </Button>
+              </div>
+            </section>
+          )}
+        </CardContent>
+      </Card>
+      <Dialog open={successOpen} onOpenChange={setSuccessOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              {tr("import-success-title")}
+            </DialogTitle>
+            <DialogDescription>
+              {tr(
+                "import-success-message",
+                {
+                  inserted: progress?.insertedRows ?? 0,
+                  source_rows: progress?.totalRows ?? 0,
+                  table: progress?.tableName ?? table
+                }
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter showCloseButton />
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 }

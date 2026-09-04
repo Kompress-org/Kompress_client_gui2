@@ -131,10 +131,14 @@ export function LinkPicker({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+      <DialogContent
+        className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
+      >
         <DialogHeader>
           <DialogTitle>{tr("msg-choose")}{fieldName || targetTable}</DialogTitle>
-          <DialogDescription>{tr("gui-related-record-picker-type-to-search-supports-column-da")}</DialogDescription>
+          <DialogDescription>
+            {tr("gui-related-record-picker-type-to-search-supports-column-da")}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-3">
           <Input
@@ -150,9 +154,18 @@ export function LinkPicker({
             aria-controls={resultsId}
             aria-activedescendant={highlightedIndex === null ? undefined : `${resultsId}-result-${highlightedIndex}`}
           />
-          <div ref={resultsScrollerRef} className="flex min-h-0 max-h-[50dvh] overflow-x-hidden overflow-y-auto rounded-lg border">
+          <div
+            ref={resultsScrollerRef}
+            className="flex min-h-0 max-h-[50dvh] overflow-x-hidden overflow-y-auto rounded-lg border"
+          >
             <Table id={resultsId} role="grid">
-              <TableHeader><TableRow><TableHead>{tr("gui-label")}</TableHead><TableHead>{tr("td-col-table")}</TableHead><TableHead></TableHead></TableRow></TableHeader>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{tr("gui-label")}</TableHead>
+                  <TableHead>{tr("td-col-table")}</TableHead>
+                  <TableHead></TableHead>
+                </TableRow>
+              </TableHeader>
               <TableBody>
                 {results.map((r, index) => (
                   <TableRow
@@ -162,16 +175,49 @@ export function LinkPicker({
                     data-state={highlightedIndex === index ? "selected" : undefined}
                     onMouseEnter={() => setHighlightedIndex(index)}
                   >
-                    <TableCell className="font-medium"><div>{r.label}</div><Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}</Badge></TableCell>
-                    <TableCell><Badge variant="outline">{r.table}</Badge></TableCell>
-                    <TableCell className="text-right"><Button size="sm" disabled={r.validation === "validating" || r.assessment.kind === "archived"} title={r.assessment.kind === "archived" ? tr("msg-archived-versions-cannot-be-linked-as-current-records") : undefined} onClick={() => chooseResult(index)}>{r.validation === "validating" ? tr("msg-checking") : r.assessment.kind === "archived" ? tr("msg-archived") : r.validation === "stale" || r.assessment.kind === "stale" ? tr("msg-refresh") : tr("msg-select")}</Button></TableCell>
+                    <TableCell className="font-medium">
+                      <div>{r.label}</div>
+                      <Badge
+                        variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"}
+                        className="mt-1 text-[10px]"
+                      >
+                        {r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{r.table}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        size="sm"
+                        disabled={r.validation === "validating" || r.assessment.kind === "archived"}
+                        title={r.assessment.kind === "archived" ? tr("msg-archived-versions-cannot-be-linked-as-current-records") : undefined}
+                        onClick={() => chooseResult(index)}
+                      >
+                        {r.validation === "validating"
+                          ? tr("msg-checking")
+                          : r.assessment.kind === "archived"
+                            ? tr("msg-archived")
+                            : r.validation === "stale" || r.assessment.kind === "stale"
+                              ? tr("msg-refresh")
+                              : tr("msg-select")}
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
-                {results.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{busy ? tr("msg-searching") : tr("msg-no-results-2")}</TableCell></TableRow>}
+                {results.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={3} className="text-center text-muted-foreground">
+                      {busy ? tr("msg-searching") : tr("msg-no-results-2")}
+                    </TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </div>
-          {hasMore && <Button variant="outline" size="sm" onClick={() => search(true)}>{tr("gui-load-more")}</Button>}
+          {hasMore && (
+            <Button variant="outline" size="sm" onClick={() => search(true)}>{tr("gui-load-more")}</Button>
+          )}
           <p className="text-xs text-muted-foreground">{tr("gui-select-enter-choose-esc-close")}</p>
         </div>
       </DialogContent>
@@ -271,7 +317,9 @@ export function WorkspacePicker({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+      <DialogContent
+        className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
+      >
         <DialogHeader>
           <DialogTitle>{tr("gui-workspace-search")}</DialogTitle>
           <DialogDescription>{tr("gui-search-across-all-tables-in-the-workspace")}</DialogDescription>
@@ -290,9 +338,18 @@ export function WorkspacePicker({
             aria-controls={resultsId}
             aria-activedescendant={highlightedIndex === null ? undefined : `${resultsId}-result-${highlightedIndex}`}
           />
-          <div ref={resultsScrollerRef} className="flex min-h-0 max-h-[50dvh] overflow-x-hidden overflow-y-auto rounded-lg border">
+          <div
+            ref={resultsScrollerRef}
+            className="flex min-h-0 max-h-[50dvh] overflow-x-hidden overflow-y-auto rounded-lg border"
+          >
             <Table id={resultsId} role="listbox">
-              <TableHeader aria-hidden="true"><TableRow><TableHead>{tr("gui-label")}</TableHead><TableHead>{tr("td-col-table")}</TableHead><TableHead></TableHead></TableRow></TableHeader>
+              <TableHeader aria-hidden="true">
+                <TableRow>
+                  <TableHead>{tr("gui-label")}</TableHead>
+                  <TableHead>{tr("td-col-table")}</TableHead>
+                  <TableHead></TableHead>
+                </TableRow>
+              </TableHeader>
               <TableBody>
                 {results.map((h: any, index) => (
                   <TableRow
@@ -303,12 +360,38 @@ export function WorkspacePicker({
                     data-state={highlightedIndex === index ? "selected" : undefined}
                     onMouseEnter={() => setHighlightedIndex(index)}
                   >
-                    <TableCell><div>{h.row_display_values?.join(" · ") || h.rowDisplayValues?.join(" · ") || h.id}</div><Badge variant={h.validation === "stale" || h.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 text-[10px]">{h.validation === "stale" ? tr("msg-stale-unavailable") : h.assessment.label}</Badge></TableCell>
-                    <TableCell><Badge variant="outline">{h.table_name ?? h.tableName}</Badge></TableCell>
-                    <TableCell className="text-right"><Button size="sm" disabled={h.validation === "validating"} onClick={() => choose(h)}>{h.validation === "validating" ? tr("msg-checking") : h.validation === "stale" || h.assessment.kind === "stale" ? tr("msg-retry") : tr("msg-open")}</Button></TableCell>
+                    <TableCell>
+                      <div>
+                        {h.row_display_values?.join(" · ") || h.rowDisplayValues?.join(" · ") || h.id}
+                      </div>
+                      <Badge
+                        variant={h.validation === "stale" || h.assessment.kind === "stale" ? "destructive" : "secondary"}
+                        className="mt-1 text-[10px]"
+                      >
+                        {h.validation === "stale" ? tr("msg-stale-unavailable") : h.assessment.label}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{h.table_name ?? h.tableName}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button size="sm" disabled={h.validation === "validating"} onClick={() => choose(h)}>
+                        {h.validation === "validating"
+                          ? tr("msg-checking")
+                          : h.validation === "stale" || h.assessment.kind === "stale"
+                            ? tr("msg-retry")
+                            : tr("msg-open")}
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
-                {results.length === 0 && <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground">{tr("gui-no-results")}</TableCell></TableRow>}
+                {results.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={3} className="text-center text-muted-foreground">
+                      {tr("gui-no-results")}
+                    </TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </div>

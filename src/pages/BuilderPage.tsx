@@ -319,6 +319,21 @@ export default function BuilderPage() {
   const pendingFromLinkColumn = stagedLinkColumns.find((column) => column.name === pendingFromLink);
   const pendingFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === pendingFromLinkColumn?.target)?.columns ?? [];
   const pendingAutomaticallyIndexed = isAutomaticallyIndexedFieldType(pendingConcreteType);
+  const hasValidProjectionSource = stagedLinkColumns.some((column) => column.name === pendingFromLink)
+    && pendingFromSourceColumns.some((column) => column.name === pendingFromSource);
+  const canStageColumn = !busy && (pendingType !== "from" || hasValidProjectionSource);
+  const availableForeignCurrencies = currencyCodes.filter((currency) =>
+    currency !== accountingCurrency && !foreignCurrencies.includes(currency));
+
+  let pendingProjectionSummary = tr("builder-from-hint");
+  if (stagedLinkColumns.length > 0 && pendingFromLink) {
+    if (pendingFromSource) {
+      pendingProjectionSummary = tr("builder-from-preview", { link: pendingFromLink, source: pendingFromSource });
+    } else if (pendingFromSourceColumns.length === 0) {
+      pendingProjectionSummary = tr("builder-from-no-source-columns");
+    }
+  }
+
   const pendingGroupLabel = pendingType === "gtin" ? tr("td-gtin-type") : pendingType === "accounting" ? tr("td-accounting-type") : tr("td-temporal-type");
   const pendingGroupPlaceholder = pendingType === "gtin" ? tr("td-choose-gtin-length") : pendingType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
 
@@ -326,54 +341,148 @@ export default function BuilderPage() {
     <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden pb-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("builder-create-table")}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{tr("gui-port-of-the-slint-builder-shared-global-new-profile-and")}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {tr("gui-port-of-the-slint-builder-shared-global-new-profile-and")}
+        </p>
       </div>
       <Card>
-        <CardHeader className="pb-5"><CardTitle>{tr("builder-table-details")}</CardTitle></CardHeader>
+        <CardHeader className="pb-5">
+          <CardTitle>{tr("builder-table-details")}</CardTitle>
+        </CardHeader>
         <CardContent className="space-y-6">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"><Checkbox checked={global} onCheckedChange={(v) => { setGlobal(!!v); if (v) setNewProfile(false); setPendingLinkTarget(""); }} />{tr("gui-shared-globally")}</Label>
-            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"><Checkbox checked={newProfile} onCheckedChange={(v) => { setNewProfile(!!v); if (v) setGlobal(false); setPendingLinkTarget(""); }} />{tr("gui-create-a-new-profile")}</Label>
+            <Label
+              className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+            >
+              <Checkbox
+                checked={global}
+                onCheckedChange={(v) => {
+                  setGlobal(!!v);
+                  if (v) setNewProfile(false);
+                  setPendingLinkTarget("");
+                }}
+              />
+              {tr("gui-shared-globally")}
+            </Label>
+            <Label
+              className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+            >
+              <Checkbox
+                checked={newProfile}
+                onCheckedChange={(v) => {
+                  setNewProfile(!!v);
+                  if (v) setGlobal(false);
+                  setPendingLinkTarget("");
+                }}
+              />
+              {tr("gui-create-a-new-profile")}
+            </Label>
           </div>
           <div className="grid gap-5 md:grid-cols-2">
             {!global && !newProfile && (
               <div className="space-y-2">
                 <Label>{tr("analytics-profile")}</Label>
                 <Select value={profile} onValueChange={setProfile}>
-                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
-                  <SelectContent>{profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                  <SelectTrigger className="h-10 w-full">
+                    <SelectValue placeholder={tr("analytics-profile")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {profiles.map((p) => (
+                      <SelectItem key={p} value={p}>{p}</SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
             )}
-            {!global && newProfile && <div className="space-y-2"><Label htmlFor="builder-profile-name">{tr("td-new-profile-name")}</Label><Input id="builder-profile-name" value={newProfileName} onChange={(e) => setNewProfileName(e.target.value)} placeholder={tr("td-new-profile-name")} className="h-10" /></div>}
+            {!global && newProfile && (
+              <div className="space-y-2">
+                <Label htmlFor="builder-profile-name">{tr("td-new-profile-name")}</Label>
+                <Input
+                  id="builder-profile-name"
+                  value={newProfileName}
+                  onChange={(e) => setNewProfileName(e.target.value)}
+                  placeholder={tr("td-new-profile-name")}
+                  className="h-10"
+                />
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="builder-table-name">{tr("label-table-name")}</Label>
-              <Input id="builder-table-name" value={tableName} onChange={(e) => setTableName(e.target.value)} placeholder={tr("label-table-name")} className="h-10" />
+              <Input
+                id="builder-table-name"
+                value={tableName}
+                onChange={(e) => setTableName(e.target.value)}
+                placeholder={tr("label-table-name")}
+                className="h-10"
+              />
             </div>
           </div>
           {!global && newProfile && (
             <div className="grid gap-5 border-t pt-6 md:grid-cols-2 xl:grid-cols-3">
               <div className="space-y-2">
                 <Label>{tr("builder-accounting-currency")}</Label>
-                <Select value={accountingCurrency} onValueChange={(currency) => { setAccountingCurrency(currency); setForeignCurrencies((current) => current.filter((candidate) => candidate !== currency)); }}>
-                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("builder-accounting-currency")} /></SelectTrigger>
-                  <SelectContent>{currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent>
+                <Select
+                  value={accountingCurrency}
+                  onValueChange={(currency) => {
+                    setAccountingCurrency(currency);
+                    setForeignCurrencies((current) => current.filter((candidate) => candidate !== currency));
+                  }}
+                >
+                  <SelectTrigger className="h-10 w-full">
+                    <SelectValue placeholder={tr("builder-accounting-currency")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {currencyCodes.map((currency) => (
+                      <SelectItem key={currency} value={currency}>{currency}</SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
               <div className="space-y-2">
                 <Label>{tr("gui-rate-source")}</Label>
                 <Select value={rateSource} onValueChange={setRateSource}>
-                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("gui-rate-source")} /></SelectTrigger>
-                  <SelectContent>{rateSources.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+                  <SelectTrigger className="h-10 w-full">
+                    <SelectValue placeholder={tr("gui-rate-source")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {rateSources.map((s) => (
+                      <SelectItem key={s} value={s}>{s}</SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
               <div className="space-y-2 md:col-span-2 xl:col-span-1">
                 <Label>{tr("gui-initial-foreign-currencies")}</Label>
-                <Select value="" onValueChange={(currency) => setForeignCurrencies((current) => current.includes(currency) ? current : [...current, currency])}>
-                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-currency")} /></SelectTrigger>
-                  <SelectContent>{currencyCodes.filter((currency) => currency !== accountingCurrency && !foreignCurrencies.includes(currency)).map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent>
+                <Select
+                  value=""
+                  onValueChange={(currency) => setForeignCurrencies((current) => current.includes(currency) ? current : [...current, currency])}
+                >
+                  <SelectTrigger className="h-10 w-full">
+                    <SelectValue placeholder={tr("td-currency")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableForeignCurrencies.map((currency) => (
+                      <SelectItem key={currency} value={currency}>{currency}</SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
-                {foreignCurrencies.length > 0 && <div className="flex flex-wrap gap-2">{foreignCurrencies.map((currency) => <Badge key={currency} variant="secondary" className="gap-1 font-normal">{currency}<button type="button" className="text-muted-foreground hover:text-foreground" aria-label={`${tr("common-remove")} ${currency}`} onClick={() => setForeignCurrencies((current) => current.filter((candidate) => candidate !== currency))}>×</button></Badge>)}</div>}
+                {foreignCurrencies.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {foreignCurrencies.map((currency) => (
+                      <Badge key={currency} variant="secondary" className="gap-1 font-normal">
+                        {currency}
+                        <button
+                          type="button"
+                          className="text-muted-foreground hover:text-foreground"
+                          aria-label={`${tr("common-remove")} ${currency}`}
+                          onClick={() => setForeignCurrencies((current) => current.filter((candidate) => candidate !== currency))}
+                        >
+                          ×
+                        </button>
+                      </Badge>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -381,26 +490,72 @@ export default function BuilderPage() {
       </Card>
 
       <Card>
-        <CardHeader className="pb-5"><CardTitle>{tr("gui-stage-a-column")}</CardTitle></CardHeader>
+        <CardHeader className="pb-5">
+          <CardTitle>{tr("gui-stage-a-column")}</CardTitle>
+        </CardHeader>
         <CardContent className="space-y-6">
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
             <div className="space-y-2">
               <Label htmlFor="builder-column-name">{tr("gui-column-name")}</Label>
-              <Input id="builder-column-name" value={pendingName} onChange={(e) => setPendingName(e.target.value)} placeholder={tr("gui-column-name")} className="h-10" disabled={pendingMeta.compound} />
+              <Input
+                id="builder-column-name"
+                value={pendingName}
+                onChange={(e) => setPendingName(e.target.value)}
+                placeholder={tr("gui-column-name")}
+                className="h-10"
+                disabled={pendingMeta.compound}
+              />
             </div>
             <div className="space-y-2">
               <Label>{tr("td-column-type")}</Label>
-              <Select value={pendingType} onValueChange={(value) => { setPendingType(value); setPendingGroupType(""); setPendingLinkTarget(""); setPendingFromTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); }}>
-                <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-choose-type")} /></SelectTrigger>
-                <SelectContent>{visibleTypes.map((t) => <SelectItem key={t} value={t}>{t === "link" ? tr("td-fk-link") : t === "from" ? tr("builder-from-type") : t}</SelectItem>)}</SelectContent>
+              <Select
+                value={pendingType}
+                onValueChange={(value) => {
+                  setPendingType(value);
+                  setPendingGroupType("");
+                  setPendingLinkTarget("");
+                  setPendingFromTarget("");
+                  setPendingFromLink("");
+                  setPendingFromSource("");
+                  setPendingCurrency("");
+                  setPendingIndexed(false);
+                  setPendingQuantityLedger(false);
+                  setPendingRequired(false);
+                  setPendingRounded(false);
+                }}
+              >
+                <SelectTrigger className="h-10 w-full">
+                  <SelectValue placeholder={tr("td-choose-type")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {visibleTypes.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t === "link" ? tr("td-fk-link") : t === "from" ? tr("builder-from-type") : t}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </div>
             {pendingGroupMembers.length > 0 && (
               <div className="space-y-2">
                 <Label>{pendingGroupLabel}</Label>
-                <Select value={pendingGroupType} onValueChange={(value) => { setPendingGroupType(value); setPendingIndexed(false); }}>
-                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={pendingGroupPlaceholder} /></SelectTrigger>
-                  <SelectContent>{pendingGroupMembers.map((member) => <SelectItem key={member} value={member}>{pendingType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}</SelectItem>)}</SelectContent>
+                <Select
+                  value={pendingGroupType}
+                  onValueChange={(value) => {
+                    setPendingGroupType(value);
+                    setPendingIndexed(false);
+                  }}
+                >
+                  <SelectTrigger className="h-10 w-full">
+                    <SelectValue placeholder={pendingGroupPlaceholder} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {pendingGroupMembers.map((member) => (
+                      <SelectItem key={member} value={member}>
+                        {pendingType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
             )}
@@ -408,26 +563,146 @@ export default function BuilderPage() {
               <div className="space-y-2">
                 <Label>{tr("import-target-tables")}</Label>
                 <Select value={pendingLinkTarget} onValueChange={setPendingLinkTarget}>
-                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("import-target-tables")} /></SelectTrigger>
-                  <SelectContent>{linkTargets.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+                  <SelectTrigger className="h-10 w-full">
+                    <SelectValue placeholder={tr("import-target-tables")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {linkTargets.map((t) => (
+                      <SelectItem key={t} value={t}>{t}</SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
             )}
-            {pendingType === "from" && <div className="space-y-2"><Label>{tr("builder-from-link-column")}</Label><Select value={pendingFromLink} onValueChange={(value) => { setPendingFromLink(value); setPendingFromSource(""); }} disabled={stagedLinkColumns.length === 0}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("builder-from-choose-link")} /></SelectTrigger><SelectContent>{stagedLinkColumns.map((column) => <SelectItem key={column.name} value={column.name}>{column.name} → {column.target}</SelectItem>)}</SelectContent></Select></div>}
-            {pendingType === "from" && <div className="space-y-2"><Label>{tr("builder-from-source-column")}</Label><Select value={pendingFromSource} onValueChange={setPendingFromSource} disabled={!pendingFromLink || pendingFromSourceColumns.length === 0}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("builder-from-choose-source")} /></SelectTrigger><SelectContent>{pendingFromSourceColumns.map((column) => <SelectItem key={column.name} value={column.name}>{column.name} · {column.fieldType}{column.currency ? ` · ${column.currency}` : ""}</SelectItem>)}</SelectContent></Select></div>}
-            {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <div className="space-y-2"><Label>{tr("td-currency")}</Label><Select value={pendingCurrency} onValueChange={setPendingCurrency}><SelectTrigger className="h-10 w-full"><SelectValue placeholder={tr("td-currency")} /></SelectTrigger><SelectContent>{currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select></div>}
+            {pendingType === "from" && (
+              <div className="space-y-2">
+                <Label>{tr("builder-from-link-column")}</Label>
+                <Select
+                  value={pendingFromLink}
+                  onValueChange={(value) => {
+                    setPendingFromLink(value);
+                    setPendingFromSource("");
+                  }}
+                  disabled={stagedLinkColumns.length === 0}
+                >
+                  <SelectTrigger className="h-10 w-full">
+                    <SelectValue placeholder={tr("builder-from-choose-link")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {stagedLinkColumns.map((column) => (
+                      <SelectItem key={column.name} value={column.name}>
+                        {column.name}
+                        {" → "}
+                        {column.target}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {pendingType === "from" && (
+              <div className="space-y-2">
+                <Label>{tr("builder-from-source-column")}</Label>
+                <Select
+                  value={pendingFromSource}
+                  onValueChange={setPendingFromSource}
+                  disabled={!pendingFromLink || pendingFromSourceColumns.length === 0}
+                >
+                  <SelectTrigger className="h-10 w-full">
+                    <SelectValue placeholder={tr("builder-from-choose-source")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {pendingFromSourceColumns.map((column) => (
+                      <SelectItem key={column.name} value={column.name}>
+                        {column.name}
+                        {" · "}
+                        {column.fieldType}
+                        {column.currency ? ` · ${column.currency}` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
+              <div className="space-y-2">
+                <Label>{tr("td-currency")}</Label>
+                <Select value={pendingCurrency} onValueChange={setPendingCurrency}>
+                  <SelectTrigger className="h-10 w-full">
+                    <SelectValue placeholder={tr("td-currency")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {currencyCodes.map((currency) => (
+                      <SelectItem key={currency} value={currency}>{currency}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
-          {pendingType === "from" && <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3"><p className="text-sm font-medium">{tr("builder-from-summary")}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{stagedLinkColumns.length === 0 ? tr("builder-from-hint") : pendingFromLink && pendingFromSource ? tr("builder-from-preview", { link: pendingFromLink, source: pendingFromSource }) : pendingFromLink && pendingFromSourceColumns.length === 0 ? tr("builder-from-no-source-columns") : tr("builder-from-hint")}</p></div>}
+          {pendingType === "from" && (
+            <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
+              <p className="text-sm font-medium">{tr("builder-from-summary")}</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {pendingProjectionSummary}
+              </p>
+            </div>
+          )}
           <div className="flex flex-col gap-5 rounded-lg border bg-muted/20 p-4 xl:flex-row xl:items-center">
             <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {pendingAutomaticallyIndexed
-                ? <div className="flex min-h-8 items-center"><Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge></div>
-                : <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingIndexed} disabled={pendingMeta.compound} onCheckedChange={(v) => setPendingIndexed(!!v)} />{tr("td-col-indexed")}</Label>}
-              {pendingType === "from" ? <div className="flex min-h-8 items-center"><Badge variant="secondary" className="font-normal">{tr("column-flag-read-only")}</Badge></div> : <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingQuantityLedger} onCheckedChange={(v) => setPendingQuantityLedger(!!v)} />{tr("td-quantity-ledger")}</Label>}
-              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRequired} disabled={!!pendingMeta.compound} onCheckedChange={(v) => setPendingRequired(!!v)} />{tr("td-required")}</Label>
-              {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm"><Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />{tr("gui-half-up-rounding")}</Label>}
+                ? (
+                <div className="flex min-h-8 items-center">
+                  <Badge variant="secondary" className="font-normal text-muted-foreground">
+                    {tr("td-indexed-automatically-tag")}
+                  </Badge>
+                </div>
+              )
+                : (
+                <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
+                  <Checkbox
+                    checked={pendingIndexed}
+                    disabled={pendingMeta.compound}
+                    onCheckedChange={(v) => setPendingIndexed(!!v)}
+                  />
+                  {tr("td-col-indexed")}
+                </Label>
+              )}
+              {pendingType === "from" ? (
+                <div className="flex min-h-8 items-center">
+                  <Badge variant="secondary" className="font-normal">{tr("column-flag-read-only")}</Badge>
+                </div>
+              ) : (
+                <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
+                  <Checkbox
+                    checked={pendingQuantityLedger}
+                    onCheckedChange={(v) => setPendingQuantityLedger(!!v)}
+                  />
+                  {tr("td-quantity-ledger")}
+                </Label>
+              )}
+              <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
+                <Checkbox
+                  checked={pendingRequired}
+                  disabled={!!pendingMeta.compound}
+                  onCheckedChange={(v) => setPendingRequired(!!v)}
+                />
+                {tr("td-required")}
+              </Label>
+              {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
+                <Label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm">
+                  <Checkbox checked={pendingRounded} onCheckedChange={(v) => setPendingRounded(!!v)} />
+                  {tr("gui-half-up-rounding")}
+                </Label>
+              )}
             </div>
-            <Button disabled={busy || (pendingType === "from" && (!stagedLinkColumns.some((column) => column.name === pendingFromLink) || !pendingFromSourceColumns.some((column) => column.name === pendingFromSource)))} onClick={stageColumn} className="w-full px-6 xl:w-auto">{tr("gui-add-to-draft")}</Button>
+            <Button
+              disabled={!canStageColumn}
+              onClick={stageColumn}
+              className="w-full px-6 xl:w-auto"
+            >
+              {tr("gui-add-to-draft")}
+            </Button>
           </div>
         </CardContent>
       </Card>
@@ -436,79 +711,207 @@ export default function BuilderPage() {
         <CardHeader className="gap-1 px-4">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <CardTitle className="text-base">{tr("msg-columns-2")}{columns.length})</CardTitle>
-            {columns.length > 0 && <p className="text-xs text-muted-foreground">{tr("builder-columns-order-hint")}</p>}
+            {columns.length > 0 && (
+              <p className="text-xs text-muted-foreground">{tr("builder-columns-order-hint")}</p>
+            )}
           </div>
         </CardHeader>
         <CardContent className="space-y-2 px-3">
-          {columns.length === 0 ? <p className="text-sm text-muted-foreground">{tr("gui-add-at-least-one-column")}</p> : columns.map((col, idx) => {
+          {columns.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{tr("gui-add-at-least-one-column")}</p>
+          ) : columns.map((col, idx) => {
             const automaticallyIndexed = isAutomaticallyIndexedFieldType(col.field_type);
             const indexable = !col.compound && !automaticallyIndexed;
             const generatedColumns = generatedColumnsFor(col);
             return (
-            <div key={idx} className="overflow-hidden rounded-md border bg-muted/30">
-              <div className="flex flex-col items-start gap-2 p-2 sm:flex-row sm:items-center">
-                <span className="min-w-0 w-full break-words text-sm font-semibold sm:w-[200px]">{col.name}</span>
-                <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[200px]">{col.linked_value ? `${col.linked_value.link_column} → ${col.linked_value.source_column}` : col.field_type}</span>
-                <div className="flex w-full items-center sm:w-[170px]">
-                  {indexable ? <Label className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={!!col.indexed} onCheckedChange={() => toggleColumnIndex(idx)} />{tr("builder-th-indexed")}</Label> : automaticallyIndexed ? <Badge variant="secondary" className="font-normal text-muted-foreground">{tr("td-indexed-automatically-tag")}</Badge> : <span className="text-sm text-muted-foreground">—</span>}
+              <div key={idx} className="overflow-hidden rounded-md border bg-muted/30">
+                <div className="flex flex-col items-start gap-2 p-2 sm:flex-row sm:items-center">
+                  <span className="min-w-0 w-full break-words text-sm font-semibold sm:w-[200px]">
+                    {col.name}
+                  </span>
+                  <span className="min-w-0 w-full break-words text-sm text-muted-foreground sm:w-[200px]">
+                    {col.linked_value ? `${col.linked_value.link_column} → ${col.linked_value.source_column}` : col.field_type}
+                  </span>
+                  <div className="flex w-full items-center sm:w-[170px]">
+                    {indexable ? (
+                      <Label className="flex cursor-pointer items-center gap-2 text-sm">
+                        <Checkbox checked={!!col.indexed} onCheckedChange={() => toggleColumnIndex(idx)} />
+                        {tr("builder-th-indexed")}
+                      </Label>
+                    ) : automaticallyIndexed ? (
+                      <Badge variant="secondary" className="font-normal text-muted-foreground">
+                        {tr("td-indexed-automatically-tag")}
+                      </Badge>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    )}
+                  </div>
+                  <div className="flex min-w-0 w-full flex-1 flex-wrap gap-2">
+                    {col.required && (
+                      <Badge variant="outline">{tr("column-flag-required")}</Badge>
+                    )}
+                    {col.quantity_ledger && (
+                      <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>
+                    )}
+                    {col.currency && (
+                      <Badge variant="outline">
+                        {col.currency}
+                        {", "}
+                        {col.rounded ? tr("td-money-half-up") : tr("td-money-exact")}
+                      </Badge>
+                    )}
+                    {projectionLinkFromColumn(col) && (
+                      <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      disabled={idx === 0}
+                      aria-label={tr("builder-move-up", { name: col.name })}
+                      onClick={() => setColumns((p) => {
+                        const a = [...p];
+                        [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]];
+                        return a;
+                      })}
+                    >
+                      <ArrowUp className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      disabled={idx === columns.length - 1}
+                      aria-label={tr("builder-move-down", { name: col.name })}
+                      onClick={() => setColumns((p) => {
+                        const a = [...p];
+                        [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]];
+                        return a;
+                      })}
+                    >
+                      <ArrowDown className="h-4 w-4" />
+                    </Button>
+                    <Button size="xs" variant="ghost" onClick={() => removeColumn(idx)}>
+                      {tr("common-remove")}
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex min-w-0 w-full flex-1 flex-wrap gap-2">
-                  {col.required && <Badge variant="outline">{tr("column-flag-required")}</Badge>}
-                  {col.quantity_ledger && <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>}
-                  {col.currency && <Badge variant="outline">{col.currency}, {col.rounded ? tr("td-money-half-up") : tr("td-money-exact")}</Badge>}
-                  {projectionLinkFromColumn(col) && <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>}
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  <Button size="icon-xs" variant="ghost" disabled={idx === 0} aria-label={tr("builder-move-up", { name: col.name })} onClick={() => setColumns((p) => { const a = [...p]; [a[idx - 1], a[idx]] = [a[idx], a[idx - 1]]; return a; })}><ArrowUp className="h-4 w-4" /></Button>
-                  <Button size="icon-xs" variant="ghost" disabled={idx === columns.length - 1} aria-label={tr("builder-move-down", { name: col.name })} onClick={() => setColumns((p) => { const a = [...p]; [a[idx], a[idx + 1]] = [a[idx + 1], a[idx]]; return a; })}><ArrowDown className="h-4 w-4" /></Button>
-                  <Button size="xs" variant="ghost" onClick={() => removeColumn(idx)}>{tr("common-remove")}</Button>
-                </div>
+                {generatedColumns.map((generated) => (
+                  <div
+                    key={generated.source_name ?? generated.name}
+                    className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8"
+                  >
+                    <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">
+                      {"↳ "}
+                      {generated.source_name ?? generated.name}
+                      {generated.source_name !== generated.name && (
+                        <Badge variant="outline" className="ml-2 font-sans font-normal">
+                          {tr("builder-renamed-to", { alias: generated.name })}
+                        </Badge>
+                      )}
+                    </span>
+                    <span className="min-w-0 w-full break-words text-muted-foreground sm:w-[200px]">
+                      {generated.field_type ?? generated.fieldType}
+                    </span>
+                    <span className="text-muted-foreground sm:w-[170px]">—</span>
+                    <div className="flex flex-1 flex-wrap gap-2">
+                      <Badge variant="secondary">
+                        {tr("column-flag-generated-from", { source: col.field_type })}
+                      </Badge>
+                      {(generated.inherits_currency ?? generated.inheritsCurrency) && col.currency && (
+                        <Badge variant="outline">
+                          {col.currency}
+                          {", "}
+                          {col.rounded ? tr("td-money-half-up") : tr("td-money-exact")}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {String(col.field_type).toLowerCase() === "accounting" && (
+                  <div
+                    className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8"
+                  >
+                    <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">
+                      ↳ account_id
+                      {generatedAliases.account?.trim() && (
+                        <Badge variant="outline" className="ml-2 font-sans font-normal">
+                          {tr("builder-renamed-to", { alias: generatedAliases.account.trim() })}
+                        </Badge>
+                      )}
+                    </span>
+                    <span className="min-w-0 w-full text-muted-foreground sm:w-[200px]">BIGINT</span>
+                    <span className="sm:w-[170px]">
+                      <Badge variant="secondary">{tr("td-indexed-automatically-tag")}</Badge>
+                    </span>
+                    <Badge variant="outline">{tr("column-flag-system")}</Badge>
+                  </div>
+                )}
               </div>
-              {generatedColumns.map((generated) => (
-                <div key={generated.source_name ?? generated.name} className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8">
-                  <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">↳ {generated.source_name ?? generated.name}{generated.source_name !== generated.name && <Badge variant="outline" className="ml-2 font-sans font-normal">{tr("builder-renamed-to", { alias: generated.name })}</Badge>}</span>
-                  <span className="min-w-0 w-full break-words text-muted-foreground sm:w-[200px]">{generated.field_type ?? generated.fieldType}</span>
-                  <span className="text-muted-foreground sm:w-[170px]">—</span>
-                  <div className="flex flex-1 flex-wrap gap-2"><Badge variant="secondary">{tr("column-flag-generated-from", { source: col.field_type })}</Badge>{(generated.inherits_currency ?? generated.inheritsCurrency) && col.currency && <Badge variant="outline">{col.currency}, {col.rounded ? tr("td-money-half-up") : tr("td-money-exact")}</Badge>}</div>
-                </div>
-              ))}
-              {String(col.field_type).toLowerCase() === "accounting" && <div className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8"><span className="min-w-0 w-full break-words font-mono sm:w-[190px]">↳ account_id{generatedAliases.account?.trim() && <Badge variant="outline" className="ml-2 font-sans font-normal">{tr("builder-renamed-to", { alias: generatedAliases.account.trim() })}</Badge>}</span><span className="min-w-0 w-full text-muted-foreground sm:w-[200px]">BIGINT</span><span className="sm:w-[170px]"><Badge variant="secondary">{tr("td-indexed-automatically-tag")}</Badge></span><Badge variant="outline">{tr("column-flag-system")}</Badge></div>}
-            </div>
-          );})}
+            );
+          })}
         </CardContent>
       </Card>
 
-      {generatedAliasRows.length > 0 && <Card className="gap-3 py-4">
-        <CardHeader className="gap-1 px-4">
-          <CardTitle className="text-base">{tr("builder-rename-generated")}</CardTitle>
-          <p className="text-xs text-muted-foreground">{tr("builder-rename-generated-hint2")}</p>
-        </CardHeader>
-        <CardContent className="grid gap-3 px-4 sm:grid-cols-2 xl:grid-cols-3">
-          {generatedAliasRows.map(({ source, fieldType }) => <div key={source} className="space-y-1.5">
-            <Label htmlFor={`builder-generated-alias-${source}`} className="flex items-baseline justify-between gap-2"><code className="font-mono text-xs">{source}</code><span className="text-xs font-normal text-muted-foreground">{fieldType}</span></Label>
-            <Input id={`builder-generated-alias-${source}`} value={generatedAliases[source] ?? ""} onChange={(event) => setGeneratedAlias(source, event.target.value)} aria-label={tr("builder-rename-aria", { name: source })} placeholder={source} />
-          </div>)}
-        </CardContent>
-      </Card>}
+      {generatedAliasRows.length > 0 && (
+        <Card className="gap-3 py-4">
+          <CardHeader className="gap-1 px-4">
+            <CardTitle className="text-base">{tr("builder-rename-generated")}</CardTitle>
+            <p className="text-xs text-muted-foreground">{tr("builder-rename-generated-hint2")}</p>
+          </CardHeader>
+          <CardContent className="grid gap-3 px-4 sm:grid-cols-2 xl:grid-cols-3">
+            {generatedAliasRows.map(({ source, fieldType }) => (
+              <div key={source} className="space-y-1.5">
+                <Label
+                  htmlFor={`builder-generated-alias-${source}`}
+                  className="flex items-baseline justify-between gap-2"
+                >
+                  <code className="font-mono text-xs">{source}</code>
+                  <span className="text-xs font-normal text-muted-foreground">{fieldType}</span>
+                </Label>
+                <Input
+                  id={`builder-generated-alias-${source}`}
+                  value={generatedAliases[source] ?? ""}
+                  onChange={(event) => setGeneratedAlias(source, event.target.value)}
+                  aria-label={tr("builder-rename-aria", { name: source })}
+                  placeholder={source}
+                />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader className="pb-5">
           <CardTitle>{tr("builder-row-display")}</CardTitle>
-          <p className="text-sm leading-relaxed text-muted-foreground">{tr("builder-row-display-hint").replace(/<\/?code>/g, "")}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            {tr("builder-row-display-hint").replace(/<\/?code>/g, "")}
+          </p>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
-              <Checkbox checked={rowDisplayColumns.length === 0} onCheckedChange={() => toggleRowDisplay("id")} />
+            <Label
+              className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+            >
+              <Checkbox
+                checked={rowDisplayColumns.length === 0}
+                onCheckedChange={() => toggleRowDisplay("id")}
+              />
               <code className="font-mono font-semibold">id</code>
             </Label>
             {rowDisplayCandidates.map((name) => {
               const position = rowDisplayColumns.indexOf(name);
               return (
-                <Label key={name} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+                <Label
+                  key={name}
+                  className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                >
                   <Checkbox checked={position !== -1} onCheckedChange={() => toggleRowDisplay(name)} />
                   <code className="min-w-0 flex-1 truncate font-mono font-semibold" title={name}>{name}</code>
-                  {position !== -1 && <Badge variant="secondary" className="tabular-nums">{position + 1}</Badge>}
+                  {position !== -1 && (
+                    <Badge variant="secondary" className="tabular-nums">{position + 1}</Badge>
+                  )}
                 </Label>
               );
             })}
@@ -517,13 +920,25 @@ export default function BuilderPage() {
       </Card>
 
       <div className="flex justify-end">
-        <Button size="lg" disabled={busy} onClick={create} className="w-full px-8 sm:w-auto sm:min-w-44">{busy ? tr("msg-creating") : tr("msg-create-table")}</Button>
+        <Button size="lg" disabled={busy} onClick={create} className="w-full px-8 sm:w-auto sm:min-w-44">
+          {busy ? tr("msg-creating") : tr("msg-create-table")}
+        </Button>
       </div>
-      <Dialog open={createdTable !== null} onOpenChange={(open) => { if (!open) setCreatedTable(null); }}>
+      <Dialog
+        open={createdTable !== null}
+        onOpenChange={(open) => {
+          if (!open) setCreatedTable(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-green-600" />{tr("builder-table-created-title")}</DialogTitle>
-            <DialogDescription>{createdTable ? tr("builder-table-created-message", { table: createdTable }) : ""}</DialogDescription>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              {tr("builder-table-created-title")}
+            </DialogTitle>
+            <DialogDescription>
+              {createdTable ? tr("builder-table-created-message", { table: createdTable }) : ""}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter showCloseButton />
         </DialogContent>

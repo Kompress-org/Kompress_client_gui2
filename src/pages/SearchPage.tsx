@@ -187,16 +187,37 @@ export default function SearchPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Search className="h-6 w-6 text-primary" />{tr("nav-search")}</h1>
-        <p className="text-sm text-muted-foreground">{tr("gui-global-search-across-the-workspace-same-tantivy-index-a")}<code className="text-xs">{tr("gui-column")}</code>, <code className="text-xs">{tr("gui-data")}</code>, <code className="text-xs">{tr("gui-order-by")}</code>{tr("gui-modifiers-with-a-table-selected")}<code className="text-xs">{tr("gui-number")}</code>{tr("gui-opens-that-id-or-visible-position-according-to-record-n")}</p>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <Search className="h-6 w-6 text-primary" />
+          {tr("nav-search")}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {tr("gui-global-search-across-the-workspace-same-tantivy-index-a")}
+          <code className="text-xs">{tr("gui-column")}</code>
+          {", "}
+          <code className="text-xs">{tr("gui-data")}</code>
+          {", "}
+          <code className="text-xs">{tr("gui-order-by")}</code>
+          {tr("gui-modifiers-with-a-table-selected")}
+          <code className="text-xs">{tr("gui-number")}</code>
+          {tr("gui-opens-that-id-or-visible-position-according-to-record-n")}
+        </p>
       </div>
 
-      {error && <Alert variant="destructive"><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {error}
+          </AlertDescription>
+        </Alert>
+      )}
 
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">{tr("gui-query")}</CardTitle>
-          <CardDescription>{tr("gui-free-text-search-plus-column-constraints-on-the-server-")}</CardDescription>
+          <CardDescription>
+            {tr("gui-free-text-search-plus-column-constraints-on-the-server-")}
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
@@ -204,7 +225,10 @@ export default function SearchPage() {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 value={q}
-                onChange={(e) => { setQ(e.target.value); setHighlightedIndex(null); }}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  setHighlightedIndex(null);
+                }}
                 placeholder={tr("gui-search-e-g-acme-status-active-or-6")}
                 onKeyDown={handleSearchKeyDown}
                 className="pl-9"
@@ -216,24 +240,60 @@ export default function SearchPage() {
                 aria-describedby={`${resultsId}-selection-status`}
               />
               <p id={`${resultsId}-selection-status`} className="sr-only" aria-live="polite">
-                {highlightedIndex === null ? "" : tr("dynamic-result-value1-of-length-selected-value3", { value1: highlightedIndex + 1, length: results.length, value3: results[highlightedIndex]?.label ?? "" })}
+                {highlightedIndex === null
+                  ? ""
+                  : tr(
+                    "dynamic-result-value1-of-length-selected-value3",
+                    {
+                      value1: highlightedIndex + 1,
+                      length: results.length,
+                      value3: results[highlightedIndex]?.label ?? ""
+                    }
+                  )}
               </p>
             </div>
-            <Select value={tableFilter} onValueChange={(value) => { setTableFilter(value); setHighlightedIndex(null); }}>
-              <SelectTrigger className="w-full min-w-0 sm:w-[200px]"><SelectValue placeholder={tr("grants-label-all-tables")} /></SelectTrigger>
+            <Select
+              value={tableFilter}
+              onValueChange={(value) => {
+                setTableFilter(value);
+                setHighlightedIndex(null);
+              }}
+            >
+              <SelectTrigger className="w-full min-w-0 sm:w-[200px]">
+                <SelectValue placeholder={tr("grants-label-all-tables")} />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="__all__">{tr("grants-label-all-tables")}</SelectItem>
-                {tables.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                {tables.map((t) => (
+                  <SelectItem key={t} value={t}>{t}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
-            <Button onClick={handleSearch} disabled={loading || !q.trim()} className="w-full sm:w-auto">{loading ? tr("msg-searching") : tr("msg-search")}</Button>
+            <Button onClick={handleSearch} disabled={loading || !q.trim()} className="w-full sm:w-auto">
+              {loading ? tr("msg-searching") : tr("msg-search")}
+            </Button>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="max-w-full break-all">{tr("grants-profile-prefix")}<span className="font-medium text-foreground">{profile || "—"}</span></span>
-            {profile && tables.length > 0 && <Badge variant="secondary" className="text-[10px]">{tables.length} {tr("msg-table-s")}</Badge>}
-            {totalHint && <Badge variant="outline" className="max-w-full whitespace-normal break-all sm:ml-auto">{totalHint}</Badge>}
+            <span className="max-w-full break-all">
+              {tr("grants-profile-prefix")}
+              <span className="font-medium text-foreground">{profile || "—"}</span>
+            </span>
+            {profile && tables.length > 0 && (
+              <Badge variant="secondary" className="text-[10px]">
+                {tables.length}
+                {" "}
+                {tr("msg-table-s")}
+              </Badge>
+            )}
+            {totalHint && (
+              <Badge variant="outline" className="max-w-full whitespace-normal break-all sm:ml-auto">
+                {totalHint}
+              </Badge>
+            )}
           </div>
-          {!profile && <p className="text-xs text-amber-600">{tr("gui-choose-a-workspace-on-home-first")}</p>}
+          {!profile && (
+            <p className="text-xs text-amber-600">{tr("gui-choose-a-workspace-on-home-first")}</p>
+          )}
         </CardContent>
       </Card>
 
@@ -241,25 +301,57 @@ export default function SearchPage() {
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
           <div>
             <CardTitle className="text-base">{tr("gui-results")}</CardTitle>
-            <CardDescription>{loading ? tr("msg-searching") : results.length ? tr("dynamic-length-value2-hit-s-value3", { length: results.length, value2: hasMore ? "+" : "", value3: offset ? ` · offset ${offset}` : "" }) : tr("msg-no-query-yet")}</CardDescription>
+            <CardDescription>
+              {loading
+                ? tr("msg-searching")
+                : results.length
+                  ? tr(
+                    "dynamic-length-value2-hit-s-value3",
+                    {
+                      length: results.length,
+                      value2: hasMore ? "+" : "",
+                      value3: offset ? ` · offset ${offset}` : ""
+                    }
+                  )
+                  : tr("msg-no-query-yet")}
+            </CardDescription>
           </div>
           <div className="flex gap-1">
-            <Button variant="outline" size="sm" disabled={loading || offset === 0} onClick={handlePrevPage}><ChevronLeft className="h-4 w-4" />{tr("gui-prev")}</Button>
-            <Button variant="outline" size="sm" disabled={loading || !hasMore} onClick={handleLoadMore}>{tr("gui-more")}<ChevronRight className="h-4 w-4" /></Button>
+            <Button variant="outline" size="sm" disabled={loading || offset === 0} onClick={handlePrevPage}>
+              <ChevronLeft className="h-4 w-4" />
+              {tr("gui-prev")}
+            </Button>
+            <Button variant="outline" size="sm" disabled={loading || !hasMore} onClick={handleLoadMore}>
+              {tr("gui-more")}
+              <ChevronRight className="h-4 w-4" />
+            </Button>
           </div>
         </CardHeader>
         <CardContent>
           {loading ? (
-            <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
+            <div className="space-y-2">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
           ) : results.length === 0 ? (
             <div className="py-10 text-center space-y-2">
               <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
-              <p className="text-sm font-medium">{q.trim() ? tr("msg-no-results") : tr("msg-no-results-yet")}</p>
-              <p className="text-xs text-muted-foreground">{q.trim() ? tr("msg-try-a-broader-query-or-switch-tables") : tr("msg-enter-a-query-above-and-press-search-use-column-value-f")}</p>
+              <p className="text-sm font-medium">
+                {q.trim() ? tr("msg-no-results") : tr("msg-no-results-yet")}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {q.trim() ? tr("msg-try-a-broader-query-or-switch-tables") : tr("msg-enter-a-query-above-and-press-search-use-column-value-f")}
+              </p>
             </div>
           ) : (
             <>
-              <ScrollArea id={`${resultsId}-mobile`} role="listbox" aria-label={tr("gui-search-results")} className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain md:hidden">
+              <ScrollArea
+                id={`${resultsId}-mobile`}
+                role="listbox"
+                aria-label={tr("gui-search-results")}
+                className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain md:hidden"
+              >
                 <div className="space-y-2 pr-3">
                   {results.map((r: any, index: number) => (
                     <div
@@ -272,22 +364,59 @@ export default function SearchPage() {
                     >
                       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                         <p className="min-w-0 break-words font-medium" title={r.label}>{r.label}</p>
-                        <Badge variant="outline" className="max-w-full whitespace-normal break-all font-mono text-xs"><Table2 className="mr-1 h-3 w-3 shrink-0" />{r.table_name}</Badge>
+                        <Badge
+                          variant="outline"
+                          className="max-w-full whitespace-normal break-all font-mono text-xs"
+                        >
+                          <Table2 className="mr-1 h-3 w-3 shrink-0" />
+                          {r.table_name}
+                        </Badge>
                       </div>
-                      <p className="mt-2 break-words text-xs text-muted-foreground" title={r.preview}>{r.preview || "—"}</p>
-                      <Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-2 max-w-full whitespace-normal break-all">{r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}</Badge>
-                      <Button className="mt-3 w-full" size="sm" variant="secondary" disabled={r.validation === "validating"} onClick={() => openResult(r)}>
-                        <ExternalLink className="mr-1 h-3 w-3" /> {r.validation === "validating" ? tr("msg-validating") : r.validation === "stale" || r.assessment.kind === "stale" ? tr("msg-refresh-retry") : tr("msg-open")}
+                      <p className="mt-2 break-words text-xs text-muted-foreground" title={r.preview}>
+                        {r.preview || "—"}
+                      </p>
+                      <Badge
+                        variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"}
+                        className="mt-2 max-w-full whitespace-normal break-all"
+                      >
+                        {r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}
+                      </Badge>
+                      <Button
+                        className="mt-3 w-full"
+                        size="sm"
+                        variant="secondary"
+                        disabled={r.validation === "validating"}
+                        onClick={() => openResult(r)}
+                      >
+                        <ExternalLink className="mr-1 h-3 w-3" />
+                        {" "}
+                        {r.validation === "validating"
+                          ? tr("msg-validating")
+                          : r.validation === "stale" || r.assessment.kind === "stale"
+                            ? tr("msg-refresh-retry")
+                            : tr("msg-open")}
                       </Button>
                     </div>
                   ))}
                 </div>
               </ScrollArea>
-              <div id={`${resultsId}-desktop`} role="listbox" aria-label={tr("gui-search-results")} className="hidden rounded-md border overflow-hidden md:block">
-                <ScrollArea className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
+              <div
+                id={`${resultsId}-desktop`}
+                role="listbox"
+                aria-label={tr("gui-search-results")}
+                className="hidden rounded-md border overflow-hidden md:block"
+              >
+                <ScrollArea
+                  className="max-h-[480px] overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain"
+                >
                   <Table>
                     <TableHeader className="sticky top-0 bg-card z-10">
-                      <TableRow><TableHead>{tr("gui-label")}</TableHead><TableHead>{tr("td-col-table")}</TableHead><TableHead>{tr("gui-preview")}</TableHead><TableHead className="w-[100px] text-right"></TableHead></TableRow>
+                      <TableRow>
+                        <TableHead>{tr("gui-label")}</TableHead>
+                        <TableHead>{tr("td-col-table")}</TableHead>
+                        <TableHead>{tr("gui-preview")}</TableHead>
+                        <TableHead className="w-[100px] text-right"></TableHead>
+                      </TableRow>
                     </TableHeader>
                     <TableBody>
                       {results.map((r: any, index: number) => (
@@ -299,12 +428,44 @@ export default function SearchPage() {
                           data-state={highlightedIndex === index ? "selected" : undefined}
                           onMouseEnter={() => setHighlightedIndex(index)}
                         >
-                          <TableCell className="font-medium max-w-[260px] truncate" title={r.label}><div>{r.label}</div><Badge variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"} className="mt-1 max-w-full whitespace-normal break-all text-[10px]">{r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}</Badge></TableCell>
-                          <TableCell><Badge variant="outline" className="max-w-full whitespace-normal break-all font-mono text-xs"><Table2 className="mr-1 h-3 w-3 shrink-0" />{r.table_name}</Badge></TableCell>
-                          <TableCell className="text-muted-foreground truncate max-w-[320px] text-xs" title={r.preview}>{r.preview || "—"}</TableCell>
+                          <TableCell className="font-medium max-w-[260px] truncate" title={r.label}>
+                            <div>{r.label}</div>
+                            <Badge
+                              variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"}
+                              className="mt-1 max-w-full whitespace-normal break-all text-[10px]"
+                            >
+                              {r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant="outline"
+                              className="max-w-full whitespace-normal break-all font-mono text-xs"
+                            >
+                              <Table2 className="mr-1 h-3 w-3 shrink-0" />
+                              {r.table_name}
+                            </Badge>
+                          </TableCell>
+                          <TableCell
+                            className="text-muted-foreground truncate max-w-[320px] text-xs"
+                            title={r.preview}
+                          >
+                            {r.preview || "—"}
+                          </TableCell>
                           <TableCell className="text-right">
-                            <Button size="sm" variant="secondary" disabled={r.validation === "validating"} onClick={() => openResult(r)}>
-                              <ExternalLink className="mr-1 h-3 w-3" /> {r.validation === "validating" ? tr("msg-checking") : r.validation === "stale" || r.assessment.kind === "stale" ? tr("msg-retry") : tr("msg-open")}
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={r.validation === "validating"}
+                              onClick={() => openResult(r)}
+                            >
+                              <ExternalLink className="mr-1 h-3 w-3" />
+                              {" "}
+                              {r.validation === "validating"
+                                ? tr("msg-checking")
+                                : r.validation === "stale" || r.assessment.kind === "stale"
+                                  ? tr("msg-retry")
+                                  : tr("msg-open")}
                             </Button>
                           </TableCell>
                         </TableRow>
@@ -315,7 +476,9 @@ export default function SearchPage() {
               </div>
               {hasMore && (
                 <div className="mt-3 flex justify-center">
-                  <Button variant="outline" size="sm" onClick={handleLoadMore} disabled={loading}>{tr("gui-load-more")}</Button>
+                  <Button variant="outline" size="sm" onClick={handleLoadMore} disabled={loading}>
+                    {tr("gui-load-more")}
+                  </Button>
                 </div>
               )}
             </>

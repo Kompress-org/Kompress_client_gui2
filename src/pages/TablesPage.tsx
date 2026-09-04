@@ -111,24 +111,53 @@ function ColumnSetupCard({ column }: { column: EffectiveSetupColumn }) {
     <div className="rounded-md border bg-card p-3 text-xs space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-mono text-sm font-semibold break-all">{column.name}</span>
-        {column.quantityLedger === true && <Badge variant="secondary" className="text-[10px]">{tr("column-flag-quantity-ledger")}</Badge>}
-        {column.generated === true && <Badge variant="outline" className="text-[10px]">{tr("column-flag-generated")}</Badge>}
-        {column.hiddenFromForms === true && <Badge variant="outline" className="text-[10px]">{tr("column-flag-hidden-from-forms")}</Badge>}
-        {column.carryRule && <Badge variant="outline" className="text-[10px]">{tr("gui-carry-device-local")}</Badge>}
+        {column.quantityLedger === true && (
+          <Badge variant="secondary" className="text-[10px]">{tr("column-flag-quantity-ledger")}</Badge>
+        )}
+        {column.generated === true && (
+          <Badge variant="outline" className="text-[10px]">{tr("column-flag-generated")}</Badge>
+        )}
+        {column.hiddenFromForms === true && (
+          <Badge variant="outline" className="text-[10px]">{tr("column-flag-hidden-from-forms")}</Badge>
+        )}
+        {column.carryRule && (
+          <Badge variant="outline" className="text-[10px]">{tr("gui-carry-device-local")}</Badge>
+        )}
       </div>
       <dl className="grid grid-cols-[minmax(88px,auto)_1fr] gap-x-2 gap-y-1 text-muted-foreground">
-        <dt>{tr("gui-logical-type")}</dt><dd className="font-medium text-foreground break-all">{availableLabel(column.logicalType)}</dd>
-        <dt>{tr("gui-physical-sql")}</dt><dd className="font-medium text-foreground break-all">{availableLabel(column.physicalType)}</dd>
-        <dt>{tr("td-required")}</dt><dd>{availableLabel(column.required)}</dd>
-        <dt>{tr("gui-nullable")}</dt><dd>{availableLabel(column.nullable)}</dd>
-        <dt>{tr("td-tab-access")}</dt><dd>{access}</dd>
-        <dt>{tr("gui-generated")}</dt><dd>{availableLabel(column.generated)}</dd>
-        <dt>{tr("gui-generated-from")}</dt><dd className="break-all">{availableLabel(column.generatedFrom)}</dd>
-        <dt>{tr("td-quantity-ledger")}</dt><dd>{availableLabel(column.quantityLedger)}</dd>
-        <dt>{tr("td-currency")}</dt><dd>{availableLabel(column.currency)}</dd>
-        {column.linkTarget && <><dt>{tr("gui-link-target")}</dt><dd className="font-medium text-foreground break-all">{column.linkTarget}</dd></>}
+        <dt>{tr("gui-logical-type")}</dt>
+        <dd className="font-medium text-foreground break-all">{availableLabel(column.logicalType)}</dd>
+        <dt>{tr("gui-physical-sql")}</dt>
+        <dd className="font-medium text-foreground break-all">{availableLabel(column.physicalType)}</dd>
+        <dt>{tr("td-required")}</dt>
+        <dd>{availableLabel(column.required)}</dd>
+        <dt>{tr("gui-nullable")}</dt>
+        <dd>{availableLabel(column.nullable)}</dd>
+        <dt>{tr("td-tab-access")}</dt>
+        <dd>{access}</dd>
+        <dt>{tr("gui-generated")}</dt>
+        <dd>{availableLabel(column.generated)}</dd>
+        <dt>{tr("gui-generated-from")}</dt>
+        <dd className="break-all">{availableLabel(column.generatedFrom)}</dd>
+        <dt>{tr("td-quantity-ledger")}</dt>
+        <dd>{availableLabel(column.quantityLedger)}</dd>
+        <dt>{tr("td-currency")}</dt>
+        <dd>{availableLabel(column.currency)}</dd>
+        {column.linkTarget && (
+          <>
+            <dt>{tr("gui-link-target")}</dt>
+            <dd className="font-medium text-foreground break-all">{column.linkTarget}</dd>
+          </>
+        )}
         {column.carryRule && (
-          <><dt>{tr("gui-carry-rule")}</dt><dd><span className="font-mono text-foreground">{column.carryRule}</span> — {describeFieldBehaviour(column.carryRule)}</dd></>
+          <>
+            <dt>{tr("gui-carry-rule")}</dt>
+            <dd>
+              <span className="font-mono text-foreground">{column.carryRule}</span>
+              {" — "}
+              {describeFieldBehaviour(column.carryRule)}
+            </dd>
+          </>
         )}
       </dl>
     </div>
@@ -376,22 +405,39 @@ export default function TablesPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><Table2 className="h-6 w-6 text-primary" />{tr("admin-tables-heading")}</h1>
+          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+            <Table2 className="h-6 w-6 text-primary" />
+            {tr("admin-tables-heading")}
+          </h1>
           <p className="flex flex-wrap items-baseline gap-x-1 text-sm text-muted-foreground">
-            <span>{tr("msg-browse-tables-in")}</span><span className="font-medium text-foreground">{selectedProfileLabel}</span>
-            {!loading && <span className="ml-1 text-xs">· {filtered.length} {tr("msg-table-s")}</span>}
+            <span>{tr("msg-browse-tables-in")}</span>
+            <span className="font-medium text-foreground">{selectedProfileLabel}</span>
+            {!loading && (
+              <span className="ml-1 text-xs">· {filtered.length} {tr("msg-table-s")}</span>
+            )}
           </p>
         </div>
         <div className="ml-0 flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
           <div className="w-full sm:w-48">
             <Label className="sr-only">{tr("analytics-profile")}</Label>
             <Select value={ws.selectedProfile} onValueChange={(v) => ws.setSelectedProfile(v)}>
-              <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={tr("gui-choose-profile")} /></SelectTrigger>
-              <SelectContent>{profileOptions.map((p) => <SelectItem key={p} value={p}>{p === sharedProfile ? tr("admin-global-label") : p}</SelectItem>)}</SelectContent>
+              <SelectTrigger className="w-full min-w-0">
+                <SelectValue placeholder={tr("gui-choose-profile")} />
+              </SelectTrigger>
+              <SelectContent>
+                {profileOptions.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {p === sharedProfile ? tr("admin-global-label") : p}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </div>
           <Button variant="outline" onClick={load} disabled={loading || emptyProfiles}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} /> {tr("gui-refresh")}</Button>
+            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            {" "}
+            {tr("gui-refresh")}
+          </Button>
         </div>
       </div>
 
@@ -400,24 +446,50 @@ export default function TablesPage() {
           <CardContent className="py-10 text-center space-y-2">
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
             <p className="text-sm font-medium">{tr("gui-no-workspace-selected")}</p>
-            <p className="text-xs text-muted-foreground">{tr("gui-choose-a-profile-on-home-or-create-one-in-design")}</p>
-            <Button size="sm" variant="outline" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/home"); }}>{tr("app-go-home")}</Button>
+            <p className="text-xs text-muted-foreground">
+              {tr("gui-choose-a-profile-on-home-or-create-one-in-design")}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (confirmDiscardUnsavedChanges()) nav("/home");
+              }}
+            >
+              {tr("app-go-home")}
+            </Button>
           </CardContent>
         </Card>
       )}
 
-      {error && <Alert variant="destructive"><AlertDescription className="break-words whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="break-words whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
 
       {!emptyProfiles && (
         <Card>
-          <CardHeader className="flex flex-col items-stretch gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardHeader
+            className="flex flex-col items-stretch gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between"
+          >
             <div className="min-w-0">
               <CardTitle className="text-base">{tr("gui-catalog")}</CardTitle>
-              <CardDescription>{loading ? tr("msg-loading") : tr("dynamic-length-table-s", { length: filtered.length })}{q ? tr("dynamic-filtered-by-q", { q: q }) : ""}</CardDescription>
+              <CardDescription>
+                {loading ? tr("msg-loading") : tr("dynamic-length-table-s", { length: filtered.length })}
+                {q ? tr("dynamic-filtered-by-q", { q: q }) : ""}
+              </CardDescription>
             </div>
             <div className="relative w-full max-w-none sm:max-w-xs">
-              <SearchX className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden" />
-              <Input placeholder={tr("gui-filter-tables")} value={q} onChange={(e) => setQ(e.target.value)} className="w-full min-w-0" />
+              <SearchX
+                className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden"
+              />
+              <Input
+                placeholder={tr("gui-filter-tables")}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                className="w-full min-w-0"
+              />
             </div>
           </CardHeader>
           <CardContent>
@@ -432,73 +504,142 @@ export default function TablesPage() {
               <div className="py-10 text-center space-y-2">
                 <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
                 <p className="text-sm font-medium">{tr("gui-no-tables-match")}</p>
-                <p className="text-xs text-muted-foreground">{q ? tr("dynamic-no-table-name-contains-q", { q: q }) : tr("msg-this-profile-has-no-tables-yet")}</p>
-                {q ? <Button variant="ghost" size="sm" onClick={() => setQ("")}>{tr("gui-clear-filter")}</Button> : <Button variant="outline" size="sm" onClick={() => { if (confirmDiscardUnsavedChanges()) nav("/create-table"); }}>{tr("builder-create-table")}</Button>}
+                <p className="text-xs text-muted-foreground">
+                  {q ? tr("dynamic-no-table-name-contains-q", { q: q }) : tr("msg-this-profile-has-no-tables-yet")}
+                </p>
+                {q ? (
+                  <Button variant="ghost" size="sm" onClick={() => setQ("")}>{tr("gui-clear-filter")}</Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      if (confirmDiscardUnsavedChanges()) nav("/create-table");
+                    }}
+                  >
+                    {tr("builder-create-table")}
+                  </Button>
+                )}
               </div>
             ) : (
               <>
                 <div className="space-y-2 md:hidden">
-                {filtered.map((t: any, i: number) => {
-                  const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
-                  const profile = tableProfile(t, ws.selectedProfile).profile;
-                  const isSystem = (t.table_kind ?? t.tableKind) === "system";
-                  const isGlobal = !!t.global;
-                  const isSelected = selected?.name === name && selected?.profile === profile;
-                  return (
-                    <div key={`${profile}.${name}`} className={`rounded-md border p-3 ${isSelected ? "bg-muted/60" : ""}`}>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 font-medium">
-                          <span className="break-all">{name}</span>
-                          {isGlobal && <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge>}
-                          {isSystem && <Badge variant="outline" className="text-[10px]">{tr("column-flag-system")}</Badge>}
+                  {filtered.map((t: any, i: number) => {
+                    const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
+                    const profile = tableProfile(t, ws.selectedProfile).profile;
+                    const isSystem = (t.table_kind ?? t.tableKind) === "system";
+                    const isGlobal = !!t.global;
+                    const isSelected = selected?.name === name && selected?.profile === profile;
+                    return (
+                      <div
+                        key={`${profile}.${name}`}
+                        className={`rounded-md border p-3 ${isSelected ? "bg-muted/60" : ""}`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 font-medium">
+                            <span className="break-all">{name}</span>
+                            {isGlobal && (
+                              <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge>
+                            )}
+                            {isSystem && (
+                              <Badge variant="outline" className="text-[10px]">
+                                {tr("column-flag-system")}
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="mt-1 break-all text-xs text-muted-foreground">{profile}</p>
                         </div>
-                        <p className="mt-1 break-all text-xs text-muted-foreground">{profile}</p>
+                        <div
+                          className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-3"
+                          aria-label={tr("table-actions-for", { table: name })}
+                        >
+                          <Button
+                            className="w-full"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => openSettings(t)}
+                            title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}
+                          >
+                            <Settings2 className="mr-1 h-3.5 w-3.5" />
+                            {" "}
+                            {tr("nav-settings")}
+                          </Button>
+                          <Button className="w-full" size="sm" variant="secondary" onClick={() => inspect(t)}>
+                            <Eye className="mr-1 h-3 w-3" />
+                            {tr("gui-inspect")}
+                          </Button>
+                          <Button className="w-full" size="sm" onClick={() => openRecord(t)}>
+                            <ExternalLink className="mr-1 h-3 w-3" />
+                            {tr("gui-open")}
+                          </Button>
+                        </div>
                       </div>
-                      <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-3" aria-label={tr("table-actions-for", { table: name })}>
-                        <Button className="w-full" size="sm" variant="ghost" onClick={() => openSettings(t)} title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}>
-                          <Settings2 className="mr-1 h-3.5 w-3.5" /> {tr("nav-settings")}</Button>
-                        <Button className="w-full" size="sm" variant="secondary" onClick={() => inspect(t)}><Eye className="mr-1 h-3 w-3" />{tr("gui-inspect")}</Button>
-                        <Button className="w-full" size="sm" onClick={() => openRecord(t)}><ExternalLink className="mr-1 h-3 w-3" />{tr("gui-open")}</Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="hidden rounded-md border overflow-hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow><TableHead>{tr("td-col-table")}</TableHead><TableHead>{tr("analytics-profile")}</TableHead><TableHead className="w-[300px] text-right">{tr("gui-actions")}</TableHead></TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filtered.map((t: any, i: number) => {
-                      const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
-                      const profile = tableProfile(t, ws.selectedProfile).profile;
-                      const isSystem = (t.table_kind ?? t.tableKind) === "system";
-                      const isGlobal = !!t.global;
-                      const isSelected = selected?.name === name && selected?.profile === profile;
-                      return (
-                        <TableRow key={`${profile}.${name}`} className={isSelected ? "bg-muted/60" : ""}>
-                          <TableCell className="break-all font-medium whitespace-normal">
-                            <span className="flex flex-wrap items-center gap-2 break-all">
-                              <span className="break-all">{name}</span>
-                              {isGlobal && <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge>}
-                              {isSystem && <Badge variant="outline" className="text-[10px]">{tr("column-flag-system")}</Badge>}
-                            </span>
-                          </TableCell>
-                          <TableCell className="break-all text-muted-foreground text-xs whitespace-normal">{profile}</TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-1.5">
-                              <Button size="sm" variant="ghost" onClick={() => openSettings(t)} title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}>
-                                <Settings2 className="mr-1 h-3.5 w-3.5" /> {tr("nav-settings")}</Button>
-                              <Button size="sm" variant="secondary" onClick={() => inspect(t)}><Eye className="mr-1 h-3 w-3" />{tr("gui-inspect")}</Button>
-                              <Button size="sm" onClick={() => openRecord(t)}><ExternalLink className="mr-1 h-3 w-3" />{tr("gui-open")}</Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
+                    );
+                  })}
+                </div>
+                <div className="hidden rounded-md border overflow-hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{tr("td-col-table")}</TableHead>
+                        <TableHead>{tr("analytics-profile")}</TableHead>
+                        <TableHead className="w-[300px] text-right">{tr("gui-actions")}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filtered.map((t: any, i: number) => {
+                        const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
+                        const profile = tableProfile(t, ws.selectedProfile).profile;
+                        const isSystem = (t.table_kind ?? t.tableKind) === "system";
+                        const isGlobal = !!t.global;
+                        const isSelected = selected?.name === name && selected?.profile === profile;
+                        return (
+                          <TableRow key={`${profile}.${name}`} className={isSelected ? "bg-muted/60" : ""}>
+                            <TableCell className="break-all font-medium whitespace-normal">
+                              <span className="flex flex-wrap items-center gap-2 break-all">
+                                <span className="break-all">{name}</span>
+                                {isGlobal && (
+                                  <Badge variant="secondary" className="text-[10px]">
+                                    {tr("gui-global")}
+                                  </Badge>
+                                )}
+                                {isSystem && (
+                                  <Badge variant="outline" className="text-[10px]">
+                                    {tr("column-flag-system")}
+                                  </Badge>
+                                )}
+                              </span>
+                            </TableCell>
+                            <TableCell className="break-all text-muted-foreground text-xs whitespace-normal">
+                              {profile}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex justify-end gap-1.5">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => openSettings(t)}
+                                  title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}
+                                >
+                                  <Settings2 className="mr-1 h-3.5 w-3.5" />
+                                  {" "}
+                                  {tr("nav-settings")}
+                                </Button>
+                                <Button size="sm" variant="secondary" onClick={() => inspect(t)}>
+                                  <Eye className="mr-1 h-3 w-3" />
+                                  {tr("gui-inspect")}
+                                </Button>
+                                <Button size="sm" onClick={() => openRecord(t)}>
+                                  <ExternalLink className="mr-1 h-3 w-3" />
+                                  {tr("gui-open")}
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
                 </div>
               </>
             )}
@@ -506,30 +647,59 @@ export default function TablesPage() {
             {selected && (
               <div className="mt-4 rounded-lg border bg-muted/20 p-4 space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="flex min-w-0 items-center gap-2 font-semibold"><Database className="h-4 w-4 shrink-0" /> <span className="break-all">{selected.name}</span></h3>
+                  <h3 className="flex min-w-0 items-center gap-2 font-semibold">
+                    <Database className="h-4 w-4 shrink-0" />
+                    {" "}
+                    <span className="break-all">{selected.name}</span>
+                  </h3>
                   <Badge variant="secondary" className="max-w-full break-all">{selected.profile}</Badge>
                   <div className="ml-0 flex flex-wrap gap-1.5 sm:ml-auto">
-                    <Button size="sm" variant="outline" disabled={!!inspectError} onClick={() => openSettings({ name: selected.name, profile_name: selected.profile })}>
-                      <Settings2 className="mr-1 h-3 w-3" /> {tr("nav-settings")}</Button>
-                    <Button size="sm" disabled={!!inspectError} onClick={() => {
-                      if (!confirmDiscardUnsavedChanges() || !selected) return;
-                      ws.openRecordBuffer(selected.profile, selected.name);
-                      nav("/record");
-                    }}>{tr("gui-open-form")}</Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!!inspectError}
+                      onClick={() => openSettings({ name: selected.name, profile_name: selected.profile })}
+                    >
+                      <Settings2 className="mr-1 h-3 w-3" />
+                      {" "}
+                      {tr("nav-settings")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={!!inspectError}
+                      onClick={() => {
+                        if (!confirmDiscardUnsavedChanges() || !selected) return;
+                        ws.openRecordBuffer(selected.profile, selected.name);
+                        nav("/record");
+                      }}
+                    >
+                      {tr("gui-open-form")}
+                    </Button>
                   </div>
                 </div>
                 {inspectError ? (
-                  <Alert variant="destructive"><AlertDescription className="break-words whitespace-pre-wrap text-xs">{inspectError}</AlertDescription></Alert>
+                  <Alert variant="destructive">
+                    <AlertDescription className="break-words whitespace-pre-wrap text-xs">
+                      {inspectError}
+                    </AlertDescription>
+                  </Alert>
                 ) : inspectBusy ? (
                   <div className="space-y-2" aria-label={tr("table-loading-setup", { table: selected.name })}>
                     <Skeleton className="h-16 w-full" />
-                    <div className="grid gap-2 sm:grid-cols-2"><Skeleton className="h-28 w-full" /><Skeleton className="h-28 w-full" /></div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Skeleton className="h-28 w-full" />
+                      <Skeleton className="h-28 w-full" />
+                    </div>
                   </div>
                 ) : inspectSetup ? (
                   <div className="space-y-4 text-xs">
                     <div>
                       <h4 className="font-semibold">{tr("gui-effective-table-setup")}</h4>
-                      <p className="text-muted-foreground">{tr("gui-read-only-summary-for-lookup-scope")}<span className="font-medium text-foreground">{inspectSetup.selectedProfile}</span>{tr("gui-device-carry-rules-are-local-to-this-client-and-are-not")}</p>
+                      <p className="text-muted-foreground">
+                        {tr("gui-read-only-summary-for-lookup-scope")}
+                        <span className="font-medium text-foreground">{inspectSetup.selectedProfile}</span>
+                        {tr("gui-device-carry-rules-are-local-to-this-client-and-are-not")}
+                      </p>
                     </div>
 
                     {(() => {
@@ -541,7 +711,11 @@ export default function TablesPage() {
                       if (inspectSetup.navigation.state !== "available") problems.push(tr("table-navigation-metadata-state", { state: inspectSetup.navigation.state }));
                       return problems.length > 0 ? (
                         <Alert>
-                          <AlertDescription className="text-xs">{tr("msg-some-setup-is-unavailable")}{problems.join(" · ")}.</AlertDescription>
+                          <AlertDescription className="text-xs">
+                            {tr("msg-some-setup-is-unavailable")}
+                            {problems.join(" · ")}
+                            .
+                          </AlertDescription>
                         </Alert>
                       ) : null;
                     })()}
@@ -550,51 +724,96 @@ export default function TablesPage() {
                       <section className="rounded-md border bg-card p-3 space-y-1">
                         <h5 className="font-medium">{tr("gui-table-and-ownership")}</h5>
                         <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-muted-foreground">
-                          <dt>{tr("roles-th-kind")}</dt><dd className="text-foreground">{tableKindLabel(inspectSetup.tableKind)}</dd>
-                          <dt>{tr("admin-global-label")}</dt><dd className="text-foreground">{availableLabel(inspectSetup.global)}</dd>
-                          <dt>{tr("gui-actual-owner")}</dt><dd className="text-foreground break-all">{availableLabel(inspectSetup.ownerProfile)}</dd>
-                          <dt>{tr("gui-lookup-scope")}</dt><dd className="text-foreground break-all">{inspectSetup.selectedProfile}</dd>
+                          <dt>{tr("roles-th-kind")}</dt>
+                          <dd className="text-foreground">{tableKindLabel(inspectSetup.tableKind)}</dd>
+                          <dt>{tr("admin-global-label")}</dt>
+                          <dd className="text-foreground">{availableLabel(inspectSetup.global)}</dd>
+                          <dt>{tr("gui-actual-owner")}</dt>
+                          <dd className="text-foreground break-all">
+                            {availableLabel(inspectSetup.ownerProfile)}
+                          </dd>
+                          <dt>{tr("gui-lookup-scope")}</dt>
+                          <dd className="text-foreground break-all">{inspectSetup.selectedProfile}</dd>
                         </dl>
                         {inspectSetup.global === true && !inspectSetup.ownerProfile && (
-                          <p className="text-muted-foreground">{tr("gui-owner-unavailable-the-lookup-scope-is-not-assumed-to-ow")}</p>
+                          <p className="text-muted-foreground">
+                            {tr("gui-owner-unavailable-the-lookup-scope-is-not-assumed-to-ow")}
+                          </p>
                         )}
                       </section>
 
                       <section className="rounded-md border bg-card p-3 space-y-1">
                         <h5 className="font-medium">{tr("gui-row-display")}</h5>
                         {inspectSetup.rowDisplayColumns === undefined ? (
-                          <p className="text-muted-foreground">{tr("gui-unavailable-profile-metadata-did-not-supply-a-valid-lis")}</p>
+                          <p className="text-muted-foreground">
+                            {tr("gui-unavailable-profile-metadata-did-not-supply-a-valid-lis")}
+                          </p>
                         ) : inspectSetup.rowDisplayColumns.length === 0 ? (
-                          <p className="text-muted-foreground">{tr("gui-no-row-display-columns-configured")}</p>
+                          <p className="text-muted-foreground">
+                            {tr("gui-no-row-display-columns-configured")}
+                          </p>
                         ) : (
                           <div className="flex flex-wrap gap-1">
-                            {inspectSetup.rowDisplayColumns.map((name, index) => <Badge key={`${name}-${index}`} variant="outline" className="font-mono text-[10px]">{name}</Badge>)}
+                            {inspectSetup.rowDisplayColumns.map((name, index) => (
+                              <Badge
+                                key={`${name}-${index}`}
+                                variant="outline"
+                                className="font-mono text-[10px]"
+                              >
+                                {name}
+                              </Badge>
+                            ))}
                           </div>
                         )}
                       </section>
 
-                      <section className="rounded-md border bg-card p-3 space-y-1 sm:col-span-2 lg:col-span-1">
+                      <section
+                        className="rounded-md border bg-card p-3 space-y-1 sm:col-span-2 lg:col-span-1"
+                      >
                         <h5 className="font-medium">{tr("gui-record-navigation")}</h5>
                         {inspectSetup.navigation.state === "available" ? (
                           <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-muted-foreground">
-                            <dt>{tr("gui-global-default")}</dt><dd className="font-medium text-foreground">{navigationModeLabel(inspectSetup.navigation.globalMode)}</dd>
-                            <dt>{tr("gui-table-override")}</dt><dd className="font-medium text-foreground">{inspectSetup.navigation.tableOverride ? navigationModeLabel(inspectSetup.navigation.tableOverride) : tr("msg-inherit")}</dd>
-                            <dt>{tr("gui-effective")}</dt><dd className="font-medium text-foreground">{navigationModeLabel(inspectSetup.navigation.effectiveMode)}</dd>
-                            <dt>{tr("builder-preview-th-source")}</dt><dd className="font-medium text-foreground">{navigationSourceLabel(inspectSetup.navigation.source)}</dd>
+                            <dt>{tr("gui-global-default")}</dt>
+                            <dd className="font-medium text-foreground">
+                              {navigationModeLabel(inspectSetup.navigation.globalMode)}
+                            </dd>
+                            <dt>{tr("gui-table-override")}</dt>
+                            <dd className="font-medium text-foreground">
+                              {inspectSetup.navigation.tableOverride ? navigationModeLabel(inspectSetup.navigation.tableOverride) : tr("msg-inherit")}
+                            </dd>
+                            <dt>{tr("gui-effective")}</dt>
+                            <dd className="font-medium text-foreground">
+                              {navigationModeLabel(inspectSetup.navigation.effectiveMode)}
+                            </dd>
+                            <dt>{tr("builder-preview-th-source")}</dt>
+                            <dd className="font-medium text-foreground">
+                              {navigationSourceLabel(inspectSetup.navigation.source)}
+                            </dd>
                           </dl>
                         ) : (
-                          <p className="text-muted-foreground">{tr("msg-unavailable-navigation-metadata-was", { state: setupStateLabel(inspectSetup.navigation.state) })}</p>
+                          <p className="text-muted-foreground">
+                            {tr("msg-unavailable-navigation-metadata-was", { state: setupStateLabel(inspectSetup.navigation.state) })}
+                          </p>
                         )}
                       </section>
                     </div>
 
                     <section className="space-y-2">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <h5 className="font-medium">{tr("msg-effective-columns")}{inspectSetup.columns.length}</h5>
-                        <span className="text-muted-foreground">{tr("gui-physical-order-then-logical-only-fields")}</span>
+                        <h5 className="font-medium">
+                          {tr("msg-effective-columns")}
+                          {inspectSetup.columns.length}
+                        </h5>
+                        <span className="text-muted-foreground">
+                          {tr("gui-physical-order-then-logical-only-fields")}
+                        </span>
                       </div>
                       {inspectSetup.columns.length === 0 ? (
-                        <div className="rounded-md border border-dashed p-4 text-center text-muted-foreground">{tr("gui-no-valid-column-metadata-is-available-for-this-table")}</div>
+                        <div
+                          className="rounded-md border border-dashed p-4 text-center text-muted-foreground"
+                        >
+                          {tr("gui-no-valid-column-metadata-is-available-for-this-table")}
+                        </div>
                       ) : (
                         <ScrollArea className="max-h-[520px] pr-2">
                           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -606,11 +825,15 @@ export default function TablesPage() {
 
                     {inspectSetup.columns.length > 0 && (
                       <details className="rounded-md border bg-card px-3 py-2">
-                        <summary className="cursor-pointer font-medium">{tr("gui-compact-column-list")}</summary>
+                        <summary className="cursor-pointer font-medium">
+                          {tr("gui-compact-column-list")}
+                        </summary>
                         <div className="mt-2 flex flex-wrap gap-1">
                           {inspectSetup.columns.map((column) => (
                             <Badge key={column.name} variant="outline" className="font-mono text-[11px]">
-                              {column.name} · {column.physicalType ?? column.logicalType ?? tr("msg-type-unavailable")}
+                              {column.name}
+                              {" · "}
+                              {column.physicalType ?? column.logicalType ?? tr("msg-type-unavailable")}
                               {column.readOnly === true && tr("msg-read-only-2")}
                               {column.generated === true && tr("msg-generated")}
                             </Badge>
@@ -620,7 +843,9 @@ export default function TablesPage() {
                     )}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">{tr("gui-effective-setup-is-unavailable-for-the-selected-table")}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {tr("gui-effective-setup-is-unavailable-for-the-selected-table")}
+                  </p>
                 )}
               </div>
             )}
@@ -632,34 +857,66 @@ export default function TablesPage() {
         <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-2xl overflow-hidden flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex min-w-0 flex-wrap items-center gap-2 break-all">
-              <Settings2 className="h-4 w-4 shrink-0" /> {tr("msg-table-setup")}{settingsTarget ? tr("dynamic-profile-name", { profile: settingsTarget.profile, name: settingsTarget.name }) : ""}
+              <Settings2 className="h-4 w-4 shrink-0" />
+              {" "}
+              {tr("msg-table-setup")}
+              {settingsTarget ? tr("dynamic-profile-name", { profile: settingsTarget.profile, name: settingsTarget.name }) : ""}
             </DialogTitle>
             <DialogDescription>
-              {tr("msg-set-up-how-this-table-behaves-while-working-with-it-car")}<code className="text-xs">{tr("gui-carry")}</code> {tr("msg-in-the-tui-and-the-per-field-carry-on-record-record-sta")}</DialogDescription>
+              {tr("msg-set-up-how-this-table-behaves-while-working-with-it-car")}
+              <code className="text-xs">{tr("gui-carry")}</code>
+              {" "}
+              {tr("msg-in-the-tui-and-the-per-field-carry-on-record-record-sta")}
+            </DialogDescription>
           </DialogHeader>
           <Separator />
           {settingsError ? (
-            <Alert variant="destructive"><AlertDescription className="break-words whitespace-pre-wrap text-xs">{settingsError}</AlertDescription></Alert>
+            <Alert variant="destructive">
+              <AlertDescription className="break-words whitespace-pre-wrap text-xs">
+                {settingsError}
+              </AlertDescription>
+            </Alert>
           ) : settingsBusy ? (
-            <div className="space-y-2 py-4"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-2/3" /></div>
+            <div className="space-y-2 py-4">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-2/3" />
+            </div>
           ) : settingsFields.length === 0 ? (
-            <div className="py-8 text-center text-sm text-muted-foreground">{tr("gui-no-configurable-fields-for-this-table")}</div>
+            <div className="py-8 text-center text-sm text-muted-foreground">
+              {tr("gui-no-configurable-fields-for-this-table")}
+            </div>
           ) : (
             <ScrollArea className="flex-1 min-h-0 pr-2">
               <div className="space-y-3">
                 <div className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">{tr("gui-how-carry-works")}</span> {tr("msg-unset-nothing-copy-last-saved-row-sticky-last-typed-val")}</div>
+                  <span className="font-medium text-foreground">{tr("gui-how-carry-works")}</span>
+                  {" "}
+                  {tr("msg-unset-nothing-copy-last-saved-row-sticky-last-typed-val")}
+                </div>
                 <div className="grid gap-2">
                   {settingsFields.map((f) => {
                     const val = (settingsRules[f.name] ?? "unset") as FieldBehaviour;
                     return (
-                      <div key={f.name} className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 ${f.isComputed ? "bg-muted/20 opacity-80" : "bg-card"}`}>
+                      <div
+                        key={f.name}
+                        className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 ${f.isComputed ? "bg-muted/20 opacity-80" : "bg-card"}`}
+                      >
                         <div className="min-w-0 basis-full flex-1 sm:min-w-[160px] sm:basis-auto">
                           <div className="text-sm font-medium truncate">
                             {f.name}
-                            {f.isComputed && <span className="ml-2 text-[10px] font-normal text-muted-foreground">{tr("gui-auto-not-carried")}</span>}
+                            {f.isComputed && (
+                              <span className="ml-2 text-[10px] font-normal text-muted-foreground">
+                                {tr("gui-auto-not-carried")}
+                              </span>
+                            )}
                           </div>
-                          <div className="text-xs text-muted-foreground truncate">{f.dataType}{f.isComputed ? tr("msg-read-only-2") : ""} · {describeFieldBehaviour((val as FieldBehaviour) ?? "unset")}</div>
+                          <div className="text-xs text-muted-foreground truncate">
+                            {f.dataType}
+                            {f.isComputed ? tr("msg-read-only-2") : ""}
+                            {" · "}
+                            {describeFieldBehaviour((val as FieldBehaviour) ?? "unset")}
+                          </div>
                         </div>
                         <Select
                           value={val}
@@ -671,7 +928,9 @@ export default function TablesPage() {
                           }}
                           disabled={!!f.isComputed}
                         >
-                          <SelectTrigger className="h-8 w-full min-w-0 sm:w-[160px]"><SelectValue /></SelectTrigger>
+                          <SelectTrigger className="h-8 w-full min-w-0 sm:w-[160px]">
+                            <SelectValue />
+                          </SelectTrigger>
                           <SelectContent>
                             {ALL_BEHAVIOURS.map((b) => (
                               <SelectItem key={b} value={b}>{b} — {describeFieldBehaviour(b)}</SelectItem>
@@ -688,15 +947,27 @@ export default function TablesPage() {
           <Separator />
           <div className="flex flex-wrap justify-between gap-2">
             <Button variant="outline" size="sm" onClick={() => setSettingsRules({})}>
-              <RotateCcw className="mr-1 h-3 w-3" /> {tr("users-reset")}</Button>
+              <RotateCcw className="mr-1 h-3 w-3" />
+              {" "}
+              {tr("users-reset")}
+            </Button>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => handleSettingsOpenChange(false)}>{tr("common-cancel")}</Button>
+              <Button variant="outline" size="sm" onClick={() => handleSettingsOpenChange(false)}>
+                {tr("common-cancel")}
+              </Button>
               <Button size="sm" onClick={handleSaveSettings} disabled={settingsBusy || !!settingsError}>
-                <Save className="mr-1 h-3 w-3" /> {tr("msg-save-setup")}</Button>
+                <Save className="mr-1 h-3 w-3" />
+                {" "}
+                {tr("msg-save-setup")}
+              </Button>
             </div>
           </div>
           <p className="break-all text-center text-xs text-muted-foreground">
-            {tr("msg-stored-locally-as")}<code className="text-[11px]">{tr("msg-form-nav")}{"{profile}"}/{"{table}"} </code> {tr("msg-same-key-record-reads-changes-apply-next-time-record-op")}</p>
+            {tr("msg-stored-locally-as")}
+            <code className="text-[11px]">{tr("msg-form-nav")}{"{profile}"}/{"{table}"} </code>
+            {" "}
+            {tr("msg-same-key-record-reads-changes-apply-next-time-record-op")}
+          </p>
         </DialogContent>
       </Dialog>
     </div>

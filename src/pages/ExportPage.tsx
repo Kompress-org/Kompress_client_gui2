@@ -75,81 +75,167 @@ export default function ExportPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2"><FileOutput className="h-6 w-6 text-primary" />{tr("export-title")}</h1>
-        <p className="text-sm text-muted-foreground">{tr("gui-preview-and-safely-export-the-table-to-a-csv-file-non-o")}</p>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <FileOutput className="h-6 w-6 text-primary" />
+          {tr("export-title")}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {tr("gui-preview-and-safely-export-the-table-to-a-csv-file-non-o")}
+        </p>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</AlertDescription></Alert>}
-      {success && <Alert><AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{success}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {error}
+          </AlertDescription>
+        </Alert>
+      )}
+      {success && (
+        <Alert>
+          <AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {success}
+          </AlertDescription>
+        </Alert>
+      )}
 
       <Card>
         <CardHeader>
           <CardTitle>{tr("builder-preview-th-source")}</CardTitle>
-          <CardDescription>{tr("gui-profile-and-table-comma-separated-for-multi-table-expor")}</CardDescription>
+          <CardDescription>
+            {tr("gui-profile-and-table-comma-separated-for-multi-table-expor")}
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>{tr("analytics-profile")}</Label>
               <Select value={profileName} onValueChange={setProfileName}>
-                <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
-                <SelectContent>{ws.profiles.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                <SelectTrigger className="w-full min-w-0">
+                  <SelectValue placeholder={tr("analytics-profile")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {ws.profiles.map((p) => (
+                    <SelectItem key={p} value={p}>{p}</SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
-              <Input value={profileName} onChange={(e) => setProfileName(e.target.value)} placeholder={tr("gui-e-g-default")} className="mt-1 font-mono text-xs" />
+              <Input
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                placeholder={tr("gui-e-g-default")}
+                className="mt-1 font-mono text-xs"
+              />
             </div>
             <div className="space-y-1">
               <Label>{tr("gui-table-s")}</Label>
-              <Input value={tableName} onChange={(e) => setTableName(e.target.value)} placeholder={tr("gui-e-g-invoices-or-a-b")} className="font-mono text-xs" />
-              <p className="text-xs text-muted-foreground">{tr("gui-comma-separated-for-multi-table-export-table-header-row")}</p>
+              <Input
+                value={tableName}
+                onChange={(e) => setTableName(e.target.value)}
+                placeholder={tr("gui-e-g-invoices-or-a-b")}
+                className="font-mono text-xs"
+              />
+              <p className="text-xs text-muted-foreground">
+                {tr("gui-comma-separated-for-multi-table-export-table-header-row")}
+              </p>
             </div>
           </div>
           <Label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={includeSystem} onCheckedChange={(v) => setIncludeSystem(!!v)} /> {tr("msg-include-system-columns-id-deleted-row-revision")}</Label>
+            <Checkbox checked={includeSystem} onCheckedChange={(v) => setIncludeSystem(!!v)} />
+            {" "}
+            {tr("msg-include-system-columns-id-deleted-row-revision")}
+          </Label>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" disabled={busy} onClick={preview}><Eye className="mr-2 h-4 w-4" />{tr("gui-preview")}</Button>
-            {hasPreview && previewTotalRows !== null && <Badge variant="secondary" className="self-center">{previewTotalRows} {tr("msg-total-row-s")}</Badge>}
+            <Button variant="secondary" disabled={busy} onClick={preview}>
+              <Eye className="mr-2 h-4 w-4" />
+              {tr("gui-preview")}
+            </Button>
+            {hasPreview && previewTotalRows !== null && (
+              <Badge variant="secondary" className="self-center">
+                {previewTotalRows}
+                {" "}
+                {tr("msg-total-row-s")}
+              </Badge>
+            )}
           </div>
 
           {hasPreview && (
             <div className="space-y-2">
               {previewTableHeaders.length > 0 && (
                 <div className="break-all rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
-                  <span className="text-muted-foreground">{tr("gui-table-header")}</span> {previewTableHeaders.join(" , ")}
+                  <span className="text-muted-foreground">{tr("gui-table-header")}</span>
+                  {" "}
+                  {previewTableHeaders.join(" , ")}
                 </div>
               )}
-              <div className="max-h-[380px] min-w-0 max-w-full overflow-x-hidden overflow-y-auto rounded-lg border">
-                  <Table>
-                    <TableHeader className="sticky top-0 bg-card z-10">
-                      <TableRow>
-                        {previewHeaders.map((h, idx) => {
-                          const th = previewTableHeaders[idx] ?? "";
-                          return (
-                            <TableHead key={idx} className="font-mono text-xs whitespace-nowrap">
-                              {th ? <><span className="text-muted-foreground">{th}.</span>{h}</> : h}
-                            </TableHead>
-                          );
-                        })}
+              <div
+                className="max-h-[380px] min-w-0 max-w-full overflow-x-hidden overflow-y-auto rounded-lg border"
+              >
+                <Table>
+                  <TableHeader className="sticky top-0 bg-card z-10">
+                    <TableRow>
+                      {previewHeaders.map((h, idx) => {
+                        const th = previewTableHeaders[idx] ?? "";
+                        return (
+                          <TableHead key={idx} className="font-mono text-xs whitespace-nowrap">
+                            {th ? (
+                              <>
+                                <span className="text-muted-foreground">{th}.</span>
+                                {h}
+                              </>
+                            ) : h}
+                          </TableHead>
+                        );
+                      })}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {previewRows.map((row, i) => (
+                      <TableRow key={i}>
+                        {previewHeaders.map((_, j) => (
+                          <TableCell
+                            key={j}
+                            className="font-mono text-xs max-w-[160px] truncate"
+                            title={row[j] ?? ""}
+                          >
+                            {row[j] ?? ""}
+                          </TableCell>
+                        ))}
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {previewRows.map((row, i) => (
-                        <TableRow key={i}>
-                          {previewHeaders.map((_, j) => (
-                            <TableCell key={j} className="font-mono text-xs max-w-[160px] truncate" title={row[j] ?? ""}>{row[j] ?? ""}</TableCell>
-                          ))}
-                        </TableRow>
-                      ))}
-                      {previewRows.length === 0 && (
-                        <TableRow><TableCell colSpan={previewHeaders.length || 1} className="text-center text-muted-foreground py-8">{tr("gui-no-rows-in-this-table")}</TableCell></TableRow>
-                      )}
-                    </TableBody>
-                  </Table>
+                    ))}
+                    {previewRows.length === 0 && (
+                      <TableRow>
+                        <TableCell
+                          colSpan={previewHeaders.length || 1}
+                          className="text-center text-muted-foreground py-8"
+                        >
+                          {tr("gui-no-rows-in-this-table")}
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
               </div>
               {lines.length > 0 && (
                 <Collapsible className="text-xs">
-                  <CollapsibleTrigger asChild><Button type="button" variant="link" size="xs" className="h-auto p-0 text-muted-foreground">{tr("msg-raw-preview-lines")}{lines.length})</Button></CollapsibleTrigger>
-                  <CollapsibleContent><ScrollArea className="mt-2 max-h-[200px] rounded border bg-muted p-2">
-                    <pre className="font-mono text-[11px] whitespace-pre-wrap break-all">{lines.join("\n")}</pre>
-                  </ScrollArea></CollapsibleContent>
+                  <CollapsibleTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      className="h-auto p-0 text-muted-foreground"
+                    >
+                      {tr("msg-raw-preview-lines")}
+                      {lines.length}
+                      )
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <ScrollArea className="mt-2 max-h-[200px] rounded border bg-muted p-2">
+                      <pre className="font-mono text-[11px] whitespace-pre-wrap break-all">
+                        {lines.join("\n")}
+                      </pre>
+                    </ScrollArea>
+                  </CollapsibleContent>
                 </Collapsible>
               )}
             </div>
@@ -159,24 +245,46 @@ export default function ExportPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-4 w-4" />{tr("gui-destination")}</CardTitle>
-          <CardDescription>{tr("gui-non-overwriting-safe-export-create-new-guard-and-portab")}</CardDescription>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4" />
+            {tr("gui-destination")}
+          </CardTitle>
+          <CardDescription>
+            {tr("gui-non-overwriting-safe-export-create-new-guard-and-portab")}
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="space-y-1">
             <Label>{tr("gui-directory")}</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Input value={directory} onChange={(e) => setDirectory(e.target.value)} placeholder={tr("gui-export-directory-empty-downloads-komp-ac-exports")} className="min-w-0 flex-1 font-mono text-xs" />
-              <Button variant="outline" onClick={pickDir} className="w-full sm:w-auto">{tr("gui-browse")}</Button>
+              <Input
+                value={directory}
+                onChange={(e) => setDirectory(e.target.value)}
+                placeholder={tr("gui-export-directory-empty-downloads-komp-ac-exports")}
+                className="min-w-0 flex-1 font-mono text-xs"
+              />
+              <Button variant="outline" onClick={pickDir} className="w-full sm:w-auto">
+                {tr("gui-browse")}
+              </Button>
             </div>
           </div>
           <div className="space-y-1">
             <Label>{tr("gui-filename")}</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Input value={filename} onChange={(e) => setFilename(e.target.value)} placeholder={tr("gui-export-csv")} className="min-w-0 flex-1 font-mono text-xs" />
-              <Button disabled={busy} onClick={doExport} className="w-full sm:w-auto"><Download className="mr-2 h-4 w-4" />{tr("nav-export")}</Button>
+              <Input
+                value={filename}
+                onChange={(e) => setFilename(e.target.value)}
+                placeholder={tr("gui-export-csv")}
+                className="min-w-0 flex-1 font-mono text-xs"
+              />
+              <Button disabled={busy} onClick={doExport} className="w-full sm:w-auto">
+                <Download className="mr-2 h-4 w-4" />
+                {tr("nav-export")}
+              </Button>
             </div>
-            <p className="text-xs text-muted-foreground">{tr("gui-portable-filename-only-no-path-separators-server-stream")}</p>
+            <p className="text-xs text-muted-foreground">
+              {tr("gui-portable-filename-only-no-path-separators-server-stream")}
+            </p>
           </div>
         </CardContent>
       </Card>

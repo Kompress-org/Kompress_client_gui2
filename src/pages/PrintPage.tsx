@@ -390,76 +390,290 @@ export default function PrintPage() {
     } catch (cause: any) { setError(translateError(cause)); }
   }
 
+  const hasUnacknowledgedWarnings = !!hydrationSummary?.warnings.length && !warningsAcknowledged;
+  const canGenerateInvoice = !generating
+    && !success
+    && !!selectedTemplate
+    && !!loadedRecordId
+    && !!invoiceJson
+    && loadedTemplateName === selectedTemplate.templateName
+    && loadedTemplateVersion === selectedTemplate.version
+    && !hasUnacknowledgedWarnings;
+
   return (
-    <div data-dirty={invoiceJson !== savedInvoiceJson ? "true" : undefined} className="min-w-0 max-w-6xl space-y-4 overflow-x-hidden">
+    <div
+      data-dirty={invoiceJson !== savedInvoiceJson ? "true" : undefined}
+      className="min-w-0 max-w-6xl space-y-4 overflow-x-hidden"
+    >
       <div className="flex flex-wrap items-end gap-3">
-        <div><h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><Printer className="h-6 w-6 text-primary" />{tr("print-invoice-title")}</h1><p className="text-sm text-muted-foreground">{tr("print-invoice-subtitle")}</p></div>
-        {profile && table && <Badge variant="secondary" className="ml-auto">{profile} / {table}</Badge>}
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+            <Printer className="h-6 w-6 text-primary" />
+            {tr("print-invoice-title")}
+          </h1>
+          <p className="text-sm text-muted-foreground">{tr("print-invoice-subtitle")}</p>
+        </div>
+        {profile && table && (
+          <Badge variant="secondary" className="ml-auto">{profile} / {table}</Badge>
+        )}
       </div>
-      {error && <Alert variant="destructive"><AlertTitle>{tr("msg-error")}</AlertTitle><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
-      {success && <Alert><FileCheck2 className="h-4 w-4" /><AlertTitle>{tr("print-invoice-ready")}</AlertTitle><AlertDescription className="flex flex-wrap items-center gap-3"><span>{success}</span>{generatedDocumentId && <Button size="sm" variant="outline" onClick={() => nav(`/documents?document=${encodeURIComponent(generatedDocumentId)}`)}><Archive className="mr-2 h-4 w-4" />{tr("print-invoice-open-archive")}</Button>}</AlertDescription></Alert>}
+      {error && (
+        <Alert variant="destructive">
+          <AlertTitle>{tr("msg-error")}</AlertTitle>
+          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
+      {success && (
+        <Alert>
+          <FileCheck2 className="h-4 w-4" />
+          <AlertTitle>{tr("print-invoice-ready")}</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            <span>{success}</span>
+            {generatedDocumentId && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => nav(`/documents?document=${encodeURIComponent(generatedDocumentId)}`)}
+              >
+                <Archive className="mr-2 h-4 w-4" />
+                {tr("print-invoice-open-archive")}
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(20rem,0.8fr)_minmax(0,1.2fr)]">
         <Card>
-          <CardHeader><CardTitle>{tr("print-invoice-source-heading")}</CardTitle><CardDescription>{tr("print-invoice-source-description")}</CardDescription></CardHeader>
+          <CardHeader>
+            <CardTitle>{tr("print-invoice-source-heading")}</CardTitle>
+            <CardDescription>{tr("print-invoice-source-description")}</CardDescription>
+          </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="invoice-profile">{tr("print-invoice-profile")}</Label>
-                <Select value={profile} onValueChange={selectProfile} disabled={availableProfiles.length === 0}>
-                  <SelectTrigger id="invoice-profile"><SelectValue placeholder={tr("print-invoice-profile-placeholder")} /></SelectTrigger>
-                  <SelectContent>{availableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+                <Select
+                  value={profile}
+                  onValueChange={selectProfile}
+                  disabled={availableProfiles.length === 0}
+                >
+                  <SelectTrigger id="invoice-profile">
+                    <SelectValue placeholder={tr("print-invoice-profile-placeholder")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableProfiles.map((candidate) => (
+                      <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="invoice-table">{tr("print-invoice-table")}</Label>
-                <Select value={table} onValueChange={selectTable} disabled={!profile || loadingTemplates || availableTables.length === 0}>
-                  <SelectTrigger id="invoice-table"><SelectValue placeholder={tr("print-invoice-table-placeholder")} /></SelectTrigger>
-                  <SelectContent>{availableTables.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+                <Select
+                  value={table}
+                  onValueChange={selectTable}
+                  disabled={!profile || loadingTemplates || availableTables.length === 0}
+                >
+                  <SelectTrigger id="invoice-table">
+                    <SelectValue placeholder={tr("print-invoice-table-placeholder")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableTables.map((candidate) => (
+                      <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
             </div>
             <div className="space-y-1.5">
-              <div className="flex items-center gap-2"><Label htmlFor="invoice-template">{tr("print-invoice-template")}</Label><Button className="ml-auto h-7 px-2" size="sm" variant="ghost" onClick={() => void loadTemplates()} disabled={!profile || loadingTemplates}><RefreshCw className={`mr-1 h-3.5 w-3.5 ${loadingTemplates ? "animate-spin" : ""}`} />{tr("gui-refresh")}</Button></div>
-              <Select value={templateName} onValueChange={(value) => { if (!confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return; setTemplateName(value); resetLoadedInvoice(recordId); }} disabled={!table || loadingTemplates || compatibleTemplates.length === 0}>
-                <SelectTrigger id="invoice-template"><SelectValue placeholder={tr("print-invoice-template-placeholder")} /></SelectTrigger>
-                <SelectContent>{compatibleTemplates.map((template) => <SelectItem key={template.templateName} value={template.templateName}>{template.templateName} · v{template.version}</SelectItem>)}</SelectContent>
+              <div className="flex items-center gap-2">
+                <Label htmlFor="invoice-template">{tr("print-invoice-template")}</Label>
+                <Button
+                  className="ml-auto h-7 px-2"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void loadTemplates()}
+                  disabled={!profile || loadingTemplates}
+                >
+                  <RefreshCw className={`mr-1 h-3.5 w-3.5 ${loadingTemplates ? "animate-spin" : ""}`} />
+                  {tr("gui-refresh")}
+                </Button>
+              </div>
+              <Select
+                value={templateName}
+                onValueChange={(value) => {
+                  if (!confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
+                  setTemplateName(value);
+                  resetLoadedInvoice(recordId);
+                }}
+                disabled={!table || loadingTemplates || compatibleTemplates.length === 0}
+              >
+                <SelectTrigger id="invoice-template">
+                  <SelectValue placeholder={tr("print-invoice-template-placeholder")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {compatibleTemplates.map((template) => (
+                    <SelectItem key={template.templateName} value={template.templateName}>
+                      {template.templateName}
+                      {" · v"}
+                      {template.version}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
-              {!loadingTemplates && compatibleTemplates.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-400">{tr("print-invoice-no-compatible-template")}</p>}
+              {!loadingTemplates && compatibleTemplates.length === 0 && (
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  {tr("print-invoice-no-compatible-template")}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="invoice-record-id">{tr("print-invoice-record")}</Label>
-              <div className="flex gap-2"><Input id="invoice-record-id" value={recordId} onChange={(event) => { setRecordId(event.target.value); setWarningsAcknowledged(false); setSuccess(""); setGeneratedDocumentId(""); }} placeholder={tr("gui-record-id-e-g-42")} className="font-mono" disabled={!profile || !table || !selectedTemplate} /><Button variant="secondary" onClick={loadRecord} disabled={loadingRecord || !selectedTemplate || !recordId.trim()}><FileJson className="mr-2 h-4 w-4" />{loadingRecord ? tr("msg-loading") : tr("print-invoice-load-record")}</Button></div>
+              <div className="flex gap-2">
+                <Input
+                  id="invoice-record-id"
+                  value={recordId}
+                  onChange={(event) => {
+                    setRecordId(event.target.value);
+                    setWarningsAcknowledged(false);
+                    setSuccess("");
+                    setGeneratedDocumentId("");
+                  }}
+                  placeholder={tr("gui-record-id-e-g-42")}
+                  className="font-mono"
+                  disabled={!profile || !table || !selectedTemplate}
+                />
+                <Button
+                  variant="secondary"
+                  onClick={loadRecord}
+                  disabled={loadingRecord || !selectedTemplate || !recordId.trim()}
+                >
+                  <FileJson className="mr-2 h-4 w-4" />
+                  {loadingRecord ? tr("msg-loading") : tr("print-invoice-load-record")}
+                </Button>
+              </div>
               <p className="text-xs text-muted-foreground">{tr("print-invoice-current-record-hint")}</p>
             </div>
-            {hydrationSummary && <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
-              <div className="flex flex-wrap gap-1.5"><Badge variant="secondary">{tr("print-invoice-collection-count", { count: String(hydrationSummary.collections) })}</Badge><Badge variant="secondary">{tr("print-invoice-linked-count", { count: String(hydrationSummary.linkedRecords) })}</Badge><Badge variant="outline">{tr("print-invoice-source-count", { count: String(hydrationSummary.sourceRecords) })}</Badge></div>
-              {hydrationSummary.warnings.map((warning, index) => <p key={`${index}:${warning}`} className="text-xs text-amber-700 dark:text-amber-400">{warning}</p>)}
-              {hydrationSummary.warnings.length > 0 && <Label className="flex items-start gap-2 text-xs font-medium"><Checkbox checked={warningsAcknowledged} onCheckedChange={(value) => setWarningsAcknowledged(!!value)} /><span>{tr("print-invoice-warnings-acknowledge")}</span></Label>}
-            </div>}
-            {loadedRecordId && selectedTemplate && (loadedTemplateName !== selectedTemplate.templateName || loadedTemplateVersion !== selectedTemplate.version) && <p className="text-xs text-amber-700 dark:text-amber-400">{tr("print-invoice-template-changed")}</p>}
+            {hydrationSummary && (
+              <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                <div className="flex flex-wrap gap-1.5">
+                  <Badge variant="secondary">
+                    {tr("print-invoice-collection-count", { count: String(hydrationSummary.collections) })}
+                  </Badge>
+                  <Badge variant="secondary">
+                    {tr("print-invoice-linked-count", { count: String(hydrationSummary.linkedRecords) })}
+                  </Badge>
+                  <Badge variant="outline">
+                    {tr("print-invoice-source-count", { count: String(hydrationSummary.sourceRecords) })}
+                  </Badge>
+                </div>
+                {hydrationSummary.warnings.map((warning, index) => (
+                  <p key={`${index}:${warning}`} className="text-xs text-amber-700 dark:text-amber-400">
+                    {warning}
+                  </p>
+                ))}
+                {hydrationSummary.warnings.length > 0 && (
+                  <Label className="flex items-start gap-2 text-xs font-medium">
+                    <Checkbox
+                      checked={warningsAcknowledged}
+                      onCheckedChange={(value) => setWarningsAcknowledged(!!value)}
+                    />
+                    <span>{tr("print-invoice-warnings-acknowledge")}</span>
+                  </Label>
+                )}
+              </div>
+            )}
+            {loadedRecordId && selectedTemplate && (loadedTemplateName !== selectedTemplate.templateName || loadedTemplateVersion !== selectedTemplate.version) && (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                {tr("print-invoice-template-changed")}
+              </p>
+            )}
             <Separator />
-            <Button className="w-full" onClick={generateInvoice} disabled={generating || !!success || !selectedTemplate || !loadedRecordId || !invoiceJson || loadedTemplateName !== selectedTemplate.templateName || loadedTemplateVersion !== selectedTemplate.version || (!!hydrationSummary?.warnings.length && !warningsAcknowledged)}><FileCheck2 className="mr-2 h-4 w-4" />{generating ? tr("print-invoice-generating") : tr("print-invoice-generate")}</Button>
+            <Button
+              className="w-full"
+              onClick={generateInvoice}
+              disabled={!canGenerateInvoice}
+            >
+              <FileCheck2 className="mr-2 h-4 w-4" />
+              {generating ? tr("print-invoice-generating") : tr("print-invoice-generate")}
+            </Button>
             <p className="text-xs text-muted-foreground">{tr("print-invoice-generate-description")}</p>
           </CardContent>
         </Card>
 
         <Card className="min-w-0">
           <CardHeader>
-            <div className="flex flex-wrap items-center gap-2"><CardTitle>{tr("print-invoice-data-heading")}</CardTitle>{loadedRecordId && <Badge variant="outline" className="font-mono">#{loadedRecordId}</Badge>}<Button className="ml-auto" size="sm" variant="outline" onClick={exportJson} disabled={!invoiceJson}><Download className="mr-2 h-4 w-4" />{tr("print-invoice-export-json")}</Button></div>
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle>{tr("print-invoice-data-heading")}</CardTitle>
+              {loadedRecordId && (
+                <Badge variant="outline" className="font-mono">#{loadedRecordId}</Badge>
+              )}
+              <Button
+                className="ml-auto"
+                size="sm"
+                variant="outline"
+                onClick={exportJson}
+                disabled={!invoiceJson}
+              >
+                <Download className="mr-2 h-4 w-4" />
+                {tr("print-invoice-export-json")}
+              </Button>
+            </div>
             <CardDescription>{tr("print-invoice-data-description")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {invoiceReviewData && <details open className="space-y-2"><summary className="cursor-pointer text-sm font-medium">{tr("invoice-readable-review")}</summary><InvoiceDataReview data={invoiceReviewData} /></details>}
+            {invoiceReviewData && (
+              <details open className="space-y-2">
+                <summary className="cursor-pointer text-sm font-medium">
+                  {tr("invoice-readable-review")}
+                </summary>
+                <InvoiceDataReview data={invoiceReviewData} />
+              </details>
+            )}
             <Label htmlFor="invoice-json-editor">{tr("invoice-exact-json")}</Label>
-            <Textarea id="invoice-json-editor" value={invoiceJson} onChange={(event) => { setInvoiceJson(event.target.value); clearPdfPreview(); setSuccess(""); setGeneratedDocumentId(""); }} placeholder={tr("print-invoice-data-placeholder")} spellCheck={false} className="h-[clamp(18rem,40vh,30rem)] resize-y whitespace-pre font-mono text-xs" />
+            <Textarea
+              id="invoice-json-editor"
+              value={invoiceJson}
+              onChange={(event) => {
+                setInvoiceJson(event.target.value);
+                clearPdfPreview();
+                setSuccess("");
+                setGeneratedDocumentId("");
+              }}
+              placeholder={tr("print-invoice-data-placeholder")}
+              spellCheck={false}
+              className="h-[clamp(18rem,40vh,30rem)] resize-y whitespace-pre font-mono text-xs"
+            />
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={renderPdf} disabled={rendering || !selectedTemplate || !invoiceJson}><Eye className="mr-2 h-4 w-4" />{rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf")}</Button>
-              <Button variant="outline" onClick={savePdf} disabled={!pdfBytes}><FileDown className="mr-2 h-4 w-4" />{tr("print-invoice-save-pdf")}</Button>
-              {compilerVersion && <span className="ml-auto self-center text-xs text-muted-foreground">{compilerVersion}</span>}
+              <Button
+                variant="secondary"
+                onClick={renderPdf}
+                disabled={rendering || !selectedTemplate || !invoiceJson}
+              >
+                <Eye className="mr-2 h-4 w-4" />
+                {rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf")}
+              </Button>
+              <Button variant="outline" onClick={savePdf} disabled={!pdfBytes}>
+                <FileDown className="mr-2 h-4 w-4" />
+                {tr("print-invoice-save-pdf")}
+              </Button>
+              {compilerVersion && (
+                <span className="ml-auto self-center text-xs text-muted-foreground">{compilerVersion}</span>
+              )}
             </div>
-            {compilerMismatch && <p className="text-xs text-amber-700 dark:text-amber-400">{compilerMismatch}</p>}
-            {pdfUrl && <div className="overflow-hidden rounded-lg border bg-muted/20"><object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full"><p className="p-4 text-sm text-muted-foreground">{tr("print-invoice-preview-unavailable")}</p></object></div>}
+            {compilerMismatch && (
+              <p className="text-xs text-amber-700 dark:text-amber-400">{compilerMismatch}</p>
+            )}
+            {pdfUrl && (
+              <div className="overflow-hidden rounded-lg border bg-muted/20">
+                <object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full">
+                  <p className="p-4 text-sm text-muted-foreground">
+                    {tr("print-invoice-preview-unavailable")}
+                  </p>
+                </object>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
