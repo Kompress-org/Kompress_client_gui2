@@ -1633,9 +1633,13 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           {dirty && (
             <span className="shrink-0 text-[11px] text-amber-600">{tr("gui-unsaved")}</span>
           )}
-          {busy && (
-            <span className="shrink-0 text-[11px] text-muted-foreground">{tr("gui-working")}</span>
-          )}
+          <span
+            role="status"
+            className="grid shrink-0 text-[11px] text-muted-foreground"
+          >
+            <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("gui-working")}</span>
+            <span className="col-start-1 row-start-1">{busy ? tr("gui-working") : ""}</span>
+          </span>
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
             {viewingArchived ? (
               <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
@@ -2011,7 +2015,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       {/* Compact property sheet + persistent record/field inspector. */}
       <Card
         data-ledger-fullscreen={ledgerFullscreen || undefined}
-        className="record-form-container overflow-hidden shadow-sm"
+        className={`record-form-container mx-auto overflow-hidden rounded-sm shadow-none ${tableHasLedger ? "" : "max-w-[80rem]"}`}
       >
         <CardContent className="p-0">
           {fieldViews.length === 0 ? (
@@ -2024,24 +2028,25 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                 <div className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   {tr("record-inspector-heading")}
                 </div>
-                <div className="divide-y">
+                <div>
                   {fieldViews.map((f) => {
                     const isActive = f.index === active;
                     return (
                       <div
                         key={f.def.dataKey}
+                        data-active={isActive || undefined}
                         onClick={() => {
                           if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
                           setActive(f.index);
                           if (editing) beginFieldEdit(f);
                         }}
                         onDoubleClick={() => beginFieldEdit(f)}
-                        className={`record-field-row group grid cursor-pointer grid-cols-1 text-left ${isActive ? "bg-accent/55 shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted/30"} ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
+                        className={`record-field-row group grid cursor-pointer grid-cols-1 text-left hover:bg-muted/30 ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
                       >
                         <div className="record-field-label flex min-w-0 items-center gap-2 px-3 py-2.5">
                           <div className="min-w-0 flex-1">
                             <div
-                              className={`truncate text-xs font-medium leading-tight ${isActive ? "text-primary" : ""}`}
+                              className="truncate text-base leading-tight"
                               title={f.def.originalDisplayName}
                             >
                               {f.def.originalDisplayName}
@@ -2128,7 +2133,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                                 value={f.value}
                                 onChange={(e) => updateField(f.def.dataKey, e.target.value)}
                                 placeholder={f.def.originalDisplayName}
-                                className="h-8 text-sm"
+                                className="h-8 text-base md:text-base"
                                 type={f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric")
                                   ? "text"
                                   : f.def.dataType.toLowerCase().includes("password") ? "password" : "text"}
@@ -2169,10 +2174,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                           ) : (
                             <div className={f.def.isLink ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                               <div
-                                className={`min-w-0 flex-1 truncate text-sm ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`}
+                                className={`min-w-0 flex-1 truncate text-base ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`}
                                 title={f.linkDisplay ?? f.displayValue}
                               >
-                                {f.linkDisplay ?? f.displayValue}
+                                {f.linkDisplay ?? (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue)}
                               </div>
                               {f.def.isLink && (
                                 <Button

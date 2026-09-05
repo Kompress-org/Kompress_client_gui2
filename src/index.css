@@ -238,26 +238,41 @@ html {
 }
 
 .record-field-row {
-  grid-template-columns: minmax(112px, 38%) minmax(0, 1fr);
-  min-height: 48px;
+  grid-template-columns: clamp(7rem, 30%, 20rem) minmax(0, 1fr);
+  min-height: 36px;
   overflow: hidden;
 }
 
 .record-field-label {
-  border-right: 1px solid var(--border);
+  color: var(--muted-foreground);
 }
 
 .record-field-label,
 .record-field-value {
-  min-height: 48px;
-  padding-top: 6px !important;
-  padding-bottom: 6px !important;
+  min-height: 36px;
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
 }
 
 .record-field-value {
   display: flex;
   flex-direction: column;
   justify-content: center;
+  background: color-mix(in srgb, var(--muted) 55%, var(--card));
+}
+
+.record-field-row[data-active="true"] .record-field-label {
+  color: var(--foreground);
+  background: var(--accent);
+}
+
+.record-field-row[data-active="true"] .record-field-value {
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.record-field-row:focus-within .record-field-value {
+  box-shadow: inset 3px 0 0 var(--primary), inset 0 0 0 1px var(--primary);
 }
 
 .record-field-value > * {
@@ -269,6 +284,20 @@ html {
   height: 32px !important;
   min-height: 32px !important;
   max-height: 32px !important;
+}
+
+@media (pointer: coarse) {
+  .record-field-label,
+  .record-field-value {
+    min-height: 44px;
+  }
+
+  .record-field-row input,
+  .record-field-row button {
+    height: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+  }
 }
 
 @container (min-width: 840px) {
