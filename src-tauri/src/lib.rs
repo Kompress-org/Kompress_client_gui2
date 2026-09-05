@@ -138,6 +138,7 @@ pub fn run() {
       commands::builder::list_column_types,
       commands::logic::get_table_scripts,
       commands::logic::post_table_script,
+      commands::logic::expand_logic_references,
       commands::validation::get_table_validation,
       commands::validation::update_field_validation,
       commands::validation::upsert_rule,

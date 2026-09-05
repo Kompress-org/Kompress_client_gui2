@@ -1,3 +1,4 @@
+import { completeSteelReference } from "./steelReferences";
 import { translate as tr } from "@/i18n";
 // Dependency-free, advisory language services for the table-logic Steel editor.
 // The server remains authoritative for parsing, schema/link validation, type
@@ -72,6 +73,8 @@ export type SteelEditorContext = {
   columns?: readonly (SteelColumn | string)[];
   currentTable?: string;
   targetColumn?: string;
+  referenceTables?: Record<string, readonly SteelColumn[]>;
+  relationships?: Record<string, readonly string[]>;
 };
 
 export type SteelDocumentAnalysis = {
@@ -141,7 +144,7 @@ const BUILTINS: readonly Builtin[] = [
 ] as const;
 
 const BUILTIN_LABELS = new Set(BUILTINS.map((item) => item.label));
-const AGGREGATES = new Set(["@sum", "@min", "@max", "@count", "@count_distinct", "@any", "@all", "@count_rows", "@exists"]);
+const AGGREGATES = new Set(["@add", "@sub", "@sum", "@min", "@max", "@count", "@count_distinct", "@any", "@all", "@count_rows", "@exists"]);
 const OPEN_TO_CLOSE: Readonly<Record<string, string>> = { "(": ")", "[": "]", "{": "}" };
 const CLOSE_TO_OPEN: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{" };
 
@@ -271,6 +274,7 @@ function validateCompletedForm(frame: FormFrame, close: SteelToken, source: stri
   if (frame.aggregate) {
     const body = source.slice(frame.open.end, close.start).trim();
     const aggregate = frame.aggregate.text;
+    if (aggregate === "@add" || aggregate === "@sub") return;
     const rowAggregate = aggregate === "@count_rows" || aggregate === "@exists";
     const shape = rowAggregate
       ? /^[-A-Za-z_][\w-]*\s+via\s+[-A-Za-z_][\w-]*$/
@@ -314,7 +318,7 @@ export function diagnoseSteel(source: string, suppliedTokens: readonly SteelToke
     return [diagnostic(starts, "empty-document", tr("steel-enter-expression"), 0, 0)];
   }
   const first = significant[0];
-  if (!first || first.text !== "(") {
+  if (!first || (first.text !== "(" && !/^@[\p{L}\p{N}_]/u.test(first.text))) {
     output.push(diagnostic(starts, "expected-expression", tr("steel-script-must-start-with-list"), first?.start ?? 0, first?.end ?? 0));
   }
   for (const token of suppliedTokens) {
@@ -423,6 +427,8 @@ export function completeSteel(source: string, cursorPosition: number, context: S
   if (stringToken) {
     return [];
   }
+  const references = completeSteelReference(source, cursor, context);
+  if (references) return references;
   const before = source.slice(0, cursor);
   const secondColumnString = /\(\s*steel_get_column\s+"(?:\\.|[^"\\])*"\s+"([^"\\]*)$/.exec(before);
   if (secondColumnString) {

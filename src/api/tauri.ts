@@ -336,6 +336,7 @@ export const api = {
   listColumnTypes: () => invoke<any>("list_column_types"),
 
   getTableScripts: (profileName: string, tableName: string) => invoke<any>("get_table_scripts", { profileName, tableName }),
+  expandLogicReferences: (script: string, currentTable: string) => invoke<string>("expand_logic_references", { script, currentTable }),
   postTableScript: (payload: any) => invoke<any>("post_table_script", { payload }),
   getTableValidation: (profileName: string, tableName: string) => invoke<any>("get_table_validation", { profileName, tableName }),
   updateFieldValidation: (profileName: string, tableName: string, dataKey: string, validation: any) => invoke<any>("update_field_validation", { profileName, tableName, dataKey, validation }),

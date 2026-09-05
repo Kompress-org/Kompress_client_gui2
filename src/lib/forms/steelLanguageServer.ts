@@ -256,7 +256,7 @@ export class SteelLanguageServer {
     return {
       capabilities: {
         textDocumentSync: { openClose: true, change: 1 },
-        completionProvider: { resolveProvider: false, triggerCharacters: ["(", "@", '"'] },
+        completionProvider: { resolveProvider: false, triggerCharacters: ["(", "@", ".", " ", '"'] },
         semanticTokensProvider: {
           legend: { tokenTypes: STEEL_SEMANTIC_TOKEN_TYPES, tokenModifiers: [] },
           full: true,

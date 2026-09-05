@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import {
+  type SteelEditorContext,
   type SteelDiagnostic,
   type SteelColumn,
   type SteelDocumentAnalysis,
@@ -27,6 +28,8 @@ export type SteelEditorProps = {
   columns: SteelColumn[];
   currentTable?: string;
   targetColumn?: string;
+  referenceTables?: SteelEditorContext["referenceTables"];
+  relationships?: SteelEditorContext["relationships"];
   disabled?: boolean;
   id?: string;
 };
@@ -36,14 +39,16 @@ function columnKey(column: SteelColumn | string): string {
 }
 
 function sameContext(
-  previous: { columns?: readonly (SteelColumn | string)[]; currentTable?: string; targetColumn?: string },
-  next: { columns: readonly SteelColumn[]; currentTable?: string; targetColumn?: string },
+  previous: SteelEditorContext,
+  next: SteelEditorContext,
 ): boolean {
   const previousColumns = previous.columns ?? [];
-  return previous.currentTable === next.currentTable
+  return previous.referenceTables === next.referenceTables
+    && previous.relationships === next.relationships
+    && previous.currentTable === next.currentTable
     && previous.targetColumn === next.targetColumn
-    && previousColumns.length === next.columns.length
-    && previousColumns.every((column, index) => columnKey(column) === columnKey(next.columns[index]));
+    && previousColumns.length === (next.columns ?? []).length
+    && previousColumns.every((column, index) => columnKey(column) === columnKey(next.columns![index]));
 }
 
 const severityPresentation = {
@@ -137,6 +142,8 @@ export function SteelEditor({
   columns,
   currentTable,
   targetColumn,
+  referenceTables,
+  relationships,
   disabled = false,
   id,
 }: SteelEditorProps) {
@@ -162,7 +169,7 @@ export function SteelEditor({
 
   const analysis = useMemo(
     (): SteelDocumentAnalysis => {
-      const context = { columns, currentTable, targetColumn };
+      const context = { columns, currentTable, targetColumn, referenceTables, relationships };
       const previous = languageServer.getDocument(documentUri);
       if (!previous) {
         languageServer.didOpen({
@@ -182,7 +189,7 @@ export function SteelEditor({
       }
       return result;
     },
-    [columns, currentTable, cursorOffset, documentUri, languageServer, targetColumn, value],
+    [columns, referenceTables, relationships, currentTable, cursorOffset, documentUri, languageServer, targetColumn, value],
   );
   const lineCount = Math.max(1, value.split("\n").length);
   const diagnosticLines = useMemo(() => {
@@ -250,7 +257,8 @@ export function SteelEditor({
     const nextCursor = start + completion.insertText.length;
     onChange(nextValue);
     setCursorOffset(nextCursor);
-    setCompletionOpen(false);
+    setCompletionOpen(/[.(]$| via $/.test(completion.insertText));
+    setActiveCompletion(0);
 
     requestAnimationFrame(() => {
       const textarea = textareaRef.current;

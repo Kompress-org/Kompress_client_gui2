@@ -46,7 +46,6 @@ function columnsFromResponses(structure: any, details: any, table: string): Edit
 function obviousSteelIssue(source: string): string | null {
   const value = source.trim();
   if (!value) return tr("add-logic-err-script");
-  if (!value.startsWith("(")) return tr("ui-the-expression-must-start-with");
   const blocking = new Set([
     "empty-document",
     "expected-expression",
@@ -89,6 +88,34 @@ export default function LogicPage() {
   const selectedTableRef = useRef(selectedTable);
   selectedTableRef.current = selectedTable;
 
+  const [profileTree, setProfileTree] = useState<any>(null);
+  const [referenceTables, setReferenceTables] = useState<Record<string, SteelColumn[]>>({});
+  const parts = tableParts(selectedTable);
+  const relationships = useMemo<Record<string, string[]>>(() => Object.fromEntries(
+    (profileTree?.profiles?.find((profile: any) => profile.name === parts?.profile)?.tables ?? []).map((table: any) => [
+      table.name, (table.depends_on ?? table.dependsOn ?? []).map((dependency: any) => dependency.column_name ?? dependency.columnName),
+    ]),
+  ), [profileTree, parts?.profile]);
+
+  useEffect(() => {
+    setReferenceTables(Object.fromEntries(Object.keys(relationships).map((table) => [table, []])));
+  }, [selectedTable, relationships]);
+
+  const referenceNames = JSON.stringify([...new Set([
+    parts?.table ?? "",
+    ...Array.from(script.matchAll(/@(?:[\p{L}\p{N}_]+\()?([\p{L}\p{N}_]+)\./gu), (match) => match[1]),
+  ])].sort());
+  useEffect(() => {
+    let cancelled = false;
+    if (!parts) return;
+    const names = JSON.parse(referenceNames) as string[];
+    void Promise.allSettled(names.map(async (table) => {
+      const structure = await api.getTableStructure(parts.profile, table);
+      if (!cancelled) setReferenceTables((current) => ({ ...current, [table]: columnsFromResponses(structure, undefined, table) }));
+    }));
+    return () => { cancelled = true; };
+  }, [selectedTable, referenceNames, relationships]);
+
   const localIssue = useMemo(() => script.trim() ? obviousSteelIssue(script) : null, [script]);
   const existingTarget = useMemo(() => scripts.find((item) => item.targetColumn === targetColumn), [scripts, targetColumn]);
 
@@ -96,6 +123,7 @@ export default function LogicPage() {
     let cancelled = false;
     api.getProfileTree().then((tree: any) => {
       if (cancelled) return;
+      setProfileTree(tree);
       const list: string[] = [];
       for (const profile of tree?.profiles ?? []) {
         for (const table of profile?.tables ?? []) {
@@ -186,10 +214,14 @@ export default function LogicPage() {
       const details: any = await api.getProfileDetails(parts.profile);
       const definition = (details?.tables ?? details?.profile?.tables ?? []).find((candidate: any) => (candidate?.name ?? candidate?.table_name ?? candidate?.tableName) === parts.table);
       if (!definition) throw new Error(tr("msg-the-selected-table-no-longer-exists"));
+      const expanded = await api.expandLogicReferences(source, parts.table);
+      if (request !== saveRequest.current || selectedTableRef.current !== selection) return;
+      const expandedIssue = obviousSteelIssue(expanded);
+      if (expandedIssue) throw new Error(expandedIssue);
       const response: any = await api.postTableScript({
         table_definition_id: definition.id ?? definition.table_definition_id ?? definition.tableDefinitionId,
         target_column: column,
-        script: source,
+        script: expanded,
         description: description.trim(),
       });
       if (request !== saveRequest.current || selectedTableRef.current !== selection) return;
@@ -439,10 +471,13 @@ export default function LogicPage() {
                 value={script}
                 onChange={setScript}
                 columns={columns}
+                referenceTables={referenceTables}
+                relationships={relationships}
                 currentTable={tableParts(selectedTable)?.table}
                 targetColumn={targetColumn || undefined}
                 disabled={busy}
               />
+              <p className="text-xs text-muted-foreground font-mono">@column · @table.column · @sum(table.column via anchor) · @add(table.column @quantity)</p>
               <p className="text-xs text-muted-foreground">
                 {tr("gui-local-diagnostics-catch-editor-level-mistakes-and-can-b")}
               </p>

@@ -1,3 +1,11 @@
+#[path = "logic_shorthand.rs"]
+mod shorthand;
+
+#[tauri::command]
+pub fn expand_logic_references(script: String, current_table: String) -> String {
+  shorthand::expand_script_reference_shorthand(&script, &current_table)
+}
+
 use crate::state::AppState;
 use tauri::State;
 
