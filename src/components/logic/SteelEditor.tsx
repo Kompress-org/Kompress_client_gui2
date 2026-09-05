@@ -1,3 +1,5 @@
+import { api } from "@/api/tauri";
+import { completeSteelReference } from "@/lib/forms/steelReferences";
 import { translate as tr } from "@/i18n";
 import {
   useEffect,
@@ -13,6 +15,7 @@ import {
 
 import {
   type SteelEditorContext,
+  type SteelCompletionItem,
   type SteelDiagnostic,
   type SteelColumn,
   type SteelDocumentAnalysis,
@@ -32,6 +35,7 @@ export type SteelEditorProps = {
   targetColumn?: string;
   referenceTables?: SteelEditorContext["referenceTables"];
   relationships?: SteelEditorContext["relationships"];
+  onReferenceTableRequested?: (table: string) => void;
   disabled?: boolean;
   id?: string;
 };
@@ -146,6 +150,7 @@ export function SteelEditor({
   targetColumn,
   referenceTables,
   relationships,
+  onReferenceTableRequested,
   disabled = false,
   id,
 }: SteelEditorProps) {
@@ -170,7 +175,7 @@ export function SteelEditor({
   const [hasFocus, setHasFocus] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
-  const analysis = useMemo(
+  const localAnalysis = useMemo(
     (): SteelDocumentAnalysis => {
       const context = { columns, currentTable, targetColumn, referenceTables, relationships };
       const previous = languageServer.getDocument(documentUri);
@@ -194,6 +199,27 @@ export function SteelEditor({
     },
     [columns, referenceTables, relationships, currentTable, cursorOffset, documentUri, languageServer, targetColumn, value],
   );
+  const completionContext = useMemo(() => ({ columns, currentTable, targetColumn, referenceTables, relationships }), [columns, currentTable, targetColumn, referenceTables, relationships]);
+  const [referenceResult, setReferenceResult] = useState<{
+    value: string; cursor: number; context: SteelEditorContext; items: SteelCompletionItem[] | undefined;
+  }>();
+  const [referenceError, setReferenceError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    setReferenceError("");
+    if (!hasFocus || !completionOpen || disabled) return;
+    const token = localAnalysis.tokens.find((item) => item.start <= cursorOffset && cursorOffset <= item.end);
+    if (token?.kind === "comment" || token?.kind === "string" || token?.kind === "invalid") return;
+    void completeSteelReference(value, cursorOffset, completionContext, api.completeLogicReferences, (table) => { if (!cancelled) onReferenceTableRequested?.(table); }).then((items) => {
+      if (!cancelled) setReferenceResult({ value, cursor: cursorOffset, context: completionContext, items });
+    }).catch((cause) => {
+      if (!cancelled) setReferenceError(String(cause));
+    });
+    return () => { cancelled = true; };
+  }, [value, cursorOffset, completionContext, hasFocus, completionOpen, disabled, localAnalysis.tokens, onReferenceTableRequested]);
+  const referenceItems = referenceResult?.value === value && referenceResult.cursor === cursorOffset && referenceResult.context === completionContext
+    ? referenceResult.items : undefined;
+  const analysis = { ...localAnalysis, completions: referenceItems ?? localAnalysis.completions.filter((item) => !item.label.startsWith("@")) };
   const lineCount = Math.max(1, value.split("\n").length);
   const diagnosticLines = useMemo(() => {
     const byLine = new Map<number, SteelDiagnostic["severity"]>();
@@ -461,6 +487,7 @@ export function SteelEditor({
         ) : null}
       </div>
 
+      {referenceError && <p className="text-xs text-destructive" role="status">{referenceError}</p>}
       <div className="sr-only" id={diagnosticsId} role="status" aria-live="polite">{status}</div>
 
       <div className="space-y-1" aria-label={tr("msg-steel-diagnostics")}>

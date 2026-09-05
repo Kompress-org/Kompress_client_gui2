@@ -1,98 +1,44 @@
 import type { SteelCompletionItem, SteelEditorContext } from "./steelEditor";
 
-const operations = ["add", "sub", "sum", "min", "max", "count", "count_distinct", "count_rows", "exists", "any", "all"];
+export type ReferenceContext = {
+  current_table_name: string | null;
+  linked_table_names: readonly string[];
+  available_table_names: string[];
+  table_relationships: Record<string, readonly string[]>;
+  table_columns_by_table: Record<string, string[]>;
+  table_column_types_by_table: Record<string, Record<string, string>>;
+};
+export type ReferenceCompletion = {
+  awaiting_table?: string | null;
+  query: { query: string; replace_range: [number, number] };
+  items: { display_text: string; value_to_store: string }[];
+};
+type Request = (source: string, cursor: number, context: ReferenceContext) => Promise<ReferenceCompletion | null>;
 
-function anchors(context: SteelEditorContext, target: string): string[] {
-  const graph = new Map<string, Set<string>>();
-  for (const [source, targets] of Object.entries(context.relationships ?? {})) {
-    if (!graph.has(source)) graph.set(source, new Set());
-    for (const destination of targets) {
-      if (!graph.has(destination)) graph.set(destination, new Set());
-      graph.get(source)!.add(destination);
-      graph.get(destination)!.add(source);
-    }
-  }
-  function path(start: string, end: string): [number, number] | undefined {
-    const distance = new Map([[start, 0]]);
-    const paths = new Map([[start, 1]]);
-    const queue = [start];
-    for (const table of queue) {
-      for (const next of graph.get(table) ?? []) {
-        const length = distance.get(table)! + 1;
-        if (!distance.has(next)) {
-          distance.set(next, length);
-          paths.set(next, paths.get(table)!);
-          queue.push(next);
-        } else if (distance.get(next) === length) {
-          paths.set(next, Math.min(2, paths.get(next)! + paths.get(table)!));
-        }
-      }
-    }
-    return distance.has(end) ? [distance.get(end)!, paths.get(end)!] : undefined;
-  }
-  return Object.keys(context.referenceTables ?? {}).flatMap((anchor) => {
-    const sourcePath = path(context.currentTable ?? "", anchor);
-    const targetPath = path(anchor, target);
-    return sourcePath?.[1] === 1 && targetPath?.[1] === 1
-      ? [{ anchor, distance: sourcePath[0] + targetPath[0], degree: graph.get(anchor)?.size ?? 0 }]
-      : [];
-  }).sort((a, b) => a.distance - b.distance || b.degree - a.degree || a.anchor.localeCompare(b.anchor)).map(({ anchor }) => anchor);
-}
-
-export function completeSteelReference(source: string, cursor: number, context: SteelEditorContext): SteelCompletionItem[] | undefined {
-  const before = source.slice(0, cursor);
-  const call = /@(sum|min|max|count|count_distinct|count_rows|exists|any|all)\(([^()]*)$/.exec(before);
-  let start = cursor;
-  let filter = "";
-  let values: string[] = [];
-  if (call) {
-    const [, operation, argument] = call;
-    start = cursor - argument.length;
-    const via = argument.indexOf(" via ");
-    if (via >= 0) {
-      start += via + 5;
-      filter = argument.slice(via + 5);
-      values = anchors(context, argument.slice(0, via).split(".")[0]).map((anchor) => anchor + ")");
-    } else if (argument.includes(".")) {
-      const dot = argument.indexOf(".");
-      start += dot + 1;
-      filter = argument.slice(dot + 1);
-      values = (context.referenceTables?.[argument.slice(0, dot)] ?? []).filter((column) => {
-        const type = (column.type ?? "").toLowerCase();
-        if (["sum", "min", "max"].includes(operation)) return ["int", "integer", "money"].includes(type) || type.startsWith("numeric");
-        if (["any", "all"].includes(operation)) return ["bool", "boolean"].includes(type);
-        return true;
-      }).map((column) => column.name + " via ");
-    } else {
-      filter = argument;
-      values = Object.keys(context.referenceTables ?? {}).filter((table) => table !== context.currentTable)
-        .map((table) => table + (["count_rows", "exists"].includes(operation) ? " via " : "."));
-    }
-  } else {
-    const token = /@[\p{L}\p{N}_.\[\]]*$/u.exec(before);
-    if (!token) return undefined;
-    filter = token[0];
-    start = cursor - filter.length;
-    const dot = filter.indexOf(".");
-    if (dot >= 0) {
-      const table = filter.slice(1, dot).split("[")[0];
-      values = (table === context.currentTable ? context.columns ?? [] : context.referenceTables?.[table] ?? [])
-        .map((column) => filter.slice(0, dot + 1) + (typeof column === "string" ? column : column.name));
-    } else {
-      values = [
-        ...operations.map((operation) => "@" + operation + "("),
-        ...(context.relationships?.[context.currentTable ?? ""] ?? []).map((table) => "@" + table + "."),
-        ...(context.columns ?? []).map((column) => "@" + (typeof column === "string" ? column : column.name)),
-      ];
-    }
-  }
-  let end = cursor;
-  while (end < source.length && /[\p{L}\p{N}_.\[\]]/u.test(source[end])) end++;
-  return values.filter((value) => value.toLowerCase().includes(filter.toLowerCase())).map((value) => ({
-    label: value,
+export async function completeSteelReference(source: string, cursor: number, context: SteelEditorContext, request: Request, loadTable?: (table: string) => void): Promise<SteelCompletionItem[] | undefined> {
+  const offset = Math.max(0, Math.min(source.length, cursor));
+  const lineStart = source.slice(0, offset).lastIndexOf("\n") + 1;
+  const lineEnd = source.indexOf("\n", offset);
+  const line = source.slice(lineStart, lineEnd < 0 ? source.length : lineEnd);
+  const tables = { ...context.referenceTables };
+  if (context.currentTable) tables[context.currentTable] = (context.columns ?? []).map((column) => typeof column === "string" ? { name: column } : column);
+  const result = await request(line, Array.from(source.slice(lineStart, offset)).length, {
+    current_table_name: context.currentTable ?? null,
+    linked_table_names: context.relationships?.[context.currentTable ?? ""] ?? [],
+    available_table_names: [...new Set([...Object.keys(context.relationships ?? {}), ...Object.keys(tables)])].filter((table) => table !== context.currentTable),
+    table_relationships: context.relationships ?? {},
+    table_columns_by_table: Object.fromEntries(Object.entries(tables).map(([table, columns]) => [table, columns.map((column) => column.name)])),
+    table_column_types_by_table: Object.fromEntries(Object.entries(tables).map(([table, columns]) => [table, Object.fromEntries(columns.map((column) => [column.name, column.type ?? ""]))])),
+  });
+  if (!result) return undefined;
+  if (result.awaiting_table) loadTable?.(result.awaiting_table);
+  const utf16Offset = (characters: number) => lineStart + Array.from(line).slice(0, characters).join("").length;
+  const [start, end] = result.query.replace_range;
+  return result.items.map((item) => ({
+    label: item.value_to_store,
     kind: "column",
-    detail: "",
-    insertText: value.endsWith(")") && source[end] === ")" ? value.slice(0, -1) : value,
-    replacement: { start, end },
+    detail: item.display_text,
+    insertText: item.value_to_store,
+    replacement: { start: utf16Offset(start), end: utf16Offset(end) },
   }));
 }

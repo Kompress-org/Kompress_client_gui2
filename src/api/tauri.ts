@@ -1,3 +1,4 @@
+import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type { CarryTransfers } from "@/lib/forms/carryMappings";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
@@ -336,6 +337,7 @@ export const api = {
   listColumnTypes: () => invoke<any>("list_column_types"),
 
   getTableScripts: (profileName: string, tableName: string) => invoke<any>("get_table_scripts", { profileName, tableName }),
+  completeLogicReferences: (source: string, cursor: number, context: ReferenceContext) => invoke<ReferenceCompletion | null>("complete_logic_references", { source, cursor, context }),
   expandLogicReferences: (script: string, currentTable: string) => invoke<string>("expand_logic_references", { script, currentTable }),
   postTableScript: (payload: any) => invoke<any>("post_table_script", { payload }),
   getTableValidation: (profileName: string, tableName: string) => invoke<any>("get_table_validation", { profileName, tableName }),

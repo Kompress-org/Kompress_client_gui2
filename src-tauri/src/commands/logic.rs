@@ -1,9 +1,20 @@
-#[path = "logic_shorthand.rs"]
-mod shorthand;
+#[derive(serde::Serialize)]
+pub struct ReferenceCompletion {
+  query: komp_app::logic::SuggestionQuery,
+  items: Vec<komp_app::logic::SuggestionItem>,
+  awaiting_table: Option<String>,
+}
+
+#[tauri::command]
+pub fn complete_logic_references(source: String, cursor: usize, context: komp_app::logic::ReferenceContext) -> Option<ReferenceCompletion> {
+  let query = context.suggestion_query(&source, cursor.min(source.chars().count()))?;
+  let items = context.suggestions(&query.query);
+  Some(ReferenceCompletion { query, items, awaiting_table: context.awaiting_column_autocomplete() })
+}
 
 #[tauri::command]
 pub fn expand_logic_references(script: String, current_table: String) -> String {
-  shorthand::expand_script_reference_shorthand(&script, &current_table)
+  komp_app::logic::expand_script_reference_shorthand(&script, &current_table)
 }
 
 use crate::state::AppState;

@@ -1,4 +1,3 @@
-import { completeSteelReference } from "./steelReferences";
 import { translate as tr } from "@/i18n";
 // Dependency-free, advisory language services for the table-logic Steel editor.
 // The server remains authoritative for parsing, schema/link validation, type
@@ -427,8 +426,6 @@ export function completeSteel(source: string, cursorPosition: number, context: S
   if (stringToken) {
     return [];
   }
-  const references = completeSteelReference(source, cursor, context);
-  if (references) return references;
   const before = source.slice(0, cursor);
   const secondColumnString = /\(\s*steel_get_column\s+"(?:\\.|[^"\\])*"\s+"([^"\\]*)$/.exec(before);
   if (secondColumnString) {

@@ -2,32 +2,51 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { completeSteelReference } from "./steelReferences.ts";
 
-const context = {
-  currentTable: "invoice",
-  columns: [{ name: "amount", type: "numeric" }],
-  referenceTables: {
-    invoice: [{ name: "amount", type: "numeric" }],
-    department: [{ name: "bonus", type: "numeric" }, { name: "name", type: "text" }],
-  },
-  relationships: { invoice: ["department"], department: [] },
-};
-const complete = (source: string) => completeSteelReference(source, source.length, context) ?? [];
+test("adapter forwards schema and converts Unicode offsets on the current line", async () => {
+  const source = "(+ 1\n  😀 @department.bo)";
+  const cursor = source.indexOf("bo") + 2;
+  const result = await completeSteelReference(source, cursor, {
+    currentTable: "invoice",
+    columns: [{ name: "amount", type: "numeric" }],
+    referenceTables: { department: [{ name: "bonus", type: "numeric" }] },
+    relationships: { invoice: ["department"] },
+  }, async (line, position, context) => {
+    assert.equal(line, "  😀 @department.bo)");
+    assert.equal(position, Array.from(line.slice(0, -1)).length);
+    assert.deepEqual(context.linked_table_names, ["department"]);
+    assert.deepEqual(context.available_table_names, ["department"]);
+    assert.equal(context.table_column_types_by_table.department.bonus, "numeric");
+    assert.deepEqual(context.table_columns_by_table.invoice, ["amount"]);
+    return {
+      query: { query: "@department.bo", replace_range: [4, position] },
+      items: [{ display_text: "Reference: @department.bonus", value_to_store: "@department.bonus" }],
+    };
+  });
+  const item = result![0];
+  assert.equal(source.slice(0, item.replacement.start) + item.insertText + source.slice(item.replacement.end), "(+ 1\n  😀 @department.bonus)");
+});
 
-test("offers TUI root references and quantity operations", () => {
-  const values = complete("@").map((item) => item.insertText);
-  for (const value of ["@amount", "@department.", "@add(", "@sub(", "@sum("]) assert.ok(values.includes(value));
+test("adapter preserves absence of a reference query for normal completions", async () => {
+  assert.equal(await completeSteelReference("foo", 3, {}, async () => null), undefined);
 });
-test("replaces the entire linked reference while preserving surrounding script", () => {
-  const source = "(+ @department.bo 1)";
-  const item = completeSteelReference(source, source.indexOf("bo") + 2, context)![0];
-  assert.equal(item.insertText, "@department.bonus");
-  assert.equal(source.slice(0, item.replacement.start) + item.insertText + source.slice(item.replacement.end), "(+ @department.bonus 1)");
+
+test("adapter preserves an empty reference result and backend ordering", async () => {
+  const query = { query: "@", replace_range: [0, 1] as [number, number] };
+  assert.deepEqual(await completeSteelReference("@", 1, {}, async () => ({ query, items: [] })), []);
+  const items = ["@z", "@a"].map((value) => ({ display_text: value, value_to_store: value }));
+  assert.deepEqual((await completeSteelReference("@", 1, {}, async () => ({ query, items })))!.map((item) => item.insertText), ["@z", "@a"]);
 });
-test("aggregate completion advances through typed columns and connected anchors", () => {
-  assert.equal(complete("@sum(")[0].insertText, "department.");
-  assert.deepEqual(complete("@sum(department.").map((item) => item.insertText), ["bonus via "]);
-  assert.ok(complete("@sum(department.bonus via ").some((item) => item.insertText === "department)"));
-});
-test("does not reinterpret ordinary Steel symbols as references", () => {
-  assert.equal(completeSteelReference("(steel_get_column", 17, context), undefined);
+
+test("shared parser requests lazy table metadata without frontend syntax parsing", async () => {
+  const requested: string[] = [];
+  const result = await completeSteelReference("@department.", 12, {
+    currentTable: "invoice",
+    relationships: { invoice: ["department"], department: [] },
+  }, async (_source, _cursor, context) => {
+    assert.deepEqual(context.available_table_names, ["department"]);
+    assert.equal(context.table_columns_by_table.department, undefined);
+    return { awaiting_table: "department", query: { query: "@department.", replace_range: [0, 12] }, items: [] };
+  }, (table) => requested.push(table));
+  assert.deepEqual(result, []);
+  assert.deepEqual(requested, ["department"]);
 });

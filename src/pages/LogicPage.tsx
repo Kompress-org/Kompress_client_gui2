@@ -1,5 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { SteelEditor } from "@/components/logic/SteelEditor";
 import { useWorkspace } from "@/stores/app";
@@ -97,24 +97,28 @@ export default function LogicPage() {
     ]),
   ), [profileTree, parts?.profile]);
 
+  const referenceEpoch = useRef(0);
+  const requestedReferences = useRef(new Set<string>());
   useEffect(() => {
-    setReferenceTables(Object.fromEntries(Object.keys(relationships).map((table) => [table, []])));
+    referenceEpoch.current += 1;
+    requestedReferences.current.clear();
+    setReferenceTables({});
+    return () => { referenceEpoch.current += 1; };
   }, [selectedTable, relationships]);
 
-  const referenceNames = JSON.stringify([...new Set([
-    parts?.table ?? "",
-    ...Array.from(script.matchAll(/@(?:[\p{L}\p{N}_]+\()?([\p{L}\p{N}_]+)\./gu), (match) => match[1]),
-  ])].sort());
-  useEffect(() => {
-    let cancelled = false;
-    if (!parts) return;
-    const names = JSON.parse(referenceNames) as string[];
-    void Promise.allSettled(names.map(async (table) => {
-      const structure = await api.getTableStructure(parts.profile, table);
-      if (!cancelled) setReferenceTables((current) => ({ ...current, [table]: columnsFromResponses(structure, undefined, table) }));
-    }));
-    return () => { cancelled = true; };
-  }, [selectedTable, referenceNames, relationships]);
+  const loadReferenceTable = useCallback((table: string) => {
+    const selected = tableParts(selectedTable);
+    if (!selected || requestedReferences.current.has(table)) return;
+    requestedReferences.current.add(table);
+    const epoch = referenceEpoch.current;
+    void api.getTableStructure(selected.profile, table).then((structure) => {
+      if (epoch === referenceEpoch.current) setReferenceTables((current) => ({ ...current, [table]: columnsFromResponses(structure, undefined, table) }));
+    }).catch((cause) => {
+      if (epoch !== referenceEpoch.current) return;
+      requestedReferences.current.delete(table);
+      setColumnsError(translateError(cause));
+    });
+  }, [selectedTable]);
 
   const localIssue = useMemo(() => script.trim() ? obviousSteelIssue(script) : null, [script]);
   const existingTarget = useMemo(() => scripts.find((item) => item.targetColumn === targetColumn), [scripts, targetColumn]);
@@ -473,6 +477,7 @@ export default function LogicPage() {
                 columns={columns}
                 referenceTables={referenceTables}
                 relationships={relationships}
+                onReferenceTableRequested={loadReferenceTable}
                 currentTable={tableParts(selectedTable)?.table}
                 targetColumn={targetColumn || undefined}
                 disabled={busy}
