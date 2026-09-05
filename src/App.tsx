@@ -212,6 +212,8 @@ export default function App() {
           useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.username);
           auth.setAuthenticated(true);
           auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country, sess.server_id);
+          // Hydrate effective permissions (Casbin resolved, inheritance included) so
+          // nav + route gates match web's authorization_snapshot, not just role name.
           api.getAuthorization().then((snap: any) => {
             const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
             auth.setPermissions(perms);
@@ -222,12 +224,6 @@ export default function App() {
       })
       .finally(() => setReady(true));
     api.testConnection("").then(() => conn.setStatus("ready")).catch((e) => toast.error(translateError(e)));
-    // Hydrate effective permissions (Casbin resolved, inheritance included) so
-    // nav + route gates match web's authorization_snapshot, not just role name.
-    api.getAuthorization().then((snap: any) => {
-      const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
-      auth.setPermissions(perms);
-    }).catch(() => {});
     // Re-hydrate on window focus; the snapshot is authoritative.
     const onFocus = () => {
       api.getAuthorization().then((snap: any) => {
