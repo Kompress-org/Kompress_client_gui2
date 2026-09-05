@@ -190,6 +190,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const baselineRef = useRef(new Map<string, GridRow>());
   const rowsRef = useRef<GridRow[]>([]);
   const fieldsRef = useRef<FieldDefinition[]>([]);
+  const metadataRef = useRef<{
+    profile: string;
+    table: string;
+    complete: boolean;
+    fields: FieldDefinition[];
+    validations: Array<FieldValidation | null>;
+  } | null>(null);
   const discardRef = useRef<() => void>(() => {});
   const [rows, setRows] = useState<GridRow[]>([]);
   const [fields, setFields] = useState<FieldDefinition[]>([]);
@@ -243,31 +250,42 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     return () => observer.disconnect();
   }, []);
 
-  const loadRows = useCallback(async (textQuery = query) => {
+  const loadRows = useCallback(async (textQuery = query, refreshMetadata = false) => {
     setLoading(true);
     setError("");
     try {
-      const [structure, details, scriptsResponse, validationResponse, searchResponse] = await Promise.all([
-        api.getTableStructure(profile, table),
-        api.getProfileDetails(profile).catch(() => null),
-        api.getTableScripts(profile, table).catch(() => ({ scripts: [] })),
-        api.getTableValidation(profile, table).catch(() => ({ fields: [] })),
+      if (refreshMetadata) metadataRef.current = null;
+      const loadMetadata = async () => {
+        const cached = metadataRef.current;
+        if (cached?.profile === profile && cached.table === table) return cached;
+        let complete = true;
+        const [structure, details, scriptsResponse, validationResponse] = await Promise.all([
+          api.getTableStructure(profile, table),
+          api.getProfileDetails(profile).catch(() => { complete = false; return null; }),
+          api.getTableScripts(profile, table).catch(() => { complete = false; return { scripts: [] }; }),
+          api.getTableValidation(profile, table).catch(() => { complete = false; return { fields: [] }; }),
+        ]);
+        const scripts = formScriptsFromResponse(scriptsResponse);
+        const columns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
+        const tableDetail = (details?.tables ?? []).find((candidate: any) => candidate.name === table);
+        const behaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
+        const protectedFields = new Set<string>(
+          (tableDetail?.columns ?? columns)
+            .filter((column: any) => !!(column.quantity_ledger ?? column.quantityLedger) || !!behaviors[column.name]?.generated_from?.includes("."))
+            .map((column: any) => column.name),
+        );
+        const nextFields = buildRecordFieldDefinitions(columns, details, table, scripts).map((field) => protectedFields.has(field.dataKey)
+          ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} ${tr("gui-auto")}` }
+          : field);
+        const rawValidations: FieldValidation[] = validationResponse?.fields ?? validationResponse?.validations ?? [];
+        const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
+        return { profile, table, complete, fields: nextFields, validations: nextValidations };
+      };
+      const [metadata, searchResponse] = await Promise.all([
+        loadMetadata(),
         api.searchTable(profile, table, textQuery.trim(), GRID_LIMIT),
       ]);
-      const scripts = formScriptsFromResponse(scriptsResponse);
-      const columns: any[] = structure?.columns ?? structure?.table_structure?.columns ?? [];
-      const tableDetail = (details?.tables ?? []).find((candidate: any) => candidate.name === table);
-      const behaviors: Record<string, any> = tableDetail?.column_behaviors ?? tableDetail?.columnBehaviors ?? {};
-      const protectedFields = new Set<string>(
-        (tableDetail?.columns ?? columns)
-          .filter((column: any) => !!(column.quantity_ledger ?? column.quantityLedger) || !!behaviors[column.name]?.generated_from?.includes("."))
-          .map((column: any) => column.name),
-      );
-      const nextFields = buildRecordFieldDefinitions(columns, details, table, scripts).map((field) => protectedFields.has(field.dataKey)
-        ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} ${tr("gui-auto")}` }
-        : field);
-      const rawValidations: FieldValidation[] = validationResponse?.fields ?? validationResponse?.validations ?? [];
-      const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
+      const { fields: nextFields, validations: nextValidations } = metadata;
       const serverRows = (searchResponse?.hits ?? []).map((hit: any) => rowFromHit(hit, nextFields));
       const identity = useAuth.getState();
       const draft = readGridDraft(identity.serverId, identity.username, profile, table, nextFields.map((field) => field.dataKey));
@@ -291,6 +309,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           restoredDirtyKeys.add(draftRow.__key);
         }
       }
+      metadataRef.current = metadata.complete ? metadata : null;
       baselineRef.current = nextBaselines;
       setFields(nextFields);
       setValidations(nextValidations);
@@ -309,7 +328,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }, [profile, table, query, onSaveStateChange]);
 
   useEffect(() => {
-    void loadRows("");
+    void loadRows("", true);
     // Query is deliberately not a dependency: changing the text box does not fetch until submitted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, table]);
@@ -669,7 +688,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             size="sm"
             className="h-7"
             disabled={loading || saving || dirtyKeys.size > 0}
-            onClick={() => void loadRows(query)}
+            onClick={() => void loadRows(query, true)}
           >
             <RefreshCw className="h-3.5 w-3.5" />
             {" "}
