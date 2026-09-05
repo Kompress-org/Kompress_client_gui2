@@ -2989,3 +2989,8 @@ carry-discard = Zahodiť neuložené pravidlá prenosu?
 
 steel-editor-expand = Zväčšiť editor
 steel-editor-collapse = Zmenšiť editor
+
+steel-lsp-connecting = Pripájanie k jazykovému serveru Scheme…
+steel-lsp-connected = Jazykový server Scheme je pripojený
+steel-lsp-unavailable = Jazykový server Scheme nie je dostupný
+steel-lsp-retry = Znovu pripojiť

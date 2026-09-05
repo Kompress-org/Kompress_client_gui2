@@ -18,6 +18,15 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\""
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.0",
+    "@codemirror/commands": "^6.8.1",
+    "@codemirror/language": "^6.11.0",
+    "@codemirror/legacy-modes": "^6.5.0",
+    "@codemirror/lint": "^6.8.5",
+    "@codemirror/lsp-client": "^6.2.2",
+    "@codemirror/search": "^6.5.10",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.37.0",
     "@fluent/bundle": "^0.19.1",
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/api": "^2.5.0",

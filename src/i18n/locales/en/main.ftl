@@ -2973,3 +2973,8 @@ carry-discard = Discard unsaved carry rules?
 
 steel-editor-expand = Expand editor
 steel-editor-collapse = Shrink editor
+
+steel-lsp-connecting = Connecting to Scheme language server…
+steel-lsp-connected = Scheme language server connected
+steel-lsp-unavailable = Scheme language server unavailable
+steel-lsp-retry = Reconnect

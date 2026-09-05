@@ -1,3 +1,4 @@
+use tauri::Manager;
 
 mod auth_client;
 mod commands;
@@ -18,6 +19,12 @@ pub fn run() {
       Ok(())
     })
     .manage(state::AppState::new())
+    .manage(commands::scheme_lsp::SchemeLspSessions::default())
+    .on_window_event(|window, event| {
+      if matches!(event, tauri::WindowEvent::Destroyed) {
+        window.state::<commands::scheme_lsp::SchemeLspSessions>().close_window(window.label());
+      }
+    })
     .invoke_handler(tauri::generate_handler![
       commands::auth::login,
       commands::auth::register,
@@ -136,6 +143,9 @@ pub fn run() {
       commands::design::get_column_history,
       commands::builder::create_table,
       commands::builder::list_column_types,
+      commands::scheme_lsp::start_scheme_lsp,
+      commands::scheme_lsp::send_scheme_lsp,
+      commands::scheme_lsp::stop_scheme_lsp,
       commands::logic::get_table_scripts,
       commands::logic::post_table_script,
       commands::logic::expand_logic_references,

@@ -12,6 +12,7 @@ pub mod history;
 pub mod import_export;
 pub mod import_workflow;
 pub mod logic;
+pub mod scheme_lsp;
 pub mod permissions;
 pub mod print;
 pub mod profile;
