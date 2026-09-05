@@ -2176,7 +2176,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                           ) : (
                             <div className={f.def.isLink ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                               <div
-                                className={`min-w-0 flex-1 truncate text-base ${f.linkDisplay ? "text-foreground" : f.displayValue === "—" ? "text-muted-foreground" : ""}`}
+                                className="record-field-text min-w-0 flex-1 truncate text-base"
                                 title={f.linkDisplay ?? f.displayValue}
                               >
                                 {f.linkDisplay ?? (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue)}

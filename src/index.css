@@ -213,9 +213,14 @@ html {
 /* The record form responds to its own card width, not the window width. This
    remains stable when the application font scale or sidebar width increases. */
 .record-form-container {
+  --record-data-foreground: #171717;
   container-type: inline-size;
   gap: 0;
   padding-block: 0;
+}
+
+.dark .record-form-container {
+  --record-data-foreground: #fafafa;
 }
 
 .record-form-container[data-ledger-fullscreen="true"] {
@@ -262,8 +267,14 @@ html {
 }
 
 .record-field-row[data-active="true"] .record-field-label {
-  color: var(--foreground);
   background: var(--accent);
+}
+
+.record-field-text,
+.record-field-value input[data-slot="input"] {
+  color: var(--record-data-foreground);
+  font-weight: 500;
+  caret-color: var(--record-data-foreground);
 }
 
 .record-field-row[data-active="true"] .record-field-value {
@@ -284,6 +295,12 @@ html {
   box-shadow: none;
   outline: none;
   transition: none;
+}
+
+.record-field-value input[data-slot="input"]::placeholder {
+  color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+  font-weight: 400;
+  opacity: 1;
 }
 
 .record-field-value > * {
