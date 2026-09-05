@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { CircleAlert, LoaderCircle, X } from "lucide-react";
+import { CircleAlert, LoaderCircle, Table2, X } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
 import { confirmUnsavedChanges, discardRecordBuffer } from "@/lib/unsaved";
@@ -13,24 +13,15 @@ type RecordTabsProps = {
 };
 
 function bufferLabel(buffer: RecordBuffer): string {
-  const record = buffer.newRecord ? tr("gui-new") : buffer.id ? `#${buffer.id}` : "…";
-  const version = buffer.version ? ` · v${buffer.version}` : "";
-  return `${buffer.profile}/${buffer.table} · ${record}${version}`;
+  return buffer.table;
 }
 
 function tabClass(active: boolean, status: RecordTabStatus): string {
-  if (status === "saving") return active
-    ? "rounded-t-md border-sky-500/50 bg-sky-500/10 font-medium text-foreground"
-    : "border-transparent bg-sky-500/5 text-muted-foreground hover:bg-sky-500/10 hover:text-foreground";
-  if (status === "error") return active
-    ? "rounded-t-md border-destructive/50 bg-destructive/10 font-medium text-foreground"
-    : "border-transparent bg-destructive/5 text-destructive hover:bg-destructive/10";
-  if (status === "dirty") return active
-    ? "rounded-t-md border-amber-500/50 bg-amber-500/10 font-medium text-foreground"
-    : "border-transparent bg-amber-500/5 text-muted-foreground hover:bg-amber-500/10 hover:text-foreground";
+  if (status === "error") return "border-destructive/30 bg-destructive/10 text-destructive";
+  if (status === "dirty") return "border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-300";
   return active
-    ? "rounded-t-md bg-card font-medium text-foreground"
-    : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground";
+    ? "border-primary/30 bg-primary/10 text-foreground"
+    : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground";
 }
 
 export function RecordTabs({ renderEditor }: RecordTabsProps) {
@@ -88,7 +79,7 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
   return (
     <div className="min-w-0">
       <div
-        className="sticky top-0 z-30 mb-2 flex h-9 min-w-0 items-end overflow-x-auto border-b bg-background/95 px-1 backdrop-blur"
+        className="sticky top-0 z-30 mb-2 flex h-9 min-w-0 items-stretch gap-1 overflow-x-auto bg-background"
         role="tablist"
         aria-label={tr("record-buffers-label")}
       >
@@ -102,39 +93,32 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
             <div
               key={buffer.key}
               data-status={status}
-              className={`group flex h-8 max-w-64 shrink-0 items-center border-x border-t text-xs transition-colors ${tabClass(active, status)}`}
+              className={`group flex max-w-80 shrink-0 items-center rounded-t-md border-x border-t text-sm ${tabClass(active, status)}`}
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={active}
                 title={title}
-                className="flex min-w-0 items-center gap-2 py-2 pl-3"
+                className="flex h-full min-w-0 items-center gap-2 pl-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current"
                 onClick={() => ws.activateRecordBuffer(buffer.key)}
               >
-                {status === "saving" && (
-                  <LoaderCircle
-                    className="h-3 w-3 shrink-0 animate-spin text-sky-500"
-                    aria-label={tr("record-buffer-saving")}
-                  />
-                )}
-                {status === "error" && (
-                  <CircleAlert
-                    className="h-3 w-3 shrink-0 text-destructive"
-                    aria-label={tr("record-buffer-save-failed")}
-                  />
-                )}
-                {status === "dirty" && (
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
-                    aria-label={tr("record-buffer-unsaved")}
-                  />
-                )}
-                <span className="truncate">{bufferLabel(buffer)}</span>
+                <span className="flex w-4 shrink-0 items-center justify-center">
+                  {status === "saving" ? (
+                    <LoaderCircle className="h-3 w-3 animate-spin" aria-label={tr("record-buffer-saving")} />
+                  ) : status === "error" ? (
+                    <CircleAlert className="h-3 w-3" aria-label={tr("record-buffer-save-failed")} />
+                  ) : status === "dirty" ? (
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-label={tr("record-buffer-unsaved")} />
+                  ) : (
+                    <Table2 className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </span>
+                <span className="truncate font-medium">{bufferLabel(buffer)}</span>
               </button>
               <button
                 type="button"
-                className="mx-1 rounded p-0.5 opacity-60 hover:bg-muted hover:opacity-100 disabled:cursor-wait disabled:opacity-25"
+                className="mx-1 rounded-sm p-1 opacity-40 group-hover:opacity-70 focus-visible:opacity-100 focus-visible:outline-current hover:opacity-100 disabled:cursor-wait [@media(pointer:coarse)]:opacity-70"
                 disabled={!recordTabCanClose(buffer)}
                 aria-label={tr("record-buffer-close", { record: bufferLabel(buffer) })}
                 onClick={() => closeBuffer(buffer)}
