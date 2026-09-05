@@ -1,5 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace, type RecordBuffer } from "@/stores/app";
@@ -41,11 +41,12 @@ import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
-import { RecordGridView } from "@/components/records/grid/RecordGridView";
 import { RecordTabs } from "@/components/records/RecordTabs";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { tableCapabilities } from "@/lib/authz";
+
+const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
 // ── local field view (derived from FormStateShape + display helpers) ───────
 type FieldView = {
@@ -1509,6 +1510,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             </Button>
           </div>
         </div>
+        <Suspense fallback={<div role="status" className="p-6 text-sm text-muted-foreground">{tr("app-loading")}</div>}>
         <RecordGridView
           profile={profile}
           table={table}
@@ -1524,6 +1526,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             void loadRecord(id);
           }}
         />
+        </Suspense>
       </div>
     );
   }

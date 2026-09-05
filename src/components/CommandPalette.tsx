@@ -59,8 +59,8 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const nav = useNavigate();
-  const auth = useAuth();
-  const ws = useWorkspace();
+  const permissions = useAuth((state) => state.permissions);
+  const selectedTable = useWorkspace((state) => state.selectedTable);
 
   useEffect(() => {
     if (shortcutDisabled) setOpen(false);
@@ -107,10 +107,10 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     { label: tr("nav-server"), to: "/server", icon: ServerCog },
   ];
 
-  const filtered = (list: Entry[]) => list.filter((e) => !e.needPerm || e.needPerm(auth.permissions));
+  const filtered = (list: Entry[]) => list.filter((e) => !e.needPerm || e.needPerm(permissions));
 
-  const dataVisible = useMemo(() => filtered(data), [auth.permissions]);
-  const manageVisible = useMemo(() => filtered(manage), [auth.permissions]);
+  const dataVisible = useMemo(() => filtered(data), [permissions]);
+  const manageVisible = useMemo(() => filtered(manage), [permissions]);
 
   const go = (to: string) => {
     if ((to !== "/record" || location.pathname !== "/record") && !confirmDiscardUnsavedChanges()) return;
@@ -142,7 +142,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               <CommandItem key={e.to} onSelect={() => go(e.to)}>
                 <e.icon className="mr-2 h-4 w-4" />
                 {e.label}
-                {e.to === "/record" && !ws.selectedTable && (
+                {e.to === "/record" && !selectedTable && (
                   <span className="ml-auto text-xs text-muted-foreground">{tr("gui-needs-table")}</span>
                 )}
               </CommandItem>

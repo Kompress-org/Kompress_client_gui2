@@ -1,5 +1,5 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
@@ -28,32 +28,33 @@ import {
 import LoginPage from "@/pages/LoginPage";
 import RegisterPage from "@/pages/RegisterPage";
 import HomePage from "@/pages/HomePage";
-import TablesPage from "@/pages/TablesPage";
-import RecordPage from "@/pages/RecordPage";
-import SettingsPage from "@/pages/SettingsPage";
-import SearchPage from "@/pages/SearchPage";
-import ImportPage from "@/pages/ImportPage";
-import ExportPage from "@/pages/ExportPage";
-import DocumentsPage from "@/pages/DocumentsPage";
-import HistoryPage from "@/pages/HistoryPage";
-import PrintPage from "@/pages/PrintPage";
-import PermissionsPage from "@/pages/PermissionsPage";
-import AdminPage from "@/pages/AdminPage";
-import DesignPage from "@/pages/DesignPage";
-import BuilderPage from "@/pages/BuilderPage";
-import LogicPage from "@/pages/LogicPage";
-import ValidationPage from "@/pages/ValidationPage";
-import RatesPage from "@/pages/RatesPage";
-import AnalyticsPage from "@/pages/AnalyticsPage";
-import ServerPage from "@/pages/ServerPage";
-import ErrorsPage from "@/pages/ErrorsPage";
-import AccountingPage from "@/pages/AccountingPage";
 import { Menu, PanelLeftOpen } from "lucide-react";
 import { toast } from "sonner";
 import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved";
 import { applicationErrorEvent, type ApplicationError } from "@/lib/errorDialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+const TablesPage = lazy(() => import("@/pages/TablesPage"));
+const RecordPage = lazy(() => import("@/pages/RecordPage"));
+const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
+const SearchPage = lazy(() => import("@/pages/SearchPage"));
+const ImportPage = lazy(() => import("@/pages/ImportPage"));
+const ExportPage = lazy(() => import("@/pages/ExportPage"));
+const DocumentsPage = lazy(() => import("@/pages/DocumentsPage"));
+const HistoryPage = lazy(() => import("@/pages/HistoryPage"));
+const PrintPage = lazy(() => import("@/pages/PrintPage"));
+const PermissionsPage = lazy(() => import("@/pages/PermissionsPage"));
+const AdminPage = lazy(() => import("@/pages/AdminPage"));
+const DesignPage = lazy(() => import("@/pages/DesignPage"));
+const BuilderPage = lazy(() => import("@/pages/BuilderPage"));
+const LogicPage = lazy(() => import("@/pages/LogicPage"));
+const ValidationPage = lazy(() => import("@/pages/ValidationPage"));
+const RatesPage = lazy(() => import("@/pages/RatesPage"));
+const AnalyticsPage = lazy(() => import("@/pages/AnalyticsPage"));
+const ServerPage = lazy(() => import("@/pages/ServerPage"));
+const ErrorsPage = lazy(() => import("@/pages/ErrorsPage"));
+const AccountingPage = lazy(() => import("@/pages/AccountingPage"));
 
 function Protected({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
@@ -380,6 +381,7 @@ export default function App() {
           >
             <div className={`mx-auto w-full min-w-0 max-w-none px-3 py-[8px] ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
               <AdminBreadcrumbs />
+              <Suspense fallback={<div role="status" className="p-6 text-sm text-muted-foreground">{t("app-loading")}</div>}>
               <Routes>
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
@@ -404,6 +406,7 @@ export default function App() {
                 <Route path="/server" element={<Protected><ServerPage /></Protected>} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
+              </Suspense>
             </div>
           </main>
         </div>

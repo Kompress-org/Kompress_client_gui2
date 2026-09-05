@@ -45,7 +45,7 @@ export default function LoginPage() {
       } catch {}
       const names = await api.listProfiles().catch(() => [] as string[]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      try { (await import("@/stores/app")).useWorkspace.getState().setProfiles(names as any); } catch {}
+      try { useWorkspace.getState().setProfiles(names as any); } catch {}
       nav(returnTo, { replace: true });
     } catch (err: any) {
       setError(translateError(err));
