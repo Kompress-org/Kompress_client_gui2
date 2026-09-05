@@ -2986,3 +2986,6 @@ carry-rule = Pravidlo
 carry-save-rules = Uložiť pravidlá
 carry-unsaved = Neuložené zmeny
 carry-discard = Zahodiť neuložené pravidlá prenosu?
+
+steel-editor-expand = Zväčšiť editor
+steel-editor-collapse = Zmenšiť editor

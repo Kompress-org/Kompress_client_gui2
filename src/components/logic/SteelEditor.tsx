@@ -20,6 +20,8 @@ import {
 } from "@/lib/forms/steelEditor";
 import { SteelLanguageServer } from "@/lib/forms/steelLanguageServer";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Maximize2, Minimize2 } from "lucide-react";
 
 /** Props for the dependency-free Steel source editor. */
 export type SteelEditorProps = {
@@ -166,6 +168,7 @@ export function SteelEditor({
   const [completionOpen, setCompletionOpen] = useState(false);
   const [activeCompletion, setActiveCompletion] = useState(0);
   const [hasFocus, setHasFocus] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   const analysis = useMemo(
     (): SteelDocumentAnalysis => {
@@ -226,8 +229,8 @@ export function SteelEditor({
     // Let the page own vertical scrolling. A fixed-height, overflow-auto editor
     // creates a second vertical scrollbar beside the page scrollbar.
     textarea.style.height = "auto";
-    textarea.style.height = `${Math.max(288, textarea.scrollHeight)}px`;
-  }, [value]);
+    textarea.style.height = `${Math.max(expanded ? window.innerHeight * 0.7 : 288, textarea.scrollHeight)}px`;
+  }, [value, expanded]);
 
   function syncScroll(event: UIEvent<HTMLTextAreaElement>) {
     const { scrollLeft, scrollTop } = event.currentTarget;
@@ -325,10 +328,23 @@ export function SteelEditor({
     <div className="min-w-0 max-w-full space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <label className="text-sm font-medium" htmlFor={editorId}>{tr("msg-steel-source")}</label>
-        <span className="text-xs text-muted-foreground">
-          {tr("msg-complete-with")}
-          <kbd className="rounded border bg-muted px-1 font-mono">{tr("msg-ctrl-space")}</kbd>
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-muted-foreground">
+            {tr("msg-complete-with")}
+            <kbd className="rounded border bg-muted px-1 font-mono">{tr("msg-ctrl-space")}</kbd>
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-pressed={expanded}
+            aria-controls={editorId}
+            onClick={() => setExpanded((current) => !current)}
+          >
+            {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            {tr(expanded ? "steel-editor-collapse" : "steel-editor-expand")}
+          </Button>
+        </div>
       </div>
       <p className="sr-only" id={descriptionId}>
         {tr("msg-steel-code-editor-suggestions-may-appear-while-typing-u")}

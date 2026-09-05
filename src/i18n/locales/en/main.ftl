@@ -2970,3 +2970,6 @@ carry-rule = Rule
 carry-save-rules = Save rules
 carry-unsaved = Unsaved changes
 carry-discard = Discard unsaved carry rules?
+
+steel-editor-expand = Expand editor
+steel-editor-collapse = Shrink editor
