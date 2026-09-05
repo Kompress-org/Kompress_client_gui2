@@ -8,6 +8,7 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 const LAST_ADMIN_TOOL_KEY = "admin:lastTool";
 
 const ADMIN_TOOLS: Record<string, { labelKey: string; tableScoped: boolean }> = {
+  "/inspect": { labelKey: "gui-inspect", tableScoped: true },
   "/permissions": { labelKey: "nav-permissions", tableScoped: false },
   "/design": { labelKey: "nav-design", tableScoped: true },
   "/create-table": { labelKey: "nav-create-table", tableScoped: false },

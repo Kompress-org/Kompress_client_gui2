@@ -2959,3 +2959,7 @@ admin-reindex-confirm-table = Přebudovat celý vyhledávací index pro { $profi
 admin-reindex-confirm-profile = Vytvořit a atomicky nahradit celý vyhledávací index pro { $profile }? Dočasně je potřeba místo pro obě generace indexu a zápisy budou čekat.
 admin-reindex-complete = Přeindexování dokončeno: { $rows } řádků v { $tables } tabulkách.
 admin-reindex-maintenance-note = Přeindexování řádků používá běžnou frontu na pozadí. Úplné přebudování tabulky nebo profilu blokuje zápisy do vybraného profilu a může trvat déle.
+
+table-inspect-search = Hledat sloupce…
+table-inspect-no-matches = Žádné sloupce neodpovídají hledání.
+table-inspect-details = Podrobnosti tabulky

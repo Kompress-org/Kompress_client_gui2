@@ -12,7 +12,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  House, Table2, Database, Search, FileInput, FileOutput, Files, History, Printer,
+  House, Eye, Table2, Database, Search, FileInput, FileOutput, Files, History, Printer,
   ShieldCheck, Palette, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined, ServerCog, CircleAlert,
   Ellipsis, ChevronsDown, ChevronsUp, PanelLeftClose, PanelLeftOpen, Settings, LogOut, ChevronDown, LayoutDashboard, X, BookOpenCheck,
 } from "lucide-react";
@@ -64,6 +64,7 @@ const accountantTools: NavItem[] = [
 ];
 
 const admin: NavItem[] = [
+  { to: "/inspect", labelKey: "gui-inspect", icon: Eye },
   { to: "/admin", labelKey: "nav-admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
   { to: "/permissions", labelKey: "nav-permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
   { to: "/design", labelKey: "nav-design", icon: Palette, needPerm: (p) => canManage(p, STRUCT_TABLE) },

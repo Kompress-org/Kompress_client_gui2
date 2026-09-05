@@ -2957,3 +2957,7 @@ admin-reindex-confirm-table = Prebudovať celý vyhľadávací index pre { $prof
 admin-reindex-confirm-profile = Vytvoriť a atomicky nahradiť celý vyhľadávací index pre { $profile }? Dočasne treba miesto pre obe generácie indexu a zápisy budú čakať.
 admin-reindex-complete = Preindexovanie dokončené: { $rows } riadkov v { $tables } tabuľkách.
 admin-reindex-maintenance-note = Preindexovanie riadkov používa bežný front na pozadí. Úplné prebudovanie tabuľky alebo profilu blokuje zápisy do vybraného profilu a môže trvať dlhšie.
+
+table-inspect-search = Hľadať stĺpce…
+table-inspect-no-matches = Žiadne stĺpce nezodpovedajú hľadaniu.
+table-inspect-details = Podrobnosti tabuľky

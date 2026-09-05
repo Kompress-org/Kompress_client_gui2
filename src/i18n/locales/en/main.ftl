@@ -2941,3 +2941,7 @@ admin-reindex-confirm-table = Rebuild the complete search index for { $profile }
 admin-reindex-confirm-profile = Build and atomically replace the complete search index for { $profile }? This temporarily requires disk space for both index generations, and writes will wait.
 admin-reindex-complete = Reindex completed: { $rows } row(s) across { $tables } table(s).
 admin-reindex-maintenance-note = Row reindexing runs through the normal background queue. Complete table and profile rebuilds block writes to the selected profile and may take time.
+
+table-inspect-search = Search columns…
+table-inspect-no-matches = No columns match your search.
+table-inspect-details = Table details
