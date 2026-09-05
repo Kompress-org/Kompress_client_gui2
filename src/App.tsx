@@ -29,7 +29,7 @@ import {
 import LoginPage from "@/pages/LoginPage";
 import RegisterPage from "@/pages/RegisterPage";
 import HomePage from "@/pages/HomePage";
-import { Menu, PanelLeftOpen } from "lucide-react";
+import { ChevronDown, ChevronUp, Menu, PanelLeftOpen } from "lucide-react";
 import { toast } from "sonner";
 import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved";
@@ -134,6 +134,7 @@ export default function App() {
   const loc = useLocation();
   const [ready, setReady] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [topBarHidden, setTopBarHidden] = useState(false);
   const [applicationError, setApplicationError] = useState<ApplicationError | null>(null);
   const { t } = useTranslation();
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
@@ -397,8 +398,20 @@ export default function App() {
           className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
           inert={mobileNavOpen || undefined}
         >
-          <div className="h-11 shrink-0 border-b bg-card">
-            <div className={`mx-auto flex h-full w-full min-w-0 max-w-none items-center gap-2 px-3 sm:gap-3 sm:px-5 ${ui.sidebarCollapsed ? "md:mx-0 md:pl-12" : ""}`}>
+          {ui.sidebarCollapsed && (
+            <Button
+              variant="outline"
+              size="icon"
+              className="fixed left-2 top-1.5 z-50 hidden h-8 w-8 bg-background shadow-sm md:inline-flex"
+              aria-label={t("nav-expand-sidebar")}
+              title={t("nav-expand-sidebar")}
+              onClick={() => ui.toggleSidebar()}
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </Button>
+          )}
+          <div className={`relative shrink-0 bg-card ${topBarHidden ? "h-0" : "h-11 border-b"}`}>
+            <div id="app-top-bar" className={`mx-auto ${topBarHidden ? "hidden" : "flex"} h-full w-full min-w-0 max-w-none items-center gap-2 px-3 sm:gap-3 sm:px-5 ${ui.sidebarCollapsed ? "md:mx-0 md:pl-12" : ""}`}>
               <Button
                 ref={mobileMenuButton}
                 variant="outline"
@@ -410,18 +423,6 @@ export default function App() {
               >
                 <Menu className="h-4 w-4" />
               </Button>
-              {ui.sidebarCollapsed && (
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="fixed left-2 top-1.5 z-50 hidden h-8 w-8 bg-background shadow-sm md:inline-flex"
-                  aria-label={t("nav-expand-sidebar")}
-                  title={t("nav-expand-sidebar")}
-                  onClick={() => ui.toggleSidebar()}
-                >
-                  <PanelLeftOpen className="h-4 w-4" />
-                </Button>
-              )}
               <CommandPalette shortcutDisabled={mobileNavOpen} />
               {auth.username && (
                 <div className="ml-auto hidden min-w-0 max-w-[45%] items-center gap-2 overflow-hidden text-xs sm:flex">
@@ -433,9 +434,21 @@ export default function App() {
                 </div>
               )}
             </div>
+            <Button
+              variant="outline"
+              size="icon"
+              className="absolute right-2 top-full z-40 h-5 w-12 rounded-t-none bg-card shadow-sm"
+              aria-label={t(topBarHidden ? "nav-show-top-bar" : "nav-hide-top-bar")}
+              title={t(topBarHidden ? "nav-show-top-bar" : "nav-hide-top-bar")}
+              aria-expanded={!topBarHidden}
+              aria-controls="app-top-bar"
+              onClick={() => setTopBarHidden((hidden) => !hidden)}
+            >
+              {topBarHidden ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+            </Button>
           </div>
           <main
-            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted/30 ${loc.pathname === "/admin"
+            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted/30 ${topBarHidden && ui.sidebarCollapsed ? "md:pl-12" : ""} ${loc.pathname === "/admin"
               ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden"
               : "overflow-y-auto"}`}
           >

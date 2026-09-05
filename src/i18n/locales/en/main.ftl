@@ -1779,6 +1779,8 @@ nav-collapse-sidebar = Collapse sidebar
 nav-open = Open navigation
 
 nav-close = Close navigation
+nav-hide-top-bar = Hide top bar
+nav-show-top-bar = Show top bar
 
 nav-item-settings = { $item } settings
 nav-server = Server operations

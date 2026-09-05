@@ -1796,6 +1796,8 @@ nav-collapse-sidebar = Sbalit postranní panel
 nav-open = Otevřít navigaci
 
 nav-close = Zavřít navigaci
+nav-hide-top-bar = Skrýt horní lištu
+nav-show-top-bar = Zobrazit horní lištu
 
 nav-item-settings = Nastavení: { $item }
 nav-server = Operace serveru
