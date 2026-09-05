@@ -272,7 +272,18 @@ html {
 }
 
 .record-field-row:focus-within .record-field-value {
-  box-shadow: inset 3px 0 0 var(--primary), inset 0 0 0 1px var(--primary);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.record-field-value input[data-slot="input"] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+  font-size: 1rem;
+  box-shadow: none;
+  outline: none;
+  transition: none;
 }
 
 .record-field-value > * {

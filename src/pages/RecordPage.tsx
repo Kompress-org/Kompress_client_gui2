@@ -1583,8 +1583,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   return (
     <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
-      <div className="sticky top-10 z-20 rounded-lg border bg-card/95 px-3 py-1.5 shadow-sm backdrop-blur">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <div className={`sticky top-10 z-20 mx-auto rounded-lg border bg-card/95 px-3 py-1.5 shadow-sm backdrop-blur ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
+        <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto">
           <Button
             type="button"
             tabIndex={editing ? -1 : undefined}
@@ -1596,8 +1596,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <div className="mr-1 flex min-w-[120px] flex-1 items-baseline gap-2">
-            <h1 className="min-w-0 break-all text-base font-semibold tracking-tight">{titleText}</h1>
+          <div className="mr-1 flex min-w-0 max-w-64 flex-1 items-baseline gap-2">
+            <h1 className="min-w-0 truncate text-base font-semibold tracking-tight">{titleText}</h1>
             <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
           </div>
           <Button
@@ -1644,24 +1644,14 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
               <span className="col-start-1 row-start-1">{toolsOpen ? tr("msg-hide") : tr("gui-more")}</span>
             </span>
           </Button>
-          <span className="grid shrink-0">
-            <span aria-hidden={!recordFilter} className={`col-start-1 row-start-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200 ${recordFilter ? "" : "invisible"}`}>
-              {tr("msg-filtered")}
-            </span>
-          </span>
-          <span aria-hidden={!dirty} className={`shrink-0 text-[11px] text-amber-600 ${dirty ? "" : "invisible"}`}>{tr("gui-unsaved")}</span>
           <span
             role="status"
-            className="grid shrink-0 text-[11px] text-muted-foreground"
+            className={`min-w-0 flex-1 truncate text-right text-xs ${saveConfirmation && !busy ? "font-medium text-emerald-700 dark:text-emerald-400" : dirty ? "text-amber-600" : "text-muted-foreground"}`}
+            title={busy ? tr("gui-working") : saveConfirmation ? `${tr("gui-saved")}${saveConfirmation === "new" ? ` · ${tr("record-grid-new-row")}` : ""}` : dirty ? tr("gui-unsaved") : recordFilter ? tr("msg-filtered") : undefined}
           >
-            <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("gui-working")}</span>
-            <span className="col-start-1 row-start-1">{busy ? tr("gui-working") : ""}</span>
+            {busy ? tr("gui-working") : saveConfirmation ? <>{tr("gui-saved")}{saveConfirmation === "new" ? ` · ${tr("record-grid-new-row")}` : ""}</> : dirty ? tr("gui-unsaved") : recordFilter ? tr("msg-filtered") : ""}
           </span>
-          <span role="status" className="grid shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("gui-saved")} · {tr("record-grid-new-row")}</span>
-            <span className="col-start-1 row-start-1">{!busy && saveConfirmation ? <>{tr("gui-saved")}{saveConfirmation === "new" ? ` · ${tr("record-grid-new-row")}` : ""}</> : ""}</span>
-          </span>
-          <div className="relative ml-auto grid max-w-full items-center">
+          <div className="relative ml-auto grid shrink-0 items-center">
             {viewingArchived && (
               <span className="absolute inset-x-0 truncate text-right text-xs font-medium text-amber-700 dark:text-amber-300">
                 {tr("gui-archived")}
@@ -1808,7 +1798,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       ))}
 
       {toolsOpen && (
-        <div className="rounded-lg border bg-muted/30 p-2 flex flex-wrap gap-1.5">
+        <div className={`mx-auto rounded-lg border bg-muted/30 p-2 flex flex-wrap gap-1.5 ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
           <div
             className="inline-flex shrink-0 rounded-md border bg-background p-0.5"
             aria-label={tr("record-view-label")}
