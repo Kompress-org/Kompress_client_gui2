@@ -510,7 +510,6 @@ export default function BuilderPage() {
                   setPendingType(value);
                   setPendingGroupType("");
                   setPendingLinkTarget("");
-                  setPendingFromTarget("");
                   setPendingFromLink("");
                   setPendingFromSource("");
                   setPendingCurrency("");

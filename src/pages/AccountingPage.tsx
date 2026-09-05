@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertTriangle, BookOpenCheck, CheckCircle2, CircleDollarSign, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 
-type ConfirmAction = { kind: "close" | "reopen"; period: AccountingPeriod } | { kind: "approve" } | { kind: "unmap"; targetAccount: string } | { kind: "generate"; profile: string; table: string; sourcePeriodId: string; targetPeriodId: string };
+type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reopen"; period: AccountingPeriod } | { kind: "approve" } | { kind: "unmap"; targetAccount: string } | { kind: "generate"; profile: string; table: string; sourcePeriodId: string; targetPeriodId: string };
 type ReportMode = "trial" | "book" | "denomination";
 type TransferPreview = { id: string; data: Record<string, unknown> };
 
