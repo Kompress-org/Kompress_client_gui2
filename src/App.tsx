@@ -14,6 +14,7 @@ import { applyTypography, typographyFromSettings } from "@/lib/typography";
 import { themeFromSettings } from "@/lib/settings/config";
 import { configureKeybindings } from "@/lib/keybindings";
 import {
+  isAdminRole,
   canManage,
   canOpenAdmin,
   canOpenPermissions,
@@ -35,26 +36,49 @@ import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved"
 import { applicationErrorEvent, type ApplicationError } from "@/lib/errorDialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-const TablesPage = lazy(() => import("@/pages/TablesPage"));
-const RecordPage = lazy(() => import("@/pages/RecordPage"));
-const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
-const SearchPage = lazy(() => import("@/pages/SearchPage"));
-const ImportPage = lazy(() => import("@/pages/ImportPage"));
-const ExportPage = lazy(() => import("@/pages/ExportPage"));
-const DocumentsPage = lazy(() => import("@/pages/DocumentsPage"));
-const HistoryPage = lazy(() => import("@/pages/HistoryPage"));
-const PrintPage = lazy(() => import("@/pages/PrintPage"));
-const PermissionsPage = lazy(() => import("@/pages/PermissionsPage"));
-const AdminPage = lazy(() => import("@/pages/AdminPage"));
-const DesignPage = lazy(() => import("@/pages/DesignPage"));
-const BuilderPage = lazy(() => import("@/pages/BuilderPage"));
-const LogicPage = lazy(() => import("@/pages/LogicPage"));
-const ValidationPage = lazy(() => import("@/pages/ValidationPage"));
-const RatesPage = lazy(() => import("@/pages/RatesPage"));
-const AnalyticsPage = lazy(() => import("@/pages/AnalyticsPage"));
-const ServerPage = lazy(() => import("@/pages/ServerPage"));
-const ErrorsPage = lazy(() => import("@/pages/ErrorsPage"));
-const AccountingPage = lazy(() => import("@/pages/AccountingPage"));
+const pageLoaders = {
+  TablesPage: () => import("@/pages/TablesPage"),
+  RecordPage: () => import("@/pages/RecordPage"),
+  SettingsPage: () => import("@/pages/SettingsPage"),
+  SearchPage: () => import("@/pages/SearchPage"),
+  ImportPage: () => import("@/pages/ImportPage"),
+  ExportPage: () => import("@/pages/ExportPage"),
+  DocumentsPage: () => import("@/pages/DocumentsPage"),
+  HistoryPage: () => import("@/pages/HistoryPage"),
+  PrintPage: () => import("@/pages/PrintPage"),
+  PermissionsPage: () => import("@/pages/PermissionsPage"),
+  AdminPage: () => import("@/pages/AdminPage"),
+  DesignPage: () => import("@/pages/DesignPage"),
+  BuilderPage: () => import("@/pages/BuilderPage"),
+  LogicPage: () => import("@/pages/LogicPage"),
+  ValidationPage: () => import("@/pages/ValidationPage"),
+  RatesPage: () => import("@/pages/RatesPage"),
+  AnalyticsPage: () => import("@/pages/AnalyticsPage"),
+  ServerPage: () => import("@/pages/ServerPage"),
+  ErrorsPage: () => import("@/pages/ErrorsPage"),
+  AccountingPage: () => import("@/pages/AccountingPage"),
+};
+
+const TablesPage = lazy(pageLoaders.TablesPage);
+const RecordPage = lazy(pageLoaders.RecordPage);
+const SettingsPage = lazy(pageLoaders.SettingsPage);
+const SearchPage = lazy(pageLoaders.SearchPage);
+const ImportPage = lazy(pageLoaders.ImportPage);
+const ExportPage = lazy(pageLoaders.ExportPage);
+const DocumentsPage = lazy(pageLoaders.DocumentsPage);
+const HistoryPage = lazy(pageLoaders.HistoryPage);
+const PrintPage = lazy(pageLoaders.PrintPage);
+const PermissionsPage = lazy(pageLoaders.PermissionsPage);
+const AdminPage = lazy(pageLoaders.AdminPage);
+const DesignPage = lazy(pageLoaders.DesignPage);
+const BuilderPage = lazy(pageLoaders.BuilderPage);
+const LogicPage = lazy(pageLoaders.LogicPage);
+const ValidationPage = lazy(pageLoaders.ValidationPage);
+const RatesPage = lazy(pageLoaders.RatesPage);
+const AnalyticsPage = lazy(pageLoaders.AnalyticsPage);
+const ServerPage = lazy(pageLoaders.ServerPage);
+const ErrorsPage = lazy(pageLoaders.ErrorsPage);
+const AccountingPage = lazy(pageLoaders.AccountingPage);
 
 function Protected({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
@@ -115,6 +139,46 @@ export default function App() {
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
   const mobileDrawer = useRef<HTMLDivElement>(null);
   const authRecoveryInFlight = useRef(false);
+
+  useEffect(() => {
+    if (!ready || !auth.authenticated) return;
+    const accountantPages = ["TablesPage", "RecordPage", "SearchPage", "DocumentsPage", "HistoryPage", "PrintPage"] as const;
+    const accountantPageNames = new Set<string>(accountantPages);
+    const queue: Array<() => Promise<unknown>> = auth.role === "accountant"
+      ? [
+          ...accountantPages.map((name) => pageLoaders[name]),
+          () => import("@/components/records/grid/RecordGridView"),
+        ]
+      : isAdminRole(auth.role)
+        ? [
+            ...Object.entries(pageLoaders).filter(([name]) => !accountantPageNames.has(name)).map(([, load]) => load),
+            () => import("echarts"),
+          ]
+        : [];
+    let cancelled = false;
+    let idleHandle: number | undefined;
+    let timer: number | undefined;
+
+    const schedule = () => {
+      if (cancelled || queue.length === 0) return;
+      if (typeof window.requestIdleCallback === "function") {
+        idleHandle = window.requestIdleCallback(loadNext);
+      } else {
+        timer = window.setTimeout(loadNext, 1000);
+      }
+    };
+    const loadNext = () => {
+      if (cancelled) return;
+      const load = queue.shift();
+      if (load) void load().catch(() => {}).finally(schedule);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (idleHandle !== undefined) window.cancelIdleCallback(idleHandle);
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [ready, auth.authenticated, auth.role]);
 
   const applySession = async (session: AuthSession) => {
     const workspace = useWorkspace.getState();
