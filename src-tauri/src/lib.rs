@@ -48,6 +48,8 @@ pub fn run() {
       commands::catalog::get_profile_details,
       commands::record::get_last_record,
       commands::record::get_record,
+      commands::record::get_filtered_record,
+      commands::record::count_child_records,
       commands::record::get_record_for_navigation,
       commands::record::resolve_record_navigation_number,
       commands::record::get_adjacent_record,

@@ -102,6 +102,28 @@ pub async fn get_record(state: State<'_, AppState>, profile_name: String, table_
 }
 
 #[tauri::command]
+pub async fn get_filtered_record(state: State<'_, AppState>, profile_name: String, table_name: String, query: String, offset: u32) -> Result<serde_json::Value, String> {
+  let mut client = state.grpc.lock().unwrap().as_ref().ok_or("not connected")?.clone();
+  let response = client.get_filtered_table_row(profile_name, table_name, query, vec![], offset, None).await.map_err(crate::commands::command_error)?;
+  let navigation = response.navigation.as_ref().ok_or("Server omitted filtered form navigation metadata")?;
+  if navigation.mode != common::proto::komp_ac::tables_data::RowNavigationMode::Position as i32
+    || navigation.current != u64::from(offset) + 1 || navigation.current > navigation.total {
+    return Err("Server returned invalid filtered form navigation metadata".into());
+  }
+  record_response_json(response)
+}
+
+#[tauri::command]
+pub async fn count_child_records(state: State<'_, AppState>, profile_name: String, rows: Vec<(String, String, String)>) -> Result<serde_json::Value, String> {
+  let mut client = state.grpc.lock().unwrap().as_ref().ok_or("not connected")?.clone();
+  let counts = client.count_table_rows_batch(profile_name, rows).await;
+  Ok(serde_json::Value::Array(counts.into_iter().map(|count| match count {
+    Ok(count) => serde_json::json!({ "count": count.to_string() }),
+    Err(error) => serde_json::json!({ "error": error }),
+  }).collect()))
+}
+
+#[tauri::command]
 pub async fn get_record_for_navigation(state: State<'_, AppState>, profile_name: String, table_name: String, id: String, navigation_mode: String) -> Result<serde_json::Value, String> {
   let id = parse_record_id(&id)?;
   let (channel, token) = {

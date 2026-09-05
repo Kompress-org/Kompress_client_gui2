@@ -210,6 +210,10 @@ export const api = {
     invoke<any>("resolve_record_navigation_number", { profileName, tableName, number: wireRecordId(number) }),
   getAdjacentRecord: (profileName: string, tableName: string, anchorId: RecordId, direction: number, navigationMode: "id" | "position", anchorPosition: number) =>
     invoke<any>("get_adjacent_record", { profileName, tableName, anchorId: wireRecordId(anchorId), direction, navigationMode, anchorPosition }),
+  getFilteredRecord: (profileName: string, tableName: string, query: string, offset: number) =>
+    invoke<any>("get_filtered_record", { profileName, tableName, query, offset }),
+  countChildRecords: (profileName: string, rows: [string, string, string][]) =>
+    invoke<Array<{ count?: string; error?: string }>>("count_child_records", { profileName, rows }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>) => invoke<any>("create_record", { profileName, tableName, data }),
   updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number) =>

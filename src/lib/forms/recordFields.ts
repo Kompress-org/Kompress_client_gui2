@@ -103,6 +103,7 @@ export function buildRecordFieldDefinitions(
         displayName: `${childTable}${tr("record-field-children-suffix")}`,
         dataKey,
         dataType: "count",
+        childReference: { table: childTable, column: dependency.column_name ?? dependency.columnName ?? "" },
         isLink: false,
         isComputed: true,
       });

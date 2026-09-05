@@ -28,6 +28,7 @@ export type FieldDefinition = {
   isComputed: boolean;
   linkTargetTable?: string;
   linkDisplayColumns?: string[];
+  childReference?: { table: string; column: string };
   linkedValue?: { linkColumn: string; sourceColumn: string };
 };
 

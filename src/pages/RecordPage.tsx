@@ -34,7 +34,7 @@ import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, get
 import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, isLegacyNavigationLookupError, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { adjacentEditableField, firstEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
-import { filteredNavigationTarget, normalizeRecordFilterQuery, normalizeRecordFilterResponse } from "@/lib/forms/recordFilter";
+import { normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler, registerRecordBufferPersistHandler } from "@/lib/unsaved";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots, newRecordDraftId, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot, type DraftSnapshotIdentity } from "@/lib/forms/draftSnapshot";
@@ -66,8 +66,7 @@ type FieldView = {
 
 type NavigationMode = "id" | "position";
 type RecordViewMode = "form" | "grid";
-type ActiveRecordFilter = { query: string; ids: string[]; totalCount: number; limited: boolean };
-const FILTER_RESULT_LIMIT = 2000;
+type ActiveRecordFilter = { query: string };
 
 type RecordCommandError = {
   kind?: string;
@@ -307,6 +306,33 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     }
   }), [auth.serverId, auth.username, buffer.draftId, buffer.key]);
 
+  useEffect(() => {
+    if (!form) return;
+    const references = form.fields.flatMap((field, index) => field.childReference ? [{ ...field.childReference, index }] : []);
+    if (!references.length) return;
+    let cancelled = false;
+    const id = form.id;
+    const fields = form.fields;
+    const apply = (counts?: Array<{ count?: string; error?: string }>) => {
+      if (cancelled) return;
+      setForm((current) => {
+        if (cancelled || !current || current.id !== id || current.fields !== fields) return current;
+        const values = [...current.values];
+        references.forEach((reference, index) => {
+          const count = counts?.[index]?.count;
+          values[reference.index] = !id ? "empty" : !counts ? "…" : count === "0" ? "empty" : count ?? "?";
+        });
+        return { ...current, values };
+      });
+    };
+    apply();
+    if (id) {
+      void api.countChildRecords(form.profileName, references.map((reference) => [reference.table, reference.column, id]))
+        .then(apply, () => apply(references.map(() => ({ error: "Count unavailable" }))));
+    }
+    return () => { cancelled = true; };
+  }, [form?.id, form?.rowRevision, form?.fields, form?.resolvedLinks]);
+
   async function hydrateLinks(next: FormStateShape) {
     hydrateSavedLinks(next);
     const pendings = pendingLinkHydrations(next);
@@ -356,14 +382,12 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           return api.getRecord(profile, table, exactRecordId);
         }
       };
-      const [loaded, structure, details, scriptsRes, validationRes, visibleRecordCount, navigationSummary] = await Promise.all([
+      const [loaded, structure, details, scriptsRes, validationRes] = await Promise.all([
         loadSelectedRecord(),
         api.getTableStructure(profile, table).catch(() => ({ columns: [] }) as any),
         api.getProfileDetails(profile).catch(() => null as any),
         api.getTableScripts(profile, table).catch(() => ({ scripts: [] }) as any),
         api.getTableValidation(profile, table).catch(() => ({ fields: [] }) as any),
-        navigationMode === "position" ? api.getRecordCount(profile, table).catch(() => null) : Promise.resolve(null),
-        exactRecordId && !requestedVersion ? api.getLastRecord(profile, table, navigationMode).catch(() => null) : Promise.resolve(null),
       ]);
       if (loadGeneration !== loadGenerationRef.current) return;
       const scripts = formScriptsFromResponse(scriptsRes);
@@ -442,15 +466,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       next.rowRevision = Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0) || 0;
       const numericLastId = Number(loaded.last_id ?? loaded.lastId ?? idNum ?? 0);
       const lastIdNum = Number.isSafeInteger(numericLastId) ? numericLastId : 0;
-      const fallbackTotal = navigationMode === "position" && typeof visibleRecordCount === "number" && Number.isSafeInteger(visibleRecordCount) && visibleRecordCount >= 0
-        ? visibleRecordCount
-        : Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0;
-      const fallbackBounds = navigationBounds(navigationSummary, {
-        current: navigationMode === "position"
-          ? Math.max(fallbackTotal, 1)
-          : Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 1,
-        total: fallbackTotal,
-      });
+      const fallbackTotal = Number.isFinite(lastIdNum) && lastIdNum > 0 ? lastIdNum : 0;
+      const fallbackBounds = { current: Math.max(fallbackTotal, 1), total: fallbackTotal };
       const bounds = navigationBounds(loaded, fallbackBounds);
       if (exactRecordId && !requestedVersion) {
         const exactBounds = exactRecordNavigation(
@@ -1137,46 +1154,58 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     }
   }
 
+  async function loadFilteredRecord(query: string, offset: number) {
+    if (!form || !profile || !table) return;
+    const loadGeneration = ++loadGenerationRef.current;
+    setBusy(true);
+    setError("");
+    try {
+      const response: any = await api.getFilteredRecord(profile, table, query, offset);
+      if (loadGeneration !== loadGenerationRef.current) return;
+      const row = response?.row ?? response;
+      const data: Record<string, string> = row?.data ?? response?.data ?? row ?? {};
+      if (!data || Object.keys(data).length === 0) {
+        setError(tr("dynamic-filtered-row-target-is-no-longer-available-refresh-the-", { target: offset + 1 }));
+        return;
+      }
+      const target = normalizeRecordId(data.id ?? row?.id);
+      if (!target) throw new Error("Filtered row has no record ID");
+      const bounds = navigationBounds(response, { current: offset + 1, total: 0 });
+      const next: FormStateShape = {
+        ...form,
+        values: form.fields.map((field) => field.dataKey.startsWith("__") ? "" : data[field.dataKey] == null ? "" : String(data[field.dataKey])),
+        baselineValues: [...form.baselineValues], stickyValues: { ...form.stickyValues }, lastRowValues: { ...form.lastRowValues },
+        linkDisplayMap: {}, carryRules: { ...form.carryRules }, quantityLedgerFields: new Set(form.quantityLedgerFields),
+        serverOwnedFields: new Set(form.serverOwnedFields), referenceDisplayFields: new Set(form.referenceDisplayFields), childReferenceFields: new Set(form.childReferenceFields),
+        id: target, rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
+        currentPosition: bounds.current, totalCount: bounds.total,
+        activeFilter: { freeQuery: query, lockedValues: {} },
+      };
+      next.resolvedLinks = recordResolvedLinks(response);
+      syncBaseline(next);
+      await hydrateLinks(next);
+      if (loadGeneration !== loadGenerationRef.current) return;
+      recomputeUnsavedChanges(next);
+      setForm(next);
+      setRecordFilter({ query });
+      setFilterQ(query);
+      setViewingArchived(false);
+      setCommittedRowLedger(response, next.id, next.rowRevision);
+      ws.rememberRecord(profile, table, target);
+      setActive(0);
+      setEditing(false);
+    } catch (e: any) { if (loadGeneration === loadGenerationRef.current) setError(translateError(e)); }
+    finally { if (loadGeneration === loadGenerationRef.current) setBusy(false); }
+  }
+
   async function handlePrevNext(dir: -1 | 1) {
     if (!form || !profile || !table) return;
     if (viewingArchived) { setError(tr("msg-archived-versions-are-read-only-and-cannot-use-record-n")); return; }
     if (form.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
     if (recordFilter) {
-      const target = filteredNavigationTarget(recordFilter.ids, form.id, dir);
-      if (!target) return;
-      setBusy(true);
-      setError("");
-      try {
-        const response: any = await api.getRecord(profile, table, target);
-        const row = response?.row ?? response;
-        const data: Record<string, string> = row?.data ?? response?.data ?? row ?? {};
-        if (!data || Object.keys(data).length === 0) {
-          setError(tr("dynamic-filtered-row-target-is-no-longer-available-refresh-the-", { target: target }));
-          return;
-        }
-        const targetIndex = recordFilter.ids.indexOf(target);
-        const next: FormStateShape = {
-          ...form,
-          values: form.fields.map((field) => field.dataKey.startsWith("__") ? "" : data[field.dataKey] == null ? "" : String(data[field.dataKey])),
-          baselineValues: [...form.baselineValues], stickyValues: { ...form.stickyValues }, lastRowValues: { ...form.lastRowValues },
-          linkDisplayMap: {}, carryRules: { ...form.carryRules }, quantityLedgerFields: new Set(form.quantityLedgerFields),
-          serverOwnedFields: new Set(form.serverOwnedFields), referenceDisplayFields: new Set(form.referenceDisplayFields), childReferenceFields: new Set(form.childReferenceFields),
-          id: target, rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
-          currentPosition: targetIndex + 1, totalCount: recordFilter.ids.length,
-          activeFilter: { freeQuery: recordFilter.query, lockedValues: {} },
-        };
-        next.resolvedLinks = recordResolvedLinks(response);
-        syncBaseline(next);
-        await hydrateLinks(next);
-        recomputeUnsavedChanges(next);
-        setForm(next);
-        setViewingArchived(false);
-        setCommittedRowLedger(response, next.id, next.rowRevision);
-        ws.rememberRecord(profile, table, target);
-        setActive(0);
-        setEditing(false);
-      } catch (e: any) { setError(translateError(e)); }
-      finally { setBusy(false); }
+      const offset = form.id ? form.currentPosition - 1 + dir : dir < 0 ? form.totalCount - 1 : 0;
+      if (offset < 0 || offset >= form.totalCount) return;
+      await loadFilteredRecord(recordFilter.query, offset);
       return;
     }
     if (navigationMode === "position" && !exactPositionKnown) {
@@ -1314,23 +1343,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     const query = normalizeRecordFilterQuery(filterQ);
     if (!query || !profile || !table || !form) return;
     if (form.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-before-changing-the-fil")); return; }
-    setBusy(true);
-    setError("");
-    try {
-      const response = await api.searchTable(profile, table, query, FILTER_RESULT_LIMIT);
-      const { ids, totalCount, limited } = normalizeRecordFilterResponse(response, FILTER_RESULT_LIMIT);
-      const matchIndex = ids.indexOf(form.id);
-      const next = {
-        ...form,
-        currentPosition: matchIndex >= 0 ? matchIndex + 1 : 1,
-        totalCount: ids.length,
-        activeFilter: { freeQuery: query, lockedValues: {} },
-      };
-      setForm(next);
-      setRecordFilter({ query, ids, totalCount, limited });
-      setFilterQ(query);
-    } catch (e: any) { setError(translateError(e)); }
-    finally { setBusy(false); }
+    await loadFilteredRecord(query, 0);
   }
 
   function clearRecordFilter() {
@@ -1535,24 +1548,19 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     : navigationMode === "position" && !exactPositionKnown
     ? `—/${form.totalCount}`
     : `${form.currentPosition}/${form.totalCount}`;
-  const filterIndex = recordFilter ? recordFilter.ids.indexOf(form.id) : -1;
   const filterPositionText = recordFilter
-    ? filterIndex >= 0
-      ? tr("record-filter-position", { position: filterIndex + 1, count: recordFilter.totalCount })
-      : !form.id
-        ? tr("record-filter-new-row", { count: recordFilter.totalCount })
-        : recordFilter.limited
-          ? tr("record-filter-not-loaded")
-          : tr("record-filter-not-match")
+    ? form.id
+      ? tr("record-filter-position", { position: form.currentPosition, count: form.totalCount })
+      : tr("record-filter-new-row", { count: form.totalCount })
     : "";
   const titleText = form?.activeFilter ? tr("record-title-filtered", { table }) : (table ?? "");
   const navigationDisabled = viewingArchived || busy || form.hasUnsavedChanges;
   const positionUnavailable = navigationMode === "position" && !exactPositionKnown;
   const previousRecordDisabled = navigationDisabled || (recordFilter
-    ? !filteredNavigationTarget(recordFilter.ids, form.id, -1)
+    ? form.totalCount === 0 || (form.id ? form.currentPosition <= 1 : false)
     : positionUnavailable || (!form.id && form.currentPosition <= 1));
   const nextRecordDisabled = navigationDisabled || (recordFilter
-    ? !filteredNavigationTarget(recordFilter.ids, form.id, 1)
+    ? form.totalCount === 0 || (form.id ? form.currentPosition >= form.totalCount : false)
     : positionUnavailable || !form.id);
 
 
@@ -1617,7 +1625,6 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           {recordFilter && (
             <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">
               {tr("msg-filtered")}
-              {recordFilter.limited ? tr("msg-first-2-000") : ""}
             </span>
           )}
           {dirty && (
