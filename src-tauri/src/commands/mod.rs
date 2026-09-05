@@ -20,6 +20,7 @@ pub mod record;
 pub mod search;
 pub mod search_admin;
 pub mod settings;
+pub mod carry;
 pub mod auth;
 pub mod validation;
 pub mod ux;

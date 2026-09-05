@@ -1,3 +1,4 @@
+import type { CarryTransfers } from "@/lib/forms/carryMappings";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
 import type {
@@ -293,6 +294,8 @@ export const api = {
   saveSettings: (patch: SettingsPatch) => invoke<{ saved: boolean }>("save_settings", { patch }),
   listThemes: () => invoke<string[]>("list_themes"),
   resolveTheme: (name: string) => invoke<ResolvedTheme>("resolve_theme", { name }),
+  getCarryRules: (tablePath: string) => invoke<CarryTransfers>("get_carry_rules", { tablePath }),
+  saveCarryRules: (tablePath: string, transfers: CarryTransfers, expected: CarryTransfers) => invoke<CarryTransfers>("save_carry_rules", { tablePath, transfers, expected }),
   getRecordNavigation: (tablePath: string) => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("get_record_navigation", { tablePath }),
   setRecordNavigation: (tablePath: string, mode: "inherit" | "id" | "position") => invoke<{ global: "id" | "position"; table_override: "id" | "position" | null; effective: "id" | "position" }>("set_record_navigation", { tablePath, mode }),
   setDefaultRecordNavigation: (mode: "id" | "position") => invoke<{ saved: boolean }>("set_default_record_navigation", { mode }),

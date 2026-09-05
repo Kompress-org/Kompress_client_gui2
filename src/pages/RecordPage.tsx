@@ -23,6 +23,7 @@ import {
   recomputeUnsavedChanges,
   setFieldValue,
   beginNewRow,
+  applyCarryMappings,
   nextRowFromCommitted,
   pendingLinkHydrations,
   applyLinkHydration,
@@ -30,6 +31,8 @@ import {
   isFilterLockedField,
 } from "@/lib/forms/state";
 import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFields } from "@/lib/forms/scripts";
+import { carrySourceValues, type CarryTransfers } from "@/lib/forms/carryMappings";
+import { rememberCarryForm } from "@/lib/forms/carryForm";
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
 import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, isLegacyNavigationLookupError, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
@@ -148,6 +151,18 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const [navigationConfigPath, setNavigationConfigPath] = useState("");
 
   const [form, setForm] = useState<FormStateShape | null>(null);
+  useEffect(() => {
+    const update = (event: Event) => {
+      const detail = (event as CustomEvent<{ profile: string; table: string; transfers: CarryTransfers }>).detail;
+      setForm((current) => current && current.ownerProfile === detail.profile && current.tableName === detail.table
+        ? { ...current, carryRules: {}, carryTransfers: detail.transfers } : current);
+    };
+    window.addEventListener("carry-rules-saved", update);
+    return () => window.removeEventListener("carry-rules-saved", update);
+  }, []);
+  useEffect(() => {
+    if (form && isActive) rememberCarryForm(auth.serverId, auth.username, form);
+  }, [auth.serverId, auth.username, form, isActive]);
   const [tableScripts, setTableScripts] = useState<FormTableScript[]>([]);
   const tableScriptsRef = useRef<FormTableScript[]>([]);
   tableScriptsRef.current = tableScripts;
@@ -451,14 +466,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         next.ownerProfile = tableDetail.profile_name ?? tableDetail.profileName ?? profile;
       }
       // carry is configured on Tables → Settings only — just load; no inline editing here
-      try {
-        const key = `form_nav:${next.ownerProfile}/${table}`;
-        const raw = localStorage.getItem(key);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === "object") next.carryRules = parsed as Record<string, import("@/lib/forms/behaviour").FieldBehaviour>;
-        }
-      } catch {}
+      next.carryTransfers = await api.getCarryRules(`${next.ownerProfile}/${table}`);
+      if (loadGeneration !== loadGenerationRef.current) return;
 
       for (let i = 0; i < defs.length; i++) {
         const dk = defs[i].dataKey;
@@ -499,7 +508,9 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       const requestedNewRow = pendingNewRowRef.current === `${profile}/${table}`;
       if (requestedNewRow) {
         pendingNewRowRef.current = "";
+        if (buffer.initialCarry) next.activeFilter = buffer.initialCarry.filter;
         beginNewRow(next);
+        if (buffer.initialCarry) applyCarryMappings(next, buffer.initialCarry.mappings, buffer.initialCarry.sources);
         clearCommittedRowLedger();
         setEditing(recordAccess.canInsert);
       } else if (!next.id) {
@@ -1461,6 +1472,18 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   function handleGoToDefinition(view: FieldView) {
     if (!form) return;
+    const field = form.fields[view.index];
+    if (field?.childReference && form.id) {
+      const child = field.childReference;
+      const mappings = form.carryTransfers?.[`child:${child.table}/${child.column}`] ?? {};
+      try {
+        ws.openRecordBuffer(profile, child.table, true, {
+          mappings, sources: carrySourceValues(form, mappings),
+          filter: { freeQuery: "", lockedValues: { [child.column]: form.id } },
+        });
+      } catch (cause) { setError(translateError(cause)); }
+      return;
+    }
     const target = resolveGoToDefinition(form, view.index);
     if (!target) {
       setError(tr("msg-go-to-definition-unavailable-for-this-field"));
@@ -1471,7 +1494,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       requestExactRecord(p, t, target.recordId);
     } else if (target.kind === "newRow") {
       const [p, t] = target.path.split("/");
-      ws.openRecordBuffer(p, t, true);
+      const mappings = form.carryTransfers?.[`link:${t}/${field.dataKey}`] ?? {};
+      try {
+        ws.openRecordBuffer(p, t, true, { mappings, sources: carrySourceValues(form, mappings), filter: null });
+      } catch (cause) { setError(translateError(cause)); }
     }
   }
 
@@ -2174,23 +2200,23 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                               </Button>
                             </div>
                           ) : (
-                            <div className={f.def.isLink ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
+                            <div className={f.def.isLink || f.def.childReference ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                               <div
                                 className="record-field-text min-w-0 flex-1 truncate text-base"
                                 title={f.linkDisplay ?? f.displayValue}
                               >
                                 {f.linkDisplay ?? (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue)}
                               </div>
-                              {f.def.isLink && (
+                              {(f.def.isLink || (f.def.childReference && form.id)) && (
                                 <Button
                                   type="button"
-                                  tabIndex={isActive && !!f.value ? (editing ? -1 : undefined) : -1}
-                                  aria-hidden={!isActive || !f.value}
+                                  tabIndex={isActive ? (editing ? -1 : undefined) : -1}
+                                  aria-hidden={!isActive}
                                   aria-label={tr("gui-open")}
                                   title={tr("gui-open")}
                                   variant="outline"
                                   size="icon-sm"
-                                  className={`h-[32px] w-[32px] shrink-0 p-0 ${isActive && !!f.value ? "" : "invisible pointer-events-none"}`}
+                                  className={`h-[32px] w-[32px] shrink-0 p-0 ${isActive ? "" : "invisible pointer-events-none"}`}
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     handleGoToDefinition(f);

@@ -327,7 +327,7 @@ pub fn list_themes(app: tauri::AppHandle) -> Result<Vec<String>, String> {
   Ok(super::ux::theme_names(&app))
 }
 
-fn form_navigation_file() -> Result<std::path::PathBuf, String> {
+pub(crate) fn form_navigation_file() -> Result<std::path::PathBuf, String> {
   crate::storage::shared_config_dir()
     .map(|directory| directory.join("form_navigation.toml"))
     .map_err(crate::commands::command_error)

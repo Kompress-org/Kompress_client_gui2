@@ -1,3 +1,5 @@
+import type { CarryMappings } from "@/lib/forms/carryMappings";
+import type { FormFilter } from "@/lib/forms/state";
 import { create } from "zustand";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/lib/forms/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/lib/forms/recentRecords";
@@ -78,7 +80,7 @@ type WorkspaceState = {
   setTables: (t: any[]) => void;
   setSelectedTable: (t: string, profile: string) => void;
   openExactRecord: (profile: string, table: string, id: unknown, version?: unknown) => boolean;
-  openRecordBuffer: (profile: string, table: string, newRecord?: boolean) => boolean;
+  openRecordBuffer: (profile: string, table: string, newRecord?: boolean, initialCarry?: InitialCarry) => boolean;
   activateRecordBuffer: (key: string) => void;
   updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord" | "saving" | "saveError">>) => void;
   closeRecordBuffer: (key: string) => void;
@@ -90,7 +92,10 @@ type WorkspaceState = {
   clearRememberedRecord: (profile: string, table: string) => void;
 };
 
+export type InitialCarry = { mappings: CarryMappings; sources: Record<string, string>; filter: FormFilter | null };
+
 export type RecordBuffer = {
+  initialCarry?: InitialCarry;
   key: string;
   draftId: string;
   profile: string;
@@ -236,11 +241,17 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
     });
     return true;
   },
-  openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false) => {
+  openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry) => {
     if (!selectedProfileForTable || !selectedTable) return false;
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
     set((state) => {
+      if (initialCarry) {
+        const draft = state.recordBuffers.find((buffer) => buffer.newRecord
+          && buffer.profile === selectedProfileForTable && buffer.table === selectedTable
+          && JSON.stringify(buffer.initialCarry?.filter ?? null) === JSON.stringify(initialCarry.filter));
+        if (draft) return { selectedTable, selectedProfileForTable, activeRecordBufferKey: draft.key };
+      }
       const matching = !newRecord
         ? state.recordBuffers.filter((buffer) => buffer.profile === selectedProfileForTable
           && buffer.table === selectedTable && !buffer.newRecord)
@@ -256,6 +267,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
         table: selectedTable,
         dirty: false,
         newRecord,
+        ...(initialCarry ? { initialCarry } : {}),
         saving: false,
         saveError: "",
       };

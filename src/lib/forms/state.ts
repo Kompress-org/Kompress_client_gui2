@@ -14,6 +14,7 @@ import {
 } from "./behaviour.ts";
 import { diagnosticsFor, semanticKindFor, type Diagnostic } from "./semantics.ts";
 import { normalizeRecordId } from "./openExactRecord.ts";
+import { carryMappingValue, carryRulesFingerprint, type CarryMappings, type CarryTransfers } from "./carryMappings.ts";
 import { carrySourceFromSavedRow } from "./carrySource.ts";
 import { linkDisplayValue, linkProjectionUpdates } from "./linkSuggestions.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
@@ -59,6 +60,7 @@ export type FormStateShape = {
   baselineValues: string[];
   hasUnsavedChanges: boolean;
   carryRules: Record<string, FieldBehaviour>;
+  carryTransfers?: CarryTransfers;
   stickyValues: Record<string, string>; // last typed per dataKey
   lastRowValues: Record<string, string>; // last saved row left
   linkDisplayMap: Record<number, string>; // fieldIndex -> joined Row display column values
@@ -93,6 +95,7 @@ export function createEmptyFormState(
     baselineValues: [...values],
     hasUnsavedChanges: false,
     carryRules: {},
+    carryTransfers: {},
     stickyValues: {},
     lastRowValues: {},
     linkDisplayMap: {},
@@ -158,8 +161,7 @@ export function isCarryWritable(state: FormStateShape, index: number): boolean {
   if (isFilterLockedField(state, index)) return false;
   if (state.referenceDisplayFields.has(index)) return false;
   if (state.childReferenceFields.has(index)) return false;
-  if (state.serverOwnedFields.has(index)) return false;
-  if (state.quantityLedgerFields.has(index)) return false;
+  if (state.serverOwnedFields.has(index) || f.linkedValue || f.childReference) return false;
   return true;
 }
 
@@ -198,6 +200,10 @@ export function beginNewRow(state: FormStateShape): void {
   resetToEmpty(state);
   applyFilterLockedValues(state);
   applyCarryRules(state);
+  const mappings = Object.fromEntries(Object.entries(state.carryTransfers?.self ?? {}).filter(([key]) =>
+    isCarryWritable(state, state.fields.findIndex((field) => field.dataKey === key))
+  ));
+  applyCarryMappings(state, mappings, state.lastRowValues);
 }
 
 export function nextRowFromCommitted(committed: FormStateShape): FormStateShape {
@@ -245,6 +251,27 @@ export function applyCarryRules(state: FormStateShape): void {
     if (v === "" && rule !== "clear") return;
     setFieldValue(state, idx, v, true);
   });
+}
+
+export function applyCarryMappings(state: FormStateShape, mappings: CarryMappings, sources: Record<string, string>): void {
+  if (state.id) throw new Error("Carry mappings can only fill a new entry");
+  const updates: Array<[number, string]> = [];
+  for (const [key, mapping] of Object.entries(mappings).sort(([left], [right]) => left.localeCompare(right))) {
+    const index = state.fields.findIndex((field) => field.dataKey === key);
+    if (!isCarryWritable(state, index)) throw new Error(`Carry destination is locked or computed: ${key}`);
+    const field = state.fields[index];
+    if ((mapping.rule === "copy" || mapping.rule === "+1") && !mapping.source) throw new Error(`Carry rule for ${key} needs a source field`);
+    const value = carryMappingValue(mapping, field, sources, state.stickyValues, state.userTimezone);
+    if (value === undefined) continue;
+    if (field.isLink && value && !normalizeRecordId(value)) throw new Error(`Invalid linked record ID for ${key}`);
+    const type = field.dataType.toLowerCase();
+    if (["integer", "bigint", "smallint", "int", "int4", "int8"].includes(type) && value && !/^-?\d+$/.test(value)) throw new Error(`Invalid integer for ${key}`);
+    if (["boolean", "bool"].includes(type) && value && !["true", "false"].includes(value)) throw new Error(`Invalid boolean for ${key}`);
+    const error = diagnosticsFor(semanticKindFor(field.dataType), value).find((item) => item.level === "error");
+    if (error) throw new Error(`${key}: ${error.message}`);
+    updates.push([index, value]);
+  }
+  for (const [index, value] of updates) setFieldValue(state, index, value, false);
 }
 
 // ── link hydration — mirrors pending_link_hydrations ──────────────────────
@@ -318,11 +345,12 @@ export function newRowFingerprint(state: FormStateShape): string {
   const parts = [
     String(state.id),
     sorted(state.carryRules as unknown as Record<string, string>),
+    carryRulesFingerprint(state.carryTransfers ?? {}),
     sorted(state.stickyValues),
     sorted(state.lastRowValues),
     state.activeFilter ? sorted(state.activeFilter.lockedValues) : "",
     // include today only if any rule reads it
-    Object.values(state.carryRules).includes("today" as FieldBehaviour) ? todayDateString(state.userTimezone) : "",
+    (Object.values(state.carryRules).includes("today" as FieldBehaviour) || Object.values(state.carryTransfers?.self ?? {}).some((mapping) => mapping.rule === "today")) ? todayDateString(state.userTimezone) : "",
   ];
   return parts.join("::");
 }
