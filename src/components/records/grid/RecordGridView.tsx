@@ -276,10 +276,18 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const restoredDirtyKeys = new Set<string>();
       if (draft) {
         for (const baseline of draft.baselines) nextBaselines.set(baseline.__key, { ...baseline });
+        const rowIndexByKey = new Map<string, number>();
+        for (let index = 0; index < nextRows.length; index++) {
+          const key = nextRows[index].__key;
+          if (!rowIndexByKey.has(key)) rowIndexByKey.set(key, index);
+        }
         for (const draftRow of draft.rows) {
-          const index = nextRows.findIndex((row) => row.__key === draftRow.__key);
-          if (index >= 0) nextRows[index] = { ...draftRow };
-          else nextRows.push({ ...draftRow });
+          const index = rowIndexByKey.get(draftRow.__key);
+          if (index !== undefined) nextRows[index] = { ...draftRow };
+          else {
+            rowIndexByKey.set(draftRow.__key, nextRows.length);
+            nextRows.push({ ...draftRow });
+          }
           restoredDirtyKeys.add(draftRow.__key);
         }
       }
