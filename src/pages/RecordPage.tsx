@@ -159,6 +159,12 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const [editing, setEditing] = useState(false);
   const [fieldEditing, setFieldEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saveConfirmation, setSaveConfirmation] = useState<"saved" | "new" | null>(null);
+  useEffect(() => {
+    if (!saveConfirmation) return;
+    const timer = window.setTimeout(() => setSaveConfirmation(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [saveConfirmation]);
   const [error, setError] = useState("");
   const [filterQ, setFilterQ] = useState("");
   const [recordFilter, setRecordFilter] = useState<ActiveRecordFilter | null>(null);
@@ -354,6 +360,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }
 
   async function loadRecord(exact?: string | ExactRecordTarget) {
+    setSaveConfirmation(null);
     if (!profile || !table) return;
     const target = typeof exact === "string" ? exactRecordTarget(profile, table, exact) : exact;
     const exactRecordId = target?.id;
@@ -1033,8 +1040,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     }
   }
 
-  async function handleSave(opts?: { andNext?: boolean }) {
-    if (!form || !profile || !table) return;
+  async function handleSave() {
+    if (!form || !profile || !table || busy) return;
+    const andNext = !form.id;
+    setSaveConfirmation(null);
     if (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) {
       showSaveError(form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"));
       return;
@@ -1126,7 +1135,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         }
       }
       clearDraft(form);
-      if (opts?.andNext) {
+      if (andNext) {
+        setFieldEditing(null);
         const next = nextRowFromCommitted(committedForm);
         clearCommittedRowLedger();
         setForm(next);
@@ -1138,7 +1148,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       } else {
         await loadRecord(savedRecordId || undefined);
       }
-      setEditing(!!opts?.andNext);
+      setEditing(andNext);
+      setSaveConfirmation(andNext ? "new" : "saved");
       toast.success(tr("gui-saved"));
     } catch (e: any) {
       const details = parseRecordCommandError(e);
@@ -1156,6 +1167,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }
 
   async function loadFilteredRecord(query: string, offset: number) {
+    setSaveConfirmation(null);
     if (!form || !profile || !table) return;
     const loadGeneration = ++loadGenerationRef.current;
     setBusy(true);
@@ -1200,6 +1212,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }
 
   async function handlePrevNext(dir: -1 | 1) {
+    setSaveConfirmation(null);
     if (!form || !profile || !table) return;
     if (viewingArchived) { setError(tr("msg-archived-versions-are-read-only-and-cannot-use-record-n")); return; }
     if (form.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
@@ -1419,6 +1432,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }
 
   function startNewRow(current: FormStateShape) {
+    setSaveConfirmation(null);
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
     const next: FormStateShape = {
       ...current,
@@ -1612,7 +1626,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             {" "}
             <ArrowRight className="h-3.5 w-3.5" />
           </Button>
-          <span className="shrink-0 px-1 font-mono text-xs text-muted-foreground tabular-nums">
+          <span className="w-28 shrink-0 truncate px-1 text-center font-mono text-xs text-muted-foreground tabular-nums"
+            title={recordFilter ? filterPositionText : positionText}>
             {recordFilter ? filterPositionText : positionText}
           </span>
           <Button
@@ -1623,16 +1638,18 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             className="h-7"
             onClick={() => setToolsOpen((v) => !v)}
           >
-            {toolsOpen ? tr("msg-hide") : tr("gui-more")}
+            <span className="grid">
+              <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("msg-hide")}</span>
+              <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("gui-more")}</span>
+              <span className="col-start-1 row-start-1">{toolsOpen ? tr("msg-hide") : tr("gui-more")}</span>
+            </span>
           </Button>
-          {recordFilter && (
-            <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">
+          <span className="grid shrink-0">
+            <span aria-hidden={!recordFilter} className={`col-start-1 row-start-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200 ${recordFilter ? "" : "invisible"}`}>
               {tr("msg-filtered")}
             </span>
-          )}
-          {dirty && (
-            <span className="shrink-0 text-[11px] text-amber-600">{tr("gui-unsaved")}</span>
-          )}
+          </span>
+          <span aria-hidden={!dirty} className={`shrink-0 text-[11px] text-amber-600 ${dirty ? "" : "invisible"}`}>{tr("gui-unsaved")}</span>
           <span
             role="status"
             className="grid shrink-0 text-[11px] text-muted-foreground"
@@ -1640,20 +1657,24 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("gui-working")}</span>
             <span className="col-start-1 row-start-1">{busy ? tr("gui-working") : ""}</span>
           </span>
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
-            {viewingArchived ? (
-              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
+          <span role="status" className="grid shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("gui-saved")} · {tr("record-grid-new-row")}</span>
+            <span className="col-start-1 row-start-1">{!busy && saveConfirmation ? <>{tr("gui-saved")}{saveConfirmation === "new" ? ` · ${tr("record-grid-new-row")}` : ""}</> : ""}</span>
+          </span>
+          <div className="relative ml-auto grid max-w-full items-center">
+            {viewingArchived && (
+              <span className="absolute inset-x-0 truncate text-right text-xs font-medium text-amber-700 dark:text-amber-300">
                 {tr("gui-archived")}
                 {archivedVersion ? tr("dynamic-v-archivedversion", { archivedVersion: archivedVersion }) : ""}
                 {" "}
                 {tr("msg-read-only")}
               </span>
-            ) : !editing ? (
-              <>
+            )}
+              <div aria-hidden={viewingArchived || editing} className={`col-start-1 row-start-1 grid grid-cols-2 gap-1.5 ${viewingArchived || editing ? "invisible" : ""}`}>
                 <Button
                   type="button"
                   size="sm"
-                  className="h-7"
+                  className="h-7 transition-none"
                   disabled={busy || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
                   title={form.id
                     ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined)
@@ -1666,32 +1687,35 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-7"
+                  className="h-7 transition-none"
                   disabled={busy || !recordAccess.canInsert}
                   title={!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined}
                   onClick={() => startNewRow(form)}
                 >
                   {tr("gui-new")}
                 </Button>
-              </>
-            ) : (
-              <>
+              </div>
+              <div aria-hidden={viewingArchived || !editing} className={`col-start-1 row-start-1 grid grid-cols-2 gap-1.5 ${viewingArchived || !editing ? "invisible" : ""}`}>
                 <Button
                   type="button"
                   tabIndex={-1}
                   size="sm"
                   variant="ghost"
-                  className="h-7"
+                  className="h-7 transition-none"
                   disabled={busy}
                   onClick={discardInline}
                 >
-                  {dirty ? tr("common-discard") : tr("common-cancel")}
+                  <span className="grid">
+                    <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("common-discard")}</span>
+                    <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("common-cancel")}</span>
+                    <span className="col-start-1 row-start-1">{dirty ? tr("common-discard") : tr("common-cancel")}</span>
+                  </span>
                 </Button>
                 <Button
                   type="button"
                   tabIndex={-1}
                   size="sm"
-                  className="h-7"
+                  className="h-7 transition-none"
                   disabled={busy || !dirty || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
                   title={form.id
                     ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined)
@@ -1700,20 +1724,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                 >
                   {tr("common-save")}
                 </Button>
-                <Button
-                  type="button"
-                  tabIndex={-1}
-                  size="sm"
-                  variant="secondary"
-                  className="h-7"
-                  disabled={busy || !dirty || !recordAccess.canInsert || (form.id ? !recordAccess.canUpdate : false)}
-                  title={!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined}
-                  onClick={() => handleSave({ andNext: true })}
-                >
-                  {tr("gui-save-next")}
-                </Button>
-              </>
-            )}
+
+              </div>
           </div>
         </div>
       </div>
