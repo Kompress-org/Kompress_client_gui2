@@ -8,14 +8,17 @@ export type Language = "en" | "sk" | "cs";
 export type TranslationArgs = Record<string, FluentVariable>;
 
 const sources: Record<Language, string> = { en: enSource, sk: skSource, cs: csSource };
-const bundles = Object.fromEntries(
-  Object.entries(sources).map(([language, source]) => {
-    const bundle = new FluentBundle(language, { useIsolating: false });
-    const errors = bundle.addResource(new FluentResource(source));
-    if (errors.length > 0) console.error(`Invalid ${language} Fluent catalogue`, errors);
-    return [language, bundle];
-  }),
-) as Record<Language, FluentBundle>;
+const bundles: Partial<Record<Language, FluentBundle>> = {};
+
+function getBundle(language: Language): FluentBundle {
+  const cached = bundles[language];
+  if (cached) return cached;
+  const bundle = new FluentBundle(language, { useIsolating: false });
+  const errors = bundle.addResource(new FluentResource(sources[language]));
+  if (errors.length > 0) console.error(`Invalid ${language} Fluent catalogue`, errors);
+  bundles[language] = bundle;
+  return bundle;
+}
 
 let current: Language = "en";
 const listeners = new Set<() => void>();
@@ -43,17 +46,21 @@ export function initializeLanguage(language: unknown) {
 }
 
 export function translate(key: string, args?: TranslationArgs): string {
-  const message = bundles[current].getMessage(key) ?? bundles.en.getMessage(key);
+  let bundle = getBundle(current);
+  let message = bundle.getMessage(key);
+  if (!message && current !== "en") {
+    bundle = getBundle("en");
+    message = bundle.getMessage(key);
+  }
   if (!message?.value) return `⟪${key}⟫`;
   const errors: Error[] = [];
-  const value = (bundles[current].getMessage(key)?.value ? bundles[current] : bundles.en)
-    .formatPattern(message.value, args, errors);
+  const value = bundle.formatPattern(message.value, args, errors);
   if (errors.length > 0) console.error(`Could not format Fluent message "${key}"`, errors);
   return value;
 }
 
 export function hasTranslation(key: string): boolean {
-  return bundles[current].hasMessage(key) || bundles.en.hasMessage(key);
+  return getBundle(current).hasMessage(key) || (current !== "en" && getBundle("en").hasMessage(key));
 }
 
 function errorRecord(error: unknown): Record<string, unknown> | null {
