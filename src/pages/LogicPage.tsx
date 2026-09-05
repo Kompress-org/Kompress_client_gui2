@@ -1,10 +1,12 @@
 import { translate as tr, translateError } from "@/i18n";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { api } from "@/api/tauri";
 import { SteelEditor } from "@/components/logic/SteelEditor";
-import { useWorkspace } from "@/stores/app";
+import { useLogicDrafts, logicDraft, type LogicDraft } from "@/stores/logicDrafts";
+import { useAuth, useWorkspace } from "@/stores/app";
 import { formScriptsFromResponse, type FormScriptDependency, type FormTableScript } from "@/lib/forms/scripts";
 import { diagnoseSteel, type SteelColumn } from "@/lib/forms/steelEditor";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -68,20 +70,34 @@ function dependencyLabel(dependency: FormScriptDependency): string {
 export default function LogicPage() {
   const ws = useWorkspace();
   const [tables, setTables] = useState<string[]>([]);
-  const [selectedTable, setSelectedTable] = useState(ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "");
+  const auth = useAuth();
+  const scope = JSON.stringify([auth.serverId, auth.username]);
+  const saved = useLogicDrafts((state) => state.scopes[scope]);
+  const selectedTable = saved?.selectedTable ?? (ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "");
+  const setSelectedTable = (value: SetStateAction<string>) => {
+    const current = useLogicDrafts.getState().scopes[scope]?.selectedTable ?? selectedTable;
+    useLogicDrafts.getState().selectTable(scope, typeof value === "function" ? value(current) : value);
+  };
+  const { targetColumn, script, description, editingScriptId } = saved?.drafts[selectedTable] ?? logicDraft(scope, selectedTable);
+  function setField<K extends keyof LogicDraft>(key: K, value: SetStateAction<LogicDraft[K]>) {
+    useLogicDrafts.getState().updateDraft(scope, selectedTable, (draft) => ({
+      ...draft, [key]: typeof value === "function" ? value(draft[key]) : value,
+    }));
+  }
+  const setTargetColumn = (value: SetStateAction<string>) => setField("targetColumn", value);
+  const setScript = (value: SetStateAction<string>) => setField("script", value);
+  const setDescription = (value: SetStateAction<string>) => setField("description", value);
+  const setEditingScriptId = (value: SetStateAction<number | null>) => setField("editingScriptId", value);
   const [columns, setColumns] = useState<EditorColumn[]>([]);
   const [columnsBusy, setColumnsBusy] = useState(false);
   const [columnsError, setColumnsError] = useState("");
-  const [targetColumn, setTargetColumn] = useState("");
-  const [script, setScript] = useState("");
-  const [description, setDescription] = useState("");
-  const [editingScriptId, setEditingScriptId] = useState<number | null>(null);
   const [scripts, setScripts] = useState<FormTableScript[]>([]);
   const [scriptsBusy, setScriptsBusy] = useState(false);
   const [scriptsError, setScriptsError] = useState("");
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingDiscard, setPendingDiscard] = useState<"clear" | FormTableScript | null>(null);
   const metadataRequest = useRef(0);
   const scriptsRequest = useRef(0);
   const saveRequest = useRef(0);
@@ -137,17 +153,11 @@ export default function LogicPage() {
       const sorted = Array.from(new Set(list)).sort();
       setTables(sorted);
       const workspaceTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
-      setSelectedTable((current) => workspaceTable && sorted.includes(workspaceTable) ? workspaceTable : current || sorted[0] || "");
+      setSelectedTable((current) => current || (workspaceTable && sorted.includes(workspaceTable) ? workspaceTable : sorted[0] || ""));
     }).catch(() => {});
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    if (!ws.selectedTable) return;
-    const current = `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}`;
-    if (tables.includes(current)) setSelectedTable(current);
-  }, [tables, ws.selectedProfile, ws.selectedProfileForTable, ws.selectedTable]);
 
   async function loadMetadata(selection: string) {
     const parts = tableParts(selection.trim());
@@ -159,7 +169,7 @@ export default function LogicPage() {
     if (request !== metadataRequest.current) return;
     const nextColumns = columnsFromResponses(structure.status === "fulfilled" ? structure.value : undefined, details.status === "fulfilled" ? details.value : undefined, parts.table);
     setColumns(nextColumns);
-    setTargetColumn((current) => nextColumns.some((column) => column.name === current) ? current : (nextColumns[0]?.name ?? ""));
+    setTargetColumn((current) => current || (nextColumns[0]?.name ?? ""));
     const failures = [structure.status === "rejected" ? tr("table-physical-structure") : "", details.status === "rejected" ? tr("table-profile-metadata") : ""].filter(Boolean);
     setColumnsError(failures.length ? tr("ui-could-not-load-value1-you-can-still-enter-a-target-colu", { value1: failures.join(" · ") }) : "");
     setColumnsBusy(false);
@@ -187,13 +197,23 @@ export default function LogicPage() {
   useEffect(() => {
     saveRequest.current += 1;
     setBusy(false);
-    setScript(""); setDescription(""); setTargetColumn(""); setEditingScriptId(null); setError(""); setOk("");
+    setPendingDiscard(null);
+    setError(""); setOk("");
     void loadMetadata(selectedTable);
     void loadScripts(selectedTable);
+    return () => { metadataRequest.current += 1; scriptsRequest.current += 1; saveRequest.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTable]);
+  }, [selectedTable, scope]);
 
   function editScript(item: FormTableScript) {
+    if ((script.length || description.length) && (script !== item.script || description !== item.description || targetColumn !== item.targetColumn)) {
+      setPendingDiscard(item);
+      return;
+    }
+    loadScriptIntoEditor(item);
+  }
+
+  function loadScriptIntoEditor(item: FormTableScript) {
     setTargetColumn(item.targetColumn); setScript(item.script); setDescription(item.description); setEditingScriptId(item.id || null); setError(""); setOk("");
     document.getElementById("steel-editor")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
@@ -230,7 +250,7 @@ export default function LogicPage() {
       });
       if (request !== saveRequest.current || selectedTableRef.current !== selection) return;
       setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id ?? response.script_id ?? "?", warnings: response.warnings }) : tr("ui-logic-saved-as-script-value1", { value1: response?.id ?? response?.script_id ?? "?" }));
-      setScript(""); setDescription(""); setEditingScriptId(null);
+      setEditingScriptId(response?.id ?? response?.script_id ?? editingScriptId);
       await loadScripts(selection);
     } catch (cause: any) {
       if (request === saveRequest.current && selectedTableRef.current === selection) setError(translateError(cause));
@@ -243,6 +263,22 @@ export default function LogicPage() {
 
   return (
     <div className="min-w-0 max-w-6xl space-y-4 overflow-x-hidden">
+      <Dialog open={pendingDiscard !== null} onOpenChange={(open) => { if (!open) setPendingDiscard(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tr(pendingDiscard === "clear" ? "grants-clear" : "gui-edit")}</DialogTitle>
+            <DialogDescription>{tr(pendingDiscard === "clear" ? "logic-clear-confirm" : "logic-replace-draft-confirm")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPendingDiscard(null)}>{tr("common-cancel")}</Button>
+            <Button type="button" variant="destructive" disabled={busy} onClick={() => {
+              if (pendingDiscard === "clear") clearEditor();
+              else if (pendingDiscard) loadScriptIntoEditor(pendingDiscard);
+              setPendingDiscard(null);
+            }}>{tr(pendingDiscard === "clear" ? "grants-clear" : "users-confirm")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
           <FileCode className="h-6 w-6 text-primary" />
@@ -429,6 +465,7 @@ export default function LogicPage() {
                     <SelectValue placeholder={columnsBusy ? tr("msg-loading-columns") : tr("msg-choose-a-target-column-2")} />
                   </SelectTrigger>
                   <SelectContent>
+                    {targetColumn && !columns.some((column) => column.name === targetColumn) && <SelectItem value={targetColumn}>{targetColumn}</SelectItem>}
                     {columns.map((column) => (
                       <SelectItem key={column.name} value={column.name}>
                         <span className="font-mono">{column.name}</span>
@@ -506,7 +543,7 @@ export default function LogicPage() {
             </div>
             <Separator />
             <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="outline" onClick={clearEditor} disabled={busy}>
+              <Button type="button" variant="outline" onClick={() => { if (script.length || description.length) setPendingDiscard("clear"); else clearEditor(); }} disabled={busy}>
                 {tr("grants-clear")}
               </Button>
               <Button

@@ -2978,3 +2978,6 @@ steel-lsp-connecting = Connecting to Scheme language server…
 steel-lsp-connected = Scheme language server connected
 steel-lsp-unavailable = Scheme language server unavailable
 steel-lsp-retry = Reconnect
+
+logic-clear-confirm = Clear the code and description from this editor? This cannot be undone.
+logic-replace-draft-confirm = Replace the current draft with this saved script?

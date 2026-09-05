@@ -2994,3 +2994,6 @@ steel-lsp-connecting = Pripájanie k jazykovému serveru Scheme…
 steel-lsp-connected = Jazykový server Scheme je pripojený
 steel-lsp-unavailable = Jazykový server Scheme nie je dostupný
 steel-lsp-retry = Znovu pripojiť
+
+logic-clear-confirm = Vymazať kód a popis z editora? Túto akciu nemožno vrátiť späť.
+logic-replace-draft-confirm = Nahradiť aktuálny koncept týmto uloženým skriptom?
