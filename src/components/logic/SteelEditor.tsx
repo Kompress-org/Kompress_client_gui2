@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { EditorState, Compartment, Transaction } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { StreamLanguage, bracketMatching, indentOnInput, syntaxHighlighting, defaultHighlightStyle, syntaxTree } from "@codemirror/language";
+import { StreamLanguage, bracketMatching, indentOnInput, syntaxHighlighting, HighlightStyle, syntaxTree } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import { scheme } from "@codemirror/legacy-modes/mode/scheme";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, acceptCompletion, startCompletion, type CompletionSource } from "@codemirror/autocomplete";
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
@@ -29,6 +30,19 @@ export type SteelEditorProps = {
   id?: string;
 };
 
+const appHighlightStyle = HighlightStyle.define([
+  { tag: tags.keyword, color: "var(--syntax-keyword, var(--primary))", fontWeight: "600" },
+  { tag: [tags.string, tags.character], color: "var(--syntax-string, var(--foreground))" },
+  { tag: tags.number, color: "var(--syntax-number, var(--primary))" },
+  { tag: [tags.bool, tags.atom], color: "var(--syntax-constant, var(--primary))" },
+  { tag: [tags.function(tags.variableName), tags.standard(tags.variableName)], color: "var(--syntax-function, var(--primary))" },
+  { tag: tags.variableName, color: "var(--syntax-variable, var(--foreground))" },
+  { tag: tags.typeName, color: "var(--syntax-type, var(--primary))" },
+  { tag: tags.comment, color: "var(--syntax-comment, var(--muted-foreground))", fontStyle: "italic" },
+  { tag: [tags.operator, tags.punctuation], color: "var(--syntax-operator, var(--foreground))" },
+  { tag: tags.invalid, color: "var(--destructive-surface-foreground)", textDecoration: "underline" },
+]);
+
 const theme = EditorView.theme({
   "&": { backgroundColor: "var(--background)", color: "var(--foreground)", fontSize: "14px" },
   ".cm-content": { fontFamily: "var(--font-mono, monospace)", padding: "12px 0", caretColor: "var(--foreground)" },
@@ -36,6 +50,12 @@ const theme = EditorView.theme({
   ".cm-gutters": { backgroundColor: "var(--muted)", color: "var(--muted-foreground)", border: "none" },
   ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--muted) 40%, transparent)" },
   "&.cm-focused": { outline: "none" },
+  ".cm-panels": { backgroundColor: "var(--muted)", color: "var(--foreground)" },
+  ".cm-searchMatch": { backgroundColor: "color-mix(in srgb, var(--primary) 20%, transparent)", outline: "1px solid var(--primary)" },
+  ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "color-mix(in srgb, var(--primary) 35%, transparent)" },
+  "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)", outline: "1px solid var(--ring)" },
+  "&.cm-focused .cm-nonmatchingBracket": { color: "var(--destructive-surface-foreground)" },
+  ".cm-content ::selection": { backgroundColor: "color-mix(in srgb, var(--primary) 25%, transparent)" },
   ".cm-cursor": { borderLeftColor: "var(--foreground)" },
   ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)" },
   ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)" },
@@ -110,7 +130,7 @@ export function SteelEditor(props: SteelEditorProps) {
         doc: latest.current.value,
         extensions: [
           lineNumbers(), history(), drawSelection(), highlightActiveLine(), highlightSelectionMatches(),
-          StreamLanguage.define(scheme), syntaxHighlighting(defaultHighlightStyle),
+          StreamLanguage.define(scheme), syntaxHighlighting(appHighlightStyle),
           bracketMatching(), indentOnInput(), closeBrackets(), lintGutter(), theme,
           autocompletion({ override: [completion] }),
           keymap.of([{ key: "Tab", run: acceptCompletion }, ...completionKeymap, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),

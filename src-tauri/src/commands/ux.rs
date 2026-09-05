@@ -184,6 +184,19 @@ fn project_theme(theme: &Theme) -> ResolvedTheme {
   insert(&mut variables, "--ring", primary);
   insert(&mut variables, "--sidebar", sidebar_background);
   insert(&mut variables, "--sidebar-foreground", sidebar_foreground);
+  for (name, scopes) in [
+    ("keyword", &["keyword"][..]),
+    ("string", &["string"][..]),
+    ("number", &["constant.numeric", "constant"][..]),
+    ("constant", &["constant.builtin", "constant"][..]),
+    ("function", &["function", "function.builtin"][..]),
+    ("variable", &["variable"][..]),
+    ("type", &["type"][..]),
+    ("comment", &["comment"][..]),
+    ("operator", &["operator", "punctuation"][..]),
+  ] {
+    insert(&mut variables, &format!("--syntax-{name}"), foreground(theme, scopes).or(base_foreground));
+  }
   let dark = base_background
     .and_then(rgb)
     .map(|(red, green, blue)| 0.2126 * f64::from(red) + 0.7152 * f64::from(green) + 0.0722 * f64::from(blue) < 128.0)

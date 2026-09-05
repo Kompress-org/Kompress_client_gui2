@@ -27,6 +27,10 @@ export const paletteDefaults: ThemeVars = {
 
 export function applyTheme(vars: ThemeVars) {
   const root = document.documentElement;
+  for (const name of ["keyword", "string", "number", "constant", "function", "variable", "type", "comment", "operator"]) {
+    const key = `--syntax-${name}`;
+    if (!(key in vars)) root.style.removeProperty(key);
+  }
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, `hsl(${v})`);
 }
 

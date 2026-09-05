@@ -27,6 +27,7 @@
     "@codemirror/search": "^6.5.10",
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.37.0",
+    "@lezer/highlight": "^1.2.1",
     "@fluent/bundle": "^0.19.1",
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/api": "^2.5.0",
