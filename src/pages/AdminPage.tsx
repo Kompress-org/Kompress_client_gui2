@@ -442,7 +442,7 @@ export default function AdminPage() {
                   size="sm"
                   variant="outline"
                   disabled={!selectedTable || !caps.canManageTables}
-                  onClick={() => nav("/design")}
+                  onClick={() => nav("/table-settings")}
                 >
                   {tr("nav-design")}
                 </Button>

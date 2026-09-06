@@ -1750,7 +1750,7 @@ nav-history = History
 
 nav-print = Print
 
-nav-design = Design
+nav-design = Table settings
 
 nav-create-table = Create table
 
@@ -2048,7 +2048,7 @@ msg-this-column-cannot-be-renamed = This column cannot be renamed.
 msg-saved = Saved.
 msg-order-saved = Order saved.
 msg-system-tables-cannot-be-deleted = System tables cannot be deleted.
-msg-designing = Designing
+msg-designing = Table
 msg-contains-rows-append-only = contains rows — append-only
 msg-empty-table = empty table
 msg-system-table-read-only = · system table (read-only)
@@ -2285,7 +2285,7 @@ msg-export-csv = Export CSV
 msg-analytics = Analytics
 msg-admin = Admin
 msg-permissions = Permissions
-msg-design = Design
+msg-design = Table settings
 msg-table-logic = Table logic
 msg-validations = Validations
 msg-exchange-rates = Exchange rates
@@ -2679,10 +2679,10 @@ invoice-publish-and-apply = Publish and create mapped tables
 invoice-apply-mapping = Create mapped tables from this version
 invoice-mapping-already-enabled = This template is already enabled for the profile. The reviewed creation workflow only applies before its tables exist.
 invoice-import-typst-file = Import Typst file
-design-documents-without-table = Select Documents to import and manage Typst templates. A table selection is only required for table-specific design tabs.
+design-documents-without-table = Select a table to manage its name, columns, indexes, and history.
 design-select-table-for-section = Select a table to use this section.
-design-table-selection-heading = Table to design
-design-table-selection-description = Choose a profile and an existing table without leaving Design.
+design-table-selection-heading = Table settings
+design-table-selection-description = Choose a profile and an existing table to manage its settings.
 design-profile = Profile
 design-table = Table
 design-table-placeholder = Select a table
@@ -2981,3 +2981,15 @@ steel-lsp-retry = Reconnect
 
 logic-clear-confirm = Clear the code and description from this editor? This cannot be undone.
 logic-replace-draft-confirm = Replace the current draft with this saved script?
+
+nav-profile-settings = Profile settings
+
+profile-settings-description = Manage duplication, blueprints, and document templates for this profile.
+
+settings-general = General
+
+settings-indexes = Indexes
+
+settings-blueprints = Blueprints
+
+profile-duplicate-title = Duplicate profile

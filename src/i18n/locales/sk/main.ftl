@@ -1765,7 +1765,7 @@ nav-history = História
 
 nav-print = Tlač
 
-nav-design = Návrh
+nav-design = Nastavenia tabuľky
 
 nav-create-table = Vytvoriť tabuľku
 
@@ -2064,7 +2064,7 @@ msg-this-column-cannot-be-renamed = Tento stĺpec nemožno premenovať.
 msg-saved = Uložené.
 msg-order-saved = Poradie bolo uložené.
 msg-system-tables-cannot-be-deleted = Systémové tabuľky nemožno odstrániť.
-msg-designing = Návrh
+msg-designing = Tabuľka
 msg-contains-rows-append-only = obsahuje riadky — iba rozširovanie
 msg-empty-table = prázdna tabuľka
 msg-system-table-read-only = · systémová tabuľka (iba na čítanie)
@@ -2301,7 +2301,7 @@ msg-export-csv = Exportovať CSV
 msg-analytics = Analytika
 msg-admin = Administrácia
 msg-permissions = Oprávnenia
-msg-design = Návrh
+msg-design = Nastavenia tabuľky
 msg-table-logic = Logika tabuľky
 msg-validations = Validácie
 msg-exchange-rates = Výmenné kurzy
@@ -2695,10 +2695,10 @@ invoice-publish-and-apply = Publikovať a vytvoriť namapované tabuľky
 invoice-apply-mapping = Vytvoriť namapované tabuľky z tejto verzie
 invoice-mapping-already-enabled = Táto šablóna je už pre profil povolená. Kontrolovaný postup vytvorenia sa používa iba pred existenciou jej tabuliek.
 invoice-import-typst-file = Importovať súbor Typst
-design-documents-without-table = V časti Dokumenty môžete importovať a spravovať šablóny Typst. Výber tabuľky je potrebný iba pre karty návrhu konkrétnej tabuľky.
+design-documents-without-table = Vyberte tabuľku na správu názvu, stĺpcov, indexov a histórie.
 design-select-table-for-section = Vyberte tabuľku, aby ste mohli používať túto sekciu.
-design-table-selection-heading = Tabuľka na úpravu
-design-table-selection-description = Vyberte profil a existujúcu tabuľku bez opustenia Návrhu.
+design-table-selection-heading = Nastavenia tabuľky
+design-table-selection-description = Vyberte profil a existujúcu tabuľku na úpravu nastavení.
 design-profile = Profil
 design-table = Tabuľka
 design-table-placeholder = Vyberte tabuľku
@@ -2997,3 +2997,15 @@ steel-lsp-retry = Znovu pripojiť
 
 logic-clear-confirm = Vymazať kód a popis z editora? Túto akciu nemožno vrátiť späť.
 logic-replace-draft-confirm = Nahradiť aktuálny koncept týmto uloženým skriptom?
+
+nav-profile-settings = Nastavenia profilu
+
+profile-settings-description = Spravujte duplikovanie, prenos štruktúry a šablóny dokumentov tohto profilu.
+
+settings-general = Všeobecné
+
+settings-indexes = Indexy
+
+settings-blueprints = Prenos štruktúry
+
+profile-duplicate-title = Duplikovať profil

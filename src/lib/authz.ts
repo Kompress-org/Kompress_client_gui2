@@ -110,7 +110,8 @@ export function canOpenManagement(perms: Permission[], role: Role): boolean {
 export const ADMIN_ROUTES = new Set([
   "/admin",
   "/permissions",
-  "/design",
+  "/table-settings",
+  "/profile-settings",
   "/create-table",
   "/logic",
   "/validation",

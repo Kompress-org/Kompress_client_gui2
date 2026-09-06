@@ -1767,7 +1767,7 @@ nav-history = Historie
 
 nav-print = Tisk
 
-nav-design = Návrh
+nav-design = Nastavení tabulky
 
 nav-create-table = Vytvořit tabulku
 
@@ -2066,7 +2066,7 @@ msg-this-column-cannot-be-renamed = Tento sloupec nelze přejmenovat.
 msg-saved = Uloženo.
 msg-order-saved = Pořadí bylo uloženo.
 msg-system-tables-cannot-be-deleted = Systémové tabulky nelze odstranit.
-msg-designing = Návrh
+msg-designing = Tabulka
 msg-contains-rows-append-only = obsahuje řádky — pouze rozšiřování
 msg-empty-table = prázdná tabulka
 msg-system-table-read-only = · systémová tabulka (pouze pro čtení)
@@ -2303,7 +2303,7 @@ msg-export-csv = Exportovat CSV
 msg-analytics = Analytika
 msg-admin = Administrace
 msg-permissions = Oprávnění
-msg-design = Návrh
+msg-design = Nastavení tabulky
 msg-table-logic = Logika tabulky
 msg-validations = Ověření
 msg-exchange-rates = Směnné kurzy
@@ -2697,10 +2697,10 @@ invoice-publish-and-apply = Publikovat a vytvořit namapované tabulky
 invoice-apply-mapping = Vytvořit namapované tabulky z této verze
 invoice-mapping-already-enabled = Tato šablona je již pro profil povolena. Kontrolovaný postup vytvoření se používá pouze před existencí jejích tabulek.
 invoice-import-typst-file = Importovat soubor Typst
-design-documents-without-table = V části Dokumenty můžete importovat a spravovat šablony Typst. Výběr tabulky je nutný pouze pro karty návrhu konkrétní tabulky.
+design-documents-without-table = Vyberte tabulku pro správu názvu, sloupců, indexů a historie.
 design-select-table-for-section = Vyberte tabulku, abyste mohli používat tuto sekci.
-design-table-selection-heading = Tabulka k úpravě
-design-table-selection-description = Vyberte profil a existující tabulku bez opuštění Návrhu.
+design-table-selection-heading = Nastavení tabulky
+design-table-selection-description = Vyberte profil a existující tabulku pro úpravu nastavení.
 design-profile = Profil
 design-table = Tabulka
 design-table-placeholder = Vyberte tabulku
@@ -2999,3 +2999,15 @@ steel-lsp-retry = Znovu připojit
 
 logic-clear-confirm = Vymazat kód a popis z editoru? Tuto akci nelze vrátit zpět.
 logic-replace-draft-confirm = Nahradit aktuální koncept tímto uloženým skriptem?
+
+nav-profile-settings = Nastavení profilu
+
+profile-settings-description = Spravujte duplikování, přenos struktury a šablony dokumentů tohoto profilu.
+
+settings-general = Obecné
+
+settings-indexes = Indexy
+
+settings-blueprints = Přenos struktury
+
+profile-duplicate-title = Duplikovat profil

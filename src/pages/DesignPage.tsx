@@ -110,13 +110,14 @@ function flagsFor(col: DetailColumn): string[] {
   return flags;
 }
 
-export default function DesignPage() {
+export default function DesignPage({ scope = "table" }: { scope?: "table" | "profile" }) {
+  const profileSettings = scope === "profile";
   const ws = useWorkspace();
-  const profile = ws.selectedProfileForTable || ws.selectedProfile;
-  const table = ws.selectedTable;
+  const profile = profileSettings ? ws.selectedProfile : ws.selectedProfileForTable || ws.selectedProfile;
+  const table = profileSettings ? "" : ws.selectedTable;
   const loadRequest = useRef(0);
 
-  const [tab, setTab] = useState("columns");
+  const [tab, setTab] = useState("general");
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
@@ -631,8 +632,8 @@ export default function DesignPage() {
   }, [availableProfiles, profile, ws]);
 
   useEffect(() => {
-    setCopySelectedTables(table && copyAvailableTables.includes(table) ? expandCopyTableSelection([table], copyAvailableTables, copyDependencies) : []);
-  }, [copyAvailableTables, copyDependencies, profile, table]);
+    setCopySelectedTables(profileSettings ? copyAvailableTables : table && copyAvailableTables.includes(table) ? expandCopyTableSelection([table], copyAvailableTables, copyDependencies) : []);
+  }, [copyAvailableTables, copyDependencies, profile, profileSettings, table]);
 
   useEffect(() => {
     setDeleteConfirmation("");
@@ -1347,8 +1348,10 @@ export default function DesignPage() {
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{tr("nav-design")}</h1>
-        {table ? (
+        <h1 className="text-2xl font-bold tracking-tight">{tr(profileSettings ? "nav-profile-settings" : "nav-design")}</h1>
+        {profileSettings ? (
+          <p className="text-sm text-muted-foreground">{tr("profile-settings-description")}</p>
+        ) : table ? (
           <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
             <span>{tr("msg-designing")}</span>
             <span className="break-all font-medium text-foreground">{table}</span>
@@ -1368,8 +1371,8 @@ export default function DesignPage() {
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>{tr("design-table-selection-heading")}</CardTitle>
-          <CardDescription>{tr("design-table-selection-description")}</CardDescription>
+          <CardTitle>{tr(profileSettings ? "design-profile" : "design-table-selection-heading")}</CardTitle>
+          <CardDescription>{tr(profileSettings ? "profile-settings-description" : "design-table-selection-description")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -1389,6 +1392,7 @@ export default function DesignPage() {
               </SelectContent>
             </Select>
           </div>
+          {!profileSettings && (
           <div className="space-y-1.5">
             <Label htmlFor="design-table">{tr("design-table")}</Label>
             <Select
@@ -1406,6 +1410,7 @@ export default function DesignPage() {
               </SelectContent>
             </Select>
           </div>
+          )}
         </CardContent>
       </Card>
       {error && (
@@ -1429,6 +1434,8 @@ export default function DesignPage() {
 
       <Tabs value={tab} onValueChange={changeTab}>
         <TabsList className="h-auto max-w-full flex-wrap">
+          <TabsTrigger value="general">{tr("settings-general")}</TabsTrigger>
+          {!profileSettings && (<>
           <TabsTrigger value="columns" className="whitespace-normal">
             <Columns3 className="mr-1 h-4 w-4" />
             {tr("admin-columns")}
@@ -1437,22 +1444,19 @@ export default function DesignPage() {
             <Wrench className="mr-1 h-4 w-4" />
             {tr("td-tab-presentation")}
           </TabsTrigger>
-          <TabsTrigger value="profile" className="whitespace-nowrap px-2.5">
-            <Copy className="h-4 w-4" />
-            {tr("copy-tab")}
-          </TabsTrigger>
-          <TabsTrigger value="copy-table" className="whitespace-nowrap px-2.5">
-            <Copy className="h-4 w-4" />
-            {tr("copy-table-tab")}
-          </TabsTrigger>
-          <TabsTrigger value="documents" className="whitespace-normal">
-            <FileText className="mr-1 h-4 w-4" />
-            {tr("nav-documents")}
-          </TabsTrigger>
+          <TabsTrigger value="indexes">{tr("settings-indexes")}</TabsTrigger>
           <TabsTrigger value="history" className="whitespace-normal">
             <History className="mr-1 h-4 w-4" />
             {tr("nav-history")}
           </TabsTrigger>
+          </>)}
+          {profileSettings && (<>
+          <TabsTrigger value="profile">{tr("settings-blueprints")}</TabsTrigger>
+          <TabsTrigger value="documents" className="whitespace-normal">
+            <FileText className="mr-1 h-4 w-4" />
+            {tr("nav-documents")}
+          </TabsTrigger>
+          </>)}
           <TabsTrigger
             value="danger"
             className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"
@@ -1461,6 +1465,136 @@ export default function DesignPage() {
             {tr("gui-danger-zone")}
           </TabsTrigger>
         </TabsList>
+
+        {!profileSettings && (
+        <TabsContent value="general" className="space-y-4">
+          {table ? (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Wrench className="h-4 w-4 text-primary" />
+                    {tr("design-rename-table-title")}
+                  </CardTitle>
+                  <CardDescription>
+                    {hasData ? tr("design-rename-table-populated-hint") : tr("design-rename-table-description")}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="new-table-name">{tr("design-new-table-name")}</Label>
+                    <Input
+                      id="new-table-name"
+                      value={newTableName}
+                      onChange={(e) => setNewTableName(e.target.value)}
+                      disabled={busy || hasData || !tableIsWritable}
+                    />
+                  </div>
+                  <div className="flex justify-end border-t pt-3">
+                    <Button
+                      variant="outline"
+                      disabled={busy || hasData || !tableIsWritable || !newTableName.trim() || newTableName.trim() === table}
+                      onClick={() => applyDefinition("rename")}
+                    >
+                      <Save className="mr-2 h-4 w-4" />
+                      {busy ? tr("msg-applying") : tr("design-rename-table-button")}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+          ) : (
+            <Card className="border-dashed">
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                {tr("design-select-table-for-section")}
+              </CardContent>
+            </Card>
+          )}
+          {table && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{tr("blueprint-export-table", { table })}</CardTitle>
+                <CardDescription>{tr("blueprint-no-data-hint")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Button
+                  variant="outline"
+                  disabled={busy || !table}
+                  onClick={() => void exportBlueprint([table])}
+                >
+                  <Download className="h-4 w-4" />
+                  {tr("blueprint-export-table", { table: table || tr("design-table-placeholder") })}
+                </Button>
+                {blueprintExportError && <Alert variant="destructive"><AlertDescription>{blueprintExportError}</AlertDescription></Alert>}
+                {blueprintExportSuccess && <Alert><AlertDescription>{blueprintExportSuccess}</AlertDescription></Alert>}
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+        )}
+        <TabsContent value="indexes" className="space-y-4">
+          {table ? (
+              <Card>
+                <CardHeader className="pb-5">
+                  <CardTitle>{tr("gui-table-indexes-title")}</CardTitle>
+                  <CardDescription>{tr("gui-table-indexes-hint")}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {columns.filter((column) => !column.system).map((column) => {
+                      const automatic = isAutomaticallyIndexedColumn(column);
+                      return (
+                        <Label
+                          key={column.column_id}
+                          className="flex min-h-12 items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                        >
+                          <Checkbox
+                            checked={automatic || stagedTableIndexes.includes(column.name)}
+                            disabled={busy || !tableIsWritable || automatic}
+                            onCheckedChange={() => toggleTableIndex(column.name)}
+                          />
+                          <code
+                            className="min-w-0 flex-1 truncate font-mono font-semibold"
+                            title={column.name}
+                          >
+                            {column.name}
+                          </code>
+                          {automatic && (
+                            <Badge variant="secondary" className="font-normal text-muted-foreground">
+                              {tr("td-indexed-automatically-tag")}
+                            </Badge>
+                          )}
+                        </Label>
+                      );
+                    })}
+                  </div>
+                  {tableIsWritable && (
+                    <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+                      {indexesDirty && (
+                        <span className="mr-auto text-xs text-muted-foreground">
+                          {tr("gui-table-indexes-unsaved")}
+                        </span>
+                      )}
+                      <Button
+                        variant="outline"
+                        disabled={busy || !indexesDirty}
+                        onClick={() => setStagedTableIndexes(tableIndexes)}
+                      >
+                        {tr("td-order-reset")}
+                      </Button>
+                      <Button disabled={busy || !indexesDirty} onClick={saveTableIndexes}>
+                        {tr("common-save")}
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+          ) : (
+            <Card className="border-dashed">
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                {tr("design-select-table-for-section")}
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
 
         <TabsContent value="columns" className="space-y-4">
           {!table ? (
@@ -1743,39 +1877,6 @@ export default function DesignPage() {
               </Card>
 
               <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Wrench className="h-4 w-4 text-primary" />
-                    {tr("design-rename-table-title")}
-                  </CardTitle>
-                  <CardDescription>
-                    {hasData ? tr("design-rename-table-populated-hint") : tr("design-rename-table-description")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="new-table-name">{tr("design-new-table-name")}</Label>
-                    <Input
-                      id="new-table-name"
-                      value={newTableName}
-                      onChange={(e) => setNewTableName(e.target.value)}
-                      disabled={busy || hasData || !tableIsWritable}
-                    />
-                  </div>
-                  <div className="flex justify-end border-t pt-3">
-                    <Button
-                      variant="outline"
-                      disabled={busy || hasData || !tableIsWritable || !newTableName.trim() || newTableName.trim() === table}
-                      onClick={() => applyDefinition("rename")}
-                    >
-                      <Save className="mr-2 h-4 w-4" />
-                      {busy ? tr("msg-applying") : tr("design-rename-table-button")}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">{tr("gui-existing-columns")}</CardTitle>
                   <CardDescription>{columnCountsLabel}</CardDescription>
@@ -1835,62 +1936,6 @@ export default function DesignPage() {
                       {busy ? tr("msg-applying") : tr("design-remove-columns-button")}
                     </Button>
                   </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="pb-5">
-                  <CardTitle>{tr("gui-table-indexes-title")}</CardTitle>
-                  <CardDescription>{tr("gui-table-indexes-hint")}</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {columns.filter((column) => !column.system).map((column) => {
-                      const automatic = isAutomaticallyIndexedColumn(column);
-                      return (
-                        <Label
-                          key={column.column_id}
-                          className="flex min-h-12 items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
-                        >
-                          <Checkbox
-                            checked={automatic || stagedTableIndexes.includes(column.name)}
-                            disabled={busy || !tableIsWritable || automatic}
-                            onCheckedChange={() => toggleTableIndex(column.name)}
-                          />
-                          <code
-                            className="min-w-0 flex-1 truncate font-mono font-semibold"
-                            title={column.name}
-                          >
-                            {column.name}
-                          </code>
-                          {automatic && (
-                            <Badge variant="secondary" className="font-normal text-muted-foreground">
-                              {tr("td-indexed-automatically-tag")}
-                            </Badge>
-                          )}
-                        </Label>
-                      );
-                    })}
-                  </div>
-                  {tableIsWritable && (
-                    <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-                      {indexesDirty && (
-                        <span className="mr-auto text-xs text-muted-foreground">
-                          {tr("gui-table-indexes-unsaved")}
-                        </span>
-                      )}
-                      <Button
-                        variant="outline"
-                        disabled={busy || !indexesDirty}
-                        onClick={() => setStagedTableIndexes(tableIndexes)}
-                      >
-                        {tr("td-order-reset")}
-                      </Button>
-                      <Button disabled={busy || !indexesDirty} onClick={saveTableIndexes}>
-                        {tr("common-save")}
-                      </Button>
-                    </div>
-                  )}
                 </CardContent>
               </Card>
 
@@ -2150,14 +2195,7 @@ export default function DesignPage() {
                   <Download className="h-4 w-4" />
                   {tr("blueprint-export-profile")}
                 </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy || !table}
-                  onClick={() => void exportBlueprint([table])}
-                >
-                  <Download className="h-4 w-4" />
-                  {tr("blueprint-export-table", { table: table || tr("design-table-placeholder") })}
-                </Button>
+
               </div>
               <Alert>
                 <AlertDescription>{tr("blueprint-no-data-hint")}</AlertDescription>
@@ -2261,12 +2299,13 @@ export default function DesignPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="copy-table" className="space-y-4">
+        {profileSettings && (
+        <TabsContent value="general" className="space-y-4">
           <Card>
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center gap-2 text-base">
                 <Copy className="h-4 w-4 text-primary" />
-                {tr("copy-tables-title")}
+                {tr("profile-duplicate-title")}
               </CardTitle>
               <CardDescription>{tr("copy-tables-description")}</CardDescription>
             </CardHeader>
@@ -2440,6 +2479,8 @@ export default function DesignPage() {
           </Card>
         </TabsContent>
 
+        )}
+
         <TabsContent value="danger" className="space-y-4">
           {table && (
             <Card className="border-destructive/50">
@@ -2484,7 +2525,7 @@ export default function DesignPage() {
               </CardContent>
             </Card>
           )}
-          {profile && profile !== "global" && (
+          {profileSettings && profile && profile !== "global" && (
             <Card className="border-destructive/50">
               <CardHeader className="pb-4">
                 <CardTitle className="flex items-center gap-2 text-base text-destructive">
