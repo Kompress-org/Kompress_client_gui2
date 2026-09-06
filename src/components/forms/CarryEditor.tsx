@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { api } from "@/api/tauri";
 import { useAuth } from "@/stores/app";
+import { GripVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,6 +53,12 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const suppressSourceClick = useRef(false);
+  const dragCleanup = useRef<(() => void) | null>(null);
+  const [draggedField, setDraggedField] = useState("");
+  const [dropField, setDropField] = useState("");
+  const [mappedField, setMappedField] = useState("");
   const sourceRequest = useRef(0);
   const targetRequest = useRef(0);
   const dirty = carryRulesFingerprint(working) !== carryRulesFingerprint(saved);
@@ -111,6 +118,79 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     window.addEventListener("beforeunload", prevent);
     return () => window.removeEventListener("beforeunload", prevent);
   }, [dirty]);
+
+  useEffect(() => () => dragCleanup.current?.(), [source, destinationKey]);
+  useEffect(() => {
+    if (!mappedField) return;
+    const timer = window.setTimeout(() => setMappedField(""), 650);
+    return () => window.clearTimeout(timer);
+  }, [mappedField]);
+
+  function beginMappingDrag(event: ReactPointerEvent<HTMLButtonElement>, field: string) {
+    if (event.button !== 0 || loading || saving || !target) return;
+    dragCleanup.current?.();
+    suppressSourceClick.current = false;
+    const handle = event.currentTarget;
+    const bounds = handle.getBoundingClientRect();
+    const pointerId = event.pointerId;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const nextRule = rule === "+1" ? "+1" : "copy";
+    let ghost: HTMLElement | null = null;
+    let destinationField = "";
+    handle.setPointerCapture(pointerId);
+    const move = (pointer: PointerEvent) => {
+      if (pointer.pointerId !== pointerId) return;
+      if (!ghost && Math.hypot(pointer.clientX - startX, pointer.clientY - startY) < 5) return;
+      if (!ghost) {
+        ghost = handle.cloneNode(true) as HTMLElement;
+        ghost.removeAttribute("data-carry-field");
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.inert = true;
+        ghost.classList.add("bg-background", "shadow-xl", "ring-2", "ring-primary");
+        Object.assign(ghost.style, { position: "fixed", left: "0", top: "0", width: `${Math.min(bounds.width, 360)}px`, pointerEvents: "none", zIndex: "9999", margin: "0" });
+        document.body.appendChild(ghost);
+        suppressSourceClick.current = true;
+        setDraggedField(field);
+        setSourceField(field);
+        setRule(nextRule);
+        setSide("target");
+      }
+      ghost.style.transform = `translate(${pointer.clientX + 14}px, ${pointer.clientY + 14}px)`;
+      const hovered = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-carry-drop]");
+      destinationField = hovered && editorRef.current?.contains(hovered) ? hovered.dataset.carryDrop ?? "" : "";
+      setDropField(destinationField);
+    };
+    const cleanup = () => {
+      ghost?.remove();
+      if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", keydown);
+      window.removeEventListener("blur", cleanup);
+      setDraggedField("");
+      setDropField("");
+      dragCleanup.current = null;
+    };
+    const finish = (pointer: PointerEvent) => {
+      if (pointer.pointerId !== pointerId) return;
+      move(pointer);
+      if (ghost && destinationField && apply(destinationField, nextRule, field)) {
+        setTargetField(destinationField);
+        setMappedField(destinationField);
+      }
+      cleanup();
+    };
+    const cancel = (pointer: PointerEvent) => { if (pointer.pointerId === pointerId) cleanup(); };
+    const keydown = (key: globalThis.KeyboardEvent) => { if (key.key === "Escape") cleanup(); };
+    dragCleanup.current = cleanup;
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", keydown);
+    window.addEventListener("blur", cleanup);
+  }
 
   async function loadSourceRecord() {
     if (!recordId.trim()) return;
@@ -173,7 +253,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   const targetPreview = preview.form ?? target;
 
   return (
-    <div className="space-y-3" data-dirty={dirty ? "true" : undefined}>
+    <div ref={editorRef} className="space-y-3" data-dirty={dirty ? "true" : undefined}>
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-48 flex-1 space-y-1">
           <Label htmlFor="carry-destination">{tr("carry-destination")}</Label>
@@ -205,13 +285,15 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
             </div>
             <div className="max-h-[55dvh] overflow-y-auto p-1">
               {carrySourceFields(source).filter((field) => field.displayName.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())).map((field) => (
-                <button type="button" data-carry-field key={field.dataKey} aria-pressed={sourceField === field.dataKey} disabled={saving} className={`flex w-full min-w-0 items-center gap-3 rounded px-3 py-1.5 text-left text-sm hover:bg-muted ${sourceField === field.dataKey ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`} onClick={() => {
-                  setSide("target");
+                <button type="button" data-carry-field key={field.dataKey} aria-pressed={sourceField === field.dataKey} disabled={saving || loading} onPointerDown={(event) => beginMappingDrag(event, field.dataKey)} className={`flex w-full min-w-0 items-center gap-3 touch-none select-none cursor-grab active:cursor-grabbing rounded px-3 py-1.5 text-left text-sm transition-colors duration-100 hover:bg-muted ${draggedField === field.dataKey ? "opacity-50" : ""} ${sourceField === field.dataKey ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`} onClick={() => {
+                  if (suppressSourceClick.current) { suppressSourceClick.current = false; return; }
+                  setSide("source");
                   setMappingSource(true);
                   setSourceField(field.dataKey);
                   setRule("copy");
                   setTargetField(targetPreview.fields.find((item, index) => item.dataKey === field.dataKey && isCarryWritable(targetPreview, index))?.dataKey ?? "");
                 }}>
+                  <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="w-32 shrink-0 truncate font-medium" title={field.displayName}>{field.displayName}</span>
                   <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)]}>{source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] || "—"}</span>
                 </button>
@@ -229,19 +311,13 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                 const index = targetPreview.fields.findIndex((item) => item.dataKey === field.dataKey);
                 const writable = isCarryWritable(targetPreview, index);
                 const mapping = mappings[field.dataKey];
-                return <div key={field.dataKey} className={`flex min-w-0 items-center gap-2 rounded border-b pr-3 last:border-b-0 ${targetField === field.dataKey ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`}>
+                return <div key={field.dataKey} data-carry-drop={writable && !saving && !loading ? field.dataKey : undefined} className={`flex min-w-0 items-center gap-2 rounded border-b pr-3 transition-colors duration-100 last:border-b-0 ${dropField === field.dataKey ? "bg-primary/20 ring-2 ring-inset ring-primary" : mappedField === field.dataKey ? "bg-green-500/20 ring-2 ring-inset ring-green-500" : draggedField && writable ? "bg-primary/5" : ""} ${targetField === field.dataKey ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`}>
                   <button type="button" data-carry-field aria-pressed={targetField === field.dataKey} disabled={saving || loading || (!writable && !mapping)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50" onClick={() => {
                     setSide("target");
                     setTargetField(field.dataKey);
-                    if (mappingSource && writable) {
-                      if (apply(field.dataKey)) {
-                        setSide("source");
-                      }
-                    } else {
-                      setMappingSource(false);
-                      setRule(mapping?.rule ?? "copy");
-                      setSourceField(mapping?.source ?? "");
-                    }
+                    setMappingSource(false);
+                    setRule(mapping?.rule ?? "copy");
+                    setSourceField(mapping?.source ?? "");
                   }}>
                     <span className="w-32 shrink-0 truncate font-medium" title={`${field.displayName}${!writable ? ` · ${tr("carry-locked")}` : ""}`}>{field.displayName}{!writable && ` · ${tr("carry-locked")}`}</span>
                     <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={targetPreview.values[index]}>{targetPreview.values[index] || "—"}</span>
