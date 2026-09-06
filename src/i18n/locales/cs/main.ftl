@@ -2311,6 +2311,7 @@ msg-table-logic = Logika tabulky
 msg-validations = Ověření
 msg-exchange-rates = Směnné kurzy
 msg-error = Chyba
+tables-row-count = Počet řádků
 msg-warning = Upozornění
 msg-info = Informace
 msg-steel-source = Zdroj Steel

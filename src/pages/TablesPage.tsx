@@ -23,6 +23,7 @@ export default function TablesPage() {
   const [error, setError] = useState("");
   const [sharedProfile, setSharedProfile] = useState("");
   const [q, setQ] = useState("");
+  const [rowCounts, setRowCounts] = useState<Record<string, { count?: number; error?: string }>>({});
   const catalogRequest = useRef(0);
   const selectedProfileRef = useRef(ws.selectedProfile);
   selectedProfileRef.current = ws.selectedProfile;
@@ -45,6 +46,7 @@ export default function TablesPage() {
     const request = ++catalogRequest.current;
     const profile = ws.selectedProfile;
     ws.setTables([]);
+    setRowCounts({});
     if (!profile) {
       setLoading(false);
       setError("");
@@ -56,7 +58,9 @@ export default function TablesPage() {
     try {
       const res = await api.getTableCatalog(profile);
       if (!isCurrent()) return;
-      ws.setTables(res.tables ?? res ?? []);
+      const tables = res.tables ?? res ?? [];
+      ws.setTables(tables);
+      void loadRowCounts(tables, profile, isCurrent);
     } catch (e: any) {
       if (!isCurrent()) return;
       ws.setTables([]);
@@ -68,8 +72,39 @@ export default function TablesPage() {
 
   useEffect(() => {
     load();
+    return () => { catalogRequest.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ws.selectedProfile]);
+
+  async function loadRowCounts(tables: any[], selectedProfile: string, isCurrent: () => boolean) {
+    let next = 0;
+    async function worker() {
+      while (isCurrent() && next < tables.length) {
+        const table = tables[next++];
+        const name = table.name ?? table.table_name ?? table.id;
+        const resolution = tableProfile(table, selectedProfile);
+        const key = JSON.stringify([resolution.profile, name]);
+        let result: { count?: number; error?: string };
+        try {
+          if (resolution.conflict || resolution.malformed) {
+            throw new Error(profileMetadataError(name, resolution));
+          }
+          result = { count: await api.getRecordCount(resolution.profile, name) };
+        } catch (cause) {
+          result = { error: translateError(cause) };
+        }
+        if (isCurrent()) setRowCounts((counts) => ({ ...counts, [key]: result }));
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, tables.length) }, () => worker()));
+  }
+
+  function renderRowCount(profile: string, name: string) {
+    const result = rowCounts[JSON.stringify([profile, name])];
+    if (!result) return <span className="text-muted-foreground">{tr("msg-loading")}</span>;
+    if (result.error) return <span className="text-destructive" title={result.error}>{tr("msg-error")}</span>;
+    return result.count;
+  }
 
   function openInspection(table: any, tab = "inspect") {
     const name = table.name ?? table.table_name ?? table.id;
@@ -250,6 +285,7 @@ export default function TablesPage() {
                             )}
                           </div>
                           <p className="mt-1 break-all text-xs text-muted-foreground">{profile}</p>
+                          <p className="mt-1 text-xs tabular-nums">{tr("tables-row-count")}: {renderRowCount(profile, name)}</p>
                         </div>
                         <div
                           className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-3"
@@ -285,6 +321,7 @@ export default function TablesPage() {
                       <TableRow>
                         <TableHead>{tr("td-col-table")}</TableHead>
                         <TableHead>{tr("analytics-profile")}</TableHead>
+                        <TableHead className="text-right">{tr("tables-row-count")}</TableHead>
                         <TableHead className="w-[300px] text-right">{tr("gui-actions")}</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -314,6 +351,9 @@ export default function TablesPage() {
                             </TableCell>
                             <TableCell className="break-all text-muted-foreground text-xs whitespace-normal">
                               {profile}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {renderRowCount(profile, name)}
                             </TableCell>
                             <TableCell className="text-right">
                               <div className="flex justify-end gap-1.5">

@@ -2293,6 +2293,7 @@ msg-table-logic = Table logic
 msg-validations = Validations
 msg-exchange-rates = Exchange rates
 msg-error = Error
+tables-row-count = Rows
 msg-warning = Warning
 msg-info = Info
 msg-steel-source = Steel source
