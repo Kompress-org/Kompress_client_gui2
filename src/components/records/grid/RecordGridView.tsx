@@ -107,38 +107,38 @@ function readGridDraft(serverId: string, user: string, profile: string, table: s
 }
 
 const lightGridTheme = themeQuartz.withParams({
-  accentColor: "#18181b",
-  backgroundColor: "#ffffff",
-  borderColor: "#e4e4e7",
+  accentColor: "var(--primary)",
+  backgroundColor: "var(--background)",
+  borderColor: "var(--border)",
   browserColorScheme: "light",
   cellHorizontalPadding: 12,
   fontFamily: "var(--app-font-family, Inter, system-ui, sans-serif)",
   fontSize: "0.8125rem",
-  foregroundColor: "#18181b",
-  headerBackgroundColor: "#fafafa",
+  foregroundColor: "var(--foreground)",
+  headerBackgroundColor: "var(--muted)",
   headerFontSize: 12,
-  headerTextColor: "#52525b",
-  oddRowBackgroundColor: "#fcfcfc",
-  rowBorder: { color: "#eeeeef" },
-  selectedRowBackgroundColor: "#f4f4f5",
+  headerTextColor: "var(--foreground)",
+  oddRowBackgroundColor: "var(--card)",
+  rowBorder: { color: "var(--border)" },
+  selectedRowBackgroundColor: "var(--accent)",
   wrapperBorderRadius: 0,
 });
 
 const darkGridTheme = themeQuartz.withParams({
-  accentColor: "#fafafa",
-  backgroundColor: "#09090b",
-  borderColor: "#27272a",
+  accentColor: "var(--primary)",
+  backgroundColor: "var(--background)",
+  borderColor: "var(--border)",
   browserColorScheme: "dark",
   cellHorizontalPadding: 12,
   fontFamily: "var(--app-font-family, Inter, system-ui, sans-serif)",
   fontSize: "0.8125rem",
-  foregroundColor: "#fafafa",
-  headerBackgroundColor: "#111113",
+  foregroundColor: "var(--foreground)",
+  headerBackgroundColor: "var(--muted)",
   headerFontSize: 12,
-  headerTextColor: "#a1a1aa",
-  oddRowBackgroundColor: "#0c0c0e",
-  rowBorder: { color: "#27272a" },
-  selectedRowBackgroundColor: "#27272a",
+  headerTextColor: "var(--foreground)",
+  oddRowBackgroundColor: "var(--card)",
+  rowBorder: { color: "var(--border)" },
+  selectedRowBackgroundColor: "var(--accent)",
   wrapperBorderRadius: 0,
 });
 
@@ -627,14 +627,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         </Alert>
       )}
       {(!canInsert || !canUpdate) && (
-        <div className="border-b bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+        <div className="border-b bg-warning/10 px-3 py-2 text-xs text-warning-text">
           {[!canInsert ? tr("record-permission-insert-required") : "", !canUpdate ? tr("record-permission-update-required") : ""].filter(Boolean).join(
             " "
           )}
         </div>
       )}
       {selectedError && (
-        <div className="border-b bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+        <div className="border-b bg-warning/10 px-3 py-2 text-xs text-warning-text">
           {tr("record-grid-row-error", { row: selectedRow?.__id || tr("record-state-new"), message: selectedError })}
         </div>
       )}
@@ -678,7 +678,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           {totalCount > GRID_LIMIT ? ` · ${tr("record-grid-first-limit", { limit: GRID_LIMIT.toLocaleString() })}` : ""}
         </span>
         {dirtyKeys.size > 0 && (
-          <span className="font-medium text-amber-700 dark:text-amber-300">
+          <span className="font-medium text-warning-text">
             {tr("record-grid-modified", { count: dirtyKeys.size })}
           </span>
         )}

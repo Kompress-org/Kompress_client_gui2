@@ -103,7 +103,7 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
           "flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-md px-3 text-sm font-medium transition-colors",
           isActive
             ? "bg-primary text-primary-foreground"
-            : "text-sidebar-foreground/80 hover:bg-white/10 hover:text-sidebar-foreground",
+            : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground",
           disabled && "pointer-events-none opacity-40",
           collapsed && "justify-center px-2",
         )
@@ -129,7 +129,7 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
           variant="ghost"
           size="icon-xs"
           disabled={disabled}
-          className="h-8 w-8 text-sidebar-foreground/50 opacity-0 hover:bg-white/10 hover:text-sidebar-foreground group-hover:opacity-100 focus-visible:opacity-100"
+          className="h-8 w-8 text-sidebar-foreground/50 opacity-0 hover:bg-sidebar-accent hover:text-sidebar-foreground group-hover:opacity-100 focus-visible:opacity-100"
           aria-label={t("nav-item-settings", { item: label })}
           title={t("nav-item-settings", { item: label })}
           onClick={() => {
@@ -194,9 +194,9 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           : "w-full max-w-none"
       )}
     >
-      <div className={cn("flex h-11 shrink-0 items-center border-b border-white/10", collapsed ? "justify-center" : "gap-2 px-3")}>
+      <div className={cn("flex h-11 shrink-0 items-center border-b border-sidebar-border", collapsed ? "justify-center" : "gap-2 px-3")}>
         {!collapsed && (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white font-bold text-sidebar">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary font-bold text-sidebar-primary-foreground">
             {tr("gui-k-2")}
           </div>
         )}
@@ -208,7 +208,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           size="icon"
           aria-label={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")}
           title={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")}
-          className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground", !collapsed && "ml-auto")}
+          className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground", !collapsed && "ml-auto")}
           onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}
         >
           {variant === "drawer" ? <X className="h-4 w-4" />: collapsed ?<PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
@@ -221,14 +221,14 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
             {primary.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
           </nav>
 
-          <Separator className="my-1 bg-white/10" />
+          <Separator className="my-1 bg-sidebar-border" />
 
           <div>
             <Button
               variant="ghost"
               size="sm"
               onClick={toggleMoreOpen}
-              className="h-7 w-full justify-start px-3 py-0 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:bg-white/10 hover:text-sidebar-foreground"
+              className="h-7 w-full justify-start px-3 py-0 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
             >
               <Ellipsis className="h-3 w-3" />
               {" "}
@@ -245,7 +245,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
 
           {visibleAccountant.length > 0 && (
             <>
-              <Separator className="my-1 bg-white/10" />
+              <Separator className="my-1 bg-sidebar-border" />
               <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
                 {t("nav-data-reports")}
               </div>
@@ -257,7 +257,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
 
           {visibleAdmin.length > 0 && (
             <>
-              <Separator className="my-1 bg-white/10" />
+              <Separator className="my-1 bg-sidebar-border" />
               <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
                 {t("nav-management")}
               </div>
@@ -269,7 +269,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
         </div>
       </ScrollArea>
 
-      <div className="shrink-0 border-t border-white/10 p-1.5">
+      <div className="shrink-0 border-t border-sidebar-border p-1.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -277,12 +277,12 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
               aria-label={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined}
               title={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined}
               className={cn(
-                "h-auto w-full gap-2 py-1.5 text-sidebar-foreground hover:bg-white/10 hover:text-sidebar-foreground",
+                "h-auto w-full gap-2 py-1.5 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
                 collapsed ? "justify-center px-0" : "justify-start px-2"
               )}
             >
               <Avatar className="size-7">
-                <AvatarFallback className="bg-white/15 text-xs text-sidebar-foreground">
+                <AvatarFallback className="bg-sidebar-accent text-xs text-sidebar-foreground">
                   {initials(auth.username)}
                 </AvatarFallback>
               </Avatar>

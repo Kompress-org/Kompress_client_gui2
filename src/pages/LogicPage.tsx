@@ -495,7 +495,7 @@ export default function LogicPage() {
                 </p>
               )}
               {columnsError && (
-                <p className="text-xs text-amber-700 dark:text-amber-300" role="status">{columnsError}</p>
+                <p className="text-xs text-warning-text" role="status">{columnsError}</p>
               )}
               {existingTarget && !editingScriptId && (
                 <p className="text-xs text-muted-foreground">

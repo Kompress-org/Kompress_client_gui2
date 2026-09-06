@@ -177,6 +177,9 @@ fn project_theme(theme: &Theme) -> ResolvedTheme {
   insert(&mut variables, "--popover-foreground", card_foreground);
   insert(&mut variables, "--primary", primary);
   insert(&mut variables, "--primary-foreground", primary_foreground);
+  insert(&mut variables, "--success", foreground(theme, &["hint", "string"]).or(primary).or(base_foreground));
+  insert(&mut variables, "--warning", foreground(theme, &["warning", "diagnostic.warning"]).or(primary).or(base_foreground));
+  insert(&mut variables, "--destructive", foreground(theme, &["error", "diagnostic.error"]).or(primary).or(base_foreground));
   insert(&mut variables, "--muted", muted);
   insert(&mut variables, "--muted-foreground", muted_foreground);
   insert(&mut variables, "--border", border);

@@ -97,7 +97,7 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
   if (!check(auth.permissions)) {
     return (
       <div className="space-y-4">
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-900 dark:bg-amber-950">
+        <div className="rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm">
           <div className="font-semibold">{t("app-access-denied")}</div>
           <div className="text-muted-foreground">{t("app-access-denied-help")}</div>
           <div className="pt-2 text-xs font-mono text-muted-foreground">
@@ -384,7 +384,7 @@ export default function App() {
             aria-label={t("nav-open")}
           >
             <button
-              className="absolute inset-0 bg-black/50"
+              className="absolute inset-0 bg-overlay/50"
               aria-label={t("nav-close")}
               onClick={() => setMobileNavOpen(false)}
             />

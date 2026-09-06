@@ -582,7 +582,7 @@ export default function DocumentsPage() {
               <p className="text-right text-xs text-muted-foreground">{compilerVersion}</p>
             )}
             {compilerMismatch && (
-              <p className="text-xs text-amber-700 dark:text-amber-400">{compilerMismatch}</p>
+              <p className="text-xs text-warning-text">{compilerMismatch}</p>
             )}
             {pdfUrl && (
               <div className="overflow-hidden rounded-lg border bg-muted/20">

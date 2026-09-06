@@ -21,6 +21,7 @@ import { setLanguage, translate as tr, translateError, useTranslation } from "@/
 import { showErrorDialog } from "@/lib/errorDialog";
 
 const unsavedToastId = "settings-unsaved";
+const themeToastId = "settings-theme-preview";
 const sessionDraftKey = "settings:session-draft";
 const fontSizeOptions = Array.from({ length: 15 }, (_, index) => 24 - index);
 const settingsTabs = ["appearance", "record", "connection", "language", "account"] as const;
@@ -249,10 +250,33 @@ export default function SettingsPage() {
 
   useEffect(() => registerUnsavedDiscardHandler(() => {
     confirmedNavigationDiscardRef.current = true;
-    storeSessionDraft(null);
+    draftRef.current = { ...savedRef.current, theme: draftRef.current.theme };
+    storeSessionDraft(sameSettings(draftRef.current, savedRef.current) ? null : draftRef.current);
   }), []);
 
   useEffect(() => () => {
+    if (loadedRef.current && draftRef.current.theme !== savedRef.current.theme) {
+      const sessionDraft = { ...draftRef.current };
+      const theme = sessionDraft.theme;
+      toast.info(tr("theme-keep-preview"), {
+        id: unsavedToastId,
+        description: tr("theme-keep-preview-description", { theme }),
+        className: "theme-preview-toast",
+        duration: Infinity,
+        action: {
+          label: tr("theme-keep-preview-action"),
+          onClick: () => void api.saveSettings({ "colors.theme": theme })
+            .then(() => {
+              try { localStorage.setItem("app:theme", theme); } catch {}
+              storeSessionDraft(sameSettings(sessionDraft, { ...savedRef.current, theme }) ? null : sessionDraft);
+              toast.success(tr("msg-settings-saved"));
+            })
+            .catch((error: any) => showErrorDialog(translateError(error), tr("msg-settings-were-not-saved"))),
+        },
+        cancel: { label: tr("msg-dismiss"), onClick: () => {} },
+      });
+      return;
+    }
     if (confirmedNavigationDiscardRef.current || !loadedRef.current || sameSettings(draftRef.current, savedRef.current)) return;
     const sessionDraft = { ...draftRef.current };
     toast.warning(tr("msg-settings-are-not-saved-to-disk"), {
@@ -277,6 +301,27 @@ export default function SettingsPage() {
 
   const isDirty = loaded && !sameSettings(draft, saved);
   const themeChanged = loaded && draft.theme !== saved.theme;
+  useEffect(() => {
+    if (!themeChanged || saving) return;
+    const timer = window.setTimeout(() => {
+      toast.info(tr("theme-keep-preview"), {
+        id: themeToastId,
+        description: tr("theme-keep-preview-description", { theme: draft.theme }),
+        className: "theme-preview-toast",
+        duration: Infinity,
+        action: {
+          label: tr("theme-keep-preview-action"),
+          onClick: () => void persistSettings({ ...savedRef.current, theme: draftRef.current.theme }),
+        },
+        cancel: { label: tr("msg-dismiss"), onClick: () => {} },
+      });
+    }, 30_000);
+    return () => {
+      window.clearTimeout(timer);
+      toast.dismiss(themeToastId);
+    };
+  }, [themeChanged, draft.theme, saving, language]);
+
   const curatedThemes = useMemo(() => getCuratedThemes(), [language]);
   const curatedIds = useMemo(() => new Set(curatedThemes.map((theme) => theme.id)), [curatedThemes]);
   const extraThemes = useMemo(() => themes.filter((theme) => !curatedIds.has(theme)), [themes, curatedIds]);
@@ -380,12 +425,12 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-4" data-dirty={isDirty ? "true" : undefined}>
+    <div className="space-y-4" data-dirty={loaded && !sameSettings({ ...draft, theme: saved.theme }, saved) ? "true" : undefined}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold tracking-tight">{t("settings-title")}</h1>
           <p className="text-sm text-muted-foreground">{t("settings-description")}</p>
-          <p className={`mt-1 text-xs ${isDirty ? "font-medium text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
+          <p className={`mt-1 text-xs ${isDirty ? "font-medium text-warning-text" : "text-muted-foreground"}`}>
             {!loaded ? (settingsLoadError ? t("settings-unavailable") : t("settings-loading")) : isDirty ? t("settings-unsaved") : t("settings-saved")}
           </p>
         </div>
@@ -703,7 +748,7 @@ export default function SettingsPage() {
                   {testingConnection ? tr("msg-testing") : tr("msg-test-connection")}
                 </Button>
                 {connectionResult && (
-                  <span className="text-xs text-emerald-600">{tr("gui-connection-ready")}</span>
+                  <span className="text-xs text-success-text">{tr("gui-connection-ready")}</span>
                 )}
                 {connectionError && (
                   <Alert variant="destructive">

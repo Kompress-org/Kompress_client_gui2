@@ -1528,7 +1528,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             <p className="truncate text-[11px] text-muted-foreground">{profile}</p>
           </div>
           {gridDirty && (
-            <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+            <span className="text-[11px] font-medium text-warning-text">
               {tr("record-unsaved-grid")}
             </span>
           )}
@@ -1672,14 +1672,14 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           </Button>
           <span
             role="status"
-            className={`min-w-0 flex-1 truncate text-right text-xs ${saveConfirmation && !busy ? "font-medium text-emerald-700 dark:text-emerald-400" : dirty ? "text-amber-600" : "text-muted-foreground"}`}
+            className={`min-w-0 flex-1 truncate text-right text-xs ${saveConfirmation && !busy ? "font-medium text-success-text" : dirty ? "text-warning-text" : "text-muted-foreground"}`}
             title={busy ? tr("gui-working") : saveConfirmation ? `${tr("gui-saved")}${saveConfirmation === "new" ? ` · ${tr("record-grid-new-row")}` : ""}` : dirty ? tr("gui-unsaved") : recordFilter ? tr("msg-filtered") : undefined}
           >
             {busy ? tr("gui-working") : saveConfirmation ? <>{tr("gui-saved")}{saveConfirmation === "new" ? ` · ${tr("record-grid-new-row")}` : ""}</> : dirty ? tr("gui-unsaved") : recordFilter ? tr("msg-filtered") : ""}
           </span>
           <div className="relative ml-auto grid shrink-0 items-center">
             {viewingArchived && (
-              <span className="absolute inset-x-0 truncate text-right text-xs font-medium text-amber-700 dark:text-amber-300">
+              <span className="absolute inset-x-0 truncate text-right text-xs font-medium text-warning-text">
                 {tr("gui-archived")}
                 {archivedVersion ? tr("dynamic-v-archivedversion", { archivedVersion: archivedVersion }) : ""}
                 {" "}
@@ -1747,7 +1747,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       </div>
 
       {!viewingArchived && (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) && (
-        <Alert className="border-amber-500/30 bg-amber-500/10">
+        <Alert className="border-warning/30 bg-warning/10">
           <AlertDescription className="text-xs">
             {form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required")}
           </AlertDescription>
@@ -1757,7 +1757,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       {newerLinkedValues(form).map((link) => (
         <section
           key={link.linkColumn}
-          className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2"
+          className="rounded-lg border border-warning/30 bg-warning/5 p-3 space-y-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>
@@ -1937,10 +1937,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       )}
 
       {conflictReady && !viewingArchived && (
-        <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
+        <Alert className="flex flex-wrap items-center justify-between gap-2 border-warning/30 bg-warning/10 py-2">
           <div className="text-xs">
             <AlertTitle className="text-xs">{tr("gui-draft-rebased")}</AlertTitle>
-            <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">
+            <AlertDescription className="text-xs text-warning-text">
               {tr("gui-your-choices-are-ready-against-the-latest-server-versio")}
             </AlertDescription>
           </div>
@@ -2000,10 +2000,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         </Alert>
       )}
       {confirmArchive && !viewingArchived && (
-        <Alert className="flex flex-wrap items-center justify-between gap-2 border-amber-500/30 bg-amber-500/10 py-2">
+        <Alert className="flex flex-wrap items-center justify-between gap-2 border-warning/30 bg-warning/10 py-2">
           <div className="text-xs">
             <AlertTitle className="text-xs">{tr("msg-archive-version")}{recordId}?</AlertTitle>
-            <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">
+            <AlertDescription className="text-xs text-warning-text">
               {tr("gui-existing-refs-keep-this-version")}
             </AlertDescription>
           </div>
@@ -2034,7 +2034,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       {tableHasLedger && ledgerFullscreen && (
         <button
           type="button"
-          className="fixed inset-0 z-50 bg-black/35"
+          className="fixed inset-0 z-50 bg-overlay/35"
           aria-label={tr("record-ledger-exit-fullscreen")}
           onClick={() => setLedgerFullscreen(false)}
         />
@@ -2093,7 +2093,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                           <div className="ml-auto flex shrink-0 items-center gap-1">
                             {f.modified && (
                               <span
-                                className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                                className="h-1.5 w-1.5 rounded-full bg-warning"
                                 title={tr("gui-modified")}
                               />
                             )}
@@ -2101,7 +2101,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                               <Tooltip delayDuration={0}>
                                 <TooltipTrigger asChild>
                                   <span className="inline-flex h-8 w-8 -my-2 cursor-help items-center justify-center rounded hover:bg-muted">
-                                    {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-4 w-4 text-amber-500" /> : <CircleAlert className="h-4 w-4 text-destructive" />}
+                                    {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-4 w-4 text-warning-text" /> : <CircleAlert className="h-4 w-4 text-destructive" />}
                                   </span>
                                 </TooltipTrigger>
                                 <TooltipContent
@@ -2260,7 +2260,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                       {ledgerBalanced && (
                         <Badge
                           variant="secondary"
-                          className="text-[10px] text-emerald-700 dark:text-emerald-300"
+                          className="text-[10px] text-success-text"
                         >
                           {tr("record-ledger-balanced")}
                         </Badge>
@@ -2519,7 +2519,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       </Dialog>
 
       {viewingArchived && (
-        <Alert className="border-amber-500/30 bg-amber-500/10">
+        <Alert className="border-warning/30 bg-warning/10">
           <AlertDescription className="text-xs">{tr("gui-archived-version-read-only")}</AlertDescription>
         </Alert>
       )}

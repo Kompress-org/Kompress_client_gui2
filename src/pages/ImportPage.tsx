@@ -549,7 +549,7 @@ export default function ImportPage() {
                           onDragStart={(event) => beginSourceDrag(source.position, event)}
                           className={`flex h-11 w-full min-w-0 items-center gap-2 rounded-md border px-2 text-left ${selected
                             ? "border-primary bg-primary/10"
-                            : target ? "border-green-500/60 bg-green-500/5" : "hover:bg-muted"}`}
+                            : target ? "border-success/60 bg-success/5" : "hover:bg-muted"}`}
                         >
                           {selected && (
                             <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9px] font-semibold text-primary-foreground">
@@ -563,7 +563,7 @@ export default function ImportPage() {
                             {source.example}
                           </small>
                           {target && (
-                            <small className="max-w-[30%] truncate text-green-700 dark:text-green-300">
+                            <small className="max-w-[30%] truncate text-success-text">
                               {"→ "}
                               {target}
                             </small>
@@ -767,7 +767,7 @@ export default function ImportPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              <CheckCircle2 className="h-5 w-5 text-success-text" />
               {tr("import-success-title")}
             </DialogTitle>
             <DialogDescription>

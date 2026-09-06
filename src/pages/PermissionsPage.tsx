@@ -516,7 +516,7 @@ export default function PermissionsPage() {
                       <TableCell className="break-words whitespace-normal">
                         {r.users_text ?? r.usersText ?? "—"}
                       </TableCell>
-                      <TableCell className="break-words text-amber-600 text-xs whitespace-normal">
+                      <TableCell className="break-words text-warning-text text-xs whitespace-normal">
                         {r.reason ?? ""}
                       </TableCell>
                       <TableCell className="text-right">
@@ -724,7 +724,7 @@ export default function PermissionsPage() {
                 </div>
               </div>
               {grantsStructural && (
-                <p className="text-xs text-amber-600">
+                <p className="text-xs text-warning-text">
                   {tr("gui-structural-role-read-is-the-only-thing-it-may-ever-hold")}
                 </p>
               )}
@@ -836,8 +836,8 @@ export default function PermissionsPage() {
               <div
                 aria-live="polite"
                 className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm ${
-                  permissionExplanation.state === "direct" ? "border-emerald-500/40 bg-emerald-500/10"
-                    : permissionExplanation.state === "inherited" ? "border-blue-500/40 bg-blue-500/10"
+                  permissionExplanation.state === "direct" ? "border-success/40 bg-success/10"
+                    : permissionExplanation.state === "inherited" ? "border-primary/40 bg-primary/10"
                     : permissionExplanation.state === "denied" ? "border-destructive/40 bg-destructive/10"
                     : "bg-muted/50 text-muted-foreground"
                 }`}

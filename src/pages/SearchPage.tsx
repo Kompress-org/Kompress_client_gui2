@@ -292,7 +292,7 @@ export default function SearchPage() {
             )}
           </div>
           {!profile && (
-            <p className="text-xs text-amber-600">{tr("gui-choose-a-workspace-on-home-first")}</p>
+            <p className="text-xs text-warning-text">{tr("gui-choose-a-workspace-on-home-first")}</p>
           )}
         </CardContent>
       </Card>

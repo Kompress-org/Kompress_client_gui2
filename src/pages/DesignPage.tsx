@@ -1893,7 +1893,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>
                   )}
                   {hasData && (
-                    <p className="text-xs text-amber-600">
+                    <p className="text-xs text-warning-text">
                       {tr("gui-this-table-contains-rows-additions-are-append-only")}
                     </p>
                   )}
@@ -2821,7 +2821,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   )}
                 </div>
                 {(!templateSource || !templateName.trim() || !templateTable.trim()) && (
-                  <p className="text-xs text-amber-700 dark:text-amber-400">
+                  <p className="text-xs text-warning-text">
                     {tr("invoice-preview-disabled-hint")}
                   </p>
                 )}
@@ -2846,7 +2846,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     className="w-full sm:w-[200px]"
                   />
                   {typstStatus && (
-                    <p className={`text-xs ${typstStatus.available ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
+                    <p className={`text-xs ${typstStatus.available ? "text-success-text" : "text-warning-text"}`}>
                       {typstStatus.available
                         ? tr("invoice-typst-ready", { version: typstStatus.version })
                         : tr("invoice-typst-unavailable", { error: typstStatus.error })}
@@ -2922,7 +2922,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              <CheckCircle2 className="h-5 w-5 text-success-text" />
               {tr("copy-success-title")}
             </DialogTitle>
             <DialogDescription className="space-y-1">
@@ -2931,8 +2931,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             </DialogDescription>
           </DialogHeader>
           {copySuccess?.warnings && (
-            <Alert className="border-amber-500/50 bg-amber-500/5">
-              <ShieldAlert className="h-4 w-4 text-amber-600" />
+            <Alert className="border-warning/50 bg-warning/5">
+              <ShieldAlert className="h-4 w-4 text-warning-text" />
               <AlertDescription>
                 <span className="mb-1 block font-medium text-foreground">
                   {tr("copy-success-warnings-title")}
@@ -2954,7 +2954,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              <CheckCircle2 className="h-5 w-5 text-success-text" />
               {tr("delete-profile-success-title")}
             </DialogTitle>
             <DialogDescription>

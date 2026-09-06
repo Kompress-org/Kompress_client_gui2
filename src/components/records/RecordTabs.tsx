@@ -18,7 +18,7 @@ function bufferLabel(buffer: RecordBuffer): string {
 
 function tabClass(active: boolean, status: RecordTabStatus): string {
   if (status === "error") return "border-destructive/30 bg-destructive/10 text-destructive";
-  if (status === "dirty") return "border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-300";
+  if (status === "dirty") return "border-warning/30 bg-warning/15 text-warning-text";
   return active
     ? "border-primary/30 bg-primary/10 text-foreground"
     : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground";

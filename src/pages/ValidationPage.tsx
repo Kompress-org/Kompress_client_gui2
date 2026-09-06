@@ -267,7 +267,7 @@ export default function ValidationPage() {
                 </Select>
               </div>
               {applySetName && (
-                <p className="text-xs text-amber-600">
+                <p className="text-xs text-warning-text">
                   {tr("gui-saving-applies-the-selected-set-to-this-column-the-indi")}
                 </p>
               )}

@@ -203,13 +203,13 @@ export default function RatesPage() {
         </Alert>
       )}
 
-      <Card className={healthClass === "healthy" ? "border-green-500/30" : "border-amber-500/30"}>
+      <Card className={healthClass === "healthy" ? "border-success/30" : "border-warning/30"}>
         <CardHeader>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <CardTitle className="min-w-0 break-words">{tr("msg-provider-health")}{headline}</CardTitle>
             <div
               className="ml-auto h-3 w-3 rounded-full"
-              style={{ background: !verifiedThrough || verifiedThrough === "—" ? "var(--muted-foreground)" : healthy ? "hsl(142 76% 36%)" : "hsl(0 84% 60%)" }}
+              style={{ background: !verifiedThrough || verifiedThrough === "—" ? "var(--muted-foreground)" : healthy ? "var(--success)" : "var(--destructive)" }}
             />
           </div>
           <CardDescription>{explanation}</CardDescription>

@@ -523,7 +523,7 @@ export default function PrintPage() {
                 </SelectContent>
               </Select>
               {!loadingTemplates && compatibleTemplates.length === 0 && (
-                <p className="text-xs text-amber-700 dark:text-amber-400">
+                <p className="text-xs text-warning-text">
                   {tr("print-invoice-no-compatible-template")}
                 </p>
               )}
@@ -569,7 +569,7 @@ export default function PrintPage() {
                   </Badge>
                 </div>
                 {hydrationSummary.warnings.map((warning, index) => (
-                  <p key={`${index}:${warning}`} className="text-xs text-amber-700 dark:text-amber-400">
+                  <p key={`${index}:${warning}`} className="text-xs text-warning-text">
                     {warning}
                   </p>
                 ))}
@@ -585,7 +585,7 @@ export default function PrintPage() {
               </div>
             )}
             {loadedRecordId && selectedTemplate && (loadedTemplateName !== selectedTemplate.templateName || loadedTemplateVersion !== selectedTemplate.version) && (
-              <p className="text-xs text-amber-700 dark:text-amber-400">
+              <p className="text-xs text-warning-text">
                 {tr("print-invoice-template-changed")}
               </p>
             )}
@@ -663,7 +663,7 @@ export default function PrintPage() {
               )}
             </div>
             {compilerMismatch && (
-              <p className="text-xs text-amber-700 dark:text-amber-400">{compilerMismatch}</p>
+              <p className="text-xs text-warning-text">{compilerMismatch}</p>
             )}
             {pdfUrl && (
               <div className="overflow-hidden rounded-lg border bg-muted/20">

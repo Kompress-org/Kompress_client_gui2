@@ -27,6 +27,9 @@ export const paletteDefaults: ThemeVars = {
 
 export function applyTheme(vars: ThemeVars) {
   const root = document.documentElement;
+  for (const key of ["--success", "--warning", "--destructive"]) {
+    if (!(key in vars)) root.style.removeProperty(key);
+  }
   for (const name of ["keyword", "string", "number", "constant", "function", "variable", "type", "comment", "operator"]) {
     const key = `--syntax-${name}`;
     if (!(key in vars)) root.style.removeProperty(key);
