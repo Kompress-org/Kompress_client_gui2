@@ -156,7 +156,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         setRule(nextRule);
         setSide("target");
       }
-      ghost.style.transform = `translate(${pointer.clientX + 14}px, ${pointer.clientY + 14}px)`;
+      ghost.style.transform = `translate(${pointer.clientX + 14}px, ${pointer.clientY - bounds.height / 2}px)`;
       const hovered = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-carry-drop]");
       destinationField = hovered && editorRef.current?.contains(hovered) ? hovered.dataset.carryDrop ?? "" : "";
       setDropField(destinationField);
@@ -349,22 +349,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => {
-          const nextSide = side === "source" ? "target" : "source";
-          setSide(nextSide);
-        }} disabled={loading || saving || !target}>{tr("carry-switch-side")}</Button>
-        <Select value={rule} onValueChange={(value) => {
-          const next = value as FieldBehaviour;
-          setRule(next);
-        }} disabled={saving || loading || !target}>
-          <SelectTrigger aria-label={tr("carry-rule")} className="h-8 w-44"><SelectValue /></SelectTrigger>
-          <SelectContent>{RULES.filter((value) => value !== "unset" || !!mappings[targetField]).map((value) => <SelectItem key={value} value={value}>{tr(RULE_KEYS[value])}</SelectItem>)}</SelectContent>
-        </Select>
-        <Button variant="outline" size="sm" disabled={saving || loading || !targetField || !target || ((rule === "copy" || rule === "+1") && !sourceField)} onClick={() => {
-          if (apply(targetField)) setSide("source");
-        }}>{tr("carry-apply-rule")}</Button>
-        <span role="status" className="min-w-0 flex-1 break-words text-xs text-muted-foreground">{sourceField && targetField ? `${sourceField} → ${targetField}` : ""}{dirty ? ` · ${tr("carry-unsaved")}` : ""}</span>
-        <Button size="sm" onClick={() => void save()} disabled={loading || saving || !target || !dirty || !!preview.error}>{tr("carry-save-rules")}</Button>
+        <Button className="ml-auto" size="sm" onClick={() => void save()} disabled={loading || saving || !target || !dirty || !!preview.error}>{tr("carry-save-rules")}</Button>
         <Button variant="outline" size="sm" disabled={saving} onClick={() => {
           if (dirty && !window.confirm(tr("carry-discard"))) return;
           setWorking(structuredClone(saved));
