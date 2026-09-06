@@ -167,6 +167,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [copySuccess, setCopySuccess] = useState<{ source: string; target: string; count: number; scripts: number; warnings: string } | null>(null);
   const [blueprintJson, setBlueprintJson] = useState("");
   const blueprintTableRows = useMemo(() => blueprintTables(blueprintJson), [blueprintJson]);
+  useEffect(() => {
+    if (blueprintJson) void api.logBlueprintImportStage("preview-rendered");
+  }, [blueprintJson]);
   const [blueprintFile, setBlueprintFile] = useState("");
   const [blueprintTarget, setBlueprintTarget] = useState(profile);
   const [blueprintPlan, setBlueprintPlan] = useState<any | null>(null);
@@ -1295,18 +1298,30 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function chooseBlueprint() {
+    if (busy) return;
+    setBusy(true);
     try {
+      await api.logBlueprintImportStage("opening-picker");
       const selected = await open({ multiple: false, filters: [{ name: "Komp AC profile blueprint", extensions: ["json"] }] });
-      if (!selected || Array.isArray(selected)) return;
+      if (!selected || Array.isArray(selected)) {
+        await api.logBlueprintImportStage("cancelled");
+        return;
+      }
+      await api.logBlueprintImportStage("reading-file");
       const json = await readTextFile(selected);
+      await api.logBlueprintImportStage("parsing-json");
       JSON.parse(json);
+      await api.logBlueprintImportStage("rendering-preview");
       setBlueprintJson(json);
       setBlueprintFile(selected.split(/[\\/]/).pop() ?? selected);
       setBlueprintPlan(null);
       setBlueprintImportError("");
       setBlueprintImportSuccess("");
     } catch (error: any) {
+      await api.logBlueprintImportStage("failed");
       setBlueprintImportError(blueprintErrorMessage(error));
+    } finally {
+      setBusy(false);
     }
   }
 

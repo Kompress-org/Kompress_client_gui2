@@ -5,6 +5,34 @@ use common::proto::komp_ac::auth::{
 use komp_app::transport::authenticated_request;
 use tauri::State;
 
+pub(crate) fn log_client_event(message: &str) {
+  use std::io::Write;
+
+  let timestamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+    .unwrap_or_default().as_secs();
+  let line = format!("[{timestamp}] {message}\n");
+  eprint!("{line}");
+  let result = (|| -> std::io::Result<()> {
+    let directory = crate::storage::ensure_state_dir().map_err(std::io::Error::other)?;
+    let mut file = std::fs::OpenOptions::new().create(true).append(true)
+      .open(directory.join("client-diagnostics.log"))?;
+    file.write_all(line.as_bytes())
+  })();
+  if let Err(error) = result {
+    eprintln!("Could not write client diagnostics: {error}");
+  }
+}
+
+#[tauri::command]
+pub fn log_blueprint_import_stage(stage: String) -> Result<(), String> {
+  if !matches!(stage.as_str(), "opening-picker" | "cancelled" | "reading-file"
+    | "parsing-json" | "rendering-preview" | "preview-rendered" | "failed") {
+    return Err("Invalid blueprint import stage".into());
+  }
+  log_client_event(&format!("blueprint import: {stage}"));
+  Ok(())
+}
+
 #[tauri::command]
 pub async fn list_internal_errors(
   state: State<'_, AppState>,

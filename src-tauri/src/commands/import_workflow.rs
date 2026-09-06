@@ -428,7 +428,7 @@ fn strict_csv_error() -> String {
 }
 
 fn is_projection_verification(field: &ImportFieldDescriptor, fields: &[ImportFieldDescriptor]) -> bool {
-    !field.writable && field.generated && fields.iter().filter(|candidate| candidate.link.is_some())
+    !field.writable && fields.iter().filter(|candidate| candidate.link.is_some())
         .any(|link| field.generated_from.starts_with(&format!("{}.", link.name)))
 }
 
@@ -694,5 +694,25 @@ mod tests {
         let rows = convert_import_rows(&prepared).unwrap();
 
         assert_eq!(format!("{:?}", rows[0].data[&name].kind), "Some(StringValue(\"  Exact value  \"))");
+    }
+
+    #[test]
+    fn linked_value_is_available_as_a_verification_field() {
+        let fields = vec![
+            ImportFieldDescriptor {
+                name: "customer".to_string(),
+                writable: true,
+                link: Some(Default::default()),
+                ..Default::default()
+            },
+            ImportFieldDescriptor {
+                name: "customer_name".to_string(),
+                generated: false,
+                generated_from: "customer.name".to_string(),
+                ..Default::default()
+            },
+        ];
+
+        assert!(is_projection_verification(&fields[1], &fields));
     }
 }

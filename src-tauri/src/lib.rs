@@ -12,6 +12,9 @@ pub fn run() {
     .plugin(tauri_plugin_shell::init())
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_fs::init())
+    .on_page_load(|webview, payload| {
+      commands::diagnostics::log_client_event(&format!("webview {}: {:?}", webview.label(), payload.event()));
+    })
     .setup(|app| {
       let handle = app.handle().clone();
       // load persisted auth / window state
@@ -38,6 +41,7 @@ pub fn run() {
       commands::health::get_server_health,
       commands::diagnostics::list_internal_errors,
       commands::diagnostics::get_internal_error,
+      commands::diagnostics::log_blueprint_import_stage,
       commands::backup::start_backup,
       commands::backup::start_backup_check,
       commands::backup::start_database_dump,

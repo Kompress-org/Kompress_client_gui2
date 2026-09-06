@@ -170,6 +170,8 @@ export type ImportProgress = {
 const wireRecordId = (id: RecordId) => String(id);
 
 export const api = {
+  logBlueprintImportStage: (stage: "opening-picker" | "cancelled" | "reading-file" | "parsing-json" | "rendering-preview" | "preview-rendered" | "failed") =>
+    tauriInvoke<void>("log_blueprint_import_stage", { stage }).catch((error) => { console.error("Blueprint diagnostics failed", error); }),
   getEndpoint: () => invoke<string>("get_endpoint"),
   setEndpoint: (endpoint: string) => invoke<string>("set_endpoint", { endpoint }),
   testConnection: (endpoint: string) => invoke<string>("test_connection", { endpoint }),
