@@ -441,6 +441,18 @@ export default function AdminPage() {
                 <Button
                   size="sm"
                   variant="outline"
+                  disabled={!selectedTable || !selectedProfile}
+                  onClick={() => {
+                    if (!selectedTable || !selectedProfile) return;
+                    const owner = tables.find((table) => table.name === selectedTable)?.ownerProfile || selectedProfile;
+                    nav(`/table-settings/data-entry?${new URLSearchParams({ profile: owner, table: selectedTable })}`);
+                  }}
+                >
+                  {tr("settings-carry-rules")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
                   disabled={!selectedTable || !caps.canManageTables}
                   onClick={() => nav("/table-settings")}
                 >

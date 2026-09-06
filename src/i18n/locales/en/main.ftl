@@ -2993,3 +2993,8 @@ settings-indexes = Indexes
 settings-blueprints = Blueprints
 
 profile-duplicate-title = Duplicate profile
+
+settings-data-entry = Data entry
+settings-carry-rules = Carry rules
+settings-on-this-device = On this device
+settings-data-entry-description = Configure how field values carry into new records.

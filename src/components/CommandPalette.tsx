@@ -14,7 +14,6 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   House,
-  Eye,
   Table2,
   Database,
   Search,
@@ -97,7 +96,6 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   ];
 
   const manage: Entry[] = [
-    { label: tr("gui-inspect"), to: "/inspect", icon: Eye },
     { label: tr("msg-admin"), to: "/admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
     { label: tr("msg-permissions"), to: "/permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
     { label: tr("msg-design"), to: "/table-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_TABLE) },

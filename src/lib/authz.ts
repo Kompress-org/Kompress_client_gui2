@@ -111,6 +111,7 @@ export const ADMIN_ROUTES = new Set([
   "/admin",
   "/permissions",
   "/table-settings",
+  "/table-settings/data-entry",
   "/profile-settings",
   "/create-table",
   "/logic",

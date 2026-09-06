@@ -38,7 +38,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 
 const pageLoaders = {
   TablesPage: () => import("@/pages/TablesPage"),
-  InspectPage: () => import("@/pages/InspectPage"),
+  DataEntrySettingsPage: () => import("@/pages/DataEntrySettingsPage"),
   RecordPage: () => import("@/pages/RecordPage"),
   SettingsPage: () => import("@/pages/SettingsPage"),
   SearchPage: () => import("@/pages/SearchPage"),
@@ -61,7 +61,7 @@ const pageLoaders = {
 };
 
 const TablesPage = lazy(pageLoaders.TablesPage);
-const InspectPage = lazy(pageLoaders.InspectPage);
+const DataEntrySettingsPage = lazy(pageLoaders.DataEntrySettingsPage);
 const RecordPage = lazy(pageLoaders.RecordPage);
 const SettingsPage = lazy(pageLoaders.SettingsPage);
 const SearchPage = lazy(pageLoaders.SearchPage);
@@ -460,7 +460,7 @@ export default function App() {
               <Routes>
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
-                <Route path="/inspect" element={<Protected><InspectPage /></Protected>} />
+                <Route path="/table-settings/data-entry" element={<Protected><DataEntrySettingsPage /></Protected>} />
                 <Route path="/record" element={<Protected><RecordPage /></Protected>} />
                 <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
                 <Route path="/search" element={<Protected><SearchPage /></Protected>} />

@@ -80,8 +80,8 @@ export default function TablesPage() {
     }
     if (!confirmDiscardUnsavedChanges()) return;
     ws.setSelectedTable(name, resolution.profile);
-    const params = new URLSearchParams({ table: name, profile: resolution.profile, scope: ws.selectedProfile, tab });
-    nav(`/inspect?${params}`);
+    const params = new URLSearchParams({ table: name, profile: resolution.profile });
+    nav(`${tab === "settings" ? "/table-settings/data-entry" : "/admin"}?${params}`);
   }
 
   function openRecord(table: any) {

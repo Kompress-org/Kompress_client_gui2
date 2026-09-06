@@ -1,7 +1,9 @@
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api } from "@/api/tauri";
-import { useWorkspace } from "@/stores/app";
+import { useAuth, useWorkspace } from "@/stores/app";
+import { CarryEditor } from "@/components/forms/CarryEditor";
+import { canManage, STRUCT_TABLE } from "@/lib/authz";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -110,14 +112,16 @@ function flagsFor(col: DetailColumn): string[] {
   return flags;
 }
 
-export default function DesignPage({ scope = "table" }: { scope?: "table" | "profile" }) {
+export default function DesignPage({ scope = "table", initialTab = "general" }: { scope?: "table" | "profile"; initialTab?: string }) {
   const profileSettings = scope === "profile";
+  const auth = useAuth();
+  const canManageTables = canManage(auth.permissions, STRUCT_TABLE);
   const ws = useWorkspace();
   const profile = profileSettings ? ws.selectedProfile : ws.selectedProfileForTable || ws.selectedProfile;
   const table = profileSettings ? "" : ws.selectedTable;
   const loadRequest = useRef(0);
 
-  const [tab, setTab] = useState("general");
+  const [tab, setTab] = useState(initialTab);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
@@ -326,7 +330,7 @@ export default function DesignPage({ scope = "table" }: { scope?: "table" | "pro
   }
 
   function selectDesignProfile(nextProfile: string) {
-    if (nextProfile === profile || !confirmDiscardUnsavedChanges(designSelectionDirty)) return;
+    if (nextProfile === profile || !confirmDiscardUnsavedChanges(tab === "data-entry" ? undefined : designSelectionDirty)) return;
     setError("");
     setOk("");
     setAvailableTables([]);
@@ -337,7 +341,7 @@ export default function DesignPage({ scope = "table" }: { scope?: "table" | "pro
   }
 
   function selectDesignTable(nextTable: string) {
-    if (nextTable === table || !confirmDiscardUnsavedChanges(designSelectionDirty)) return;
+    if (nextTable === table || !confirmDiscardUnsavedChanges(tab === "data-entry" ? undefined : designSelectionDirty)) return;
     setError("");
     setOk("");
     ws.setSelectedTable(nextTable, profile);
@@ -781,6 +785,8 @@ export default function DesignPage({ scope = "table" }: { scope?: "table" | "pro
   }
 
   function changeTab(value: string) {
+    if (!profileSettings && value !== "data-entry" && !canManageTables) return;
+    if (tab === "data-entry" && !confirmDiscardUnsavedChanges()) return;
     setTab(value);
     if (value === "history") loadHistory();
   }
@@ -1434,18 +1440,19 @@ export default function DesignPage({ scope = "table" }: { scope?: "table" | "pro
 
       <Tabs value={tab} onValueChange={changeTab}>
         <TabsList className="h-auto max-w-full flex-wrap">
-          <TabsTrigger value="general">{tr("settings-general")}</TabsTrigger>
+          <TabsTrigger disabled={!profileSettings && !canManageTables} value="general">{tr("settings-general")}</TabsTrigger>
           {!profileSettings && (<>
-          <TabsTrigger value="columns" className="whitespace-normal">
+          <TabsTrigger disabled={!profileSettings && !canManageTables} value="columns" className="whitespace-normal">
             <Columns3 className="mr-1 h-4 w-4" />
             {tr("admin-columns")}
           </TabsTrigger>
-          <TabsTrigger value="presentation" className="whitespace-normal">
+          <TabsTrigger disabled={!profileSettings && !canManageTables} value="presentation" className="whitespace-normal">
             <Wrench className="mr-1 h-4 w-4" />
             {tr("td-tab-presentation")}
           </TabsTrigger>
-          <TabsTrigger value="indexes">{tr("settings-indexes")}</TabsTrigger>
-          <TabsTrigger value="history" className="whitespace-normal">
+          <TabsTrigger value="data-entry">{tr("settings-data-entry")}</TabsTrigger>
+          <TabsTrigger disabled={!profileSettings && !canManageTables} value="indexes">{tr("settings-indexes")}</TabsTrigger>
+          <TabsTrigger disabled={!profileSettings && !canManageTables} value="history" className="whitespace-normal">
             <History className="mr-1 h-4 w-4" />
             {tr("nav-history")}
           </TabsTrigger>
@@ -1458,6 +1465,7 @@ export default function DesignPage({ scope = "table" }: { scope?: "table" | "pro
           </TabsTrigger>
           </>)}
           <TabsTrigger
+            disabled={!profileSettings && !canManageTables}
             value="danger"
             className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"
           >
@@ -1465,6 +1473,31 @@ export default function DesignPage({ scope = "table" }: { scope?: "table" | "pro
             {tr("gui-danger-zone")}
           </TabsTrigger>
         </TabsList>
+
+        {!profileSettings && (
+        <TabsContent value="data-entry" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex flex-wrap items-center gap-2">
+                {tr("settings-carry-rules")}
+                <Badge variant="secondary">{tr("settings-on-this-device")}</Badge>
+              </CardTitle>
+              <CardDescription>{tr("settings-data-entry-description")}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {profile && table ? (
+                <CarryEditor
+                  key={`${profile}/${table}`}
+                  profile={profile}
+                  table={table}
+                  onSaved={() => setOk(tr("msg-saved"))}
+                  onCancel={() => setOk("")}
+                />
+              ) : <p className="text-sm text-muted-foreground">{tr("design-select-table-for-section")}</p>}
+            </CardContent>
+          </Card>
+        </TabsContent>
+        )}
 
         {!profileSettings && (
         <TabsContent value="general" className="space-y-4">
