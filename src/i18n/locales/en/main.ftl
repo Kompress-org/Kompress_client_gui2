@@ -2994,9 +2994,11 @@ settings-blueprints = Blueprints
 
 profile-duplicate-title = Duplicate profile
 
-settings-data-entry = Data entry
+settings-data-entry = Carry rules
 settings-carry-rules = Carry rules
 settings-on-this-device = On this device
 settings-data-entry-description = Configure how field values carry into new records.
 
 carry-apply-rule = Apply rule
+
+carry-no-rule = No rule

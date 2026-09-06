@@ -253,7 +253,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                   </button>
                   {(writable || mapping) && (
                     <div className="flex shrink-0 items-center gap-2">
-                      <Select value={mapping?.rule ?? "unset"} onValueChange={(value) => {
+                      <Select value={mapping?.rule ?? ""} onValueChange={(value) => {
                         setTargetField(field.dataKey);
                         setSide("target");
                         const nextRule = value as FieldBehaviour;
@@ -262,8 +262,8 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                         setSourceField(from ?? "");
                         apply(field.dataKey, nextRule, from);
                       }} disabled={saving || loading}>
-                        <SelectTrigger className="h-8 w-36" aria-label={`${field.displayName}: ${tr("carry-rule")}`}><SelectValue /></SelectTrigger>
-                        <SelectContent>{RULES.filter((value) => writable || value === "unset").map((value) => <SelectItem key={value} value={value}>{tr(RULE_KEYS[value])}</SelectItem>)}</SelectContent>
+                        <SelectTrigger className="h-8 w-36" aria-label={`${field.displayName}: ${tr("carry-rule")}`}><SelectValue placeholder={tr("carry-no-rule")} /></SelectTrigger>
+                        <SelectContent>{RULES.filter((value) => value === "unset" ? !!mapping : writable).map((value) => <SelectItem key={value} value={value}>{tr(RULE_KEYS[value])}</SelectItem>)}</SelectContent>
                       </Select>
                       {mapping && <Button variant="ghost" size="sm" disabled={saving || loading} onClick={() => apply(field.dataKey, "unset")}>{tr("carry-rule-remove")}</Button>}
                     </div>
@@ -287,7 +287,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
           setRule(next);
         }} disabled={saving || loading || !target}>
           <SelectTrigger aria-label={tr("carry-rule")} className="h-8 w-44"><SelectValue /></SelectTrigger>
-          <SelectContent>{RULES.map((value) => <SelectItem key={value} value={value}>{tr(RULE_KEYS[value])}</SelectItem>)}</SelectContent>
+          <SelectContent>{RULES.filter((value) => value !== "unset" || !!mappings[targetField]).map((value) => <SelectItem key={value} value={value}>{tr(RULE_KEYS[value])}</SelectItem>)}</SelectContent>
         </Select>
         <Button variant="outline" size="sm" disabled={saving || loading || !targetField || !target || ((rule === "copy" || rule === "+1") && !sourceField)} onClick={() => {
           if (apply(targetField)) setSide("source");

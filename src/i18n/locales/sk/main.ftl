@@ -3010,9 +3010,11 @@ settings-blueprints = Prenos štruktúry
 
 profile-duplicate-title = Duplikovať profil
 
-settings-data-entry = Zadávanie záznamov
+settings-data-entry = Pravidlá prenosu
 settings-carry-rules = Pravidlá prenosu
 settings-on-this-device = Na tomto zariadení
 settings-data-entry-description = Nastavte prenos hodnôt polí do nových záznamov.
 
 carry-apply-rule = Použiť pravidlo
+
+carry-no-rule = Žiadne pravidlo
