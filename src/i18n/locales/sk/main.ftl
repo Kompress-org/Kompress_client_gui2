@@ -3018,3 +3018,11 @@ settings-data-entry-description = Nastavte prenos hodnôt polí do nových zázn
 carry-apply-rule = Použiť pravidlo
 
 carry-no-rule = Žiadne pravidlo
+
+carry-example-source = INV-009
+carry-example-copy = INV-009 → INV-009
+carry-example-increment = INV-009 → INV-010
+carry-example-sticky = Posledné zadané
+carry-example-today = Dnes
+carry-example-clear = Prázdne
+carry-example-unset = Predvolené

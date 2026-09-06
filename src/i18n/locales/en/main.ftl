@@ -3002,3 +3002,11 @@ settings-data-entry-description = Configure how field values carry into new reco
 carry-apply-rule = Apply rule
 
 carry-no-rule = No rule
+
+carry-example-source = INV-009
+carry-example-copy = INV-009 → INV-009
+carry-example-increment = INV-009 → INV-010
+carry-example-sticky = Last typed
+carry-example-today = Today
+carry-example-clear = Empty
+carry-example-unset = Default

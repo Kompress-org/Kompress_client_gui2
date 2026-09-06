@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { applyCarryMappings, beginNewRow, isCarryWritable, type FormStateShape } from "@/lib/forms/state";
 import { carryDestinations, carryRulesFingerprint, carrySourceFields, carrySourceValues, type CarryMappings, type CarryTransfers } from "@/lib/forms/carryMappings";
 import { cloneCarryForm, loadCarryForm, rememberedCarryForm } from "@/lib/forms/carryForm";
-import type { FieldBehaviour } from "@/lib/forms/behaviour";
+import { describeFieldBehaviour, type FieldBehaviour } from "@/lib/forms/behaviour";
 import { registerUnsavedDiscardHandler } from "@/lib/unsaved";
 
 const RULES: FieldBehaviour[] = ["copy", "+1", "sticky", "today", "clear", "unset"];
@@ -251,6 +251,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   const destinationLabel = (item: NonNullable<typeof destination>) => item.kind === "self"
     ? tr("carry-same-table") : tr(item.kind === "child" ? "carry-child-table" : "carry-link-table", { table: item.table, field: item.field ?? "" });
   const targetPreview = preview.form ?? target;
+  const ruleExample = (value: FieldBehaviour) => tr(`carry-example-${value === "+1" ? "increment" : value}`);
 
   return (
     <div ref={editorRef} className="space-y-3" data-dirty={dirty ? "true" : undefined}>
@@ -295,7 +296,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                 }}>
                   <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="w-32 shrink-0 truncate font-medium" title={field.displayName}>{field.displayName}</span>
-                  <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)]}>{source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] || "—"}</span>
+                  <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)]}>{source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] || tr("carry-example-source")}</span>
                 </button>
               ))}
               {!carrySourceFields(source).some((field) => field.displayName.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())) && <p className="p-3 text-sm text-muted-foreground">{tr("table-inspect-no-matches")}</p>}
@@ -320,7 +321,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                     setSourceField(mapping?.source ?? "");
                   }}>
                     <span className="w-32 shrink-0 truncate font-medium" title={`${field.displayName}${!writable ? ` · ${tr("carry-locked")}` : ""}`}>{field.displayName}{!writable && ` · ${tr("carry-locked")}`}</span>
-                    <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={targetPreview.values[index]}>{targetPreview.values[index] || "—"}</span>
+                    <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={mapping ? `${describeFieldBehaviour(mapping.rule)} · ${ruleExample(mapping.rule)}` : tr("carry-example-unset")}>{targetPreview.values[index] || (mapping ? ruleExample(mapping.rule) : tr("carry-example-unset"))}</span>
                     {mapping && <span className="max-w-28 truncate text-xs text-primary" title={`${mapping.source ? `← ${mapping.source} · ` : ""}${tr(RULE_KEYS[mapping.rule])}`}>{mapping.source ? `← ${mapping.source} · ` : ""}{tr(RULE_KEYS[mapping.rule])}</span>}
                   </button>
                   {(writable || mapping) && (
@@ -334,8 +335,8 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                         setSourceField(from ?? "");
                         apply(field.dataKey, nextRule, from);
                       }} disabled={saving || loading}>
-                        <SelectTrigger className="h-8 w-36" aria-label={`${field.displayName}: ${tr("carry-rule")}`}><SelectValue placeholder={tr("carry-no-rule")} /></SelectTrigger>
-                        <SelectContent>{RULES.filter((value) => value === "unset" ? !!mapping : writable).map((value) => <SelectItem key={value} value={value}>{tr(RULE_KEYS[value])}</SelectItem>)}</SelectContent>
+                        <SelectTrigger className="h-8 w-36" aria-label={`${field.displayName}: ${tr("carry-rule")}`}><SelectValue placeholder={tr("carry-no-rule")}>{mapping ? tr(RULE_KEYS[mapping.rule]) : tr("carry-no-rule")}</SelectValue></SelectTrigger>
+                        <SelectContent>{RULES.filter((value) => value === "unset" ? !!mapping : writable).map((value) => <SelectItem key={value} value={value} textValue={tr(RULE_KEYS[value])}><span>{tr(RULE_KEYS[value])}</span><span className="ml-2 text-xs text-muted-foreground">{ruleExample(value)}</span></SelectItem>)}</SelectContent>
                       </Select>
                       {mapping && <Button variant="ghost" size="sm" disabled={saving || loading} onClick={() => apply(field.dataKey, "unset")}>{tr("carry-rule-remove")}</Button>}
                     </div>
