@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { api } from "@/api/tauri";
 import { useAuth } from "@/stores/app";
@@ -43,6 +43,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   const [sourceField, setSourceField] = useState("");
   const [targetField, setTargetField] = useState("");
   const [rule, setRule] = useState<FieldBehaviour>("copy");
+  const [mappingSource, setMappingSource] = useState(false);
   const [side, setSide] = useState<"source" | "target">("source");
   const [sourceQuery, setSourceQuery] = useState("");
   const [targetQuery, setTargetQuery] = useState("");
@@ -70,9 +71,9 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     setLoading(true);
     setError("");
     void (async () => {
-      const transfers = await api.getCarryRules(`${profile}/${table}`);
       const current = rememberedCarryForm(auth.serverId, auth.username, profile, table)
         ?? await loadCarryForm(profile, table, auth.timezone);
+      const transfers = await api.getCarryRules(`${current.ownerProfile}/${table}`);
       if (cancelled) return;
       current.carryTransfers = transfers;
       setSaved(transfers);
@@ -90,6 +91,9 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     setTarget(null);
     setTargetField("");
     setSourceField("");
+    setMappingSource(false);
+    setSide("source");
+    setRule("copy");
     if (!source || !destination) return;
     setError("");
     if (destination.kind === "self") { setTarget(cloneCarryForm(source)); return; }
@@ -119,7 +123,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
       const next = await loadCarryForm(profile, table, auth.timezone, recordId.trim());
       if (sourceRequest.current !== request) return;
       setSource(next);
-      setDestinationKey("self");
+      if (!carryDestinations(next).some((item) => item.key === destinationKey)) setDestinationKey("self");
     } catch (cause) { if (sourceRequest.current === request) setError(translateError(cause)); }
     finally { if (sourceRequest.current === request) setLoading(false); }
   }
@@ -136,6 +140,8 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
       previewForm(source, target, destination, next);
       setWorking({ ...working, [destinationKey]: next });
       setError("");
+      setMappingSource(false);
+      return true;
     } catch (cause) { setError(translateError(cause)); }
   }
 
@@ -144,14 +150,24 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     setSaving(true);
     setError("");
     try {
-      const result = await api.saveCarryRules(`${profile}/${table}`, working, saved);
-      setSource((current) => current ? { ...current, carryTransfers: result } : current);
+      const ownerProfile = source.ownerProfile;
+      const result = await api.saveCarryRules(`${ownerProfile}/${table}`, working, saved);
       setSaved(result);
       setWorking(structuredClone(result));
-      window.dispatchEvent(new CustomEvent("carry-rules-saved", { detail: { profile, table, transfers: result } }));
+      window.dispatchEvent(new CustomEvent("carry-rules-saved", { detail: { profile: ownerProfile, table, transfers: result } }));
       onSaved();
     } catch (cause) { setError(translateError(cause)); }
     finally { setSaving(false); }
+  }
+
+  function navigateFields(event: KeyboardEvent<HTMLElement>) {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    if (!(event.target instanceof HTMLButtonElement) || !event.target.hasAttribute("data-carry-field")) return;
+    const fields = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-carry-field]:not(:disabled)"));
+    const index = fields.indexOf(event.target);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? fields.length - 1 : Math.max(0, Math.min(fields.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
+    event.preventDefault();
+    fields[next]?.focus();
   }
 
   const destinationLabel = (item: NonNullable<typeof destination>) => item.kind === "self"
@@ -183,28 +199,30 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
           if (!dirty || window.confirm(tr("carry-discard"))) setReload((value) => value + 1);
         }}>{tr("common-retry")}</Button>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          <section className="min-w-0 rounded-md border" aria-labelledby="carry-source-heading">
+        <div className="grid gap-3 lg:grid-cols-2">
+          <section className={`min-w-0 rounded-md border ${side === "source" ? "border-primary" : ""}`} aria-labelledby="carry-source-heading" onKeyDown={navigateFields}>
             <div className="space-y-2 border-b p-3">
               <h3 id="carry-source-heading" className="font-medium">{tr("carry-source")} · {source.tableName}</h3>
               <Input ref={sourceSearch} onFocus={() => setSide("source")} value={sourceQuery} onChange={(event) => setSourceQuery(event.target.value)} placeholder={tr("table-inspect-search")} aria-label={tr("carry-search-source")} />
             </div>
             <div className="max-h-[55dvh] overflow-y-auto p-1">
               {carrySourceFields(source).filter((field) => field.displayName.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())).map((field) => (
-                <button type="button" key={field.dataKey} aria-pressed={sourceField === field.dataKey} disabled={saving} className={`block w-full rounded p-3 text-left text-sm hover:bg-muted ${sourceField === field.dataKey ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`} onClick={() => {
-                  setSide("source");
+                <button type="button" data-carry-field key={field.dataKey} aria-pressed={sourceField === field.dataKey} disabled={saving} className={`flex w-full min-w-0 items-center gap-3 rounded px-3 py-1.5 text-left text-sm hover:bg-muted ${sourceField === field.dataKey ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`} onClick={() => {
+                  setSide("target");
+                  setMappingSource(true);
                   setSourceField(field.dataKey);
                   setRule("copy");
-                  if (targetPreview.fields.some((item) => item.dataKey === field.dataKey)) setTargetField(field.dataKey);
+                  setTargetField(targetPreview.fields.find((item, index) => item.dataKey === field.dataKey && isCarryWritable(targetPreview, index))?.dataKey ?? "");
+                  targetSearch.current?.focus();
                 }}>
-                  <span className="block break-words font-medium">{field.displayName}</span>
-                  <span className="block break-words whitespace-pre-wrap text-muted-foreground">{source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] || "—"}</span>
+                  <span className="w-32 shrink-0 truncate font-medium" title={field.displayName}>{field.displayName}</span>
+                  <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)]}>{source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] || "—"}</span>
                 </button>
               ))}
               {!carrySourceFields(source).some((field) => field.displayName.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())) && <p className="p-3 text-sm text-muted-foreground">{tr("table-inspect-no-matches")}</p>}
             </div>
           </section>
-          <section className="min-w-0 rounded-md border" aria-labelledby="carry-target-heading">
+          <section className={`min-w-0 rounded-md border ${side === "target" ? "border-primary" : ""}`} aria-labelledby="carry-target-heading" onKeyDown={navigateFields}>
             <div className="space-y-2 border-b p-3">
               <h3 id="carry-target-heading" className="font-medium">{tr("carry-new-entry")} · {targetPreview.tableName}</h3>
               <Input ref={targetSearch} onFocus={() => setSide("target")} value={targetQuery} onChange={(event) => setTargetQuery(event.target.value)} placeholder={tr("table-inspect-search")} aria-label={tr("carry-search-target")} />
@@ -214,17 +232,44 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                 const index = targetPreview.fields.findIndex((item) => item.dataKey === field.dataKey);
                 const writable = isCarryWritable(targetPreview, index);
                 const mapping = mappings[field.dataKey];
-                return <button type="button" key={field.dataKey} aria-pressed={targetField === field.dataKey} disabled={saving || loading || (!writable && !mapping)} className={`block w-full rounded p-3 text-left text-sm hover:bg-muted disabled:opacity-50 ${targetField === field.dataKey ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`} onClick={() => {
-                  setSide("target");
-                  setTargetField(field.dataKey);
-                  if (!writable && mapping) { setRule("unset"); setSourceField(""); }
-                  else if (sourceField || (rule !== "copy" && rule !== "+1")) apply(field.dataKey);
-                  else if (mapping) { setRule(mapping.rule); setSourceField(mapping.source ?? ""); }
-                }}>
-                  <span className="block break-words font-medium">{field.displayName}{!writable && ` · ${tr("carry-locked")}`}</span>
-                  <span className="block break-words whitespace-pre-wrap text-muted-foreground">{targetPreview.values[index] || "—"}</span>
-                  {mapping && <span className="block break-words text-xs text-primary">{mapping.source ? `← ${mapping.source} · ` : ""}{tr(RULE_KEYS[mapping.rule])}</span>}
-                </button>;
+                return <div key={field.dataKey} className={`flex min-w-0 items-center gap-2 rounded border-b pr-3 last:border-b-0 ${targetField === field.dataKey ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`}>
+                  <button type="button" data-carry-field aria-pressed={targetField === field.dataKey} disabled={saving || loading || (!writable && !mapping)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50" onClick={() => {
+                    setSide("target");
+                    setTargetField(field.dataKey);
+                    if (mappingSource && writable) {
+                      if (apply(field.dataKey)) {
+                        setSide("source");
+                        sourceSearch.current?.focus();
+                      }
+                    } else {
+                      setMappingSource(false);
+                      setRule(mapping?.rule ?? "copy");
+                      setSourceField(mapping?.source ?? "");
+                    }
+                  }}>
+                    <span className="w-32 shrink-0 truncate font-medium" title={`${field.displayName}${!writable ? ` · ${tr("carry-locked")}` : ""}`}>{field.displayName}{!writable && ` · ${tr("carry-locked")}`}</span>
+                    <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={targetPreview.values[index]}>{targetPreview.values[index] || "—"}</span>
+                    {mapping && <span className="max-w-28 truncate text-xs text-primary" title={`${mapping.source ? `← ${mapping.source} · ` : ""}${tr(RULE_KEYS[mapping.rule])}`}>{mapping.source ? `← ${mapping.source} · ` : ""}{tr(RULE_KEYS[mapping.rule])}</span>}
+                  </button>
+                  {(writable || mapping) && (
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Select value={mapping?.rule ?? "unset"} onValueChange={(value) => {
+                        setTargetField(field.dataKey);
+                        setSide("target");
+                        const nextRule = value as FieldBehaviour;
+                        const from = mappingSource ? sourceField : mapping?.source ?? (destination?.kind === "self" ? field.dataKey : sourceField);
+                        setRule(nextRule);
+                        setSourceField(from ?? "");
+                        apply(field.dataKey, nextRule, from);
+                      }} disabled={saving || loading}>
+                        <SelectTrigger className="h-8 w-36" aria-label={`${field.displayName}: ${tr("carry-rule")}`}><SelectValue /></SelectTrigger>
+                        <SelectContent>{RULES.filter((value) => writable || value === "unset").map((value) => <SelectItem key={value} value={value}>{tr(RULE_KEYS[value])}</SelectItem>)}</SelectContent>
+                      </Select>
+                      {mapping && <Button variant="ghost" size="sm" disabled={saving || loading} onClick={() => apply(field.dataKey, "unset")}>{tr("carry-rule-remove")}</Button>}
+                    </div>
+                  )}
+                </div>;
+
               })}
               {!targetPreview.fields.some((field) => !field.childReference && !field.dataKey.startsWith("__link_display_") && field.displayName.toLocaleLowerCase().includes(targetQuery.toLocaleLowerCase())) && <p className="p-3 text-sm text-muted-foreground">{tr("table-inspect-no-matches")}</p>}
             </div>
@@ -240,16 +285,23 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         <Select value={rule} onValueChange={(value) => {
           const next = value as FieldBehaviour;
           setRule(next);
-          if (targetField) apply(targetField, next);
         }} disabled={saving || loading || !target}>
           <SelectTrigger aria-label={tr("carry-rule")} className="h-8 w-44"><SelectValue /></SelectTrigger>
           <SelectContent>{RULES.map((value) => <SelectItem key={value} value={value}>{tr(RULE_KEYS[value])}</SelectItem>)}</SelectContent>
         </Select>
-        <span className="min-w-0 flex-1 break-words text-xs text-muted-foreground">{sourceField && targetField ? `${sourceField} → ${targetField}` : ""}{dirty ? ` · ${tr("carry-unsaved")}` : ""}</span>
-        <Button size="sm" onClick={() => void save()} disabled={loading || saving || !target || !!preview.error}>{tr("carry-save-rules")}</Button>
+        <Button variant="outline" size="sm" disabled={saving || loading || !targetField || !target || ((rule === "copy" || rule === "+1") && !sourceField)} onClick={() => {
+          if (apply(targetField)) setSide("source");
+        }}>{tr("carry-apply-rule")}</Button>
+        <span role="status" className="min-w-0 flex-1 break-words text-xs text-muted-foreground">{sourceField && targetField ? `${sourceField} → ${targetField}` : ""}{dirty ? ` · ${tr("carry-unsaved")}` : ""}</span>
+        <Button size="sm" onClick={() => void save()} disabled={loading || saving || !target || !dirty || !!preview.error}>{tr("carry-save-rules")}</Button>
         <Button variant="outline" size="sm" disabled={saving} onClick={() => {
           if (dirty && !window.confirm(tr("carry-discard"))) return;
           setWorking(structuredClone(saved));
+          setMappingSource(false);
+          setSourceField("");
+          setTargetField("");
+          setRule("copy");
+          setSide("source");
           setError("");
           onCancel();
         }}>{tr("common-cancel")}</Button>

@@ -3014,3 +3014,5 @@ settings-data-entry = Zadávanie záznamov
 settings-carry-rules = Pravidlá prenosu
 settings-on-this-device = Na tomto zariadení
 settings-data-entry-description = Nastavte prenos hodnôt polí do nových záznamov.
+
+carry-apply-rule = Použiť pravidlo
