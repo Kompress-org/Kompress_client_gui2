@@ -45,7 +45,6 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   const [targetField, setTargetField] = useState("");
   const [rule, setRule] = useState<FieldBehaviour>("copy");
   const [mappingSource, setMappingSource] = useState(false);
-  const [side, setSide] = useState<"source" | "target">("source");
   const [sourceQuery, setSourceQuery] = useState("");
   const [targetQuery, setTargetQuery] = useState("");
   const [recordId, setRecordId] = useState("");
@@ -58,13 +57,15 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   const dragCleanup = useRef<(() => void) | null>(null);
   const [draggedField, setDraggedField] = useState("");
   const [dropField, setDropField] = useState("");
-  const [mappedField, setMappedField] = useState("");
   const sourceRequest = useRef(0);
   const targetRequest = useRef(0);
   const dirty = carryRulesFingerprint(working) !== carryRulesFingerprint(saved);
   const destinations = useMemo(() => source ? carryDestinations(source) : [], [source]);
   const destination = destinations.find((item) => item.key === destinationKey);
   const mappings = working[destinationKey] ?? {};
+  const connectedSources = new Set(Object.values(mappings).flatMap((mapping) => mapping.source ? [mapping.source] : []));
+  const highlightedTarget = mappings[targetField]?.source ? targetField : "";
+  const highlightedSource = draggedField || mappings[highlightedTarget]?.source || "";
   const preview = useMemo(() => {
     if (!source || !target || !destination) return { form: null, error: "" };
     try { return { form: previewForm(source, target, destination, mappings), error: "" }; }
@@ -97,7 +98,6 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     setTargetField("");
     setSourceField("");
     setMappingSource(false);
-    setSide("source");
     setRule("copy");
     if (!source || !destination) return;
     setError("");
@@ -120,11 +120,6 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   }, [dirty]);
 
   useEffect(() => () => dragCleanup.current?.(), [source, destinationKey]);
-  useEffect(() => {
-    if (!mappedField) return;
-    const timer = window.setTimeout(() => setMappedField(""), 650);
-    return () => window.clearTimeout(timer);
-  }, [mappedField]);
 
   function beginMappingDrag(event: ReactPointerEvent<HTMLButtonElement>, field: string) {
     if (event.button !== 0 || loading || saving || !target) return;
@@ -154,7 +149,6 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         setDraggedField(field);
         setSourceField(field);
         setRule(nextRule);
-        setSide("target");
       }
       ghost.style.transform = `translate(${pointer.clientX + 14}px, ${pointer.clientY - bounds.height / 2}px)`;
       const hovered = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-carry-drop]");
@@ -178,7 +172,6 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
       move(pointer);
       if (ghost && destinationField && apply(destinationField, nextRule, field)) {
         setTargetField(destinationField);
-        setMappedField(destinationField);
       }
       cleanup();
     };
@@ -217,6 +210,12 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     try {
       previewForm(source, target, destination, next);
       setWorking({ ...working, [destinationKey]: next });
+      if (nextRule === "unset") {
+        if (targetField === key) {
+          setTargetField("");
+          setSourceField("");
+        }
+      }
       setError("");
       setMappingSource(false);
       return true;
@@ -279,20 +278,19 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         }}>{tr("common-retry")}</Button>
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
-          <section className={`min-w-0 rounded-md border ${side === "source" ? "border-primary" : ""}`} aria-labelledby="carry-source-heading" onKeyDown={navigateFields}>
+          <section className="min-w-0 rounded-md border" aria-labelledby="carry-source-heading" onKeyDown={navigateFields}>
             <div className="space-y-2 border-b p-3">
               <h3 id="carry-source-heading" className="font-medium">{tr("carry-source")} · {source.tableName}</h3>
-              <Input onFocus={() => setSide("source")} value={sourceQuery} onChange={(event) => setSourceQuery(event.target.value)} placeholder={tr("table-inspect-search")} aria-label={tr("carry-search-source")} />
+              <Input value={sourceQuery} onChange={(event) => setSourceQuery(event.target.value)} placeholder={tr("table-inspect-search")} aria-label={tr("carry-search-source")} />
             </div>
             <div className="max-h-[55dvh] overflow-y-auto p-1">
               {carrySourceFields(source).filter((field) => field.displayName.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())).map((field) => (
-                <button type="button" data-carry-field key={field.dataKey} aria-pressed={sourceField === field.dataKey} disabled={saving || loading} onPointerDown={(event) => beginMappingDrag(event, field.dataKey)} className={`flex w-full min-w-0 items-center gap-3 touch-none select-none cursor-grab active:cursor-grabbing rounded px-3 py-1.5 text-left text-sm transition-colors duration-100 hover:bg-muted ${draggedField === field.dataKey ? "opacity-50" : ""} ${sourceField === field.dataKey ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`} onClick={() => {
+                <button type="button" data-carry-field key={field.dataKey} aria-pressed={highlightedSource === field.dataKey} disabled={saving || loading} onPointerDown={(event) => beginMappingDrag(event, field.dataKey)} className={`flex w-full min-w-0 items-center gap-3 touch-none select-none cursor-grab active:cursor-grabbing rounded px-3 py-1.5 text-left text-sm transition-colors duration-100 hover:bg-muted ${draggedField === field.dataKey ? "opacity-50" : ""} ${highlightedSource === field.dataKey ? "bg-primary/25 ring-2 ring-inset ring-primary" : connectedSources.has(field.dataKey) ? "bg-accent/60 ring-1 ring-inset ring-accent-foreground/25" : ""}`} onClick={() => {
                   if (suppressSourceClick.current) { suppressSourceClick.current = false; return; }
-                  setSide("source");
                   setMappingSource(true);
                   setSourceField(field.dataKey);
                   setRule("copy");
-                  setTargetField(targetPreview.fields.find((item, index) => item.dataKey === field.dataKey && isCarryWritable(targetPreview, index))?.dataKey ?? "");
+                  setTargetField(Object.keys(mappings).find((key) => mappings[key].source === field.dataKey) ?? "");
                 }}>
                   <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="w-32 shrink-0 truncate font-medium" title={field.displayName}>{field.displayName}</span>
@@ -302,19 +300,18 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
               {!carrySourceFields(source).some((field) => field.displayName.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())) && <p className="p-3 text-sm text-muted-foreground">{tr("table-inspect-no-matches")}</p>}
             </div>
           </section>
-          <section className={`min-w-0 rounded-md border ${side === "target" ? "border-primary" : ""}`} aria-labelledby="carry-target-heading" onKeyDown={navigateFields}>
+          <section className="min-w-0 rounded-md border" aria-labelledby="carry-target-heading" onKeyDown={navigateFields}>
             <div className="space-y-2 border-b p-3">
               <h3 id="carry-target-heading" className="font-medium">{tr("carry-new-entry")} · {targetPreview.tableName}</h3>
-              <Input onFocus={() => setSide("target")} value={targetQuery} onChange={(event) => setTargetQuery(event.target.value)} placeholder={tr("table-inspect-search")} aria-label={tr("carry-search-target")} />
+              <Input value={targetQuery} onChange={(event) => setTargetQuery(event.target.value)} placeholder={tr("table-inspect-search")} aria-label={tr("carry-search-target")} />
             </div>
             <div className="max-h-[55dvh] overflow-y-auto p-1">
               {targetPreview.fields.filter((field) => !field.childReference && !field.dataKey.startsWith("__link_display_") && field.displayName.toLocaleLowerCase().includes(targetQuery.toLocaleLowerCase())).map((field) => {
                 const index = targetPreview.fields.findIndex((item) => item.dataKey === field.dataKey);
                 const writable = isCarryWritable(targetPreview, index);
                 const mapping = mappings[field.dataKey];
-                return <div key={field.dataKey} data-carry-drop={writable && !saving && !loading ? field.dataKey : undefined} className={`flex min-w-0 items-center gap-2 rounded border-b pr-3 transition-colors duration-100 last:border-b-0 ${dropField === field.dataKey ? "bg-primary/20 ring-2 ring-inset ring-primary" : mappedField === field.dataKey ? "bg-green-500/20 ring-2 ring-inset ring-green-500" : draggedField && writable ? "bg-primary/5" : ""} ${targetField === field.dataKey ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`}>
-                  <button type="button" data-carry-field aria-pressed={targetField === field.dataKey} disabled={saving || loading || (!writable && !mapping)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50" onClick={() => {
-                    setSide("target");
+                return <div key={field.dataKey} data-carry-drop={writable && !saving && !loading ? field.dataKey : undefined} className={`flex min-w-0 items-center gap-2 rounded border-b pr-3 transition-colors duration-100 last:border-b-0 ${!draggedField && highlightedTarget !== field.dataKey && !saving && !loading && (writable || mapping) ? "hover:bg-muted" : ""} ${dropField === field.dataKey ? "bg-primary/20 ring-2 ring-inset ring-primary" : highlightedTarget === field.dataKey ? "bg-primary/25 ring-2 ring-inset ring-primary" : mapping?.source ? "bg-accent/60 ring-1 ring-inset ring-accent-foreground/25" : ""}`}>
+                  <button type="button" data-carry-field aria-pressed={highlightedTarget === field.dataKey} disabled={saving || loading || (!writable && !mapping)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 text-left text-sm disabled:opacity-50" onClick={() => {
                     setTargetField(field.dataKey);
                     setMappingSource(false);
                     setRule(mapping?.rule ?? "copy");
@@ -328,7 +325,6 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                     <div className="flex shrink-0 items-center gap-2">
                       <Select value={mapping?.rule ?? ""} onValueChange={(value) => {
                         setTargetField(field.dataKey);
-                        setSide("target");
                         const nextRule = value as FieldBehaviour;
                         const from = mappingSource ? sourceField : mapping?.source ?? (destination?.kind === "self" ? field.dataKey : sourceField);
                         setRule(nextRule);
@@ -358,7 +354,6 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
           setSourceField("");
           setTargetField("");
           setRule("copy");
-          setSide("source");
           setError("");
           onCancel();
         }}>{tr("common-cancel")}</Button>
