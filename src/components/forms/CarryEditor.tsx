@@ -54,8 +54,6 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   const [reload, setReload] = useState(0);
   const sourceRequest = useRef(0);
   const targetRequest = useRef(0);
-  const sourceSearch = useRef<HTMLInputElement>(null);
-  const targetSearch = useRef<HTMLInputElement>(null);
   const dirty = carryRulesFingerprint(working) !== carryRulesFingerprint(saved);
   const destinations = useMemo(() => source ? carryDestinations(source) : [], [source]);
   const destination = destinations.find((item) => item.key === destinationKey);
@@ -203,7 +201,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
           <section className={`min-w-0 rounded-md border ${side === "source" ? "border-primary" : ""}`} aria-labelledby="carry-source-heading" onKeyDown={navigateFields}>
             <div className="space-y-2 border-b p-3">
               <h3 id="carry-source-heading" className="font-medium">{tr("carry-source")} · {source.tableName}</h3>
-              <Input ref={sourceSearch} onFocus={() => setSide("source")} value={sourceQuery} onChange={(event) => setSourceQuery(event.target.value)} placeholder={tr("table-inspect-search")} aria-label={tr("carry-search-source")} />
+              <Input onFocus={() => setSide("source")} value={sourceQuery} onChange={(event) => setSourceQuery(event.target.value)} placeholder={tr("table-inspect-search")} aria-label={tr("carry-search-source")} />
             </div>
             <div className="max-h-[55dvh] overflow-y-auto p-1">
               {carrySourceFields(source).filter((field) => field.displayName.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())).map((field) => (
@@ -213,7 +211,6 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                   setSourceField(field.dataKey);
                   setRule("copy");
                   setTargetField(targetPreview.fields.find((item, index) => item.dataKey === field.dataKey && isCarryWritable(targetPreview, index))?.dataKey ?? "");
-                  targetSearch.current?.focus();
                 }}>
                   <span className="w-32 shrink-0 truncate font-medium" title={field.displayName}>{field.displayName}</span>
                   <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)]}>{source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] || "—"}</span>
@@ -225,7 +222,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
           <section className={`min-w-0 rounded-md border ${side === "target" ? "border-primary" : ""}`} aria-labelledby="carry-target-heading" onKeyDown={navigateFields}>
             <div className="space-y-2 border-b p-3">
               <h3 id="carry-target-heading" className="font-medium">{tr("carry-new-entry")} · {targetPreview.tableName}</h3>
-              <Input ref={targetSearch} onFocus={() => setSide("target")} value={targetQuery} onChange={(event) => setTargetQuery(event.target.value)} placeholder={tr("table-inspect-search")} aria-label={tr("carry-search-target")} />
+              <Input onFocus={() => setSide("target")} value={targetQuery} onChange={(event) => setTargetQuery(event.target.value)} placeholder={tr("table-inspect-search")} aria-label={tr("carry-search-target")} />
             </div>
             <div className="max-h-[55dvh] overflow-y-auto p-1">
               {targetPreview.fields.filter((field) => !field.childReference && !field.dataKey.startsWith("__link_display_") && field.displayName.toLocaleLowerCase().includes(targetQuery.toLocaleLowerCase())).map((field) => {
@@ -239,7 +236,6 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                     if (mappingSource && writable) {
                       if (apply(field.dataKey)) {
                         setSide("source");
-                        sourceSearch.current?.focus();
                       }
                     } else {
                       setMappingSource(false);
@@ -280,7 +276,6 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         <Button variant="outline" size="sm" onClick={() => {
           const nextSide = side === "source" ? "target" : "source";
           setSide(nextSide);
-          (nextSide === "source" ? sourceSearch : targetSearch).current?.focus();
         }} disabled={loading || saving || !target}>{tr("carry-switch-side")}</Button>
         <Select value={rule} onValueChange={(value) => {
           const next = value as FieldBehaviour;
