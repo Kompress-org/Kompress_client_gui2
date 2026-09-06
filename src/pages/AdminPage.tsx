@@ -492,7 +492,7 @@ export default function AdminPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-3 px-4">
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {columnsLoading ? (
                   <Skeleton className="min-h-[180px] w-full" />
                 ) : !selectedTable ? (
@@ -506,11 +506,11 @@ export default function AdminPage() {
                 ) : (
                   <>
                     {userColumns.length > 0 && (
-                      <div className="space-y-1.5">
+                      <div className="flex flex-1 flex-col gap-1.5">
                         <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                           {tr("gui-user-columns")}
                         </div>
-                        <div className="max-h-[180px] divide-y overflow-auto rounded-md border">
+                        <div className="flex-1 divide-y overflow-auto rounded-md border">
                           {userColumns.map((c) => (
                             <div
                               key={c.name}

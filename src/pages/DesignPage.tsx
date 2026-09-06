@@ -28,6 +28,7 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 import { expandedRemovalIds } from "@/lib/columnRemoval";
+import { blueprintTables } from "@/lib/blueprintTables";
 
 type DetailColumn = {
   column_id: string;
@@ -165,6 +166,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [copyError, setCopyError] = useState("");
   const [copySuccess, setCopySuccess] = useState<{ source: string; target: string; count: number; scripts: number; warnings: string } | null>(null);
   const [blueprintJson, setBlueprintJson] = useState("");
+  const blueprintTableRows = useMemo(() => blueprintTables(blueprintJson), [blueprintJson]);
   const [blueprintFile, setBlueprintFile] = useState("");
   const [blueprintTarget, setBlueprintTarget] = useState(profile);
   const [blueprintPlan, setBlueprintPlan] = useState<any | null>(null);
@@ -1308,6 +1310,18 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
   }
 
+  function removeBlueprintTable(index: number) {
+    if (busy) return;
+    const row = blueprintTableRows[index];
+    if (!row || row.blockers.length > 0) return;
+    const blueprint = JSON.parse(blueprintJson);
+    blueprint.tables.splice(index, 1);
+    setBlueprintJson(JSON.stringify(blueprint));
+    setBlueprintPlan(null);
+    setBlueprintImportError("");
+    setBlueprintImportSuccess("");
+  }
+
   async function preflightBlueprint() {
     if (!blueprintJson || blueprintTarget === "global" || !/^[a-z][a-z0-9_]*$/.test(blueprintTarget)) {
       setBlueprintImportError(tr("blueprint-target-error"));
@@ -2287,6 +2301,29 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   {tr("blueprint-preflight")}
                 </Button>
               </div>
+              {blueprintTableRows.length > 0 && (
+                <div className="space-y-2 rounded-md border p-3">
+                  <p className="text-sm font-medium">{tr("blueprint-tables")}</p>
+                  <p className="text-sm text-muted-foreground">{tr("blueprint-remove-hint")}</p>
+                  <div className="max-h-64 space-y-2 overflow-y-auto">
+                    {blueprintTableRows.map(({ table: importedTable, blockers }, index) => (
+                      <div key={`${importedTable.global}-${importedTable.name}`} className="flex items-center justify-between gap-3 rounded bg-muted/30 p-2">
+                        <div className="min-w-0 text-sm">
+                          <p className="break-all">{importedTable.name}{importedTable.global ? " (global)" : ""}</p>
+                          {blockers.length > 0 && (
+                            <p className="text-muted-foreground">{tr("blueprint-remove-blocked", { dependencies: blockers.join(", ") })}</p>
+                          )}
+                        </div>
+                        <Button variant="outline" size="sm" disabled={busy || blockers.length > 0}
+                          aria-label={tr("blueprint-remove-table", { table: importedTable.name })}
+                          onClick={() => removeBlueprintTable(index)}>
+                          <Trash2 className="h-4 w-4" />{tr("common-remove")}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {blueprintPlan && (
                 <div className="space-y-2 rounded-md border p-3">
                   <div className="flex items-center justify-between gap-2">
