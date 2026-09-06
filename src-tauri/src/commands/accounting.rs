@@ -73,8 +73,8 @@ pub async fn configure_accounting_period(state: State<'_, AppState>, profile_nam
 }
 
 #[tauri::command]
-pub async fn close_accounting_period(state: State<'_, AppState>, period_id: String) -> Result<serde_json::Value, String> {
-  let response = client(&state)?.close_accounting_period(positive_id(&period_id, "period id")?).await.map_err(crate::commands::command_error)?;
+pub async fn close_accounting_period(state: State<'_, AppState>, period_id: String, revaluation_preview: String) -> Result<serde_json::Value, String> {
+  let response = client(&state)?.close_accounting_period(positive_id(&period_id, "period id")?, revaluation_preview).await.map_err(crate::commands::command_error)?;
   json_with_string_ids(response)
 }
 
@@ -103,8 +103,8 @@ pub async fn list_accounting_periods(state: State<'_, AppState>, profile_name: S
 }
 
 #[tauri::command]
-pub async fn list_period_balances(state: State<'_, AppState>, period_id: String) -> Result<serde_json::Value, String> {
-  let response = client(&state)?.list_period_balances(positive_id(&period_id, "period id")?).await.map_err(crate::commands::command_error)?;
+pub async fn list_period_balances(state: State<'_, AppState>, period_id: String, preview_revaluation: bool) -> Result<serde_json::Value, String> {
+  let response = client(&state)?.list_period_balances(positive_id(&period_id, "period id")?, preview_revaluation).await.map_err(crate::commands::command_error)?;
   json_with_string_ids(response)
 }
 

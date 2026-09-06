@@ -248,12 +248,12 @@ export const api = {
     invoke<{ journals: UnbalancedJournal[]; total_unbalanced_count: number; next_page_token: string }>("list_unbalanced_journals", { profileName, pageSize, pageToken, currency }),
   configureAccountingPeriod: (profileName: string, periodStart: string, previousPeriodId: string | null, periodType: number, periodEnd: string) =>
     invoke<AccountingPeriod>("configure_accounting_period", { profileName, periodStart, previousPeriodId, periodType, periodEnd }),
-  closeAccountingPeriod: (periodId: string) => invoke<AccountingPeriod>("close_accounting_period", { periodId }),
+  closeAccountingPeriod: (periodId: string, revaluationPreview: string) => invoke<AccountingPeriod>("close_accounting_period", { periodId, revaluationPreview }),
   reopenAccountingPeriod: (periodId: string) => invoke<AccountingPeriod>("reopen_accounting_period", { periodId }),
   approveProfile: (profileName: string) => invoke<ProfileApproval>("approve_profile", { profileName }),
   getProfileApproval: (profileName: string) => invoke<ProfileApproval>("get_profile_approval", { profileName }),
   listAccountingPeriods: (profileName: string) => invoke<{ periods: AccountingPeriod[] }>("list_accounting_periods", { profileName }),
-  listPeriodBalances: (periodId: string) => invoke<{ balances: PeriodBalance[]; denomination_balances: PeriodDenominationBalance[] }>("list_period_balances", { periodId }),
+  listPeriodBalances: (periodId: string, previewRevaluation = false) => invoke<{ balances: PeriodBalance[]; denomination_balances: PeriodDenominationBalance[]; revaluation_preview: string }>("list_period_balances", { periodId, previewRevaluation }),
   getTrialBalance: (periodId: string) => invoke<TrialBalance>("get_trial_balance", { periodId }),
   generateAccountingTransfer: (profileName: string, tableName: string, sourcePeriodId: string, targetPeriodId: string) =>
     invoke<AccountingTransferResult>("generate_accounting_transfer", { profileName, tableName, sourcePeriodId, targetPeriodId }),

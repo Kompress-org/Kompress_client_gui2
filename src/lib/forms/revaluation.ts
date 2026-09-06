@@ -1,0 +1,41 @@
+export type Revaluation = {
+  rule: {
+    account: string;
+    currency: string;
+    adjustment_account: string;
+    gain_account: string;
+    loss_account: string;
+  };
+  quantity: string;
+  book_currency: string;
+  previous_book_value: string;
+  closing_value: string;
+  difference: string;
+  basis_date: string;
+  rate_date: string;
+  rate_source: string;
+};
+
+export function revaluationEntries(value: Revaluation): { debit: string; credit: string; amount: string } | null {
+  if (!/^-?\d+(\.\d+)?$/.test(value.difference)) throw new Error("Invalid revaluation amount");
+  if (/^-?0+(\.0+)?$/.test(value.difference)) return null;
+  const loss = value.difference.startsWith("-");
+  return {
+    debit: loss ? value.rule.loss_account : value.rule.adjustment_account,
+    credit: loss ? value.rule.adjustment_account : value.rule.gain_account,
+    amount: loss ? value.difference.slice(1) : value.difference,
+  };
+}
+
+export const revaluationChoices: Record<string, { value: string; labelKey: string }[]> = {
+  account_revaluation_policy: [
+    { value: "", labelKey: "accounting-fx-policy-none" },
+    { value: "official", labelKey: "accounting-fx-policy-official" },
+    { value: "saved_custom", labelKey: "accounting-fx-policy-custom" },
+  ],
+  account_revaluation_period: [
+    { value: "", labelKey: "accounting-fx-period-year" },
+    { value: "year", labelKey: "accounting-fx-period-year" },
+    { value: "period", labelKey: "accounting-fx-period-all" },
+  ],
+};

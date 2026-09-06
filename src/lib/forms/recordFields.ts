@@ -45,7 +45,8 @@ export function buildRecordFieldDefinitions(
     // path (for example 4000/15). The server resolves that text to account_id;
     // treating it as an ordinary link would leak the internal ID and make the
     // form depend on search access to ledger_accounts.
-    const isAccountPath = isLink && isAccountingAccountPath(logicalType, generatedFrom);
+    const isAccountPath = (isLink && isAccountingAccountPath(logicalType, generatedFrom))
+      || ["account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss"].includes(logicalType.toLowerCase());
     if (isLink && column.name === "segment") continue;
     const linkTargetTable = isLink && !isAccountPath ? logicalType.trim().slice(5, -1).toLowerCase() : undefined;
     const linkTargetDetail = linkTargetTable
@@ -63,7 +64,7 @@ export function buildRecordFieldDefinitions(
       originalDisplayName: column.name,
       displayName: isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
       dataKey: column.name,
-      dataType: column.data_type ?? logicalType ?? "text",
+      dataType: logicalType.toLowerCase().startsWith("account_revaluation_") || logicalType.toLowerCase() === "account_currency" ? logicalType.toLowerCase() : column.data_type ?? logicalType ?? "text",
       isLink: isLink && !isAccountPath,
       isAccountPath,
       isComputed,

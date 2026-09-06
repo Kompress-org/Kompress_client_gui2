@@ -46,6 +46,7 @@ import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
 import { RecordTabs } from "@/components/records/RecordTabs";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
+import { revaluationChoices } from "@/lib/forms/revaluation";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { tableCapabilities } from "@/lib/authz";
 
@@ -2116,7 +2117,18 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                         </div>
 
                         <div className="record-field-value min-w-0 space-y-1.5 px-3 sm:px-4">
-                          {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isAccountPath ? (
+                          {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && revaluationChoices[f.def.dataType] ? (
+                            <select
+                              className="w-full rounded border bg-background p-2"
+                              aria-label={f.def.originalDisplayName}
+                              value={f.value}
+                              onChange={(event) => updateField(f.def.dataKey, event.target.value)}
+                              autoFocus
+                              data-record-field-editor
+                            >
+                              {revaluationChoices[f.def.dataType].map((choice) => <option key={choice.value} value={choice.value}>{tr(choice.labelKey)}</option>)}
+                            </select>
+                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isAccountPath ? (
                             <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
                               <AccountPathInput
                                 profile={profile}

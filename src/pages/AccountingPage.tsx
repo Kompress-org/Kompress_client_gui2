@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
+import { revaluationEntries, type Revaluation } from "@/lib/forms/revaluation";
 import { translateError, useTranslation } from "@/i18n";
 import { accountingTransferTableNames, canClosePeriod, canReopenPeriod, newestPeriod, OPENING_FINAL, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, validPeriodInput, type AccountingPeriod, type AccountingStatus, type AccountingTransferResult, type AccountingTransferTable, type JournalSummary, type OpeningBalanceResponse, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance, type UnbalancedJournal } from "@/lib/accounting";
 import { canManage as canManageResource, canManageAccounting, canReadJournal, permissionsPermit, permitsTable, STRUCT_TABLE } from "@/lib/authz";
@@ -91,6 +92,25 @@ export default function AccountingPage() {
   const [sourceAccount, setSourceAccount] = useState("");
   const [targetAccount, setTargetAccount] = useState("");
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [revaluationPreview, setRevaluationPreview] = useState<string | null>(null);
+  const [revaluationRows, setRevaluationRows] = useState<Revaluation[]>([]);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setRevaluationPreview(null);
+    setRevaluationRows([]);
+    if (confirmAction?.kind !== "close") return;
+    setError("");
+    void api.listPeriodBalances(confirmAction.period.id, true).then((result) => {
+      if (cancelled) return;
+      const rows: Revaluation[] = JSON.parse(result.revaluation_preview);
+      if (!Array.isArray(rows)) throw new Error("Invalid revaluation preview");
+      rows.forEach(revaluationEntries);
+      setRevaluationRows(rows);
+      setRevaluationPreview(result.revaluation_preview);
+    }).catch((cause) => { if (!cancelled) setError(accountingError(cause)); });
+    return () => { cancelled = true; };
+  }, [confirmAction, previewAttempt]);
   const [reportMode, setReportMode] = useState<ReportMode>("trial");
   const [activeTab, setActiveTab] = useState("periods");
   const loadSequence = useRef(0);
@@ -294,7 +314,8 @@ export default function AccountingPage() {
     setError("");
     try {
       if (confirmAction.kind === "close") {
-        await api.closeAccountingPeriod(confirmAction.period.id);
+        if (revaluationPreview === null) return;
+        await api.closeAccountingPeriod(confirmAction.period.id, revaluationPreview);
         setNotice(t("accounting-period-closed"));
       } else if (confirmAction.kind === "reopen") {
         await api.reopenAccountingPeriod(confirmAction.period.id);
@@ -709,6 +730,28 @@ export default function AccountingPage() {
             <DialogTitle>{confirmationCopy(confirmAction, profile, t).title}</DialogTitle>
             <DialogDescription>{confirmationCopy(confirmAction, profile, t).description}</DialogDescription>
           </DialogHeader>
+          {confirmAction?.kind === "close" && (
+            <div className="max-h-80 space-y-3 overflow-auto text-sm">
+              <p>{t("accounting-fx-close-explanation")}</p>
+              {revaluationPreview === null && !error && <p>{t("accounting-fx-loading")}</p>}
+              {revaluationPreview !== null && revaluationRows.length === 0 && <p>{t("accounting-fx-none")}</p>}
+              {revaluationRows.map((row) => {
+                const entry = revaluationEntries(row);
+                return <div key={row.rule.account} className="rounded border p-3">
+                  <p className="font-medium">{row.rule.account}: {row.quantity} {row.rule.currency}</p>
+                  <p>{t("accounting-fx-book-value", { amount: row.previous_book_value, currency: row.book_currency })}</p>
+                  <p>{t("accounting-fx-closing-value", { date: row.basis_date, amount: row.closing_value, currency: row.book_currency })}</p>
+                  {row.rate_date && <p>{t("accounting-fx-rate", { source: row.rate_source, date: row.rate_date })}</p>}
+                  {entry ? <>
+                    <p>{t("accounting-debit")} {entry.debit}: {entry.amount} {row.book_currency}</p>
+                    <p>{t("accounting-credit")} {entry.credit}: {entry.amount} {row.book_currency}</p>
+                  </> : <p>{t("accounting-fx-no-adjustment")}</p>}
+                </div>;
+              })}
+              <Button variant="outline" disabled={busy} onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>{t("accounting-fx-refresh")}</Button>
+            </div>
+          )}
+          {confirmAction?.kind === "reopen" && <p className="text-sm">{t("accounting-fx-reopen-explanation")}</p>}
           {error && (
             <p role="alert" className="text-sm text-destructive">{error}</p>
           )}
@@ -718,7 +761,7 @@ export default function AccountingPage() {
             </Button>
             <Button
               variant={confirmAction?.kind === "approve" || confirmAction?.kind === "unmap" ? "destructive" : "default"}
-              disabled={busy}
+              disabled={busy || (confirmAction?.kind === "close" && revaluationPreview === null)}
               onClick={() => void performConfirmedAction()}
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}

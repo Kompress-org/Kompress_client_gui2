@@ -41,7 +41,7 @@ const TYPE_DISPLAY_ORDER = [
 ];
 
 const PROFILE_ONLY_TYPES = ["account", "accounting", "accounting_transfer"];
-const ACCOUNTING_TYPES = ["account", "accounting", "accounting_transfer", "account_group", "account_balance_side", "account_statement_class"];
+const ACCOUNTING_TYPES = ["account", "accounting", "accounting_transfer", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period"];
 
 function isAutomaticallyIndexedFieldType(fieldType: unknown) {
   const normalized = String(fieldType ?? "").trim().toLowerCase();
