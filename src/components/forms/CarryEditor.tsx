@@ -322,9 +322,9 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                   }}>
                     <span className="w-32 shrink-0 truncate font-medium" title={`${field.displayName}${!writable ? ` · ${tr("carry-locked")}` : ""}`}>{field.displayName}{!writable && ` · ${tr("carry-locked")}`}</span>
                     <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={mapping ? `${describeFieldBehaviour(mapping.rule)} · ${ruleExample(mapping.rule)}` : tr("carry-example-unset")}>{targetPreview.values[index] || (mapping ? ruleExample(mapping.rule) : tr("carry-example-unset"))}</span>
-                    {mapping && <span className="max-w-28 truncate text-xs text-primary" title={`${mapping.source ? `← ${mapping.source} · ` : ""}${tr(RULE_KEYS[mapping.rule])}`}>{mapping.source ? `← ${mapping.source} · ` : ""}{tr(RULE_KEYS[mapping.rule])}</span>}
+                    {mapping?.source && <span className="max-w-48 truncate text-xs text-primary" title={`${mapping.source} → ${field.dataKey}`}>{mapping.source} → {field.dataKey}</span>}
                   </button>
-                  {(writable || mapping) && (
+                  {mapping && (
                     <div className="flex shrink-0 items-center gap-2">
                       <Select value={mapping?.rule ?? ""} onValueChange={(value) => {
                         setTargetField(field.dataKey);
@@ -336,7 +336,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                         apply(field.dataKey, nextRule, from);
                       }} disabled={saving || loading}>
                         <SelectTrigger className="h-8 w-36" aria-label={`${field.displayName}: ${tr("carry-rule")}`}><SelectValue placeholder={tr("carry-no-rule")}>{mapping ? tr(RULE_KEYS[mapping.rule]) : tr("carry-no-rule")}</SelectValue></SelectTrigger>
-                        <SelectContent>{RULES.filter((value) => value === "unset" ? !!mapping : writable).map((value) => <SelectItem key={value} value={value} textValue={tr(RULE_KEYS[value])}><span>{tr(RULE_KEYS[value])}</span><span className="ml-2 text-xs text-muted-foreground">{ruleExample(value)}</span></SelectItem>)}</SelectContent>
+                        <SelectContent>{RULES.filter((value) => writable && value !== "clear" && value !== "unset").map((value) => <SelectItem key={value} value={value} textValue={tr(RULE_KEYS[value])}><span>{tr(RULE_KEYS[value])}</span><span className="ml-2 text-xs text-muted-foreground">{ruleExample(value)}</span></SelectItem>)}</SelectContent>
                       </Select>
                       {mapping && <Button variant="ghost" size="sm" disabled={saving || loading} onClick={() => apply(field.dataKey, "unset")}>{tr("carry-rule-remove")}</Button>}
                     </div>
