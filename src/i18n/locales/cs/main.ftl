@@ -3046,3 +3046,10 @@ accounting-fx-rate = Kurz: { $source }, { $date }
 accounting-fx-no-adjustment = Přecenění není potřeba.
 accounting-fx-refresh = Přepočítat kurzové rozdíly
 accounting-fx-reopen-explanation = Vygenerované kurzové rozdíly se stornují. Při opětovném uzavření se vypočítají z opravených zůstatků.
+
+accounting-fx-mode-unconfigured = Vyberte režim
+accounting-fx-mode-manual = Ručně
+accounting-fx-mode-automatic = Automaticky
+accounting-fx-mode-not-applicable = Neuplatňuje se
+accounting-fx-rules-help = Vyberte režim pro každý účet v cizí měně. Automatický režim vyžaduje odkazy na účty přecenění, zisku a ztráty a pravidlo kurzu. Neuplatňuje se vyžaduje důvod. Uzavření je zablokováno, dokud každý účet v cizí měně nemá nastavený režim.
+accounting-fx-account-help = Pro účet v cizí měně přidejte nastavení do currency_revaluation_rules: Ručně, Automaticky nebo Neuplatňuje se. Období nelze uzavřít, dokud nastavení chybí.

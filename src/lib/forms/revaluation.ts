@@ -28,6 +28,12 @@ export function revaluationEntries(value: Revaluation): { debit: string; credit:
 }
 
 export const revaluationChoices: Record<string, { value: string; labelKey: string }[]> = {
+  account_revaluation_mode: [
+    { value: "", labelKey: "accounting-fx-mode-unconfigured" },
+    { value: "manual", labelKey: "accounting-fx-mode-manual" },
+    { value: "automatic", labelKey: "accounting-fx-mode-automatic" },
+    { value: "not_applicable", labelKey: "accounting-fx-mode-not-applicable" },
+  ],
   account_revaluation_policy: [
     { value: "", labelKey: "accounting-fx-policy-none" },
     { value: "official", labelKey: "accounting-fx-policy-official" },

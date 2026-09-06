@@ -1747,6 +1747,12 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         </div>
       </div>
 
+      {(table === "currency_revaluation_rules" || form.fields.some((field) => field.dataType === "account_currency")) && (
+        <div className="border-b px-4 py-3 text-sm text-muted-foreground">
+          {tr(table === "currency_revaluation_rules" ? "accounting-fx-rules-help" : "accounting-fx-account-help")}
+        </div>
+      )}
+
       {!viewingArchived && (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) && (
         <Alert className="border-warning/30 bg-warning/10">
           <AlertDescription className="text-xs">

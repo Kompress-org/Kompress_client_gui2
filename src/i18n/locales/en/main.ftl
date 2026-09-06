@@ -3028,3 +3028,10 @@ accounting-fx-rate = Rate: { $source }, { $date }
 accounting-fx-no-adjustment = No adjustment needed.
 accounting-fx-refresh = Refresh adjustments
 accounting-fx-reopen-explanation = Generated currency adjustments will be reversed. Closing again calculates new adjustments from the corrected balances.
+
+accounting-fx-mode-unconfigured = Choose a mode
+accounting-fx-mode-manual = Manual
+accounting-fx-mode-automatic = Automatic
+accounting-fx-mode-not-applicable = Not applicable
+accounting-fx-rules-help = Choose a decision for each foreign-currency account. Automatic requires adjustment, gain and loss account links and a rate policy. Not applicable requires a reason. Closing is blocked until every foreign-currency account has a decision.
+accounting-fx-account-help = For a foreign-currency account, add its decision in currency_revaluation_rules: Manual, Automatic, or Not applicable. The period cannot close while a decision is missing.

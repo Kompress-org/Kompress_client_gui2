@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { revaluationEntries, type Revaluation } from "./revaluation.ts";
+import { revaluationChoices, revaluationEntries, type Revaluation } from "./revaluation.ts";
 
 const value = { rule: { adjustment_account: "bank-adjustment", gain_account: "fx-gain", loss_account: "fx-loss" } } as Revaluation;
 
@@ -13,4 +13,10 @@ test("revaluation selects configured gain/loss accounts without losing decimal p
 test("revaluation omits zero postings and rejects malformed amounts", () => {
   assert.equal(revaluationEntries({ ...value, difference: "-0.00" }), null);
   assert.throws(() => revaluationEntries({ ...value, difference: "NaN" }));
+});
+
+test("revaluation mode starts unconfigured and offers three explicit decisions", () => {
+  assert.deepEqual(revaluationChoices.account_revaluation_mode.map((choice) => choice.value), [
+    "", "manual", "automatic", "not_applicable",
+  ]);
 });
