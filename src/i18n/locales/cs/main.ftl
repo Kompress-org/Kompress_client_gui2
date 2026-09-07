@@ -3060,3 +3060,12 @@ accounting-fx-mode-automatic = Automaticky
 accounting-fx-mode-not-applicable = Neuplatňuje se
 accounting-fx-rules-help = Vyberte režim pro každý účet v cizí měně. Automatický režim vyžaduje odkazy na účty přecenění, zisku a ztráty a pravidlo kurzu. Neuplatňuje se vyžaduje důvod. Uzavření je zablokováno, dokud každý účet v cizí měně nemá nastavený režim.
 accounting-fx-account-help = Pro účet v cizí měně přidejte nastavení do currency_revaluation_rules: Ručně, Automaticky nebo Neuplatňuje se. Období nelze uzavřít, dokud nastavení chybí.
+
+blueprint-review-description = Vyberte plán a potom každou tabulku otevřete ve formuláři Vytvořit tabulku, zkontrolujte její nastavení a vytvořte ji.
+blueprint-invalid-draft = Tento soubor není podporovaný plán profilu.
+blueprint-create-scope = Vyplní se stávající formulář Vytvořit tabulku. Skripty, vlastní validace, nastavení faktur a vztahy rodin tabulek vyžadují samostatné nastavení.
+blueprint-create-dependencies = Požadované tabulky (pokud chybí, vytvořte je nejprve): { $tables }
+blueprint-created-table = Vytvořeno: { $table }
+blueprint-open-create-table = Otevřít ve Vytvořit tabulku
+blueprint-return = Zpět na plán
+blueprint-draft-unsupported = Tato nastavení nelze načíst do aktuálního formuláře Vytvořit tabulku:

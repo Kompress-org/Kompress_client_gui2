@@ -1,5 +1,9 @@
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { blueprintTableDraft, type BlueprintSource } from "@/lib/blueprintDraft";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -49,7 +53,16 @@ function isAutomaticallyIndexedFieldType(fieldType: unknown) {
 }
 
 export default function BuilderPage() {
+  const location = useLocation();
+  return <TableBuilder key={location.key} initialSource={location.state?.blueprintSource} tableIndex={location.state?.blueprintTableIndex} />;
+}
+
+function TableBuilder({ initialSource, tableIndex }: { initialSource?: BlueprintSource; tableIndex?: number }) {
   const ws = useWorkspace();
+  const navigate = useNavigate();
+  const [blueprintSource, setBlueprintSource] = useState(initialSource);
+  const [blueprintError, setBlueprintError] = useState("");
+  const [generatedIndexes, setGeneratedIndexes] = useState<string[]>([]);
   const [tableName, setTableName] = useState("");
   const [profile, setProfile] = useState(ws.selectedProfile || "");
   const [global, setGlobal] = useState(false);
@@ -162,11 +175,38 @@ export default function BuilderPage() {
       const profs: string[] = (tree.profiles ?? []).map((p: any) => p.name).sort();
       setProfiles(profs);
       setSharedProfileName(String(tree.shared_profile_name ?? tree.sharedProfileName ?? ""));
-      if (!profile && profs[0]) setProfile(profs[0]);
+      if (!initialSource && !profile && profs[0]) setProfile(profs[0]);
       const srcs: string[] = (sources.sources ?? []).map((s: any) => s.id ?? s).sort();
       setRateSources(srcs);
       if (!rateSource && srcs[0]) setRateSource(srcs[0]);
-    } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
+      if (initialSource && tableIndex !== undefined) {
+        const draft = blueprintTableDraft(initialSource.blueprint, tableIndex, meta);
+        const target = initialSource.target || ws.selectedProfile || profs[0] || "";
+        setTableName(draft.tableName);
+        setGlobal(draft.global);
+        setProfile(target === "global" ? "" : target);
+        setNewProfile(!draft.global && !profs.includes(target));
+        setNewProfileName(target === "global" ? "" : target);
+        setColumns(draft.columns);
+        setGeneratedAliases(draft.generatedAliases);
+        setGeneratedIndexes(draft.generatedIndexes);
+        setRowDisplayColumns(draft.rowDisplayColumns);
+        const settings = initialSource.blueprint.profile;
+        setAccountingCurrency(settings.accounting_currency || "EUR");
+        setRateSource(settings.enabled_rate_sources?.[0] || srcs[0] || "");
+        setForeignCurrencies([...new Set<string>((settings.foreign_currency_defaults ?? []).map((entry: any) => String(entry.currency)))]);
+      }
+    } catch (e: any) {
+      const message = e instanceof Error && e.message === "blueprint-draft-unsupported"
+        ? `${tr("blueprint-draft-unsupported")} ${String(e.cause ?? "")}` : translateError(e);
+      if (initialSource) setBlueprintError(message);
+      else showErrorDialog(message);
+    } finally { setBusy(false); }
+  }
+
+  function returnToBlueprint() {
+    if (!blueprintSource || !confirmDiscardUnsavedChanges()) return;
+    navigate(blueprintSource.returnTo, { state: { blueprintSource } });
   }
 
   function stageColumn() {
@@ -229,6 +269,7 @@ export default function BuilderPage() {
     const nextName = alias.trim() || source;
     setGeneratedAliases((current) => ({ ...current, [source]: alias }));
     setRowDisplayColumns((current) => current.map((name) => name === previousName ? nextName : name));
+    setGeneratedIndexes((current) => current.map((name) => name === previousName ? nextName : name));
   }
 
   function rowDisplayNamesFor(draftColumns: any[]) {
@@ -260,6 +301,7 @@ export default function BuilderPage() {
     if (removedColumn.name === pendingFromLink) { setPendingFromLink(""); setPendingFromSource(""); }
     setGeneratedAliases((current) => Object.fromEntries(Object.entries(current).filter(([source]) => !removedAliasSources.includes(source))));
     setRowDisplayColumns((current) => current.filter((column) => available.has(column)));
+    setGeneratedIndexes((current) => current.filter((column) => available.has(column)));
   }
 
   function toggleColumnIndex(index: number) {
@@ -290,7 +332,7 @@ export default function BuilderPage() {
       const res = await api.createTable({
         table_name: tableName.trim(),
         columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: 0 as const }),
-        indexes: columns.filter((c) => c.indexed).map((c) => c.name),
+        indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
         accounting_currency: newProfile ? acctCurr : "",
@@ -301,7 +343,11 @@ export default function BuilderPage() {
       });
       if (res.success) {
         const name = tableName.trim();
-        setColumns([]); setGeneratedAliases({}); setRowDisplayColumns([]); setTableName(""); setCreatedTable(name);
+        if (blueprintSource && tableIndex !== undefined) {
+          setBlueprintSource({ ...blueprintSource, target: global ? blueprintSource.target : effProfile,
+            created: { ...blueprintSource.created, [tableIndex]: { name, profile: effProfile, global } } });
+        }
+        setColumns([]); setGeneratedAliases({}); setGeneratedIndexes([]); setRowDisplayColumns([]); setTableName(""); setCreatedTable(name);
       } else showErrorDialog(res.sql || tr("ui-the-backend-refused-the-table"));
     } catch (e: any) { showErrorDialog(translateError(e)); } finally { setBusy(false); }
   }
@@ -338,13 +384,18 @@ export default function BuilderPage() {
   const pendingGroupPlaceholder = pendingType === "gtin" ? tr("td-choose-gtin-length") : pendingType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
 
   return (
-    <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden pb-6">
+    <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden pb-6" data-dirty={!!blueprintSource && (columns.length > 0 || !!tableName)}>
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("builder-create-table")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {tr("gui-port-of-the-slint-builder-shared-global-new-profile-and")}
         </p>
       </div>
+      {blueprintSource && <div className="space-y-3">
+        <Button variant="outline" disabled={busy} onClick={returnToBlueprint}>{tr("blueprint-return")}</Button>
+        <p className="text-sm text-muted-foreground">{tr("blueprint-create-scope")}</p>
+      </div>}
+      {blueprintError && <Alert variant="destructive"><AlertDescription>{blueprintError}</AlertDescription></Alert>}
       <Card>
         <CardHeader className="pb-5">
           <CardTitle>{tr("builder-table-details")}</CardTitle>
@@ -808,7 +859,16 @@ export default function BuilderPage() {
                     <span className="min-w-0 w-full break-words text-muted-foreground sm:w-[200px]">
                       {generated.field_type ?? generated.fieldType}
                     </span>
-                    <span className="text-muted-foreground sm:w-[170px]">—</span>
+                    <span className="sm:w-[170px]">
+                      {isAutomaticallyIndexedFieldType(generated.field_type ?? generated.fieldType) ? (
+                        <Badge variant="secondary">{tr("td-indexed-automatically-tag")}</Badge>
+                      ) : (
+                        <Label className="flex cursor-pointer items-center gap-2">
+                          <Checkbox checked={generatedIndexes.includes(generated.name)} onCheckedChange={(value) => setGeneratedIndexes((current) => value ? [...current, generated.name] : current.filter((name) => name !== generated.name))} />
+                          {tr("builder-th-indexed")}
+                        </Label>
+                      )}
+                    </span>
                     <div className="flex flex-1 flex-wrap gap-2">
                       <Badge variant="secondary">
                         {tr("column-flag-generated-from", { source: col.field_type })}
@@ -911,7 +971,7 @@ export default function BuilderPage() {
       </Card>
 
       <div className="flex justify-end">
-        <Button size="lg" disabled={busy} onClick={create} className="w-full px-8 sm:w-auto sm:min-w-44">
+        <Button size="lg" disabled={busy || !!blueprintError} onClick={create} className="w-full px-8 sm:w-auto sm:min-w-44">
           {busy ? tr("msg-creating") : tr("msg-create-table")}
         </Button>
       </div>
@@ -931,7 +991,9 @@ export default function BuilderPage() {
               {createdTable ? tr("builder-table-created-message", { table: createdTable }) : ""}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter showCloseButton />
+          <DialogFooter showCloseButton>
+            {blueprintSource && <Button onClick={returnToBlueprint}>{tr("blueprint-return")}</Button>}
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -3042,3 +3042,12 @@ accounting-fx-mode-automatic = Automatic
 accounting-fx-mode-not-applicable = Not applicable
 accounting-fx-rules-help = Choose a decision for each foreign-currency account. Automatic requires adjustment, gain and loss account links and a rate policy. Not applicable requires a reason. Closing is blocked until every foreign-currency account has a decision.
 accounting-fx-account-help = For a foreign-currency account, add its decision in currency_revaluation_rules: Manual, Automatic, or Not applicable. The period cannot close while a decision is missing.
+
+blueprint-review-description = Choose a blueprint, then open each table in Create table to review its settings and create it.
+blueprint-invalid-draft = This file is not a supported profile blueprint.
+blueprint-create-scope = This fills the existing Create table form. Scripts, custom validations, invoice settings and table-family relationships require separate setup.
+blueprint-create-dependencies = Required tables (create these first if missing): { $tables }
+blueprint-created-table = Created: { $table }
+blueprint-open-create-table = Open in Create table
+blueprint-return = Return to blueprint
+blueprint-draft-unsupported = These settings cannot be loaded into the current Create table form:

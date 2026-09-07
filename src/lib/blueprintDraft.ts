@@ -1,0 +1,149 @@
+export type TableCreationDraft = {
+  tableName: string;
+  global: boolean;
+  columns: Array<{
+    name: string;
+    field_type: string;
+    linked_value: { link_column: string; source_column: string } | null;
+    indexed: boolean;
+    quantity_ledger: boolean;
+    required: boolean;
+    rounded: boolean;
+    currency: string;
+    compound: boolean;
+  }>;
+  generatedAliases: Record<string, string>;
+  generatedIndexes: string[];
+  rowDisplayColumns: string[];
+};
+
+export type BlueprintSource = {
+  blueprint: any;
+  target: string;
+  returnTo: string;
+  created?: Record<number, { name: string; profile: string; global: boolean }>;
+};
+
+export function parseBlueprintDraft(json: string): any {
+  const draft = JSON.parse(json);
+  if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 1
+    || !draft.profile || !Array.isArray(draft.tables)
+    || !Array.isArray(draft.enabled_templates) || !Array.isArray(draft.invoice_bindings)
+    || draft.tables.some((table: any) => !table || typeof table.name !== "string" || typeof table.global !== "boolean"
+      || !Array.isArray(table.columns) || !Array.isArray(table.columns_json)
+      || table.columns.length !== table.columns_json.length
+      || !Array.isArray(table.indexes_json) || !Array.isArray(table.row_display_columns)
+      || [...table.indexes_json, ...table.row_display_columns].some((name) => typeof name !== "string")
+      || !Array.isArray(table.links) || !Array.isArray(table.scripts) || !Array.isArray(table.projections)
+      || table.links.some((link: any) => !link || typeof link.physical_column !== "string" || typeof link.target_table !== "string" || typeof link.target_global !== "boolean")
+      || table.projections.some((projection: any) => !projection || [projection.output_physical_column, projection.link_physical_column, projection.source_physical_column].some((name) => typeof name !== "string"))
+      || table.columns.some((column: any, index: number) => !column
+        || typeof column.physical_name !== "string" || typeof column.display_name !== "string" || typeof column.field_type !== "string"
+        || table.columns_json[index]?.name !== column.display_name))) {
+    throw new Error("blueprint-invalid-draft");
+  }
+  return draft;
+}
+
+export function blueprintTableDependencies(table: any): string[] {
+  return [...new Set<string>(table.links
+    .filter((link: any) => !(link.target_table.toLowerCase() === table.name.toLowerCase() && link.target_global === table.global)
+      && !(table.accounting && link.physical_column === table.accounting.account))
+    .map((link: any) => `${link.target_global ? "global." : ""}${link.target_table}`))];
+}
+
+export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta: Record<string, any>): TableCreationDraft {
+  const table = blueprint.tables[tableIndex];
+  const unsupported = (detail: string): never => { throw new Error("blueprint-draft-unsupported", { cause: detail }); };
+  if (!table) return unsupported("table");
+  const aliases: Record<string, string> = {};
+  const consumed = new Set<string>();
+  const claimedAliases = new Set<string>();
+  const columns: TableCreationDraft["columns"] = [];
+  const mapping = (physical: string): any => table.columns.find((column: any) => column.physical_name === physical) ?? unsupported(physical);
+  const stored = (physical: string): any => table.columns_json[table.columns.findIndex((column: any) => column.physical_name === physical)];
+  const generated = (type: string): any[] => typeMeta[type]?.generated_columns ?? typeMeta[type]?.generatedColumns ?? [];
+  const add = (name: string, fieldType: string, definition: any, linkedValue: TableCreationDraft["columns"][number]["linked_value"] = null) => {
+    const baseType = fieldType.startsWith("link(") ? "link" : fieldType;
+    const meta = typeMeta[baseType];
+    if (!linkedValue && !meta?.declarable) unsupported(`${name}: ${fieldType}`);
+    if (definition.boolean_ledger) unsupported(`${name}: boolean_ledger`);
+    if (definition.rounding != null && definition.rounding !== 0 && definition.rounding !== 1) unsupported(`${name}: rounding`);
+    columns.push({
+      name, field_type: linkedValue ? "" : fieldType, linked_value: linkedValue,
+      indexed: !meta?.compound && baseType !== "account" && baseType !== "link" && table.indexes_json.includes(name), quantity_ledger: !!definition.quantity_ledger,
+      required: !!definition.required, rounded: definition.rounding === 1,
+      currency: linkedValue ? "" : definition.currency ?? "", compound: !linkedValue && !!meta?.compound,
+    });
+  };
+  const alias = (defaultName: string, column: any) => {
+    if (claimedAliases.has(defaultName)) unsupported(defaultName);
+    claimedAliases.add(defaultName);
+    if (defaultName !== column.display_name) aliases[defaultName] = column.display_name;
+    consumed.add(column.physical_name);
+  };
+
+  for (const column of table.columns) {
+    const physical = column.physical_name;
+    if (consumed.has(physical)) continue;
+    if (table.accounting && Object.values(table.accounting).includes(physical)) {
+      const debit = stored(table.accounting.debit);
+      const credit = stored(table.accounting.credit);
+      if (debit.currency !== credit.currency || debit.rounding !== credit.rounding) unsupported("accounting");
+      add("accounting", "accounting", { currency: debit.currency, rounding: debit.rounding });
+      for (const [role, source] of Object.entries(table.accounting)) alias(role, mapping(String(source)));
+      continue;
+    }
+    if (table.accounting_transfer?.columns.includes(physical)) {
+      add("accounting_transfer", "accounting_transfer", {});
+      for (const source of table.accounting_transfer.columns) consumed.add(source);
+      continue;
+    }
+    if (column.generated_from_physical_column) continue;
+    const fieldType = column.field_type.toLowerCase();
+    const accountOwner = table.columns.find((candidate: any) => candidate.field_type.toLowerCase() === "account");
+    if (fieldType === "account_currency" && accountOwner) continue;
+    const projection = table.projections.find((candidate: any) => candidate.output_physical_column === physical);
+    if (projection) {
+      const link = table.links.find((candidate: any) => candidate.physical_column === projection.link_physical_column);
+      if (!link) unsupported(column.display_name);
+      const sourceTable = blueprint.tables.find((candidate: any) => candidate.global === link.target_global && candidate.name.toLowerCase() === link.target_table.toLowerCase());
+      const sourceColumn = sourceTable?.columns.find((candidate: any) => candidate.physical_name === projection.source_physical_column);
+      if (!sourceColumn) unsupported(column.display_name);
+      add(column.display_name, "", stored(physical), { link_column: mapping(projection.link_physical_column).display_name, source_column: sourceColumn.display_name });
+    } else {
+      const link = table.links.find((candidate: any) => candidate.physical_column === physical);
+      add(column.display_name, link ? `link(${link.target_table})` : fieldType, stored(physical));
+    }
+    consumed.add(physical);
+    const companions = table.columns.filter((candidate: any) => candidate.generated_from_physical_column === physical
+      || (fieldType === "account" && candidate.field_type.toLowerCase() === "account_currency"));
+    for (const companion of companions) {
+      const defaults = generated(fieldType).filter((candidate: any) => String(candidate.field_type ?? candidate.fieldType).toLowerCase() === companion.field_type.toLowerCase());
+      if (defaults.length !== 1) unsupported(companion.display_name);
+      const defaultName = String(defaults[0].name);
+      const resolvedName = defaultName.startsWith(`${fieldType}_`) ? `${column.display_name}_${defaultName.slice(fieldType.length + 1)}` : defaultName;
+      alias(resolvedName, companion);
+    }
+  }
+  if (table.columns.some((column: any) => !consumed.has(column.physical_name))) unsupported(table.name);
+  const declaredNames = new Set(columns.filter((column) => !column.compound).map((column) => column.name));
+  const availableNames = new Set(declaredNames);
+  const aliasSources = new Set<string>();
+  for (const column of columns) {
+    for (const companion of generated(column.field_type)) {
+      const defaultName = String(companion.name);
+      const resolvedName = defaultName.startsWith(`${column.field_type}_`) ? `${column.name}_${defaultName.slice(column.field_type.length + 1)}` : defaultName;
+      aliasSources.add(resolvedName);
+      availableNames.add(aliases[resolvedName] || resolvedName);
+    }
+  }
+  for (const source of Object.keys(aliases)) if (!aliasSources.has(source)) unsupported(source);
+  for (const name of [...table.indexes_json, ...table.row_display_columns]) if (!availableNames.has(name)) unsupported(name);
+  return {
+    tableName: table.name, global: table.global, columns, generatedAliases: aliases,
+    generatedIndexes: table.indexes_json.filter((name: string) => !declaredNames.has(name)
+      && !/^(?:account$|link(?:\(|$))/i.test(table.columns.find((column: any) => column.display_name === name)?.field_type ?? "")),
+    rowDisplayColumns: [...table.row_display_columns],
+  };
+}

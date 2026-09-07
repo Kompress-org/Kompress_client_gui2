@@ -28,7 +28,8 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 import { expandedRemovalIds } from "@/lib/columnRemoval";
-import { blueprintTables } from "@/lib/blueprintTables";
+import { blueprintTableDependencies, parseBlueprintDraft, type BlueprintSource } from "@/lib/blueprintDraft";
+import { useLocation, useNavigate } from "react-router-dom";
 
 type DetailColumn = {
   column_id: string;
@@ -114,6 +115,8 @@ function flagsFor(col: DetailColumn): string[] {
 }
 
 export default function DesignPage({ scope = "table", initialTab = "general" }: { scope?: "table" | "profile"; initialTab?: string }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const profileSettings = scope === "profile";
   const auth = useAuth();
   const canManageTables = canManage(auth.permissions, STRUCT_TABLE);
@@ -122,7 +125,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const table = profileSettings ? "" : ws.selectedTable;
   const loadRequest = useRef(0);
 
-  const [tab, setTab] = useState(initialTab);
+  const [tab, setTab] = useState(location.state?.blueprintSource ? "profile" : initialTab);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
@@ -165,18 +168,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [copyTargetLoading, setCopyTargetLoading] = useState(false);
   const [copyError, setCopyError] = useState("");
   const [copySuccess, setCopySuccess] = useState<{ source: string; target: string; count: number; scripts: number; warnings: string } | null>(null);
-  const [blueprintJson, setBlueprintJson] = useState("");
-  const blueprintTableRows = useMemo(() => blueprintTables(blueprintJson), [blueprintJson]);
-  useEffect(() => {
-    if (blueprintJson) void api.logBlueprintImportStage("preview-rendered");
-  }, [blueprintJson]);
-  const [blueprintFile, setBlueprintFile] = useState("");
-  const [blueprintTarget, setBlueprintTarget] = useState(profile);
-  const [blueprintPlan, setBlueprintPlan] = useState<any | null>(null);
+  const [blueprintSource, setBlueprintSource] = useState<BlueprintSource | null>(location.state?.blueprintSource ?? null);
+  const [blueprintTarget, setBlueprintTarget] = useState(blueprintSource?.target ?? profile);
   const [blueprintExportError, setBlueprintExportError] = useState("");
   const [blueprintExportSuccess, setBlueprintExportSuccess] = useState("");
   const [blueprintImportError, setBlueprintImportError] = useState("");
-  const [blueprintImportSuccess, setBlueprintImportSuccess] = useState("");
   const [templateName, setTemplateName] = useState("");
   const [templateTable, setTemplateTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
@@ -360,7 +356,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   useEffect(() => () => { if (templatePreviewUrl) URL.revokeObjectURL(templatePreviewUrl); }, [templatePreviewUrl]);
-  useEffect(() => { setBlueprintTarget(profile); setBlueprintPlan(null); }, [profile]);
+  useEffect(() => { if (!blueprintSource) setBlueprintTarget(profile); }, [profile, blueprintSource]);
+  useEffect(() => { if (blueprintSource) void api.logBlueprintImportStage("preview-rendered"); }, [blueprintSource]);
 
   async function loadInvoiceCatalogue() {
     if (!profile) return;
@@ -1310,71 +1307,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       await api.logBlueprintImportStage("reading-file");
       const json = await readTextFile(selected);
       await api.logBlueprintImportStage("parsing-json");
-      JSON.parse(json);
+      const draft = parseBlueprintDraft(json);
       await api.logBlueprintImportStage("rendering-preview");
-      setBlueprintJson(json);
-      setBlueprintFile(selected.split(/[\\/]/).pop() ?? selected);
-      setBlueprintPlan(null);
+      setBlueprintSource({ blueprint: draft, target: blueprintTarget, returnTo: location.pathname + location.search });
       setBlueprintImportError("");
-      setBlueprintImportSuccess("");
     } catch (error: any) {
       await api.logBlueprintImportStage("failed");
-      setBlueprintImportError(blueprintErrorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function removeBlueprintTable(index: number) {
-    if (busy) return;
-    const row = blueprintTableRows[index];
-    if (!row || row.blockers.length > 0) return;
-    const blueprint = JSON.parse(blueprintJson);
-    blueprint.tables.splice(index, 1);
-    setBlueprintJson(JSON.stringify(blueprint));
-    setBlueprintPlan(null);
-    setBlueprintImportError("");
-    setBlueprintImportSuccess("");
-  }
-
-  async function preflightBlueprint() {
-    if (!blueprintJson || blueprintTarget === "global" || !/^[a-z][a-z0-9_]*$/.test(blueprintTarget)) {
-      setBlueprintImportError(tr("blueprint-target-error"));
-      return;
-    }
-    setBusy(true);
-    setBlueprintImportError("");
-    setBlueprintImportSuccess("");
-    try {
-      const plan = await api.planProfileBlueprintImport({ target_profile_name: blueprintTarget, blueprint_json: blueprintJson });
-      setBlueprintPlan(plan);
-    } catch (error: any) {
-      setBlueprintPlan(null);
-      setBlueprintImportError(blueprintErrorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function importBlueprint() {
-    const planHash = String(blueprintPlan?.plan_sha256 ?? blueprintPlan?.planSha256 ?? "");
-    const canImport = Boolean(blueprintPlan?.can_import ?? blueprintPlan?.canImport);
-    if (!blueprintJson || !planHash || !canImport) return;
-    setBusy(true);
-    setBlueprintImportError("");
-    setBlueprintImportSuccess("");
-    try {
-      const response: any = await api.importProfileBlueprint({
-        target_profile_name: blueprintTarget,
-        blueprint_json: blueprintJson,
-        expected_plan_sha256: planHash,
-      });
-      setBlueprintImportSuccess(String(response.message ?? tr("blueprint-import-success")));
-      setBlueprintPlan(null);
-      void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
-    } catch (error: any) {
-      setBlueprintPlan(null);
-      setBlueprintImportError(blueprintErrorMessage(error));
+      setBlueprintImportError(error instanceof Error && error.message === "blueprint-invalid-draft" ? tr("blueprint-invalid-draft") : blueprintErrorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -2280,10 +2219,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <Upload className="h-4 w-4 text-primary" />
                 {tr("blueprint-import-title")}
               </CardTitle>
-              <CardDescription>{tr("blueprint-import-description")}</CardDescription>
+              <CardDescription>{tr("blueprint-review-description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
                 <div className="space-y-1.5">
                   <Label>{tr("blueprint-file")}</Label>
                   <Button
@@ -2293,7 +2232,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     onClick={() => void chooseBlueprint()}
                   >
                     <Upload className="h-4 w-4" />
-                    {blueprintFile || tr("blueprint-choose-file")}
+                    {tr("blueprint-choose-file")}
                   </Button>
                 </div>
                 <div className="space-y-1.5">
@@ -2303,81 +2242,40 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     value={blueprintTarget}
                     onChange={(event) => {
                       setBlueprintTarget(event.target.value);
-                      setBlueprintPlan(null);
                       setBlueprintImportError("");
                     }}
                     disabled={busy}
                   />
                 </div>
-                <Button
-                  disabled={busy || !blueprintJson || !blueprintTarget}
-                  onClick={() => void preflightBlueprint()}
-                >
-                  {tr("blueprint-preflight")}
-                </Button>
               </div>
-              {blueprintTableRows.length > 0 && (
-                <div className="space-y-2 rounded-md border p-3">
-                  <p className="text-sm font-medium">{tr("blueprint-tables")}</p>
-                  <p className="text-sm text-muted-foreground">{tr("blueprint-remove-hint")}</p>
-                  <div className="max-h-64 space-y-2 overflow-y-auto">
-                    {blueprintTableRows.map(({ table: importedTable, blockers }, index) => (
-                      <div key={`${importedTable.global}-${importedTable.name}`} className="flex items-center justify-between gap-3 rounded bg-muted/30 p-2">
-                        <div className="min-w-0 text-sm">
-                          <p className="break-all">{importedTable.name}{importedTable.global ? " (global)" : ""}</p>
-                          {blockers.length > 0 && (
-                            <p className="text-muted-foreground">{tr("blueprint-remove-blocked", { dependencies: blockers.join(", ") })}</p>
-                          )}
+              {blueprintSource && (
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">{tr("blueprint-create-scope")}</p>
+                  {blueprintSource.blueprint.tables.map((importedTable: any, index: number) => {
+                    const dependencies = blueprintTableDependencies(importedTable);
+                    const created = blueprintSource.created?.[index];
+                    return (
+                      <div key={`${importedTable.global}-${importedTable.name}`} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+                        <div className="min-w-0 space-y-1 text-sm">
+                          <p className="break-all font-medium">{importedTable.name}{importedTable.global ? " (global)" : ""}</p>
+                          {dependencies.length > 0 && <p className="text-muted-foreground">{tr("blueprint-create-dependencies", { tables: dependencies.join(", ") })}</p>}
+                          {created && <p className="text-success-text">{tr("blueprint-created-table", { table: `${created.global ? "global" : created.profile}.${created.name}` })}</p>}
                         </div>
-                        <Button variant="outline" size="sm" disabled={busy || blockers.length > 0}
-                          aria-label={tr("blueprint-remove-table", { table: importedTable.name })}
-                          onClick={() => removeBlueprintTable(index)}>
-                          <Trash2 className="h-4 w-4" />{tr("common-remove")}
-                        </Button>
+                        <Button variant="outline" size="sm" disabled={busy} onClick={() => {
+                          if (!confirmDiscardUnsavedChanges()) return;
+                          navigate("/create-table", { state: {
+                            blueprintSource: { ...blueprintSource, target: blueprintTarget },
+                            blueprintTableIndex: index,
+                          } });
+                        }}>{tr("blueprint-open-create-table")}</Button>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {blueprintPlan && (
-                <div className="space-y-2 rounded-md border p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium">{tr("blueprint-plan")}</span>
-                    <Badge variant={Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport) ? "secondary" : "destructive"}>
-                      {Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport) ? tr("blueprint-ready") : tr("blueprint-conflicts")}
-                    </Badge>
-                  </div>
-                  <div className="max-h-52 space-y-1 overflow-y-auto text-sm">
-                    {(blueprintPlan.actions ?? []).map((action: any, index: number) => (
-                      <div
-                        key={`${action.resource}-${index}`}
-                        className="grid gap-1 rounded bg-muted/30 px-2 py-1 sm:grid-cols-[5rem_1fr_2fr]"
-                      >
-                        <code>{action.action}</code>
-                        <code className="break-all">{action.resource}</code>
-                        <span className="text-muted-foreground">{action.detail}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex justify-end pt-2">
-                    <Button
-                      disabled={busy || !Boolean(blueprintPlan.can_import ?? blueprintPlan.canImport)}
-                      onClick={() => void importBlueprint()}
-                    >
-                      <Upload className="h-4 w-4" />
-                      {tr("blueprint-import")}
-                    </Button>
-                  </div>
+                    );
+                  })}
                 </div>
               )}
               {blueprintImportError && (
                 <Alert variant="destructive">
                   <AlertDescription>{blueprintImportError}</AlertDescription>
-                </Alert>
-              )}
-              {blueprintImportSuccess && (
-                <Alert>
-                  <AlertDescription>{blueprintImportSuccess}</AlertDescription>
                 </Alert>
               )}
             </CardContent>

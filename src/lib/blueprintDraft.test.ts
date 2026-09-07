@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { blueprintTableDependencies, blueprintTableDraft, parseBlueprintDraft } from "./blueprintDraft.ts";
+
+const meta: Record<string, any> = {
+  text: { declarable: true }, money: { declarable: true }, link: { declarable: true },
+  phone: { declarable: true, generated_columns: [{ name: "phone_ext", field_type: "phone_extension" }] },
+  iban: { declarable: true, generated_columns: [{ name: "iban_bban", field_type: "iban_bban" }] },
+  account: { declarable: true, generated_columns: [{ name: "Account currency", field_type: "account_currency" }] },
+  accounting: { declarable: true, compound: true, generated_columns: [
+    { name: "name", field_type: "text" }, { name: "tax_point_date", field_type: "date" },
+    { name: "debit", field_type: "money" }, { name: "credit", field_type: "money" }, { name: "account", field_type: "link(ledger_accounts)" },
+  ] },
+  accounting_transfer: { declarable: true, compound: true },
+};
+const column = (physical: string, name: string, type = "TEXT", extra = {}) => ({
+  physical_name: physical, display_name: name, field_type: type, ...extra,
+});
+const table = (name: string, columns: any[], extra = {}): any => ({
+  name, global: false, columns,
+  columns_json: columns.map((entry) => ({ name: entry.display_name, field_type: entry.field_type, required: false, rounding: 0, currency: "", quantity_ledger: false, boolean_ledger: 0 })),
+  indexes_json: [], row_display_columns: [], links: [], projections: [], scripts: [], ...extra,
+});
+const blueprint = (tables: any[]) => ({
+  format: "komp-ac-profile-blueprint", version: 1,
+  profile: { accounting_currency: "EUR" }, enabled_templates: [], invoice_bindings: [], tables,
+});
+
+test("prefills ordinary form fields using only creation inputs", () => {
+  const source = table("invoices", [column("1", "Amount", "MONEY")], {
+    columns_json: [{ name: "Amount", field_type: "MONEY", required: true, rounding: 1, currency: "EUR", quantity_ledger: true, arbitrary: "ignored" }],
+    indexes_json: ["Amount"], row_display_columns: ["Amount"],
+    scripts: [{ target_column: "1", script: "(+ 1 2)" }], validations: [{ data_key: "1", locked: true }],
+  });
+  const input = blueprint([source]);
+  const before = structuredClone(input);
+  const draft = blueprintTableDraft(input, 0, meta);
+  assert.deepEqual(draft, {
+    tableName: "invoices", global: false,
+    columns: [{ name: "Amount", field_type: "money", currency: "EUR", required: true, rounded: true, quantity_ledger: true, indexed: true, compound: false, linked_value: null }],
+    generatedAliases: {}, generatedIndexes: [], rowDisplayColumns: ["Amount"],
+  });
+  assert.deepEqual(input, before);
+});
+
+test("links and projections are resolved from physical references to public names", () => {
+  const source = table("customers", [column("8", "Customer name")], { global: true });
+  const target = table("invoices", [column("1", "Customer", "link(customers)"), column("2", "Customer title")], {
+    links: [{ physical_column: "1", target_table: "customers", target_global: true }],
+    projections: [{ output_physical_column: "2", link_physical_column: "1", source_physical_column: "8" }],
+  });
+  const draft = blueprintTableDraft(blueprint([source, target]), 1, meta);
+  assert.equal(draft.columns[0].field_type, "link(customers)");
+  assert.deepEqual(draft.columns[1].linked_value, { link_column: "Customer", source_column: "Customer name" });
+  assert.equal(draft.columns[1].field_type, "");
+  assert.deepEqual(blueprintTableDependencies(target), ["global.customers"]);
+});
+
+test("phone and IBAN companions become generated aliases instead of explicit columns", () => {
+  const source = table("contacts", [
+    column("1", "Telephone", "PHONE"),
+    column("2", "Extension", "phone_extension", { generated_from_physical_column: "1", generated_role: "extension" }),
+    column("3", "Bank", "IBAN"),
+    column("4", "Bank account", "iban_bban", { generated_from_physical_column: "3", generated_role: "bban" }),
+  ], { indexes_json: ["Extension"], row_display_columns: ["Bank account", "Telephone"] });
+  const draft = blueprintTableDraft(blueprint([source]), 0, meta);
+  assert.deepEqual(draft.columns.map((entry) => entry.field_type), ["phone", "iban"]);
+  assert.deepEqual(draft.generatedAliases, { Telephone_ext: "Extension", Bank_bban: "Bank account" });
+  assert.deepEqual(draft.generatedIndexes, ["Extension"]);
+  assert.deepEqual(draft.rowDisplayColumns, ["Bank account", "Telephone"]);
+});
+
+test("accounting metadata becomes one compound form row and generated aliases", () => {
+  const source = table("journal", [
+    column("1", "Title"), column("2", "Tax date", "DATE"),
+    column("3", "Debit EUR", "MONEY"), column("4", "Credit EUR", "MONEY"), column("account_id", "Account", "link(ledger_accounts)"),
+  ], {
+    accounting: { name: "1", tax_point_date: "2", debit: "3", credit: "4", account: "account_id" },
+    links: [{ physical_column: "account_id", target_table: "ledger_accounts", target_global: false }],
+    indexes_json: ["Debit EUR", "Account"], row_display_columns: ["Title"],
+  });
+  for (const definition of source.columns_json.filter((entry: any) => entry.field_type === "MONEY")) {
+    definition.currency = "EUR";
+    definition.rounding = 1;
+  }
+  const draft = blueprintTableDraft(blueprint([source]), 0, meta);
+  assert.equal(draft.columns.length, 1);
+  assert.equal(draft.columns[0].field_type, "accounting");
+  assert.equal(draft.columns[0].currency, "EUR");
+  assert.equal(draft.columns[0].rounded, true);
+  assert.equal(draft.columns[0].compound, true);
+  assert.deepEqual(draft.generatedAliases, { name: "Title", tax_point_date: "Tax date", debit: "Debit EUR", credit: "Credit EUR", account: "Account" });
+  assert.deepEqual(draft.generatedIndexes, ["Debit EUR"]);
+  assert.deepEqual(blueprintTableDependencies(source), []);
+});
+
+test("ACCOUNT currency and transfer columns are generated by the normal creation flow", () => {
+  const account = table("accounts", [column("1", "Number", "ACCOUNT"), column("2", "Currency", "account_currency")]);
+  const accountDraft = blueprintTableDraft(blueprint([account]), 0, meta);
+  assert.equal(accountDraft.columns.length, 1);
+  assert.deepEqual(accountDraft.generatedAliases, { "Account currency": "Currency" });
+  account.indexes_json = ["Currency"];
+  assert.deepEqual(blueprintTableDraft(blueprint([account]), 0, meta).generatedIndexes, ["Currency"]);
+  const transfer = table("transfers", [column("1", "source_period_id", "accounting_transfer_source_period")], { accounting_transfer: { columns: ["1"] } });
+  assert.deepEqual(blueprintTableDraft(blueprint([transfer]), 0, meta).columns.map((entry) => entry.field_type), ["accounting_transfer"]);
+});
+
+test("unsupported types and unresolved generated fields are reported instead of silently dropped", () => {
+  for (const source of [
+    table("unknown", [column("1", "Old type", "removed_type")]),
+    table("orphan", [column("1", "Extension", "phone_extension", { generated_from_physical_column: "missing" })]),
+    table("missing_display", [column("1", "Name")], { row_display_columns: ["Removed column"] }),
+  ]) {
+    assert.throws(() => blueprintTableDraft(blueprint([source]), 0, meta), /blueprint-draft-unsupported/);
+  }
+  const phone = table("contacts", [column("1", "Telephone", "PHONE"), column("2", "Extension", "phone_extension", { generated_from_physical_column: "1" })]);
+  assert.throws(() => blueprintTableDraft(blueprint([phone]), 0, { phone: { declarable: true } }), /blueprint-draft-unsupported/);
+  phone.columns.push(column("3", "Second extension", "phone_extension", { generated_from_physical_column: "1" }));
+  assert.throws(() => blueprintTableDraft(blueprint([phone]), 0, meta), /blueprint-draft-unsupported/);
+});
+
+test("parsing rejects unsupported versions, malformed references and inconsistent metadata", () => {
+  const valid = blueprint([table("notes", [column("1", "Note")])]);
+  assert.deepEqual(parseBlueprintDraft(JSON.stringify(valid)), valid);
+  const inconsistent = structuredClone(valid);
+  inconsistent.tables[0].columns_json[0].name = "Other";
+  for (const value of [null, {}, { ...valid, version: 2 }, inconsistent, { ...valid, tables: [null] }, blueprint([table("notes", [], { links: [null] })])]) {
+    assert.throws(() => parseBlueprintDraft(JSON.stringify(value)));
+  }
+});
