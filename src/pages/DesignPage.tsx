@@ -28,7 +28,7 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 import { expandedRemovalIds } from "@/lib/columnRemoval";
-import { blueprintTableDependencies, parseBlueprintDraft, type BlueprintSource } from "@/lib/blueprintDraft";
+import { blueprintTableStatus, parseBlueprintDraft, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
 import { useLocation, useNavigate } from "react-router-dom";
 
 type DetailColumn = {
@@ -170,6 +170,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [copySuccess, setCopySuccess] = useState<{ source: string; target: string; count: number; scripts: number; warnings: string } | null>(null);
   const [blueprintSource, setBlueprintSource] = useState<BlueprintSource | null>(location.state?.blueprintSource ?? null);
   const [blueprintTarget, setBlueprintTarget] = useState(blueprintSource?.target ?? profile);
+  const [blueprintCatalog, setBlueprintCatalog] = useState<{ target: string; tables: BlueprintCreatedTable[] } | null>(null);
+  const [blueprintCatalogLoading, setBlueprintCatalogLoading] = useState(false);
   const [blueprintExportError, setBlueprintExportError] = useState("");
   const [blueprintExportSuccess, setBlueprintExportSuccess] = useState("");
   const [blueprintImportError, setBlueprintImportError] = useState("");
@@ -358,6 +360,27 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   useEffect(() => () => { if (templatePreviewUrl) URL.revokeObjectURL(templatePreviewUrl); }, [templatePreviewUrl]);
   useEffect(() => { if (!blueprintSource) setBlueprintTarget(profile); }, [profile, blueprintSource]);
   useEffect(() => { if (blueprintSource) void api.logBlueprintImportStage("preview-rendered"); }, [blueprintSource]);
+  useEffect(() => {
+    if (!blueprintSource) return;
+    let cancelled = false;
+    setBlueprintCatalog(null);
+    setBlueprintCatalogLoading(true);
+    void api.getProfileTree().then((tree: any) => {
+      if (cancelled) return null;
+      const exists = (tree.profiles ?? []).some((candidate: any) => candidate.name === blueprintTarget);
+      return api.getTableCatalog(exists ? blueprintTarget : undefined);
+    }).then((catalog: any) => {
+      if (cancelled || !catalog) return;
+      setBlueprintCatalog({ target: blueprintTarget, tables: (catalog.tables ?? []).map((table: any) => ({
+        name: String(table.name), global: !!table.global, profile: String(table.profile_name ?? table.profileName ?? ""),
+      })) });
+    }).catch((error) => {
+      if (!cancelled) setBlueprintImportError(translateError(error));
+    }).finally(() => {
+      if (!cancelled) setBlueprintCatalogLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [blueprintSource, blueprintTarget]);
 
   async function loadInvoiceCatalogue() {
     if (!profile) return;
@@ -2252,22 +2275,22 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <div className="space-y-3">
                   <p className="text-sm text-muted-foreground">{tr("blueprint-create-scope")}</p>
                   {blueprintSource.blueprint.tables.map((importedTable: any, index: number) => {
-                    const dependencies = blueprintTableDependencies(importedTable);
-                    const created = blueprintSource.created?.[index];
+                    const { existing, dependencies } = blueprintTableStatus(blueprintSource, index, blueprintTarget,
+                      blueprintCatalog?.target === blueprintTarget ? blueprintCatalog.tables : undefined);
                     return (
                       <div key={`${importedTable.global}-${importedTable.name}`} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
                         <div className="min-w-0 space-y-1 text-sm">
                           <p className="break-all font-medium">{importedTable.name}{importedTable.global ? " (global)" : ""}</p>
                           {dependencies.length > 0 && <p className="text-muted-foreground">{tr("blueprint-create-dependencies", { tables: dependencies.join(", ") })}</p>}
-                          {created && <p className="text-success-text">{tr("blueprint-created-table", { table: `${created.global ? "global" : created.profile}.${created.name}` })}</p>}
+                          {existing && <p className="text-success-text">{tr("blueprint-table-available", { table: `${existing.global ? "global" : existing.profile}.${existing.name}` })}</p>}
                         </div>
-                        <Button variant="outline" size="sm" disabled={busy} onClick={() => {
+                        {!existing && <Button variant="outline" size="sm" disabled={busy || blueprintCatalogLoading} onClick={() => {
                           if (!confirmDiscardUnsavedChanges()) return;
                           navigate("/create-table", { state: {
                             blueprintSource: { ...blueprintSource, target: blueprintTarget },
                             blueprintTableIndex: index,
                           } });
-                        }}>{tr("blueprint-open-create-table")}</Button>
+                        }}>{tr("blueprint-open-create-table")}</Button>}
                       </div>
                     );
                   })}

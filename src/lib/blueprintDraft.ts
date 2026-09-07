@@ -17,11 +17,13 @@ export type TableCreationDraft = {
   rowDisplayColumns: string[];
 };
 
+export type BlueprintCreatedTable = { name: string; profile: string; global: boolean };
+
 export type BlueprintSource = {
   blueprint: any;
   target: string;
   returnTo: string;
-  created?: Record<number, { name: string; profile: string; global: boolean }>;
+  created?: Record<number, BlueprintCreatedTable>;
 };
 
 export function parseBlueprintDraft(json: string): any {
@@ -45,11 +47,24 @@ export function parseBlueprintDraft(json: string): any {
   return draft;
 }
 
-export function blueprintTableDependencies(table: any): string[] {
+export function blueprintTableDependencies(table: any, available: BlueprintCreatedTable[] = []): string[] {
   return [...new Set<string>(table.links
     .filter((link: any) => !(link.target_table.toLowerCase() === table.name.toLowerCase() && link.target_global === table.global)
-      && !(table.accounting && link.physical_column === table.accounting.account))
+      && !(table.accounting && link.physical_column === table.accounting.account)
+      && !available.some((existing) => existing.global === link.target_global && existing.name.toLowerCase() === link.target_table.toLowerCase()))
     .map((link: any) => `${link.target_global ? "global." : ""}${link.target_table}`))];
+}
+
+export function blueprintTableStatus(source: BlueprintSource, tableIndex: number, target: string, catalog?: BlueprintCreatedTable[]) {
+  const inTarget = (table: BlueprintCreatedTable) => table.global || table.profile === target;
+  const available = (catalog ?? Object.values(source.created ?? {})).filter(inTarget);
+  const imported = source.blueprint.tables[tableIndex];
+  const recorded = source.created?.[tableIndex];
+  const created = recorded && inTarget(recorded)
+    ? available.find((table) => table.global === recorded.global && table.name.toLowerCase() === recorded.name.toLowerCase())
+    : undefined;
+  const existing = created ?? available.find((table) => table.global === imported.global && table.name.toLowerCase() === imported.name.toLowerCase());
+  return { existing, dependencies: blueprintTableDependencies(imported, available) };
 }
 
 export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta: Record<string, any>): TableCreationDraft {

@@ -3069,3 +3069,4 @@ blueprint-created-table = Vytvořeno: { $table }
 blueprint-open-create-table = Otevřít ve Vytvořit tabulku
 blueprint-return = Zpět na plán
 blueprint-draft-unsupported = Tato nastavení nelze načíst do aktuálního formuláře Vytvořit tabulku:
+blueprint-table-available = Již dostupná: { $table }

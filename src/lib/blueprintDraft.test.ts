@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blueprintTableDependencies, blueprintTableDraft, parseBlueprintDraft } from "./blueprintDraft.ts";
+import { blueprintTableDependencies, blueprintTableDraft, blueprintTableStatus, parseBlueprintDraft } from "./blueprintDraft.ts";
 
 const meta: Record<string, any> = {
   text: { declarable: true }, money: { declarable: true }, link: { declarable: true },
@@ -127,4 +127,42 @@ test("parsing rejects unsupported versions, malformed references and inconsisten
   for (const value of [null, {}, { ...valid, version: 2 }, inconsistent, { ...valid, tables: [null] }, blueprint([table("notes", [], { links: [null] })])]) {
     assert.throws(() => parseBlueprintDraft(JSON.stringify(value)));
   }
+});
+
+test("a table created from a blueprint is complete on return, including an adjusted name", () => {
+  const source = { blueprint: blueprint([table("notes", [])]), target: "billing", returnTo: "/profile-settings",
+    created: { 0: { name: "my_notes", profile: "billing", global: false } } };
+  assert.deepEqual(blueprintTableStatus(source, 0, "billing").existing, source.created[0]);
+  assert.deepEqual(blueprintTableStatus(source, 0, "billing", [source.created[0]]).existing, source.created[0]);
+  assert.equal(blueprintTableStatus(source, 0, "another_profile").existing, undefined);
+  assert.equal(blueprintTableStatus(source, 0, "billing", []).existing, undefined);
+});
+
+test("existing destination tables satisfy blueprint entries without session history", () => {
+  const source = { blueprint: blueprint([table("Notes", [])]), target: "billing", returnTo: "/profile-settings" };
+  const existing = { name: "notes", profile: "billing", global: false };
+  assert.deepEqual(blueprintTableStatus(source, 0, "billing", [existing]).existing, existing);
+  assert.equal(blueprintTableStatus(source, 0, "other", [existing]).existing, undefined);
+  assert.equal(blueprintTableStatus(source, 0, "billing", [{ ...existing, global: true }]).existing, undefined);
+});
+
+test("shared tables remain available when switching destination profiles", () => {
+  const source = { blueprint: blueprint([table("countries", [], { global: true })]), target: "billing", returnTo: "/profile-settings",
+    created: { 0: { name: "countries", profile: "", global: true } } };
+  assert.deepEqual(blueprintTableStatus(source, 0, "other").existing, source.created[0]);
+  const existing = { name: "countries", profile: "global", global: true };
+  assert.deepEqual(blueprintTableStatus(source, 0, "other", [existing]).existing, existing);
+});
+
+test("created dependencies are satisfied while remaining tables can still be created", () => {
+  const orders = table("orders", [], { links: [
+    { physical_column: "1", target_table: "customers", target_global: false },
+    { physical_column: "2", target_table: "countries", target_global: true },
+  ] });
+  const source = { blueprint: blueprint([table("customers", []), orders]), target: "billing", returnTo: "/profile-settings",
+    created: { 0: { name: "customers", profile: "billing", global: false } } };
+  assert.deepEqual(blueprintTableStatus(source, 1, "billing"), { existing: undefined, dependencies: ["global.countries"] });
+  assert.deepEqual(blueprintTableStatus(source, 1, "billing", [source.created[0], { name: "countries", profile: "global", global: true }]),
+    { existing: undefined, dependencies: [] });
+  assert.deepEqual(blueprintTableStatus(source, 1, "other").dependencies, ["customers", "global.countries"]);
 });

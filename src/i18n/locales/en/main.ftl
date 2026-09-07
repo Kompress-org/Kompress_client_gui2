@@ -3051,3 +3051,4 @@ blueprint-created-table = Created: { $table }
 blueprint-open-create-table = Open in Create table
 blueprint-return = Return to blueprint
 blueprint-draft-unsupported = These settings cannot be loaded into the current Create table form:
+blueprint-table-available = Already available: { $table }
