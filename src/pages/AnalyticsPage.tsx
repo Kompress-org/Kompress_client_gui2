@@ -1,3 +1,4 @@
+import { moneyRoundingLabel, parseMoneyRounding } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
@@ -33,8 +34,8 @@ function catalogViewFromResponse(res: any): { tables: CatalogTableView[]; llmCon
     const columns: CatalogColumnView[] = (table.columns ?? []).map((col: any) => {
       let details: string = col.field_type ?? col.fieldType ?? col.data_type ?? "text";
       if (col.is_system ?? col.isSystem) details += `, ${tr("column-flag-system")}`;
-      const rounding: string = col.rounding ?? "";
-      if (rounding) details += `, ${tr("analytics-column-rounding", { rounding: rounding })}`;
+      const rounding = parseMoneyRounding(col.rounding);
+      if (!(col.is_system ?? col.isSystem)) details += `, ${tr("analytics-column-rounding", { rounding: moneyRoundingLabel(rounding) })}`;
       const currency: string = col.currency ?? "";
       if (currency) details += `, ${tr("analytics-column-currency", { currency: currency })}`;
       return { name: col.name ?? "", insertText: quoteIdentifier(col.name ?? ""), details };
@@ -65,8 +66,8 @@ function catalogViewFromResponse(res: any): { tables: CatalogTableView[]; llmCon
     for (const col of table.columns ?? []) {
       llmContext += `  - ${quoteIdentifier(col.name ?? "")}: ${col.field_type ?? col.fieldType ?? "text"}`;
       if (col.is_system ?? col.isSystem) llmContext += ` [${tr("analytics-llm-prompt-system")}]`;
-      const rounding: string = col.rounding ?? "";
-      if (rounding) llmContext += ` [${tr("analytics-llm-prompt-rounding", { rounding: rounding })}]`;
+      const rounding = parseMoneyRounding(col.rounding);
+      if (!(col.is_system ?? col.isSystem)) llmContext += ` [${tr("analytics-llm-prompt-rounding", { rounding: moneyRoundingLabel(rounding) })}]`;
       const currency: string = col.currency ?? "";
       if (currency) llmContext += ` [${tr("analytics-llm-prompt-currency", { currency: currency })}]`;
       llmContext += "\n";

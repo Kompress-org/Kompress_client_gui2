@@ -124,3 +124,43 @@ export function ledgerEffectOperationLabel(operation: LedgerEffectOperation): st
     case LedgerEffectOperation.Boolean: return "boolean";
   }
 }
+
+export const MoneyRounding = { None: 0, HalfUp: 1 } as const;
+export type MoneyRounding = typeof MoneyRounding[keyof typeof MoneyRounding];
+
+export function parseMoneyRounding(value: unknown): MoneyRounding {
+  switch (value) {
+    case MoneyRounding.None:
+    case MoneyRounding.HalfUp:
+      return value;
+    default:
+      throw new Error(`Invalid money rounding: ${String(value)}`);
+  }
+}
+
+export function moneyRoundingLabel(value: MoneyRounding): string {
+  switch (value) {
+    case MoneyRounding.None: return "none";
+    case MoneyRounding.HalfUp: return "half_up";
+  }
+}
+
+export const DocumentDataChangeKind = { Generated: 1, UserAdjustment: 2 } as const;
+export type DocumentDataChangeKind = typeof DocumentDataChangeKind[keyof typeof DocumentDataChangeKind];
+
+export function parseDocumentDataChangeKind(value: unknown): DocumentDataChangeKind {
+  switch (value) {
+    case DocumentDataChangeKind.Generated:
+    case DocumentDataChangeKind.UserAdjustment:
+      return value;
+    default:
+      throw new Error(`Invalid document snapshot change kind: ${String(value)}`);
+  }
+}
+
+export function documentDataChangeKindLabel(value: DocumentDataChangeKind): string {
+  switch (value) {
+    case DocumentDataChangeKind.Generated: return "generated";
+    case DocumentDataChangeKind.UserAdjustment: return "user_adjustment";
+  }
+}

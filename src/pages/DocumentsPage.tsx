@@ -1,3 +1,4 @@
+import { type DocumentDataChangeKind, documentDataChangeKindLabel, parseDocumentDataChangeKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
@@ -26,6 +27,8 @@ function prettyDocumentData(value: unknown): string {
   try { return JSON.stringify(JSON.parse(raw), null, 2); } catch { return raw; }
 }
 
+type DocumentSnapshot = Record<string, any> & { change_kind: DocumentDataChangeKind };
+
 export default function DocumentsPage() {
   const ws = useWorkspace();
   const nav = useNavigate();
@@ -37,13 +40,13 @@ export default function DocumentsPage() {
   const [table, setTable] = useState(workspaceTable);
   const [availableTables, setAvailableTables] = useState<string[]>([]);
   const [scope, setScope] = useState<"table" | "profile">(table ? "table" : "profile");
-  const [docs, setDocs] = useState<any[]>([]);
+  const [docs, setDocs] = useState<DocumentSnapshot[]>([]);
   const [filter, setFilter] = useState("");
   const [content, setContent] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
   const [latestVersion, setLatestVersion] = useState<number | null>(null);
-  const [selectedDocument, setSelectedDocument] = useState<any>(null);
+  const [selectedDocument, setSelectedDocument] = useState<DocumentSnapshot | null>(null);
   const [savedContent, setSavedContent] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -82,7 +85,9 @@ export default function DocumentsPage() {
     setBusy(true); setError("");
     try {
       const res = await api.listDocuments(targetProfile, requestedScope === "table" && targetTable ? targetTable : null);
-      if (request === loadRequest.current) setDocs(res.documents ?? res ?? []);
+      if (request === loadRequest.current) setDocs((res.documents ?? res ?? []).map((document: any) => ({
+        ...document, change_kind: parseDocumentDataChangeKind(document.change_kind),
+      })));
     } catch(e:any){ if (request === loadRequest.current) setError(translateError(e)); } finally { if (request === loadRequest.current) setBusy(false); }
   }
 
@@ -182,10 +187,11 @@ export default function DocumentsPage() {
       const res = version != null ? await api.getDocumentVersion(id, version) : await api.getDocument(id);
       const document = res?.document ?? res;
       if (!document || typeof document !== "object") throw new Error(tr("documents-snapshot-not-found"));
+      const changeKind = parseDocumentDataChangeKind(document.change_kind);
       const nextContent = prettyDocumentData(document.data_json ?? document.dataJson);
       setContent(nextContent);
       setSavedContent(nextContent);
-      setSelectedDocument(document);
+      setSelectedDocument({ ...document, change_kind: changeKind });
       setSelectedId(String(document.document_id ?? document.documentId ?? id));
       const openedVersion = Number(document.version_number ?? document.versionNumber ?? version ?? 0) || null;
       setSelectedVersion(openedVersion);
@@ -497,7 +503,7 @@ export default function DocumentsPage() {
                     {tr("documents-template-version", { version: String(selectedDocument.template_version_id ?? selectedDocument.templateVersionId ?? "?") })}
                   </Badge>
                   <Badge variant="outline">
-                    {selectedDocument.change_kind ?? selectedDocument.changeKind ?? tr("documents-change-unknown")}
+                    {documentDataChangeKindLabel(selectedDocument.change_kind)}
                   </Badge>
                 </div>
                 <div className="flex flex-wrap gap-1.5">

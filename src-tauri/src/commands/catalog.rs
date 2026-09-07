@@ -35,6 +35,9 @@ pub async fn get_table_catalog(state: State<'_, AppState>, profile_name: Option<
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let resp = client.get_table_catalog(catalog_profile_name(profile_name)).await.map_err(crate::commands::command_error)?;
+  for table in &resp.tables {
+    parse_managed_table_kind(table.table_kind)?;
+  }
   serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
