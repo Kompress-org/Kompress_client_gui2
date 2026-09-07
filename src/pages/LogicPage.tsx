@@ -1,3 +1,4 @@
+import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { api } from "@/api/tauri";
@@ -147,7 +148,7 @@ export default function LogicPage() {
       const list: string[] = [];
       for (const profile of tree?.profiles ?? []) {
         for (const table of profile?.tables ?? []) {
-          if ((table?.table_kind ?? table?.tableKind) !== "system") list.push(`${profile.name}.${table.name}`);
+          if (parseManagedTableKind(table?.table_kind ?? table?.tableKind) !== ManagedTableKind.System) list.push(`${profile.name}.${table.name}`);
         }
       }
       const sorted = Array.from(new Set(list)).sort();

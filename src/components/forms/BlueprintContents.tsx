@@ -1,0 +1,199 @@
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { translate as tr } from "@/i18n";
+import { Badge } from "@/components/ui/badge";
+import { ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { blueprintColumnLabel, blueprintContents, blueprintContentRows, type BlueprintContentKind, type BlueprintContentRow } from "@/lib/blueprintContents";
+import { blueprintTableStatus, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
+
+const LABELS: Record<string, string> = {
+  description: "td-col-description", is_active: "server-active", accounting_currency: "builder-accounting-currency",
+  enabled_rate_sources: "blueprint-detail-rate-sources", foreign_currency_sources: "blueprint-detail-currency-sources",
+  foreign_currency_defaults: "blueprint-detail-currency-defaults", currency: "td-currency", source: "gui-rate-source",
+  field_type: "td-col-type", required: "td-required", indexed: "builder-th-indexed", rounding: "td-rounding",
+  quantity_ledger: "td-quantity-ledger", boolean_ledger: "blueprint-detail-boolean-ledger",
+  generated_from: "blueprint-detail-generated-from", generated_role: "blueprint-detail-generated-role",
+  hidden_from_forms: "blueprint-detail-hidden", invoice_template_managed: "blueprint-detail-template-managed",
+  option_aliases: "blueprint-detail-option-aliases", canonical_value: "blueprint-detail-value", display_alias: "td-col-name",
+  global: "gui-shared-globally", create: "blueprint-detail-create", root_table: "blueprint-detail-root",
+  indexes: "blueprint-detail-indexes", row_display_columns: "builder-row-display",
+  accounting: "blueprint-detail-accounting", accounting_transfer: "blueprint-detail-transfer",
+  name: "td-col-name", account: "blueprint-detail-account", tax_point_date: "blueprint-detail-tax-date",
+  debit: "blueprint-detail-debit", credit: "blueprint-detail-credit", ordinal: "blueprint-detail-position",
+  template_name: "blueprint-detail-template", input_table_name: "blueprint-detail-input-table",
+  source_sha256: "blueprint-detail-version", template_source_sha256: "blueprint-detail-version",
+  compiler_version: "blueprint-detail-compiler", field_path: "blueprint-detail-field", table: "validation-table",
+  column: "validation-column", source_table: "blueprint-detail-source-table", source_column: "builder-from-source-column",
+  accounting_role: "blueprint-detail-accounting-role", min: "validation-minimum", max: "validation-maximum",
+  warn_at: "validation-warn-at", count_mode: "validation-count-mode", allowed_values: "validation-allowed-values",
+  allow_empty: "validation-allow-empty", case_insensitive: "validation-case-insensitive", external: "validation-external",
+};
+
+function Values({ value }: { value: unknown }) {
+  if (value == null || value === "") return <span className="text-muted-foreground">—</span>;
+  if (typeof value === "boolean") return <span>{tr(value ? "common-yes" : "common-no")}</span>;
+  if (Array.isArray(value)) return value.length ? <ol className="space-y-2">{value.map((item, index) => <li key={index}><Values value={item} /></li>)}</ol> : <span>—</span>;
+  if (typeof value === "object") return <dl className="space-y-2">{Object.entries(value).map(([key, item]) => (
+    <div key={key} className="grid min-w-0 gap-1 sm:grid-cols-[minmax(8rem,1fr)_2fr]">
+      <dt className="text-muted-foreground">{LABELS[key] ? tr(LABELS[key]) : key.replaceAll("_", " ")}</dt>
+      <dd className="min-w-0 break-words"><Values value={item} /></dd>
+    </div>
+  ))}</dl>;
+  return <span className="whitespace-pre-wrap break-words">{String(value)}</span>;
+}
+
+function Section({ title, count, separate = false, children }: { title: string; count?: number; separate?: boolean; children: ReactNode }) {
+  if (count === 0) return null;
+  return <section className="space-y-3">
+    <div className="flex flex-wrap items-center gap-2">
+      <h3 className="font-medium">{tr(title)}{count !== undefined ? ` (${count})` : ""}</h3>
+      {separate && <Badge variant="outline">{tr("blueprint-detail-separate")}</Badge>}
+    </div>
+    {children}
+  </section>;
+}
+
+function Source({ text }: { text: string }) {
+  return <pre className="max-h-96 overflow-auto rounded-md bg-muted/30 p-3 text-xs"><code>{text}</code></pre>;
+}
+
+function TableDefinition({ table }: { table: any }) {
+  const accounting = table.accounting && Object.fromEntries(Object.entries(table.accounting).map(([role, column]) => [role, blueprintColumnLabel(table, String(column))]));
+  return <div className="space-y-3 text-sm">
+      <p className="text-muted-foreground">{tr("blueprint-detail-table-hint")}</p>
+      <Values value={{ global: table.global, create: table.create, root_table: table.root_table, indexes: table.indexes_json,
+        row_display_columns: table.row_display_columns, accounting,
+        accounting_transfer: table.accounting_transfer?.columns.map((name: string) => blueprintColumnLabel(table, name)) }} />
+      {table.columns.map((column: any, index: number) => (
+        <details key={column.physical_name} className="rounded-md border p-3">
+          <summary className="cursor-pointer font-medium">{column.display_name} · {column.field_type}{column.currency ? ` · ${column.currency}` : ""}</summary>
+          <div className="mt-3"><Values value={{ ordinal: column.ordinal, field_type: column.field_type, currency: column.currency,
+            required: table.columns_json[index]?.required, indexed: table.indexes_json.includes(column.display_name), rounding: column.rounding,
+            quantity_ledger: column.quantity_ledger, boolean_ledger: column.boolean_ledger,
+            generated_from: column.generated_from_physical_column ? blueprintColumnLabel(table, column.generated_from_physical_column) : null,
+            generated_role: column.generated_role, hidden_from_forms: column.hidden_from_forms,
+            invoice_template_managed: column.invoice_template_managed, option_aliases: column.option_aliases }} /></div>
+        </details>
+      ))}
+  </div>;
+}
+
+function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: BlueprintContentRow; category: BlueprintContentKind }) {
+  const contents = useMemo(() => blueprintContents({ ...blueprint, invoice_bindings: row.bindings }, row.table ? [row.table] : []), [blueprint, row]);
+  const [showJson, setShowJson] = useState(false);
+  return <div className="space-y-4 text-sm">
+    {category === "definition" && row.table && <TableDefinition table={row.table} />}
+    {category === "definition" && row.kind === "profile" && <Section title="blueprint-detail-profile">
+      <p className="mb-3 text-muted-foreground">{tr("blueprint-detail-source-profile", { profile: String(blueprint.source_profile ?? "") })}</p>
+      <p className="mb-3 text-muted-foreground">{tr("blueprint-detail-profile-hint")}</p>
+      <Values value={blueprint.profile} />
+    </Section>}
+    {category === "scripts" && <Section title="td-scripts" count={contents.scripts.length} separate>
+      {contents.scripts.map(({ table, column, definition }, index) => <div key={index} className="space-y-2 border-t pt-3">
+        <h4 className="break-words font-medium">{table} · {column} <span className="font-normal text-muted-foreground">{String(definition.target_column_type ?? "")}</span></h4>
+        {definition.description && <p className="whitespace-pre-wrap">{String(definition.description)}</p>}
+        <Source text={definition.script} />
+      </div>)}
+    </Section>}
+    {category === "validations" && <Section title="nav-validations" count={contents.validations.length} separate>
+      {contents.validations.map(({ table, column, definition }, index) => <div key={index} className="space-y-2 border-t pt-3">
+        <h4 className="break-words font-medium">{table} · {column}</h4>
+        <p>{tr("validation-lock")}: {tr(definition.locked ? "common-yes" : "common-no")}</p>
+        <Values value={definition.config} />
+      </div>)}
+    </Section>}
+    {category === "relationships" && <Section title="blueprint-detail-relationships" count={contents.links.length + contents.projections.length + contents.families.length}>
+      {contents.links.map((link, index) => <p key={`link-${index}`} className="break-words"><Badge variant="secondary">{tr("blueprint-detail-link")}</Badge> {link.from} → {link.to}</p>)}
+      {contents.projections.map((projection, index) => <div key={`projection-${index}`} className="break-words">
+        <Badge variant="secondary">{tr("builder-from-type")}</Badge> {projection.from} ← {projection.to}
+        <p className="text-muted-foreground">{tr("builder-from-link-column")}: {projection.through}</p>
+      </div>)}
+      {contents.families.map((family, index) => <p key={`family-${index}`} className="break-words"><Badge variant="outline">{tr("blueprint-detail-separate")}</Badge> {family.from} → {tr("blueprint-detail-root")}: {family.to}</p>)}
+    </Section>}
+    {category === "templates" && <Section title="blueprint-detail-templates" count={row.templates.length} separate>
+      {row.templates.map((template: any, index: number) => <div key={index} className="space-y-2 border-t pt-3">
+        <h4 className="break-words font-medium">{template.name}</h4>
+        <Values value={{ input_table_name: template.input_table_name, compiler_version: template.compiler_version, source_sha256: template.source_sha256 }} />
+        <details><summary className="cursor-pointer">{tr("blueprint-detail-template-source")}</summary><Source text={template.source_code} /></details>
+      </div>)}
+    </Section>}
+    {category === "templates" && <Section title="blueprint-detail-enabled-templates" count={row.enabled.length} separate>
+      {row.enabled.map((template: any, index: number) => <div key={index} className="border-t pt-3"><Values value={{ template_name: template.template_name, root_table: template.root_table, input_table_name: template.input_table_name, template_source_sha256: template.template_source_sha256 }} /></div>)}
+    </Section>}
+    {category === "templates" && <Section title="blueprint-detail-bindings" count={contents.bindings.length} separate>
+      {contents.bindings.map((binding: any, index: number) => <div key={index} className="border-t pt-3"><Values value={{
+        template_name: binding.template_name, template_source_sha256: binding.template_source_sha256, field_path: binding.field_path, ordinal: binding.ordinal,
+        table: binding.table, column: binding.column, source_table: binding.source_table,
+        source_column: binding.source_column, accounting_role: binding.accounting_role,
+      }} /></div>)}
+    </Section>}
+    {category === "definition" && row.kind === "profile" && <details className="text-sm" onToggle={(event) => setShowJson(event.currentTarget.open)}>
+      <summary className="cursor-pointer font-medium">{tr("blueprint-detail-full-json")}</summary>
+      {showJson && <div className="mt-3"><Source text={JSON.stringify(blueprint, null, 2)} /></div>}
+    </details>}
+  </div>;
+}
+
+const CATEGORIES: Array<{ key: BlueprintContentKind; label: string }> = [
+  { key: "definition", label: "blueprint-column-definition" },
+  { key: "scripts", label: "td-scripts" },
+  { key: "validations", label: "nav-validations" },
+  { key: "relationships", label: "blueprint-column-relationships" },
+  { key: "templates", label: "blueprint-column-invoices" },
+];
+
+export function BlueprintContents({ source, target, catalog, busy, onOpenTable }: {
+  source: BlueprintSource;
+  target: string;
+  catalog?: BlueprintCreatedTable[];
+  busy: boolean;
+  onOpenTable: (index: number) => void;
+}) {
+  const rows = useMemo(() => blueprintContentRows(source.blueprint), [source.blueprint]);
+  const categories = CATEGORIES.filter(({ key }) => rows.some((row) => row.counts[key] > 0));
+  const [expanded, setExpanded] = useState<{ row: string; category: BlueprintContentKind } | null>(null);
+  useEffect(() => { setExpanded(null); }, [source.blueprint]);
+  const hasActions = rows.some((row) => row.tableIndex !== undefined && !blueprintTableStatus(source, row.tableIndex, target, catalog).existing);
+  return <Table>
+    <TableHeader><TableRow>
+      <TableHead>{tr("td-col-name")}</TableHead>
+      {categories.map(({ key, label }) => <TableHead key={key}>{tr(label)}</TableHead>)}
+      {hasActions && <TableHead className="text-right">{tr("common-actions")}</TableHead>}
+    </TableRow></TableHeader>
+    <TableBody>
+      {rows.map((row) => {
+        const name = row.table ? `${row.table.global ? "global." : ""}${row.table.name}`
+          : tr(row.kind === "profile" ? "blueprint-detail-profile" : "blueprint-detail-templates");
+        const status = row.tableIndex !== undefined ? blueprintTableStatus(source, row.tableIndex, target, catalog) : undefined;
+        const selected = expanded?.row === row.key && row.counts[expanded.category] > 0 ? expanded.category : null;
+        const detailId = `blueprint-details-${row.key}`;
+        return <Fragment key={row.key}>
+          <TableRow>
+            <TableCell className="whitespace-normal font-medium">
+              {name}
+              {status?.existing && <p className="text-xs font-normal text-success-text">{tr("blueprint-table-available", { table: `${status.existing.global ? "global" : status.existing.profile}.${status.existing.name}` })}</p>}
+            </TableCell>
+            {categories.map(({ key, label }) => <TableCell key={key}>
+              {row.counts[key] > 0 && <Button size="sm" variant="ghost"
+                aria-label={`${tr(label)}: ${name}`} aria-expanded={selected === key} aria-controls={selected === key ? detailId : undefined}
+                onClick={() => setExpanded(selected === key ? null : { row: row.key, category: key })}>
+                <ChevronRight aria-hidden="true" className={`h-4 w-4 ${selected === key ? "rotate-90" : ""}`} />
+                <span className="tabular-nums">{row.counts[key]}</span>
+              </Button>}
+            </TableCell>)}
+            {hasActions && <TableCell className="text-right">
+              {row.tableIndex !== undefined && !status?.existing && <Button variant="outline" size="sm" disabled={busy} onClick={() => onOpenTable(row.tableIndex!)}>{tr("blueprint-open-create-table")}</Button>}
+            </TableCell>}
+          </TableRow>
+          {selected && <TableRow id={detailId}>
+            <TableCell colSpan={categories.length + 1 + (hasActions ? 1 : 0)} className="whitespace-normal bg-muted/20 p-4">
+              {selected === "relationships" && !!status?.dependencies.length && <p className="mb-3 text-sm text-muted-foreground">{tr("blueprint-create-dependencies", { tables: status.dependencies.join(", ") })}</p>}
+              <ExpandedContents blueprint={source.blueprint} row={row} category={selected} />
+            </TableCell>
+          </TableRow>}
+        </Fragment>;
+      })}
+    </TableBody>
+  </Table>;
+}

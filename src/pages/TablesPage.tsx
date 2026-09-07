@@ -1,3 +1,4 @@
+import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -264,7 +265,7 @@ export default function TablesPage() {
                   {filtered.map((t: any, i: number) => {
                     const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
                     const profile = tableProfile(t, ws.selectedProfile).profile;
-                    const isSystem = (t.table_kind ?? t.tableKind) === "system";
+                    const isSystem = parseManagedTableKind(t.table_kind ?? t.tableKind) === ManagedTableKind.System;
                     const isGlobal = !!t.global;
                     const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
                     return (
@@ -329,7 +330,7 @@ export default function TablesPage() {
                       {filtered.map((t: any, i: number) => {
                         const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
                         const profile = tableProfile(t, ws.selectedProfile).profile;
-                        const isSystem = (t.table_kind ?? t.tableKind) === "system";
+                        const isSystem = parseManagedTableKind(t.table_kind ?? t.tableKind) === ManagedTableKind.System;
                         const isGlobal = !!t.global;
                         const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
                         return (

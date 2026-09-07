@@ -1,3 +1,4 @@
+import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -22,7 +23,7 @@ import { ShieldCheck, Database, Table2, Layers, Settings2, Users, ArrowRight, Gl
 // with system vs user columns, table_kind, global flag, and permission-based actions.
 
 type ProfileView = { label: string; scope: string; tableCount: number; global: boolean };
-type TableView = { name: string; dependsOn: string[]; rowDisplayColumns: string[]; tableKind: string; global: boolean; ownerProfile: string };
+type TableView = { name: string; dependsOn: string[]; rowDisplayColumns: string[]; tableKind: ManagedTableKind; global: boolean; ownerProfile: string };
 type ColumnView = { name: string; dataType: string; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
 
 function columnsForTable(detail: any): ColumnView[] {
@@ -110,7 +111,7 @@ export default function AdminPage() {
           name: table.name,
           dependsOn: (table.depends_on ?? table.dependsOn ?? []).map((dependency: any) => typeof dependency === "string" ? dependency : dependency.table_name ?? dependency.tableName ?? ""),
           rowDisplayColumns: table.row_display_columns ?? table.rowDisplayColumns ?? [],
-          tableKind: table.table_kind ?? table.tableKind ?? "user",
+          tableKind: parseManagedTableKind(table.table_kind ?? table.tableKind),
           global: !!table.global,
           ownerProfile: table.profile_name ?? table.profileName ?? profile.scope,
         }));
@@ -407,7 +408,7 @@ export default function AdminPage() {
                               </Badge>
                             )}
                             {" "}
-                            {t.tableKind === "system" && (
+                            {t.tableKind === ManagedTableKind.System && (
                               <Badge variant="outline" className="text-[10px]">
                                 {tr("column-flag-system")}
                               </Badge>

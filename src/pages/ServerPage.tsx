@@ -45,12 +45,24 @@ type Health = {
   database_default_tablespace: string;
 };
 
+enum SearchIndexOperation {
+  Upsert = 1,
+  Delete = 2,
+}
+
+function searchIndexOperationLabel(operation: SearchIndexOperation): string {
+  switch (operation) {
+    case SearchIndexOperation.Upsert: return "upsert";
+    case SearchIndexOperation.Delete: return "delete";
+  }
+}
+
 type SearchIndexError = {
   job_id: string;
   profile_name: string;
   table_name: string;
   row_id: string;
-  operation: string;
+  operation: SearchIndexOperation;
   attempts: number;
   last_error: string;
 };
@@ -463,7 +475,7 @@ export default function ServerPage() {
                                   profile: searchError.profile_name,
                                   table: searchError.table_name,
                                   row: searchError.row_id,
-                                  operation: searchError.operation,
+                                  operation: searchIndexOperationLabel(searchError.operation),
                                   attempts: searchError.attempts
                                 }
                               )}

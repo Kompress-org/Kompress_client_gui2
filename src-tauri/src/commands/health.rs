@@ -2,6 +2,7 @@ use crate::state::AppState;
 use common::proto::komp_ac::{
   backup::backup_service_client::BackupServiceClient,
   common::Empty,
+  search::SearchIndexOperation,
   search::search_health_client::SearchHealthClient,
 };
 use komp_app::transport::authenticated_request;
@@ -32,6 +33,21 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
     .into_inner();
   let local_dump_copy_available = cfg!(feature = "full-embed")
     && super::backup::endpoint_is_local(&endpoint);
+  let search_errors = search.errors.into_iter().map(|error| {
+    let operation = match SearchIndexOperation::try_from(error.operation) {
+      Ok(operation @ (SearchIndexOperation::Upsert | SearchIndexOperation::Delete)) => operation,
+      _ => return Err(format!("Invalid search-index operation: {}", error.operation)),
+    };
+    Ok(serde_json::json!({
+      "job_id": error.job_id.to_string(),
+      "profile_name": error.profile_name,
+      "table_name": error.table_name,
+      "row_id": error.row_id.to_string(),
+      "operation": operation as i32,
+      "attempts": error.attempts,
+      "last_error": error.last_error,
+    }))
+  }).collect::<Result<Vec<_>, String>>()?;
   Ok(serde_json::json!({
     "endpoint": endpoint,
     "local_dump_copy_available": local_dump_copy_available,
@@ -43,15 +59,7 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
     "search_healthy": search.healthy,
     "search_pending_jobs": search.pending_jobs,
     "search_retrying_jobs": search.retrying_jobs,
-    "search_errors": search.errors.into_iter().map(|error| serde_json::json!({
-      "job_id": error.job_id.to_string(),
-      "profile_name": error.profile_name,
-      "table_name": error.table_name,
-      "row_id": error.row_id.to_string(),
-      "operation": error.operation,
-      "attempts": error.attempts,
-      "last_error": error.last_error,
-    })).collect::<Vec<_>>(),
+    "search_errors": search_errors,
     "ecb_healthy": response.ecb_healthy,
     "ecb_status": response.ecb_status,
     "backup_healthy": response.success,

@@ -1,3 +1,4 @@
+import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
@@ -72,7 +73,7 @@ export default function ValidationPage() {
       const tableList: string[] = [];
       for (const p of (tree.profiles ?? [])) {
         for (const t of (p.tables ?? [])) {
-          if (t.table_kind !== "system") tableList.push(`${p.name}.${t.name}`);
+          if (parseManagedTableKind(t.table_kind) !== ManagedTableKind.System) tableList.push(`${p.name}.${t.name}`);
         }
       }
       tableList.sort();

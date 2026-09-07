@@ -166,3 +166,15 @@ test("created dependencies are satisfied while remaining tables can still be cre
     { existing: undefined, dependencies: [] });
   assert.deepEqual(blueprintTableStatus(source, 1, "other").dependencies, ["customers", "global.countries"]);
 });
+
+test("malformed additional blueprint contents are rejected before preview", () => {
+  const valid = blueprint([table("notes", [column("1", "Note")])]);
+  for (const value of [
+    { ...valid, templates: [null] },
+    { ...valid, enabled_templates: [null] },
+    { ...valid, invoice_bindings: [{ table: "notes", column: "1", source_table: {} }] },
+    blueprint([table("notes", [], { scripts: [null] })]),
+    blueprint([table("notes", [], { validations: [null] })]),
+    blueprint([table("notes", [], { accounting_transfer: { columns: "invalid" } })]),
+  ]) assert.throws(() => parseBlueprintDraft(JSON.stringify(value)), /blueprint-invalid-draft/);
+});

@@ -1,4 +1,5 @@
 import { parseFieldBehaviour, type FieldBehaviour } from "./behaviour.ts";
+import { ManagedTableKind, parseManagedTableKind } from "../protocolEnums.ts";
 
 export type SetupSourceState = "available" | "unavailable" | "malformed" | "not-found";
 
@@ -36,7 +37,7 @@ export type EffectiveTableSetup = {
     profileDetails: SetupSourceState;
     carryRules: SetupSourceState | "none";
   };
-  tableKind?: string;
+  tableKind?: ManagedTableKind;
   global?: boolean;
   ownerProfile?: string;
   rowDisplayColumns?: string[];
@@ -115,6 +116,18 @@ function aliasString(value: unknown, names: string[]): string | undefined {
     if (typeof item.value === "string" && item.value.trim()) return item.value.trim();
   }
   return undefined;
+}
+
+function tableKindRead(value: unknown): { value?: ManagedTableKind; malformed: boolean } {
+  const values = aliasReads(value, ["table_kind", "tableKind"]).map((item) => item.value);
+  if (values.length === 0) return { malformed: false };
+  try {
+    const kinds = values.map(parseManagedTableKind);
+    if (new Set(kinds).size !== 1) return { malformed: true };
+    return { value: kinds[0], malformed: false };
+  } catch {
+    return { malformed: true };
+  }
 }
 
 function aliasOptionalString(value: unknown, names: string[]): string | null | undefined {
@@ -230,7 +243,7 @@ function tableDetail(payload: unknown, tableName: string): { state: SetupSourceS
   const normalized = namedRecords(columnsRead.value);
   const rowDisplay = normalizeRowDisplayColumns(detail);
   const aliasesMalformed = aliasMalformed(detail, ["profile_name", "profileName"], "string")
-    || aliasMalformed(detail, ["table_kind", "tableKind"], "string")
+    || tableKindRead(detail).malformed
     || normalized.records.some(columnAliasesMalformed)
     || rowDisplay.malformed;
   return {
@@ -442,7 +455,7 @@ export function effectiveTableSetup(input: EffectiveTableSetupInput): EffectiveT
         : logical.state,
       carryRules: carry.state,
     },
-    tableKind: aliasString(detail, ["table_kind", "tableKind"]),
+    tableKind: tableKindRead(detail).value,
     global: boolValue(read(detail, ["global"])),
     ownerProfile: ownerResolution.conflict ? undefined : ownerResolution.profile || undefined,
     rowDisplayColumns,

@@ -1,3 +1,4 @@
+import { ManagedTableKind, parseManagedTableKind } from "./protocolEnums.ts";
 export type ProjectionSourceColumn = {
   name: string;
   fieldType: string;
@@ -79,7 +80,7 @@ export function linkTargetsFromCatalog(catalog: any, currentTable = "", sourceIs
     const name = String(table.name ?? "");
     if (!name || name === currentTable || name === "ledger_accounts") return false;
     if (!sourceIsGlobal) return true;
-    return !!table.global || (table.table_kind ?? table.tableKind) === "system";
+    return !!table.global || parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.System;
   }).map((table: any) => String(table.name));
   return Array.from(new Set<string>(targets)).sort();
 }

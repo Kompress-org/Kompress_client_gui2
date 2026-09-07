@@ -1,8 +1,10 @@
+import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { CarryEditor } from "@/components/forms/CarryEditor";
+import { BlueprintContents } from "@/components/forms/BlueprintContents";
 import { canManage, STRUCT_TABLE } from "@/lib/authz";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,7 +30,7 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 import { expandedRemovalIds } from "@/lib/columnRemoval";
-import { blueprintTableStatus, parseBlueprintDraft, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
+import { parseBlueprintDraft, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
 import { useLocation, useNavigate } from "react-router-dom";
 
 type DetailColumn = {
@@ -553,7 +555,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setCurrencyCodes((types.currency_codes ?? types.currencyCodes ?? []).map(String));
       setAvailableTables(Array.from(new Set<string>((details.tables ?? []).map((candidate: any) => String(candidate.name)))).sort());
       const copyableTables = Array.from(new Set<string>((details.tables ?? [])
-        .filter((candidate: any) => (candidate.table_kind ?? candidate.tableKind) === "dynamic" && !candidate.global && (candidate.profile_name ?? candidate.profileName ?? profile) === profile)
+        .filter((candidate: any) => parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) === ManagedTableKind.Dynamic && !candidate.global && (candidate.profile_name ?? candidate.profileName ?? profile) === profile)
         .map((candidate: any) => String(candidate.name)))).sort();
       const copyableNames = new Set(copyableTables);
       setCopyAvailableTables(copyableTables);
@@ -567,7 +569,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setLinkTargets(targets);
       setExistingProjectionLinks(table ? projectionLinksForTableFromCatalog(catalog, table) : []);
       setProjectionSourceTables(projectionSourceTablesFromDetails(details, targets));
-      setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => (candidate.table_kind ?? candidate.tableKind) !== "system").map((candidate: any) => ({
+      setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) !== ManagedTableKind.System).map((candidate: any) => ({
         name: String(candidate.name),
         columns: (candidate.columns ?? []).map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text") })),
       })));
@@ -592,7 +594,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       }
       setRowVersion(detail.row_version ?? detail.rowVersion ?? detail.row_version ?? detail.rowVersion ?? 0);
       setHasData(!!(detail.has_data ?? detail.hasData));
-      setIsSystemTable((detail.table_kind ?? detail.tableKind) === "system");
+      setIsSystemTable(parseManagedTableKind(detail.table_kind ?? detail.tableKind) === ManagedTableKind.System);
       setIsGlobalTable(!!detail.global);
       setNewTableName(detail.name ?? table);
       const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
@@ -2271,31 +2273,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   />
                 </div>
               </div>
-              {blueprintSource && (
-                <div className="space-y-3">
-                  <p className="text-sm text-muted-foreground">{tr("blueprint-create-scope")}</p>
-                  {blueprintSource.blueprint.tables.map((importedTable: any, index: number) => {
-                    const { existing, dependencies } = blueprintTableStatus(blueprintSource, index, blueprintTarget,
-                      blueprintCatalog?.target === blueprintTarget ? blueprintCatalog.tables : undefined);
-                    return (
-                      <div key={`${importedTable.global}-${importedTable.name}`} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
-                        <div className="min-w-0 space-y-1 text-sm">
-                          <p className="break-all font-medium">{importedTable.name}{importedTable.global ? " (global)" : ""}</p>
-                          {dependencies.length > 0 && <p className="text-muted-foreground">{tr("blueprint-create-dependencies", { tables: dependencies.join(", ") })}</p>}
-                          {existing && <p className="text-success-text">{tr("blueprint-table-available", { table: `${existing.global ? "global" : existing.profile}.${existing.name}` })}</p>}
-                        </div>
-                        {!existing && <Button variant="outline" size="sm" disabled={busy || blueprintCatalogLoading} onClick={() => {
-                          if (!confirmDiscardUnsavedChanges()) return;
-                          navigate("/create-table", { state: {
-                            blueprintSource: { ...blueprintSource, target: blueprintTarget },
-                            blueprintTableIndex: index,
-                          } });
-                        }}>{tr("blueprint-open-create-table")}</Button>}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              {blueprintSource && <BlueprintContents
+                source={blueprintSource}
+                target={blueprintTarget}
+                catalog={blueprintCatalog?.target === blueprintTarget ? blueprintCatalog.tables : undefined}
+                busy={busy || blueprintCatalogLoading}
+                onOpenTable={(index) => {
+                  if (!confirmDiscardUnsavedChanges()) return;
+                  navigate("/create-table", { state: {
+                    blueprintSource: { ...blueprintSource, target: blueprintTarget },
+                    blueprintTableIndex: index,
+                  } });
+                }}
+              />}
               {blueprintImportError && (
                 <Alert variant="destructive">
                   <AlertDescription>{blueprintImportError}</AlertDescription>

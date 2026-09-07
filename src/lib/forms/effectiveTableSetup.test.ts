@@ -61,7 +61,7 @@ test("reports global ownership from metadata without substituting the selected p
     profileDetails: { tables: [{
       name: "invoices",
       columns: [],
-      table_kind: "system",
+      table_kind: 2,
       global: true,
       profile_name: "head-office",
     }] },

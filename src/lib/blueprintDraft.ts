@@ -31,12 +31,20 @@ export function parseBlueprintDraft(json: string): any {
   if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 1
     || !draft.profile || !Array.isArray(draft.tables)
     || !Array.isArray(draft.enabled_templates) || !Array.isArray(draft.invoice_bindings)
+    || (draft.templates !== undefined && (!Array.isArray(draft.templates) || draft.templates.some((template: any) => !template
+      || [template.name, template.input_table_name, template.source_code, template.compiler_version].some((value) => typeof value !== "string"))))
+    || draft.enabled_templates.some((template: any) => !template || [template.template_name, template.root_table, template.input_table_name].some((value) => typeof value !== "string"))
+    || draft.invoice_bindings.some((binding: any) => !binding || [binding.template_name, binding.field_path, binding.table, binding.column].some((value) => typeof value !== "string")
+      || [binding.source_table, binding.source_column].some((value) => value != null && typeof value !== "string"))
     || draft.tables.some((table: any) => !table || typeof table.name !== "string" || typeof table.global !== "boolean"
       || !Array.isArray(table.columns) || !Array.isArray(table.columns_json)
       || table.columns.length !== table.columns_json.length
       || !Array.isArray(table.indexes_json) || !Array.isArray(table.row_display_columns)
       || [...table.indexes_json, ...table.row_display_columns].some((name) => typeof name !== "string")
       || !Array.isArray(table.links) || !Array.isArray(table.scripts) || !Array.isArray(table.projections)
+      || table.scripts.some((script: any) => !script || typeof script.target_column !== "string" || typeof script.script !== "string")
+      || (table.validations !== undefined && (!Array.isArray(table.validations) || table.validations.some((validation: any) => !validation || typeof validation.data_key !== "string")))
+      || (table.accounting_transfer != null && (!Array.isArray(table.accounting_transfer.columns) || table.accounting_transfer.columns.some((name: any) => typeof name !== "string")))
       || table.links.some((link: any) => !link || typeof link.physical_column !== "string" || typeof link.target_table !== "string" || typeof link.target_global !== "boolean")
       || table.projections.some((projection: any) => !projection || [projection.output_physical_column, projection.link_physical_column, projection.source_physical_column].some((name) => typeof name !== "string"))
       || table.columns.some((column: any, index: number) => !column

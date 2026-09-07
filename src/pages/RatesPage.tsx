@@ -1,3 +1,4 @@
+import { ImportBatchStatus, parseImportBatchStatus } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState, useRef } from "react";
 import { api } from "@/api/tauri";
@@ -12,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 
-type Batch = { batch_id: string; status: string; window: string; endpoint: string; started_at: string; finished_at: string; took: string; verified_through: string; observations: string; error: string };
+type Batch = { batch_id: string; status: ImportBatchStatus; window: string; endpoint: string; started_at: string; finished_at: string; took: string; verified_through: string; observations: string; error: string };
 type CurrencyRow = { currency: string; default_source: string; sources: string };
 
 // ── port of web/src/pages/admin/ecb/state.rs helpers ───────────────────────
@@ -127,8 +128,8 @@ export default function RatesPage() {
       const coveredList: string[] = [...(status.covered_currencies ?? status.coveredCurrencies ?? [])].sort();
       setCovered(coveredList.join(", "));
       // last success = first succeeded batch's completed_at or started_at, with relative time
-      const rawBatches: any[] = status.batches ?? [];
-      const lastSucceeded = rawBatches.find((b: any) => (b.status ?? "") === "succeeded");
+      const rawBatches = (status.batches ?? []).map((batch: any) => ({ ...batch, status: parseImportBatchStatus(batch.status) }));
+      const lastSucceeded = rawBatches.find((b: any) => b.status === ImportBatchStatus.Succeeded);
       if (lastSucceeded) {
         const when = lastSucceeded.completed_at ?? lastSucceeded.completedAt ?? lastSucceeded.started_at ?? lastSucceeded.startedAt ?? "";
         const rel = when ? fromNow(when) : null;
@@ -143,7 +144,7 @@ export default function RatesPage() {
         const took = startedAt && completedAt ? elapsedBetween(startedAt, completedAt) ?? "" : "";
         return {
           batch_id: String(b.batch_id ?? b.batchId ?? ""),
-          status: b.status ?? "",
+          status: b.status,
           window,
           endpoint: b.endpoint ?? "",
           started_at: startedAt ? moment(startedAt) : "",
@@ -238,12 +239,12 @@ export default function RatesPage() {
                 <div key={b.batch_id} className="rounded-lg border p-3 space-y-1">
                   <div className="flex flex-wrap gap-2 text-xs">
                     <span className="font-semibold">#{b.batch_id}</span>
-                    <Badge variant={b.status === "succeeded" ? "default" : b.status === "failed" ? "destructive" : "secondary"}>
-                      {b.status === "succeeded"
+                    <Badge variant={b.status === ImportBatchStatus.Succeeded ? "default" : b.status === ImportBatchStatus.Failed ? "destructive" : "secondary"}>
+                      {b.status === ImportBatchStatus.Succeeded
                         ? tr("ecb-batch-succeeded")
-                        : b.status === "failed"
+                        : b.status === ImportBatchStatus.Failed
                           ? tr("ecb-batch-failed")
-                          : b.status === "running" ? tr("ecb-batch-running") : b.status}
+                          : tr("ecb-batch-running")}
                     </Badge>
                     <span className="w-full break-words text-muted-foreground sm:ml-auto sm:w-auto">
                       {b.started_at}
