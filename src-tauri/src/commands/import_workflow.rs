@@ -191,6 +191,7 @@ impl ImportDateFormat {
 pub struct ImportMapping {
     destination_key: String,
     source_position: Option<usize>,
+    default_value: Option<String>,
     link_match: Option<LinkMatch>,
 }
 
@@ -457,18 +458,26 @@ async fn prepare_import(
     let mut used_destinations = HashSet::new();
     let mut used_sources = HashSet::new();
     let mut sources_by_key = HashMap::new();
+    let mut defaults_by_key = HashMap::new();
     let mut link_display_columns = HashSet::new();
     for mapping in mappings {
         if !used_destinations.insert(mapping.destination_key.as_str()) {
             return Err("A table column is mapped more than once.".into());
         }
         let field = fields_by_key.get(&mapping.destination_key).ok_or_else(|| format!("A mapped column no longer exists in table '{}' or is no longer importable. Prepare the mapping again.", table_name))?;
-        let Some(position) = mapping.source_position else { continue };
-        if position == 0 || position > source.header.len() {
-            return Err(format!("Column '{}' takes source position {}, but the file has only {} positions. Prepare the mapping again.", field.name, position, source.header.len()));
+        if let Some(value) = mapping.default_value.as_ref().filter(|value| !value.is_empty()) {
+            defaults_by_key.insert(mapping.destination_key.clone(), value.clone());
         }
-        if !used_sources.insert(position) {
-            return Err(format!("Source column '{}' at position {} is used for two table columns.", source.header[position - 1], position));
+        if let Some(position) = mapping.source_position {
+            if position == 0 || position > source.header.len() {
+                return Err(format!("Column '{}' takes source position {}, but the file has only {} positions. Prepare the mapping again.", field.name, position, source.header.len()));
+            }
+            if !used_sources.insert(position) {
+                return Err(format!("Source column '{}' at position {} is used for two table columns.", source.header[position - 1], position));
+            }
+            sources_by_key.insert(mapping.destination_key.clone(), position - 1);
+        } else if !defaults_by_key.contains_key(&mapping.destination_key) {
+            continue;
         }
         if mapping.link_match == Some(LinkMatch::Display) {
             let Some(link) = field.link.as_ref() else {
@@ -479,17 +488,18 @@ async fn prepare_import(
             }
             link_display_columns.insert(field.name.clone());
         }
-        sources_by_key.insert(mapping.destination_key.clone(), position - 1);
     }
-    if sources_by_key.is_empty() { return Err("No table column is mapped, so there is nothing to import.".into()); }
+    if sources_by_key.is_empty() && defaults_by_key.is_empty() { return Err("No table column is mapped, so there is nothing to import.".into()); }
 
     let selected_fields = importable.iter()
-        .filter(|field| (field.writable && !field.system) || sources_by_key.contains_key(&destination_key(field)))
+        .filter(|field| (field.writable && !field.system) || sources_by_key.contains_key(&destination_key(field)) || defaults_by_key.contains_key(&destination_key(field)))
         .copied()
         .collect::<Vec<_>>();
     let columns = selected_fields.iter().map(|field| field.name.clone()).collect::<Vec<_>>();
     let mut rows = source.rows.iter().map(|row| selected_fields.iter().map(|field| {
-        sources_by_key.get(&destination_key(field)).and_then(|position| row.get(*position)).cloned().unwrap_or_default()
+        let key = destination_key(field);
+        let value = sources_by_key.get(&key).and_then(|position| row.get(*position));
+        value.filter(|value| !value.trim().is_empty()).or_else(|| defaults_by_key.get(&key)).or(value).cloned().unwrap_or_default()
     }).collect::<Vec<_>>()).collect::<Vec<_>>();
 
     for (column_index, field) in selected_fields.iter().enumerate().filter(|(_, field)| field.writable && field.storage_type.eq_ignore_ascii_case("DATE")) {
@@ -503,7 +513,7 @@ async fn prepare_import(
 
     let taken = sources_by_key.values().copied().collect::<HashSet<_>>();
     let ignored_positions = (0..source.header.len()).filter(|position| !taken.contains(position)).map(|position| position + 1).collect();
-    let empty_columns = selected_fields.iter().filter(|field| !sources_by_key.contains_key(&destination_key(field))).map(|field| field.name.clone()).collect::<Vec<_>>();
+    let empty_columns = selected_fields.iter().filter(|field| !sources_by_key.contains_key(&destination_key(field)) && !defaults_by_key.contains_key(&destination_key(field))).map(|field| field.name.clone()).collect::<Vec<_>>();
     let missing_required = selected_fields.iter().filter(|field| field.required && empty_columns.contains(&field.name)).map(|field| field.name.clone()).collect();
     let projection_verification_columns = selected_fields.iter().filter(|field| is_projection_verification(field, &descriptor.fields)).map(|field| field.name.clone()).collect();
     let fields = selected_fields.into_iter().map(|field| (field.name.clone(), field.clone())).collect();

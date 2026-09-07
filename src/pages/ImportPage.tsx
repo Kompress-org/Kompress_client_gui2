@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -36,9 +37,10 @@ const sourceLabel = (source: ImportSourceColumn) => source.name.trim()
 const duration = (seconds: number | null) => seconds == null ? tr("import-progress-unknown-yet")
   : seconds < 60 ? tr("import-progress-seconds", { seconds })
   : tr("import-progress-minutes", { minutes: Math.floor(seconds / 60), seconds: seconds % 60 });
-const mappingPayload = (destinations: ImportDestinationColumn[], mapping: MappingState, linkMatches: LinkMatchState): ImportMapping[] => destinations.map((destination) => ({
+const mappingPayload = (destinations: ImportDestinationColumn[], mapping: MappingState, linkMatches: LinkMatchState, defaults: Record<string, string>): ImportMapping[] => destinations.map((destination) => ({
   destinationKey: destination.key,
   sourcePosition: mapping[destination.key] ?? null,
+  defaultValue: defaults[destination.key] || null,
   linkMatch: destination.link ? linkMatches[destination.key] ?? "id" : null,
 }));
 const comparableColumnName = (value: string) => value.trim().normalize("NFKC").toLowerCase();
@@ -76,6 +78,7 @@ export default function ImportPage() {
   const [dateFormat, setDateFormat] = useState<ImportDateFormat>("yyyy-mm-dd");
   const [inspection, setInspection] = useState<ImportInspection | null>(null);
   const [mapping, setMapping] = useState<MappingState>({});
+  const [defaults, setDefaults] = useState<Record<string, string>>({});
   const [linkMatches, setLinkMatches] = useState<LinkMatchState>({});
   const [selectedSources, setSelectedSources] = useState<Set<number>>(new Set());
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
@@ -147,7 +150,7 @@ export default function ImportPage() {
 
   function resetPreparation() {
     inspectionRequest.current += 1;
-    setInspection(null); setMapping({}); setLinkMatches({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
+    setInspection(null); setMapping({}); setDefaults({}); setLinkMatches({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
   }
   function clearImportedData() {
     setCsvData(""); setFileName(""); resetPreparation();
@@ -161,6 +164,7 @@ export default function ImportPage() {
       const inspected = await api.inspectImportCsv(profile, nextTable, nextCsv);
       if (request !== inspectionRequest.current) return;
       setInspection(inspected);
+      setDefaults({});
       setMapping(mapSourcesByNameThenPosition(inspected.destinations, inspected.sources, false));
       setLinkMatches(Object.fromEntries(inspected.destinations.filter((destination) => destination.link).map((destination) => [destination.key, "id"])));
       setSelectedSources(new Set());
@@ -235,7 +239,7 @@ export default function ImportPage() {
   async function preparePreview() {
     if (!inspection) return;
     setBusy(true); setError("");
-    try { setPreview(await api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches))); }
+    try { setPreview(await api.previewImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults))); }
     catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
   }
   async function downloadPrepared() {
@@ -246,7 +250,7 @@ export default function ImportPage() {
   async function startImport() {
     if (!inspection) return;
     setBusy(true); setError("");
-    try { setProgress(await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches))); setProgressOpen(true); }
+    try { setProgress(await api.startImportCsv(profile, table, csvData, dateFormat, mappingPayload(destinations, mapping, linkMatches, defaults))); setProgressOpen(true); }
     catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
   }
   function changeTable(value: string) {
@@ -290,6 +294,7 @@ export default function ImportPage() {
     setDestination(destinationKey, "unmapped");
   }
 
+  const configuredColumns = destinations.filter((destination) => mapping[destination.key] != null || defaults[destination.key]).length;
   const ignoredLabels = preview?.ignoredPositions.map((position) => { const source = sources.find((candidate) => candidate.position === position); return source ? sourceLabel(source) : String(position); }) ?? [];
 
   return (
@@ -495,11 +500,12 @@ export default function ImportPage() {
               <div>
                 <h2 className="text-lg font-semibold">{tr("import-mapping-heading", { table })}</h2>
                 <p className="text-sm text-muted-foreground">{tr("import-mapping-hint")}</p>
+                <p className="text-sm text-muted-foreground">{tr("import-default-value-hint")}</p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Badge variant="secondary">{usedSources.size} {tr("import-summary-mapped-short")}</Badge>
+                <Badge variant="secondary">{configuredColumns} {tr("import-summary-mapped-short")}</Badge>
                 <Badge variant="outline">
-                  {destinations.length - usedSources.size}
+                  {destinations.length - configuredColumns}
                   {" "}
                   {tr("import-summary-attention-short")}
                 </Badge>
@@ -636,6 +642,16 @@ export default function ImportPage() {
                                 ))}
                               </SelectContent>
                             </Select>
+                            <Input
+                              className="h-8 px-2 text-xs"
+                              aria-label={`${destination.name}: ${tr("import-default-value")}`}
+                              placeholder={tr("import-default-value")}
+                              value={defaults[destination.key] ?? ""}
+                              onChange={(event) => {
+                                setDefaults((current) => ({ ...current, [destination.key]: event.target.value }));
+                                setPreview(null);
+                              }}
+                            />
                             {destination.link && (
                               <Select
                                 value={linkMatches[destination.key] ?? "id"}
@@ -675,7 +691,7 @@ export default function ImportPage() {
                 </section>
               </div>
               <div className="flex justify-end">
-                <Button onClick={() => void preparePreview()} disabled={busy || usedSources.size === 0}>
+                <Button onClick={() => void preparePreview()} disabled={busy || configuredColumns === 0}>
                   {tr("import-to-preview")}
                 </Button>
               </div>
