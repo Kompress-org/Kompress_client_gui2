@@ -3,12 +3,15 @@
 // to mark computed fields, clear dependents on edit, and surface script info.
 
 import type { FormStateShape } from "./state";
+import {
+  AggregateOperation, LedgerEffectOperation, ScriptDependencyKind,
+  parseAggregateOperation, parseLedgerEffectOperation, parseScriptDependencyKind,
+} from "../protocolEnums.ts";
 
 export type FormScriptDependencyKind =
   | { kind: "columnAccess"; column: string }
-  | { kind: "relatedAggregate"; operation: string; column?: string; viaTable: string }
-  | { kind: "quantityEffect"; operation: string; column: string }
-  | { kind: "unsupported"; dependencyType: string };
+  | { kind: "relatedAggregate"; operation: AggregateOperation; column?: string; viaTable: string }
+  | { kind: "quantityEffect"; operation: LedgerEffectOperation; column: string };
 
 export type FormScriptDependency = {
   targetTable: string;
@@ -33,22 +36,30 @@ export function formScriptsFromResponse(scripts: unknown): FormTableScript[] {
   const list: any[] = Array.isArray(response) ? response : (response?.scripts ?? response?.table_scripts ?? []);
   return (list as any[]).map((value: any): FormTableScript => {
     const deps: FormScriptDependency[] = (value.dependencies ?? []).map((dep: any) => {
-      const dependency_type: string = dep.dependency_type ?? dep.dependencyType ?? "";
+      const dependency_type = parseScriptDependencyKind(dep.dependency_type ?? dep.dependencyType);
       const target_table: string = dep.target_table ?? dep.targetTable ?? "";
       const link_column: string = dep.link_column ?? dep.linkColumn ?? "";
       const name_in_script: string = dep.name_in_script ?? dep.nameInScript ?? target_table;
       const column: string = dep.column ?? "";
-      const operation: string = dep.operation ?? "";
+      const operation = dep.operation;
       const via_table: string = dep.via_table ?? dep.viaTable ?? "";
       let kind: FormScriptDependencyKind;
-      if (dependency_type === "related_aggregate") {
-        kind = { kind: "relatedAggregate", operation, column: column || undefined, viaTable: via_table };
-      } else if (dependency_type === "column_access") {
+      if (dependency_type === ScriptDependencyKind.RelatedAggregate) {
+        if (!operation || typeof operation !== "object" || Array.isArray(operation) || Object.keys(operation).length !== 1 || !("AggregateOperation" in operation)) {
+          throw new Error("Aggregate dependency requires an aggregate operation");
+        }
+        const aggregateOperation = parseAggregateOperation(operation.AggregateOperation);
+        const rowOperation = aggregateOperation === AggregateOperation.CountRows || aggregateOperation === AggregateOperation.Exists;
+        if (rowOperation !== !column) throw new Error("Aggregate dependency has invalid column arguments");
+        kind = { kind: "relatedAggregate", operation: aggregateOperation, column: column || undefined, viaTable: via_table };
+      } else if (dependency_type === ScriptDependencyKind.ColumnAccess) {
+        if (operation != null) throw new Error("Column dependency cannot have an operation");
         kind = { kind: "columnAccess", column };
-      } else if (dependency_type === "quantity_effect") {
-        kind = { kind: "quantityEffect", operation, column };
       } else {
-        kind = { kind: "unsupported", dependencyType: dependency_type };
+        if (!operation || typeof operation !== "object" || Array.isArray(operation) || Object.keys(operation).length !== 1 || !("LedgerOperation" in operation)) {
+          throw new Error("Ledger dependency requires a ledger operation");
+        }
+        kind = { kind: "quantityEffect", operation: parseLedgerEffectOperation(operation.LedgerOperation), column };
       }
       return { targetTable: target_table, linkColumn: link_column, nameInScript: name_in_script, kind };
     });

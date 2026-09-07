@@ -1,4 +1,4 @@
-import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
+import { ManagedTableKind, parseManagedTableKind, aggregateOperationLabel, ledgerEffectOperationLabel } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { api } from "@/api/tauri";
@@ -63,9 +63,8 @@ function obviousSteelIssue(source: string): string | null {
 
 function dependencyLabel(dependency: FormScriptDependency): string {
   if (dependency.kind.kind === "columnAccess") return tr("ui-value1-column", { value1: dependency.targetTable ? `${dependency.targetTable}.` : "", column: dependency.kind.column });
-  if (dependency.kind.kind === "relatedAggregate") return tr("ui-operation-value2-via-viatable", { operation: dependency.kind.operation, value2: dependency.kind.column ? ` ${dependency.kind.column}` : "", viaTable: dependency.kind.viaTable });
-  if (dependency.kind.kind === "quantityEffect") return tr("ui-operation-column", { operation: dependency.kind.operation, column: dependency.kind.column });
-  return dependency.kind.dependencyType || tr("logic-unsupported-dependency");
+  if (dependency.kind.kind === "relatedAggregate") return tr("ui-operation-value2-via-viatable", { operation: aggregateOperationLabel(dependency.kind.operation), value2: dependency.kind.column ? ` ${dependency.kind.column}` : "", viaTable: dependency.kind.viaTable });
+  return tr("ui-operation-column", { operation: ledgerEffectOperationLabel(dependency.kind.operation), column: dependency.kind.column });
 }
 
 export default function LogicPage() {

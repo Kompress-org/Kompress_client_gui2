@@ -26,5 +26,10 @@ pub async fn get_profile_tree(state: State<'_, AppState>) -> Result<serde_json::
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let resp = client.get_profile_tree().await.map_err(crate::commands::command_error)?;
+  for profile in &resp.profiles {
+    for table in &profile.tables {
+      super::catalog::parse_managed_table_kind(table.table_kind)?;
+    }
+  }
   serde_json::to_value(resp).map_err(crate::commands::command_error)
 }

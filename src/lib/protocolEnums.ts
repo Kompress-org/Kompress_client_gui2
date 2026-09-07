@@ -33,3 +33,94 @@ export function parseImportBatchStatus(value: unknown): ImportBatchStatus {
       throw new Error(`Invalid import batch status: ${String(value)}`);
   }
 }
+
+export const ScriptDependencyKind = {
+  ColumnAccess: 1,
+  RelatedAggregate: 2,
+  LedgerEffect: 3,
+} as const;
+
+export type ScriptDependencyKind = typeof ScriptDependencyKind[keyof typeof ScriptDependencyKind];
+
+export function parseScriptDependencyKind(value: unknown): ScriptDependencyKind {
+  switch (value) {
+    case ScriptDependencyKind.ColumnAccess:
+    case ScriptDependencyKind.RelatedAggregate:
+    case ScriptDependencyKind.LedgerEffect:
+      return value;
+    default:
+      throw new Error(`Invalid ScriptDependencyKind: ${String(value)}`);
+  }
+}
+
+export const AggregateOperation = {
+  Sum: 1,
+  Min: 2,
+  Max: 3,
+  Count: 4,
+  CountDistinct: 5,
+  Any: 6,
+  All: 7,
+  CountRows: 8,
+  Exists: 9,
+} as const;
+
+export type AggregateOperation = typeof AggregateOperation[keyof typeof AggregateOperation];
+
+export function parseAggregateOperation(value: unknown): AggregateOperation {
+  switch (value) {
+    case AggregateOperation.Sum:
+    case AggregateOperation.Min:
+    case AggregateOperation.Max:
+    case AggregateOperation.Count:
+    case AggregateOperation.CountDistinct:
+    case AggregateOperation.Any:
+    case AggregateOperation.All:
+    case AggregateOperation.CountRows:
+    case AggregateOperation.Exists:
+      return value;
+    default:
+      throw new Error(`Invalid AggregateOperation: ${String(value)}`);
+  }
+}
+
+export const LedgerEffectOperation = {
+  Add: 1,
+  Subtract: 2,
+  Boolean: 3,
+} as const;
+
+export type LedgerEffectOperation = typeof LedgerEffectOperation[keyof typeof LedgerEffectOperation];
+
+export function parseLedgerEffectOperation(value: unknown): LedgerEffectOperation {
+  switch (value) {
+    case LedgerEffectOperation.Add:
+    case LedgerEffectOperation.Subtract:
+    case LedgerEffectOperation.Boolean:
+      return value;
+    default:
+      throw new Error(`Invalid LedgerEffectOperation: ${String(value)}`);
+  }
+}
+
+export function aggregateOperationLabel(operation: AggregateOperation): string {
+  switch (operation) {
+    case AggregateOperation.Sum: return "sum";
+    case AggregateOperation.Min: return "min";
+    case AggregateOperation.Max: return "max";
+    case AggregateOperation.Count: return "count";
+    case AggregateOperation.CountDistinct: return "count_distinct";
+    case AggregateOperation.Any: return "any";
+    case AggregateOperation.All: return "all";
+    case AggregateOperation.CountRows: return "count_rows";
+    case AggregateOperation.Exists: return "exists";
+  }
+}
+
+export function ledgerEffectOperationLabel(operation: LedgerEffectOperation): string {
+  switch (operation) {
+    case LedgerEffectOperation.Add: return "add";
+    case LedgerEffectOperation.Subtract: return "sub";
+    case LedgerEffectOperation.Boolean: return "boolean";
+  }
+}

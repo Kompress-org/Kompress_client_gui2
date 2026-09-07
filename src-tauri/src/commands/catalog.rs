@@ -1,5 +1,13 @@
 use crate::state::AppState;
+use common::proto::komp_ac::table_definition::ManagedTableKind;
 use tauri::State;
+
+pub(super) fn parse_managed_table_kind(value: i32) -> Result<ManagedTableKind, String> {
+  match ManagedTableKind::try_from(value) {
+    Ok(kind @ (ManagedTableKind::Dynamic | ManagedTableKind::System)) => Ok(kind),
+    _ => Err(format!("Invalid managed table kind: {value}")),
+  }
+}
 
 pub(super) fn catalog_profile_name(profile_name: Option<String>) -> Option<String> {
   profile_name.filter(|name| name != "global")
@@ -53,5 +61,8 @@ pub async fn get_profile_details(state: State<'_, AppState>, profile_name: Strin
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let resp = client.get_profile_details(profile_name).await.map_err(crate::commands::command_error)?;
+  for table in &resp.tables {
+    parse_managed_table_kind(table.table_kind)?;
+  }
   serde_json::to_value(resp).map_err(crate::commands::command_error)
 }

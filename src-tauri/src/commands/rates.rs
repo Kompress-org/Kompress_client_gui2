@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use common::proto::komp_ac::ecb::{CurrencyCoverageStatus, ImportBatchStatus};
 use tauri::State;
 
 #[tauri::command]
@@ -37,6 +38,18 @@ pub async fn get_ecb_status(state: State<'_, AppState>, batch_limit: i32) -> Res
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let resp = client.get_ecb_pipeline_status(batch_limit).await.map_err(crate::commands::command_error)?;
+  for batch in &resp.batches {
+    match ImportBatchStatus::try_from(batch.status) {
+      Ok(ImportBatchStatus::Running | ImportBatchStatus::Succeeded | ImportBatchStatus::Failed) => {},
+      _ => return Err(format!("Invalid import batch status: {}", batch.status)),
+    }
+  }
+  for coverage in &resp.currency_coverage {
+    match CurrencyCoverageStatus::try_from(coverage.status) {
+      Ok(CurrencyCoverageStatus::Pending | CurrencyCoverageStatus::Complete) => {},
+      _ => return Err(format!("Invalid currency coverage status: {}", coverage.status)),
+    }
+  }
   serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
