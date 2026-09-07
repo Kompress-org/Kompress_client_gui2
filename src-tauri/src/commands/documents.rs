@@ -1,5 +1,13 @@
 use crate::state::AppState;
+use common::proto::komp_ac::document_data::DocumentDataChangeKind;
 use tauri::State;
+
+fn parse_document_change_kind(value: i32) -> Result<DocumentDataChangeKind, String> {
+  match DocumentDataChangeKind::try_from(value) {
+    Ok(kind @ (DocumentDataChangeKind::Generated | DocumentDataChangeKind::UserAdjustment)) => Ok(kind),
+    _ => Err(format!("Invalid document snapshot change kind: {value}")),
+  }
+}
 
 #[derive(serde::Deserialize)]
 pub struct InvoiceDocumentSource {
@@ -151,6 +159,9 @@ pub async fn list_documents(state: State<'_, AppState>, profile_name: String, ta
     source_table_name: table_name,
   };
   let resp = client.get_documents(req).await.map_err(crate::commands::command_error)?;
+  for document in &resp.documents {
+    parse_document_change_kind(document.change_kind)?;
+  }
   document_json(resp)
 }
 
@@ -166,6 +177,9 @@ pub async fn get_document(state: State<'_, AppState>, id: String) -> Result<serd
   client.auth_token = token;
   let req = common::proto::komp_ac::document_data::GetDocumentRequest { document_id: id };
   let resp = client.get_document(req).await.map_err(crate::commands::command_error)?;
+  if let Some(document) = &resp.document {
+    parse_document_change_kind(document.change_kind)?;
+  }
   document_json(resp)
 }
 
@@ -181,6 +195,9 @@ pub async fn get_document_version(state: State<'_, AppState>, id: String, versio
   client.auth_token = token;
   let req = common::proto::komp_ac::document_data::GetDocumentVersionRequest { document_id: id, version_number: version };
   let resp = client.get_document_version(req).await.map_err(crate::commands::command_error)?;
+  if let Some(document) = &resp.document {
+    parse_document_change_kind(document.change_kind)?;
+  }
   document_json(resp)
 }
 

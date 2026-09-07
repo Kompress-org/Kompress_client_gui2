@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use common::money::MoneyRounding;
 use tauri::State;
 
 #[tauri::command]
@@ -11,6 +12,11 @@ pub async fn get_catalog(state: State<'_, AppState>, profile_name: String) -> Re
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let resp = client.get_analytics_catalog(profile_name).await.map_err(crate::commands::command_error)?;
+  for table in &resp.tables {
+    for column in &table.columns {
+      MoneyRounding::try_from(column.rounding).map_err(crate::commands::command_error)?;
+    }
+  }
   serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 

@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use common::money::MoneyRounding;
 use common::proto::komp_ac::ecb::{CurrencyCoverageStatus, ImportBatchStatus};
 use tauri::State;
 
@@ -77,6 +78,7 @@ pub async fn preview_conversion(state: State<'_, AppState>, payload: serde_json:
   client.auth_token = token;
   let req: common::proto::komp_ac::exchange_rates::PreviewDirectConversionRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
   let resp = client.preview_direct_conversion(req).await.map_err(crate::commands::command_error)?;
+  MoneyRounding::try_from(resp.rounding_method).map_err(crate::commands::command_error)?;
   serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
@@ -91,5 +93,8 @@ pub async fn list_evidence(state: State<'_, AppState>, payload: serde_json::Valu
   client.auth_token = token;
   let req: common::proto::komp_ac::exchange_rates::ListConversionEvidenceRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
   let resp = client.list_conversion_evidence(req).await.map_err(crate::commands::command_error)?;
+  for evidence in &resp.evidence {
+    MoneyRounding::try_from(evidence.rounding_method).map_err(crate::commands::command_error)?;
+  }
   serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
