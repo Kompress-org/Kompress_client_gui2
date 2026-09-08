@@ -5,6 +5,9 @@ import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { CarryEditor } from "@/components/forms/CarryEditor";
 import { BlueprintContents } from "@/components/forms/BlueprintContents";
+import { ModuleSettings } from "@/components/modules/ModuleSettings";
+import { moduleAllowsFieldType, moduleScope } from "@/lib/modules";
+import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { canManage, STRUCT_TABLE } from "@/lib/authz";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -127,7 +130,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const table = profileSettings ? "" : ws.selectedTable;
   const loadRequest = useRef(0);
 
-  const [tab, setTab] = useState(location.state?.blueprintSource ? "profile" : initialTab);
+  const [tab, setTab] = useState(location.state?.blueprintSource ? "profile" : location.state?.tab === "modules" && profileSettings ? "modules" : initialTab);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
@@ -145,6 +148,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [hasData, setHasData] = useState(false);
   const [isSystemTable, setIsSystemTable] = useState(false);
   const [isGlobalTable, setIsGlobalTable] = useState(false);
+  const modules = useModuleConfiguration(moduleScope(!profileSettings && isGlobalTable ? "global" : profile));
   const [rowVersion, setRowVersion] = useState(0);
   const [staged, setStaged] = useState<any[]>([]);
   const [newTableName, setNewTableName] = useState("");
@@ -177,6 +181,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [blueprintExportError, setBlueprintExportError] = useState("");
   const [blueprintExportSuccess, setBlueprintExportSuccess] = useState("");
   const [blueprintImportError, setBlueprintImportError] = useState("");
+  const [blueprintImportSuccess, setBlueprintImportSuccess] = useState(false);
+  const [blueprintImporting, setBlueprintImporting] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [templateTable, setTemplateTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
@@ -246,11 +252,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     || columns.some((column) => column.selected_for_removal)
     || (!!newTableName.trim() && newTableName.trim() !== table),
   [columns, newTableName, staged, table]);
-  const visibleColumnTypes = useMemo(() => isGlobalTable ? columnTypes.filter((type) => {
+  const visibleColumnTypes = useMemo(() => columnTypes.filter((type) => {
     const members = columnTypeGroups[type] ?? [];
-    return members.length ? members.some((member) => !PROFILE_ONLY_TYPES.includes(member)) : !PROFILE_ONLY_TYPES.includes(type);
-  }) : columnTypes, [columnTypeGroups, columnTypes, isGlobalTable]);
-  const newGroupMembers = useMemo(() => (columnTypeGroups[newType] ?? []).filter((member) => !isGlobalTable || !PROFILE_ONLY_TYPES.includes(member)), [columnTypeGroups, isGlobalTable, newType]);
+    const allowed = (member: string) => (!isGlobalTable || !PROFILE_ONLY_TYPES.includes(member)) && moduleAllowsFieldType(modules.configuration, member);
+    return members.length ? members.some(allowed) : allowed(type);
+  }), [columnTypeGroups, columnTypes, isGlobalTable, modules.configuration]);
+  const newGroupMembers = useMemo(() => (columnTypeGroups[newType] ?? []).filter((member) => (!isGlobalTable || !PROFILE_ONLY_TYPES.includes(member)) && moduleAllowsFieldType(modules.configuration, member)), [columnTypeGroups, isGlobalTable, newType, modules.configuration]);
   const newConcreteType = newGroupMembers.length ? newGroupType : newType;
   const newTypeMeta = columnTypeMeta[newConcreteType] ?? {};
   const availableFromLinks = useMemo(() => [
@@ -264,6 +271,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const hasValidProjectionSource = availableFromLinks.some((column) => column.name === newFromLink)
     && newFromSourceColumns.some((column) => column.name === newFromSource);
   const canAddColumn = !busy
+    && !modules.loading && !modules.error && moduleAllowsFieldType(modules.configuration, newConcreteType)
     && !!table
     && tableIsWritable
     && !!newConcreteType
@@ -335,7 +343,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   function selectDesignProfile(nextProfile: string) {
-    if (nextProfile === profile || !confirmDiscardUnsavedChanges(tab === "data-entry" ? undefined : designSelectionDirty)) return;
+    if (nextProfile === profile || !confirmDiscardUnsavedChanges(tab === "data-entry" || tab === "modules" || tab === "profile" ? undefined : designSelectionDirty)) return;
     setError("");
     setOk("");
     setAvailableTables([]);
@@ -712,6 +720,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   function stageColumn() {
     const selectedType = newConcreteType.trim().toLowerCase();
+    if (!moduleAllowsFieldType(modules.configuration, selectedType)) { setError(tr("modules-type-unavailable")); return; }
     if (!selectedType) {
       setError(tr("schema-err-both-name-type"));
       return;
@@ -813,7 +822,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   function changeTab(value: string) {
     if (!profileSettings && value !== "data-entry" && !canManageTables) return;
-    if (tab === "data-entry" && !confirmDiscardUnsavedChanges()) return;
+    if (["data-entry", "modules", "profile"].includes(tab) && !confirmDiscardUnsavedChanges()) return;
     setTab(value);
     if (value === "history") loadHistory();
   }
@@ -836,6 +845,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function applyDefinition(operation: "add" | "remove" | "rename") {
+    if (operation === "add" && (modules.loading || modules.error || staged.some((column) => !moduleAllowsFieldType(modules.configuration, String(column.field_type ?? ""))))) {
+      setError(modules.error || tr("modules-type-unavailable")); return;
+    }
     const rawRemovals = operation === "remove" ? columns.filter((c) => c.selected_for_removal).map((c) => Number(c.column_id)).filter((n) => !isNaN(n)) : [];
     const expanded = rawRemovals.length ? expandedRemovalIds(columns, rawRemovals) : [];
     if (rawRemovals.length && expanded === null) {
@@ -1319,6 +1331,43 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
   }
 
+  async function importAllBlueprint() {
+    if (!blueprintSource || busy || blueprintImportSuccess) return;
+    const target = blueprintTarget.trim();
+    if (!/^[a-z][a-z0-9_]*$/.test(target)) {
+      setBlueprintImportError(tr("blueprint-target-error"));
+      return;
+    }
+    setBusy(true);
+    setBlueprintImporting(true);
+    setBlueprintImportError("");
+    try {
+      const renamed = Object.entries(blueprintSource.created ?? {}).find(([index, table]) =>
+        (table.global || table.profile === target)
+        && (table.name !== blueprintSource.blueprint.tables[Number(index)]?.name
+          || table.global !== blueprintSource.blueprint.tables[Number(index)]?.global));
+      if (renamed) throw new Error(tr("blueprint-import-renamed", { table: renamed[1].name }));
+      const payload = { target_profile_name: target, blueprint_json: JSON.stringify(blueprintSource.blueprint) };
+      const plan = await api.planProfileBlueprintImport(payload);
+      if (!plan.can_import) {
+        setBlueprintImportError((plan.actions ?? [])
+          .filter((item: any) => item.action === "conflict")
+          .map((item: any) => `${item.resource}: ${item.detail}`).join("\n") || tr("blueprint-conflicts"));
+        return;
+      }
+      const response = await api.importProfileBlueprint({ ...payload, expected_plan_sha256: plan.plan_sha256 });
+      if (!response.success) throw new Error(response.message || tr("blueprint-conflicts"));
+      setBlueprintImportSuccess(true);
+      setBlueprintSource({ ...blueprintSource, target });
+      void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
+    } catch (error: any) {
+      setBlueprintImportError(blueprintErrorMessage(error));
+    } finally {
+      setBlueprintImporting(false);
+      setBusy(false);
+    }
+  }
+
   async function chooseBlueprint() {
     if (busy) return;
     setBusy(true);
@@ -1336,6 +1385,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       await api.logBlueprintImportStage("rendering-preview");
       setBlueprintSource({ blueprint: draft, target: blueprintTarget, returnTo: location.pathname + location.search });
       setBlueprintImportError("");
+      setBlueprintImportSuccess(false);
     } catch (error: any) {
       await api.logBlueprintImportStage("failed");
       setBlueprintImportError(error instanceof Error && error.message === "blueprint-invalid-draft" ? tr("blueprint-invalid-draft") : blueprintErrorMessage(error));
@@ -1451,6 +1501,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           </TabsTrigger>
           </>)}
           {profileSettings && (<>
+          <TabsTrigger value="modules">{tr("modules-title")}</TabsTrigger>
           <TabsTrigger value="profile">{tr("settings-blueprints")}</TabsTrigger>
           <TabsTrigger value="documents" className="whitespace-normal">
             <FileText className="mr-1 h-4 w-4" />
@@ -1466,6 +1517,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             {tr("gui-danger-zone")}
           </TabsTrigger>
         </TabsList>
+
+        {profileSettings && <TabsContent value="modules">
+          <ModuleSettings scope={moduleScope(profile)} onSaved={() => void load()} />
+        </TabsContent>}
 
         {!profileSettings && (
         <TabsContent value="data-entry" className="space-y-4">
@@ -2268,11 +2323,16 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     onChange={(event) => {
                       setBlueprintTarget(event.target.value);
                       setBlueprintImportError("");
+                      setBlueprintImportSuccess(false);
                     }}
                     disabled={busy}
                   />
                 </div>
               </div>
+              {blueprintSource && <details className="space-y-3">
+                <summary className="cursor-pointer text-sm font-medium">{tr("modules-import-destination")}</summary>
+                <ModuleSettings scope={moduleScope(blueprintTarget)} />
+              </details>}
               {blueprintSource && <BlueprintContents
                 source={blueprintSource}
                 target={blueprintTarget}
@@ -2286,9 +2346,20 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   } });
                 }}
               />}
+              {blueprintSource && <div className="space-y-2">
+                <Button disabled={busy || blueprintCatalogLoading || !blueprintTarget.trim() || blueprintImportSuccess}
+                  onClick={() => void importAllBlueprint()}>
+                  <Upload className="h-4 w-4" />
+                  {tr(blueprintImporting ? "blueprint-importing-all" : "blueprint-import-all")}
+                </Button>
+                <p className="text-sm text-muted-foreground">{tr("blueprint-import-all-hint")}</p>
+              </div>}
+              {blueprintImportSuccess && <Alert>
+                <AlertDescription>{tr("blueprint-import-success")}</AlertDescription>
+              </Alert>}
               {blueprintImportError && (
                 <Alert variant="destructive">
-                  <AlertDescription>{blueprintImportError}</AlertDescription>
+                  <AlertDescription className="whitespace-pre-wrap">{blueprintImportError}</AlertDescription>
                 </Alert>
               )}
             </CardContent>

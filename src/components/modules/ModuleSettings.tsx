@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState } from "react";
+import { api } from "@/api/tauri";
+import { translate as tr, translateError } from "@/i18n";
+import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, moduleScopeKey, sameModuleSelection, validModuleScope, type ModuleScope } from "@/lib/modules";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { useAuth, useConnection } from "@/stores/app";
+import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+export function moduleLabel(id: string): string {
+  if (id === ACCOUNTING_MODULE) return tr("modules-accounting");
+  if (id === EXCHANGE_RATES_MODULE) return tr("modules-exchange-rates");
+  return id;
+}
+
+export function ModuleSettings({ scope, onSaved }: { scope: ModuleScope; onSaved?: () => void }) {
+  const auth = useAuth();
+  const endpoint = useConnection((connection) => connection.endpoint);
+  return <ModuleSettingsScope key={JSON.stringify([moduleScopeKey(scope), auth.serverId, auth.username, auth.authenticated, endpoint])} scope={scope} onSaved={onSaved} />;
+}
+
+function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?: () => void }) {
+  const modules = useModuleConfiguration(scope);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    if (modules.configuration) setSelected(modules.configuration.selected_modules);
+  }, [modules.configuration]);
+  const configuration = modules.configuration;
+  const dirty = !!configuration && !sameModuleSelection(selected, configuration.selected_modules);
+  useEffect(() => registerUnsavedDiscardHandler(() => {
+    setSelected(configuration?.selected_modules ?? []);
+    setError("");
+  }), [configuration]);
+
+  async function save() {
+    if (!configuration || saving || !dirty) return;
+    setSaving(true);
+    setError("");
+    setSaved(false);
+    try {
+      const result = await api.setModuleConfiguration(scope, selected);
+      invalidateModuleConfiguration();
+      if (!mounted.current) return;
+      setSelected(result.selected_modules);
+      setSaved(true);
+      onSaved?.();
+    } catch (cause) {
+      if (mounted.current) setError(translateError(cause));
+    } finally {
+      if (mounted.current) setSaving(false);
+    }
+  }
+
+  if (!modules.canInspect) return null;
+  return <Card data-dirty={dirty}>
+    <CardHeader>
+      <CardTitle>{tr("modules-title")}</CardTitle>
+      <CardDescription>{tr(scope.kind === "global" ? "modules-global-description" : "modules-profile-description")}</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-4">
+      {!validModuleScope(scope) && <p className="text-sm text-muted-foreground">{tr("modules-choose-profile")}</p>}
+      {modules.loading && <p className="text-sm text-muted-foreground">{tr("msg-loading")}</p>}
+      {(error || modules.error) && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error || modules.error}</AlertDescription></Alert>}
+      {saved && <Alert><AlertDescription>{tr("modules-saved")}</AlertDescription></Alert>}
+      {configuration && <>
+        <Table>
+          <TableHeader><TableRow>
+            <TableHead>{tr("modules-module")}</TableHead>
+            <TableHead>{tr("modules-selected")}</TableHead>
+            {scope.kind === "profile" && <TableHead>{tr("modules-inherited")}</TableHead>}
+            <TableHead>{tr("modules-effective")}</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>{configuration.available_modules.map((id) => <TableRow key={id}>
+            <TableCell className="font-medium"><Label htmlFor={`module-${moduleScopeKey(scope)}-${id}`}>{moduleLabel(id)}</Label></TableCell>
+            <TableCell><Checkbox id={`module-${moduleScopeKey(scope)}-${id}`} checked={selected.includes(id)} disabled={saving || modules.loading}
+              onCheckedChange={(checked) => {
+                setSelected((current) => checked === true ? [...current, id] : current.filter((candidate) => candidate !== id));
+                setSaved(false);
+                setError("");
+              }} /></TableCell>
+            {scope.kind === "profile" && <TableCell>{configuration.inherited_modules.includes(id) ? tr("common-yes") : "—"}</TableCell>}
+            <TableCell><Badge variant={configuration.effective_modules.includes(id) ? "default" : "secondary"}>
+              {tr(configuration.effective_modules.includes(id) ? "modules-enabled" : "modules-disabled")}
+            </Badge></TableCell>
+          </TableRow>)}</TableBody>
+        </Table>
+        {configuration.available_modules.length === 0 && <p className="text-sm text-muted-foreground">{tr("modules-none-available")}</p>}
+        <p className="text-sm text-muted-foreground">{tr("modules-save-hint")}</p>
+        <div className="flex gap-2">
+          <Button disabled={!dirty || saving || modules.loading} onClick={() => void save()}>{tr(saving ? "msg-working" : "modules-save")}</Button>
+          <Button variant="outline" disabled={saving || modules.loading} onClick={() => { if (!confirmDiscardUnsavedChanges(dirty)) return; setError(""); setSaved(false); modules.refresh(); }}>{tr("msg-refresh")}</Button>
+        </div>
+      </>}
+      {!configuration && modules.error && <Button variant="outline" onClick={modules.refresh}>{tr("msg-refresh")}</Button>}
+    </CardContent>
+  </Card>;
+}

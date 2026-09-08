@@ -40,6 +40,8 @@ import { adjacentEditableField, firstEditableField, recordKeyboardIntent } from 
 import { normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler, registerRecordBufferPersistHandler } from "@/lib/unsaved";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
+import { RecordConversionDialog } from "@/components/modules/RecordConversionDialog";
+import type { CurrencyConversionOptions } from "@/lib/currencyConversion";
 import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots, newRecordDraftId, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot, type DraftSnapshotIdentity } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
@@ -188,6 +190,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const [journalPreview, setJournalPreview] = useState<JournalPreview | null>(null);
   const [journalLoading, setJournalLoading] = useState(false);
   const [journalError, setJournalError] = useState("");
+  const [evidenceOpening, setEvidenceOpening] = useState(false);
   const [ledgerFullscreen, setLedgerFullscreen] = useState(false);
   const [ledgerSearch, setLedgerSearch] = useState("");
   const [tableHasLedger, setTableHasLedger] = useState(false);
@@ -461,7 +464,9 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         const fieldType = String(column.field_type ?? column.fieldType ?? "").trim().toUpperCase();
         return fieldType === "ACCOUNTING" || fieldType === "ACCOUNTING_TRANSFER";
       });
-      setTableHasLedger(metadataHasLedger || journalIdFromRecordResponse(loaded) !== null);
+      const accountingBehavior = Object.values(tableDetail?.column_behaviors ?? {}).some((behavior: any) =>
+        ["accounting", "accounting_transfer"].includes(String(behavior.generated_from ?? "").toLowerCase()));
+      setTableHasLedger(metadataHasLedger || accountingBehavior || journalIdFromRecordResponse(loaded) !== null);
       if (tableDetail?.global) {
         next.isGlobal = true;
         next.ownerProfile = tableDetail.profile_name ?? tableDetail.profileName ?? profile;
@@ -701,6 +706,23 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       if (request === journalRequestRef.current) journalRequestRef.current += 1;
     };
   }, [committedLedger, committedLedgerKey, ledgerMatchesCurrent, profile, table]);
+
+  async function openConversionEvidence(tableDefinitionId: string, evidenceId: string) {
+    if (evidenceOpening) return;
+    const request = journalRequestRef.current;
+    setEvidenceOpening(true);
+    try {
+      const target = await api.resolveConversionEvidenceTarget(profile, tableDefinitionId, evidenceId);
+      if (request !== journalRequestRef.current) return;
+      if (!tableCapabilities(auth.permissions, target.profile_name, target.table_name).canRead) throw new Error(tr("conversion-evidence-no-access"));
+      ws.openExactRecord(target.profile_name, target.table_name, target.record_id);
+      nav("/record?view=form");
+    } catch (cause) {
+      if (request === journalRequestRef.current) toast.error(translateError(cause));
+    } finally {
+      setEvidenceOpening(false);
+    }
+  }
 
   const ledgerBalanced = !!journalPreview && /^-?0(?:\.0+)?$/.test(journalPreview.balance.trim());
   const normalizedLedgerSearch = ledgerFullscreen ? ledgerSearch.trim().toLocaleLowerCase() : "";
@@ -1052,7 +1074,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     }
   }
 
-  async function handleSave() {
+  async function handleSave(conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null) {
     if (!form || !profile || !table || busy) return;
     const andNext = !form.id;
     setSaveConfirmation(null);
@@ -1121,9 +1143,9 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       let savedRecordId = form.id;
       let committedForm = form;
       if (form.id) {
-        await api.updateRecord(profile, table, form.id, data, form.rowRevision);
+        await api.updateRecord(profile, table, form.id, data, form.rowRevision, conversionOptions, expectedAffectedProfiles);
       } else {
-        const res: any = await api.createRecord(profile, table, data);
+        const res: any = await api.createRecord(profile, table, data, conversionOptions);
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
           const insertedRecordId = normalizeRecordId(insertedId);
@@ -1163,6 +1185,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       setEditing(andNext);
       setSaveConfirmation(andNext ? "new" : "saved");
       toast.success(tr("gui-saved"));
+      return true;
     } catch (e: any) {
       const details = parseRecordCommandError(e);
       if (details?.kind === "row-stale") {
@@ -1746,6 +1769,12 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           </div>
         </div>
       </div>
+
+      {tableHasLedger && editing && !viewingArchived && <div className="flex justify-end">
+        <RecordConversionDialog key={`${form.id}:${form.rowRevision}`} profile={profile} table={table} recordId={form.id}
+          disabled={busy || !!mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
+          saveError={error} onSave={handleSave} />
+      </div>}
 
       {(table === "currency_revaluation_rules" || form.fields.some((field) => field.dataType === "account_currency")) && (
         <div className="border-b px-4 py-3 text-sm text-muted-foreground">
@@ -2378,6 +2407,11 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                                         {line.description}
                                       </div>
                                     )}
+                                    {/^[1-9]\d*$/.test(line.conversionEvidenceId) && /^[1-9]\d*$/.test(line.conversionTableDefinitionId) && <Button
+                                      variant="link" size="sm" className="h-auto p-0 text-[10px]" disabled={evidenceOpening}
+                                      onClick={() => void openConversionEvidence(line.conversionTableDefinitionId, line.conversionEvidenceId)}>
+                                      {tr("conversion-open-evidence", { id: line.conversionEvidenceId })}
+                                    </Button>}
                                   </div>
                                   <div>{debit ? amount : null}</div>
                                   <div>{debit ? null : amount}</div>

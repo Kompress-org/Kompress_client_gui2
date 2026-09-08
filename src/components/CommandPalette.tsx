@@ -45,6 +45,7 @@ import {
   canTransferAnything,
   STRUCT_SCRIPT,
   STRUCT_TABLE,
+  STRUCT_PROFILE,
   STRUCT_VALIDATION,
 } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
@@ -99,7 +100,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     { label: tr("msg-admin"), to: "/admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
     { label: tr("msg-permissions"), to: "/permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
     { label: tr("msg-design"), to: "/table-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_TABLE) },
-    { label: tr("nav-profile-settings"), to: "/profile-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_TABLE) },
+    { label: tr("nav-profile-settings"), to: "/profile-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_PROFILE) },
     { label: tr("msg-create-table"), to: "/create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
     { label: tr("msg-table-logic"), to: "/logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
     { label: tr("msg-validations"), to: "/validation", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },

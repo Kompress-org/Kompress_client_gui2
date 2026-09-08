@@ -1,5 +1,7 @@
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type { CarryTransfers } from "@/lib/forms/carryMappings";
+import { parseModuleConfiguration, type ModuleScope } from "@/lib/modules";
+import type { CurrencyConversionOptions, ConversionPreviewRequest, ConversionPreviewResult } from "@/lib/currencyConversion";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
 import type {
@@ -202,6 +204,10 @@ export const api = {
 
   listProfiles: () => invoke<string[]>("list_profiles"),
   getProfileTree: () => invoke<any>("get_profile_tree"),
+  resolveConversionEvidenceTarget: (profileName: string, tableDefinitionId: string, evidenceId: string) =>
+    invoke<{ profile_name: string; table_name: string; record_id: string }>("resolve_conversion_evidence_target", { profileName, tableDefinitionId, evidenceId }),
+  getModuleConfiguration: (scope: ModuleScope) => invoke<unknown>("get_module_configuration", { scope }).then(parseModuleConfiguration),
+  setModuleConfiguration: (scope: ModuleScope, enabledModules: string[]) => invoke<unknown>("set_module_configuration", { scope, enabledModules }).then(parseModuleConfiguration),
   getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
   getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
   getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),
@@ -219,9 +225,11 @@ export const api = {
   countChildRecords: (profileName: string, rows: [string, string, string][]) =>
     invoke<Array<{ count?: string; error?: string }>>("count_child_records", { profileName, rows }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
-  createRecord: (profileName: string, tableName: string, data: Record<string, any>) => invoke<any>("create_record", { profileName, tableName, data }),
-  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number) =>
-    invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision }),
+  createRecord: (profileName: string, tableName: string, data: Record<string, any>, conversionOptions: CurrencyConversionOptions | null = null) => invoke<any>("create_record", { profileName, tableName, data, conversionOptions }),
+  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null) =>
+    invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles }),
+  getRecordUpdateImpact: (profileName: string, tableName: string, id: RecordId) =>
+    invoke<string[]>("get_record_update_impact", { profileName, tableName, id: wireRecordId(id) }),
   deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) =>
     invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision }),
   archiveRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) => invoke<any>("archive_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision }),
@@ -285,11 +293,11 @@ export const api = {
     invoke<any>("register_invoice_template", { templateName, inputTableName, typstSource, typstCompilerVersion }),
   generateInvoiceDocument: (profileName: string, tableName: string, recordId: RecordId, templateName: string, expectedTemplateVersionId: RecordId, dataJson: string, additionalSources: Array<{ table_name: string; record_id: string }>) =>
     invoke<any>("generate_invoice_document", { profileName, tableName, recordId: wireRecordId(recordId), templateName, expectedTemplateVersionId: wireRecordId(expectedTemplateVersionId), dataJson, additionalSources }),
-  getDocument: (id: RecordId) => invoke<any>("get_document", { id: wireRecordId(id) }),
-  getDocumentVersion: (id: RecordId, version: number) => invoke<any>("get_document_version", { id: wireRecordId(id), version }),
-  getDocumentTemplate: (documentId: RecordId, templateVersionId: RecordId) => invoke<any>("get_document_template", { documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
+  getDocument: (profileName: string, id: RecordId) => invoke<any>("get_document", { profileName, id: wireRecordId(id) }),
+  getDocumentVersion: (profileName: string, id: RecordId, version: number) => invoke<any>("get_document_version", { profileName, id: wireRecordId(id), version }),
+  getDocumentTemplate: (profileName: string, documentId: RecordId, templateVersionId: RecordId) => invoke<any>("get_document_template", { profileName, documentId: wireRecordId(documentId), templateVersionId: wireRecordId(templateVersionId) }),
   saveDocument: (payload: any) => invoke<any>("save_document", { payload }),
-  updateDocument: (documentId: RecordId, dataJson: string) => invoke<any>("update_document", { documentId: wireRecordId(documentId), dataJson }),
+  updateDocument: (profileName: string, documentId: RecordId, expectedVersionNumber: number, dataJson: string) => invoke<any>("update_document", { profileName, expectedVersionNumber, documentId: wireRecordId(documentId), dataJson }),
 
   searchHistory: (profileName: string, tableName: string, query: string) => invoke<any>("search_history", { profileName, tableName, query }),
 
@@ -355,7 +363,7 @@ export const api = {
     invoke<any>("add_currency_source", { profileName, currency, sourceId, makeDefault }),
   getEcbStatus: (batchLimit: number) => invoke<any>("get_ecb_status", { batchLimit }),
   listRateSources: () => invoke<any>("list_rate_sources"),
-  previewConversion: (payload: any) => invoke<any>("preview_conversion", { payload }),
+  previewConversion: (payload: ConversionPreviewRequest) => invoke<ConversionPreviewResult>("preview_conversion", { payload }),
   listEvidence: (payload: any) => invoke<any>("list_evidence", { payload }),
   getAnalyticsCatalog: (profileName: string) => invoke<any>("get_catalog", { profileName }),
   executeQuery: (profileName: string, sql: string, maxRows: number) => invoke<any>("execute_query", { profileName, sql, maxRows }),

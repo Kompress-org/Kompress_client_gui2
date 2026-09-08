@@ -2,7 +2,13 @@ import { ImportBatchStatus, parseImportBatchStatus } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState, useRef } from "react";
 import { api } from "@/api/tauri";
-import { useWorkspace } from "@/stores/app";
+import { useAuth, useWorkspace } from "@/stores/app";
+import { canManage, STRUCT_TABLE } from "@/lib/authz";
+import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { EXCHANGE_RATES_MODULE, moduleScope } from "@/lib/modules";
+import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
+import { ConversionPreview } from "@/components/modules/ConversionPreview";
+import { ConversionEvidence } from "@/components/modules/ConversionEvidence";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -67,6 +73,9 @@ function observationsLabel(inserted?: number | null, total?: number | null): str
 export default function RatesPage() {
   const ws = useWorkspace();
   const [profile, setProfile] = useState(ws.selectedProfile || ws.selectedProfileForTable || "");
+  const auth = useAuth();
+  const modules = useModuleConfiguration(moduleScope(profile));
+  const moduleBlocked = moduleUnavailable(modules, EXCHANGE_RATES_MODULE);
   const [healthy, setHealthy] = useState(false);
   const [verifiedThrough, setVerifiedThrough] = useState("");
   const [daysBehind, setDaysBehind] = useState("0");
@@ -80,7 +89,7 @@ export default function RatesPage() {
   const [providerOptions, setProviderOptions] = useState<string[]>([]);
   const [accountingCurrency, setAccountingCurrency] = useState("");
   const [currencyRows, setCurrencyRows] = useState<CurrencyRow[]>([]);
-  const [canConfigure] = useState(true);
+  const canConfigure = canManage(auth.permissions, STRUCT_TABLE);
   const [newCurrency, setNewCurrency] = useState("");
   const [newSource, setNewSource] = useState("");
   const [newMakeDefault, setNewMakeDefault] = useState(true);
@@ -88,9 +97,13 @@ export default function RatesPage() {
   const [evidenceRecord, setEvidenceRecord] = useState("");
   const [evidenceColumn, setEvidenceColumn] = useState("");
   const [evidenceSummary, setEvidenceSummary] = useState("");
-  const [evidenceRows, setEvidenceRows] = useState<{ title: string; detail: string }[]>([]);
+  const [evidenceRows, setEvidenceRows] = useState<{ title: string; detail: string; moduleId: string; providerEvidenceJson: string }[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const context = JSON.stringify([auth.serverId, auth.username, profile, moduleBlocked, modules.revision]);
+  const currentContext = useRef(context);
+  currentContext.current = context;
+  const loadSequence = useRef(0);
 
   const headline = !verifiedThrough || verifiedThrough === "—"
     ? (!verifiedThrough ? tr("rates-never-ran") : tr("rates-behind"))
@@ -103,10 +116,13 @@ export default function RatesPage() {
   const healthClass = healthy ? "healthy" : "unhealthy";
 
   async function load() {
-    if (!profile) return;
+    if (!profile || moduleBlocked) return;
+    const sequence = ++loadSequence.current;
+    const current = () => context === currentContext.current && sequence === loadSequence.current;
     setBusy(true);
     try {
       const res: any = await api.getEcbStatus(25);
+      if (!current()) return;
       const status = res.status ?? res;
       const vt = status.verified_through_date ?? status.verifiedThrough ?? status.verified_through ?? "";
       setHealthy(!!status.healthy);
@@ -156,9 +172,11 @@ export default function RatesPage() {
         };
       }));
 
-      const providers: any = await api.listRateSources().catch(() => ({ sources: [] }));
+      const providers: any = canConfigure ? await api.listRateSources() : { sources: [] };
+      if (!current()) return;
       setProviderOptions((providers.sources ?? []).map((s: any) => s.id ?? s));
-      const settings: any = await api.getProfileRateSettings(profile).catch(() => null);
+      const settings: any = await api.getProfileRateSettings(profile);
+      if (!current()) return;
       if (settings) {
         setAccountingCurrency(settings.accounting_currency ?? settings.accountingCurrency ?? "");
         const rows: any[] = settings.foreign_currencies ?? settings.foreignCurrencies ?? [];
@@ -175,20 +193,37 @@ export default function RatesPage() {
         if (!newSource && providers.sources?.[0]) setNewSource(providers.sources[0].id ?? providers.sources[0]);
       }
       setError("");
-    } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
+    } catch (e: any) { if (current()) setError(translateError(e)); } finally { if (current()) setBusy(false); }
   }
 
   const timerRef = useRef<number | null>(null);
   useEffect(() => {
-    if (importRunning && !busy) {
+    if (importRunning && !busy && !moduleBlocked) {
       timerRef.current = window.setInterval(() => load(), 1000);
     }
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [importRunning, busy, profile]);
+  }, [importRunning, busy, profile, moduleBlocked]);
 
-  useEffect(() => { if (profile) load(); }, [profile]);
+  useEffect(() => {
+    setCurrencyRows([]);
+    setAccountingCurrency("");
+    setEvidenceRows([]);
+    setEvidenceSummary("");
+    setError("");
+    setBusy(false);
+    if (profile && !moduleBlocked) void load();
+  }, [profile, moduleBlocked, modules.revision]);
   useEffect(() => { if (ws.selectedProfile && !profile) setProfile(ws.selectedProfile); }, [ws.selectedProfile]);
+
+  if (moduleBlocked) return <div className="space-y-4">
+    <h1 className="text-2xl font-bold tracking-tight">{tr("admin-exchange-rates")}</h1>
+    <Select value={profile} onValueChange={setProfile}>
+      <SelectTrigger className="w-full sm:w-56"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
+      <SelectContent>{ws.profiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+    </Select>
+    <ModuleNotice state={modules} module={EXCHANGE_RATES_MODULE} />
+  </div>;
 
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
@@ -376,12 +411,13 @@ export default function RatesPage() {
                 setBusy(true);
                 try {
                   await api.addCurrencySource(profile, newCurrency, newSource, newMakeDefault);
+                  if (context !== currentContext.current) return;
                   setNewCurrency("");
                   load();
                 } catch (e: any) {
-                  setError(translateError(e));
+                  if (context === currentContext.current) setError(translateError(e));
                 } finally {
-                  setBusy(false);
+                  if (context === currentContext.current) setBusy(false);
                 }
               }}
             >
@@ -390,6 +426,8 @@ export default function RatesPage() {
           </CardContent>
         </Card>
       )}
+
+      <ConversionPreview profile={profile} />
 
       <Card>
         <CardHeader>
@@ -420,8 +458,8 @@ export default function RatesPage() {
               className="w-full sm:w-auto"
               disabled={busy || !profile}
               onClick={async () => {
-                const id = Number(evidenceRecord);
-                if (!id || id <= 0) {
+                const id = evidenceRecord.trim();
+                if (!/^[1-9]\d*$/.test(id)) {
                   setError(tr("msg-a-record-id-is-a-positive-number"));
                   return;
                 }
@@ -440,12 +478,15 @@ export default function RatesPage() {
                       limit: 50
                     }
                   );
+                  if (context !== currentContext.current) return;
                   const hasExchange = res.has_exchange ?? res.hasExchange ?? false;
                   const hasMore = res.has_more ?? res.hasMore ?? false;
                   setEvidenceSummary(!hasExchange ? tr("rates-no-conversion") : hasMore ? tr("rates-more-evidence") : "");
                   const ev: any[] = res.evidence ?? [];
                   setEvidenceRows(
                     ev.map((x: any) => ({
+                      moduleId: String(x.module_id ?? ""),
+                      providerEvidenceJson: String(x.provider_evidence_json ?? ""),
                       title: tr(
                         "dynamic-value1-value2-value3-value4-value5",
                         {
@@ -471,9 +512,9 @@ export default function RatesPage() {
                   );
                   setError("");
                 } catch (e: any) {
-                  setError(translateError(e));
+                  if (context === currentContext.current) setError(translateError(e));
                 } finally {
-                  setBusy(false);
+                  if (context === currentContext.current) setBusy(false);
                 }
               }}
             >
@@ -488,6 +529,7 @@ export default function RatesPage() {
               <div key={i} className="min-w-0 rounded-lg border p-3">
                 <div className="break-all text-xs font-semibold">{r.title}</div>
                 <div className="break-all text-xs text-muted-foreground">{r.detail}</div>
+                <ConversionEvidence moduleId={r.moduleId} evidenceJson={r.providerEvidenceJson} />
               </div>
             ))}
           </div>

@@ -15,8 +15,9 @@ test("normalizes sides, active lines, totals, and signed balance", () => {
 });
 
 test("preserves original foreign currency and conversion evidence", () => {
-  const line = normalizeJournalResponse({ lines: [{ side: 2, source_table_name: "invoice", source_record_id: "12", source_row_revision: "4", original_amount: "100", original_currency: "USD", conversion_evidence_id: "44" }] }).lines[0];
+  const line = normalizeJournalResponse({ lines: [{ side: 2, source_table_name: "invoice", source_record_id: "12", source_row_revision: "4", original_amount: "100", original_currency: "USD", conversion_evidence_id: "44", conversion_table_definition_id: "9007199254740993" }] }).lines[0];
   assert.deepEqual([line.sourceTableName, line.sourceRecordId, line.sourceRowRevision, line.originalAmount, line.originalCurrency, line.conversionEvidenceId], ["invoice", "12", "4", "100", "USD", "44"]);
+  assert.equal(line.conversionTableDefinitionId, "9007199254740993");
 });
 
 test("maps absent and invalid journal metadata to not posted", () => {

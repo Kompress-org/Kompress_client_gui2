@@ -184,7 +184,7 @@ export default function DocumentsPage() {
     if (!skipDirtyCheck && content !== savedContent && (id !== selectedId || version !== selectedVersion) && !confirmDiscardUnsavedChanges(true)) return;
     setOpening(true); setError(""); setSuccess(""); clearPdfPreview();
     try {
-      const res = version != null ? await api.getDocumentVersion(id, version) : await api.getDocument(id);
+      const res = version != null ? await api.getDocumentVersion(profile, id, version) : await api.getDocument(profile, id);
       const document = res?.document ?? res;
       if (!document || typeof document !== "object") throw new Error(tr("documents-snapshot-not-found"));
       const changeKind = parseDocumentDataChangeKind(document.change_kind);
@@ -229,7 +229,7 @@ export default function DocumentsPage() {
     setOpening(true); setError(""); setSuccess("");
     try {
       await compileArchivedPdf();
-      const response: any = await api.updateDocument(selectedId, content);
+      const response: any = await api.updateDocument(profile, selectedId, selectedVersion ?? 0, content);
       const version = Number(response?.version_number ?? response?.versionNumber ?? 0);
       await load();
       await openDoc(selectedId, version || undefined, version || undefined, true);
@@ -249,7 +249,7 @@ export default function DocumentsPage() {
     if (!selectedDocument || !selectedId || !content) throw new Error(tr("documents-snapshot-not-found"));
     const templateVersionId = String(selectedDocument.template_version_id ?? selectedDocument.templateVersionId ?? "");
     if (!templateVersionId) throw new Error(tr("documents-template-version-missing"));
-    const templateResponse: any = await api.getDocumentTemplate(selectedId, templateVersionId);
+    const templateResponse: any = await api.getDocumentTemplate(profile, selectedId, templateVersionId);
     const template = templateResponse?.template_version ?? templateResponse?.templateVersion;
     const source = String(template?.source_code ?? template?.sourceCode ?? "");
     if (!source) throw new Error(tr("documents-template-version-missing"));
@@ -259,7 +259,7 @@ export default function DocumentsPage() {
     setPdfUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
     setPdfBytes(bytes);
     setCompilerVersion(response.compiler_version);
-    const expected = String(template?.typst_compiler_version ?? template?.typstCompilerVersion ?? "").trim();
+    const expected = String(template?.renderer_version ?? template?.rendererVersion ?? "").trim();
     setCompilerMismatch(expected && !response.compiler_version.includes(expected)
       ? tr("print-invoice-compiler-mismatch", { expected, actual: response.compiler_version })
       : "");

@@ -14,6 +14,7 @@ export type Revaluation = {
   basis_date: string;
   rate_date: string;
   rate_source: string;
+  rate_evidence: { module_id: string; evidence: unknown } | null;
 };
 
 export function revaluationEntries(value: Revaluation): { debit: string; credit: string; amount: string } | null {

@@ -1,0 +1,26 @@
+import { Link } from "react-router-dom";
+import { translate as tr } from "@/i18n";
+import { type useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { useWorkspace } from "@/stores/app";
+import { moduleLabel } from "./ModuleSettings";
+
+export function moduleUnavailable(state: ReturnType<typeof useModuleConfiguration>, module: string): boolean {
+  return state.loading || !!state.error || (!!state.configuration && !state.configuration.effective_modules.includes(module));
+}
+
+export function ModuleNotice({ state, module }: { state: ReturnType<typeof useModuleConfiguration>; module: string }) {
+  const setProfile = useWorkspace((workspace) => workspace.setSelectedProfile);
+  if (!moduleUnavailable(state, module)) return null;
+  return <Alert variant={state.error ? "destructive" : "default"}>
+    <AlertDescription className="space-y-2 whitespace-pre-wrap">
+      <p>{state.error || tr(state.loading ? "msg-loading" : "modules-not-enabled", { module: moduleLabel(module) })}</p>
+      {!state.loading && <div className="flex flex-wrap items-center gap-3">
+        <Button variant="outline" size="sm" onClick={state.refresh}>{tr("msg-refresh")}</Button>
+        {state.canInspect && <Link to={state.scope.kind === "global" ? "/server" : "/profile-settings"} state={{ tab: "modules" }}
+          onClick={() => { if (state.scope.kind === "profile") setProfile(state.scope.profile_name); }} className="underline">{tr("modules-open-settings")}</Link>}
+      </div>}
+    </AlertDescription>
+  </Alert>;
+}

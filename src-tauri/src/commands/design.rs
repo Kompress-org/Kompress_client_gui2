@@ -1,6 +1,91 @@
 use crate::state::AppState;
 use tauri::State;
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ModuleScopeInput {
+  Global,
+  Profile { profile_name: String },
+}
+
+impl ModuleScopeInput {
+  fn into_proto(self) -> common::proto::komp_ac::table_definition::ModuleScope {
+    use common::proto::komp_ac::table_definition::{ModuleScope, module_scope::Target};
+    ModuleScope { target: Some(match self {
+      Self::Global => Target::Global(common::proto::komp_ac::common::Empty {}),
+      Self::Profile { profile_name } => Target::ProfileName(profile_name),
+    }) }
+  }
+}
+
+fn module_configuration_json(response: common::proto::komp_ac::table_definition::ModuleConfiguration) -> Result<serde_json::Value, String> {
+  use common::proto::komp_ac::table_definition::module_scope::Target;
+  let scope = match response.scope.and_then(|scope| scope.target) {
+    Some(Target::Global(_)) => ModuleScopeInput::Global,
+    Some(Target::ProfileName(profile_name)) => ModuleScopeInput::Profile { profile_name },
+    None => return Err("Server omitted the module scope".into()),
+  };
+  Ok(serde_json::json!({
+    "scope": scope,
+    "available_modules": response.available_modules,
+    "selected_modules": response.selected_modules,
+    "inherited_modules": response.inherited_modules,
+    "effective_modules": response.effective_modules,
+  }))
+}
+
+#[cfg(test)]
+mod module_tests {
+  use super::*;
+  use common::proto::komp_ac::table_definition::{ModuleConfiguration, module_scope::Target};
+
+  #[test]
+  fn module_scopes_preserve_global_and_profile_oneof_targets() {
+    let global: ModuleScopeInput = serde_json::from_value(serde_json::json!({ "kind": "global" })).unwrap();
+    assert!(matches!(global.into_proto().target, Some(Target::Global(_))));
+    let profile: ModuleScopeInput = serde_json::from_value(serde_json::json!({ "kind": "profile", "profile_name": "books" })).unwrap();
+    let value = module_configuration_json(ModuleConfiguration {
+      scope: Some(profile.into_proto()), available_modules: vec!["accounting".into()],
+      selected_modules: Vec::new(), inherited_modules: vec!["accounting".into()], effective_modules: vec!["accounting".into()],
+    }).unwrap();
+    assert_eq!(value["scope"], serde_json::json!({ "kind": "profile", "profile_name": "books" }));
+    assert_eq!(value["selected_modules"], serde_json::json!([]));
+    assert_eq!(value["inherited_modules"], value["effective_modules"]);
+    assert!(serde_json::from_value::<ModuleScopeInput>(serde_json::json!({ "kind": "global", "profile_name": "books" })).is_err());
+    assert!(serde_json::from_value::<ModuleScopeInput>(serde_json::json!({ "kind": "profile" })).is_err());
+  }
+}
+
+#[tauri::command]
+pub async fn get_module_configuration(state: State<'_, AppState>, scope: ModuleScopeInput) -> Result<serde_json::Value, String> {
+  let (channel, token) = {
+    let grpc = state.grpc.lock().unwrap();
+    let client = grpc.as_ref().ok_or("not connected")?;
+    (client.channel.clone(), client.auth_token.clone())
+  };
+  let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+  let request = komp_app::transport::authenticated_request(token.as_deref(), common::proto::komp_ac::table_definition::GetModuleConfigurationRequest {
+    scope: Some(scope.into_proto()),
+  }).map_err(crate::commands::command_error)?;
+  let response = client.get_module_configuration(request).await.map_err(crate::commands::command_error)?;
+  module_configuration_json(response.into_inner())
+}
+
+#[tauri::command]
+pub async fn set_module_configuration(state: State<'_, AppState>, scope: ModuleScopeInput, enabled_modules: Vec<String>) -> Result<serde_json::Value, String> {
+  let (channel, token) = {
+    let grpc = state.grpc.lock().unwrap();
+    let client = grpc.as_ref().ok_or("not connected")?;
+    (client.channel.clone(), client.auth_token.clone())
+  };
+  let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+  let request = komp_app::transport::authenticated_request(token.as_deref(), common::proto::komp_ac::table_definition::SetModuleConfigurationRequest {
+    scope: Some(scope.into_proto()), enabled_modules,
+  }).map_err(crate::commands::command_error)?;
+  let response = client.set_module_configuration(request).await.map_err(crate::commands::command_error)?;
+  module_configuration_json(response.into_inner())
+}
+
 #[tauri::command]
 pub fn parse_invoice_template_contract(typst_source: String) -> Result<Vec<String>, String> {
   komp_app::typst::parse_contract(&typst_source)

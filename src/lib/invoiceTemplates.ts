@@ -34,7 +34,7 @@ export function invoiceTemplatesFromResponse(response: unknown): InvoiceTemplate
       inputTableName,
       version: Number.isSafeInteger(version) && version > 0 ? version : 0,
       sourceCode: String(item.source_code ?? item.sourceCode ?? ""),
-      compilerVersion: String(item.typst_compiler_version ?? item.typstCompilerVersion ?? "").trim(),
+      compilerVersion: String(item.renderer_version ?? item.rendererVersion ?? "").trim(),
       sourceSha256: String(item.source_sha256 ?? item.sourceSha256 ?? "").trim(),
       createdAt: String(item.created_at ?? item.createdAt ?? "").trim(),
       fieldBindings: rawBindings.flatMap((rawBinding) => {

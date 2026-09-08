@@ -43,7 +43,7 @@ pub async fn list_enabled_document_templates(state: State<'_, AppState>, profile
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.list_enabled_typst_templates(profile_name).await.map_err(crate::commands::command_error)?;
+  let resp = client.list_enabled_document_templates(profile_name).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -56,7 +56,7 @@ pub async fn list_document_templates(state: State<'_, AppState>, search: String)
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.list_typst_templates(search, 500).await.map_err(crate::commands::command_error)?;
+  let resp = client.list_document_templates(common::proto::komp_ac::document_data::DocumentFormat::Typst, search, 500).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -75,13 +75,14 @@ pub async fn register_invoice_template(
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let request = common::proto::komp_ac::document_data::RegisterTypstTemplateRequest {
+  let request = common::proto::komp_ac::document_data::RegisterDocumentTemplateRequest {
     template_name,
     input_table_name,
-    typst_source,
-    typst_compiler_version,
+    template_source: typst_source,
+    renderer_version: typst_compiler_version,
+    format: common::proto::komp_ac::document_data::DocumentFormat::Typst.into(),
   };
-  let resp = client.register_typst_template(request).await.map_err(crate::commands::command_error)?;
+  let resp = client.register_document_template(request).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -109,11 +110,11 @@ pub async fn generate_invoice_document(
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
   let details = client.get_profile_details(profile_name.clone()).await.map_err(crate::commands::command_error)?;
-  let table_ids = details.tables.into_iter().map(|table| (table.name, table.id)).collect::<std::collections::HashMap<_, _>>();
-  let table_def_id = table_ids.get(&table_name).copied()
+  let table_ids = details.tables.into_iter().map(|table| (table.name, (table.id, table.profile_name))).collect::<std::collections::HashMap<_, _>>();
+  let (table_def_id, source_profile) = table_ids.get(&table_name).cloned()
     .ok_or_else(|| format!("Table '{profile_name}.{table_name}' was not found"))?;
   let mut source_records = vec![common::proto::komp_ac::document_data::SourceRecord {
-    profile_name: profile_name.clone(),
+    profile_name: source_profile,
     table_name: table_name.clone(),
     table_def_id,
     record_id,
@@ -123,16 +124,17 @@ pub async fn generate_invoice_document(
     let source_id = source.record_id.trim().parse::<i64>()
       .map_err(|_| format!("Invalid record ID for table '{}': {}", source.table_name, source.record_id))?;
     if source_id <= 0 || !seen.insert((source.table_name.clone(), source_id)) { continue; }
-    let source_table_id = table_ids.get(&source.table_name).copied()
+    let (source_table_id, source_profile) = table_ids.get(&source.table_name).cloned()
       .ok_or_else(|| format!("Table '{}.{}' was not found", profile_name, source.table_name))?;
     source_records.push(common::proto::komp_ac::document_data::SourceRecord {
-      profile_name: profile_name.clone(),
+      profile_name: source_profile,
       table_name: source.table_name,
       table_def_id: source_table_id,
       record_id: source_id,
     });
   }
   let request = common::proto::komp_ac::document_data::SaveDocumentRequest {
+    profile_name,
     source_records,
     template_name,
     data_json,
@@ -157,6 +159,7 @@ pub async fn list_documents(state: State<'_, AppState>, profile_name: String, ta
     template_name: None,
     source_profile_name: Some(profile_name.clone()),
     source_table_name: table_name,
+    profile_name,
   };
   let resp = client.get_documents(req).await.map_err(crate::commands::command_error)?;
   for document in &resp.documents {
@@ -166,7 +169,7 @@ pub async fn list_documents(state: State<'_, AppState>, profile_name: String, ta
 }
 
 #[tauri::command]
-pub async fn get_document(state: State<'_, AppState>, id: String) -> Result<serde_json::Value, String> {
+pub async fn get_document(state: State<'_, AppState>, profile_name: String, id: String) -> Result<serde_json::Value, String> {
   let id = id.trim().parse::<i64>().map_err(|_| format!("Invalid document ID: {id}"))?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
@@ -175,7 +178,7 @@ pub async fn get_document(state: State<'_, AppState>, id: String) -> Result<serd
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let req = common::proto::komp_ac::document_data::GetDocumentRequest { document_id: id };
+  let req = common::proto::komp_ac::document_data::GetDocumentRequest { document_id: id, profile_name };
   let resp = client.get_document(req).await.map_err(crate::commands::command_error)?;
   if let Some(document) = &resp.document {
     parse_document_change_kind(document.change_kind)?;
@@ -184,7 +187,7 @@ pub async fn get_document(state: State<'_, AppState>, id: String) -> Result<serd
 }
 
 #[tauri::command]
-pub async fn get_document_version(state: State<'_, AppState>, id: String, version: i32) -> Result<serde_json::Value, String> {
+pub async fn get_document_version(state: State<'_, AppState>, profile_name: String, id: String, version: i32) -> Result<serde_json::Value, String> {
   let id = id.trim().parse::<i64>().map_err(|_| format!("Invalid document ID: {id}"))?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
@@ -193,7 +196,7 @@ pub async fn get_document_version(state: State<'_, AppState>, id: String, versio
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let req = common::proto::komp_ac::document_data::GetDocumentVersionRequest { document_id: id, version_number: version };
+  let req = common::proto::komp_ac::document_data::GetDocumentVersionRequest { document_id: id, version_number: version, profile_name };
   let resp = client.get_document_version(req).await.map_err(crate::commands::command_error)?;
   if let Some(document) = &resp.document {
     parse_document_change_kind(document.change_kind)?;
@@ -202,7 +205,7 @@ pub async fn get_document_version(state: State<'_, AppState>, id: String, versio
 }
 
 #[tauri::command]
-pub async fn get_document_template(state: State<'_, AppState>, document_id: String, template_version_id: String) -> Result<serde_json::Value, String> {
+pub async fn get_document_template(state: State<'_, AppState>, profile_name: String, document_id: String, template_version_id: String) -> Result<serde_json::Value, String> {
   let document_id = document_id.trim().parse::<i64>().map_err(|_| format!("Invalid document ID: {document_id}"))?;
   let template_version_id = template_version_id.trim().parse::<i64>().map_err(|_| format!("Invalid template version ID: {template_version_id}"))?;
   let (channel, token) = {
@@ -212,8 +215,8 @@ pub async fn get_document_template(state: State<'_, AppState>, document_id: Stri
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let request = common::proto::komp_ac::document_data::GetTypstTemplateVersionRequest { template_version_id, document_id };
-  let resp = client.get_typst_template_version(request).await.map_err(crate::commands::command_error)?;
+  let request = common::proto::komp_ac::document_data::GetDocumentTemplateVersionRequest { template_version_id, document_id, profile_name };
+  let resp = client.get_document_template_version(request).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }
 
@@ -232,7 +235,7 @@ pub async fn save_document(state: State<'_, AppState>, payload: serde_json::Valu
 }
 
 #[tauri::command]
-pub async fn update_document(state: State<'_, AppState>, document_id: String, data_json: String) -> Result<serde_json::Value, String> {
+pub async fn update_document(state: State<'_, AppState>, profile_name: String, document_id: String, expected_version_number: i32, data_json: String) -> Result<serde_json::Value, String> {
   let document_id = document_id.trim().parse::<i64>().map_err(|_| format!("Invalid document ID: {document_id}"))?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
@@ -241,7 +244,7 @@ pub async fn update_document(state: State<'_, AppState>, document_id: String, da
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let req = common::proto::komp_ac::document_data::UpdateDocumentRequest { document_id, data_json };
+  let req = common::proto::komp_ac::document_data::UpdateDocumentRequest { document_id, data_json, profile_name, expected_version_number };
   let resp = client.update_document(req).await.map_err(crate::commands::command_error)?;
   document_json(resp)
 }

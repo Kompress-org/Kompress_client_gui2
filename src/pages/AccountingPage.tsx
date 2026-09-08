@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
+import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { ACCOUNTING_MODULE, moduleScope } from "@/lib/modules";
+import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
+import { ConversionEvidence } from "@/components/modules/ConversionEvidence";
 import { revaluationEntries, type Revaluation } from "@/lib/forms/revaluation";
 import { translateError, useTranslation } from "@/i18n";
 import { accountingTransferTableNames, canClosePeriod, canReopenPeriod, newestPeriod, OPENING_FINAL, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, validPeriodInput, type AccountingPeriod, type AccountingStatus, type AccountingTransferResult, type AccountingTransferTable, type JournalSummary, type OpeningBalanceResponse, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance, type UnbalancedJournal } from "@/lib/accounting";
@@ -62,6 +66,8 @@ export default function AccountingPage() {
     return preferred && canReadJournal(auth.permissions, preferred) ? preferred : "";
   });
   const [periods, setPeriods] = useState<AccountingPeriod[]>([]);
+  const modules = useModuleConfiguration(moduleScope(profile));
+  const moduleBlocked = moduleUnavailable(modules, ACCOUNTING_MODULE);
   const [approval, setApproval] = useState<ProfileApproval>(emptyApproval);
   const [status, setStatus] = useState<AccountingStatus>(emptyStatus);
   const [unbalanced, setUnbalanced] = useState<UnbalancedJournal[]>([]);
@@ -99,7 +105,7 @@ export default function AccountingPage() {
     let cancelled = false;
     setRevaluationPreview(null);
     setRevaluationRows([]);
-    if (confirmAction?.kind !== "close") return;
+    if (confirmAction?.kind !== "close" || moduleBlocked) return;
     setError("");
     void api.listPeriodBalances(confirmAction.period.id, true).then((result) => {
       if (cancelled) return;
@@ -110,7 +116,7 @@ export default function AccountingPage() {
       setRevaluationPreview(result.revaluation_preview);
     }).catch((cause) => { if (!cancelled) setError(accountingError(cause)); });
     return () => { cancelled = true; };
-  }, [confirmAction, previewAttempt]);
+  }, [confirmAction, previewAttempt, moduleBlocked]);
   const [reportMode, setReportMode] = useState<ReportMode>("trial");
   const [activeTab, setActiveTab] = useState("periods");
   const loadSequence = useRef(0);
@@ -133,7 +139,7 @@ export default function AccountingPage() {
 
   async function loadProfile(target: string, keepPeriod = ""): Promise<boolean> {
     const sequence = ++loadSequence.current;
-    if (!target) {
+    if (!target || moduleBlocked) {
       setPeriods([]);
       setSelectedPeriodId("");
       setApproval(emptyApproval);
@@ -186,7 +192,7 @@ export default function AccountingPage() {
 
   async function loadPeriod(periodId: string) {
     const sequence = ++reportSequence.current;
-    if (!periodId) {
+    if (!periodId || moduleBlocked) {
       setTrialBalance(null);
       setBookBalances([]);
       setDenominationBalances([]);
@@ -223,17 +229,17 @@ export default function AccountingPage() {
     const preferred = [ws.selectedProfile, ws.selectedProfileForTable].find((candidate) => readableProfiles.includes(candidate));
     setProfileRaw(preferred ?? readableProfiles[0] ?? "");
   }, [profile, readableProfiles, ws.selectedProfile, ws.selectedProfileForTable]);
-  useEffect(() => { void loadProfile(profile); }, [profile]);
-  useEffect(() => { void loadPeriod(selectedPeriodId); }, [selectedPeriodId]);
+  useEffect(() => { void loadProfile(profile); }, [profile, moduleBlocked, modules.revision]);
+  useEffect(() => { void loadPeriod(selectedPeriodId); }, [selectedPeriodId, moduleBlocked]);
   useEffect(() => {
     setTransferResult(null);
     void loadTransferRows(profile, selectedTransferTable, selectedPeriodId);
-  }, [profile, selectedTransferTable, selectedPeriodId, transferTables]);
+  }, [profile, selectedTransferTable, selectedPeriodId, transferTables, moduleBlocked]);
 
   async function loadTransferRows(targetProfile: string, table: string, targetPeriodId: string) {
     const sequence = ++transferSequence.current;
     const readable = transferTables.find((candidate) => candidate.name === table)?.canRead;
-    if (!targetProfile || !table || !targetPeriodId || !readable) {
+    if (!targetProfile || !table || !targetPeriodId || !readable || moduleBlocked) {
       setTransferRows([]);
       setTransferRowCount(0);
       setTransferLoading(false);
@@ -399,6 +405,15 @@ export default function AccountingPage() {
       </Alert>
     );
   }
+
+  if (moduleBlocked) return <div className="space-y-4">
+    <h1 className="text-2xl font-semibold tracking-tight">{t("accounting-title")}</h1>
+    <Select value={profile} onValueChange={setProfile}>
+      <SelectTrigger className="w-full sm:w-56" aria-label={t("accounting-profile")}><SelectValue placeholder={t("accounting-select-profile")} /></SelectTrigger>
+      <SelectContent>{readableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
+    </Select>
+    <ModuleNotice state={modules} module={ACCOUNTING_MODULE} />
+  </div>;
 
   return (
     <div className="space-y-4">
@@ -742,12 +757,17 @@ export default function AccountingPage() {
                   <p>{t("accounting-fx-book-value", { amount: row.previous_book_value, currency: row.book_currency })}</p>
                   <p>{t("accounting-fx-closing-value", { date: row.basis_date, amount: row.closing_value, currency: row.book_currency })}</p>
                   {row.rate_date && <p>{t("accounting-fx-rate", { source: row.rate_source, date: row.rate_date })}</p>}
+                  {row.rate_evidence && <ConversionEvidence moduleId={row.rate_evidence.module_id} evidenceJson="" />}
                   {entry ? <>
                     <p>{t("accounting-debit")} {entry.debit}: {entry.amount} {row.book_currency}</p>
                     <p>{t("accounting-credit")} {entry.credit}: {entry.amount} {row.book_currency}</p>
                   </> : <p>{t("accounting-fx-no-adjustment")}</p>}
                 </div>;
               })}
+              {revaluationPreview && revaluationRows.some((row) => row.rate_evidence) && <details>
+                <summary className="cursor-pointer font-medium">{t("conversion-provider-evidence")}</summary>
+                <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words text-xs">{revaluationPreview}</pre>
+              </details>}
               <Button variant="outline" disabled={busy} onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>{t("accounting-fx-refresh")}</Button>
             </div>
           )}

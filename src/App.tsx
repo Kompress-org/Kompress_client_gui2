@@ -23,6 +23,7 @@ import {
   canReadInternalErrors,
   canTransferAnything,
   STRUCT_TABLE,
+  STRUCT_PROFILE,
   STRUCT_SCRIPT,
   STRUCT_VALIDATION,
 } from "@/lib/authz";
@@ -472,7 +473,7 @@ export default function App() {
                 <Route path="/permissions" element={<Require check={canOpenPermissions}><PermissionsPage /></Require>} />
                 <Route path="/admin" element={<Require check={canOpenAdmin}><AdminPage /></Require>} />
                 <Route path="/table-settings" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><DesignPage key="table" /></Require>} />
-                <Route path="/profile-settings" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><DesignPage key="profile" scope="profile" /></Require>} />
+                <Route path="/profile-settings" element={<Require check={(p) => canManage(p, STRUCT_PROFILE)}><DesignPage key="profile" scope="profile" /></Require>} />
                 <Route path="/create-table" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><BuilderPage /></Require>} />
                 <Route path="/logic" element={<Require check={(p) => canManage(p, STRUCT_SCRIPT)}><LogicPage /></Require>} />
                 <Route path="/validation" element={<Require check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />

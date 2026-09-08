@@ -6,6 +6,9 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
+import { ModuleSettings } from "@/components/modules/ModuleSettings";
+import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, moduleAllowsFieldType, moduleScope } from "@/lib/modules";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -68,6 +71,10 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [global, setGlobal] = useState(false);
   const [newProfile, setNewProfile] = useState(false);
   const [newProfileName, setNewProfileName] = useState("");
+  const targetModuleScope = moduleScope(global ? "global" : newProfile ? newProfileName : profile);
+  const modules = useModuleConfiguration(targetModuleScope);
+  const accountingEnabled = modules.configuration ? modules.configuration.effective_modules.includes(ACCOUNTING_MODULE) : !modules.canInspect;
+  const ratesEnabled = modules.configuration ? modules.configuration.effective_modules.includes(EXCHANGE_RATES_MODULE) : !modules.canInspect;
   const [accountingCurrency, setAccountingCurrency] = useState("EUR");
   const [rateSource, setRateSource] = useState("");
   const [foreignCurrencies, setForeignCurrencies] = useState<string[]>([]);
@@ -135,13 +142,29 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     return () => { cancelled = true; };
   }, [profile, global, newProfile, sharedProfileName, ws.selectedProfile]);
 
+  useEffect(() => {
+    if (!newProfile || !ratesEnabled) { setRateSources([]); return; }
+    let cancelled = false;
+    void api.listRateSources().then((response) => {
+      if (cancelled) return;
+      const sources: string[] = (response.sources ?? []).map((source: any) => String(source.id)).sort();
+      setRateSources(sources);
+      setRateSource((current) => sources.includes(current) ? current : sources[0] || "");
+    }).catch((cause) => { if (!cancelled) showErrorDialog(translateError(cause)); });
+    return () => { cancelled = true; };
+  }, [newProfile, ratesEnabled, modules.revision]);
+
+  useEffect(() => {
+    if (!moduleAllowsFieldType(modules.configuration, pendingType)) { setPendingType("text"); setPendingGroupType(""); }
+    else if (!moduleAllowsFieldType(modules.configuration, pendingGroupType)) setPendingGroupType("");
+  }, [modules.configuration, pendingType, pendingGroupType]);
+
   async function loadBuilder() {
     setBusy(true);
     try {
-      const [typesRes, tree, sources] = await Promise.all([
+      const [typesRes, tree] = await Promise.all([
         api.listColumnTypes(),
         api.getProfileTree(),
-        api.listRateSources().catch(() => ({ sources: [] } as any)),
       ]);
       const colTypes: any[] = typesRes.column_types ?? typesRes.columnTypes ?? [];
       const meta: Record<string, any> = {};
@@ -176,9 +199,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       setProfiles(profs);
       setSharedProfileName(String(tree.shared_profile_name ?? tree.sharedProfileName ?? ""));
       if (!initialSource && !profile && profs[0]) setProfile(profs[0]);
-      const srcs: string[] = (sources.sources ?? []).map((s: any) => s.id ?? s).sort();
-      setRateSources(srcs);
-      if (!rateSource && srcs[0]) setRateSource(srcs[0]);
       if (initialSource && tableIndex !== undefined) {
         const draft = blueprintTableDraft(initialSource.blueprint, tableIndex, meta);
         const target = initialSource.target || ws.selectedProfile || profs[0] || "";
@@ -193,7 +213,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         setRowDisplayColumns(draft.rowDisplayColumns);
         const settings = initialSource.blueprint.profile;
         setAccountingCurrency(settings.accounting_currency || "EUR");
-        setRateSource(settings.enabled_rate_sources?.[0] || srcs[0] || "");
+        setRateSource(settings.enabled_rate_sources?.[0] || "");
         setForeignCurrencies([...new Set<string>((settings.foreign_currency_defaults ?? []).map((entry: any) => String(entry.currency)))]);
       }
     } catch (e: any) {
@@ -214,6 +234,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const selectedType = pendingType.trim().toLowerCase();
     const t = (typeGroups[selectedType]?.length ? pendingGroupType : selectedType).trim().toLowerCase();
     if (!t) { showErrorDialog(tr("schema-err-both-name-type")); return; }
+    if (!moduleAllowsFieldType(modules.configuration, t)) { showErrorDialog(tr("modules-type-unavailable")); return; }
     const meta = typeMeta[t] ?? {};
     const isProjection = t === "from";
     const isCompound = !!meta.compound;
@@ -318,7 +339,11 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     if (!global && (!effProfile || effProfile === "global" || !/^[a-z][a-z0-9_]*$/.test(effProfile))) { showErrorDialog(tr("msg-choose-or-enter-a-valid-profile-name")); return; }
     if (columns.length === 0) { showErrorDialog(tr("msg-add-at-least-one-column")); return; }
     const acctCurr = accountingCurrency.trim().toUpperCase();
-    if (newProfile && (acctCurr.length !== 3 || !/^[A-Z]{3}$/.test(acctCurr))) { showErrorDialog(tr("msg-a-new-profile-requires-a-three-letter-accounting-curren")); return; }
+    if (newProfile && accountingEnabled && (acctCurr.length !== 3 || !/^[A-Z]{3}$/.test(acctCurr))) { showErrorDialog(tr("msg-a-new-profile-requires-a-three-letter-accounting-curren")); return; }
+    if (modules.loading || modules.error) { showErrorDialog(modules.error || tr("msg-loading")); return; }
+    if (columns.some((column) => !moduleAllowsFieldType(modules.configuration, String(column.field_type ?? "")))) {
+      showErrorDialog(tr("modules-type-unavailable")); return;
+    }
     if (global && columns.some((c) => ["account","accounting","accounting_transfer"].includes((c.field_type ?? "").toLowerCase()))) { showErrorDialog(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
     const generatedAliasRows = columns.flatMap(aliasableGeneratedColumnsFor);
     const aliases = generatedAliasRows.flatMap(({ source }) => {
@@ -335,10 +360,10 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
-        accounting_currency: newProfile ? acctCurr : "",
+        accounting_currency: newProfile && accountingEnabled ? acctCurr : "",
         global,
-        rate_source_id: newProfile ? rateSource.trim().toLowerCase() : "",
-        foreign_currencies: newProfile ? foreignCurrencies : [],
+        rate_source_id: newProfile && ratesEnabled ? rateSource.trim().toLowerCase() : "",
+        foreign_currencies: newProfile && ratesEnabled ? foreignCurrencies : [],
         generated_aliases: aliases,
       });
       if (res.success) {
@@ -354,11 +379,12 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
 
   const rowDisplayCandidates = rowDisplayNamesFor(columns);
   const generatedAliasRows = columns.flatMap(aliasableGeneratedColumnsFor).filter((candidate, index, all) => all.findIndex((other) => other.source === candidate.source) === index);
-  const visibleTypes = global ? types.filter((type) => {
+  const visibleTypes = types.filter((type) => {
     const members = typeGroups[type] ?? [];
-    return members.length ? members.some((member) => !PROFILE_ONLY_TYPES.includes(member)) : !PROFILE_ONLY_TYPES.includes(type);
-  }) : types;
-  const pendingGroupMembers = (typeGroups[pendingType] ?? []).filter((member) => !global || !PROFILE_ONLY_TYPES.includes(member));
+    const allowed = (member: string) => (!global || !PROFILE_ONLY_TYPES.includes(member)) && moduleAllowsFieldType(modules.configuration, member);
+    return members.length ? members.some(allowed) : allowed(type);
+  });
+  const pendingGroupMembers = (typeGroups[pendingType] ?? []).filter((member) => (!global || !PROFILE_ONLY_TYPES.includes(member)) && moduleAllowsFieldType(modules.configuration, member));
   const pendingConcreteType = pendingGroupMembers.length ? pendingGroupType : pendingType;
   const pendingMeta = typeMeta[pendingConcreteType] ?? {};
   const stagedLinkColumns = projectionLinksFromColumns(columns);
@@ -367,7 +393,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const pendingAutomaticallyIndexed = isAutomaticallyIndexedFieldType(pendingConcreteType);
   const hasValidProjectionSource = stagedLinkColumns.some((column) => column.name === pendingFromLink)
     && pendingFromSourceColumns.some((column) => column.name === pendingFromSource);
-  const canStageColumn = !busy && (pendingType !== "from" || hasValidProjectionSource);
+  const canStageColumn = !busy && !modules.loading && !modules.error && moduleAllowsFieldType(modules.configuration, pendingConcreteType) && (pendingType !== "from" || hasValidProjectionSource);
   const availableForeignCurrencies = currencyCodes.filter((currency) =>
     currency !== accountingCurrency && !foreignCurrencies.includes(currency));
 
@@ -464,9 +490,9 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               />
             </div>
           </div>
-          {!global && newProfile && (
+          {!global && newProfile && (accountingEnabled || ratesEnabled) && (
             <div className="grid gap-5 border-t pt-6 md:grid-cols-2 xl:grid-cols-3">
-              <div className="space-y-2">
+              {accountingEnabled && <div className="space-y-2">
                 <Label>{tr("builder-accounting-currency")}</Label>
                 <Select
                   value={accountingCurrency}
@@ -484,8 +510,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-2">
+              </div>}
+              {ratesEnabled && <div className="space-y-2">
                 <Label>{tr("gui-rate-source")}</Label>
                 <Select value={rateSource} onValueChange={setRateSource}>
                   <SelectTrigger className="h-10 w-full">
@@ -497,8 +523,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-2 md:col-span-2 xl:col-span-1">
+              </div>}
+              {ratesEnabled && <div className="space-y-2 md:col-span-2 xl:col-span-1">
                 <Label>{tr("gui-initial-foreign-currencies")}</Label>
                 <Select
                   value=""
@@ -530,11 +556,13 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     ))}
                   </div>
                 )}
-              </div>
+              </div>}
             </div>
           )}
         </CardContent>
       </Card>
+
+      <ModuleSettings scope={targetModuleScope} />
 
       <Card>
         <CardHeader className="pb-5">

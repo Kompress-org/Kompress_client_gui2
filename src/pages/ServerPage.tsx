@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { canManageBackup } from "@/lib/authz";
+import { canManage, canManageBackup, STRUCT_PROFILE } from "@/lib/authz";
+import { ModuleSettings } from "@/components/modules/ModuleSettings";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { useAuth } from "@/stores/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -161,6 +164,8 @@ function OperationCard({ operation }: { operation: Operation }) {
 
 export default function ServerPage() {
   const auth = useAuth();
+  const location = useLocation();
+  const [tab, setTab] = useState(location.state?.tab === "modules" ? "modules" : "health");
   const canManageServer = canManageBackup(auth.permissions);
   const [health, setHealth] = useState<Health | null>(null);
   const [operation, setOperation] = useState<Operation | null>(null);
@@ -360,12 +365,13 @@ export default function ServerPage() {
         </Alert>
       )}
 
-      <Tabs defaultValue="health" className="space-y-4">
+      <Tabs value={tab} onValueChange={(value) => { if (tab === "modules" && !confirmDiscardUnsavedChanges()) return; setTab(value); }} className="space-y-4">
         <TabsList className="h-auto max-w-full flex-wrap">
           <TabsTrigger value="health">
             <HeartPulse className="mr-1 h-4 w-4" />
             {tr("server-category-health")}
           </TabsTrigger>
+          {canManage(auth.permissions, STRUCT_PROFILE) && <TabsTrigger value="modules">{tr("modules-title")}</TabsTrigger>}
           {canManageServer && (
             <TabsTrigger value="databases">
               <Database className="mr-1 h-4 w-4" />
@@ -391,6 +397,10 @@ export default function ServerPage() {
             </TabsTrigger>
           )}
         </TabsList>
+
+        {canManage(auth.permissions, STRUCT_PROFILE) && <TabsContent value="modules">
+          <ModuleSettings scope={{ kind: "global" }} />
+        </TabsContent>}
 
         <TabsContent value="health">
           <Card>

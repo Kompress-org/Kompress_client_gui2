@@ -52,6 +52,16 @@ pub async fn get_journal(state: State<'_, AppState>, profile_name: String, journ
 }
 
 #[tauri::command]
+pub async fn resolve_conversion_evidence_target(state: State<'_, AppState>, profile_name: String, table_definition_id: String, evidence_id: String) -> Result<serde_json::Value, String> {
+  let table_definition_id = positive_id(&table_definition_id, "conversion table id")?;
+  let evidence_id = positive_id(&evidence_id, "conversion evidence id")?;
+  let catalog = client(&state)?.get_table_catalog(Some(profile_name)).await.map_err(crate::commands::command_error)?;
+  let table = catalog.tables.into_iter().find(|table| table.id == table_definition_id)
+    .ok_or("Conversion evidence table is not available in this profile")?;
+  Ok(serde_json::json!({ "profile_name": table.profile_name, "table_name": table.name, "record_id": evidence_id.to_string() }))
+}
+
+#[tauri::command]
 pub async fn get_accounting_status(state: State<'_, AppState>, profile_name: String) -> Result<serde_json::Value, String> {
   let response = client(&state)?.get_accounting_status(profile_name).await.map_err(crate::commands::command_error)?;
   json_with_string_ids(response)

@@ -17,6 +17,7 @@ export function permissionsPermit(perms: Permission[], object: string, action: s
 
 // Structural plane. Mirrors web/src/authz.rs and server/policy.rs ADMIN_AREAS.
 export const STRUCT_TABLE = "struct:table";
+export const STRUCT_PROFILE = "struct:profile";
 export const STRUCT_SCRIPT = "struct:script";
 export const STRUCT_VALIDATION = "struct:validation";
 export const STRUCT_ROLE = "struct:role";
@@ -30,7 +31,7 @@ export function canManage(perms: Permission[], area: string): boolean {
 }
 
 export function canOpenAdmin(perms: Permission[]): boolean {
-  return [STRUCT_TABLE, STRUCT_SCRIPT, STRUCT_VALIDATION, STRUCT_ROLE, STRUCT_USER, STRUCT_ACCOUNTING]
+  return [STRUCT_PROFILE, STRUCT_TABLE, STRUCT_SCRIPT, STRUCT_VALIDATION, STRUCT_ROLE, STRUCT_USER, STRUCT_ACCOUNTING]
     .some((a) => canManage(perms, a));
 }
 
