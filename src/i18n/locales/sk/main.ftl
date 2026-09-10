@@ -3180,3 +3180,4 @@ diagnostics-lookup-help = Zadajte referenčné UUID z chybovej správy. Prístup
 permission-action-deny_read = Zakázať prístup
 diagnostics-restriction-help = Blokuje zobrazenie podrobností chýb pre túto rolu a roly, ktoré z nej dedia.
 design-system-structure = · systémová tabuľka (štruktúru spravuje server)
+design-no-catalog-settings = Pre túto tabuľku nie je čo nastavovať. Server neuvádza žiadne podporované nastavenia katalógu.

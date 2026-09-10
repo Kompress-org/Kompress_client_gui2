@@ -15,8 +15,27 @@ export function parseManagedTableKind(value: unknown): ManagedTableKind {
   }
 }
 
-export function supportsCatalogConfiguration(table: { table_kind: unknown; catalog_managed?: boolean }): boolean {
-  return parseManagedTableKind(table.table_kind) === ManagedTableKind.Dynamic || table.catalog_managed === true;
+export const CatalogFeature = {
+  WriteRows: 1,
+  DeleteRows: 2,
+  ArchiveRows: 3,
+  ColumnPresentation: 4,
+  ColumnRequired: 5,
+  ColumnFormVisibility: 6,
+  ColumnOptionAliases: 7,
+  RowDisplayColumns: 8,
+  Validation: 9,
+  Scripts: 10,
+  AddColumns: 11,
+  ReplaceDefinition: 12,
+  Indexes: 13,
+  DeleteTable: 14,
+} as const;
+
+export type CatalogFeature = typeof CatalogFeature[keyof typeof CatalogFeature];
+
+export function supportsCatalogFeature(table: { catalog_features?: readonly number[] }, feature: CatalogFeature): boolean {
+  return table.catalog_features?.includes(feature) === true;
 }
 
 export const ImportBatchStatus = {

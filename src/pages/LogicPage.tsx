@@ -1,4 +1,4 @@
-import { supportsCatalogConfiguration, aggregateOperationLabel, ledgerEffectOperationLabel } from "@/lib/protocolEnums";
+import { CatalogFeature, supportsCatalogFeature, aggregateOperationLabel, ledgerEffectOperationLabel } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { api } from "@/api/tauri";
@@ -150,13 +150,13 @@ export default function LogicPage() {
       if (cancelled) return;
       for (const [index, profile] of profiles.entries()) {
         for (const table of (details[index] as any).tables ?? []) {
-          if (supportsCatalogConfiguration(table)) list.push(`${profile.name}.${table.name}`);
+          if (supportsCatalogFeature(table, CatalogFeature.Scripts)) list.push(`${table.profile_name || profile.name}.${table.name}`);
         }
       }
       const sorted = Array.from(new Set(list)).sort();
       setTables(sorted);
       const workspaceTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
-      setSelectedTable((current) => current || (workspaceTable && sorted.includes(workspaceTable) ? workspaceTable : sorted[0] || ""));
+      setSelectedTable((current) => sorted.includes(current) ? current : (workspaceTable && sorted.includes(workspaceTable) ? workspaceTable : sorted[0] || ""));
     }).catch(() => {});
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -228,6 +228,7 @@ export default function LogicPage() {
 
   async function save() {
     const selection = selectedTable.trim();
+    if (!tables.includes(selection)) return;
     const parts = tableParts(selection);
     if (!parts) { setError(tr("msg-choose-a-table")); return; }
     const column = targetColumn.trim();
@@ -551,7 +552,7 @@ export default function LogicPage() {
               </Button>
               <Button
                 type="submit"
-                disabled={busy || columnsBusy || !selectedTable || !targetColumn.trim() || !script.trim() || Boolean(localIssue)}
+                disabled={busy || columnsBusy || !tables.includes(selectedTable) || !targetColumn.trim() || !script.trim() || Boolean(localIssue)}
               >
                 {busy ? tr("msg-saving") : existingTarget || editingScriptId ? tr("msg-save-replacement") : tr("msg-save-logic")}
               </Button>

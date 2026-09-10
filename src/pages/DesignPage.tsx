@@ -1,4 +1,4 @@
-import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
+import { CatalogFeature, supportsCatalogFeature, ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api } from "@/api/tauri";
@@ -147,7 +147,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [history, setHistory] = useState<any[]>([]);
   const [hasData, setHasData] = useState(false);
   const [isSystemTable, setIsSystemTable] = useState(false);
-  const [catalogManaged, setCatalogManaged] = useState(false);
+  const [featureTable, setFeatureTable] = useState<{ key: string; catalog_features?: number[] } | null>(null);
   const [isGlobalTable, setIsGlobalTable] = useState(false);
   const modules = useModuleConfiguration(moduleScope(!profileSettings && isGlobalTable ? "global" : profile));
   const [rowVersion, setRowVersion] = useState(0);
@@ -220,9 +220,29 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const normalizedDeleteProfileConfirmation = normalizeDeleteConfirmation(deleteProfileConfirmation);
   const normalizedDeleteProfileTarget = normalizeDeleteConfirmation(profile);
 
-  const canAdjustDefinition = !isSystemTable && !hasData;
-  const tableIsWritable = !isSystemTable;
-  const canConfigureRows = tableIsWritable || catalogManaged;
+  const featuresLoaded = featureTable?.key === JSON.stringify([profile, table]);
+  const supports = (feature: CatalogFeature) => featuresLoaded && supportsCatalogFeature(featureTable!, feature);
+  const canAddColumns = supports(CatalogFeature.AddColumns);
+  const canReplaceDefinition = supports(CatalogFeature.ReplaceDefinition);
+  const canAdjustDefinition = canReplaceDefinition && !hasData;
+  const canPresentColumns = supports(CatalogFeature.ColumnPresentation);
+  const canRequireColumns = supports(CatalogFeature.ColumnRequired);
+  const canSetFormVisibility = supports(CatalogFeature.ColumnFormVisibility);
+  const canAliasOptions = supports(CatalogFeature.ColumnOptionAliases);
+  const canSetRowDisplay = supports(CatalogFeature.RowDisplayColumns);
+  const canSetIndexes = supports(CatalogFeature.Indexes);
+  const canDeleteTable = supports(CatalogFeature.DeleteTable);
+  const canSetDataEntry = supports(CatalogFeature.WriteRows);
+  const hasColumnSettings = canAddColumns || canReplaceDefinition || canRequireColumns;
+  const hasPresentationSettings = canPresentColumns || canSetFormVisibility || canAliasOptions || canSetRowDisplay;
+  const hasSettings = hasColumnSettings || hasPresentationSettings || canSetIndexes || canDeleteTable || canSetDataEntry
+    || supports(CatalogFeature.Validation) || supports(CatalogFeature.Scripts);
+  const visibleTab = profileSettings || tab === "general" || tab === "history"
+    || (tab === "columns" && hasColumnSettings)
+    || (tab === "presentation" && hasPresentationSettings)
+    || (tab === "indexes" && canSetIndexes)
+    || (tab === "danger" && canDeleteTable)
+    || (tab === "data-entry" && canSetDataEntry) ? tab : "general";
   const presentationColumns = useMemo(() => {
     const columnsById = new Map(columns.map((column) => [column.column_id, column]));
     return stagedColumnOrder.map((columnId) => columnsById.get(columnId)).filter((column): column is DetailColumn => !!column);
@@ -275,7 +295,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const canAddColumn = !busy
     && !modules.loading && !modules.error && moduleAllowsFieldType(modules.configuration, newConcreteType)
     && !!table
-    && tableIsWritable
+    && canAddColumns
     && !!newConcreteType
     && (!!newTypeMeta.compound || !!newName.trim())
     && (newType !== "from" || hasValidProjectionSource);
@@ -517,6 +537,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function load() {
     const request = ++loadRequest.current;
+    setFeatureTable(null);
     if (!profile) {
       setAvailableTables([]);
       setExistingProjectionLinks([]);
@@ -594,7 +615,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setStagedRequired({});
         setHasData(false);
         setIsSystemTable(false);
-        setCatalogManaged(false);
+        setFeatureTable(null);
         setIsGlobalTable(false);
         setNewTableName("");
         return;
@@ -607,7 +628,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setHasData(!!(detail.has_data ?? detail.hasData));
       setIsSystemTable(parseManagedTableKind(detail.table_kind ?? detail.tableKind) === ManagedTableKind.System);
       setIsGlobalTable(!!detail.global);
-      setCatalogManaged(detail.catalog_managed === true);
       setNewTableName(detail.name ?? table);
       const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
       const loadedRowDisplayColumns: string[] = detail.row_display_columns ?? detail.rowDisplayColumns ?? [];
@@ -655,6 +675,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         col.column_id,
         Object.fromEntries(col.option_value_aliases.map((option) => [option.value, option.alias])),
       ])));
+      setFeatureTable({ key: JSON.stringify([profile, table]), catalog_features: detail.catalog_features });
     } catch (e: any) {
       if (request !== loadRequest.current) return;
       setError(translateError(e));
@@ -866,7 +887,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("msg-stage-an-addition-removal-or-table-rename-first"));
       return;
     }
-    if (!tableIsWritable) {
+    if (operation === "add" ? !canAddColumns : !canAdjustDefinition) {
       setError(tr("msg-system-tables-cannot-be-modified"));
       return;
     }
@@ -919,6 +940,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function savePresentation() {
+    if (!canPresentColumns) return;
     if (presentationColumns.length !== columns.length) return;
     const invalidAlias = columns.some((column) => column.renameable && !hasValidColumnDisplayNameBoundary(stagedAliases[column.column_id] ?? column.name));
     if (invalidAlias) {
@@ -959,6 +981,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function saveRowDisplayColumns() {
+    if (!canSetRowDisplay) return;
     setBusy(true);
     setError("");
     try {
@@ -990,6 +1013,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function saveTableIndexes() {
+    if (!canSetIndexes) return;
     setBusy(true);
     setError("");
     try {
@@ -1014,6 +1038,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function saveColumnRequired(column: DetailColumn) {
+    if (!canRequireColumns) return;
     const required = stagedRequired[column.column_id] ?? column.required;
     if (required === column.required) return;
     setBusy(true);
@@ -1130,6 +1155,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function saveOptionAliases(col: DetailColumn) {
+    if (!canAliasOptions) return;
     const aliases = col.option_value_aliases.map((option) => ({
       value: option.value,
       alias: (stagedOptionAliases[col.column_id]?.[option.value] ?? option.alias).trim(),
@@ -1162,6 +1188,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   async function setColumnFormVisibility(col: DetailColumn) {
+    if (!canSetFormVisibility) return;
     const hiddenFromForms = !col.hidden_from_forms;
     if (hiddenFromForms && (col.required || col.row_display)) {
       setError(col.required
@@ -1197,7 +1224,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("dynamic-type-table-to-confirm-deletion", { table: normalizedDeleteTarget }));
       return;
     }
-    if (!tableIsWritable) {
+    if (!canDeleteTable) {
       setError(tr("msg-system-tables-cannot-be-deleted"));
       return;
     }
@@ -1476,7 +1503,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           <AlertDescription className="whitespace-pre-wrap">{ok}</AlertDescription>
         </Alert>
       )}
-      {table && !tableIsWritable && (
+      {!profileSettings && table && featuresLoaded && !hasSettings && (
+        <Alert><AlertDescription>{tr("design-no-catalog-settings")}</AlertDescription></Alert>
+      )}
+      {table && isSystemTable && (
         <Alert>
           <AlertDescription className="flex gap-2">
             <ShieldAlert className="h-4 w-4 shrink-0" />
@@ -1485,20 +1515,20 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         </Alert>
       )}
 
-      <Tabs value={tab} onValueChange={changeTab}>
+      <Tabs value={visibleTab} onValueChange={changeTab}>
         <TabsList className="h-auto max-w-full flex-wrap">
           <TabsTrigger disabled={!profileSettings && !canManageTables} value="general">{tr("settings-general")}</TabsTrigger>
           {!profileSettings && (<>
-          <TabsTrigger disabled={!profileSettings && !canManageTables} value="columns" className="whitespace-normal">
+          <TabsTrigger hidden={!hasColumnSettings} disabled={!canManageTables} value="columns" className="whitespace-normal">
             <Columns3 className="mr-1 h-4 w-4" />
             {tr("admin-columns")}
           </TabsTrigger>
-          <TabsTrigger disabled={!profileSettings && !canManageTables} value="presentation" className="whitespace-normal">
+          <TabsTrigger hidden={!hasPresentationSettings} disabled={!canManageTables} value="presentation" className="whitespace-normal">
             <Wrench className="mr-1 h-4 w-4" />
             {tr("td-tab-presentation")}
           </TabsTrigger>
-          <TabsTrigger value="data-entry">{tr("settings-data-entry")}</TabsTrigger>
-          <TabsTrigger disabled={!profileSettings && !canManageTables} value="indexes">{tr("settings-indexes")}</TabsTrigger>
+          <TabsTrigger hidden={!canSetDataEntry} value="data-entry">{tr("settings-data-entry")}</TabsTrigger>
+          <TabsTrigger hidden={!canSetIndexes} disabled={!canManageTables} value="indexes">{tr("settings-indexes")}</TabsTrigger>
           <TabsTrigger disabled={!profileSettings && !canManageTables} value="history" className="whitespace-normal">
             <History className="mr-1 h-4 w-4" />
             {tr("nav-history")}
@@ -1514,6 +1544,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           </>)}
           <TabsTrigger
             disabled={!profileSettings && !canManageTables}
+            hidden={!profileSettings && !canDeleteTable}
             value="danger"
             className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"
           >
@@ -1554,7 +1585,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         {!profileSettings && (
         <TabsContent value="general" className="space-y-4">
           {table ? (
-              <Card>
+              <Card hidden={!canReplaceDefinition}>
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-base">
                     <Wrench className="h-4 w-4 text-primary" />
@@ -1571,13 +1602,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       id="new-table-name"
                       value={newTableName}
                       onChange={(e) => setNewTableName(e.target.value)}
-                      disabled={busy || hasData || !tableIsWritable}
+                      disabled={busy || !canAdjustDefinition}
                     />
                   </div>
                   <div className="flex justify-end border-t pt-3">
                     <Button
                       variant="outline"
-                      disabled={busy || hasData || !tableIsWritable || !newTableName.trim() || newTableName.trim() === table}
+                      disabled={busy || !canAdjustDefinition || !newTableName.trim() || newTableName.trim() === table}
                       onClick={() => applyDefinition("rename")}
                     >
                       <Save className="mr-2 h-4 w-4" />
@@ -1633,7 +1664,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         >
                           <Checkbox
                             checked={automatic || stagedTableIndexes.includes(column.name)}
-                            disabled={busy || !tableIsWritable || automatic}
+                            disabled={busy || !canSetIndexes || automatic}
                             onCheckedChange={() => toggleTableIndex(column.name)}
                           />
                           <code
@@ -1651,7 +1682,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       );
                     })}
                   </div>
-                  {tableIsWritable && (
+                  {canSetIndexes && (
                     <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
                       {indexesDirty && (
                         <span className="mr-auto text-xs text-muted-foreground">
@@ -1690,7 +1721,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             </Card>
           ) : (
             <>
-              <Card>
+              <Card hidden={!canAddColumns}>
                 <CardHeader>
                   <CardTitle>{tr("builder-add-column-heading")}</CardTitle>
                   <CardDescription>{tr("design-add-column-description", { table })}</CardDescription>
@@ -1901,7 +1932,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card hidden={!canAddColumns}>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base">
                     {tr("design-pending-structural-changes", { count: staged.length })}
@@ -1951,7 +1982,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   )}
                   <div className="flex justify-end border-t pt-3">
                     <Button
-                      disabled={busy || !tableIsWritable || staged.length === 0}
+                      disabled={busy || !canAddColumns || staged.length === 0}
                       onClick={() => applyDefinition("add")}
                     >
                       <Save className="mr-2 h-4 w-4" />
@@ -1961,7 +1992,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card hidden={!canReplaceDefinition}>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">{tr("gui-existing-columns")}</CardTitle>
                   <CardDescription>{columnCountsLabel}</CardDescription>
@@ -2024,7 +2055,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card hidden={!canRequireColumns}>
                 <CardHeader className="pb-5">
                   <CardTitle>{tr("gui-required-columns-title")}</CardTitle>
                   <CardDescription>{tr("gui-required-columns-hint")}</CardDescription>
@@ -2043,7 +2074,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         <Label className="flex min-w-0 flex-1 items-center gap-3 text-sm">
                           <Checkbox
                             checked={required}
-                            disabled={busy || !canConfigureRows || locked || cannotEnableWhileHidden}
+                            disabled={busy || !canRequireColumns || locked || cannotEnableWhileHidden}
                             onCheckedChange={(value) => setStagedRequired((current) => ({ ...current, [column.column_id]: !!value }))}
                           />
                           <code className="min-w-0 truncate font-mono font-semibold" title={column.name}>
@@ -2060,7 +2091,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </span>
                         <Button
                           size="sm"
-                          disabled={busy || !canConfigureRows || locked || !changed}
+                          disabled={busy || !canRequireColumns || locked || !changed}
                           onClick={() => saveColumnRequired(column)}
                         >
                           {tr("common-save")}
@@ -2083,8 +2114,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             </Card>
           ) : (
             <>
-              <p className="text-xs text-muted-foreground">{tr("gui-presentation-draft-hint")}</p>
-              {presentationColumns.map((col, idx) => (
+              {canPresentColumns && <p className="text-xs text-muted-foreground">{tr("gui-presentation-draft-hint")}</p>}
+              {(canPresentColumns || canSetFormVisibility || canAliasOptions) && presentationColumns.map((col, idx) => (
                 <div
                   key={col.column_id}
                   className={`relative flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:flex-wrap md:items-center ${draggedColumn === col.column_id ? "opacity-50" : ""}`}
@@ -2098,7 +2129,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     size="icon"
                     variant="ghost"
                     className="touch-none cursor-grab active:cursor-grabbing"
-                    disabled={busy}
+                    hidden={!canPresentColumns}
+                    disabled={busy || !canPresentColumns}
                     title={tr("gui-presentation-drag-column")}
                     aria-label={tr("gui-presentation-drag-column")}
                     onPointerDown={(event) => beginColumnDrag(event, col.column_id)}
@@ -2116,17 +2148,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))}
                     placeholder={tr("gui-alias")}
                     className="w-full md:w-[180px]"
-                    disabled={busy || !col.renameable}
+                    hidden={!canPresentColumns}
+                    disabled={busy || !canPresentColumns || !col.renameable}
                   />
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={busy || !tableIsWritable || (!col.hidden_from_forms && (col.required || col.row_display))}
+                    hidden={!canSetFormVisibility}
+                    disabled={busy || !canSetFormVisibility || (!col.hidden_from_forms && (col.required || col.row_display))}
                     onClick={() => setColumnFormVisibility(col)}
                   >
                     {col.hidden_from_forms ? tr("td-show-in-forms") : tr("td-hide-from-forms")}
                   </Button>
-                  <div className="flex flex-wrap gap-1 md:ml-auto">
+                  <div hidden={!canPresentColumns} className="flex flex-wrap gap-1 md:ml-auto">
                     <Button
                       size="icon"
                       variant="ghost"
@@ -2144,7 +2178,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       <ArrowDown className="h-4 w-4" />
                     </Button>
                   </div>
-                  {col.option_value_aliases.length > 0 && (
+                  {canAliasOptions && col.option_value_aliases.length > 0 && (
                     <div className="w-full space-y-2 border-t pt-3">
                       <div>
                         <p className="text-sm font-medium">{tr("option-value-aliases")}</p>
@@ -2166,14 +2200,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                               onChange={(event) => changeOptionAlias(col.column_id, option.value, event.target.value)}
                               aria-label={tr("option-alias-for-value", { value: option.value })}
                               className="min-w-0 flex-1"
-                              disabled={!tableIsWritable}
+                              disabled={busy || !canAliasOptions}
                             />
                           </div>
                         ))}
                       </div>
                       <Button
                         size="sm"
-                        disabled={busy || !tableIsWritable || !optionAliasesChanged(col)}
+                        disabled={busy || !canAliasOptions || !optionAliasesChanged(col)}
                         onClick={() => saveOptionAliases(col)}
                       >
                         {tr("save-option-aliases")}
@@ -2182,7 +2216,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   )}
                 </div>
               ))}
-              {columns.length > 0 && (
+              {canPresentColumns && columns.length > 0 && (
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
                   {presentationDirty && (
                     <span className="mr-auto text-xs text-muted-foreground">
@@ -2198,7 +2232,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </div>
               )}
 
-              <Card>
+              <Card hidden={!canSetRowDisplay}>
                 <CardHeader className="pb-5">
                   <CardTitle>{tr("builder-row-display")}</CardTitle>
                   <CardDescription>
@@ -2210,7 +2244,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
                       <Checkbox
                         checked={stagedRowDisplayColumns.length === 0}
-                        disabled={busy || !canConfigureRows}
+                        disabled={busy || !canSetRowDisplay}
                         onCheckedChange={() => toggleRowDisplayColumn("id")}
                       />
                       <code className="font-mono font-semibold">id</code>
@@ -2224,7 +2258,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         >
                           <Checkbox
                             checked={position !== -1}
-                            disabled={busy || !canConfigureRows}
+                            disabled={busy || !canSetRowDisplay}
                             onCheckedChange={() => toggleRowDisplayColumn(column.name)}
                           />
                           <code
@@ -2240,7 +2274,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       );
                     })}
                   </div>
-                  {canConfigureRows && (
+                  {canSetRowDisplay && (
                     <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
                       {rowDisplayDirty && (
                         <span className="mr-auto text-xs text-muted-foreground">
@@ -2587,7 +2621,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   />
                   <Button
                     variant="destructive"
-                    disabled={busy || !normalizedDeleteTarget || normalizedDeleteConfirmation !== normalizedDeleteTarget || !tableIsWritable}
+                    disabled={busy || !normalizedDeleteTarget || normalizedDeleteConfirmation !== normalizedDeleteTarget || !canDeleteTable}
                     onClick={doDelete}
                   >
                     {busy ? tr("msg-deleting") : tr("msg-delete-this-table")}

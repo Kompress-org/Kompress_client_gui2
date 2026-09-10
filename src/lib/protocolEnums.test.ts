@@ -1,4 +1,4 @@
-import { supportsCatalogConfiguration } from "./protocolEnums.ts";
+import { CatalogFeature, supportsCatalogFeature } from "./protocolEnums.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -71,9 +71,21 @@ test("money rounding accepts exact zero and half-up, and rejects malformed value
   }
 });
 
-test("catalog-managed module tables support configuration without changing their kind", () => {
-  assert.equal(supportsCatalogConfiguration({ table_kind: ManagedTableKind.Dynamic, catalog_managed: false }), true);
-  assert.equal(supportsCatalogConfiguration({ table_kind: ManagedTableKind.System, catalog_managed: true }), true);
-  assert.equal(supportsCatalogConfiguration({ table_kind: ManagedTableKind.System, catalog_managed: false }), false);
-  assert.throws(() => supportsCatalogConfiguration({ table_kind: 99, catalog_managed: true }));
+test("catalog features independently control supported operations", () => {
+  for (const feature of Object.values(CatalogFeature)) {
+    for (const requested of Object.values(CatalogFeature)) {
+      assert.equal(supportsCatalogFeature({ catalog_features: [feature] }, requested), feature === requested);
+    }
+    assert.equal(supportsCatalogFeature({}, feature), false);
+    assert.equal(supportsCatalogFeature({ catalog_features: [] }, feature), false);
+    assert.equal(supportsCatalogFeature({ catalog_features: [0, 999] }, feature), false);
+    assert.equal(supportsCatalogFeature({ catalog_features: [999, feature] }, feature), true);
+  }
+});
+
+test("table kind and the legacy flag do not grant catalog features", () => {
+  const table = { table_kind: ManagedTableKind.Dynamic, catalog_managed: true, catalog_features: [CatalogFeature.ColumnOptionAliases] };
+  assert.equal(supportsCatalogFeature(table, CatalogFeature.ColumnOptionAliases), true);
+  assert.equal(supportsCatalogFeature(table, CatalogFeature.ColumnRequired), false);
+  assert.equal(supportsCatalogFeature(table, CatalogFeature.AddColumns), false);
 });

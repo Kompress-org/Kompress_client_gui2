@@ -1,4 +1,4 @@
-import { supportsCatalogConfiguration } from "@/lib/protocolEnums";
+import { CatalogFeature, supportsCatalogFeature } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
@@ -74,12 +74,12 @@ export default function ValidationPage() {
       for (const p of (tree.profiles ?? [])) {
         const details: any = await api.getProfileDetails(p.name);
         for (const t of (details.tables ?? [])) {
-          if (supportsCatalogConfiguration(t)) tableList.push(`${p.name}.${t.name}`);
+          if (supportsCatalogFeature(t, CatalogFeature.Validation)) tableList.push(`${t.profile_name || p.name}.${t.name}`);
         }
       }
       tableList.sort();
       setTables(Array.from(new Set(tableList)));
-      if (!selectedTable && tableList[0]) setSelectedTable(tableList[0]);
+      setSelectedTable((current) => tableList.includes(current) ? current : tableList[0] || "");
       setRuleOptions(ruleNames);
       setSets(setNames);
     } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
@@ -151,6 +151,7 @@ export default function ValidationPage() {
 
   async function saveField() {
     const sel = selectedTable.trim();
+    if (!tables.includes(sel)) return;
     const dot = sel.indexOf(".");
     if (dot === -1) { setError(tr("msg-choose-a-table")); return; }
     const profile = sel.slice(0, dot);
@@ -308,7 +309,7 @@ export default function ValidationPage() {
                 />
               )}
               <div className="flex flex-wrap justify-end">
-                <Button disabled={busy || !selectedTable || !dataKey.trim()} onClick={saveField}>
+                <Button disabled={busy || !tables.includes(selectedTable) || !dataKey.trim()} onClick={saveField}>
                   {busy ? tr("msg-saving") : applySetName ? tr("msg-apply-set") : tr("msg-save-validation")}
                 </Button>
               </div>
