@@ -147,6 +147,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [history, setHistory] = useState<any[]>([]);
   const [hasData, setHasData] = useState(false);
   const [isSystemTable, setIsSystemTable] = useState(false);
+  const [catalogManaged, setCatalogManaged] = useState(false);
   const [isGlobalTable, setIsGlobalTable] = useState(false);
   const modules = useModuleConfiguration(moduleScope(!profileSettings && isGlobalTable ? "global" : profile));
   const [rowVersion, setRowVersion] = useState(0);
@@ -221,6 +222,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   const canAdjustDefinition = !isSystemTable && !hasData;
   const tableIsWritable = !isSystemTable;
+  const canConfigureRows = tableIsWritable || catalogManaged;
   const presentationColumns = useMemo(() => {
     const columnsById = new Map(columns.map((column) => [column.column_id, column]));
     return stagedColumnOrder.map((columnId) => columnsById.get(columnId)).filter((column): column is DetailColumn => !!column);
@@ -592,6 +594,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setStagedRequired({});
         setHasData(false);
         setIsSystemTable(false);
+        setCatalogManaged(false);
         setIsGlobalTable(false);
         setNewTableName("");
         return;
@@ -604,6 +607,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setHasData(!!(detail.has_data ?? detail.hasData));
       setIsSystemTable(parseManagedTableKind(detail.table_kind ?? detail.tableKind) === ManagedTableKind.System);
       setIsGlobalTable(!!detail.global);
+      setCatalogManaged(detail.catalog_managed === true);
       setNewTableName(detail.name ?? table);
       const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};
       const loadedRowDisplayColumns: string[] = detail.row_display_columns ?? detail.rowDisplayColumns ?? [];
@@ -1053,7 +1057,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }
 
   function beginColumnDrag(event: ReactPointerEvent<HTMLButtonElement>, columnId: string) {
-    if (event.button !== 0 || busy || !tableIsWritable) return;
+    if (event.button !== 0 || busy) return;
     event.preventDefault();
     columnDragCleanup.current?.();
     const handle = event.currentTarget;
@@ -1411,7 +1415,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             <span aria-hidden="true">·</span>
             <span>{hasData ? tr("msg-contains-rows-append-only") : tr("msg-empty-table")}</span>
             {isSystemTable && (
-              <span>{tr("msg-system-table-read-only")}</span>
+              <span>{tr("design-system-structure")}</span>
             )}
           </p>
         ) : (
@@ -2039,7 +2043,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         <Label className="flex min-w-0 flex-1 items-center gap-3 text-sm">
                           <Checkbox
                             checked={required}
-                            disabled={busy || !tableIsWritable || locked || cannotEnableWhileHidden}
+                            disabled={busy || !canConfigureRows || locked || cannotEnableWhileHidden}
                             onCheckedChange={(value) => setStagedRequired((current) => ({ ...current, [column.column_id]: !!value }))}
                           />
                           <code className="min-w-0 truncate font-mono font-semibold" title={column.name}>
@@ -2056,7 +2060,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </span>
                         <Button
                           size="sm"
-                          disabled={busy || !tableIsWritable || locked || !changed}
+                          disabled={busy || !canConfigureRows || locked || !changed}
                           onClick={() => saveColumnRequired(column)}
                         >
                           {tr("common-save")}
@@ -2094,7 +2098,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     size="icon"
                     variant="ghost"
                     className="touch-none cursor-grab active:cursor-grabbing"
-                    disabled={busy || !tableIsWritable}
+                    disabled={busy}
                     title={tr("gui-presentation-drag-column")}
                     aria-label={tr("gui-presentation-drag-column")}
                     onPointerDown={(event) => beginColumnDrag(event, col.column_id)}
@@ -2112,7 +2116,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     onChange={(e) => setStagedAliases((p) => ({ ...p, [col.column_id]: e.target.value }))}
                     placeholder={tr("gui-alias")}
                     className="w-full md:w-[180px]"
-                    disabled={busy || !col.renameable || !tableIsWritable}
+                    disabled={busy || !col.renameable}
                   />
                   <Button
                     size="sm"
@@ -2126,7 +2130,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <Button
                       size="icon"
                       variant="ghost"
-                      disabled={busy || idx === 0 || !tableIsWritable}
+                      disabled={busy || idx === 0}
                       onClick={() => moveColumn(col.column_id, -1)}
                     >
                       <ArrowUp className="h-4 w-4" />
@@ -2134,7 +2138,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <Button
                       size="icon"
                       variant="ghost"
-                      disabled={busy || idx === presentationColumns.length - 1 || !tableIsWritable}
+                      disabled={busy || idx === presentationColumns.length - 1}
                       onClick={() => moveColumn(col.column_id, 1)}
                     >
                       <ArrowDown className="h-4 w-4" />
@@ -2178,7 +2182,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   )}
                 </div>
               ))}
-              {tableIsWritable && columns.length > 0 && (
+              {columns.length > 0 && (
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
                   {presentationDirty && (
                     <span className="mr-auto text-xs text-muted-foreground">
@@ -2206,7 +2210,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
                       <Checkbox
                         checked={stagedRowDisplayColumns.length === 0}
-                        disabled={busy || !tableIsWritable}
+                        disabled={busy || !canConfigureRows}
                         onCheckedChange={() => toggleRowDisplayColumn("id")}
                       />
                       <code className="font-mono font-semibold">id</code>
@@ -2220,7 +2224,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         >
                           <Checkbox
                             checked={position !== -1}
-                            disabled={busy || !tableIsWritable}
+                            disabled={busy || !canConfigureRows}
                             onCheckedChange={() => toggleRowDisplayColumn(column.name)}
                           />
                           <code
@@ -2236,7 +2240,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       );
                     })}
                   </div>
-                  {tableIsWritable && (
+                  {canConfigureRows && (
                     <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
                       {rowDisplayDirty && (
                         <span className="mr-auto text-xs text-muted-foreground">

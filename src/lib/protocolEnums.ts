@@ -15,6 +15,10 @@ export function parseManagedTableKind(value: unknown): ManagedTableKind {
   }
 }
 
+export function supportsCatalogConfiguration(table: { table_kind: unknown; catalog_managed?: boolean }): boolean {
+  return parseManagedTableKind(table.table_kind) === ManagedTableKind.Dynamic || table.catalog_managed === true;
+}
+
 export const ImportBatchStatus = {
   Running: 1,
   Succeeded: 2,

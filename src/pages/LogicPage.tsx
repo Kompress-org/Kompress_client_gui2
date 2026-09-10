@@ -1,4 +1,4 @@
-import { ManagedTableKind, parseManagedTableKind, aggregateOperationLabel, ledgerEffectOperationLabel } from "@/lib/protocolEnums";
+import { supportsCatalogConfiguration, aggregateOperationLabel, ledgerEffectOperationLabel } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { api } from "@/api/tauri";
@@ -141,13 +141,16 @@ export default function LogicPage() {
 
   useEffect(() => {
     let cancelled = false;
-    api.getProfileTree().then((tree: any) => {
+    api.getProfileTree().then(async (tree: any) => {
       if (cancelled) return;
       setProfileTree(tree);
       const list: string[] = [];
-      for (const profile of tree?.profiles ?? []) {
-        for (const table of profile?.tables ?? []) {
-          if (parseManagedTableKind(table?.table_kind ?? table?.tableKind) !== ManagedTableKind.System) list.push(`${profile.name}.${table.name}`);
+      const profiles = tree?.profiles ?? [];
+      const details = await Promise.all(profiles.map((profile: any) => api.getProfileDetails(profile.name)));
+      if (cancelled) return;
+      for (const [index, profile] of profiles.entries()) {
+        for (const table of (details[index] as any).tables ?? []) {
+          if (supportsCatalogConfiguration(table)) list.push(`${profile.name}.${table.name}`);
         }
       }
       const sorted = Array.from(new Set(list)).sort();

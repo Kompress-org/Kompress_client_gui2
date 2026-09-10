@@ -20,7 +20,6 @@ import {
   canOpenPermissions,
   canOpenAccounting,
   canReadExchangeRates,
-  canReadInternalErrors,
   canTransferAnything,
   STRUCT_TABLE,
   STRUCT_PROFILE,
@@ -478,7 +477,7 @@ export default function App() {
                 <Route path="/logic" element={<Require check={(p) => canManage(p, STRUCT_SCRIPT)}><LogicPage /></Require>} />
                 <Route path="/validation" element={<Require check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />
                 <Route path="/exchange-rates" element={<Require check={canReadExchangeRates}><RatesPage /></Require>} />
-                <Route path="/errors" element={<Require check={canReadInternalErrors}><ErrorsPage /></Require>} />
+                <Route path="/errors" element={<ErrorsPage />} />
                 <Route path="/analytics" element={<Require check={(p) => p.some((x) => x.object.startsWith("data:") && x.action === "read")}><AnalyticsPage /></Require>} />
                 <Route path="/accounting" element={<Require check={canOpenAccounting}><AccountingPage /></Require>} />
                 <Route path="/server" element={<Protected><ServerPage /></Protected>} />

@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { CircleAlert, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { api, type InternalError, type ListInternalErrorsRequest } from "@/api/tauri";
+import { useAuth } from "@/stores/app";
+import { canListInternalErrors } from "@/lib/authz";
 import { translateError, useTranslation } from "@/i18n";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -57,6 +59,12 @@ function requestFor(filters: Filters, page: number): ListInternalErrorsRequest {
 
 export default function ErrorsPage() {
   const { t } = useTranslation();
+  const role = useAuth((state) => state.role);
+  const canList = canListInternalErrors(role);
+  const [referenceId, setReferenceId] = useState("");
+  const [lookup, setLookup] = useState<InternalError | null>(null);
+  const [lookupError, setLookupError] = useState("");
+  const [lookupBusy, setLookupBusy] = useState(false);
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS);
   const [page, setPage] = useState(0);
@@ -68,6 +76,12 @@ export default function ErrorsPage() {
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
+    if (!canList) {
+      setErrors([]);
+      setTotalCount(0);
+      setLoading(false);
+      return;
+    }
     let current = true;
     setLoading(true);
     setLoadError("");
@@ -93,7 +107,7 @@ export default function ErrorsPage() {
         if (current) setLoading(false);
       });
     return () => { current = false; };
-  }, [applied, page, reload]);
+  }, [applied, page, reload, canList]);
 
   function update<K extends keyof Filters>(key: K, value: Filters[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -133,6 +147,38 @@ export default function ErrorsPage() {
         <p className="text-sm text-muted-foreground">{t("errors-description")}</p>
       </div>
 
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("diagnostics-lookup")}</CardTitle>
+          <CardDescription>{t("diagnostics-lookup-help")}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <form className="flex gap-2" onSubmit={async (event) => {
+            event.preventDefault();
+            setLookup(null);
+            setLookupError("");
+            setLookupBusy(true);
+            try {
+              setLookup(await api.getInternalError(referenceId.trim()));
+            } catch (cause) {
+              setLookupError(translateError(cause));
+            } finally {
+              setLookupBusy(false);
+            }
+          }}>
+            <Input aria-label={t("errors-reference-id")} value={referenceId}
+              onChange={(event) => setReferenceId(event.target.value)} disabled={lookupBusy} />
+            <Button type="submit" disabled={lookupBusy || !referenceId.trim()}>{t("diagnostics-lookup")}</Button>
+          </form>
+          {lookupError && <Alert variant="destructive"><AlertDescription>{lookupError}</AlertDescription></Alert>}
+          {lookup && <div>
+            <p className="mb-2 font-mono text-xs">{lookup.reference_id}</p>
+            <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border p-3 text-xs">{lookup.detail}</pre>
+          </div>}
+        </CardContent>
+      </Card>
+
+      {canList && <>
       <Card>
         <CardHeader>
           <CardTitle>{t("errors-filters")}</CardTitle>
@@ -317,6 +363,7 @@ export default function ErrorsPage() {
           </div>
         </CardContent>
       </Card>
+      </>}
     </div>
   );
 }

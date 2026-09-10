@@ -67,8 +67,8 @@ export function canOpenAccounting(perms: Permission[]): boolean {
   return canReadAnyJournal(perms);
 }
 
-export function canReadInternalErrors(perms: Permission[]): boolean {
-  return permissionsPermit(perms, DIAGNOSTICS_INTERNAL_ERRORS, "read");
+export function canListInternalErrors(role: Role): boolean {
+  return isAdminRole(role);
 }
 
 export function permitsTable(perms: Permission[], profile: string, table: string, action: string): boolean {
@@ -120,7 +120,6 @@ export const ADMIN_ROUTES = new Set([
   "/exchange-rates",
   "/analytics",
   "/server",
-  "/errors",
   "/import",
   "/export",
 ]);

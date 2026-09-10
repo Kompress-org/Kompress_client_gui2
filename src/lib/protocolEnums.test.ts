@@ -1,3 +1,4 @@
+import { supportsCatalogConfiguration } from "./protocolEnums.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -68,4 +69,11 @@ test("money rounding accepts exact zero and half-up, and rejects malformed value
   for (const value of [-1, 2, 999, "none", "half_up", "0", null, undefined, NaN]) {
     assert.throws(() => parseMoneyRounding(value));
   }
+});
+
+test("catalog-managed module tables support configuration without changing their kind", () => {
+  assert.equal(supportsCatalogConfiguration({ table_kind: ManagedTableKind.Dynamic, catalog_managed: false }), true);
+  assert.equal(supportsCatalogConfiguration({ table_kind: ManagedTableKind.System, catalog_managed: true }), true);
+  assert.equal(supportsCatalogConfiguration({ table_kind: ManagedTableKind.System, catalog_managed: false }), false);
+  assert.throws(() => supportsCatalogConfiguration({ table_kind: 99, catalog_managed: true }));
 });

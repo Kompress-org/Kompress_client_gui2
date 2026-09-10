@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canManageAccounting, canOpenAccounting, canReadJournal, tableCapabilities, unauthorizedImportTables } from "./authz.ts";
+import { canListInternalErrors, canManageAccounting, canOpenAccounting, canReadJournal, tableCapabilities, unauthorizedImportTables } from "./authz.ts";
 
 const permissions = [
   { object: "data:books/invoices", action: "read" },
@@ -36,4 +36,12 @@ test("accounting access distinguishes profile reads from lifecycle management", 
   assert.equal(canOpenAccounting(journalReader), true);
   assert.equal(canManageAccounting(accountingManager), true);
   assert.equal(canOpenAccounting(accountingManager), false);
+});
+
+test("only structural administrators can list internal errors", () => {
+  assert.equal(canListInternalErrors("admin"), true);
+  assert.equal(canListInternalErrors("superadmin"), true);
+  assert.equal(canListInternalErrors("accountant"), false);
+  assert.equal(canListInternalErrors("guest"), false);
+  assert.equal(canListInternalErrors(""), false);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails } from "./linkProjections.ts";
+import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails } from "./linkProjections.ts";
 
 test("multiple FK columns to one table remain separate, including dotted names", () => {
   assert.deepEqual(projectionLinksFromColumns([
@@ -31,4 +31,15 @@ test("source picker includes chained, FK, ledger and compound stored values", ()
     ],
   }] }, ["warehouses"]);
   assert.deepEqual(sources[0].columns.map((column) => column.name), ["address.v2", "copy", "stock", "flag", "customer", "phone", "phone_ext", "iban", "iban_country"]);
+});
+
+test("global links exclude profile-scoped system tables", () => {
+  const catalog = { tables: [
+    { name: "shared", global: true, table_kind: 1 },
+    { name: "shared_module", global: true, table_kind: 2 },
+    { name: "profile_module", global: false, table_kind: 2 },
+    { name: "local", global: false, table_kind: 1 },
+  ] };
+  assert.deepEqual(linkTargetsFromCatalog(catalog, "", true), ["shared", "shared_module"]);
+  assert.deepEqual(linkTargetsFromCatalog(catalog), ["local", "profile_module", "shared", "shared_module"]);
 });

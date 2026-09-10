@@ -20,6 +20,7 @@ import {
 } from "@/lib/forms/permissionExplain";
 
 const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
+const GRANT_ACTIONS = [...ACTIONS, "deny_read"] as const;
 const NO_PARENT = "__no_parent__";
 
 type GrantCell = { action: string; allowed: boolean; direct: boolean; inherited: boolean };
@@ -29,7 +30,7 @@ type LoadState = "idle" | "loading" | "ready" | "error";
 
 function permissionActionLabel(action: string) {
   const key = `permission-action-${action}`;
-  return ["read", "insert", "update", "delete", "export", "import"].includes(action) ? tr(key) : action;
+  return GRANT_ACTIONS.some((candidate) => candidate === action) ? tr(key) : action;
 }
 
 function roleKindLabel(kind: string) {
@@ -43,6 +44,7 @@ function grantGroupTitle(group: GrantGroup) {
 }
 
 function grantRowPresentation(row: GrantRow) {
+  if (row.object.startsWith("diagnostics:internal-errors")) return { label: tr("nav-errors"), note: tr("diagnostics-restriction-help") };
   if (row.object === "data:*") return { label: tr("grants-label-all-tables"), note: tr("grants-note-all-tables") };
   if (row.object === "journal:*") return { label: tr("grants-label-all-journals"), note: tr("grants-note-all-journals") };
   if (row.object === "exchange-rates:*") return { label: tr("grants-label-all-rates"), note: tr("grants-note-all-rates") };
@@ -81,7 +83,7 @@ function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
       pressed={cell.direct}
       disabled={!cell.allowed || cell.inherited}
       onClick={onToggle}
-      className={`h-7 w-12 text-xs ${bg}`}
+      className={`h-7 w-12 whitespace-normal text-[10px] leading-tight ${bg}`}
       title={cell.inherited ? tr("msg-inherited-cannot-toggle-here") : cell.allowed ? tr("msg-click-to-toggle") : tr("msg-not-grantable")}
     >
       {permissionActionLabel(cell.action)}
@@ -917,7 +919,7 @@ export default function PermissionsPage() {
                     {/* column header row like web/tests: read insert update delete export import */}
                     <div className="flex gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
                       <span className="w-[150px] shrink-0" />
-                      {ACTIONS.map((a) => (
+                      {GRANT_ACTIONS.map((a) => (
                         <span key={a} className="w-12 text-center">{permissionActionLabel(a)}</span>
                       ))}
                       <span className="ml-auto" />
@@ -938,7 +940,7 @@ export default function PermissionsPage() {
                             </div>
                           </div>
                           <div className="flex gap-1">
-                            {ACTIONS.map((action) => {
+                            {GRANT_ACTIONS.map((action) => {
                               const cell = row.cells.find((c) => c.action === action);
                               if (!cell) return <span key={action} className="h-7 w-12" />;
                               return (

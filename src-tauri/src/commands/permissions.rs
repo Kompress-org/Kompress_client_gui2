@@ -57,7 +57,7 @@ fn build_groups(
   direct: &[common::proto::komp_ac::auth::Permission],
   effective: &[common::proto::komp_ac::auth::Permission],
 ) -> Vec<serde_json::Value> {
-  const ACTIONS: [&str; 6] = ["read","insert","update","delete","export","import"];
+  const ACTIONS: [&str; 7] = ["read","insert","update","delete","export","import","deny_read"];
   let mut titles: Vec<(String,bool)> = vec![];
   let mut rows_per_group: Vec<Vec<serde_json::Value>> = vec![];
   for obj in objects {
@@ -82,6 +82,27 @@ fn build_groups(
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn diagnostic_restrictions_are_exposed_in_the_grant_matrix() {
+    let object = "diagnostics:internal-errors";
+    let groups = build_groups(
+      &[common::proto::komp_ac::auth::GrantableObject {
+        object: object.into(),
+        allowed_actions: vec!["deny_read".into()],
+        ..Default::default()
+      }],
+      &[common::proto::komp_ac::auth::Permission {
+        object: object.into(), action: "deny_read".into(),
+      }],
+      &[],
+    );
+    let cells = groups[0]["rows"][0]["cells"].as_array().unwrap();
+    let denial = cells.iter().find(|cell| cell["action"] == "deny_read").unwrap();
+    assert_eq!(denial["allowed"], true);
+    assert_eq!(denial["direct"], true);
+    assert!(cells.iter().filter(|cell| cell["action"] != "deny_read").all(|cell| cell["allowed"] == false));
+  }
 
   #[test]
   fn all_profiles_grants_are_separate_from_the_global_profile() {

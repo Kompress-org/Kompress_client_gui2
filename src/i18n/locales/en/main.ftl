@@ -3158,3 +3158,9 @@ conversion-open-evidence = Open conversion evidence #{ $id }
 conversion-evidence-no-access = You do not have permission to read this conversion evidence table.
 conversion-confirm-profiles = This row version is used by these profiles: { $profiles }. Confirm updating it with the selected rate.
 conversion-confirm-save = Confirm and save
+
+diagnostics-lookup = Look up error
+diagnostics-lookup-help = Enter the reference UUID from an error message. Access is subject to your role’s diagnostic restrictions.
+permission-action-deny_read = Deny lookup
+diagnostics-restriction-help = Blocks error detail lookup for this role and roles inheriting from it.
+design-system-structure = · system table (backend-owned structure)

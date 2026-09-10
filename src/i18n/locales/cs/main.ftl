@@ -3176,3 +3176,9 @@ conversion-open-evidence = Otevřít podklady přepočtu č. { $id }
 conversion-evidence-no-access = Nemáte oprávnění číst tuto tabulku podkladů přepočtu.
 conversion-confirm-profiles = Tuto verzi řádku používají profily: { $profiles }. Potvrďte její aktualizaci s vybraným kurzem.
 conversion-confirm-save = Potvrdit a uložit
+
+diagnostics-lookup = Vyhledat chybu
+diagnostics-lookup-help = Zadejte referenční UUID z chybové zprávy. Přístup závisí na diagnostických omezeních vaší role.
+permission-action-deny_read = Zakázat přístup
+diagnostics-restriction-help = Blokuje zobrazení podrobností chyb pro tuto roli a role, které z ní dědí.
+design-system-structure = · systémová tabulka (strukturu spravuje server)

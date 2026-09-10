@@ -1,4 +1,4 @@
-import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
+import { supportsCatalogConfiguration } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
@@ -72,8 +72,9 @@ export default function ValidationPage() {
       } catch {}
       const tableList: string[] = [];
       for (const p of (tree.profiles ?? [])) {
-        for (const t of (p.tables ?? [])) {
-          if (parseManagedTableKind(t.table_kind) !== ManagedTableKind.System) tableList.push(`${p.name}.${t.name}`);
+        const details: any = await api.getProfileDetails(p.name);
+        for (const t of (details.tables ?? [])) {
+          if (supportsCatalogConfiguration(t)) tableList.push(`${p.name}.${t.name}`);
         }
       }
       tableList.sort();

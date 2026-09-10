@@ -23,7 +23,6 @@ import {
   canOpenPermissions,
   canOpenAccounting,
   canReadExchangeRates,
-  canReadInternalErrors,
   canTransferAnything,
   STRUCT_SCRIPT,
   STRUCT_TABLE,
@@ -53,6 +52,7 @@ const primary: NavItem[] = [
 const tools: NavItem[] = [
   { to: "/search", labelKey: "nav-search", icon: Search },
   { to: "/documents", labelKey: "nav-documents", icon: Files },
+  { to: "/errors", labelKey: "nav-errors", icon: CircleAlert },
   { to: "/history", labelKey: "nav-history", icon: History },
   { to: "/print", labelKey: "nav-print", icon: Printer },
 ];
@@ -73,7 +73,6 @@ const admin: NavItem[] = [
   { to: "/logic", labelKey: "nav-table-logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
   { to: "/validation", labelKey: "nav-validations", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
   { to: "/exchange-rates", labelKey: "nav-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
-  { to: "/errors", labelKey: "nav-errors", icon: CircleAlert, needPerm: canReadInternalErrors },
   { to: "/server", labelKey: "nav-server", icon: ServerCog },
 ];
 
