@@ -1,7 +1,11 @@
 import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { canManage, STRUCT_PROFILE } from "@/lib/authz";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { ModuleSettings } from "@/components/modules/ModuleSettings";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -44,6 +48,8 @@ function columnsForTable(detail: any): ColumnView[] {
 
 export default function AdminPage() {
   const nav = useNavigate();
+  const location = useLocation();
+  const [tab, setTab] = useState(location.state?.tab === "modules" ? "modules" : "general");
   const [searchParams] = useSearchParams();
   const auth = useAuth();
   const ws = useWorkspace();
@@ -306,6 +312,15 @@ export default function AdminPage() {
         </p>
       </div>
 
+      <Tabs value={tab} onValueChange={(value) => { if (tab === "modules" && !confirmDiscardUnsavedChanges()) return; setTab(value); }} className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="general">{tr("settings-general")}</TabsTrigger>
+          {canManage(auth.permissions, STRUCT_PROFILE) && <TabsTrigger value="modules">{tr("modules-title")}</TabsTrigger>}
+        </TabsList>
+        {canManage(auth.permissions, STRUCT_PROFILE) && <TabsContent value="modules">
+          <ModuleSettings scope={{ kind: "global" }} />
+        </TabsContent>}
+        <TabsContent value="general" className="space-y-4">
       {error && (
         <Alert variant="destructive">
           <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
@@ -685,6 +700,8 @@ export default function AdminPage() {
           </CardContent>
         </Card>
       )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
