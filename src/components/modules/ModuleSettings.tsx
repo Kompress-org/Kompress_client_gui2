@@ -28,6 +28,7 @@ export function ModuleSettings({ scope, onSaved }: { scope: ModuleScope; onSaved
 
 function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?: () => void }) {
   const modules = useModuleConfiguration(scope);
+  const [lastConfiguration, setLastConfiguration] = useState(modules.configuration);
   const [selected, setSelected] = useState<string[]>([]);
   const [currency, setCurrency] = useState("");
   const [saving, setSaving] = useState(false);
@@ -37,11 +38,12 @@ function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?:
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
     if (modules.configuration) {
+      setLastConfiguration(modules.configuration);
       setSelected(modules.configuration.selected_modules);
       setCurrency(modules.configuration.accounting_currency);
     }
   }, [modules.configuration]);
-  const configuration = modules.configuration;
+  const configuration = modules.configuration ?? lastConfiguration;
   const dirty = !!configuration && (!sameModuleSelection(selected, configuration.selected_modules) || currency !== configuration.accounting_currency);
   useEffect(() => registerUnsavedDiscardHandler(() => {
     setSelected(configuration?.selected_modules ?? []);
@@ -50,7 +52,7 @@ function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?:
   }), [configuration]);
 
   async function save() {
-    if (!configuration || saving || !dirty) return;
+    if (!configuration || saving || modules.loading || modules.error || !dirty) return;
     setSaving(true);
     setError("");
     setSaved(false);
@@ -77,9 +79,6 @@ function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?:
     </CardHeader>
     <CardContent className="space-y-4">
       {!validModuleScope(scope) && <p className="text-sm text-muted-foreground">{tr("modules-choose-profile")}</p>}
-      {modules.loading && <p className="text-sm text-muted-foreground">{tr("msg-loading")}</p>}
-      {(error || modules.error) && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error || modules.error}</AlertDescription></Alert>}
-      {saved && <Alert><AlertDescription>{tr("modules-saved")}</AlertDescription></Alert>}
       {configuration && <>
         {scope.kind === "profile" && <div className="space-y-2">
           <Label htmlFor="profile-bookkeeping-currency">{tr("builder-accounting-currency")}</Label>
@@ -111,11 +110,16 @@ function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?:
         {configuration.available_modules.length === 0 && <p className="text-sm text-muted-foreground">{tr("modules-none-available")}</p>}
         <p className="text-sm text-muted-foreground">{tr("modules-save-hint")}</p>
         <div className="flex gap-2">
-          <Button disabled={!dirty || saving || modules.loading} onClick={() => void save()}>{tr(saving ? "msg-working" : "modules-save")}</Button>
+          <Button disabled={!dirty || saving || modules.loading || !!modules.error} onClick={() => void save()}>{tr(saving ? "msg-working" : "modules-save")}</Button>
           <Button variant="outline" disabled={saving || modules.loading} onClick={() => { if (!confirmDiscardUnsavedChanges(dirty)) return; setError(""); setSaved(false); modules.refresh(); }}>{tr("msg-refresh")}</Button>
         </div>
       </>}
       {!configuration && modules.error && <Button variant="outline" onClick={modules.refresh}>{tr("msg-refresh")}</Button>}
+      <div className="min-h-14" aria-live="polite">
+        {modules.loading && <p className="text-sm text-muted-foreground">{tr("msg-loading")}</p>}
+        {(error || modules.error) && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error || modules.error}</AlertDescription></Alert>}
+        {saved && !modules.loading && !error && !modules.error && <Alert><AlertDescription>{tr("modules-saved")}</AlertDescription></Alert>}
+      </div>
     </CardContent>
   </Card>;
 }

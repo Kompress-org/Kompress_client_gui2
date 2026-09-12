@@ -6,7 +6,6 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
-import { ModuleSettings } from "@/components/modules/ModuleSettings";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, moduleAllowsFieldType, moduleScope } from "@/lib/modules";
 import { Button } from "@/components/ui/button";
@@ -573,8 +572,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           )}
         </CardContent>
       </Card>
-
-      <ModuleSettings scope={targetModuleScope} />
 
       <Card>
         <CardHeader className="pb-5">
