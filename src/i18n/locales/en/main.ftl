@@ -3165,3 +3165,7 @@ permission-action-deny_read = Deny lookup
 diagnostics-restriction-help = Blocks error detail lookup for this role and roles inheriting from it.
 design-system-structure = · system table (backend-owned structure)
 design-no-catalog-settings = There is nothing to configure for this table. The server reports no supported catalog settings.
+
+builder-table-currency = Table default currency
+builder-inherit-profile-currency = Use profile currency
+builder-inherit-table-currency = Use table default currency

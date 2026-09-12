@@ -9,6 +9,7 @@ export type ModuleConfiguration = {
   selected_modules: string[];
   inherited_modules: string[];
   effective_modules: string[];
+  accounting_currency: string;
 };
 
 export function moduleScope(profile: string): ModuleScope {
@@ -45,7 +46,8 @@ export function parseModuleConfiguration(value: unknown): ModuleConfiguration {
   if ([...union, ...effective_modules].some((id) => !available_modules.includes(id))
     || union.size !== effective_modules.length || effective_modules.some((id) => !union.has(id))
     || (scope.kind === "global" && inherited_modules.length)) throw new Error("Inconsistent module configuration");
-  return { scope, available_modules, selected_modules, inherited_modules, effective_modules };
+  if (typeof raw.accounting_currency !== "string") throw new Error("Invalid accounting currency");
+  return { scope, available_modules, selected_modules, inherited_modules, effective_modules, accounting_currency: raw.accounting_currency };
 }
 
 export function sameModuleSelection(left: readonly string[], right: readonly string[]): boolean {

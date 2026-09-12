@@ -4,7 +4,7 @@ import { moduleAllowsFieldType, moduleScope, moduleScopeKey, parseModuleConfigur
 
 function configuration(selected: string[], inherited: string[] = []) {
   return parseModuleConfiguration({ scope: moduleScope("books"), available_modules: ["accounting", "exchange_rates"],
-    selected_modules: selected, inherited_modules: inherited, effective_modules: [...new Set([...selected, ...inherited])] });
+    selected_modules: selected, inherited_modules: inherited, accounting_currency: "", effective_modules: [...new Set([...selected, ...inherited])] });
 }
 
 test("local selection and global inheritance remain separate", () => {
@@ -38,7 +38,7 @@ test("rejects incomplete or inconsistent module state instead of assuming disabl
 
 test("the server catalogue can expose additional named modules", () => {
   const state = parseModuleConfiguration({ scope: moduleScope("books"), available_modules: ["inventory"],
-    selected_modules: ["inventory"], inherited_modules: [], effective_modules: ["inventory"] });
+    selected_modules: ["inventory"], inherited_modules: [], accounting_currency: "", effective_modules: ["inventory"] });
   assert.deepEqual(state.selected_modules, ["inventory"]);
 });
 
@@ -50,4 +50,11 @@ test("plain types work without accounting and conversion fields require both mod
   assert.equal(moduleAllowsFieldType(configuration(["accounting"]), "account_currency"), false);
   assert.equal(moduleAllowsFieldType(configuration(["accounting"], ["exchange_rates"]), "account_currency"), true);
   assert.equal(moduleAllowsFieldType(null, "accounting"), true, "a user unable to inspect module state still relies on server authorization");
+});
+
+
+test("profile bookkeeping currency is retained and must be present in the contract", () => {
+  const configured = { ...configuration(["accounting"]), accounting_currency: "EUR" };
+  assert.equal(parseModuleConfiguration(configured).accounting_currency, "EUR");
+  assert.throws(() => parseModuleConfiguration({ ...configured, accounting_currency: undefined }));
 });

@@ -769,7 +769,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       return;
     }
     const requiresCurrency = !!(meta.requires_currency || meta.requiresCurrency);
-    if (requiresCurrency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) {
+    if (requiresCurrency && currency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) {
       setError(tr("msg-money-and-accounting-columns-require-a-three-letter-cur"));
       return;
     }
@@ -1838,11 +1838,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         <div className="space-y-1.5">
                           <Label>{tr("td-currency")}</Label>
                           {currencyCodes.length > 0 ? (
-                            <Select value={newCurrency} onValueChange={setNewCurrency}>
+                            <Select value={newCurrency || "inherit"} onValueChange={(value) => setNewCurrency(value === "inherit" ? "" : value)}>
                               <SelectTrigger className="h-10 w-full">
                                 <SelectValue placeholder={tr("td-currency")} />
                               </SelectTrigger>
                               <SelectContent>
+                                <SelectItem value="inherit">{tr("builder-inherit-table-currency")}</SelectItem>
                                 {currencyCodes.map((currency) => (
                                   <SelectItem key={currency} value={currency}>{currency}</SelectItem>
                                 ))}

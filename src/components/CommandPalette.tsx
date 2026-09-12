@@ -41,7 +41,7 @@ import {
   canOpenPermissions,
   canOpenAccounting,
   canReadExchangeRates,
-  canReadInternalErrors,
+  canListInternalErrors,
   canTransferAnything,
   STRUCT_SCRIPT,
   STRUCT_TABLE,
@@ -61,6 +61,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const location = useLocation();
   const nav = useNavigate();
   const permissions = useAuth((state) => state.permissions);
+  const role = useAuth((state) => state.role);
   const selectedTable = useWorkspace((state) => state.selectedTable);
 
   useEffect(() => {
@@ -105,14 +106,14 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     { label: tr("msg-table-logic"), to: "/logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
     { label: tr("msg-validations"), to: "/validation", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
     { label: tr("msg-exchange-rates"), to: "/exchange-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
-    { label: tr("nav-errors"), to: "/errors", icon: CircleAlert, needPerm: canReadInternalErrors },
+    { label: tr("nav-errors"), to: "/errors", icon: CircleAlert, needPerm: () => canListInternalErrors(role) },
     { label: tr("nav-server"), to: "/server", icon: ServerCog },
   ];
 
   const filtered = (list: Entry[]) => list.filter((e) => !e.needPerm || e.needPerm(permissions));
 
   const dataVisible = useMemo(() => filtered(data), [permissions]);
-  const manageVisible = useMemo(() => filtered(manage), [permissions]);
+  const manageVisible = useMemo(() => filtered(manage), [permissions, role]);
 
   const go = (to: string) => {
     if ((to !== "/record" || location.pathname !== "/record") && !confirmDiscardUnsavedChanges()) return;

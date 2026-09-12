@@ -3181,3 +3181,7 @@ permission-action-deny_read = Zakázať prístup
 diagnostics-restriction-help = Blokuje zobrazenie podrobností chýb pre túto rolu a roly, ktoré z nej dedia.
 design-system-structure = · systémová tabuľka (štruktúru spravuje server)
 design-no-catalog-settings = Pre túto tabuľku nie je čo nastavovať. Server neuvádza žiadne podporované nastavenia katalógu.
+
+builder-table-currency = Predvolená mena tabuľky
+builder-inherit-profile-currency = Použiť menu profilu
+builder-inherit-table-currency = Použiť predvolenú menu tabuľky

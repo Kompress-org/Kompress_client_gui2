@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth, useConnection } from "@/stores/app";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
@@ -28,18 +29,23 @@ export function ModuleSettings({ scope, onSaved }: { scope: ModuleScope; onSaved
 function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?: () => void }) {
   const modules = useModuleConfiguration(scope);
   const [selected, setSelected] = useState<string[]>([]);
+  const [currency, setCurrency] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
-    if (modules.configuration) setSelected(modules.configuration.selected_modules);
+    if (modules.configuration) {
+      setSelected(modules.configuration.selected_modules);
+      setCurrency(modules.configuration.accounting_currency);
+    }
   }, [modules.configuration]);
   const configuration = modules.configuration;
-  const dirty = !!configuration && !sameModuleSelection(selected, configuration.selected_modules);
+  const dirty = !!configuration && (!sameModuleSelection(selected, configuration.selected_modules) || currency !== configuration.accounting_currency);
   useEffect(() => registerUnsavedDiscardHandler(() => {
     setSelected(configuration?.selected_modules ?? []);
+    setCurrency(configuration?.accounting_currency ?? "");
     setError("");
   }), [configuration]);
 
@@ -49,10 +55,11 @@ function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?:
     setError("");
     setSaved(false);
     try {
-      const result = await api.setModuleConfiguration(scope, selected);
+      const result = await api.setModuleConfiguration(scope, selected, currency);
       invalidateModuleConfiguration();
       if (!mounted.current) return;
       setSelected(result.selected_modules);
+      setCurrency(result.accounting_currency);
       setSaved(true);
       onSaved?.();
     } catch (cause) {
@@ -74,6 +81,12 @@ function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?:
       {(error || modules.error) && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error || modules.error}</AlertDescription></Alert>}
       {saved && <Alert><AlertDescription>{tr("modules-saved")}</AlertDescription></Alert>}
       {configuration && <>
+        {scope.kind === "profile" && <div className="space-y-2">
+          <Label htmlFor="profile-bookkeeping-currency">{tr("builder-accounting-currency")}</Label>
+          <Input id="profile-bookkeeping-currency" value={currency} maxLength={3} placeholder="EUR"
+            disabled={saving || modules.loading || !!configuration.accounting_currency}
+            onChange={(event) => { setCurrency(event.target.value.toUpperCase()); setSaved(false); }} />
+        </div>}
         <Table>
           <TableHeader><TableRow>
             <TableHead>{tr("modules-module")}</TableHead>

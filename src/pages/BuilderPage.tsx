@@ -76,6 +76,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const accountingEnabled = modules.configuration ? modules.configuration.effective_modules.includes(ACCOUNTING_MODULE) : !modules.canInspect;
   const ratesEnabled = modules.configuration ? modules.configuration.effective_modules.includes(EXCHANGE_RATES_MODULE) : !modules.canInspect;
   const [accountingCurrency, setAccountingCurrency] = useState("EUR");
+  const [tableCurrency, setTableCurrency] = useState("");
   const [rateSource, setRateSource] = useState("");
   const [foreignCurrencies, setForeignCurrencies] = useState<string[]>([]);
   const [rowDisplayColumns, setRowDisplayColumns] = useState<string[]>([]);
@@ -213,6 +214,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         setRowDisplayColumns(draft.rowDisplayColumns);
         const settings = initialSource.blueprint.profile;
         setAccountingCurrency(settings.accounting_currency || "EUR");
+        setTableCurrency(initialSource.blueprint.tables[tableIndex].default_currency || "");
         setRateSource(settings.enabled_rate_sources?.[0] || "");
         setForeignCurrencies([...new Set<string>((settings.foreign_currency_defaults ?? []).map((entry: any) => String(entry.currency)))]);
       }
@@ -249,7 +251,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     if (isProjection && (!stagedLinkColumns.some((column) => column.name === pendingFromLink) || !pendingFromSourceColumns.some((column) => column.name === pendingFromSource))) { showErrorDialog(tr("builder-from-needs-link-source")); return; }
     const currency = pendingCurrency.trim().toUpperCase();
     const requiresCurrency = !!meta.requires_currency || !!meta.requiresCurrency;
-    if (requiresCurrency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { showErrorDialog(tr("msg-money-and-accounting-columns-require-a-three-letter-cur")); return; }
+    if (requiresCurrency && currency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { showErrorDialog(tr("msg-money-and-accounting-columns-require-a-three-letter-cur")); return; }
     if (!requiresCurrency && currency) { showErrorDialog(tr("msg-only-money-and-accounting-columns-take-a-currency")); return; }
     const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
     if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
@@ -360,7 +362,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
-        accounting_currency: newProfile && accountingEnabled ? acctCurr : "",
+        accounting_currency: !global && newProfile && accountingEnabled ? acctCurr : tableCurrency,
         global,
         rate_source_id: newProfile && ratesEnabled ? rateSource.trim().toLowerCase() : "",
         foreign_currencies: newProfile && ratesEnabled ? foreignCurrencies : [],
@@ -490,6 +492,16 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               />
             </div>
           </div>
+          {(global || !newProfile || !accountingEnabled) && <div className="space-y-2">
+            <Label>{tr("builder-table-currency")}</Label>
+            <Select value={tableCurrency || "inherit"} onValueChange={(value) => setTableCurrency(value === "inherit" ? "" : value)}>
+              <SelectTrigger className="h-10 w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="inherit">{tr("builder-inherit-profile-currency")}</SelectItem>
+                {currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>}
           {!global && newProfile && (accountingEnabled || ratesEnabled) && (
             <div className="grid gap-5 border-t pt-6 md:grid-cols-2 xl:grid-cols-3">
               {accountingEnabled && <div className="space-y-2">
@@ -701,11 +713,12 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
               <div className="space-y-2">
                 <Label>{tr("td-currency")}</Label>
-                <Select value={pendingCurrency} onValueChange={setPendingCurrency}>
+                <Select value={pendingCurrency || "inherit"} onValueChange={(value) => setPendingCurrency(value === "inherit" ? "" : value)}>
                   <SelectTrigger className="h-10 w-full">
                     <SelectValue placeholder={tr("td-currency")} />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="inherit">{tr("builder-inherit-table-currency")}</SelectItem>
                     {currencyCodes.map((currency) => (
                       <SelectItem key={currency} value={currency}>{currency}</SelectItem>
                     ))}
