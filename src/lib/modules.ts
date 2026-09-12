@@ -1,4 +1,4 @@
-export type ModuleScope = { kind: "global" } | { kind: "profile"; profile_name: string };
+export type ModuleScope = { kind: "defaults" } | { kind: "profile"; profile_name: string };
 
 export const ACCOUNTING_MODULE = "accounting";
 export const EXCHANGE_RATES_MODULE = "exchange_rates";
@@ -7,29 +7,28 @@ export type ModuleConfiguration = {
   scope: ModuleScope;
   available_modules: string[];
   selected_modules: string[];
-  inherited_modules: string[];
   effective_modules: string[];
   accounting_currency: string;
 };
 
 export function moduleScope(profile: string): ModuleScope {
-  return profile === "global" ? { kind: "global" } : { kind: "profile", profile_name: profile.trim() };
+  return { kind: "profile", profile_name: profile.trim() };
 }
 
 export function moduleScopeKey(scope: ModuleScope): string {
-  return scope.kind === "global" ? "global" : `profile:${scope.profile_name}`;
+  return scope.kind === "defaults" ? "defaults" : `profile:${scope.profile_name}`;
 }
 
 export function validModuleScope(scope: ModuleScope): boolean {
-  return scope.kind === "global" || (typeof scope.profile_name === "string" && /^[a-z][a-z0-9_]{0,62}$/.test(scope.profile_name)
-    && !["global", "public", "information_schema"].includes(scope.profile_name) && !scope.profile_name.startsWith("pg_"));
+  return scope.kind === "defaults" || (typeof scope.profile_name === "string" && /^[a-z][a-z0-9_]{0,62}$/.test(scope.profile_name)
+    && !["public", "information_schema"].includes(scope.profile_name) && !scope.profile_name.startsWith("pg_"));
 }
 
 export function parseModuleConfiguration(value: unknown): ModuleConfiguration {
   if (!value || typeof value !== "object") throw new Error("Invalid module configuration");
   const raw = value as Record<string, unknown>;
   const scope = raw.scope as ModuleScope | undefined;
-  if (!scope || !["global", "profile"].includes(scope.kind) || !validModuleScope(scope)) {
+  if (!scope || !["defaults", "profile"].includes(scope.kind) || !validModuleScope(scope)) {
     throw new Error("Invalid module scope");
   }
   const list = (key: string): string[] => {
@@ -40,14 +39,12 @@ export function parseModuleConfiguration(value: unknown): ModuleConfiguration {
   };
   const available_modules = list("available_modules");
   const selected_modules = list("selected_modules");
-  const inherited_modules = list("inherited_modules");
   const effective_modules = list("effective_modules");
-  const union = new Set([...selected_modules, ...inherited_modules]);
+  const union = new Set(selected_modules);
   if ([...union, ...effective_modules].some((id) => !available_modules.includes(id))
-    || union.size !== effective_modules.length || effective_modules.some((id) => !union.has(id))
-    || (scope.kind === "global" && inherited_modules.length)) throw new Error("Inconsistent module configuration");
+    || union.size !== effective_modules.length || effective_modules.some((id) => !union.has(id))) throw new Error("Inconsistent module configuration");
   if (typeof raw.accounting_currency !== "string") throw new Error("Invalid accounting currency");
-  return { scope, available_modules, selected_modules, inherited_modules, effective_modules, accounting_currency: raw.accounting_currency };
+  return { scope, available_modules, selected_modules, effective_modules, accounting_currency: raw.accounting_currency };
 }
 
 export function sameModuleSelection(left: readonly string[], right: readonly string[]): boolean {

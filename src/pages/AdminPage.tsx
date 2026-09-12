@@ -315,10 +315,10 @@ export default function AdminPage() {
       <Tabs value={tab} onValueChange={(value) => { if (tab === "modules" && !confirmDiscardUnsavedChanges()) return; setTab(value); }} className="space-y-4">
         <TabsList>
           <TabsTrigger value="general">{tr("settings-general")}</TabsTrigger>
-          {canManage(auth.permissions, STRUCT_PROFILE) && <TabsTrigger value="modules">{tr("modules-title")}</TabsTrigger>}
+          {canManage(auth.permissions, STRUCT_PROFILE) && <TabsTrigger value="modules">{tr("modules-defaults-title")}</TabsTrigger>}
         </TabsList>
         {canManage(auth.permissions, STRUCT_PROFILE) && <TabsContent value="modules">
-          <ModuleSettings scope={{ kind: "global" }} />
+          <ModuleSettings scope={{ kind: "defaults" }} />
         </TabsContent>}
         <TabsContent value="general" className="space-y-4">
       {error && (

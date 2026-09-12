@@ -4,7 +4,7 @@ use tauri::State;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ModuleScopeInput {
-  Global,
+  Defaults,
   Profile { profile_name: String },
 }
 
@@ -12,7 +12,7 @@ impl ModuleScopeInput {
   fn into_proto(self) -> common::proto::komp_ac::table_definition::ModuleScope {
     use common::proto::komp_ac::table_definition::{ModuleScope, module_scope::Target};
     ModuleScope { target: Some(match self {
-      Self::Global => Target::Global(common::proto::komp_ac::common::Empty {}),
+      Self::Defaults => Target::Defaults(common::proto::komp_ac::common::Empty {}),
       Self::Profile { profile_name } => Target::ProfileName(profile_name),
     }) }
   }
@@ -21,7 +21,7 @@ impl ModuleScopeInput {
 fn module_configuration_json(response: common::proto::komp_ac::table_definition::ModuleConfiguration) -> Result<serde_json::Value, String> {
   use common::proto::komp_ac::table_definition::module_scope::Target;
   let scope = match response.scope.and_then(|scope| scope.target) {
-    Some(Target::Global(_)) => ModuleScopeInput::Global,
+    Some(Target::Defaults(_)) => ModuleScopeInput::Defaults,
     Some(Target::ProfileName(profile_name)) => ModuleScopeInput::Profile { profile_name },
     None => return Err("Server omitted the module scope".into()),
   };
@@ -29,7 +29,6 @@ fn module_configuration_json(response: common::proto::komp_ac::table_definition:
     "scope": scope,
     "available_modules": response.available_modules,
     "selected_modules": response.selected_modules,
-    "inherited_modules": response.inherited_modules,
     "effective_modules": response.effective_modules,
     "accounting_currency": response.accounting_currency,
   }))
@@ -41,19 +40,19 @@ mod module_tests {
   use common::proto::komp_ac::table_definition::{ModuleConfiguration, module_scope::Target};
 
   #[test]
-  fn module_scopes_preserve_global_and_profile_oneof_targets() {
-    let global: ModuleScopeInput = serde_json::from_value(serde_json::json!({ "kind": "global" })).unwrap();
-    assert!(matches!(global.into_proto().target, Some(Target::Global(_))));
+  fn module_scopes_preserve_defaults_and_profile_oneof_targets() {
+    let global: ModuleScopeInput = serde_json::from_value(serde_json::json!({ "kind": "defaults" })).unwrap();
+    assert!(matches!(global.into_proto().target, Some(Target::Defaults(_))));
     let profile: ModuleScopeInput = serde_json::from_value(serde_json::json!({ "kind": "profile", "profile_name": "books" })).unwrap();
     let value = module_configuration_json(ModuleConfiguration {
       accounting_currency: String::new(),
       scope: Some(profile.into_proto()), available_modules: vec!["accounting".into()],
-      selected_modules: Vec::new(), inherited_modules: vec!["accounting".into()], effective_modules: vec!["accounting".into()],
+      selected_modules: vec!["accounting".into()], effective_modules: vec!["accounting".into()],
     }).unwrap();
     assert_eq!(value["scope"], serde_json::json!({ "kind": "profile", "profile_name": "books" }));
-    assert_eq!(value["selected_modules"], serde_json::json!([]));
-    assert_eq!(value["inherited_modules"], value["effective_modules"]);
-    assert!(serde_json::from_value::<ModuleScopeInput>(serde_json::json!({ "kind": "global", "profile_name": "books" })).is_err());
+    assert_eq!(value["selected_modules"], serde_json::json!(["accounting"]));
+    assert_eq!(value["selected_modules"], value["effective_modules"]);
+    assert!(serde_json::from_value::<ModuleScopeInput>(serde_json::json!({ "kind": "defaults", "profile_name": "books" })).is_err());
     assert!(serde_json::from_value::<ModuleScopeInput>(serde_json::json!({ "kind": "profile" })).is_err());
   }
 }

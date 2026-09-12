@@ -1460,13 +1460,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             <Select
               value={profile}
               onValueChange={selectDesignProfile}
-              disabled={busy || availableProfiles.length === 0}
+              disabled={busy || (!profileSettings && availableProfiles.length === 0)}
             >
               <SelectTrigger id="design-profile">
                 <SelectValue placeholder={tr("gui-choose-profile")} />
               </SelectTrigger>
               <SelectContent>
-                {availableProfiles.map((candidate) => (
+                {(profileSettings ? Array.from(new Set(["global", ...availableProfiles])) : availableProfiles).map((candidate) => (
                   <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
                 ))}
               </SelectContent>

@@ -74,8 +74,8 @@ function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?:
   if (!modules.canInspect) return null;
   return <Card data-dirty={dirty}>
     <CardHeader>
-      <CardTitle>{tr("modules-title")}</CardTitle>
-      <CardDescription>{tr(scope.kind === "global" ? "modules-global-description" : "modules-profile-description")}</CardDescription>
+      <CardTitle>{tr(scope.kind === "defaults" ? "modules-defaults-title" : "modules-title")}</CardTitle>
+      <CardDescription>{tr(scope.kind === "defaults" ? "modules-global-description" : "modules-profile-description")}</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
       {!validModuleScope(scope) && <p className="text-sm text-muted-foreground">{tr("modules-choose-profile")}</p>}
@@ -90,7 +90,6 @@ function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?:
           <TableHeader><TableRow>
             <TableHead>{tr("modules-module")}</TableHead>
             <TableHead>{tr("modules-selected")}</TableHead>
-            {scope.kind === "profile" && <TableHead>{tr("modules-inherited")}</TableHead>}
             <TableHead>{tr("modules-effective")}</TableHead>
           </TableRow></TableHeader>
           <TableBody>{configuration.available_modules.map((id) => <TableRow key={id}>
@@ -101,7 +100,6 @@ function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?:
                 setSaved(false);
                 setError("");
               }} /></TableCell>
-            {scope.kind === "profile" && <TableCell>{configuration.inherited_modules.includes(id) ? tr("common-yes") : "—"}</TableCell>}
             <TableCell><Badge variant={configuration.effective_modules.includes(id) ? "default" : "secondary"}>
               {tr(configuration.effective_modules.includes(id) ? "modules-enabled" : "modules-disabled")}
             </Badge></TableCell>
