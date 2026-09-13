@@ -4,7 +4,7 @@ import { blueprintTables, type BlueprintTable } from "./blueprintTables.ts";
 
 const table = (name: string, global = false): BlueprintTable => ({ name, global, columns: [], links: [], scripts: [] });
 const rows = (tables: BlueprintTable[], extra = {}) => blueprintTables(JSON.stringify({
-  tables, enabled_templates: [], invoice_bindings: [], ...extra,
+  tables, profile: { documents_typst: { templates: [], enabled_templates: [], invoice_bindings: [], ...extra } },
 }));
 
 test("incoming links block removal by case-insensitive name and matching scope", () => {

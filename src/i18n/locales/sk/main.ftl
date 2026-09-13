@@ -3191,3 +3191,8 @@ profile-create = Vytvoriť profil
 profile-create-description = Vytvorte pracovný priestor bez pridania tabuľky. Predvolené moduly sa inicializujú automaticky.
 profile-create-name-hint = Použite malé písmená bez diakritiky, číslice a podčiarkovníky. Názov musí začínať písmenom (najviac 63 znakov).
 profile-create-currency-hint = Voliteľný trojpísmenový kód meny. Ak ho chcete nastaviť neskôr, nechajte pole prázdne.
+
+admin-maintenance = Údržba
+
+blueprint-review-import = Skontrolovať plán importu
+blueprint-apply-reviewed = Použiť skontrolovaný import

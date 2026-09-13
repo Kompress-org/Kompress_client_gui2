@@ -22,8 +22,8 @@ const table = (name: string, columns: any[], extra = {}): any => ({
   indexes_json: [], row_display_columns: [], links: [], projections: [], scripts: [], ...extra,
 });
 const blueprint = (tables: any[]) => ({
-  format: "komp-ac-profile-blueprint", version: 1,
-  profile: { accounting_currency: "EUR" }, enabled_templates: [], invoice_bindings: [], tables,
+  format: "komp-ac-profile-blueprint", version: 2,
+  profile: { accounting_currency: "EUR" }, modules: [], module_tables: [], tables,
 });
 
 test("prefills ordinary form fields using only creation inputs", () => {
@@ -124,7 +124,7 @@ test("parsing rejects unsupported versions, malformed references and inconsisten
   assert.deepEqual(parseBlueprintDraft(JSON.stringify(valid)), valid);
   const inconsistent = structuredClone(valid);
   inconsistent.tables[0].columns_json[0].name = "Other";
-  for (const value of [null, {}, { ...valid, version: 2 }, inconsistent, { ...valid, tables: [null] }, blueprint([table("notes", [], { links: [null] })])]) {
+  for (const value of [null, {}, { ...valid, version: 1 }, inconsistent, { ...valid, tables: [null] }, blueprint([table("notes", [], { links: [null] })])]) {
     assert.throws(() => parseBlueprintDraft(JSON.stringify(value)));
   }
 });
@@ -170,11 +170,23 @@ test("created dependencies are satisfied while remaining tables can still be cre
 test("malformed additional blueprint contents are rejected before preview", () => {
   const valid = blueprint([table("notes", [column("1", "Note")])]);
   for (const value of [
-    { ...valid, templates: [null] },
-    { ...valid, enabled_templates: [null] },
-    { ...valid, invoice_bindings: [{ table: "notes", column: "1", source_table: {} }] },
+    { ...valid, profile: { documents_typst: { templates: [null], enabled_templates: [], invoice_bindings: [] } } },
+    { ...valid, profile: { documents_typst: { templates: [], enabled_templates: [null], invoice_bindings: [] } } },
+    { ...valid, profile: { documents_text: { templates: [], enabled_templates: [], invoice_bindings: [{ table: "notes", column: "1", source_table: {} }] } } },
     blueprint([table("notes", [], { scripts: [null] })]),
     blueprint([table("notes", [], { validations: [null] })]),
     blueprint([table("notes", [], { accounting_transfer: { columns: "invalid" } })]),
   ]) assert.throws(() => parseBlueprintDraft(JSON.stringify(value)), /blueprint-invalid-draft/);
+});
+
+
+test("version two preserves module settings and nested document contracts", () => {
+  const input = { ...blueprint([]), modules: ["documents_text"],
+    module_tables: [{ module: "documents_text", table: "enabled_document_templates", columns: [], row_display_override: null, validations: [], scripts: [] }],
+    profile: { documents_text: { templates: [], enabled_templates: [], invoice_bindings: [] } },
+  };
+  assert.deepEqual(parseBlueprintDraft(JSON.stringify(input)), input);
+  const missing = { ...input } as any;
+  delete missing.module_tables;
+  assert.throws(() => parseBlueprintDraft(JSON.stringify(missing)), /blueprint-invalid-draft/);
 });

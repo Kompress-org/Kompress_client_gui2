@@ -184,6 +184,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [blueprintImportError, setBlueprintImportError] = useState("");
   const [blueprintImportSuccess, setBlueprintImportSuccess] = useState(false);
   const [blueprintImporting, setBlueprintImporting] = useState(false);
+  const [blueprintPlan, setBlueprintPlan] = useState<{ target: string; json: string; hash: string; actions: Array<{ action: string; resource: string; detail: string }> } | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [templateTable, setTemplateTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
@@ -1379,14 +1380,20 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           || table.global !== blueprintSource.blueprint.tables[Number(index)]?.global));
       if (renamed) throw new Error(tr("blueprint-import-renamed", { table: renamed[1].name }));
       const payload = { target_profile_name: target, blueprint_json: JSON.stringify(blueprintSource.blueprint) };
-      const plan = await api.planProfileBlueprintImport(payload);
-      if (!plan.can_import) {
-        setBlueprintImportError((plan.actions ?? [])
-          .filter((item: any) => item.action === "conflict")
-          .map((item: any) => `${item.resource}: ${item.detail}`).join("\n") || tr("blueprint-conflicts"));
+      const reviewed = blueprintPlan?.target === target && blueprintPlan.json === payload.blueprint_json;
+      if (!blueprintPlan || !reviewed) {
+        setBlueprintPlan(null);
+        const plan = await api.planProfileBlueprintImport(payload);
+        if (!plan.can_import) {
+          setBlueprintImportError((plan.actions ?? [])
+            .filter((item: any) => item.action === "conflict")
+            .map((item: any) => `${item.resource}: ${item.detail}`).join("\n") || tr("blueprint-conflicts"));
+          return;
+        }
+        setBlueprintPlan({ target, json: payload.blueprint_json, hash: plan.plan_sha256, actions: plan.actions ?? [] });
         return;
       }
-      const response = await api.importProfileBlueprint({ ...payload, expected_plan_sha256: plan.plan_sha256 });
+      const response = await api.importProfileBlueprint({ ...payload, expected_plan_sha256: blueprintPlan.hash });
       if (!response.success) throw new Error(response.message || tr("blueprint-conflicts"));
       setBlueprintImportSuccess(true);
       setBlueprintSource({ ...blueprintSource, target });
@@ -2389,10 +2396,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <Button disabled={busy || blueprintCatalogLoading || !blueprintTarget.trim() || blueprintImportSuccess}
                   onClick={() => void importAllBlueprint()}>
                   <Upload className="h-4 w-4" />
-                  {tr(blueprintImporting ? "blueprint-importing-all" : "blueprint-import-all")}
+                  {tr(blueprintImporting ? "blueprint-importing-all" : blueprintPlan?.target === blueprintTarget.trim() && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) ? "blueprint-apply-reviewed" : "blueprint-review-import")}
                 </Button>
                 <p className="text-sm text-muted-foreground">{tr("blueprint-import-all-hint")}</p>
               </div>}
+              {blueprintPlan && !blueprintImportSuccess && blueprintPlan.target === blueprintTarget.trim()
+                && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) && (
+                <div className="space-y-2 rounded-md border p-3">
+                  {blueprintPlan.actions.map((item, index) => <div key={index}>
+                    <p className="font-medium">{item.action}: {item.resource}</p>
+                    <p className="text-sm text-muted-foreground">{item.detail}</p>
+                  </div>)}
+                </div>
+              )}
               {blueprintImportSuccess && <Alert>
                 <AlertDescription>{tr("blueprint-import-success")}</AlertDescription>
               </Alert>}

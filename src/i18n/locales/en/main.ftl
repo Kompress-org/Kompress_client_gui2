@@ -3175,3 +3175,8 @@ profile-create = Create profile
 profile-create-description = Create a workspace without adding a table. Default modules are initialized automatically.
 profile-create-name-hint = Use lowercase letters, digits and underscores, starting with a letter (up to 63 characters).
 profile-create-currency-hint = Optional three-letter currency code. Leave blank to configure it later.
+
+admin-maintenance = Maintenance
+
+blueprint-review-import = Review import plan
+blueprint-apply-reviewed = Apply reviewed import

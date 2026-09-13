@@ -37,7 +37,7 @@ test("invoice mappings retain all fields and resolve local target and source ali
   const invoices = table("invoices", false, "Customer name");
   const binding = { template_name: "Invoice", template_source_sha256: "version", field_path: "customer.name", ordinal: 3,
     table: "invoices", column: "1", source_table: "customers", source_column: "1", accounting_role: null };
-  const result = blueprintContents({ tables: [shared, local, invoices], invoice_bindings: [binding] });
+  const result = blueprintContents({ tables: [shared, local, invoices], profile: { documents_typst: { invoice_bindings: [binding] } } });
   assert.deepEqual(result.bindings, [{ ...binding, column: "Customer name", source_column: "Legal name" }]);
   assert.equal(binding.column, "1");
 });
@@ -87,15 +87,15 @@ test("invoice settings are grouped by table and exact template version; unattach
   const unattached = { name: "Invoice", source_sha256: "unattached" };
   const enabled = { template_name: "Invoice", template_source_sha256: "used", root_table: "invoices" };
   const binding = { template_name: "Invoice", template_source_sha256: "used", table: "invoices", column: "1" };
-  const input = { tables: [global, local], templates: [used, unattached], enabled_templates: [enabled], invoice_bindings: [binding] };
+  const input = { tables: [global, local], profile: { documents_typst: { templates: [used, unattached], enabled_templates: [enabled], invoice_bindings: [binding] } } };
   const rows = blueprintContentRows(input);
   assert.equal(rows[0].counts.templates, 0);
   assert.equal(rows[1].counts.templates, 3);
   assert.deepEqual(rows[1].templates, [used]);
   assert.deepEqual(rows[1].enabled, [enabled]);
   assert.deepEqual(rows[1].bindings, [binding]);
-  assert.equal(rows[2].kind, "templates");
-  assert.deepEqual(rows[2].templates, [unattached]);
+  assert.equal(rows[3].kind, "templates");
+  assert.deepEqual(rows[3].templates, [unattached]);
 });
 
 test("profile and unattached settings add no row when empty", () => {

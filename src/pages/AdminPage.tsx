@@ -343,6 +343,7 @@ export default function AdminPage() {
         <TabsList>
           <TabsTrigger value="general">{tr("settings-general")}</TabsTrigger>
           {canManage(auth.permissions, STRUCT_PROFILE) && <TabsTrigger value="modules">{tr("modules-defaults-title")}</TabsTrigger>}
+          <TabsTrigger value="maintenance">{tr("admin-maintenance")}</TabsTrigger>
         </TabsList>
         {canManage(auth.permissions, STRUCT_PROFILE) && <TabsContent value="modules">
           <ModuleSettings scope={{ kind: "defaults" }} />
@@ -666,6 +667,9 @@ export default function AdminPage() {
         </Card>
       )}
 
+        </TabsContent>
+        <TabsContent value="maintenance" className="space-y-4">
+      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
       {!loading && (
         <Card>
           <CardHeader>
@@ -676,17 +680,33 @@ export default function AdminPage() {
             <CardDescription>{tr("admin-reindex-description")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="space-y-2 max-w-sm">
+              <Label>{tr("admin-reindex-profile")}</Label>
+              <Select
+                value={selectedProfile && selectedProfile !== sharedProfile ? selectedProfile : ""}
+                onValueChange={(profile) => {
+                  setReindexError("");
+                  setReindexResult("");
+                  setReindexRowIds("");
+                  nav(`/admin?profile=${encodeURIComponent(profile)}`);
+                }}
+                disabled={reindexBusy !== null}
+              >
+                <SelectTrigger><SelectValue placeholder={tr("gui-choose-a-workspace")} /></SelectTrigger>
+                <SelectContent>
+                  {profiles.filter((profile) => !profile.global).map((profile) => (
+                    <SelectItem key={profile.scope} value={profile.scope}>{profile.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             {!selectedProfile || selectedProfile === sharedProfile ? (
               <Alert>
                 <AlertDescription>{tr("admin-reindex-select-profile")}</AlertDescription>
               </Alert>
             ) : (
               <>
-                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-                  <div className="space-y-2">
-                    <Label>{tr("admin-reindex-profile")}</Label>
-                    <Input value={selectedProfile} readOnly />
-                  </div>
+                <div className="max-w-sm">
                   <div className="space-y-2">
                     <Label>{tr("admin-reindex-table")}</Label>
                     <Select

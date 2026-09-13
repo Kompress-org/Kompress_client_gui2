@@ -26,15 +26,27 @@ export type BlueprintSource = {
   created?: Record<number, BlueprintCreatedTable>;
 };
 
+export function blueprintDocuments(blueprint: any) {
+  const contracts = [blueprint.profile?.documents_typst, blueprint.profile?.documents_text].filter((value) => value != null);
+  return {
+    templates: contracts.flatMap((contract) => contract.templates ?? []),
+    enabled_templates: contracts.flatMap((contract) => contract.enabled_templates ?? []),
+    invoice_bindings: contracts.flatMap((contract) => contract.invoice_bindings ?? []),
+  };
+}
+
 export function parseBlueprintDraft(json: string): any {
   const draft = JSON.parse(json);
-  if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 1
+  const documents = blueprintDocuments(draft ?? {});
+  if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 2
     || !draft.profile || !Array.isArray(draft.tables)
-    || !Array.isArray(draft.enabled_templates) || !Array.isArray(draft.invoice_bindings)
-    || (draft.templates !== undefined && (!Array.isArray(draft.templates) || draft.templates.some((template: any) => !template
-      || [template.name, template.input_table_name, template.source_code, template.compiler_version].some((value) => typeof value !== "string"))))
-    || draft.enabled_templates.some((template: any) => !template || [template.template_name, template.root_table, template.input_table_name].some((value) => typeof value !== "string"))
-    || draft.invoice_bindings.some((binding: any) => !binding || [binding.template_name, binding.field_path, binding.table, binding.column].some((value) => typeof value !== "string")
+    || !Array.isArray(draft.modules) || !Array.isArray(draft.module_tables)
+    || [draft.profile?.documents_typst, draft.profile?.documents_text].some((contract) => contract != null
+      && (!Array.isArray(contract.templates) || !Array.isArray(contract.enabled_templates) || !Array.isArray(contract.invoice_bindings)))
+    || (documents.templates !== undefined && (!Array.isArray(documents.templates) || documents.templates.some((template: any) => !template
+      || [template.name, template.input_table_name, template.source_code, template.renderer_version].some((value) => typeof value !== "string"))))
+    || documents.enabled_templates.some((template: any) => !template || [template.template_name, template.root_table, template.input_table_name].some((value) => typeof value !== "string"))
+    || documents.invoice_bindings.some((binding: any) => !binding || [binding.template_name, binding.field_path, binding.table, binding.column].some((value) => typeof value !== "string")
       || [binding.source_table, binding.source_column].some((value) => value != null && typeof value !== "string"))
     || draft.tables.some((table: any) => !table || typeof table.name !== "string" || typeof table.global !== "boolean"
       || !Array.isArray(table.columns) || !Array.isArray(table.columns_json)

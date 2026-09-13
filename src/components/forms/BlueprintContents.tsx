@@ -87,7 +87,7 @@ function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: B
     {category === "definition" && row.kind === "profile" && <Section title="blueprint-detail-profile">
       <p className="mb-3 text-muted-foreground">{tr("blueprint-detail-source-profile", { profile: String(blueprint.source_profile ?? "") })}</p>
       <p className="mb-3 text-muted-foreground">{tr("blueprint-detail-profile-hint")}</p>
-      <Values value={blueprint.profile} />
+      <Values value={{ ...blueprint.profile, modules: blueprint.modules, module_tables: blueprint.module_tables }} />
     </Section>}
     {category === "scripts" && <Section title="td-scripts" count={contents.scripts.length} separate>
       {contents.scripts.map(({ table, column, definition }, index) => <div key={index} className="space-y-2 border-t pt-3">

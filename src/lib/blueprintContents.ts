@@ -1,8 +1,11 @@
+import { blueprintDocuments } from "./blueprintDraft";
+
 export function blueprintColumnLabel(table: any, physicalName: string): string {
   return table?.columns?.find((column: any) => column.physical_name === physicalName)?.display_name ?? physicalName;
 }
 
 export function blueprintContents(blueprint: any, selectedTables?: any[]) {
+  const documents = blueprintDocuments(blueprint);
   const allTables: any[] = blueprint.tables ?? [];
   const tables = selectedTables ?? allTables;
   const tableLabel = (table: any) => `${table.global ? "global." : ""}${table.name}`;
@@ -30,7 +33,7 @@ export function blueprintContents(blueprint: any, selectedTables?: any[]) {
     families: tables.filter((table) => table.root_table).map((table) => ({
       from: tableLabel(table), to: `${table.global ? "global." : ""}${table.root_table}`,
     })),
-    bindings: (blueprint.invoice_bindings ?? []).map((binding: any) => ({
+    bindings: (documents.invoice_bindings ?? []).map((binding: any) => ({
       ...binding,
       column: blueprintColumnLabel(findTable(binding.table, false), binding.column),
       source_column: binding.source_table && binding.source_column
@@ -52,14 +55,15 @@ export type BlueprintContentRow = {
 };
 
 export function blueprintContentRows(blueprint: any): BlueprintContentRow[] {
+  const documents = blueprintDocuments(blueprint);
   const assignedTemplates = new Set<any>();
   const assignedEnabled = new Set<any>();
   const assignedBindings = new Set<any>();
   const rows: BlueprintContentRow[] = (blueprint.tables ?? []).map((table: any, tableIndex: number): BlueprintContentRow => {
     const belongs = (name: string) => !table.global && name.toLowerCase() === table.name.toLowerCase();
-    const enabled = (blueprint.enabled_templates ?? []).filter((item: any) => belongs(item.root_table));
-    const bindings = (blueprint.invoice_bindings ?? []).filter((item: any) => belongs(item.table));
-    const templates = (blueprint.templates ?? []).filter((template: any) => [...enabled, ...bindings].some((item) =>
+    const enabled = (documents.enabled_templates ?? []).filter((item: any) => belongs(item.root_table));
+    const bindings = (documents.invoice_bindings ?? []).filter((item: any) => belongs(item.table));
+    const templates = (documents.templates ?? []).filter((template: any) => [...enabled, ...bindings].some((item) =>
       item.template_name === template.name && item.template_source_sha256 === template.source_sha256));
     templates.forEach((item: any) => assignedTemplates.add(item));
     enabled.forEach((item: any) => assignedEnabled.add(item));
@@ -76,9 +80,9 @@ export function blueprintContentRows(blueprint: any): BlueprintContentRow[] {
     rows.push({ key: "profile", kind: "profile", templates: [], enabled: [], bindings: [],
       counts: { definition: 1, scripts: 0, validations: 0, relationships: 0, templates: 0 } });
   }
-  const templates = (blueprint.templates ?? []).filter((item: any) => !assignedTemplates.has(item));
-  const enabled = (blueprint.enabled_templates ?? []).filter((item: any) => !assignedEnabled.has(item));
-  const bindings = (blueprint.invoice_bindings ?? []).filter((item: any) => !assignedBindings.has(item));
+  const templates = (documents.templates ?? []).filter((item: any) => !assignedTemplates.has(item));
+  const enabled = (documents.enabled_templates ?? []).filter((item: any) => !assignedEnabled.has(item));
+  const bindings = (documents.invoice_bindings ?? []).filter((item: any) => !assignedBindings.has(item));
   const count = templates.length + enabled.length + bindings.length;
   if (count) rows.push({ key: "templates", kind: "templates", templates, enabled, bindings,
     counts: { definition: 0, scripts: 0, validations: 0, relationships: 0, templates: count } });

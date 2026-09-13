@@ -1,3 +1,5 @@
+import { blueprintDocuments } from "./blueprintDraft";
+
 export type BlueprintTable = {
   name: string;
   global: boolean;
@@ -11,8 +13,8 @@ export type BlueprintTable = {
 
 type Blueprint = {
   tables: BlueprintTable[];
-  enabled_templates: Array<{ template_name: string; root_table: string }>;
-  invoice_bindings: Array<{ template_name: string; table: string; source_table?: string | null }>;
+  profile?: { documents_typst?: unknown; documents_text?: unknown };
+  module_tables?: Array<{ table: string; scripts: Array<{ script: string }> }>;
 };
 
 function tableReference(name: string): RegExp {
@@ -87,11 +89,15 @@ export function blueprintTableRemovalBlockers(blueprint: Blueprint, target: Blue
       blockers.add(table.name);
     }
   }
+  for (const table of blueprint.module_tables ?? []) {
+    if (table.scripts.some(({ script }) => scriptReference.test(script))) blockers.add(table.table);
+  }
+  const documents = blueprintDocuments(blueprint);
   if (!target.global) {
-    for (const template of blueprint.enabled_templates) {
+    for (const template of documents.enabled_templates) {
       if (sameName(template.root_table)) blockers.add(template.template_name);
     }
-    for (const binding of blueprint.invoice_bindings) {
+    for (const binding of documents.invoice_bindings) {
       if (sameName(binding.table) || sameName(binding.source_table)) blockers.add(binding.template_name);
     }
   }
@@ -102,8 +108,7 @@ export function blueprintTables(json: string): Array<{ table: BlueprintTable; bl
   if (!json) return [];
   try {
     const blueprint: Blueprint = JSON.parse(json);
-    if (!blueprint || !Array.isArray(blueprint.tables) || !Array.isArray(blueprint.enabled_templates)
-    || !Array.isArray(blueprint.invoice_bindings)
+    if (!blueprint || !Array.isArray(blueprint.tables)
     || blueprint.tables.some((table) => typeof table.name !== "string"
       || !Array.isArray(table.columns) || !Array.isArray(table.links) || !Array.isArray(table.scripts))) return [];
     return blueprint.tables.map((table) => ({ table, blockers: blueprintTableRemovalBlockers(blueprint, table) }));
