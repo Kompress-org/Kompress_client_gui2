@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -53,6 +54,11 @@ export default function AdminPage() {
   const [searchParams] = useSearchParams();
   const auth = useAuth();
   const ws = useWorkspace();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [profileName, setProfileName] = useState("");
+  const [profileCurrency, setProfileCurrency] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
   const [profiles, setProfiles] = useState<ProfileView[]>([]);
   const [sharedProfile, setSharedProfile] = useState("");
   const [selectedProfile, setSelectedProfile] = useState<string | null>(null);
@@ -76,6 +82,27 @@ export default function AdminPage() {
   const initialLoadStarted = useRef(false);
 
   const isAdmin = auth.role === "admin" || auth.role === "superadmin";
+
+  async function createProfile() {
+    if (creating || !confirmDiscardUnsavedChanges()) return;
+    setCreating(true);
+    setCreateError("");
+    try {
+      const name = profileName.trim();
+      await api.createProfile(name, profileCurrency.trim().toUpperCase() || undefined);
+      setCreateOpen(false);
+      setProfileName("");
+      setProfileCurrency("");
+      ws.setProfiles([...new Set([...useWorkspace.getState().profiles, name])]);
+      ws.setSelectedProfile(name);
+      nav(`/admin?profile=${encodeURIComponent(name)}`);
+      await load();
+    } catch (cause) {
+      setCreateError(translateError(cause));
+    } finally {
+      setCreating(false);
+    }
+  }
 
   async function load() {
     if (catalogVersion === 0) setLoading(true);
@@ -340,6 +367,31 @@ export default function AdminPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-4">
+              <Dialog open={createOpen} onOpenChange={(open) => { if (!creating) setCreateOpen(open); }}>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>{tr("profile-create")}</DialogTitle>
+                    <DialogDescription>{tr("profile-create-description")}</DialogDescription>
+                  </DialogHeader>
+                  <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void createProfile(); }}>
+                    <div className="space-y-2">
+                      <Label htmlFor="new-profile-name">{tr("label-profile-name")}</Label>
+                      <Input id="new-profile-name" value={profileName} onChange={(event) => setProfileName(event.target.value)} required pattern="[a-z][a-z0-9_]*" maxLength={63} disabled={creating} autoFocus />
+                      <p className="text-xs text-muted-foreground">{tr("profile-create-name-hint")}</p>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="new-profile-currency">{tr("builder-accounting-currency")}</Label>
+                      <Input id="new-profile-currency" value={profileCurrency} onChange={(event) => setProfileCurrency(event.target.value.toUpperCase())} pattern="[A-Z]{3}" maxLength={3} placeholder="EUR" disabled={creating} />
+                      <p className="text-xs text-muted-foreground">{tr("profile-create-currency-hint")}</p>
+                    </div>
+                    {createError && <Alert variant="destructive"><AlertDescription className="break-words whitespace-pre-wrap">{createError}</AlertDescription></Alert>}
+                    <DialogFooter>
+                      <Button type="button" variant="outline" disabled={creating} onClick={() => setCreateOpen(false)}>{tr("common-cancel")}</Button>
+                      <Button type="submit" disabled={creating || !profileName.trim()}>{tr(creating ? "msg-working" : "profile-create")}</Button>
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              </Dialog>
               <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
                 <div className="divide-y">
                   {profiles.map((p) => (
@@ -375,6 +427,11 @@ export default function AdminPage() {
                 <Button size="sm" variant="outline" onClick={() => nav("/create-table")}>
                   {tr("builder-create-table")}
                 </Button>
+                {canManage(auth.permissions, STRUCT_PROFILE) && (
+                  <Button size="sm" variant="outline" onClick={() => { setCreateError(""); setCreateOpen(true); }} disabled={creating || loading}>
+                    {tr("profile-create")}
+                  </Button>
+                )}
                 <Button size="sm" variant="ghost" disabled={refreshing} onClick={() => void load()}>
                   {tr("gui-refresh")}
                 </Button>
