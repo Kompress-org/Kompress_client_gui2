@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { ReindexRecordPicker } from "@/components/records/ReindexRecordPicker";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -72,8 +73,9 @@ export default function AdminPage() {
   const [catalogVersion, setCatalogVersion] = useState(0);
   const [error, setError] = useState("");
   const [reindexTable, setReindexTable] = useState("");
-  const [reindexRowIds, setReindexRowIds] = useState("");
-  const [reindexBusy, setReindexBusy] = useState<"chunk" | "table" | "profile" | null>(null);
+  const [reindexBusy, setReindexBusy] = useState<"rows" | "table" | "profile" | null>(null);
+  const [recordChoices, setRecordChoices] = useState<Record<string, string>>({});
+  const [recordPickerOpen, setRecordPickerOpen] = useState(false);
   const [reindexError, setReindexError] = useState("");
   const [reindexResult, setReindexResult] = useState("");
   const tablesByProfile = useRef<Record<string, TableView[]>>({});
@@ -266,26 +268,25 @@ export default function AdminPage() {
     setReindexTable((current) => reindexTables.some((table) => table.name === current) ? current : preferred);
   }, [selectedProfile, selectedTable, catalogVersion, sharedProfile]);
 
-  async function runReindex(kind: "chunk" | "table" | "profile") {
+  useEffect(() => {
+    setRecordChoices({});
+    setRecordPickerOpen(false);
+    setReindexError("");
+    setReindexResult("");
+  }, [selectedProfile, reindexTable]);
+
+  async function runReindex(kind: "rows" | "table" | "profile") {
     if (!selectedProfile || selectedProfile === sharedProfile) return;
     setReindexError("");
     setReindexResult("");
-    let rowIds: string[] = [];
-    if (kind === "chunk") {
-      rowIds = reindexRowIds.split(/[\s,;]+/).filter(Boolean);
-      if (rowIds.length === 0 || rowIds.some((rowId) => !/^\d+$/.test(rowId) || BigInt(rowId) <= 0n)) {
-        setReindexError(tr("admin-reindex-invalid-rows"));
-        return;
-      }
-    }
-    if (kind !== "chunk" && !window.confirm(tr(
+    if (kind !== "rows" && !window.confirm(tr(
       kind === "table" ? "admin-reindex-confirm-table" : "admin-reindex-confirm-profile",
       kind === "table" ? { table: reindexTable, profile: selectedProfile } : { profile: selectedProfile },
     ))) return;
     setReindexBusy(kind);
     try {
-      const result = kind === "chunk"
-        ? await api.reindexTableChunk(selectedProfile, reindexTable, rowIds)
+      const result = kind === "rows"
+        ? await api.reindexTableChunk(selectedProfile, reindexTable, Object.keys(recordChoices))
         : kind === "table"
           ? await api.reindexTable(selectedProfile, reindexTable)
           : await api.reindexProfile(selectedProfile);
@@ -687,7 +688,6 @@ export default function AdminPage() {
                 onValueChange={(profile) => {
                   setReindexError("");
                   setReindexResult("");
-                  setReindexRowIds("");
                   nav(`/admin?profile=${encodeURIComponent(profile)}`);
                 }}
                 disabled={reindexBusy !== null}
@@ -728,17 +728,15 @@ export default function AdminPage() {
                     </Select>
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="reindex-row-ids">{tr("admin-reindex-row-ids")}</Label>
-                  <Input
-                    id="reindex-row-ids"
-                    value={reindexRowIds}
-                    onChange={(event) => setReindexRowIds(event.target.value)}
-                    disabled={reindexBusy !== null}
-                    placeholder={tr("admin-reindex-row-placeholder")}
-                  />
-                  <p className="text-xs text-muted-foreground">{tr("admin-reindex-row-help")}</p>
+                <div className="flex flex-wrap items-center gap-3 rounded-md border p-4">
+                  <Button variant="outline" disabled={reindexBusy !== null || !reindexTable} onClick={() => setRecordPickerOpen(true)}>{tr("admin-reindex-pick-records")}</Button>
+                  <span className="text-sm text-muted-foreground">{tr("admin-reindex-selection-count", { count: Object.keys(recordChoices).length })}</span>
+                  <Button disabled={reindexBusy !== null || Object.keys(recordChoices).length === 0} onClick={() => void runReindex("rows")}>
+                    {tr("admin-reindex-refresh-selected", { count: Object.keys(recordChoices).length })}
+                  </Button>
                 </div>
+                <ReindexRecordPicker key={`${selectedProfile}/${reindexTable}`} open={recordPickerOpen} onOpenChange={setRecordPickerOpen}
+                  profile={selectedProfile} table={reindexTable} selected={recordChoices} onApply={setRecordChoices} />
                 {reindexError && (
                   <Alert variant="destructive">
                     <AlertDescription className="whitespace-pre-wrap">{reindexError}</AlertDescription>
@@ -750,14 +748,6 @@ export default function AdminPage() {
                   </Alert>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    disabled={reindexBusy !== null || !reindexTable || !reindexRowIds.trim()}
-                    onClick={() => void runReindex("chunk")}
-                  >
-                    {reindexBusy === "chunk" && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {tr("admin-reindex-chunk")}
-                  </Button>
                   <Button
                     variant="secondary"
                     disabled={reindexBusy !== null || !reindexTable}

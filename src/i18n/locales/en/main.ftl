@@ -2936,7 +2936,7 @@ blueprint-target-error = Enter a valid lowercase destination profile name.
 blueprint-export-success = Exported { $tables } table(s), { $globals } required global(s), and { $templates } template(s).
 blueprint-import-success = Profile structure imported successfully.
 admin-reindex-title = Search index management
-admin-reindex-description = Refresh selected rows or rebuild a complete table or profile from PostgreSQL.
+admin-reindex-description = Rebuild the search index for a selected table or an entire profile from PostgreSQL.
 admin-reindex-select-profile = Select a concrete profile above. Shared tables are indexed separately inside each profile.
 admin-reindex-profile = Target profile
 admin-reindex-table = Target table
@@ -2950,7 +2950,7 @@ admin-reindex-whole-profile = Rebuild entire profile
 admin-reindex-confirm-table = Rebuild the complete search index for { $profile }.{ $table }? Writes to this profile will wait until the rebuild finishes.
 admin-reindex-confirm-profile = Build and atomically replace the complete search index for { $profile }? This temporarily requires disk space for both index generations, and writes will wait.
 admin-reindex-complete = Reindex completed: { $rows } row(s) across { $tables } table(s).
-admin-reindex-maintenance-note = Row reindexing runs through the normal background queue. Complete table and profile rebuilds block writes to the selected profile and may take time.
+admin-reindex-maintenance-note = Table and profile rebuilds block writes to the selected profile and may take time.
 
 table-inspect-search = Search columns…
 table-inspect-no-matches = No columns match your search.
@@ -3180,3 +3180,23 @@ admin-maintenance = Maintenance
 
 blueprint-review-import = Review import plan
 blueprint-apply-reviewed = Apply reviewed import
+
+admin-reindex-pick-records = Select records to refresh
+admin-reindex-pick-help = Browse stored records and add the ones you want to refresh. Records are loaded directly from the database.
+admin-reindex-browse = Browse latest record
+admin-reindex-previous = Previous record
+admin-reindex-next = Next record
+admin-reindex-select-record = Add to selection
+admin-reindex-remove-record = Remove
+admin-reindex-refresh-selected = Refresh selected records ({ $count })
+
+admin-reindex-selection-count = { $count } selected
+admin-reindex-grid-help = Select records using the checkboxes. Selection is kept across pages (up to 10,000 records).
+admin-reindex-clear-selection = Clear selection
+admin-reindex-select-page = Select this page
+admin-reindex-no-records = No records to display
+admin-reindex-previous-page = Previous
+admin-reindex-next-page = Next
+admin-reindex-page = Page { $page } of { $pages }
+admin-reindex-use-selection = Use selection ({ $count })
+admin-reindex-page-changed = Records changed while loading. Reopen the picker to refresh.

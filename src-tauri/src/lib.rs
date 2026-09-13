@@ -63,6 +63,7 @@ pub fn run() {
       commands::record::get_filtered_record,
       commands::record::count_child_records,
       commands::record::get_record_for_navigation,
+      commands::record::get_record_at_position,
       commands::record::resolve_record_navigation_number,
       commands::record::get_adjacent_record,
       commands::record::get_record_count,

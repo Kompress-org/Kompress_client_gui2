@@ -2954,7 +2954,7 @@ blueprint-target-error = Zadejte platný název cílového profilu malými písm
 blueprint-export-success = Exportované tabulky: { $tables }, potřebné globální tabulky: { $globals }, šablony: { $templates }.
 blueprint-import-success = Struktura profilu byla úspěšně importována.
 admin-reindex-title = Správa vyhledávacího indexu
-admin-reindex-description = Obnovte vybrané řádky nebo kompletně přebudujte tabulku či profil z PostgreSQL.
+admin-reindex-description = Obnovte vyhledávací index vybrané tabulky nebo celého profilu z PostgreSQL.
 admin-reindex-select-profile = Výše vyberte konkrétní profil. Sdílené tabulky jsou indexovány samostatně v každém profilu.
 admin-reindex-profile = Cílový profil
 admin-reindex-table = Cílová tabulka
@@ -2968,7 +2968,7 @@ admin-reindex-whole-profile = Přebudovat celý profil
 admin-reindex-confirm-table = Přebudovat celý vyhledávací index pro { $profile }.{ $table }? Zápisy do profilu budou čekat na dokončení.
 admin-reindex-confirm-profile = Vytvořit a atomicky nahradit celý vyhledávací index pro { $profile }? Dočasně je potřeba místo pro obě generace indexu a zápisy budou čekat.
 admin-reindex-complete = Přeindexování dokončeno: { $rows } řádků v { $tables } tabulkách.
-admin-reindex-maintenance-note = Přeindexování řádků používá běžnou frontu na pozadí. Úplné přebudování tabulky nebo profilu blokuje zápisy do vybraného profilu a může trvat déle.
+admin-reindex-maintenance-note = Přebudování tabulky nebo profilu blokuje zápisy do vybraného profilu a může trvat déle.
 
 table-inspect-search = Hledat sloupce…
 table-inspect-no-matches = Žádné sloupce neodpovídají hledání.
@@ -3198,3 +3198,23 @@ admin-maintenance = Údržba
 
 blueprint-review-import = Zkontrolovat plán importu
 blueprint-apply-reviewed = Použít zkontrolovaný import
+
+admin-reindex-pick-records = Vyberte záznamy k obnovení
+admin-reindex-pick-help = Procházejte uložené záznamy a přidejte ty, které chcete obnovit. Záznamy se načítají přímo z databáze.
+admin-reindex-browse = Zobrazit poslední záznam
+admin-reindex-previous = Předchozí záznam
+admin-reindex-next = Následující záznam
+admin-reindex-select-record = Přidat do výběru
+admin-reindex-remove-record = Odstranit
+admin-reindex-refresh-selected = Obnovit vybrané záznamy ({ $count })
+
+admin-reindex-selection-count = Vybráno: { $count }
+admin-reindex-grid-help = Vyberte záznamy zaškrtnutím. Výběr se zachová mezi stránkami (nejvýše 10 000 záznamů).
+admin-reindex-clear-selection = Zrušit výběr
+admin-reindex-select-page = Vybrat tuto stránku
+admin-reindex-no-records = Žádné záznamy k zobrazení
+admin-reindex-previous-page = Předchozí
+admin-reindex-next-page = Další
+admin-reindex-page = Stránka { $page } z { $pages }
+admin-reindex-use-selection = Použít výběr ({ $count })
+admin-reindex-page-changed = Záznamy se během načítání změnily. Znovu otevřete výběr.

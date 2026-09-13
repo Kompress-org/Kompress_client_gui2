@@ -2,6 +2,14 @@ use crate::state::AppState;
 use common::grpc_error::{ERROR_REASON_METADATA_KEY, ROW_STALE_REASON};
 use tauri::State;
 
+#[tauri::command]
+pub async fn get_record_at_position(state: State<'_, AppState>, profile_name: String, table_name: String, position: i32) -> Result<serde_json::Value, String> {
+  if position <= 0 { return Err("Record position must be positive".into()); }
+  let mut client = state.grpc.lock().unwrap().as_ref().ok_or("not connected")?.clone();
+  let response = client.get_table_data_by_position(profile_name, table_name, position).await.map_err(crate::commands::command_error)?;
+  record_response_json(response)
+}
+
 fn parse_navigation_mode(value: &str) -> Result<common::proto::komp_ac::tables_data::RowNavigationMode, String> {
   komp_app::navigation::UnfilteredNavigationMode::parse(value)
     .map(Into::into)
