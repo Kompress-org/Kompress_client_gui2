@@ -53,6 +53,7 @@ pub fn run() {
       commands::backup::copy_local_dump_to_server_directory,
       commands::backup::restore_server_database,
       commands::profile::list_profiles,
+      commands::profile::create_profile,
       commands::profile::get_profile_tree,
       commands::catalog::get_table_catalog,
       commands::catalog::get_table_structure,

@@ -3170,3 +3170,8 @@ design-no-catalog-settings = There is nothing to configure for this table. The s
 builder-table-currency = Table default currency
 builder-inherit-profile-currency = Use profile currency
 builder-inherit-table-currency = Use table default currency
+
+profile-create = Create profile
+profile-create-description = Create a workspace without adding a table. Default modules are initialized automatically.
+profile-create-name-hint = Use lowercase letters, digits and underscores, starting with a letter (up to 63 characters).
+profile-create-currency-hint = Optional three-letter currency code. Leave blank to configure it later.

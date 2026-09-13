@@ -2,6 +2,25 @@ use crate::state::AppState;
 use tauri::State;
 
 #[tauri::command]
+pub async fn create_profile(
+  state: State<'_, AppState>,
+  profile_name: String,
+  accounting_currency: Option<String>,
+) -> Result<common::proto::komp_ac::table_definition::CreateProfileResponse, String> {
+  let (channel, token) = {
+    let g = state.grpc.lock().unwrap();
+    let c = g.as_ref().ok_or("not connected")?;
+    (c.channel.clone(), c.auth_token.clone())
+  };
+  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+  client.auth_token = token;
+  client.create_profile(common::proto::komp_ac::table_definition::CreateProfileRequest {
+    profile_name,
+    accounting_currency,
+  }).await.map_err(crate::commands::command_error)
+}
+
+#[tauri::command]
 pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<String>, String> {
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();

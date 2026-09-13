@@ -3188,3 +3188,8 @@ design-no-catalog-settings = Pro tuto tabulku není co nastavovat. Server neuvá
 builder-table-currency = Výchozí měna tabulky
 builder-inherit-profile-currency = Použít měnu profilu
 builder-inherit-table-currency = Použít výchozí měnu tabulky
+
+profile-create = Vytvořit profil
+profile-create-description = Vytvořte pracovní prostor bez přidání tabulky. Výchozí moduly se inicializují automaticky.
+profile-create-name-hint = Použijte malá písmena bez diakritiky, číslice a podtržítka. Název musí začínat písmenem (nejvýše 63 znaků).
+profile-create-currency-hint = Volitelný třípísmenný kód měny. Pokud jej chcete nastavit později, nechte pole prázdné.

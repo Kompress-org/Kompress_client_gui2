@@ -3186,3 +3186,8 @@ design-no-catalog-settings = Pre túto tabuľku nie je čo nastavovať. Server n
 builder-table-currency = Predvolená mena tabuľky
 builder-inherit-profile-currency = Použiť menu profilu
 builder-inherit-table-currency = Použiť predvolenú menu tabuľky
+
+profile-create = Vytvoriť profil
+profile-create-description = Vytvorte pracovný priestor bez pridania tabuľky. Predvolené moduly sa inicializujú automaticky.
+profile-create-name-hint = Použite malé písmená bez diakritiky, číslice a podčiarkovníky. Názov musí začínať písmenom (najviac 63 znakov).
+profile-create-currency-hint = Voliteľný trojpísmenový kód meny. Ak ho chcete nastaviť neskôr, nechajte pole prázdne.

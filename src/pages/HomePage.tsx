@@ -2,7 +2,10 @@ import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
-import { useWorkspace } from "@/stores/app";
+import { useAuth, useWorkspace } from "@/stores/app";
+import { canManage, STRUCT_PROFILE } from "@/lib/authz";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -21,6 +24,12 @@ function recentKey(target: ExactRecordTarget): string {
 
 export default function HomePage() {
   const ws = useWorkspace();
+  const auth = useAuth();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [profileName, setProfileName] = useState("");
+  const [profileCurrency, setProfileCurrency] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
   const nav = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -28,6 +37,25 @@ export default function HomePage() {
   const [openingRecent, setOpeningRecent] = useState("");
   const [unavailableRecent, setUnavailableRecent] = useState<Record<string, string>>({});
   const profileRequest = useRef(0);
+
+  async function createProfile() {
+    if (creating || !confirmDiscardUnsavedChanges()) return;
+    setCreating(true);
+    setCreateError("");
+    try {
+      const name = profileName.trim();
+      await api.createProfile(name, profileCurrency.trim().toUpperCase() || undefined);
+      setCreateOpen(false);
+      setProfileName("");
+      setProfileCurrency("");
+      await loadProfiles();
+      ws.setSelectedProfile(name);
+    } catch (cause) {
+      setCreateError(translateError(cause));
+    } finally {
+      setCreating(false);
+    }
+  }
 
   async function loadProfiles() {
     const request = ++profileRequest.current;
@@ -136,6 +164,36 @@ export default function HomePage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {canManage(auth.permissions, STRUCT_PROFILE) && (
+            <Button onClick={() => { setCreateError(""); setCreateOpen(true); }} disabled={creating || loading}>
+              {tr("profile-create")}
+            </Button>
+          )}
+          <Dialog open={createOpen} onOpenChange={(open) => { if (!creating) setCreateOpen(open); }}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{tr("profile-create")}</DialogTitle>
+                <DialogDescription>{tr("profile-create-description")}</DialogDescription>
+              </DialogHeader>
+              <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void createProfile(); }}>
+                <div className="space-y-2">
+                  <Label htmlFor="new-profile-name">{tr("label-profile-name")}</Label>
+                  <Input id="new-profile-name" value={profileName} onChange={(event) => setProfileName(event.target.value)} required pattern="[a-z][a-z0-9_]*" maxLength={63} disabled={creating} autoFocus />
+                  <p className="text-xs text-muted-foreground">{tr("profile-create-name-hint")}</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="new-profile-currency">{tr("builder-accounting-currency")}</Label>
+                  <Input id="new-profile-currency" value={profileCurrency} onChange={(event) => setProfileCurrency(event.target.value.toUpperCase())} pattern="[A-Z]{3}" maxLength={3} placeholder="EUR" disabled={creating} />
+                  <p className="text-xs text-muted-foreground">{tr("profile-create-currency-hint")}</p>
+                </div>
+                {createError && <Alert variant="destructive"><AlertDescription className="break-words whitespace-pre-wrap">{createError}</AlertDescription></Alert>}
+                <DialogFooter>
+                  <Button type="button" variant="outline" disabled={creating} onClick={() => setCreateOpen(false)}>{tr("common-cancel")}</Button>
+                  <Button type="submit" disabled={creating || !profileName.trim()}>{tr(creating ? "msg-working" : "profile-create")}</Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
           {loading ? (
             <div className="space-y-3 max-w-sm">
               <Skeleton className="h-4 w-20" />

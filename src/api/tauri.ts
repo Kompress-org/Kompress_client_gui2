@@ -332,6 +332,8 @@ export const api = {
   addTableColumns: (payload: any) => invoke<any>("add_table_columns", { payload }),
   deleteTable: (profileName: string, tableName: string) => invoke<any>("delete_table", { profileName, tableName }),
   deleteProfile: (profileName: string) => invoke<any>("delete_profile", { profileName }),
+  createProfile: (profileName: string, accountingCurrency?: string) =>
+    invoke<{ profile_id: number }>("create_profile", { profileName, accountingCurrency: accountingCurrency ?? null }),
   copyProfile: (payload: any) => invoke<any>("copy_profile", { payload }),
   exportProfileBlueprint: (payload: any) => invoke<any>("export_profile_blueprint", { payload }),
   planProfileBlueprintImport: (payload: any) => invoke<any>("plan_profile_blueprint_import", { payload }),
