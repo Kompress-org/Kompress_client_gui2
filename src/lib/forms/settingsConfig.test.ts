@@ -25,14 +25,14 @@ test("hydrates the typed nested settings response", () => {
   });
 });
 
-test("uses the runtime endpoint and supports the shared renderer alias", () => {
+test("uses the runtime endpoint and ignores alternate renderer response keys", () => {
   const settings = settingsDraftFromResponse({
     gui: { use_gpu_renderer: false },
     connection: { grpc_endpoint: "https://config.example.test:50051" },
   }, "http://runtime.example.test:50051");
 
   assert.equal(settings.endpoint, "http://runtime.example.test:50051");
-  assert.equal(settings.gpu, false);
+  assert.equal(settings.gpu, DEFAULT_SETTINGS.gpu);
 });
 
 test("ignores malformed response values instead of parsing raw TOML", () => {
@@ -46,4 +46,17 @@ test("ignores malformed response values instead of parsing raw TOML", () => {
 
   assert.deepEqual(settings, DEFAULT_SETTINGS);
   assert.equal(themeFromSettings({ raw: 'theme = "wrong"' }), DEFAULT_SETTINGS.theme);
+});
+
+test("ignores flat settings response fields", () => {
+  const settings = settingsDraftFromResponse({
+    theme: "ayu_light",
+    language: "sk",
+    font_family: "serif",
+    font_size: 18,
+    gpu_renderer: false,
+    grpc_endpoint: "https://ignored.example.test:50051",
+  }, "");
+
+  assert.deepEqual(settings, DEFAULT_SETTINGS);
 });

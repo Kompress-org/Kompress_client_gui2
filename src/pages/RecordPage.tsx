@@ -34,7 +34,7 @@ import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFiel
 import { carrySourceValues, type CarryTransfers } from "@/lib/forms/carryMappings";
 import { rememberCarryForm } from "@/lib/forms/carryForm";
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
-import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, isLegacyNavigationLookupError, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
+import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
 import { adjacentEditableField, firstEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
 import { normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
@@ -402,12 +402,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       const loadSelectedRecord = async () => {
         if (requestedVersion) return api.getRecordVersion(profile, table, exactRecordId!, requestedVersion);
         if (!exactRecordId) return api.getLastRecord(profile, table, navigationMode);
-        try {
-          return await api.getRecordForNavigation(profile, table, exactRecordId, navigationMode);
-        } catch (error) {
-          if (!isLegacyNavigationLookupError(error)) throw error;
-          return api.getRecord(profile, table, exactRecordId);
-        }
+        return api.getRecordForNavigation(profile, table, exactRecordId, navigationMode);
       };
       const [loaded, structure, details, scriptsRes, validationRes] = await Promise.all([
         loadSelectedRecord(),

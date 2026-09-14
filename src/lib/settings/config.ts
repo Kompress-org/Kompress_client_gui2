@@ -40,7 +40,6 @@ export type SettingsPatch = Partial<{
   "colors.theme": string;
   "gui.font_family": string;
   "gui.font_size": number;
-  "gui.gpu_renderer": boolean;
   "gui.use_gpu_renderer": boolean;
   "i18n.language": SettingsLanguage;
   "connection.grpc_endpoint": string;
@@ -88,17 +87,14 @@ export function settingsDraftFromResponse(response: unknown, runtimeEndpoint: st
   const connection = asRecord(root.connection);
   const endpoint = typeof runtimeEndpoint === "string" && runtimeEndpoint.trim().length > 0
     ? runtimeEndpoint
-    : stringValue(connection.grpc_endpoint, stringValue(root.grpc_endpoint, DEFAULT_SETTINGS.endpoint), true);
+    : stringValue(connection.grpc_endpoint, DEFAULT_SETTINGS.endpoint, true);
 
   return {
-    theme: stringValue(colors.theme, stringValue(root.theme, DEFAULT_SETTINGS.theme, true), true),
-    language: languageValue(i18n.language, languageValue(root.language, DEFAULT_SETTINGS.language)),
-    fontFamily: stringValue(gui.font_family, stringValue(root.font_family, DEFAULT_SETTINGS.fontFamily)),
-    fontSize: numberValue(gui.font_size, numberValue(root.font_size, DEFAULT_SETTINGS.fontSize)),
-    gpu: booleanValue(
-      gui.gpu_renderer,
-      booleanValue(gui.use_gpu_renderer, booleanValue(root.gpu_renderer, booleanValue(root.use_gpu_renderer, DEFAULT_SETTINGS.gpu))),
-    ),
+    theme: stringValue(colors.theme, DEFAULT_SETTINGS.theme, true),
+    language: languageValue(i18n.language, DEFAULT_SETTINGS.language),
+    fontFamily: stringValue(gui.font_family, DEFAULT_SETTINGS.fontFamily),
+    fontSize: numberValue(gui.font_size, DEFAULT_SETTINGS.fontSize),
+    gpu: booleanValue(gui.gpu_renderer, DEFAULT_SETTINGS.gpu),
     endpoint,
   };
 }

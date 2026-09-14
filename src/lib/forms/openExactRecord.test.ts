@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adjacentRecordNavigation, directRecordNumber, exactRecordNavigation, exactRecordTarget, isLegacyNavigationLookupError, navigationBoundsFromResponse, normalizeRecordVersion, recordIdFromResponse, takeExactRecordTarget } from "./openExactRecord.ts";
+import { adjacentRecordNavigation, directRecordNumber, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordVersion, recordIdFromResponse, takeExactRecordTarget } from "./openExactRecord.ts";
 
 test("recognizes a strict direct record number", () => {
   assert.equal(directRecordNumber(":6"), "6");
@@ -81,10 +81,4 @@ test("server navigation metadata remains authoritative", () => {
   assert.deepEqual(adjacentRecordNavigation({ navigation: { current: 7, total: 19 } }, {
     mode: "position", direction: 1, previous: { current: 4, total: 12 }, recordId: "20",
   }), { current: 7, total: 19 });
-});
-
-test("recognizes only the legacy zero-position navigation failure", () => {
-  assert.equal(isLegacyNavigationLookupError("GetTableDataForNavigation failed: Position must be at least 1"), true);
-  assert.equal(isLegacyNavigationLookupError(new Error("GetTableDataForNavigation failed: Position must be at least 1")), true);
-  assert.equal(isLegacyNavigationLookupError("GetTableDataForNavigation failed: permission denied"), false);
 });

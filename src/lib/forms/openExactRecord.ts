@@ -27,12 +27,6 @@ export function navigationBoundsFromResponse(response: unknown): RecordNavigatio
   return { current, total };
 }
 
-export function isLegacyNavigationLookupError(error: unknown): boolean {
-  const object = typeof error === "object" && error !== null ? error as Record<string, unknown> : null;
-  const message = typeof error === "string" ? error : typeof object?.message === "string" ? object.message : String(error);
-  return message.includes("GetTableDataForNavigation failed") && message.includes("Position must be at least 1");
-}
-
 export function adjacentRecordNavigation(
   response: unknown,
   input: {

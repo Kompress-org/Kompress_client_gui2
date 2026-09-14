@@ -60,7 +60,7 @@ test("new-row snapshots are isolated by buffer within one user", () => {
   assert.equal(readDraftSnapshot(storage, { serverId: "server-a", user: "alice", profile: "p", table: "orders", recordId: "42" }, value.fieldKeys), null);
 });
 
-test("legacy unscoped v1 drafts are not restored", () => {
+test("unscoped drafts are not restored", () => {
   const storage = new MemoryStorage();
   storage.setItem("record-draft:v1:p:orders:42", JSON.stringify({ ...snapshot(), version: 1, user: undefined }));
   assert.equal(readDraftSnapshot(storage, { serverId: "server-a", user: "alice", profile: "p", table: "orders", recordId: "42" }, ["name", "link"]), null);

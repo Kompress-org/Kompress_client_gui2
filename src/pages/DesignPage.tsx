@@ -901,7 +901,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
       const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
-        const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : "" });
+        const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
           if (operation === "add") setStaged([]);
           setOk(res.sql || tr("ui-structural-changes-applied"));

@@ -98,7 +98,6 @@ pub async fn change_password(state: State<'_, AppState>, current: String, replac
 pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthResponse>, String> {
   let endpoint = state.endpoint.lock().unwrap().clone();
   clear_active_session(&state);
-  let _ = std::fs::remove_file(crate::storage::legacy_token_file().map_err(crate::commands::command_error)?);
   let channel = crate::grpc::channel_for(&endpoint).await.map_err(crate::commands::command_error)?;
   let mut auth = crate::auth_client::AuthClient::with_channel(channel.clone()).await.map_err(crate::commands::command_error)?;
   let server_id = auth.get_server_identity().await.map_err(crate::commands::command_error)?;

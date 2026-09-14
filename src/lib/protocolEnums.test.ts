@@ -83,8 +83,8 @@ test("catalog features independently control supported operations", () => {
   }
 });
 
-test("table kind and the legacy flag do not grant catalog features", () => {
-  const table = { table_kind: ManagedTableKind.Dynamic, catalog_managed: true, catalog_features: [CatalogFeature.ColumnOptionAliases] };
+test("table kind does not grant catalog features", () => {
+  const table = { table_kind: ManagedTableKind.Dynamic, catalog_features: [CatalogFeature.ColumnOptionAliases] };
   assert.equal(supportsCatalogFeature(table, CatalogFeature.ColumnOptionAliases), true);
   assert.equal(supportsCatalogFeature(table, CatalogFeature.ColumnRequired), false);
   assert.equal(supportsCatalogFeature(table, CatalogFeature.AddColumns), false);

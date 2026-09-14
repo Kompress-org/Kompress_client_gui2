@@ -160,25 +160,22 @@ fn validate_endpoint(value: &str) -> Result<String, String> {
 
 fn settings_from_document(doc: &DocumentMut, source: &'static str) -> Result<SettingsResponse, String> {
   let mut result = defaults(source);
-  result.colors.theme = read_string(doc, &[("colors", "theme"), ("", "theme")], DEFAULT_THEME)?;
+  result.colors.theme = read_string(doc, &[("colors", "theme")], DEFAULT_THEME)?;
   if result.colors.theme.trim().is_empty() {
     return Err("Invalid config setting 'colors.theme': theme cannot be empty.".into());
   }
-  result.gui.font_family = read_string(doc, &[("gui", "font_family"), ("", "font_family")], "")?;
-  result.gui.font_size = read_integer(doc, &[("gui", "font_size"), ("", "font_size")], DEFAULT_FONT_SIZE)?;
+  result.gui.font_family = read_string(doc, &[("gui", "font_family")], "")?;
+  result.gui.font_size = read_integer(doc, &[("gui", "font_size")], DEFAULT_FONT_SIZE)?;
   result.gui.gpu_renderer = read_boolean(
     doc,
     &[
       ("gui", "use_gpu_renderer"),
-      ("gui", "gpu_renderer"),
-      ("", "use_gpu_renderer"),
-      ("", "gpu_renderer"),
     ],
     DEFAULT_GPU_RENDERER,
   )?;
-  let language = read_string(doc, &[("i18n", "language"), ("", "language")], DEFAULT_LANGUAGE)?;
+  let language = read_string(doc, &[("i18n", "language")], DEFAULT_LANGUAGE)?;
   result.i18n.language = validate_language(language, "i18n.language")?;
-  let endpoint = read_string(doc, &[("connection", "grpc_endpoint"), ("", "grpc_endpoint")], DEFAULT_GRPC_ENDPOINT)?;
+  let endpoint = read_string(doc, &[("connection", "grpc_endpoint")], DEFAULT_GRPC_ENDPOINT)?;
   result.connection.grpc_endpoint = validate_endpoint(&endpoint)?;
   result.keybindings = read_keybindings(doc)?;
   Ok(result)
@@ -238,7 +235,7 @@ fn validate_settings_patch(patch: &Value) -> Result<Vec<(String, String, Item)>,
         }
         toml_edit::value(number)
       }
-      "gui.gpu_renderer" | "gui.use_gpu_renderer" => {
+      "gui.use_gpu_renderer" => {
         let enabled = value.as_bool().ok_or_else(|| invalid_patch_type(key, "true or false"))?;
         toml_edit::value(enabled)
       }
@@ -272,15 +269,7 @@ fn apply_settings_patch(doc: &mut DocumentMut, patch: &Value) -> Result<(), Stri
       *section_item = Item::Table(toml_edit::Table::new());
     }
     let table = section_item.as_table_mut().expect("section was initialized as a table");
-    if section == "gui" && matches!(key.as_str(), "gpu_renderer" | "use_gpu_renderer") {
-      // The shared client calls this setting `use_gpu_renderer`. Accept the
-      // older Tauri spelling, but leave one canonical key so both clients see
-      // the value written by the most recent save.
-      table.remove("gpu_renderer");
-      table["use_gpu_renderer"] = item;
-    } else {
-      table[&key] = item;
-    }
+    table[&key] = item;
   }
   Ok(())
 }
@@ -414,14 +403,14 @@ mod tests {
   }
 
   #[test]
-  fn nested_values_win_and_legacy_values_fill_gaps() {
+  fn only_nested_settings_are_used() {
     let doc: DocumentMut = r#"
-theme = "legacy-theme"
+theme = "ignored-theme"
 font_family = "serif"
 font_size = 18
 use_gpu_renderer = false
 language = "sk"
-grpc_endpoint = "https://legacy.example.test:50051"
+grpc_endpoint = "https://ignored.example.test:50051"
 
 [colors]
 theme = "nested-theme"
@@ -435,11 +424,11 @@ use_gpu_renderer = true
 
     let result = settings_from_document(&doc, "config").unwrap();
     assert_eq!(result.colors.theme, "nested-theme");
-    assert_eq!(result.gui.font_family, "serif");
+    assert_eq!(result.gui.font_family, "");
     assert_eq!(result.gui.font_size, 16);
     assert!(result.gui.gpu_renderer);
-    assert_eq!(result.i18n.language, "sk");
-    assert_eq!(result.connection.grpc_endpoint, "https://legacy.example.test:50051");
+    assert_eq!(result.i18n.language, DEFAULT_LANGUAGE);
+    assert_eq!(result.connection.grpc_endpoint, DEFAULT_GRPC_ENDPOINT);
   }
 
   #[test]
@@ -482,13 +471,13 @@ use_gpu_renderer = true
   }
 
   #[test]
-  fn renderer_aliases_are_saved_under_the_shared_client_key() {
-    let mut doc: DocumentMut = "[gui]\nuse_gpu_renderer = false\ngpu_renderer = true\n".parse().unwrap();
+  fn renderer_patch_requires_the_shared_client_key() {
+    let mut doc: DocumentMut = "[gui]\nuse_gpu_renderer = true\n".parse().unwrap();
 
-    apply_settings_patch(&mut doc, &json!({"gui.gpu_renderer": false})).unwrap();
-
+    assert!(apply_settings_patch(&mut doc, &json!({"gui.gpu_renderer": false})).is_err());
+    assert_eq!(doc["gui"]["use_gpu_renderer"].as_bool(), Some(true));
+    apply_settings_patch(&mut doc, &json!({"gui.use_gpu_renderer": false})).unwrap();
     assert_eq!(doc["gui"]["use_gpu_renderer"].as_bool(), Some(false));
-    assert!(doc.get("gui").and_then(|gui| gui.get("gpu_renderer")).is_none());
   }
 
   #[test]

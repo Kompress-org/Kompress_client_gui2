@@ -23,10 +23,6 @@ pub fn token_file(server_id: &str) -> Result<PathBuf> {
   Ok(state_dir()?.join("auth").join(format!("{}.json", server_id.to_ascii_lowercase())))
 }
 
-pub fn legacy_token_file() -> Result<PathBuf> {
-  Ok(state_dir()?.join("auth.token"))
-}
-
 pub fn config_file() -> Result<PathBuf> {
   Ok(shared_config_dir()?.join("config.toml"))
 }

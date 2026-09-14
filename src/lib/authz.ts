@@ -100,14 +100,6 @@ export function unauthorizedImportTables(perms: Permission[], profile: string, t
   return [...new Set(tables)].filter((table) => !permitsTable(perms, profile, table, "import"));
 }
 
-// For accountant-leaning roles the Management section is entirely hidden unless
-// the snapshot actually permits it. Legacy fallback keeps structural roles working
-// even before permissions have hydrated.
-export function canOpenManagement(perms: Permission[], role: Role): boolean {
-  if (perms.length > 0) return canOpenAdmin(perms);
-  return isAdminRole(role);
-}
-
 export const ADMIN_ROUTES = new Set([
   "/admin",
   "/permissions",

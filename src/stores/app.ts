@@ -161,9 +161,7 @@ function wsPersistRecord(target: ExactRecordTarget | null) {
 function wsStoredRecentRecords(): ExactRecordTarget[] {
   try {
     const raw = localStorage.getItem(WS_RECENT_RECORDS_KEY);
-    if (raw !== null) return parseRecentRecords(raw);
-    const legacy = wsStoredRecord();
-    return legacy ? [legacy] : [];
+    return raw === null ? [] : parseRecentRecords(raw);
   } catch {
     return [];
   }
