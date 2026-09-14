@@ -20,13 +20,13 @@ export function moduleLabel(id: string): string {
   return id;
 }
 
-export function ModuleSettings({ scope, onSaved }: { scope: ModuleScope; onSaved?: () => void }) {
+export function ModuleSettings({ scope, onSaved, suggestedCurrency }: { scope: ModuleScope; onSaved?: () => void; suggestedCurrency?: string }) {
   const auth = useAuth();
   const endpoint = useConnection((connection) => connection.endpoint);
-  return <ModuleSettingsScope key={JSON.stringify([moduleScopeKey(scope), auth.serverId, auth.username, auth.authenticated, endpoint])} scope={scope} onSaved={onSaved} />;
+  return <ModuleSettingsScope key={JSON.stringify([moduleScopeKey(scope), auth.serverId, auth.username, auth.authenticated, endpoint])} scope={scope} onSaved={onSaved} suggestedCurrency={suggestedCurrency} />;
 }
 
-function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?: () => void }) {
+function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: ModuleScope; onSaved?: () => void; suggestedCurrency?: string }) {
   const modules = useModuleConfiguration(scope);
   const [lastConfiguration, setLastConfiguration] = useState(modules.configuration);
   const [selected, setSelected] = useState<string[]>([]);
@@ -84,6 +84,14 @@ function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?:
           <Input id="profile-bookkeeping-currency" value={currency} maxLength={3} placeholder="EUR"
             disabled={saving || modules.loading || !!configuration.accounting_currency}
             onChange={(event) => { setCurrency(event.target.value.toUpperCase()); setSaved(false); }} />
+          {!configuration.accounting_currency && suggestedCurrency && /^[A-Z]{3}$/.test(suggestedCurrency) && <Alert>
+            <AlertDescription className="space-y-2">
+              <p>{tr("modules-blueprint-currency-hint", { currency: suggestedCurrency, profile: scope.profile_name })}</p>
+              <Button variant="outline" disabled={saving || modules.loading} onClick={() => { setCurrency(suggestedCurrency); setSaved(false); setError(""); }}>
+                {tr("modules-use-blueprint-currency", { currency: suggestedCurrency })}
+              </Button>
+            </AlertDescription>
+          </Alert>}
         </div>}
         <Table>
           <TableHeader><TableRow>

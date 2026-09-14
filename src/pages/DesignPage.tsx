@@ -2375,9 +2375,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   />
                 </div>
               </div>
-              {blueprintSource && <details className="space-y-3">
+              {blueprintSource && <details className="space-y-3" open={!!blueprintSource.blueprint.profile?.foreign_currency_sources?.length}>
                 <summary className="cursor-pointer text-sm font-medium">{tr("modules-import-destination")}</summary>
-                <ModuleSettings scope={moduleScope(blueprintTarget)} />
+                <ModuleSettings scope={moduleScope(blueprintTarget.trim())}
+                  suggestedCurrency={ws.profiles.includes(blueprintTarget.trim()) ? blueprintSource.blueprint.profile?.accounting_currency : undefined}
+                  onSaved={() => { setBlueprintPlan(null); setBlueprintImportError(""); }} />
               </details>}
               {blueprintSource && <BlueprintContents
                 source={blueprintSource}
