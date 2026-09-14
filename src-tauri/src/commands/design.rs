@@ -31,6 +31,7 @@ fn module_configuration_json(response: common::proto::komp_ac::table_definition:
     "selected_modules": response.selected_modules,
     "effective_modules": response.effective_modules,
     "accounting_currency": response.accounting_currency,
+    "data_access_requests": response.data_access_requests,
   }))
 }
 
@@ -45,6 +46,7 @@ mod module_tests {
     assert!(matches!(global.into_proto().target, Some(Target::Defaults(_))));
     let profile: ModuleScopeInput = serde_json::from_value(serde_json::json!({ "kind": "profile", "profile_name": "books" })).unwrap();
     let value = module_configuration_json(ModuleConfiguration {
+      data_access_requests: vec![],
       accounting_currency: String::new(),
       scope: Some(profile.into_proto()), available_modules: vec!["accounting".into()],
       selected_modules: vec!["accounting".into()], effective_modules: vec!["accounting".into()],
@@ -73,7 +75,7 @@ pub async fn get_module_configuration(state: State<'_, AppState>, scope: ModuleS
 }
 
 #[tauri::command]
-pub async fn set_module_configuration(state: State<'_, AppState>, scope: ModuleScopeInput, enabled_modules: Vec<String>, accounting_currency: String) -> Result<serde_json::Value, String> {
+pub async fn set_module_configuration(state: State<'_, AppState>, scope: ModuleScopeInput, enabled_modules: Vec<String>, accounting_currency: String, data_access_updates: Vec<common::proto::komp_ac::table_definition::ModuleDataAccessUpdate>) -> Result<serde_json::Value, String> {
   let (channel, token) = {
     let grpc = state.grpc.lock().unwrap();
     let client = grpc.as_ref().ok_or("not connected")?;
@@ -81,6 +83,7 @@ pub async fn set_module_configuration(state: State<'_, AppState>, scope: ModuleS
   };
   let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
   let request = komp_app::transport::authenticated_request(token.as_deref(), common::proto::komp_ac::table_definition::SetModuleConfigurationRequest {
+    data_access_updates,
     accounting_currency,
     scope: Some(scope.into_proto()), enabled_modules,
   }).map_err(crate::commands::command_error)?;

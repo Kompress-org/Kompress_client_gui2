@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
-import { ACCOUNTING_MODULE, moduleScope } from "@/lib/modules";
+import { ACCOUNTING_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataPermission, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { ConversionEvidence } from "@/components/modules/ConversionEvidence";
 import { revaluationEntries, type Revaluation } from "@/lib/forms/revaluation";
@@ -68,12 +68,16 @@ export default function AccountingPage() {
   const [periods, setPeriods] = useState<AccountingPeriod[]>([]);
   const modules = useModuleConfiguration(moduleScope(profile));
   const moduleBlocked = moduleUnavailable(modules, ACCOUNTING_MODULE);
+  const reportModuleBlocked = moduleUnavailable(modules, FINANCIAL_REPORTS_MODULE);
+  const reportAccessPending = !!modules.configuration && !modules.configuration.data_access_requests.some((request) =>
+    request.requesting_module === FINANCIAL_REPORTS_MODULE && request.permission === ModuleDataPermission.AccountingPeriodBalances && request.granted);
   const [approval, setApproval] = useState<ProfileApproval>(emptyApproval);
   const [status, setStatus] = useState<AccountingStatus>(emptyStatus);
   const [unbalanced, setUnbalanced] = useState<UnbalancedJournal[]>([]);
   const [journals, setJournals] = useState<JournalSummary[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState("");
   const [trialBalance, setTrialBalance] = useState<TrialBalance | null>(null);
+  const [trialError, setTrialError] = useState("");
   const [bookBalances, setBookBalances] = useState<PeriodBalance[]>([]);
   const [denominationBalances, setDenominationBalances] = useState<PeriodDenominationBalance[]>([]);
   const [opening, setOpening] = useState<OpeningBalanceResponse>(emptyOpening);
@@ -132,6 +136,7 @@ export default function AccountingPage() {
     ws.setSelectedProfile(next);
     setSelectedPeriodId("");
     setTrialBalance(null);
+    setTrialError("");
     setBookBalances([]);
     setDenominationBalances([]);
     setOpening(emptyOpening);
@@ -194,16 +199,22 @@ export default function AccountingPage() {
     const sequence = ++reportSequence.current;
     if (!periodId || moduleBlocked) {
       setTrialBalance(null);
+      setTrialError("");
       setBookBalances([]);
       setDenominationBalances([]);
       setOpening(emptyOpening);
       return;
     }
     setReportLoading(true);
+    setTrialBalance(null);
+    setTrialError("");
     setError("");
     try {
       const [trial, balances, openings] = await Promise.all([
-        api.getTrialBalance(periodId),
+        reportModuleBlocked || reportAccessPending ? Promise.resolve(null) : api.getTrialBalance(periodId).catch((cause) => {
+          if (sequence === reportSequence.current) setTrialError(accountingError(cause));
+          return null;
+        }),
         api.listPeriodBalances(periodId),
         api.listOpeningBalanceAccounts(periodId),
       ]);
@@ -230,7 +241,7 @@ export default function AccountingPage() {
     setProfileRaw(preferred ?? readableProfiles[0] ?? "");
   }, [profile, readableProfiles, ws.selectedProfile, ws.selectedProfileForTable]);
   useEffect(() => { void loadProfile(profile); }, [profile, moduleBlocked, modules.revision]);
-  useEffect(() => { void loadPeriod(selectedPeriodId); }, [selectedPeriodId, moduleBlocked]);
+  useEffect(() => { void loadPeriod(selectedPeriodId); }, [selectedPeriodId, moduleBlocked, reportModuleBlocked, reportAccessPending, modules.revision]);
   useEffect(() => {
     setTransferResult(null);
     void loadTransferRows(profile, selectedTransferTable, selectedPeriodId);
@@ -553,6 +564,16 @@ export default function AccountingPage() {
           />
         </TabsContent>
         <TabsContent value="trial">
+          {reportMode === "trial" && <ModuleNotice state={modules} module={FINANCIAL_REPORTS_MODULE} />}
+          {reportMode === "trial" && ((!reportModuleBlocked && reportAccessPending) || trialError) && <Alert variant={trialError ? "destructive" : "default"}>
+            <AlertDescription className="space-y-2 whitespace-pre-wrap">
+              <p>{trialError || t("modules-data-report-pending", { profile })}</p>
+              {modules.canInspect && <Button variant="outline" size="sm" onClick={() => {
+                ws.setSelectedProfile(profile);
+                navigate("/profile-settings", { state: { tab: "modules" } });
+              }}>{t("modules-open-settings")}</Button>}
+            </AlertDescription>
+          </Alert>}
           <ReportsPanel
             periods={periods}
             selectedPeriodId={selectedPeriodId}

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { moduleAllowsFieldType, moduleScope, moduleScopeKey, parseModuleConfiguration, sameModuleSelection, validModuleScope } from "./modules.ts";
+import { FINANCIAL_REPORTS_MODULE, ModuleDataPermission, moduleAllowsFieldType, moduleScope, moduleScopeKey, parseModuleConfiguration, sameModuleSelection, validModuleScope } from "./modules.ts";
 
 function configuration(selected: string[]) {
   return parseModuleConfiguration({ scope: moduleScope("books"), available_modules: ["accounting", "exchange_rates"],
-    selected_modules: selected, accounting_currency: "", effective_modules: selected });
+    selected_modules: selected, accounting_currency: "", effective_modules: selected, data_access_requests: [] });
 }
 
 test("profile selection determines effective modules", () => {
@@ -38,7 +38,7 @@ test("rejects incomplete or inconsistent module state instead of assuming disabl
 
 test("the server catalogue can expose additional named modules", () => {
   const state = parseModuleConfiguration({ scope: moduleScope("books"), available_modules: ["inventory"],
-    selected_modules: ["inventory"], accounting_currency: "", effective_modules: ["inventory"] });
+    selected_modules: ["inventory"], accounting_currency: "", effective_modules: ["inventory"], data_access_requests: [] });
   assert.deepEqual(state.selected_modules, ["inventory"]);
 });
 
@@ -57,4 +57,30 @@ test("profile bookkeeping currency is retained and must be present in the contra
   const configured = { ...configuration(["accounting"]), accounting_currency: "EUR" };
   assert.equal(parseModuleConfiguration(configured).accounting_currency, "EUR");
   assert.throws(() => parseModuleConfiguration({ ...configured, accounting_currency: undefined }));
+});
+
+test("module data requests distinguish pending access from an explicit grant", () => {
+  const selected = ["accounting", FINANCIAL_REPORTS_MODULE];
+  const request = { requesting_module: FINANCIAL_REPORTS_MODULE, providing_module: "accounting",
+    permission: ModuleDataPermission.AccountingPeriodBalances, granted: false };
+  const raw = { scope: moduleScope("books"), available_modules: selected, selected_modules: selected,
+    effective_modules: selected, accounting_currency: "EUR", data_access_requests: [request] };
+  assert.equal(parseModuleConfiguration(raw).data_access_requests[0].granted, false);
+  assert.equal(parseModuleConfiguration({ ...raw, data_access_requests: [{ ...request, granted: true }] }).data_access_requests[0].granted, true);
+  assert.equal(parseModuleConfiguration({ ...raw, selected_modules: [], effective_modules: [] }).data_access_requests[0].granted, false);
+});
+
+test("module data grants reject missing, unknown, duplicate, and inconsistent permissions", () => {
+  const selected = ["accounting", FINANCIAL_REPORTS_MODULE];
+  const request = { requesting_module: FINANCIAL_REPORTS_MODULE, providing_module: "accounting",
+    permission: ModuleDataPermission.AccountingPeriodBalances, granted: true };
+  const raw = { scope: moduleScope("books"), available_modules: selected, selected_modules: selected,
+    effective_modules: selected, accounting_currency: "EUR", data_access_requests: [request] };
+  for (const data_access_requests of [undefined, {}, [null], [request, request], [{ ...request, permission: 999 }],
+    [{ ...request, providing_module: "exchange_rates" }], [{ ...request, requesting_module: "unknown" }],
+    [{ ...request, granted: "true" }]]) {
+    assert.throws(() => parseModuleConfiguration({ ...raw, data_access_requests }));
+  }
+  assert.throws(() => parseModuleConfiguration({ ...raw, selected_modules: ["accounting"], effective_modules: ["accounting"] }));
+  assert.throws(() => parseModuleConfiguration({ ...raw, scope: { kind: "defaults" } }));
 });

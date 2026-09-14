@@ -1,6 +1,6 @@
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type { CarryTransfers } from "@/lib/forms/carryMappings";
-import { parseModuleConfiguration, type ModuleScope } from "@/lib/modules";
+import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/lib/modules";
 import type { CurrencyConversionOptions, ConversionPreviewRequest, ConversionPreviewResult } from "@/lib/currencyConversion";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
@@ -207,7 +207,7 @@ export const api = {
   resolveConversionEvidenceTarget: (profileName: string, tableDefinitionId: string, evidenceId: string) =>
     invoke<{ profile_name: string; table_name: string; record_id: string }>("resolve_conversion_evidence_target", { profileName, tableDefinitionId, evidenceId }),
   getModuleConfiguration: (scope: ModuleScope) => invoke<unknown>("get_module_configuration", { scope }).then(parseModuleConfiguration),
-  setModuleConfiguration: (scope: ModuleScope, enabledModules: string[], accountingCurrency: string) => invoke<unknown>("set_module_configuration", { scope, enabledModules, accountingCurrency }).then(parseModuleConfiguration),
+  setModuleConfiguration: (scope: ModuleScope, enabledModules: string[], accountingCurrency: string, dataAccessUpdates: ModuleDataAccessUpdate[] = []) => invoke<unknown>("set_module_configuration", { scope, enabledModules, accountingCurrency, dataAccessUpdates }).then(parseModuleConfiguration),
   getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
   getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
   getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),

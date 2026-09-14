@@ -2,6 +2,26 @@ export type ModuleScope = { kind: "defaults" } | { kind: "profile"; profile_name
 
 export const ACCOUNTING_MODULE = "accounting";
 export const EXCHANGE_RATES_MODULE = "exchange_rates";
+export const FINANCIAL_REPORTS_MODULE = "financial_reports_basic";
+
+export const ModuleDataPermission = { AccountingPeriodBalances: 1 } as const;
+export type ModuleDataPermission = typeof ModuleDataPermission[keyof typeof ModuleDataPermission];
+
+export const ModuleDataAccessDecision = { Allow: 1, Revoke: 2 } as const;
+export type ModuleDataAccessDecision = typeof ModuleDataAccessDecision[keyof typeof ModuleDataAccessDecision];
+
+export type ModuleDataAccessRequest = {
+  requesting_module: string;
+  providing_module: string;
+  permission: ModuleDataPermission;
+  granted: boolean;
+};
+
+export type ModuleDataAccessUpdate = {
+  requesting_module: string;
+  permission: ModuleDataPermission;
+  decision: ModuleDataAccessDecision;
+};
 
 export type ModuleConfiguration = {
   scope: ModuleScope;
@@ -9,6 +29,7 @@ export type ModuleConfiguration = {
   selected_modules: string[];
   effective_modules: string[];
   accounting_currency: string;
+  data_access_requests: ModuleDataAccessRequest[];
 };
 
 export function moduleScope(profile: string): ModuleScope {
@@ -44,7 +65,26 @@ export function parseModuleConfiguration(value: unknown): ModuleConfiguration {
   if ([...union, ...effective_modules].some((id) => !available_modules.includes(id))
     || union.size !== effective_modules.length || effective_modules.some((id) => !union.has(id))) throw new Error("Inconsistent module configuration");
   if (typeof raw.accounting_currency !== "string") throw new Error("Invalid accounting currency");
-  return { scope, available_modules, selected_modules, effective_modules, accounting_currency: raw.accounting_currency };
+  if (!Array.isArray(raw.data_access_requests)) throw new Error("Missing module data access requests");
+  const seen = new Set<string>();
+  const data_access_requests = raw.data_access_requests.map((value: unknown): ModuleDataAccessRequest => {
+    if (!value || typeof value !== "object") throw new Error("Invalid module data access request");
+    const request = value as Record<string, unknown>;
+    if (typeof request.requesting_module !== "string" || !available_modules.includes(request.requesting_module)
+      || request.providing_module !== ACCOUNTING_MODULE || !available_modules.includes(request.providing_module)
+      || request.permission !== ModuleDataPermission.AccountingPeriodBalances || typeof request.granted !== "boolean") {
+      throw new Error("Invalid module data access request");
+    }
+    const key = `${request.requesting_module}:${request.permission}`;
+    if (seen.has(key) || (request.granted && (scope.kind !== "profile"
+      || !selected_modules.includes(request.requesting_module) || !selected_modules.includes(request.providing_module)))) {
+      throw new Error("Inconsistent module data access request");
+    }
+    seen.add(key);
+    return { requesting_module: request.requesting_module, providing_module: request.providing_module,
+      permission: request.permission, granted: request.granted };
+  });
+  return { scope, available_modules, selected_modules, effective_modules, accounting_currency: raw.accounting_currency, data_access_requests };
 }
 
 export function sameModuleSelection(left: readonly string[], right: readonly string[]): boolean {

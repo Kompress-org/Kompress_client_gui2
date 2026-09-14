@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
-import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, moduleScopeKey, sameModuleSelection, validModuleScope, type ModuleScope } from "@/lib/modules";
+import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleScopeKey, sameModuleSelection, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/lib/modules";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 export function moduleLabel(id: string): string {
   if (id === ACCOUNTING_MODULE) return tr("modules-accounting");
   if (id === EXCHANGE_RATES_MODULE) return tr("modules-exchange-rates");
+  if (id === FINANCIAL_REPORTS_MODULE) return tr("modules-financial-reports");
   return id;
 }
 
@@ -51,15 +52,16 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
     setError("");
   }), [configuration]);
 
-  async function save() {
-    if (!configuration || saving || modules.loading || modules.error || !dirty) return;
+  async function save(dataAccessUpdates: ModuleDataAccessUpdate[] = []) {
+    if (!configuration || saving || modules.loading || modules.error || (!dirty && dataAccessUpdates.length === 0)) return;
     setSaving(true);
     setError("");
     setSaved(false);
     try {
-      const result = await api.setModuleConfiguration(scope, selected, currency);
+      const result = await api.setModuleConfiguration(scope, selected, currency, dataAccessUpdates);
       invalidateModuleConfiguration();
       if (!mounted.current) return;
+      setLastConfiguration(result);
       setSelected(result.selected_modules);
       setCurrency(result.accounting_currency);
       setSaved(true);
@@ -112,6 +114,25 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
             </Badge></TableCell>
           </TableRow>)}</TableBody>
         </Table>
+        <div className="space-y-3" aria-live="polite">
+          {configuration.data_access_requests.filter((request) => selected.includes(request.requesting_module)).map((request) => (
+            <Alert key={`${request.requesting_module}:${request.permission}`}>
+              <AlertDescription className="space-y-2">
+                <p>{tr("modules-data-request", { requester: moduleLabel(request.requesting_module), provider: moduleLabel(request.providing_module), data: tr("modules-data-accounting-balances") })}</p>
+                {scope.kind === "profile" ? <>
+                  <p>{tr(request.granted ? "modules-data-granted" : "modules-data-pending", { profile: scope.profile_name })}</p>
+                  {!selected.includes(request.providing_module) && <p>{tr("modules-data-provider-required", { provider: moduleLabel(request.providing_module) })}</p>}
+                  <Button variant={request.granted ? "outline" : "default"}
+                    disabled={saving || modules.loading || !!modules.error || (!request.granted && !selected.includes(request.providing_module))}
+                    onClick={() => void save([{ requesting_module: request.requesting_module, permission: request.permission,
+                      decision: request.granted ? ModuleDataAccessDecision.Revoke : ModuleDataAccessDecision.Allow }])}>
+                    {tr(request.granted ? dirty ? "modules-data-save-revoke" : "modules-data-revoke" : dirty ? "modules-data-save-allow" : "modules-data-allow")}
+                  </Button>
+                </> : <p>{tr("modules-data-defaults-hint")}</p>}
+              </AlertDescription>
+            </Alert>
+          ))}
+        </div>
         {configuration.available_modules.length === 0 && <p className="text-sm text-muted-foreground">{tr("modules-none-available")}</p>}
         <p className="text-sm text-muted-foreground">{tr("modules-save-hint")}</p>
         <div className="flex gap-2">
