@@ -682,6 +682,23 @@ mod tests {
     }
 
     #[test]
+    fn account_paths_are_sent_unchanged_without_link_resolution() {
+        for account in ["221/20/1", "1015"] {
+            let mut prepared = link_import(account, false);
+            let field = prepared.fields.get_mut("category").unwrap();
+            field.storage_type = "TEXT".to_string();
+            field.link = None;
+
+            let rows = convert_import_rows(&prepared)
+                .unwrap_or_else(|error| panic!("{}", error.message));
+
+            assert!(rows[0].link_display_columns.is_empty());
+            assert_eq!(rows[0].data["category"],
+                komp_app::value::convert_input_value(account, "TEXT", "category").unwrap());
+        }
+    }
+
+    #[test]
     fn row_id_mode_requires_an_integer() {
         let error = convert_import_rows(&link_import("not-an-id", false)).unwrap_err();
 
