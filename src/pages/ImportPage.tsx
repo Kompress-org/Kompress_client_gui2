@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -621,12 +622,12 @@ export default function ImportPage() {
                               </small>
                             )}
                           </div>
-                          <div className="min-w-0 space-y-1" onClick={(event) => event.stopPropagation()}>
+                          <div className="flex min-w-0 items-center gap-2" onClick={(event) => event.stopPropagation()}>
                             <Select
                               value={chosen == null ? "unmapped" : String(chosen)}
                               onValueChange={(value) => setDestination(destination.key, value)}
                             >
-                              <SelectTrigger className="h-8 w-full px-2 text-xs">
+                              <SelectTrigger className="h-8 min-w-0 flex-1 px-2 text-xs">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -642,8 +643,23 @@ export default function ImportPage() {
                                 ))}
                               </SelectContent>
                             </Select>
-                            <Input
-                              className="h-8 px-2 text-xs"
+                            <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs" title={tr("import-use-default-value")}>
+                              <Checkbox
+                                checked={defaults[destination.key] !== undefined}
+                                onCheckedChange={(checked) => {
+                                  setDefaults((current) => {
+                                    const next = { ...current };
+                                    if (checked === true) next[destination.key] = "";
+                                    else delete next[destination.key];
+                                    return next;
+                                  });
+                                  setPreview(null);
+                                }}
+                              />
+                              {tr("import-default-value")}
+                            </label>
+                            {defaults[destination.key] !== undefined && <Input
+                              className="h-8 min-w-0 flex-1 px-2 text-xs"
                               aria-label={`${destination.name}: ${tr("import-default-value")}`}
                               placeholder={tr("import-default-value")}
                               value={defaults[destination.key] ?? ""}
@@ -651,14 +667,14 @@ export default function ImportPage() {
                                 setDefaults((current) => ({ ...current, [destination.key]: event.target.value }));
                                 setPreview(null);
                               }}
-                            />
+                            />}
                             {destination.link && (
                               <Select
                                 value={linkMatches[destination.key] ?? "id"}
                                 onValueChange={(value) => changeLinkMatch(destination.key, value)}
                               >
                                 <SelectTrigger
-                                  className="h-8 w-full px-2 text-xs"
+                                  className="h-8 min-w-0 flex-1 px-2 text-xs"
                                   aria-label={tr("import-link-match-mode")}
                                 >
                                   <SelectValue />
