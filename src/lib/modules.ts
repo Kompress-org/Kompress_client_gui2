@@ -4,22 +4,30 @@ export const ACCOUNTING_MODULE = "accounting";
 export const EXCHANGE_RATES_MODULE = "exchange_rates";
 export const FINANCIAL_REPORTS_MODULE = "financial_reports_basic";
 
-export const ModuleDataPermission = { AccountingPeriodBalances: 1 } as const;
-export type ModuleDataPermission = typeof ModuleDataPermission[keyof typeof ModuleDataPermission];
+export type ModuleDataExportId = {
+  providing_module: string;
+  name: string;
+  version: number;
+};
+
+export type ModuleDataExport = {
+  id: ModuleDataExportId;
+  description: string;
+  translations: Record<string, string>;
+};
 
 export const ModuleDataAccessDecision = { Allow: 1, Revoke: 2 } as const;
 export type ModuleDataAccessDecision = typeof ModuleDataAccessDecision[keyof typeof ModuleDataAccessDecision];
 
 export type ModuleDataAccessRequest = {
   requesting_module: string;
-  providing_module: string;
-  permission: ModuleDataPermission;
+  data_export: ModuleDataExport;
   granted: boolean;
 };
 
 export type ModuleDataAccessUpdate = {
   requesting_module: string;
-  permission: ModuleDataPermission;
+  export_id: ModuleDataExportId;
   decision: ModuleDataAccessDecision;
 };
 
@@ -71,20 +79,47 @@ export function parseModuleConfiguration(value: unknown): ModuleConfiguration {
     if (!value || typeof value !== "object") throw new Error("Invalid module data access request");
     const request = value as Record<string, unknown>;
     if (typeof request.requesting_module !== "string" || !available_modules.includes(request.requesting_module)
-      || request.providing_module !== ACCOUNTING_MODULE || !available_modules.includes(request.providing_module)
-      || request.permission !== ModuleDataPermission.AccountingPeriodBalances || typeof request.granted !== "boolean") {
+      || typeof request.granted !== "boolean") {
       throw new Error("Invalid module data access request");
     }
-    const key = `${request.requesting_module}:${request.permission}`;
-    if (seen.has(key) || (request.granted && (scope.kind !== "profile"
-      || !selected_modules.includes(request.requesting_module) || !selected_modules.includes(request.providing_module)))) {
+    const data_export = parseModuleDataExport(request.data_export, available_modules);
+    const key = `${request.requesting_module}:${moduleDataExportKey(data_export.id)}`;
+    if (data_export.id.providing_module === request.requesting_module || seen.has(key) || (request.granted && (scope.kind !== "profile"
+      || !selected_modules.includes(request.requesting_module) || !selected_modules.includes(data_export.id.providing_module)))) {
       throw new Error("Inconsistent module data access request");
     }
     seen.add(key);
-    return { requesting_module: request.requesting_module, providing_module: request.providing_module,
-      permission: request.permission, granted: request.granted };
+    return { requesting_module: request.requesting_module, data_export, granted: request.granted };
   });
   return { scope, available_modules, selected_modules, effective_modules, accounting_currency: raw.accounting_currency, data_access_requests };
+}
+
+function parseModuleDataExport(value: unknown, modules: readonly string[]): ModuleDataExport {
+  if (!value || typeof value !== "object") throw new Error("Missing module data export");
+  const raw = value as Record<string, unknown>;
+  if (!raw.id || typeof raw.id !== "object") throw new Error("Missing module data export identity");
+  const id = raw.id as Record<string, unknown>;
+  if (typeof id.providing_module !== "string" || !modules.includes(id.providing_module)
+    || typeof id.name !== "string" || !/^[a-z][a-z0-9_]{0,127}$/.test(id.name)
+    || typeof id.version !== "number" || !Number.isInteger(id.version) || id.version <= 0 || id.version > 0xffffffff
+    || typeof raw.description !== "string" || !raw.description.trim()
+    || !raw.translations || typeof raw.translations !== "object" || Array.isArray(raw.translations)) {
+    throw new Error("Invalid module data export");
+  }
+  const translations = Object.entries(raw.translations);
+  if (translations.some(([language, text]) => !/^[A-Za-z0-9-]+$/.test(language) || typeof text !== "string" || !text.trim())) {
+    throw new Error("Invalid module data export translation");
+  }
+  return { id: { providing_module: id.providing_module, name: id.name, version: id.version },
+    description: raw.description, translations: Object.fromEntries(translations) as Record<string, string> };
+}
+
+export function moduleDataExportKey(id: ModuleDataExportId): string {
+  return `${id.providing_module}/${id.name}@${id.version}`;
+}
+
+export function moduleDataDescription(data: ModuleDataExport, language: string): string {
+  return Object.hasOwn(data.translations, language) ? data.translations[language] : data.description;
 }
 
 export function sameModuleSelection(left: readonly string[], right: readonly string[]): boolean {

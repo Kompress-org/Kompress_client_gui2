@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
-import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleScopeKey, sameModuleSelection, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/lib/modules";
+import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleDataDescription, moduleDataExportKey, moduleScopeKey, sameModuleSelection, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/lib/modules";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ export function ModuleSettings({ scope, onSaved, suggestedCurrency }: { scope: M
 }
 
 function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: ModuleScope; onSaved?: () => void; suggestedCurrency?: string }) {
+  const { language } = useTranslation();
   const modules = useModuleConfiguration(scope);
   const [lastConfiguration, setLastConfiguration] = useState(modules.configuration);
   const [selected, setSelected] = useState<string[]>([]);
@@ -116,15 +117,15 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
         </Table>
         <div className="space-y-3" aria-live="polite">
           {configuration.data_access_requests.filter((request) => selected.includes(request.requesting_module)).map((request) => (
-            <Alert key={`${request.requesting_module}:${request.permission}`}>
+            <Alert key={`${request.requesting_module}:${moduleDataExportKey(request.data_export.id)}`}>
               <AlertDescription className="space-y-2">
-                <p>{tr("modules-data-request", { requester: moduleLabel(request.requesting_module), provider: moduleLabel(request.providing_module), data: tr("modules-data-accounting-balances") })}</p>
+                <p>{tr("modules-data-request", { requester: moduleLabel(request.requesting_module), provider: moduleLabel(request.data_export.id.providing_module), data: moduleDataDescription(request.data_export, language) })}</p>
                 {scope.kind === "profile" ? <>
                   <p>{tr(request.granted ? "modules-data-granted" : "modules-data-pending", { profile: scope.profile_name })}</p>
-                  {!selected.includes(request.providing_module) && <p>{tr("modules-data-provider-required", { provider: moduleLabel(request.providing_module) })}</p>}
+                  {!selected.includes(request.data_export.id.providing_module) && <p>{tr("modules-data-provider-required", { provider: moduleLabel(request.data_export.id.providing_module) })}</p>}
                   <Button variant={request.granted ? "outline" : "default"}
-                    disabled={saving || modules.loading || !!modules.error || (!request.granted && !selected.includes(request.providing_module))}
-                    onClick={() => void save([{ requesting_module: request.requesting_module, permission: request.permission,
+                    disabled={saving || modules.loading || !!modules.error || (!request.granted && !selected.includes(request.data_export.id.providing_module))}
+                    onClick={() => void save([{ requesting_module: request.requesting_module, export_id: request.data_export.id,
                       decision: request.granted ? ModuleDataAccessDecision.Revoke : ModuleDataAccessDecision.Allow }])}>
                     {tr(request.granted ? dirty ? "modules-data-save-revoke" : "modules-data-revoke" : dirty ? "modules-data-save-allow" : "modules-data-allow")}
                   </Button>
