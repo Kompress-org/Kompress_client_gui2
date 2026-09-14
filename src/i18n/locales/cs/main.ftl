@@ -3012,7 +3012,7 @@ logic-replace-draft-confirm = Nahradit aktuální koncept tímto uloženým skri
 
 nav-profile-settings = Nastavení profilu
 
-profile-settings-description = Spravujte duplikování, přenos struktury a šablony dokumentů tohoto profilu.
+profile-settings-description = Spravujte moduly, duplikování, přenos struktury a šablony dokumentů pouze pro vybraný profil.
 
 settings-general = Obecné
 
@@ -3130,7 +3130,7 @@ modules-effective = Aktuálně zapnuté
 modules-enabled = Zapnuté
 modules-disabled = Vypnuté
 modules-global-description = Vyberte moduly zapnuté při vytvoření nového profilu. Existující profily se nezmění.
-modules-profile-description = Zapněte nebo vypněte moduly pro tento profil. Používané moduly nemusí být možné vypnout.
+modules-profile-description = Zapněte nebo vypněte moduly pouze pro profil „{ $profile }“. Používané moduly nemusí být možné vypnout.
 modules-choose-profile = Vyberte profil nebo zadejte platný název nového profilu.
 modules-save = Uložit výběr modulů
 modules-saved = Výběr modulů byl uložen.

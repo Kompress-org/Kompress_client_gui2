@@ -2994,7 +2994,7 @@ logic-replace-draft-confirm = Replace the current draft with this saved script?
 
 nav-profile-settings = Profile settings
 
-profile-settings-description = Manage duplication, blueprints, and document templates for this profile.
+profile-settings-description = Manage modules, duplication, blueprints, and document templates for the selected profile only.
 
 settings-general = General
 
@@ -3112,7 +3112,7 @@ modules-effective = Currently enabled
 modules-enabled = Enabled
 modules-disabled = Disabled
 modules-global-description = Choose modules enabled when creating a new profile. Existing profiles are unchanged.
-modules-profile-description = Enable or disable modules for this profile. Modules in use may not be disabled.
+modules-profile-description = Enable or disable modules only for profile “{ $profile }”. Modules in use may not be disabled.
 modules-choose-profile = Choose a profile or enter a valid new profile name.
 modules-save = Save module selection
 modules-saved = Module selection saved.

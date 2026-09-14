@@ -75,10 +75,9 @@ function ModuleSettingsScope({ scope, onSaved }: { scope: ModuleScope; onSaved?:
   return <Card data-dirty={dirty}>
     <CardHeader>
       <CardTitle>{tr(scope.kind === "defaults" ? "modules-defaults-title" : "modules-title")}</CardTitle>
-      <CardDescription>{tr(scope.kind === "defaults" ? "modules-global-description" : "modules-profile-description")}</CardDescription>
+      <CardDescription>{scope.kind === "defaults" ? tr("modules-global-description") : validModuleScope(scope) ? tr("modules-profile-description", { profile: scope.profile_name }) : tr("modules-choose-profile")}</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
-      {!validModuleScope(scope) && <p className="text-sm text-muted-foreground">{tr("modules-choose-profile")}</p>}
       {configuration && <>
         {scope.kind === "profile" && <div className="space-y-2">
           <Label htmlFor="profile-bookkeeping-currency">{tr("builder-accounting-currency")}</Label>

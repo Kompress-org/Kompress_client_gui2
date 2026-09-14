@@ -126,7 +126,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const auth = useAuth();
   const canManageTables = canManage(auth.permissions, STRUCT_TABLE);
   const ws = useWorkspace();
-  const profile = profileSettings ? ws.selectedProfile : ws.selectedProfileForTable || ws.selectedProfile;
+  const profile = profileSettings ? (ws.selectedProfile === "global" ? "" : ws.selectedProfile) : ws.selectedProfileForTable || ws.selectedProfile;
   const table = profileSettings ? "" : ws.selectedTable;
   const loadRequest = useRef(0);
 
@@ -313,8 +313,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const newGroupLabel = newType === "gtin" ? tr("td-gtin-type") : newType === "accounting" ? tr("td-accounting-type") : tr("td-temporal-type");
   const newGroupPlaceholder = newType === "gtin" ? tr("td-choose-gtin-length") : newType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
   const availableProfiles = useMemo(
-    () => Array.from(new Set([profile, ...ws.profiles].filter(Boolean))).sort(),
-    [profile, ws.profiles],
+    () => Array.from(new Set([profile, ...ws.profiles].filter((candidate) => candidate && (!profileSettings || candidate !== "global")))).sort(),
+    [profile, profileSettings, ws.profiles],
   );
   const copyExistingDestinations = useMemo(
     () => availableProfiles.filter((candidate) => candidate !== profile),
@@ -1467,13 +1467,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             <Select
               value={profile}
               onValueChange={selectDesignProfile}
-              disabled={busy || (!profileSettings && availableProfiles.length === 0)}
+              disabled={busy || availableProfiles.length === 0}
             >
               <SelectTrigger id="design-profile">
                 <SelectValue placeholder={tr("gui-choose-profile")} />
               </SelectTrigger>
               <SelectContent>
-                {(profileSettings ? Array.from(new Set(["global", ...availableProfiles])) : availableProfiles).map((candidate) => (
+                {availableProfiles.map((candidate) => (
                   <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
                 ))}
               </SelectContent>
