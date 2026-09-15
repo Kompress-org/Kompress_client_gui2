@@ -2,7 +2,7 @@ use crate::state::AppState;
 use common::proto::komp_ac::table_structure::{
     GetTableImportDescriptorResponse, ImportFieldDescriptor,
 };
-use common::proto::komp_ac::tables_data::TableDataImportRow;
+use common::proto::komp_ac::tables_data::{ImportAccountMatch, TableDataImportRow};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
@@ -200,6 +200,7 @@ pub struct ImportMapping {
 pub enum LinkMatch {
     Id,
     Display,
+    Path,
 }
 
 #[derive(Serialize)]
@@ -217,6 +218,7 @@ struct ImportDestinationColumn {
     name: String,
     required: bool,
     link: bool,
+    account_reference: bool,
     link_target: String,
     link_display_columns: Vec<String>,
     verification: bool,
@@ -259,6 +261,7 @@ struct PreparedImport {
     missing_required: Vec<String>,
     fields: HashMap<String, ImportFieldDescriptor>,
     link_display_columns: HashSet<String>,
+    account_match: ImportAccountMatch,
     projection_verification_columns: HashSet<String>,
 }
 
@@ -292,6 +295,7 @@ pub async fn inspect_import_csv(
         name: field.name.clone(),
         required: field.required,
         link: field.link.is_some(),
+        account_reference: field.account_reference,
         link_target: field.link.as_ref().map(|link| link.target_table_name.clone()).unwrap_or_default(),
         link_display_columns: field.link.as_ref().map(|link| link.target_row_display_columns.clone()).unwrap_or_default(),
         verification: is_projection_verification(field, &descriptor.fields),
@@ -429,7 +433,7 @@ fn strict_csv_error() -> String {
 }
 
 fn is_projection_verification(field: &ImportFieldDescriptor, fields: &[ImportFieldDescriptor]) -> bool {
-    !field.writable && fields.iter().filter(|candidate| candidate.link.is_some())
+    !field.writable && fields.iter().filter(|candidate| candidate.link.is_some() || candidate.account_reference)
         .any(|link| field.generated_from.starts_with(&format!("{}.", link.name)))
 }
 
@@ -460,6 +464,7 @@ async fn prepare_import(
     let mut sources_by_key = HashMap::new();
     let mut defaults_by_key = HashMap::new();
     let mut link_display_columns = HashSet::new();
+    let mut account_match = ImportAccountMatch::Path;
     for mapping in mappings {
         if !used_destinations.insert(mapping.destination_key.as_str()) {
             return Err("A table column is mapped more than once.".into());
@@ -478,6 +483,17 @@ async fn prepare_import(
             sources_by_key.insert(mapping.destination_key.clone(), position - 1);
         } else if !defaults_by_key.contains_key(&mapping.destination_key) {
             continue;
+        }
+        if field.account_reference {
+            account_match = match mapping.link_match {
+                None | Some(LinkMatch::Path) => ImportAccountMatch::Path,
+                Some(LinkMatch::Id) => ImportAccountMatch::Id,
+                Some(LinkMatch::Display) => return Err(format!("Account '{}' must be matched by account path or account ID.", field.name)),
+            };
+            continue;
+        }
+        if mapping.link_match == Some(LinkMatch::Path) {
+            return Err(format!("Column '{}' is not an account reference.", field.name));
         }
         if mapping.link_match == Some(LinkMatch::Display) {
             let Some(link) = field.link.as_ref() else {
@@ -527,6 +543,7 @@ async fn prepare_import(
         missing_required,
         fields,
         link_display_columns,
+        account_match,
         projection_verification_columns,
     })
 }
@@ -558,7 +575,12 @@ fn convert_import_rows(prepared: &PreparedImport) -> Result<Vec<TableDataImportR
                     .map_err(|error| (row_index + 2, column.clone(), error));
             }
             let raw = raw.trim();
-            let data_type = if prepared.link_display_columns.contains(column) && !raw.is_empty() { "TEXT" } else { field.storage_type.as_str() };
+            let data_type = if field.account_reference && prepared.account_match == ImportAccountMatch::Id {
+                if !raw.parse::<i64>().ok().is_some_and(|id| id > 0) {
+                    return Err((row_index + 2, column.clone(), format!("Column '{}' must contain a positive account ID.", column)));
+                }
+                "BIGINT"
+            } else if prepared.link_display_columns.contains(column) && !raw.is_empty() { "TEXT" } else { field.storage_type.as_str() };
             komp_app::value::convert_input_value(raw, data_type, column)
                 .map(|value| (column.clone(), value))
                 .map_err(|error| (row_index + 2, column.clone(), error))
@@ -566,6 +588,7 @@ fn convert_import_rows(prepared: &PreparedImport) -> Result<Vec<TableDataImportR
         Ok(TableDataImportRow {
             data,
             link_display_columns: prepared.link_display_columns.iter().cloned().collect(),
+            account_match: prepared.account_match as i32,
         })
     }).collect::<Result<Vec<_>, _>>()
         .map_err(|(csv_row, column, error)| ImportValidationError {
@@ -670,7 +693,20 @@ mod tests {
                 },
             )]),
             link_display_columns: display.then_some(name).into_iter().collect(),
+            account_match: ImportAccountMatch::Path,
             projection_verification_columns: HashSet::new(),
+        }
+    }
+
+    #[test]
+    fn optional_blank_links_are_sent_as_null_in_both_matching_modes() {
+        for display in [false, true] {
+            for blank in ["", "   "] {
+                let rows = convert_import_rows(&link_import(blank, display))
+                    .unwrap_or_else(|error| panic!("{}", error.message));
+                assert_eq!(rows[0].data["category"],
+                    komp_app::value::convert_input_value("", "BIGINT", "category").unwrap());
+            }
         }
     }
 
@@ -688,13 +724,37 @@ mod tests {
             let field = prepared.fields.get_mut("category").unwrap();
             field.storage_type = "TEXT".to_string();
             field.link = None;
+            field.account_reference = true;
 
             let rows = convert_import_rows(&prepared)
                 .unwrap_or_else(|error| panic!("{}", error.message));
 
             assert!(rows[0].link_display_columns.is_empty());
+            assert_eq!(rows[0].account_match, ImportAccountMatch::Path as i32);
             assert_eq!(rows[0].data["category"],
                 komp_app::value::convert_input_value(account, "TEXT", "category").unwrap());
+        }
+    }
+
+    #[test]
+    fn account_id_mode_preserves_the_id_and_reaches_the_server() {
+        let mut prepared = link_import("9007199254740993", false);
+        let field = prepared.fields.get_mut("category").unwrap();
+        field.storage_type = "TEXT".into();
+        field.link = None;
+        field.account_reference = true;
+        prepared.account_match = ImportAccountMatch::Id;
+
+        let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+        assert_eq!(rows[0].account_match, ImportAccountMatch::Id as i32);
+        assert!(rows[0].link_display_columns.is_empty());
+        assert_eq!(format!("{:?}", rows[0].data["category"].kind), "Some(StringValue(\"9007199254740993\"))");
+
+        for invalid in ["221/20/1", "0", "-1", "1.5", "9223372036854775808"] {
+            prepared.rows[0][0] = invalid.into();
+            let error = convert_import_rows(&prepared).err().expect("invalid account ID must fail");
+            assert_eq!(error.csv_row, 2);
+            assert!(error.message.contains("positive account ID"));
         }
     }
 

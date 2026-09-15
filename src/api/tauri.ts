@@ -126,7 +126,7 @@ export type ListInternalErrorsRequest = {
 };
 export type ListInternalErrorsResponse = { errors: InternalError[]; total_count: number };
 export type ImportDateFormat = "yyyy-mm-dd" | "dd-mm-yyyy" | "yy-mm-dd" | "dd-mm-yy";
-export type ImportLinkMatch = "id" | "display";
+export type ImportLinkMatch = "id" | "display" | "path";
 export type ImportMapping = { destinationKey: string; sourcePosition: number | null; defaultValue: string | null; linkMatch: ImportLinkMatch | null };
 export type ImportSourceColumn = { position: number; name: string; example: string };
 export type ImportDestinationColumn = {
@@ -134,6 +134,7 @@ export type ImportDestinationColumn = {
   name: string;
   required: boolean;
   link: boolean;
+  accountReference: boolean;
   linkTarget: string;
   linkDisplayColumns: string[];
   verification: boolean;
