@@ -305,15 +305,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const newFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === newFromLinkColumn?.target)?.columns ?? [];
   const newAutomaticallyIndexed = isAutomaticallyIndexedFieldType(newConcreteType);
   const newTypeRequiresCurrency = newTypeMeta.requires_currency || newTypeMeta.requiresCurrency;
-  const hasValidProjectionSource = availableFromLinks.some((column) => column.name === newFromLink)
-    && newFromSourceColumns.some((column) => column.name === newFromSource);
-  const canAddColumn = !busy
-    && !modules.loading && !modules.error && moduleAllowsFieldType(modules.configuration, newConcreteType)
-    && !!table
-    && canAddColumns
-    && !!newConcreteType
-    && (!!newTypeMeta.compound || !!newName.trim())
-    && (newType !== "from" || hasValidProjectionSource);
+  const canAddColumn = !busy && !!table && canManageTables && canAddColumns;
 
   let newProjectionSummary = tr("builder-from-hint");
   if (availableFromLinks.length > 0 && newFromLink) {
@@ -762,6 +754,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   }, [profile, table]);
 
   function stageColumn() {
+    if (!canAddColumn) return;
+    setOk("");
     const selectedType = newConcreteType.trim().toLowerCase();
     if (!moduleAllowsFieldType(modules.configuration, selectedType)) { setError(tr("modules-type-unavailable")); return; }
     if (!selectedType) {
@@ -822,10 +816,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setStaged((prev) => [...prev, added]);
     }
     setNewName("");
-    setNewGroupType("");
-    setNewLinkTarget("");
-    setNewFromLink("");
-    setNewFromSource("");
     setNewCurrency("");
     setNewIndexed(false);
     setNewQuantityLedger(false);

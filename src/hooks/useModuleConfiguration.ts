@@ -24,7 +24,7 @@ export function useModuleConfiguration(scope: ModuleScope) {
   const key = JSON.stringify([auth.serverId, auth.username, connection.endpoint, connection.status, canInspect, moduleScopeKey(scope), revision]);
   const [state, setState] = useState<{ key: string; configuration: ModuleConfiguration | null; error: string }>({ key: "", configuration: null, error: "" });
   useEffect(() => {
-    if (!canInspect || !valid || connection.status !== "ready") return;
+    if (!canInspect || !valid) return;
     let cancelled = false;
     void api.getModuleConfiguration(scope).then((configuration) => {
       if (moduleScopeKey(configuration.scope) !== moduleScopeKey(scope)) throw new Error("Server returned a different module scope");
@@ -39,7 +39,7 @@ export function useModuleConfiguration(scope: ModuleScope) {
     scope,
     configuration: current ? state.configuration : null,
     error: current ? state.error : "",
-    loading: canInspect && valid && (!current || connection.status !== "ready"),
+    loading: canInspect && valid && !current,
     canInspect,
     refresh: invalidateModuleConfiguration,
     revision,
