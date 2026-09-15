@@ -132,6 +132,7 @@ export type ImportSourceColumn = { position: number; name: string; example: stri
 export type ImportDestinationColumn = {
   key: string;
   name: string;
+  logicalType: string;
   required: boolean;
   link: boolean;
   accountReference: boolean;

@@ -611,6 +611,9 @@ export default function ImportPage() {
                                 </Badge>
                               )}
                             </div>
+                            <small className="block text-muted-foreground">
+                              {destination.logicalType}
+                            </small>
                             {destination.link && (
                               <small className="block truncate text-muted-foreground">
                                 {"→ "}

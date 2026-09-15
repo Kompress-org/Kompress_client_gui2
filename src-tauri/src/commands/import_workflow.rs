@@ -216,6 +216,7 @@ struct ImportSourceColumn {
 struct ImportDestinationColumn {
     key: String,
     name: String,
+    logical_type: String,
     required: bool,
     link: bool,
     account_reference: bool,
@@ -293,6 +294,7 @@ pub async fn inspect_import_csv(
     let destinations = importable_fields(&descriptor).into_iter().map(|field| ImportDestinationColumn {
         key: destination_key(field),
         name: field.name.clone(),
+        logical_type: field.logical_type.clone(),
         required: field.required,
         link: field.link.is_some(),
         account_reference: field.account_reference,
