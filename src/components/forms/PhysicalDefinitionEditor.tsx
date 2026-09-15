@@ -1,0 +1,90 @@
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { ArrowDown, ArrowUp, GripVertical, Plus, Save } from "lucide-react";
+import { translate as tr } from "@/i18n";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { PhysicalEntry } from "@/lib/physicalDefinition";
+
+type Props = {
+  rows: PhysicalEntry[];
+  original: PhysicalEntry[];
+  disabled: boolean;
+  dirty: boolean;
+  draggedKey: string | null;
+  dropTarget: { id: string; after: boolean } | null;
+  onDrag: (event: ReactPointerEvent<HTMLButtonElement>, key: string) => void;
+  onChange: (rows: PhysicalEntry[]) => void;
+  onReset: () => void;
+  onSave: () => void;
+};
+
+export function PhysicalDefinitionEditor({ rows, original, disabled, dirty, draggedKey, dropTarget, onDrag, onChange, onReset, onSave }: Props) {
+  const removed = original.filter((entry) => !rows.some((row) => row.key === entry.key));
+  function move(index: number, delta: number) {
+    const next = [...rows];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    onChange(next);
+  }
+  return (
+    <Card data-dirty={dirty ? "true" : undefined}>
+      <CardHeader>
+        <CardTitle>{tr("physical-order-title")}</CardTitle>
+        <CardDescription>{tr("physical-order-hint")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-xs text-muted-foreground">{tr("physical-companions-hint")}</p>
+        {rows.map((row, index) => (
+          <div key={row.key} data-reorder-column={row.key}
+            className={`relative flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 ${draggedKey === row.key ? "opacity-50" : ""}`}>
+            {dropTarget?.id === row.key && draggedKey !== row.key && (
+              <div className={`pointer-events-none absolute inset-x-0 h-0.5 bg-primary ${dropTarget.after ? "-bottom-1.5" : "-top-1.5"}`} />
+            )}
+            <Button type="button" size="icon" variant="ghost" disabled={disabled}
+              className="touch-none cursor-grab active:cursor-grabbing"
+              title={tr("gui-presentation-drag-column")} aria-label={tr("gui-presentation-drag-column")}
+              onPointerDown={(event) => onDrag(event, row.key)}>
+              <GripVertical className="h-4 w-4" />
+            </Button>
+            <span className="w-6 text-xs text-muted-foreground">{index + 1}</span>
+            <span className="min-w-0 flex-1 break-words font-medium">{row.column.name}</span>
+            <span className="text-xs text-muted-foreground">{row.column.linked_value
+              ? `${row.column.linked_value.link_column} → ${row.column.linked_value.source_column}`
+              : row.column.field_type}</span>
+            {row.kind === "new" && <Badge variant="secondary"><Plus className="mr-1 h-3 w-3" />{tr("physical-new-column")}</Badge>}
+            <Button size="icon" variant="ghost" disabled={disabled || index === 0}
+              aria-label={tr("physical-move-up", { name: row.column.name })} onClick={() => move(index, -1)}>
+              <ArrowUp className="h-4 w-4" />
+            </Button>
+            <Button size="icon" variant="ghost" disabled={disabled || index === rows.length - 1}
+              aria-label={tr("physical-move-down", { name: row.column.name })} onClick={() => move(index, 1)}>
+              <ArrowDown className="h-4 w-4" />
+            </Button>
+            <Button size="sm" variant="ghost" disabled={disabled || (row.kind === "existing" && !row.column.removable)}
+              aria-label={tr("physical-remove-column", { name: row.column.name })}
+              onClick={() => onChange(rows.filter((entry) => entry.key !== row.key))}>
+              {tr("common-remove")}
+            </Button>
+          </div>
+        ))}
+        {rows.length === 0 && <p className="text-sm text-muted-foreground">{tr("physical-no-columns")}</p>}
+        {removed.length > 0 && <div className="space-y-2 rounded-md border border-destructive/40 p-3">
+          <p className="text-sm font-medium">{tr("physical-removal-title")}</p>
+          {removed.map((entry) => <div key={entry.key} className="flex items-center justify-between gap-2 text-sm">
+            <span className="break-words">{entry.column.name}</span>
+            <Button size="sm" variant="outline" disabled={disabled} onClick={() => onChange([...rows, entry])}>
+              {tr("physical-undo-removal")}
+            </Button>
+          </div>)}
+        </div>}
+        <p className="text-xs text-muted-foreground">{tr("physical-dependency-hint")}</p>
+        <div className="flex justify-end gap-2 border-t pt-3">
+          <Button variant="outline" disabled={disabled || !dirty} onClick={onReset}>{tr("td-order-reset")}</Button>
+          <Button disabled={disabled || !dirty} onClick={onSave}><Save className="mr-2 h-4 w-4" />{tr("physical-save")}</Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

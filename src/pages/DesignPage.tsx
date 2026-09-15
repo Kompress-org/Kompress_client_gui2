@@ -32,6 +32,9 @@ import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
+import { PhysicalDefinitionEditor } from "@/components/forms/PhysicalDefinitionEditor";
+import { initialPhysicalEntries, physicalRoot, physicalReplacement, type PhysicalEntry } from "@/lib/physicalDefinition";
+
 import { expandedRemovalIds } from "@/lib/columnRemoval";
 import { parseBlueprintDraft, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -152,6 +155,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const modules = useModuleConfiguration(moduleScope(!profileSettings && isGlobalTable ? "global" : profile));
   const [rowVersion, setRowVersion] = useState(0);
   const [staged, setStaged] = useState<any[]>([]);
+  const [physicalRows, setPhysicalRows] = useState<PhysicalEntry[]>([]);
+  const [physicalDirty, setPhysicalDirty] = useState(false);
   const [newTableName, setNewTableName] = useState("");
 
   const [newName, setNewName] = useState("");
@@ -240,10 +245,18 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     || supports(CatalogFeature.Validation) || supports(CatalogFeature.Scripts);
   const visibleTab = profileSettings || tab === "general" || tab === "history"
     || (tab === "columns" && hasColumnSettings)
+    || (tab === "physical" && (canReplaceDefinition || canAddColumns))
     || (tab === "presentation" && hasPresentationSettings)
     || (tab === "indexes" && canSetIndexes)
     || (tab === "danger" && canDeleteTable)
     || (tab === "data-entry" && canSetDataEntry) ? tab : "general";
+  const editingPhysicalDefinition = visibleTab === "physical" && canReplaceDefinition && !hasData;
+  const physicalOriginal = useMemo(() => initialPhysicalEntries(columns), [columns]);
+  const physicalRetainedIds = new Set(physicalRows.filter((row) => row.kind === "existing").map((row) => row.column.column_id));
+  const formExistingColumns = editingPhysicalDefinition
+    ? columns.filter((column) => physicalRetainedIds.has(physicalRoot(column, columns).column_id)) : columns;
+  const formPendingColumns = editingPhysicalDefinition
+    ? physicalRows.filter((row) => row.kind === "new").map((row) => row.column) : staged;
   const presentationColumns = useMemo(() => {
     const columnsById = new Map(columns.map((column) => [column.column_id, column]));
     return stagedColumnOrder.map((columnId) => columnsById.get(columnId)).filter((column): column is DetailColumn => !!column);
@@ -283,10 +296,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const newGroupMembers = useMemo(() => (columnTypeGroups[newType] ?? []).filter((member) => (!isGlobalTable || !PROFILE_ONLY_TYPES.includes(member)) && moduleAllowsFieldType(modules.configuration, member)), [columnTypeGroups, isGlobalTable, newType, modules.configuration]);
   const newConcreteType = newGroupMembers.length ? newGroupType : newType;
   const newTypeMeta = columnTypeMeta[newConcreteType] ?? {};
-  const availableFromLinks = useMemo(() => [
-    ...existingProjectionLinks.filter((link) => !columns.some((column) => column.name === link.name && column.selected_for_removal)),
-    ...projectionLinksFromColumns(staged),
-  ], [columns, existingProjectionLinks, staged]);
+  const availableFromLinks = [
+    ...existingProjectionLinks.filter((link) => formExistingColumns.some((column) => column.name === link.name)
+      && (visibleTab === "physical" || !columns.some((column) => column.name === link.name && column.selected_for_removal))),
+    ...projectionLinksFromColumns(formPendingColumns),
+  ];
   const newFromLinkColumn = availableFromLinks.find((column) => column.name === newFromLink);
   const newFromSourceColumns = projectionSourceTables.find((sourceTable) => sourceTable.name === newFromLinkColumn?.target)?.columns ?? [];
   const newAutomaticallyIndexed = isAutomaticallyIndexedFieldType(newConcreteType);
@@ -338,6 +352,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     && copyMissingDependencies.length === 0;
 
   const designSelectionDirty = useMemo(() => presentationDirty
+    || physicalDirty
     || rowDisplayDirty
     || indexesDirty
     || requiredDirty
@@ -345,7 +360,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     || columns.some((column) => column.selected_for_removal)
     || (!!newTableName && newTableName.trim() !== table)
     || columns.some((column) => column.option_value_aliases.some((option) => (stagedOptionAliases[column.column_id]?.[option.value] ?? option.alias) !== option.alias)),
-  [columns, indexesDirty, newTableName, presentationDirty, requiredDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
+  [columns, indexesDirty, newTableName, physicalDirty, presentationDirty, requiredDirty, rowDisplayDirty, staged, stagedOptionAliases, table]);
   const columnCountsLabel = useMemo(() => {
     const user = columns.filter((c) => !c.system).length;
     const system = columns.filter((c) => c.system).length;
@@ -665,6 +680,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         };
       });
       setColumns(cols);
+      setPhysicalRows(initialPhysicalEntries(cols));
+      setPhysicalDirty(false);
       setStagedAliases(Object.fromEntries(cols.map((column) => [column.column_id, column.name])));
       setStagedColumnOrder(cols.map((column) => column.column_id));
       setRowDisplayColumns(loadedRowDisplayColumns);
@@ -783,13 +800,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: selectedType.toUpperCase() }));
       return;
     }
-    if (staged.some((c) => c.name === name) || columns.some((c) => c.name === name)) {
+    if (formPendingColumns.some((c) => c.name === name) || formExistingColumns.some((c) => c.name === name)) {
       setError(tr("dynamic-column-name-already-exists-or-is-already-staged", { name: name }));
       return;
     }
-    setStaged((prev) => [
-      ...prev,
-      {
+    const added = {
         name,
         field_type: fieldType,
         linked_value: isProjection ? { link_column: newFromLink, source_column: newFromSource } : null,
@@ -798,8 +813,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         required: !compound && newRequired,
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
-      },
-    ]);
+    };
+    if (editingPhysicalDefinition) {
+      if (!canReplaceDefinition || hasData || busy) return;
+      setPhysicalRows((current) => [...current, { kind: "new", key: crypto.randomUUID(), column: added }]);
+      setPhysicalDirty(true);
+    } else {
+      setStaged((prev) => [...prev, added]);
+    }
     setNewName("");
     setNewGroupType("");
     setNewLinkTarget("");
@@ -849,6 +870,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   function changeTab(value: string) {
     if (!profileSettings && value !== "data-entry" && !canManageTables) return;
     if (["data-entry", "modules", "profile"].includes(tab) && !confirmDiscardUnsavedChanges()) return;
+    if (tab === "physical" && value !== tab) {
+      if (!confirmDiscardUnsavedChanges(physicalDirty)) return;
+      resetPhysicalDefinition();
+      setNewName("");
+    }
     setTab(value);
     if (value === "history") loadHistory();
   }
@@ -918,6 +944,49 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       }
     } catch (e: any) {
       setError(translateError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function resetPhysicalDefinition() {
+    setPhysicalRows(physicalOriginal);
+    setPhysicalDirty(false);
+  }
+
+  function changePhysicalDefinition(rows: PhysicalEntry[]) {
+    setPhysicalRows(rows);
+    setPhysicalDirty(rows.length !== physicalOriginal.length || rows.some((row, index) => row.key !== physicalOriginal[index]?.key));
+  }
+
+  async function savePhysicalDefinition() {
+    if (busy || !canManageTables || !canReplaceDefinition || hasData || !physicalDirty) return;
+    const additions = physicalRows.filter((row) => row.kind === "new");
+    if (additions.length > 0 && (!canAddColumns || modules.loading || modules.error
+      || additions.some((row) => !moduleAllowsFieldType(modules.configuration, row.column.linked_value ? "from" : row.column.field_type)))) {
+      setError(modules.error || tr("modules-type-unavailable"));
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setOk("");
+    try {
+      const response = await api.putTableDefinition({
+        profile_name: profile, table_name: table, new_table_name: table,
+        expected_row_version: rowVersion, remove_column_ids: [], add_columns: [],
+        add_indexes: additions.filter((row) => row.column.indexed).map((row) => row.column.name),
+        generated_aliases: [], replacement: physicalReplacement(physicalRows),
+      });
+      if (!response.success) {
+        setError(response.message ? translateError(response.message) : tr("ui-the-structural-change-was-refused"));
+        return;
+      }
+      setPhysicalDirty(false);
+      setOk(tr("physical-saved"));
+      await load();
+    } catch (error) {
+      setError(error instanceof Error && error.message === "physical-invalid-identity"
+        ? tr("physical-invalid-identity") : translateError(error));
     } finally {
       setBusy(false);
     }
@@ -1082,7 +1151,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }));
   }
 
-  function beginColumnDrag(event: ReactPointerEvent<HTMLButtonElement>, columnId: string) {
+  function beginColumnDrag(
+    event: ReactPointerEvent<HTMLButtonElement>,
+    columnId: string,
+    updateOrder: (reorder: (current: string[]) => string[]) => void = setStagedColumnOrder,
+  ) {
     if (event.button !== 0 || busy) return;
     event.preventDefault();
     columnDragCleanup.current?.();
@@ -1090,7 +1163,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     const row = handle.parentElement!;
     const bounds = row.getBoundingClientRect();
     const preview = row.cloneNode(true) as HTMLElement;
-    preview.removeAttribute("data-presentation-column");
+    preview.removeAttribute("data-reorder-column");
     preview.setAttribute("aria-hidden", "true");
     preview.inert = true;
     preview.classList.add("bg-background", "shadow-xl", "ring-2", "ring-primary");
@@ -1111,8 +1184,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     const move = (pointer: PointerEvent) => {
       if (pointer.pointerId !== event.pointerId) return;
       preview.style.transform = `translate(${pointer.clientX - event.clientX + bounds.left}px, ${pointer.clientY - event.clientY + bounds.top}px)`;
-      const hovered = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-presentation-column]");
-      const id = hovered?.dataset.presentationColumn;
+      const hovered = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-reorder-column]");
+      const id = hovered?.dataset.reorderColumn;
       const rect = hovered?.getBoundingClientRect();
       target = id && rect && id !== columnId ? { id, after: pointer.clientY > rect.top + rect.height / 2 } : null;
       setColumnDropTarget(target);
@@ -1133,7 +1206,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (pointer.pointerId !== event.pointerId) return;
       move(pointer);
       const destination = target;
-      if (destination) setStagedColumnOrder((current) => {
+      if (destination) updateOrder((current) => {
         if (!current.includes(columnId) || !current.includes(destination.id)) return current;
         const ordered = current.filter((id) => id !== columnId);
         ordered.splice(ordered.indexOf(destination.id) + (destination.after ? 1 : 0), 0, columnId);
@@ -1432,302 +1505,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
   }
 
-  return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{tr(profileSettings ? "nav-profile-settings" : "nav-design")}</h1>
-        {profileSettings ? (
-          <p className="text-sm text-muted-foreground">{tr("profile-settings-description")}</p>
-        ) : table ? (
-          <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
-            <span>{tr("msg-designing")}</span>
-            <span className="break-all font-medium text-foreground">{table}</span>
-            <span>{tr("gui-in")}</span>
-            <span className="break-all font-medium text-foreground">{profile}</span>
-            <span aria-hidden="true">·</span>
-            <span>{columnCountsLabel}</span>
-            <span aria-hidden="true">·</span>
-            <span>{hasData ? tr("msg-contains-rows-append-only") : tr("msg-empty-table")}</span>
-            {isSystemTable && (
-              <span>{tr("design-system-structure")}</span>
-            )}
-          </p>
-        ) : (
-          <p className="text-sm text-muted-foreground">{tr("design-documents-without-table")}</p>
-        )}
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>{tr(profileSettings ? "design-profile" : "design-table-selection-heading")}</CardTitle>
-          <CardDescription>{tr(profileSettings ? "profile-settings-description" : "design-table-selection-description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="design-profile">{tr("design-profile")}</Label>
-            <Select
-              value={profile}
-              onValueChange={selectDesignProfile}
-              disabled={busy || availableProfiles.length === 0}
-            >
-              <SelectTrigger id="design-profile">
-                <SelectValue placeholder={tr("gui-choose-profile")} />
-              </SelectTrigger>
-              <SelectContent>
-                {availableProfiles.map((candidate) => (
-                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {!profileSettings && (
-          <div className="space-y-1.5">
-            <Label htmlFor="design-table">{tr("design-table")}</Label>
-            <Select
-              value={table}
-              onValueChange={selectDesignTable}
-              disabled={busy || !profile || availableTables.length === 0}
-            >
-              <SelectTrigger id="design-table">
-                <SelectValue placeholder={tr("design-table-placeholder")} />
-              </SelectTrigger>
-              <SelectContent>
-                {availableTables.map((candidate) => (
-                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          )}
-        </CardContent>
-      </Card>
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
-        </Alert>
-      )}
-      {ok && (
-        <Alert>
-          <AlertDescription className="whitespace-pre-wrap">{ok}</AlertDescription>
-        </Alert>
-      )}
-      {!profileSettings && table && featuresLoaded && !hasSettings && (
-        <Alert><AlertDescription>{tr("design-no-catalog-settings")}</AlertDescription></Alert>
-      )}
-      {table && isSystemTable && (
-        <Alert>
-          <AlertDescription className="flex gap-2">
-            <ShieldAlert className="h-4 w-4 shrink-0" />
-            {tr("gui-system-table-structural-writes-are-refused-by-the-serve")}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <Tabs value={visibleTab} onValueChange={changeTab}>
-        <TabsList className="h-auto max-w-full flex-wrap">
-          <TabsTrigger disabled={!profileSettings && !canManageTables} value="general">{tr("settings-general")}</TabsTrigger>
-          {!profileSettings && (<>
-          <TabsTrigger hidden={!hasColumnSettings} disabled={!canManageTables} value="columns" className="whitespace-normal">
-            <Columns3 className="mr-1 h-4 w-4" />
-            {tr("admin-columns")}
-          </TabsTrigger>
-          <TabsTrigger hidden={!hasPresentationSettings} disabled={!canManageTables} value="presentation" className="whitespace-normal">
-            <Wrench className="mr-1 h-4 w-4" />
-            {tr("td-tab-presentation")}
-          </TabsTrigger>
-          <TabsTrigger hidden={!canSetDataEntry} value="data-entry">{tr("settings-data-entry")}</TabsTrigger>
-          <TabsTrigger hidden={!canSetIndexes} disabled={!canManageTables} value="indexes">{tr("settings-indexes")}</TabsTrigger>
-          <TabsTrigger disabled={!profileSettings && !canManageTables} value="history" className="whitespace-normal">
-            <History className="mr-1 h-4 w-4" />
-            {tr("nav-history")}
-          </TabsTrigger>
-          </>)}
-          {profileSettings && (<>
-          <TabsTrigger value="modules">{tr("modules-title")}</TabsTrigger>
-          <TabsTrigger value="profile">{tr("settings-blueprints")}</TabsTrigger>
-          <TabsTrigger value="documents" className="whitespace-normal">
-            <FileText className="mr-1 h-4 w-4" />
-            {tr("nav-documents")}
-          </TabsTrigger>
-          </>)}
-          <TabsTrigger
-            disabled={!profileSettings && !canManageTables}
-            hidden={!profileSettings && !canDeleteTable}
-            value="danger"
-            className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"
-          >
-            <Trash2 className="h-4 w-4" />
-            {tr("gui-danger-zone")}
-          </TabsTrigger>
-        </TabsList>
-
-        {profileSettings && <TabsContent value="modules">
-          <ModuleSettings scope={moduleScope(profile)} onSaved={() => void load()} />
-        </TabsContent>}
-
-        {!profileSettings && (
-        <TabsContent value="data-entry" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex flex-wrap items-center gap-2">
-                {tr("settings-carry-rules")}
-                <Badge variant="secondary">{tr("settings-on-this-device")}</Badge>
-              </CardTitle>
-              <CardDescription>{tr("settings-data-entry-description")}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {profile && table ? (
-                <CarryEditor
-                  key={`${profile}/${table}`}
-                  profile={profile}
-                  table={table}
-                  onSaved={() => setOk(tr("msg-saved"))}
-                  onCancel={() => setOk("")}
-                />
-              ) : <p className="text-sm text-muted-foreground">{tr("design-select-table-for-section")}</p>}
-            </CardContent>
-          </Card>
-        </TabsContent>
-        )}
-
-        {!profileSettings && (
-        <TabsContent value="general" className="space-y-4">
-          {table ? (
-              <Card hidden={!canReplaceDefinition}>
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Wrench className="h-4 w-4 text-primary" />
-                    {tr("design-rename-table-title")}
-                  </CardTitle>
-                  <CardDescription>
-                    {hasData ? tr("design-rename-table-populated-hint") : tr("design-rename-table-description")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="new-table-name">{tr("design-new-table-name")}</Label>
-                    <Input
-                      id="new-table-name"
-                      value={newTableName}
-                      onChange={(e) => setNewTableName(e.target.value)}
-                      disabled={busy || !canAdjustDefinition}
-                    />
-                  </div>
-                  <div className="flex justify-end border-t pt-3">
-                    <Button
-                      variant="outline"
-                      disabled={busy || !canAdjustDefinition || !newTableName.trim() || newTableName.trim() === table}
-                      onClick={() => applyDefinition("rename")}
-                    >
-                      <Save className="mr-2 h-4 w-4" />
-                      {busy ? tr("msg-applying") : tr("design-rename-table-button")}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-          ) : (
-            <Card className="border-dashed">
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                {tr("design-select-table-for-section")}
-              </CardContent>
-            </Card>
-          )}
-          {table && (
-            <Card>
-              <CardHeader>
-                <CardTitle>{tr("blueprint-export-table", { table })}</CardTitle>
-                <CardDescription>{tr("blueprint-no-data-hint")}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <Button
-                  variant="outline"
-                  disabled={busy || !table}
-                  onClick={() => void exportBlueprint([table])}
-                >
-                  <Download className="h-4 w-4" />
-                  {tr("blueprint-export-table", { table: table || tr("design-table-placeholder") })}
-                </Button>
-                {blueprintExportError && <Alert variant="destructive"><AlertDescription>{blueprintExportError}</AlertDescription></Alert>}
-                {blueprintExportSuccess && <Alert><AlertDescription>{blueprintExportSuccess}</AlertDescription></Alert>}
-              </CardContent>
-            </Card>
-          )}
-        </TabsContent>
-        )}
-        <TabsContent value="indexes" className="space-y-4">
-          {table ? (
-              <Card>
-                <CardHeader className="pb-5">
-                  <CardTitle>{tr("gui-table-indexes-title")}</CardTitle>
-                  <CardDescription>{tr("gui-table-indexes-hint")}</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {columns.filter((column) => !column.system).map((column) => {
-                      const automatic = isAutomaticallyIndexedColumn(column);
-                      return (
-                        <Label
-                          key={column.column_id}
-                          className="flex min-h-12 items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
-                        >
-                          <Checkbox
-                            checked={automatic || stagedTableIndexes.includes(column.name)}
-                            disabled={busy || !canSetIndexes || automatic}
-                            onCheckedChange={() => toggleTableIndex(column.name)}
-                          />
-                          <code
-                            className="min-w-0 flex-1 truncate font-mono font-semibold"
-                            title={column.name}
-                          >
-                            {column.name}
-                          </code>
-                          {automatic && (
-                            <Badge variant="secondary" className="font-normal text-muted-foreground">
-                              {tr("td-indexed-automatically-tag")}
-                            </Badge>
-                          )}
-                        </Label>
-                      );
-                    })}
-                  </div>
-                  {canSetIndexes && (
-                    <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-                      {indexesDirty && (
-                        <span className="mr-auto text-xs text-muted-foreground">
-                          {tr("gui-table-indexes-unsaved")}
-                        </span>
-                      )}
-                      <Button
-                        variant="outline"
-                        disabled={busy || !indexesDirty}
-                        onClick={() => setStagedTableIndexes(tableIndexes)}
-                      >
-                        {tr("td-order-reset")}
-                      </Button>
-                      <Button disabled={busy || !indexesDirty} onClick={saveTableIndexes}>
-                        {tr("common-save")}
-                      </Button>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-          ) : (
-            <Card className="border-dashed">
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                {tr("design-select-table-for-section")}
-              </CardContent>
-            </Card>
-          )}
-        </TabsContent>
-
-        <TabsContent value="columns" className="space-y-4">
-          {!table ? (
-            <Card className="border-dashed">
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                {tr("design-select-table-for-section")}
-              </CardContent>
-            </Card>
-          ) : (
-            <>
+  const addColumnEditor = (
               <Card hidden={!canAddColumns}>
                 <CardHeader>
                   <CardTitle>{tr("builder-add-column-heading")}</CardTitle>
@@ -1939,67 +1717,308 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </form>
                 </CardContent>
               </Card>
+  );
 
-              <Card hidden={!canAddColumns}>
+  return (
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden" data-dirty={physicalDirty ? "true" : undefined}>
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">{tr(profileSettings ? "nav-profile-settings" : "nav-design")}</h1>
+        {profileSettings ? (
+          <p className="text-sm text-muted-foreground">{tr("profile-settings-description")}</p>
+        ) : table ? (
+          <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
+            <span>{tr("msg-designing")}</span>
+            <span className="break-all font-medium text-foreground">{table}</span>
+            <span>{tr("gui-in")}</span>
+            <span className="break-all font-medium text-foreground">{profile}</span>
+            <span aria-hidden="true">·</span>
+            <span>{columnCountsLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span>{hasData ? tr("msg-contains-rows-append-only") : tr("msg-empty-table")}</span>
+            {isSystemTable && (
+              <span>{tr("design-system-structure")}</span>
+            )}
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">{tr("design-documents-without-table")}</p>
+        )}
+      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>{tr(profileSettings ? "design-profile" : "design-table-selection-heading")}</CardTitle>
+          <CardDescription>{tr(profileSettings ? "profile-settings-description" : "design-table-selection-description")}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="design-profile">{tr("design-profile")}</Label>
+            <Select
+              value={profile}
+              onValueChange={selectDesignProfile}
+              disabled={busy || availableProfiles.length === 0}
+            >
+              <SelectTrigger id="design-profile">
+                <SelectValue placeholder={tr("gui-choose-profile")} />
+              </SelectTrigger>
+              <SelectContent>
+                {availableProfiles.map((candidate) => (
+                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {!profileSettings && (
+          <div className="space-y-1.5">
+            <Label htmlFor="design-table">{tr("design-table")}</Label>
+            <Select
+              value={table}
+              onValueChange={selectDesignTable}
+              disabled={busy || !profile || availableTables.length === 0}
+            >
+              <SelectTrigger id="design-table">
+                <SelectValue placeholder={tr("design-table-placeholder")} />
+              </SelectTrigger>
+              <SelectContent>
+                {availableTables.map((candidate) => (
+                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          )}
+        </CardContent>
+      </Card>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
+      {ok && (
+        <Alert>
+          <AlertDescription className="whitespace-pre-wrap">{ok}</AlertDescription>
+        </Alert>
+      )}
+      {!profileSettings && table && featuresLoaded && !hasSettings && (
+        <Alert><AlertDescription>{tr("design-no-catalog-settings")}</AlertDescription></Alert>
+      )}
+      {table && isSystemTable && (
+        <Alert>
+          <AlertDescription className="flex gap-2">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            {tr("gui-system-table-structural-writes-are-refused-by-the-serve")}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <Tabs value={visibleTab} onValueChange={changeTab}>
+        <TabsList className="h-auto max-w-full flex-wrap">
+          <TabsTrigger disabled={!profileSettings && !canManageTables} value="general">{tr("settings-general")}</TabsTrigger>
+          {!profileSettings && (<>
+          <TabsTrigger hidden={!hasColumnSettings} disabled={!canManageTables} value="columns" className="whitespace-normal">
+            <Columns3 className="mr-1 h-4 w-4" />
+            {tr("admin-columns")}
+          </TabsTrigger>
+          <TabsTrigger hidden={!canReplaceDefinition && !canAddColumns} disabled={!canManageTables} value="physical" className="whitespace-nowrap">
+            <Columns3 className="mr-1 h-4 w-4" />
+            {tr("physical-title")}
+          </TabsTrigger>
+          <TabsTrigger hidden={!hasPresentationSettings} disabled={!canManageTables} value="presentation" className="whitespace-normal">
+            <Wrench className="mr-1 h-4 w-4" />
+            {tr("td-tab-presentation")}
+          </TabsTrigger>
+          <TabsTrigger hidden={!canSetDataEntry} value="data-entry">{tr("settings-data-entry")}</TabsTrigger>
+          <TabsTrigger hidden={!canSetIndexes} disabled={!canManageTables} value="indexes">{tr("settings-indexes")}</TabsTrigger>
+          <TabsTrigger disabled={!profileSettings && !canManageTables} value="history" className="whitespace-normal">
+            <History className="mr-1 h-4 w-4" />
+            {tr("nav-history")}
+          </TabsTrigger>
+          </>)}
+          {profileSettings && (<>
+          <TabsTrigger value="modules">{tr("modules-title")}</TabsTrigger>
+          <TabsTrigger value="profile">{tr("settings-blueprints")}</TabsTrigger>
+          <TabsTrigger value="documents" className="whitespace-normal">
+            <FileText className="mr-1 h-4 w-4" />
+            {tr("nav-documents")}
+          </TabsTrigger>
+          </>)}
+          <TabsTrigger
+            disabled={!profileSettings && !canManageTables}
+            hidden={!profileSettings && !canDeleteTable}
+            value="danger"
+            className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"
+          >
+            <Trash2 className="h-4 w-4" />
+            {tr("gui-danger-zone")}
+          </TabsTrigger>
+        </TabsList>
+
+        {profileSettings && <TabsContent value="modules">
+          <ModuleSettings scope={moduleScope(profile)} onSaved={() => void load()} />
+        </TabsContent>}
+
+        {!profileSettings && (
+        <TabsContent value="data-entry" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex flex-wrap items-center gap-2">
+                {tr("settings-carry-rules")}
+                <Badge variant="secondary">{tr("settings-on-this-device")}</Badge>
+              </CardTitle>
+              <CardDescription>{tr("settings-data-entry-description")}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {profile && table ? (
+                <CarryEditor
+                  key={`${profile}/${table}`}
+                  profile={profile}
+                  table={table}
+                  onSaved={() => setOk(tr("msg-saved"))}
+                  onCancel={() => setOk("")}
+                />
+              ) : <p className="text-sm text-muted-foreground">{tr("design-select-table-for-section")}</p>}
+            </CardContent>
+          </Card>
+        </TabsContent>
+        )}
+
+        {!profileSettings && (
+        <TabsContent value="general" className="space-y-4">
+          {table ? (
+              <Card hidden={!canReplaceDefinition}>
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base">
-                    {tr("design-pending-structural-changes", { count: staged.length })}
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Wrench className="h-4 w-4 text-primary" />
+                    {tr("design-rename-table-title")}
                   </CardTitle>
-                  <CardDescription>{tr("design-pending-structural-description")}</CardDescription>
+                  <CardDescription>
+                    {hasData ? tr("design-rename-table-populated-hint") : tr("design-rename-table-description")}
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  {staged.map((column, index) => (
-                    <div key={index} className="flex items-center gap-2 rounded-md border px-3 py-2">
-                      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{column.name}</span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {column.linked_value
-                      ? `${column.linked_value.link_column} → ${column.linked_value.source_column}`
-                      : column.field_type}
-                      </span>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        disabled={index === 0}
-                        onClick={() => moveStagedColumn(index, -1)}
-                      >
-                        <ArrowUp className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        disabled={index === staged.length - 1}
-                        onClick={() => moveStagedColumn(index, 1)}
-                      >
-                        <ArrowDown className="h-4 w-4" />
-                      </Button>
-                      {projectionLinkFromColumn(column) && (
-                        <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>
-                      )}
-                      <Button size="sm" variant="ghost" onClick={() => removeStagedColumn(index)}>
-                        {tr("common-remove")}
-                      </Button>
-                    </div>
-                  ))}
-                  {staged.length === 0 && (
-                    <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>
-                  )}
-                  {hasData && (
-                    <p className="text-xs text-warning-text">
-                      {tr("gui-this-table-contains-rows-additions-are-append-only")}
-                    </p>
-                  )}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="new-table-name">{tr("design-new-table-name")}</Label>
+                    <Input
+                      id="new-table-name"
+                      value={newTableName}
+                      onChange={(e) => setNewTableName(e.target.value)}
+                      disabled={busy || !canAdjustDefinition}
+                    />
+                  </div>
                   <div className="flex justify-end border-t pt-3">
                     <Button
-                      disabled={busy || !canAddColumns || staged.length === 0}
-                      onClick={() => applyDefinition("add")}
+                      variant="outline"
+                      disabled={busy || !canAdjustDefinition || !newTableName.trim() || newTableName.trim() === table}
+                      onClick={() => applyDefinition("rename")}
                     >
                       <Save className="mr-2 h-4 w-4" />
-                      {busy ? tr("msg-applying") : tr("design-save-pending-changes")}
+                      {busy ? tr("msg-applying") : tr("design-rename-table-button")}
                     </Button>
                   </div>
                 </CardContent>
               </Card>
+          ) : (
+            <Card className="border-dashed">
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                {tr("design-select-table-for-section")}
+              </CardContent>
+            </Card>
+          )}
+          {table && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{tr("blueprint-export-table", { table })}</CardTitle>
+                <CardDescription>{tr("blueprint-no-data-hint")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Button
+                  variant="outline"
+                  disabled={busy || !table}
+                  onClick={() => void exportBlueprint([table])}
+                >
+                  <Download className="h-4 w-4" />
+                  {tr("blueprint-export-table", { table: table || tr("design-table-placeholder") })}
+                </Button>
+                {blueprintExportError && <Alert variant="destructive"><AlertDescription>{blueprintExportError}</AlertDescription></Alert>}
+                {blueprintExportSuccess && <Alert><AlertDescription>{blueprintExportSuccess}</AlertDescription></Alert>}
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+        )}
+        <TabsContent value="indexes" className="space-y-4">
+          {table ? (
+              <Card>
+                <CardHeader className="pb-5">
+                  <CardTitle>{tr("gui-table-indexes-title")}</CardTitle>
+                  <CardDescription>{tr("gui-table-indexes-hint")}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {columns.filter((column) => !column.system).map((column) => {
+                      const automatic = isAutomaticallyIndexedColumn(column);
+                      return (
+                        <Label
+                          key={column.column_id}
+                          className="flex min-h-12 items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                        >
+                          <Checkbox
+                            checked={automatic || stagedTableIndexes.includes(column.name)}
+                            disabled={busy || !canSetIndexes || automatic}
+                            onCheckedChange={() => toggleTableIndex(column.name)}
+                          />
+                          <code
+                            className="min-w-0 flex-1 truncate font-mono font-semibold"
+                            title={column.name}
+                          >
+                            {column.name}
+                          </code>
+                          {automatic && (
+                            <Badge variant="secondary" className="font-normal text-muted-foreground">
+                              {tr("td-indexed-automatically-tag")}
+                            </Badge>
+                          )}
+                        </Label>
+                      );
+                    })}
+                  </div>
+                  {canSetIndexes && (
+                    <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+                      {indexesDirty && (
+                        <span className="mr-auto text-xs text-muted-foreground">
+                          {tr("gui-table-indexes-unsaved")}
+                        </span>
+                      )}
+                      <Button
+                        variant="outline"
+                        disabled={busy || !indexesDirty}
+                        onClick={() => setStagedTableIndexes(tableIndexes)}
+                      >
+                        {tr("td-order-reset")}
+                      </Button>
+                      <Button disabled={busy || !indexesDirty} onClick={saveTableIndexes}>
+                        {tr("common-save")}
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+          ) : (
+            <Card className="border-dashed">
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                {tr("design-select-table-for-section")}
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
 
+        <TabsContent value="columns" className="space-y-4">
+          {!table ? (
+            <Card className="border-dashed">
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                {tr("design-select-table-for-section")}
+              </CardContent>
+            </Card>
+          ) : (
+            <>
               <Card hidden={!canReplaceDefinition}>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">{tr("gui-existing-columns")}</CardTitle>
@@ -2113,6 +2132,102 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           )}
         </TabsContent>
 
+        <TabsContent value="physical" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>{tr("physical-title")}</CardTitle>
+              <CardDescription>{tr("physical-description")}</CardDescription>
+            </CardHeader>
+            {hasData && <CardContent><Alert><AlertDescription>{tr("physical-has-data")}</AlertDescription></Alert></CardContent>}
+          </Card>
+          {table && (canReplaceDefinition || canAddColumns) && <fieldset disabled={busy || !canManageTables} className="min-w-0 space-y-4">
+            {addColumnEditor}
+            {editingPhysicalDefinition ? (
+              <PhysicalDefinitionEditor rows={physicalRows} original={physicalOriginal}
+                disabled={busy || !canManageTables} dirty={physicalDirty}
+                draggedKey={draggedColumn} dropTarget={columnDropTarget}
+                onDrag={(event, key) => beginColumnDrag(event, key, (reorder) => {
+                  const byKey = new Map(physicalRows.map((row) => [row.key, row]));
+                  changePhysicalDefinition(reorder(physicalRows.map((row) => row.key)).map((id) => byKey.get(id)!));
+                })}
+                onChange={changePhysicalDefinition} onReset={resetPhysicalDefinition}
+                onSave={() => void savePhysicalDefinition()} />
+            ) : (
+              <Card hidden={!canAddColumns}>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">
+                    {tr("design-pending-structural-changes", { count: staged.length })}
+                  </CardTitle>
+                  <CardDescription>{tr("design-pending-structural-description")}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {staged.map((column, index) => (
+                    <div key={index} data-reorder-column={String(index)}
+                      className={`relative flex items-center gap-2 rounded-md border px-3 py-2 ${draggedColumn === String(index) ? "opacity-50" : ""}`}>
+                      {columnDropTarget?.id === String(index) && draggedColumn !== String(index) && (
+                        <div className={`pointer-events-none absolute inset-x-0 h-0.5 bg-primary ${columnDropTarget.after ? "-bottom-1.5" : "-top-1.5"}`} />
+                      )}
+                      <Button type="button" size="icon" variant="ghost" disabled={busy || !canManageTables}
+                        className="touch-none cursor-grab active:cursor-grabbing"
+                        title={tr("gui-presentation-drag-column")} aria-label={tr("gui-presentation-drag-column")}
+                        onPointerDown={(event) => beginColumnDrag(event, String(index), (reorder) => {
+                          setStaged((current) => reorder(current.map((_, position) => String(position))).map((id) => current[Number(id)]));
+                        })}>
+                        <GripVertical className="h-4 w-4" />
+                      </Button>
+                      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{column.name}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {column.linked_value
+                      ? `${column.linked_value.link_column} → ${column.linked_value.source_column}`
+                      : column.field_type}
+                      </span>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        disabled={index === 0}
+                        onClick={() => moveStagedColumn(index, -1)}
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        disabled={index === staged.length - 1}
+                        onClick={() => moveStagedColumn(index, 1)}
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </Button>
+                      {projectionLinkFromColumn(column) && (
+                        <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => removeStagedColumn(index)}>
+                        {tr("common-remove")}
+                      </Button>
+                    </div>
+                  ))}
+                  {staged.length === 0 && (
+                    <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>
+                  )}
+                  {hasData && (
+                    <p className="text-xs text-warning-text">
+                      {tr("gui-this-table-contains-rows-additions-are-append-only")}
+                    </p>
+                  )}
+                  <div className="flex justify-end border-t pt-3">
+                    <Button
+                      disabled={busy || !canAddColumns || staged.length === 0}
+                      onClick={() => applyDefinition("add")}
+                    >
+                      <Save className="mr-2 h-4 w-4" />
+                      {busy ? tr("msg-applying") : tr("design-save-pending-changes")}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </fieldset>}
+        </TabsContent>
+
         <TabsContent value="presentation" className="space-y-3">
           {!table ? (
             <Card className="border-dashed">
@@ -2127,7 +2242,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <div
                   key={col.column_id}
                   className={`relative flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:flex-wrap md:items-center ${draggedColumn === col.column_id ? "opacity-50" : ""}`}
-                  data-presentation-column={col.column_id}
+                  data-reorder-column={col.column_id}
                 >
                   {columnDropTarget?.id === col.column_id && draggedColumn !== col.column_id && (
                     <div className={`pointer-events-none absolute inset-x-0 h-0.5 bg-primary ${columnDropTarget.after ? "-bottom-1.5" : "-top-1.5"}`} />
