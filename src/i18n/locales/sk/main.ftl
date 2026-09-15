@@ -3233,7 +3233,7 @@ admin-reindex-page = Stránka { $page } z { $pages }
 admin-reindex-use-selection = Použiť výber ({ $count })
 admin-reindex-page-changed = Záznamy sa počas načítania zmenili. Znovu otvorte výber.
 
-physical-title = Fyzická štruktúra
+physical-title = Štruktúra tabuľky
 physical-description = Upravte skutočné poradie stĺpcov prázdnej tabuľky. Nižšie pridajte stĺpce, presuňte ich na požadované miesto a pred uložením skontrolujte odstránenia.
 physical-has-data = Táto tabuľka obsahuje riadky. Nižšie môžete pridávať stĺpce na koniec. Zmena poradia a nahradenie fyzickej štruktúry vyžadujú prázdnu tabuľku.
 physical-order-title = Poradie stĺpcov po uložení

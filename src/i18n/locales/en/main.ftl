@@ -3217,7 +3217,7 @@ admin-reindex-page = Page { $page } of { $pages }
 admin-reindex-use-selection = Use selection ({ $count })
 admin-reindex-page-changed = Records changed while loading. Reopen the picker to refresh.
 
-physical-title = Physical structure
+physical-title = Table structure
 physical-description = Edit an empty table’s actual column order. Add columns below, move them into position, and review removals before saving.
 physical-has-data = This table contains rows. You can add columns at the end below. Reordering and replacing the physical structure require an empty table.
 physical-order-title = Column order after saving

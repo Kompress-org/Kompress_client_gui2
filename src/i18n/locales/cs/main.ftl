@@ -3235,7 +3235,7 @@ admin-reindex-page = Stránka { $page } z { $pages }
 admin-reindex-use-selection = Použít výběr ({ $count })
 admin-reindex-page-changed = Záznamy se během načítání změnily. Znovu otevřete výběr.
 
-physical-title = Fyzická struktura
+physical-title = Struktura tabulky
 physical-description = Upravte skutečné pořadí sloupců prázdné tabulky. Níže přidejte sloupce, přesuňte je na požadované místo a před uložením zkontrolujte odebrání.
 physical-has-data = Tato tabulka obsahuje řádky. Níže můžete přidávat sloupce na konec. Změna pořadí a nahrazení fyzické struktury vyžadují prázdnou tabulku.
 physical-order-title = Pořadí sloupců po uložení
