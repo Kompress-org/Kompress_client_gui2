@@ -595,11 +595,14 @@ export default function ImportPage() {
                           onClick={() => assignSources(orderedSelectedSources, index)}
                           onDragOver={allowSourceDrop}
                           onDrop={(event) => dropSources(event, index)}
-                          className={`grid min-h-11 min-w-0 grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)_2rem] items-center gap-2 rounded-md border px-2 py-1 ${chosen ? "border-primary/50" : ""}`}
+                          className={`grid min-h-11 min-w-0 grid-cols-[minmax(0,.6fr)_minmax(0,1.4fr)_2rem] items-center gap-2 rounded-md border px-2 py-1 ${chosen ? "border-primary/50" : ""}`}
                         >
                           <div className="min-w-0">
                             <div className="flex min-w-0 items-center gap-1">
                               <code className="min-w-0 truncate text-xs">{destination.name}</code>
+                              <small className="shrink-0 whitespace-nowrap text-muted-foreground">
+                                {destination.logicalType}
+                              </small>
                               {destination.required && (
                                 <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px]">
                                   {tr("import-required-short")}
@@ -611,9 +614,6 @@ export default function ImportPage() {
                                 </Badge>
                               )}
                             </div>
-                            <small className="block text-muted-foreground">
-                              {destination.logicalType}
-                            </small>
                             {destination.link && (
                               <small className="block truncate text-muted-foreground">
                                 {"→ "}
@@ -648,8 +648,9 @@ export default function ImportPage() {
                                 ))}
                               </SelectContent>
                             </Select>
-                            <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs" title={tr("import-use-default-value")}>
+                            <label className="flex min-w-0 max-w-[20%] shrink items-center gap-1 whitespace-nowrap text-xs" title={tr("import-use-default-value")}>
                               <Checkbox
+                                className="shrink-0"
                                 checked={defaults[destination.key] !== undefined}
                                 onCheckedChange={(checked) => {
                                   setDefaults((current) => {
@@ -661,7 +662,7 @@ export default function ImportPage() {
                                   setPreview(null);
                                 }}
                               />
-                              {tr("import-default-value")}
+                              <span className="truncate">{tr("import-default-value")}</span>
                             </label>
                             {defaults[destination.key] !== undefined && <Input
                               className="h-8 min-w-0 flex-1 px-2 text-xs"
