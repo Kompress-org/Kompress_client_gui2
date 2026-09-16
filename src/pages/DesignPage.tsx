@@ -7,7 +7,7 @@ import { CarryEditor } from "@/components/forms/CarryEditor";
 import { BlueprintContents } from "@/components/forms/BlueprintContents";
 import { ModuleSettings } from "@/components/modules/ModuleSettings";
 import { moduleAllowsFieldType, moduleScope } from "@/lib/modules";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { canManage, STRUCT_TABLE } from "@/lib/authz";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -188,6 +188,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [blueprintExportSuccess, setBlueprintExportSuccess] = useState("");
   const [blueprintImportError, setBlueprintImportError] = useState("");
   const [blueprintImportSuccess, setBlueprintImportSuccess] = useState(false);
+  const [blueprintImportSuccessOpen, setBlueprintImportSuccessOpen] = useState(false);
   const [blueprintImporting, setBlueprintImporting] = useState(false);
   const [blueprintPlan, setBlueprintPlan] = useState<{ target: string; json: string; hash: string; actions: Array<{ action: string; resource: string; detail: string }> } | null>(null);
   const [templateName, setTemplateName] = useState("");
@@ -1458,7 +1459,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       }
       const response = await api.importProfileBlueprint({ ...payload, expected_plan_sha256: blueprintPlan.hash });
       if (!response.success) throw new Error(response.message || tr("blueprint-conflicts"));
+      invalidateModuleConfiguration();
       setBlueprintImportSuccess(true);
+      setBlueprintImportSuccessOpen(true);
       setBlueprintSource({ ...blueprintSource, target });
       void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
     } catch (error: any) {
@@ -2474,12 +2477,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   />
                 </div>
               </div>
-              {blueprintSource && <details className="space-y-3" open={!!blueprintSource.blueprint.profile?.foreign_currency_sources?.length}>
-                <summary className="cursor-pointer text-sm font-medium">{tr("modules-import-destination")}</summary>
-                <ModuleSettings scope={moduleScope(blueprintTarget.trim())}
-                  suggestedCurrency={ws.profiles.includes(blueprintTarget.trim()) ? blueprintSource.blueprint.profile?.accounting_currency : undefined}
-                  onSaved={() => { setBlueprintPlan(null); setBlueprintImportError(""); }} />
-              </details>}
               {blueprintSource && <BlueprintContents
                 source={blueprintSource}
                 target={blueprintTarget}
@@ -2510,9 +2507,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </div>)}
                 </div>
               )}
-              {blueprintImportSuccess && <Alert>
-                <AlertDescription>{tr("blueprint-import-success")}</AlertDescription>
-              </Alert>}
               {blueprintImportError && (
                 <Alert variant="destructive">
                   <AlertDescription className="whitespace-pre-wrap">{blueprintImportError}</AlertDescription>
@@ -3103,6 +3097,35 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           )}
         </TabsContent>
       </Tabs>
+      <Dialog open={blueprintImportSuccessOpen} onOpenChange={(open) => {
+        setBlueprintImportSuccessOpen(open);
+        if (!open) {
+          setBlueprintSource(null);
+          setBlueprintTarget(profile);
+          setBlueprintPlan(null);
+          setBlueprintCatalog(null);
+          setBlueprintCatalogLoading(false);
+          setBlueprintImportError("");
+          setBlueprintImportSuccess(false);
+          if (location.state?.blueprintSource) {
+            const state = { ...location.state };
+            delete state.blueprintSource;
+            navigate(location.pathname + location.search, { replace: true, state });
+          }
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-success-text" />
+              {tr("import-success-title")}
+            </DialogTitle>
+            <DialogDescription>{tr("blueprint-import-success")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter showCloseButton />
+        </DialogContent>
+      </Dialog>
+
       <Dialog
         open={!!blueprintExportSuccess}
         onOpenChange={(open) => {
