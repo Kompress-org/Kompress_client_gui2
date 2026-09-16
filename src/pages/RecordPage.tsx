@@ -1,6 +1,6 @@
 import { translate as tr, translateError } from "@/i18n";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace, type RecordBuffer } from "@/stores/app";
 import { LinkPicker, WorkspacePicker } from "@/components/picker/LinkPicker";
@@ -142,6 +142,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const ws = useWorkspace();
   const auth = useAuth();
   const nav = useNavigate();
+  const location = useLocation();
+  const reportReturn = location.state?.reportReturn;
   const [searchParams] = useSearchParams();
 
   const table = buffer.table;
@@ -1446,10 +1448,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) setError(tr("msg-cannot-open-the-selected-record"));
   }
 
-  function leaveRecord(path: string) {
+  function leaveRecord(path: string | number) {
     if (!confirmDiscardUnsavedChanges()) return;
     if (formRef.current?.hasUnsavedChanges) clearDraft(formRef.current);
-    nav(path);
+    if (typeof path === "number") nav(path); else nav(path);
   }
 
   function requestExactRecord(profileName: string, tableName: string, id: unknown, version?: unknown) {
@@ -1628,6 +1630,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   return (
     <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
+      {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="outline" onClick={() => leaveRecord(-1)}><ArrowLeft className="mr-2 size-4" />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
       <div className={`sticky top-10 z-20 mx-auto rounded-lg border bg-card/95 px-3 py-1.5 shadow-sm backdrop-blur ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
         <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto">
           <Button

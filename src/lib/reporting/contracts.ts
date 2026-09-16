@@ -58,7 +58,11 @@ export type DatasetDefinition = {
   max_rows: number;
 };
 export type FilterTarget = { dataset_id: string; parameter_key: string };
-export type DashboardFilter = { parameter: Parameter; targets: FilterTarget[] };
+export type DashboardFilter = { parameter: Parameter; targets: FilterTarget[]; primary: boolean };
+export const PeriodBoundary = { Inclusive: 1, Exclusive: 2 } as const;
+export type PeriodBoundary = typeof PeriodBoundary[keyof typeof PeriodBoundary];
+export type DateRange = { start_filter: string; end_filter: string; end_boundary: PeriodBoundary };
+export type ReportPeriod = { date_basis: string; selection: { DateRange: DateRange } | { AccountingPeriodFilter: string } | { AsOfFilter: string } };
 export type ActionBinding = { filter_key: string; column_key: string };
 export type PanelAction = {
   label: string;
@@ -101,6 +105,7 @@ export type DashboardDefinition = {
   grants: Grant[];
   refresh_seconds: number;
   dataset_versions: DatasetVersionRef[];
+  period: ReportPeriod | null;
 };
 export type Definition = { schema_version: 1; content: { Dataset: DatasetDefinition } | { Dashboard: DashboardDefinition } };
 export type DatasetSnapshot = { dataset_id: string; version: number; definition: DatasetDefinition };

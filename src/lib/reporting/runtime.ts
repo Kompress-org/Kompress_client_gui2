@@ -83,7 +83,7 @@ export function mergeFilters(current: ParameterBinding[], changes: ParameterBind
   return [...merged.values()];
 }
 
-export type DatasetState = { status: "loading" } | { status: "ready"; result: QueryResult } | { status: "error"; error: unknown };
+export type DatasetState = { status: "loading" } | { status: "ready"; result: QueryResult; completedAt: number } | { status: "error"; error: unknown };
 
 export async function loadDatasets(ids: string[], execute: (id: string) => Promise<QueryResult>, publish: (id: string, state: DatasetState) => void, current: () => boolean): Promise<void> {
   const pending = [...new Set(ids)];
@@ -94,7 +94,7 @@ export async function loadDatasets(ids: string[], execute: (id: string) => Promi
       publish(id, { status: "loading" });
       try {
         const result = await execute(id);
-        if (current()) publish(id, { status: "ready", result });
+        if (current()) publish(id, { status: "ready", result, completedAt: Date.now() });
       } catch (error) {
         if (current()) publish(id, { status: "error", error });
       }

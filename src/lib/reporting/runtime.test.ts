@@ -37,7 +37,7 @@ test("lookup choices keep exact identities and never accept a truncated choice s
 
 test("drill actions map by field name and preserve exact IDs", () => {
   const response = result();
-  const dashboard: DashboardDefinition = { title: "", description: "", filters: [{ parameter: parameter(), targets: [] }], panels: [], grants: [], refresh_seconds: 0, dataset_versions: [] };
+  const dashboard: DashboardDefinition = { title: "", description: "", filters: [{ parameter: parameter(), targets: [], primary: false }], panels: [], grants: [], refresh_seconds: 0, dataset_versions: [], period: null };
   assert.deepEqual(actionFilters([{ column_key: "id", filter_key: "customer" }], response.rows[0], response.columns, dashboard),
     [{ key: "customer", values: [{ value: { Integer: "9007199254740993" } }] }]);
   assert.throws(() => actionFilters([{ column_key: "missing", filter_key: "customer" }], response.rows[0], response.columns, dashboard));

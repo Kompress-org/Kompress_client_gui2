@@ -5,6 +5,7 @@ import { Capability, DataType, NullPolicy, Orientation, PanelKind, SortOrder, ty
 import { newPanel, nextKey, replaceAt } from "@/lib/reporting/designer";
 import { ActionEditor } from "./ActionEditor";
 import { ParameterEditor } from "./ParameterEditor";
+import { PeriodEditor } from "./PeriodEditor";
 import { ChoiceField, EnumField, TextField, ToggleField } from "./EditorFields";
 
 export function DashboardEditor({ profile, dashboard: d, datasets, dashboards, roles, users, onChange }: { profile: string; dashboard: DashboardDefinition; datasets: DatasetSnapshot[]; dashboards: AssetSummary[]; roles: string[]; users: { id: string; username: string }[]; onChange: (dashboard: DashboardDefinition) => void }) {
@@ -56,6 +57,7 @@ export function DashboardEditor({ profile, dashboard: d, datasets, dashboards, r
     </section>
     <section className="space-y-3"><h3 className="font-medium">{t("reports-dashboard-filters")}</h3>
       {d.filters.map((filter, index) => <div key={index} className="space-y-3 rounded-lg border p-4"><ParameterEditor parameter={filter.parameter} datasets={datasets} onChange={(parameter) => update({ filters: replaceAt(d.filters, index, { ...filter, parameter }) })} />
+        <ToggleField label={t("reports-primary-filter")} value={filter.primary} onChange={(primary) => update({ filters: replaceAt(d.filters, index, { ...filter, primary }) })} />
         <div className="space-y-2"><h4 className="text-sm font-medium">{t("reports-filter-targets")}</h4>{datasets.filter((dataset) => used.has(dataset.dataset_id)).flatMap((dataset) => dataset.definition.parameters.filter((parameter) => parameter.data_type === filter.parameter.data_type && parameter.multiple === filter.parameter.multiple).map((parameter) => {
           const checked = filter.targets.some((target) => target.dataset_id === dataset.dataset_id && target.parameter_key === parameter.key);
           return <ToggleField key={`${dataset.dataset_id}:${parameter.key}`} label={`${dataset.definition.title} · ${parameter.label}`} disabled={d.filters.some((other, otherIndex) => otherIndex !== index && other.targets.some((target) => target.dataset_id === dataset.dataset_id && target.parameter_key === parameter.key))} value={checked} onChange={(value) => update({ filters: replaceAt(d.filters, index, { ...filter, targets: value ? [...filter.targets, { dataset_id: dataset.dataset_id, parameter_key: parameter.key }] : filter.targets.filter((target) => target.dataset_id !== dataset.dataset_id || target.parameter_key !== parameter.key) }) })} />;
@@ -65,9 +67,10 @@ export function DashboardEditor({ profile, dashboard: d, datasets, dashboards, r
       <Button variant="outline" disabled={d.filters.length >= 32 || !availableTarget} onClick={() => {
         if (!availableTarget) return;
         const { dataset, parameter } = availableTarget;
-        update({ filters: [...d.filters, { parameter: { ...structuredClone(parameter), key: nextKey("filter", d.filters.map((filter) => filter.parameter.key)) }, targets: [{ dataset_id: dataset.dataset_id, parameter_key: parameter.key }] }] });
+        update({ filters: [...d.filters, { parameter: { ...structuredClone(parameter), key: nextKey("filter", d.filters.map((filter) => filter.parameter.key)) }, targets: [{ dataset_id: dataset.dataset_id, parameter_key: parameter.key }], primary: false }] });
       }}>{t("reports-add-filter")}</Button>
     </section>
+    <PeriodEditor dashboard={d} onChange={(period) => update({ period })} />
     <section className="space-y-3"><h3 className="font-medium">{t("reports-access")}</h3><p className="text-sm text-muted-foreground">{t("reports-access-help")}</p>
       {d.grants.map((grant, index) => {
         const role = "Role" in grant.subject;

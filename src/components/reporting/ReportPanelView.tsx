@@ -14,6 +14,7 @@ type Props = {
   panel: Panel;
   dataset: DatasetDefinition;
   state: PanelDataState;
+  selectionKey?: string;
   onAction?: (actionIndex: number, row: Cell[]) => void;
   onExport?: () => void;
 };
@@ -29,7 +30,7 @@ function themeFor(element: HTMLElement): ChartTheme {
   };
 }
 
-export function ReportPanelView({ panel, dataset, state, onAction, onExport }: Props) {
+export function ReportPanelView({ panel, dataset, state, selectionKey, onAction, onExport }: Props) {
   const { t, language } = useTranslation();
   const [showTable, setShowTable] = useState(false);
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
@@ -58,7 +59,9 @@ export function ReportPanelView({ panel, dataset, state, onAction, onExport }: P
     try { return { rows: panelRows(panel, dataset, result), error: "" }; }
     catch (error) { return { rows: [], error: translateError(error) }; }
   }, [panelKey, dataset, result]);
-  useEffect(() => { setSelectedRow(null); setPage(0); }, [result, panel.id]);
+  useEffect(() => { setSelectedRow(null); }, [result, panel.id]);
+  useEffect(() => { setPage(0); }, [panel.id, selectionKey]);
+  useEffect(() => { if (result) setPage((page) => Math.min(page, Math.max(0, Math.ceil(view.rows.length / 50) - 1))); }, [result, view.rows.length]);
 
   useEffect(() => {
     setChartError("");
@@ -129,9 +132,9 @@ export function ReportPanelView({ panel, dataset, state, onAction, onExport }: P
       {result && !error && result.rows.length > 0 && table && <>
         <div className="overflow-auto" style={{ maxHeight: Math.max(160, panel.height - 130) }}>
           <Table aria-label={panel.title}>
-            <TableHeader><TableRow>{onAction && panel.actions.length > 0 && <TableHead>{t("reports-row-actions")}</TableHead>}{fields.map((key) => <TableHead key={key}>{dataset.columns.find((column) => column.key === key)?.label ?? key}</TableHead>)}</TableRow></TableHeader>
+            <TableHeader><TableRow>{onAction && panel.actions.length > 0 && <TableHead>{t("reports-details")}</TableHead>}{fields.map((key) => <TableHead key={key}>{dataset.columns.find((column) => column.key === key)?.label ?? key}</TableHead>)}</TableRow></TableHeader>
             <TableBody>{tableRows.map((row) => <TableRow key={row.index} data-state={selectedRow === row.index ? "selected" : undefined}>
-              {onAction && panel.actions.length > 0 && <TableCell><Button variant="outline" size="sm" onClick={() => setSelectedRow(row.index)} aria-pressed={selectedRow === row.index}>{t("reports-select-row")}</Button></TableCell>}
+              {onAction && panel.actions.length > 0 && <TableCell><div className="flex flex-wrap gap-1">{panel.actions.map((action, index) => <Button key={index} variant="outline" size="sm" onClick={() => onAction(index, result.rows[row.index])}>{action.label}</Button>)}</div></TableCell>}
               {row.values.map((value, index) => <TableCell key={fields[index]} className="whitespace-nowrap tabular-nums" title={value.exact}>{value.text}</TableCell>)}
             </TableRow>)}</TableBody>
           </Table>
@@ -145,10 +148,12 @@ export function ReportPanelView({ panel, dataset, state, onAction, onExport }: P
       {result && !error && !table && panel.kind === PanelKind.Kpi && kpi && <div className="flex min-h-28 flex-col justify-center gap-2">
         <div className="break-words text-4xl font-semibold tracking-tight tabular-nums" title={formatted(result.rows[0], panel.y_fields[0], true)}>{kpi}</div>
         <span className="text-xs text-muted-foreground">{dataset.columns.find((column) => column.key === panel.y_fields[0])?.label}</span>
-        {onAction && panel.actions.length > 0 && <Button variant="outline" size="sm" className="self-start" onClick={() => setSelectedRow(0)}>{t("reports-select-row")}</Button>}
+        {onAction && panel.actions.length > 0 && <div className="flex flex-wrap gap-2">{panel.actions.map((action, index) => <Button key={index} variant="outline" size="sm" onClick={() => onAction(index, result.rows[0])}>{action.label}</Button>)}</div>}
       </div>}
       {result && !table && panel.kind !== PanelKind.Kpi && <div ref={chartRef} role="img" aria-label={panel.title} style={{ height: Math.max(160, panel.height - 120), display: error ? "none" : undefined }} />}
-      {onAction && activeRow && panel.actions.length > 0 && <div className="flex flex-wrap items-center gap-2 border-t pt-3" aria-label={t("reports-row-actions")}>
+      {onAction && !table && panel.kind !== PanelKind.Kpi && panel.actions.length > 0 && !activeRow && result && !error && <p className="text-xs text-muted-foreground">{t("reports-chart-details-help")}</p>}
+      {onAction && !table && panel.kind !== PanelKind.Kpi && activeRow && panel.actions.length > 0 && <div className="flex flex-wrap items-center gap-2 border-t pt-3" aria-label={t("reports-details")}>
+        {panel.x_field && <span className="text-sm">{formatted(activeRow, panel.x_field)}</span>}
         {panel.actions.map((action, index) => <Button key={index} size="sm" variant="outline" onClick={() => onAction(index, activeRow)}>{action.label}</Button>)}
       </div>}
     </CardContent>

@@ -3,13 +3,14 @@ import { api } from "@/api/tauri";
 import { loadDatasets, type DatasetState } from "@/lib/reporting/runtime";
 import { ExecutionPurpose, type Asset, type ParameterBinding } from "@/lib/reporting/contracts";
 
-export function useReportResults(asset: Asset, ids: string[], filters: ParameterBinding[], purpose: ExecutionPurpose, refresh: number, action: { panel_id: string; action_index: number }) {
+export function useReportResults(asset: Asset, ids: string[], filters: ParameterBinding[], purpose: ExecutionPurpose, refresh: number, action: { panel_id: string; action_index: number }, enabled = true) {
   const version = purpose === ExecutionPurpose.Preview ? asset.summary.draft_revision : asset.version;
-  const key = JSON.stringify([asset.profile_name, asset.summary.id, version, ids, filters, purpose, refresh, action]);
+  const key = JSON.stringify([asset.profile_name, asset.summary.id, version, ids, filters, purpose, refresh, action, enabled]);
   const [state, setState] = useState<{ key: string; results: Record<string, DatasetState> }>({ key: "", results: {} });
   useEffect(() => {
     let current = true;
     setState({ key, results: {} });
+    if (!enabled) return;
     void loadDatasets(ids, (dataset_id) => api.executeReportDataset({
       asset: { profile_name: asset.profile_name, asset_id: asset.summary.id }, version,
       dataset_id, filters, purpose, ...action,
