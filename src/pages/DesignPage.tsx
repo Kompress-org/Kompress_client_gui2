@@ -1928,7 +1928,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   {tr("blueprint-export-table", { table: table || tr("design-table-placeholder") })}
                 </Button>
                 {blueprintExportError && <Alert variant="destructive"><AlertDescription>{blueprintExportError}</AlertDescription></Alert>}
-                {blueprintExportSuccess && <Alert><AlertDescription>{blueprintExportSuccess}</AlertDescription></Alert>}
               </CardContent>
             </Card>
           )}
@@ -2435,11 +2434,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               {blueprintExportError && (
                 <Alert variant="destructive">
                   <AlertDescription>{blueprintExportError}</AlertDescription>
-                </Alert>
-              )}
-              {blueprintExportSuccess && (
-                <Alert>
-                  <AlertDescription>{blueprintExportSuccess}</AlertDescription>
                 </Alert>
               )}
             </CardContent>
@@ -3109,6 +3103,24 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           )}
         </TabsContent>
       </Tabs>
+      <Dialog
+        open={!!blueprintExportSuccess}
+        onOpenChange={(open) => {
+          if (!open) setBlueprintExportSuccess("");
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-success-text" />
+              {tr("blueprint-export-success-title")}
+            </DialogTitle>
+            <DialogDescription>{blueprintExportSuccess}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter showCloseButton />
+        </DialogContent>
+      </Dialog>
+
       <Dialog
         open={!!copySuccess}
         onOpenChange={(open) => {

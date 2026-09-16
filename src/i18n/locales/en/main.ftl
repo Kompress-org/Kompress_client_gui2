@@ -2937,6 +2937,7 @@ blueprint-conflicts = Conflicts
 blueprint-import = Import profile
 blueprint-empty-response = The server returned an empty blueprint.
 blueprint-target-error = Enter a valid lowercase destination profile name.
+blueprint-export-success-title = Export complete
 blueprint-export-success = Exported { $tables } table(s), { $globals } required global(s), and { $templates } template(s).
 blueprint-import-success = Profile structure imported successfully.
 admin-reindex-title = Search index management

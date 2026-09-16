@@ -2955,6 +2955,7 @@ blueprint-conflicts = Konflikty
 blueprint-import = Importovat profil
 blueprint-empty-response = Server vrátil prázdný návrh.
 blueprint-target-error = Zadejte platný název cílového profilu malými písmeny.
+blueprint-export-success-title = Export dokončen
 blueprint-export-success = Exportované tabulky: { $tables }, potřebné globální tabulky: { $globals }, šablony: { $templates }.
 blueprint-import-success = Struktura profilu byla úspěšně importována.
 admin-reindex-title = Správa vyhledávacího indexu
