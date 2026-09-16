@@ -2,6 +2,7 @@ import { moneyRoundingLabel, parseMoneyRounding } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
+import { cellText } from "@/lib/reporting/contracts";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -181,12 +182,12 @@ export default function AnalyticsPage() {
     setChartError("");
     try {
       const res = await api.executeQuery(profile, sql, Number(maxRows));
-      const cols = (res.columns ?? []).map((c: any) => c.name ?? c);
+      const cols = res.columns.map((column) => column.name);
       setColumns(cols);
-      setRows(res.rows ?? []);
+      setRows(res.rows.map((row) => row.map(cellText)));
       const truncated = !!res.truncated;
-      const count = res.row_count ?? res.rowCount ?? res.rows?.length ?? 0;
-      const elapsed = res.elapsed_ms ?? res.elapsedMs ?? 0;
+      const count = res.row_count;
+      const elapsed = res.elapsed_ms;
       setStatus(tr(truncated ? "analytics-result-meta-truncated" : "analytics-result-meta", { rows: count, elapsed: elapsed }));
       if (chartType !== "table" && cols.length < 2) {
         setChartError(tr("msg-a-chart-needs-at-least-two-columns-category-and-value"));

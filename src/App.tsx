@@ -54,7 +54,7 @@ const pageLoaders = {
   LogicPage: () => import("@/pages/LogicPage"),
   ValidationPage: () => import("@/pages/ValidationPage"),
   RatesPage: () => import("@/pages/RatesPage"),
-  AnalyticsPage: () => import("@/pages/AnalyticsPage"),
+  AnalyticsPage: () => import("@/pages/ReportsPage"),
   ServerPage: () => import("@/pages/ServerPage"),
   ErrorsPage: () => import("@/pages/ErrorsPage"),
   AccountingPage: () => import("@/pages/AccountingPage"),
@@ -478,7 +478,7 @@ export default function App() {
                 <Route path="/validation" element={<Require check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />
                 <Route path="/exchange-rates" element={<Require check={canReadExchangeRates}><RatesPage /></Require>} />
                 <Route path="/errors" element={<ErrorsPage />} />
-                <Route path="/analytics" element={<Require check={(p) => p.some((x) => x.object.startsWith("data:") && x.action === "read")}><AnalyticsPage /></Require>} />
+                <Route path="/analytics" element={<Protected><AnalyticsPage /></Protected>} />
                 <Route path="/accounting" element={<Require check={canOpenAccounting}><AccountingPage /></Require>} />
                 <Route path="/server" element={<Protected><ServerPage /></Protected>} />
                 <Route path="*" element={<Navigate to="/home" replace />} />

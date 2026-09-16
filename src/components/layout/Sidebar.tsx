@@ -61,7 +61,7 @@ const accountantTools: NavItem[] = [
   { to: "/accounting", labelKey: "nav-accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },
   { to: "/import", labelKey: "nav-import", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
   { to: "/export", labelKey: "nav-export", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
-  { to: "/analytics", labelKey: "nav-analytics", icon: ChartNoAxesCombined, needPerm: (p) => p.some((x) => x.object.startsWith("data:") && x.action === "read") },
+  { to: "/analytics", labelKey: "nav-analytics", icon: ChartNoAxesCombined },
 ];
 
 const admin: NavItem[] = [

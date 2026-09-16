@@ -94,7 +94,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     { label: tr("nav-accounting"), to: "/accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },
     { label: tr("msg-import-csv"), to: "/import", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
     { label: tr("msg-export-csv"), to: "/export", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
-    { label: tr("msg-analytics"), to: "/analytics", icon: ChartNoAxesCombined, needPerm: (p) => p.some((x) => x.object.startsWith("data:") && x.action === "read") },
+    { label: tr("msg-analytics"), to: "/analytics", icon: ChartNoAxesCombined },
   ];
 
   const manage: Entry[] = [

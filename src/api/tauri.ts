@@ -1,4 +1,5 @@
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
+import type * as Reports from "@/lib/reporting/contracts";
 import type { CarryTransfers } from "@/lib/forms/carryMappings";
 import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/lib/modules";
 import type { CurrencyConversionOptions, ConversionPreviewRequest, ConversionPreviewResult } from "@/lib/currencyConversion";
@@ -371,7 +372,19 @@ export const api = {
   previewConversion: (payload: ConversionPreviewRequest) => invoke<ConversionPreviewResult>("preview_conversion", { payload }),
   listEvidence: (payload: any) => invoke<any>("list_evidence", { payload }),
   getAnalyticsCatalog: (profileName: string) => invoke<any>("get_catalog", { profileName }),
-  executeQuery: (profileName: string, sql: string, maxRows: number) => invoke<any>("execute_query", { profileName, sql, maxRows }),
+  executeQuery: (profileName: string, sql: string, maxRows: number) => invoke<Reports.QueryResult>("execute_query", { profileName, sql, maxRows }),
+  listReportAssets: (profileName: string, includeArchived = false) => invoke<{ assets: Reports.AssetSummary[]; can_manage: boolean }>("list_report_assets", { request: { profile_name: profileName, include_archived: includeArchived } }),
+  getReportAsset: (asset: Reports.AssetRef, mode: Reports.ReadMode, version = 0) => invoke<Reports.Asset>("get_report_asset", { request: { asset, mode, version } }),
+  saveReportDraft: (asset: Reports.AssetRef, expectedRevision: number, definition: Reports.Definition) => invoke<Reports.Asset>("save_report_draft", { request: { asset, expected_revision: expectedRevision, definition } }),
+  importReportDefinition: (profileName: string, definition: unknown) => invoke<Reports.Asset>("save_report_draft", { request: { asset: { profile_name: profileName, asset_id: "" }, expected_revision: 0, definition } }),
+  publishReport: (asset: Reports.AssetRef, expectedRevision: number) => invoke<Reports.Asset>("publish_report", { request: { asset, expected_revision: expectedRevision } }),
+  listReportVersions: (asset: Reports.AssetRef) => invoke<{ versions: Reports.VersionSummary[] }>("list_report_versions", { request: asset }),
+  restoreReportDraft: (asset: Reports.AssetRef, expectedRevision: number, version: number) => invoke<Reports.Asset>("restore_report_draft", { request: { asset, expected_revision: expectedRevision, version } }),
+  setReportArchived: (asset: Reports.AssetRef, expectedRevision: number, archived: boolean) => invoke<Reports.Asset>("set_report_archived", { request: { asset, expected_revision: expectedRevision, archived } }),
+  executeReportDataset: (request: Reports.ExecuteRequest) => invoke<Reports.QueryResult>("execute_report_dataset", { request }),
+  getReportPersonalViews: (asset: Reports.AssetRef) => invoke<{ views: Reports.PersonalView[] }>("get_report_personal_views", { request: asset }),
+  saveReportPersonalView: (asset: Reports.AssetRef, view: Reports.PersonalView) => invoke<Reports.PersonalView>("save_report_personal_view", { request: { asset, view } }),
+  deleteReportPersonalView: (asset: Reports.AssetRef, viewId: string, expectedRevision: number) => invoke<{ success: boolean }>("delete_report_personal_view", { request: { asset, view_id: viewId, expected_revision: expectedRevision } }),
   renderTemplate: (path: string) => invoke<string>("render_template", { path }),
   getTypstStatus: () => invoke<{ available: boolean; version: string; error: string }>("get_typst_status"),
   renderInvoicePdf: (templateSource: string, dataJson: string) => invoke<{ pdf: number[]; compiler_version: string }>("render_invoice_pdf", { templateSource, dataJson }),
