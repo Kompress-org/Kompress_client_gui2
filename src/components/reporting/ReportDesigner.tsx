@@ -27,8 +27,6 @@ export function ReportDesigner({ profile }: { profile: string }) {
   const [queryKey, setQueryKey] = useState("");
   const [queryName, setQueryName] = useState("");
   const [source, setSource] = useState<SourceDraft | null>(null);
-  const [roles, setRoles] = useState<string[]>([]);
-  const [users, setUsers] = useState<{ id: string; username: string }[]>([]);
   const [versions, setVersions] = useState<VersionSummary[]>([]);
   const [history, setHistory] = useState(false);
   const [preview, setPreview] = useState<Asset | null>(null);
@@ -61,14 +59,9 @@ export function ReportDesigner({ profile }: { profile: string }) {
   }, [profile]);
   useEffect(() => {
     let current = true;
-    void Promise.allSettled([api.listReportAssets(profile, true), api.listRoles(), api.listUsers()]).then(([assets, roles, users]) => {
-      if (!current) return;
-      const errors: string[] = [];
-      if (assets.status === "fulfilled") setAssets(assets.value.assets); else errors.push(translateError(assets.reason));
-      if (roles.status === "fulfilled") setRoles((roles.value.roles as { name: string }[]).map((role) => role.name)); else errors.push(translateError(roles.reason));
-      if (users.status === "fulfilled") setUsers(users.value.users); else errors.push(translateError(users.reason));
-      setError(errors.join("\n"));
-    });
+    void api.listReportAssets(profile, true).then((response) => {
+      if (current) { setAssets(response.assets); setError(""); }
+    }).catch((error) => { if (current) setError(translateError(error)); });
     return () => { current = false; };
   }, [profile]);
   const perform = async (operation: () => Promise<void>) => {
@@ -218,7 +211,7 @@ export function ReportDesigner({ profile }: { profile: string }) {
           </> : "Dataset" in definition.content ? <DatasetEditor profile={profile} dataset={definition.content.Dataset} onChange={(Dataset) => change({ schema_version: 1, content: { Dataset } })} /> : null)}
           {dashboard && tab !== EditorTab.Sql && <>
             {tab === EditorTab.Charts && <Button variant="outline" onClick={() => beginSource(SourceSection.Charts)}>{t("reports-edit-charts")}</Button>}
-            <DashboardEditor section={tab} profile={profile} dashboard={dashboard} datasets={querySnapshots(dashboard.queries)} dashboards={assets.filter((a) => a.kind === AssetKind.Dashboard && a.published_version > 0 && !a.archived)} roles={roles} users={users} onChange={(Dashboard) => change({ schema_version: 1, content: { Dashboard } })} />
+            <DashboardEditor section={tab} profile={profile} dashboard={dashboard} datasets={querySnapshots(dashboard.queries)} dashboards={assets.filter((a) => a.kind === AssetKind.Dashboard && a.published_version > 0 && !a.archived)} onChange={(Dashboard) => change({ schema_version: 1, content: { Dashboard } })} />
           </>}
         </fieldset>
       </>}

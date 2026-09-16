@@ -1,12 +1,12 @@
 # Creating a report in client-gui2
 
 Open **Reports → Report setup → Manage reports → New report**. A report contains
-its own named queries, charts, user controls and access settings. It does not need
+its own named queries, charts and user controls. It does not need
 separately published datasets. Creating, saving, validating and publishing a report
 does not fetch the SQL query's result rows.
 
 The header shows the report name, publication version, draft changes and unsaved
-edits. The editor has four tabs:
+edits. The editor has three tabs:
 
 - **SQL:** edit a named DataFusion query, its parameters and declared output
   columns. The collapsible catalog shows schema metadata. The query key connects
@@ -19,8 +19,6 @@ edits. The editor has four tabs:
   same charts as text.
 - **User controls:** connect report filters to query parameters, choose primary
   filters, and configure the period selector and defaults.
-- **Access:** grant report capabilities to roles or users. Source-table access
-  remains a separate requirement, including for export.
 
 **Save draft** accepts unfinished SQL, missing chart mappings and unfinished
 control settings. It still requires a well-formed, typed report definition.
@@ -45,8 +43,10 @@ unpublished drafts. Import does not execute queries or publish a report.
 Use [report-example.json](report-example.json) as a compact example. Its SQL assumes
 an `invoices` table with `invoice_date` (Date) and `amount` (exact numeric) aliases.
 Replace them with aliases in your profile and choose the correct amount, date
-basis and currency. The example grants no user access; configure **Access** before
-publishing for ordinary users.
+basis and currency. Published reports are available to users who can read all
+query sources used by their charts and filter lookups. There are no report grants.
+Filtering, detail actions and personal views need no extra permission. Existing
+source-table export permissions and destination-record permissions still apply.
 
 The file uses the shared report contract:
 
@@ -57,7 +57,6 @@ The file uses the shared report contract:
 - `panels`: charts referencing a query key through `dataset_id`.
 - `filters`: parameters exposed to users, plus their query parameter targets.
 - `period`: optional DateRange, AsOfFilter or AccountingPeriodFilter selection.
-- `grants`: optional role/user capability assignments.
 
 A minimal chart is:
 

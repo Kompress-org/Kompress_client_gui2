@@ -37,8 +37,7 @@
       "period": {
         "date_basis": "Invoice date",
         "selection": { "DateRange": { "start_filter": "from", "end_filter": "to", "end_boundary": "Inclusive" } }
-      },
-      "grants": []
+      }
     }
   }
 }

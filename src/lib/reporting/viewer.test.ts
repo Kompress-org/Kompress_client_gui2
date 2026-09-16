@@ -9,7 +9,7 @@ const parameter = (key: string, changes: Partial<Parameter> = {}): Parameter => 
 const config = (end_boundary: PeriodBoundary = PeriodBoundary.Inclusive): DateRange => ({ start_filter: "from", end_filter: "to", end_boundary });
 function dashboard(): DashboardDefinition {
   return { title: "Sales", description: "", filters: [parameter("from"), parameter("to")].map((parameter) => ({ parameter, targets: [], primary: false })),
-    panels: [{ ...newPanel("sales", "Sales"), id: "sales" }], grants: [], refresh_seconds: 0, dataset_versions: [], queries: [], period: { date_basis: "Invoice date", selection: { DateRange: config() } } };
+    panels: [{ ...newPanel("sales", "Sales"), id: "sales" }], refresh_seconds: 0, dataset_versions: [], queries: [], period: { date_basis: "Invoice date", selection: { DateRange: config() } } };
 }
 const august = { start: "2026-08-01", end: "2026-08-31" };
 

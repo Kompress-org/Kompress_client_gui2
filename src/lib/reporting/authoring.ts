@@ -1,7 +1,7 @@
-import { Capability, DataType, DefaultKind, FilterControl, NullPolicy, NumberFormat, Orientation, PanelKind, PeriodBoundary, SortOrder, type Definition, type DatasetDefinition, type DatasetSnapshot, type Panel, type Parameter, type Scalar, type DashboardDefinition, type ReportQuery } from "./contracts.ts";
+import { DataType, DefaultKind, FilterControl, NullPolicy, NumberFormat, Orientation, PanelKind, PeriodBoundary, SortOrder, type Definition, type DatasetDefinition, type DatasetSnapshot, type Panel, type Parameter, type Scalar, type DashboardDefinition, type ReportQuery } from "./contracts.ts";
 import { newDataset, newPanel } from "./designer.ts";
 
-export const EditorTab = { Sql: "sql", Charts: "charts", Controls: "controls", Access: "access" } as const;
+export const EditorTab = { Sql: "sql", Charts: "charts", Controls: "controls" } as const;
 export type EditorTab = typeof EditorTab[keyof typeof EditorTab];
 export const SourceSection = { Report: "report", Charts: "charts" } as const;
 export type SourceSection = typeof SourceSection[keyof typeof SourceSection];
@@ -115,15 +115,14 @@ export function parseDefinition(source: string): Definition {
   if (root.schema_version !== 1) throw new Error("schema_version must be 1");
   const [kind, value] = variant(root.content, "content", ["Dataset", "Dashboard"]);
   if (kind === "Dataset") return { schema_version: 1, content: { Dataset: dataset(value, "SQL") } };
-  const d = object(value, "report", ["title", "description", "queries", "panels", "refresh_seconds", "period", "dataset_versions", "filters", "grants"]);
+  const d = object(value, "report", ["title", "description", "queries", "panels", "refresh_seconds", "period", "dataset_versions", "filters"]);
   const dashboard: DashboardDefinition = { title: text(d.title, "title"), description: text(d.description, "description"),
     queries: list(d.queries, "queries", (value, path) => { const q = object(value, path, ["key", "definition"]); return { key: text(q.key, `${path}.key`), definition: dataset(q.definition, `${path}.definition`) }; }),
     panels: parsePanels(d.panels), refresh_seconds: unsigned(d.refresh_seconds, "refresh_seconds", 0), period: null,
     dataset_versions: list(d.dataset_versions, "dataset_versions", (value, path) => { const v = object(value, path, ["dataset_id", "version"]); return { dataset_id: text(v.dataset_id, `${path}.dataset_id`), version: number(v.version, `${path}.version`, 0) }; }),
     filters: list(d.filters, "filters", (value, path) => { const f = object(value, path, ["parameter", "primary", "targets"]); return { parameter: parameter(f.parameter, `${path}.parameter`), primary: boolean(f.primary, `${path}.primary`),
       targets: list(f.targets, `${path}.targets`, (value, path) => { const target = object(value, path, ["dataset_id", "parameter_key"]); return { dataset_id: text(target.dataset_id, `${path}.dataset_id`), parameter_key: text(target.parameter_key, `${path}.parameter_key`) }; }) }; }),
-    grants: list(d.grants, "access", (value, path) => { const g = object(value, path, ["subject", "capabilities"]); const [kind, raw] = variant(g.subject, `${path}.subject`, ["Role", "UserId"]); const name = text(raw, `${path}.subject`);
-      return { subject: kind === "Role" ? { Role: name } : { UserId: name }, capabilities: g.capabilities === undefined ? [Capability.View] : list(g.capabilities, `${path}.capabilities`, (v, p) => enumeration(v, Capability, p, Capability.View)) }; }) };
+  };
   if (d.period != null) {
     const p = object(d.period, "period", ["date_basis", "selection"]); const [kind, raw] = variant(p.selection, "period.selection", ["DateRange", "AccountingPeriodFilter", "AsOfFilter"]);
     const date_basis = text(p.date_basis, "period.date_basis");
@@ -139,13 +138,13 @@ export function definitionText(value: unknown): string {
   const enums: Record<string, Record<string, number>> = { data_type: DataType, control: FilterControl, default_kind: DefaultKind, number_format: NumberFormat,
     kind: PanelKind, orientation: Orientation, sort_order: SortOrder, null_policy: NullPolicy, end_boundary: PeriodBoundary };
   const name = (value: unknown, values: Record<string, number>) => Object.entries(values).find(([, code]) => code === value)?.[0] ?? value;
-  return JSON.stringify(value, (key, value) => key === "capabilities" && Array.isArray(value) ? value.map((v) => name(v, Capability)) : Object.hasOwn(enums, key) ? name(value, enums[key]) : value, 2);
+  return JSON.stringify(value, (key, value) => Object.hasOwn(enums, key) ? name(value, enums[key]) : value, 2);
 }
 export function newReport(title: string): Definition {
   const definition = newDataset("query_1");
   if (!("Dataset" in definition.content)) throw new Error("Expected dataset");
   return { schema_version: 1, content: { Dashboard: { title, description: "", queries: [{ key: "query_1", definition: definition.content.Dataset }],
-    panels: [{ ...newPanel("query_1", title), id: "chart_1" }], filters: [], grants: [], refresh_seconds: 0, dataset_versions: [], period: null } } };
+    panels: [{ ...newPanel("query_1", title), id: "chart_1" }], filters: [], refresh_seconds: 0, dataset_versions: [], period: null } } };
 }
 export function completeDefinition(definition: Definition, snapshots: DatasetSnapshot[], strict = true): Definition {
   const copy = structuredClone(definition);

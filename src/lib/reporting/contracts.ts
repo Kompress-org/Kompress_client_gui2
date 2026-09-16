@@ -19,8 +19,6 @@ export const SortOrder = { Source: 1, Ascending: 2, Descending: 3 } as const;
 export type SortOrder = typeof SortOrder[keyof typeof SortOrder];
 export const NullPolicy = { Gap: 1, Zero: 2 } as const;
 export type NullPolicy = typeof NullPolicy[keyof typeof NullPolicy];
-export const Capability = { View: 1, Filter: 2, Drill: 3, Export: 4, Customize: 5 } as const;
-export type Capability = typeof Capability[keyof typeof Capability];
 export const ExecutionPurpose = { View: 1, Preview: 2, Export: 3, Drill: 4 } as const;
 export type ExecutionPurpose = typeof ExecutionPurpose[keyof typeof ExecutionPurpose];
 
@@ -95,7 +93,6 @@ export type Panel = {
   axis_max: number | null;
   actions: PanelAction[];
 };
-export type Grant = { subject: { Role: string } | { UserId: string }; capabilities: Capability[] };
 export type DatasetVersionRef = { dataset_id: string; version: number };
 export type ReportQuery = { key: string; definition: DatasetDefinition };
 export type DashboardDefinition = {
@@ -104,7 +101,6 @@ export type DashboardDefinition = {
   description: string;
   filters: DashboardFilter[];
   panels: Panel[];
-  grants: Grant[];
   refresh_seconds: number;
   dataset_versions: DatasetVersionRef[];
   period: ReportPeriod | null;
@@ -121,7 +117,6 @@ export type AssetSummary = {
   published_version: number;
   archived: boolean;
   updated_at: string;
-  capabilities: Capability[];
 };
 export type Asset = { summary: AssetSummary; definition: Definition; datasets: DatasetSnapshot[]; profile_name: string; version: number };
 export type VersionSummary = { version: number; title: string; created_at: string; created_by: string };

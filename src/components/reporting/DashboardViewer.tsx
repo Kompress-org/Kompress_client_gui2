@@ -14,7 +14,7 @@ import { ReportPanelView } from "./ReportPanelView";
 import { ReportFilterInput } from "./ReportFilterInput";
 import { ReportPeriodInput } from "./ReportPeriodInput";
 import { useReportResults } from "./useReportResults";
-import { Capability, ExecutionPurpose, ReadMode, type Asset, type Cell, type DashboardFilter, type Panel, type PanelPreference, type ParameterBinding, type PersonalView } from "@/lib/reporting/contracts";
+import { ExecutionPurpose, ReadMode, type Asset, type Cell, type DashboardFilter, type Panel, type PanelPreference, type ParameterBinding, type PersonalView } from "@/lib/reporting/contracts";
 import { actionFilters, lookupChoices, mergeFilters, resultCsv, scalarText } from "@/lib/reporting/runtime";
 import { bindingText, inheritedPeriod, periodKeys, readRange, resolvedFilters, restoreView, sameFilters, selectionValid, type ViewerSelection } from "@/lib/reporting/viewer";
 
@@ -57,7 +57,6 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { onSelectionChange?.(selection); }, [selection, onSelectionChange]);
-  const allowed = (capability: Capability) => preview || asset.summary.capabilities.includes(capability);
   const reference = { profile_name: asset.profile_name, asset_id: asset.summary.id };
   const panelIds = dashboard?.panels.filter((panel) => !preferences.find((item) => item.panel_id === panel.id)?.hidden).map((panel) => panel.dataset_id) ?? [];
   const lookupIds = dashboard?.filters.flatMap((filter) => filter.parameter.lookup ? [filter.parameter.lookup.dataset_id] : []) ?? [];
@@ -150,7 +149,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
       if (!alive.current) return;
       if (!("Dashboard" in destination.definition.content)) throw new Error(t("reports-not-dashboard"));
       const definition = destination.definition.content.Dashboard;
-      const next = mergeFilters(destination.summary.capabilities.includes(Capability.Filter) ? inheritedPeriod(dashboard, definition, filters) : [], actionFilters(target.Dashboard.bindings, row, state.result.columns, definition));
+      const next = mergeFilters(inheritedPeriod(dashboard, definition, filters), actionFilters(target.Dashboard.bindings, row, state.result.columns, definition));
       onSelectionChange?.(selection); onOpen(destination, next);
     }
   });
@@ -165,9 +164,6 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
     const view = views.find((view) => view.id === id);
     if (!view) { resetFilters(); return; }
     const restored = restoreView(dashboard, view, timezone);
-    if (!allowed(Capability.Filter) && !sameFilters(restored.filters, resolvedFilters(dashboard, [], timezone))) {
-      setError(t("reports-selection-not-allowed")); return;
-    }
     update({ selectedView: id, viewTitle: view.title, draft: restored.filters, filters: restored.filters, panels: restored.panels, action: clearAction, purpose: normalPurpose });
     setNeedsReview(restored.changed); setNotice(restored.changed ? t("reports-selection-review") : "");
     setInvalidFilters({}); setPeriodValid(true); setFilterGeneration((value) => value + 1); setDrillHistory([]);
@@ -197,7 +193,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
     let error = !lookupPending && state?.status === "error" ? translateError(state.error) : "";
     try { if (state?.status === "ready") options = lookupChoices(parameter, state.result); } catch (failure) { error = translateError(failure); }
     return <ReportFilterInput key={`${parameter.key}:${filterGeneration}`} parameter={parameter} values={draft.find((binding) => binding.key === parameter.key)?.values ?? []} choices={options}
-      loading={!!parameter.lookup && (lookupPending || !state || state.status === "loading")} error={error} disabled={!allowed(Capability.Filter) || busy}
+      loading={!!parameter.lookup && (lookupPending || !state || state.status === "loading")} error={error} disabled={busy}
       onChange={(values) => update({ draft: mergeFilters(draft, [{ key: parameter.key, values }]) })}
       onValidityChange={(valid) => setInvalidFilters((current) => ({ ...current, [parameter.key]: !valid }))} />;
   };
@@ -223,14 +219,14 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
     {drillHistory.length > 0 && <Button variant="outline" disabled={busy || pending} onClick={() => { const previous = drillHistory[drillHistory.length - 1]; setSelection(previous); setDrillHistory((history) => history.slice(0, -1)); }}><ArrowLeft className="mr-2 size-4" />{t("reports-back-selection")}</Button>}
     <form className="space-y-4 rounded-xl border bg-card p-4" onSubmit={(event) => { event.preventDefault(); apply(); }}>
       <div className="flex flex-wrap items-end gap-4">
-        {allowed(Capability.Filter) && dashboard.period && <ReportPeriodInput key={`period:${filterGeneration}`} period={dashboard.period} filters={draft} periods={periods} loading={periodLoading} error={periodError} disabled={busy}
+        {dashboard.period && <ReportPeriodInput key={`period:${filterGeneration}`} period={dashboard.period} filters={draft} periods={periods} loading={periodLoading} error={periodError} disabled={busy}
           onChange={(bindings) => update({ draft: mergeFilters(draft, bindings) })} onValidityChange={setPeriodValid} />}
-        {allowed(Capability.Filter) && primary.map(renderFilter)}
-        {allowed(Capability.Filter) && secondary.length > 0 && <Button type="button" variant="outline" aria-expanded={moreFilters} aria-controls="report-more-filters" onClick={() => setMoreFilters(!moreFilters)}><SlidersHorizontal className="mr-2 size-4" />{t("reports-more-filters", { count: activeSecondary })}</Button>}
+        {primary.map(renderFilter)}
+        {secondary.length > 0 && <Button type="button" variant="outline" aria-expanded={moreFilters} aria-controls="report-more-filters" onClick={() => setMoreFilters(!moreFilters)}><SlidersHorizontal className="mr-2 size-4" />{t("reports-more-filters", { count: activeSecondary })}</Button>}
         <Button type="submit" disabled={busy || Object.values(invalidFilters).some(Boolean) || !periodValid || !selectionValid(dashboard, draft) || !knownPeriod(draft)}>{t("reports-update-results")}</Button>
-        {allowed(Capability.Filter) && dashboard.filters.length > 0 && <Button type="button" variant="ghost" disabled={busy} onClick={resetFilters}>{t("reports-reset-filters")}</Button>}
+        {dashboard.filters.length > 0 && <Button type="button" variant="ghost" disabled={busy} onClick={resetFilters}>{t("reports-reset-filters")}</Button>}
       </div>
-      {allowed(Capability.Filter) && <div id="report-more-filters" className={moreFilters ? "flex flex-wrap items-end gap-4 border-t pt-4" : "hidden"}>{secondary.map(renderFilter)}</div>}
+      <div id="report-more-filters" className={moreFilters ? "flex flex-wrap items-end gap-4 border-t pt-4" : "hidden"}>{secondary.map(renderFilter)}</div>
       {pending && <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-400">{t("reports-unapplied")}</p>}
     </form>
     <div className="space-y-2 text-sm" aria-live="polite">
@@ -242,15 +238,15 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
         const lookup = parameter.lookup ? choices[parameter.lookup.dataset_id] : undefined;
         try { if (lookup?.status === "ready") options = lookupChoices(parameter, lookup.result); } catch { /* Keep the applied value visible if choices cannot load. */ }
         const label = values.map((value) => options.find((choice) => JSON.stringify(choice.value) === JSON.stringify(value))?.label ?? scalarText(value)).join(", ");
-        return <span key={parameter.key} className="inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1"><span className="break-words">{parameter.label}: {label}</span>{allowed(Capability.Filter) && !parameter.required && <button type="button" disabled={busy} aria-label={t("reports-remove-filter-value", { filter: parameter.label })} onClick={() => update({ draft: mergeFilters(draft, [{ key: parameter.key, values: [] }]) })}><X className="size-3.5" /></button>}</span>;
+        return <span key={parameter.key} className="inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1"><span className="break-words">{parameter.label}: {label}</span>{!parameter.required && <button type="button" disabled={busy} aria-label={t("reports-remove-filter-value", { filter: parameter.label })} onClick={() => update({ draft: mergeFilters(draft, [{ key: parameter.key, values: [] }]) })}><X className="size-3.5" /></button>}</span>;
       })}</div>
     </div>
-    {!preview && (views.length > 0 || allowed(Capability.Customize)) && <details className="rounded-lg border px-4 py-3"><summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium"><MoreHorizontal className="size-4" />{t("reports-more")}</summary>
+    {!preview && <details className="rounded-lg border px-4 py-3"><summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium"><MoreHorizontal className="size-4" />{t("reports-more")}</summary>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <select className="rounded-md border bg-background px-3 py-2 text-sm" aria-label={t("reports-personal-views")} value={selectedView} onChange={(event) => selectView(event.target.value)} disabled={busy}>
           <option value="">{t("reports-default-view")}</option>{views.map((view) => <option key={view.id} value={view.id}>{view.title}</option>)}
         </select>
-        {allowed(Capability.Customize) && <>
+        <>
           <Input className="w-56" aria-label={t("reports-view-name")} placeholder={t("reports-view-name")} value={viewTitle} onChange={(event) => update({ viewTitle: event.target.value })} />
           <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable} onClick={() => saveView()}>{t("reports-save-view")}</Button>
           {selectedView && <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable} onClick={() => saveView(true)}>{t("reports-save-new-view")}</Button>}
@@ -262,11 +258,11 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
             setViews((views) => views.filter((item) => item.id !== view.id)); update({ selectedView: "", viewTitle: "" });
           })}>{t("reports-delete-view")}</Button>}
           <Button variant="outline" onClick={() => setCustomizing(!customizing)} aria-expanded={customizing}>{t("reports-customize")}</Button>
-        </>}
+        </>
       </div>
       {pending && <p className="mt-2 text-sm text-muted-foreground">{t("reports-apply-before-save")}</p>}
-      {allowed(Capability.Customize) && <p className="mt-2 text-sm text-muted-foreground">{t("reports-selection-save-help")}</p>}
-      {customizing && allowed(Capability.Customize) && <div className="mt-4 space-y-3 border-t pt-4">
+      <p className="mt-2 text-sm text-muted-foreground">{t("reports-selection-save-help")}</p>
+      {customizing && <div className="mt-4 space-y-3 border-t pt-4">
         <Button variant="ghost" size="sm" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button>
         {ordered.map((panel, index) => { const settings = preference(panel); return <div key={panel.id} className="flex flex-wrap items-center gap-3">
           <label className="flex min-w-48 items-center gap-2 text-sm"><input type="checkbox" checked={!settings.hidden} onChange={(event) => updatePreference(panel, { hidden: !event.target.checked })} />{panel.title}</label>
@@ -279,10 +275,9 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
         </div>; })}
       </div>}
     </details>}
-    {periodError && !allowed(Capability.Filter) && <Alert variant="destructive"><AlertDescription>{periodError}</AlertDescription></Alert>}
     {periodError && <Button variant="outline" onClick={onRefresh}>{t("reports-refresh")}</Button>}
     {runnable && panelIds.length === 0 && <div className="rounded-lg border border-dashed p-8 text-center"><p className="mb-3 text-muted-foreground">{t("reports-panels-hidden")}</p><Button variant="outline" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button></div>}
-    {!runnable ? <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : allowed(Capability.Filter) ? "reports-complete-filters" : "reports-selection-unavailable")}</p> : <div className="grid grid-cols-12 gap-4">
+    {!runnable ? <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : "reports-complete-filters")}</p> : <div className="grid grid-cols-12 gap-4">
       {ordered.map((panel) => {
         const settings = preference(panel);
         if (settings.hidden) return null;
@@ -291,8 +286,8 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
         return <div key={panel.id} className="col-span-12 min-w-0 md:[grid-column:span_var(--report-span)]" style={{ "--report-span": settings.width } as CSSProperties}>
           {dataset ? <ReportPanelView panel={{ ...panel, ...settings, description: [panel.description, periodFields.size > 0 && ![...periodFields].every((key) => dashboard.filters.find((filter) => filter.parameter.key === key)?.targets.some((target) => target.dataset_id === panel.dataset_id)) ? t("reports-panel-period-independent") : ""].filter(Boolean).join(" ") }} dataset={dataset} selectionKey={JSON.stringify(filters)}
             state={state?.status === "ready" ? state : state?.status === "error" ? { status: "error", error: translateError(state.error) } : { status: "loading" }}
-            onAction={allowed(Capability.Drill) && !busy && !pending ? (index, row) => act(panel, index, row) : undefined}
-            onExport={!preview && allowed(Capability.Export) && !busy && !pending ? () => exportPanel(panel) : undefined} />
+            onAction={!busy && !pending ? (index, row) => act(panel, index, row) : undefined}
+            onExport={!preview && !busy && !pending ? () => exportPanel(panel) : undefined} />
             : <Alert variant="destructive"><AlertDescription>{t("reports-dataset-missing")}</AlertDescription></Alert>}
         </div>;
       })}

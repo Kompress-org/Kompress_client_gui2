@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { completeDefinition, definitionText, newReport, parseDefinition, parsePanels, querySnapshots, queryUsed, renameQuery } from "./authoring.ts";
-import { Capability, DataType, DefaultKind, FilterControl, PanelKind, PeriodBoundary } from "./contracts.ts";
+import { DataType, DefaultKind, FilterControl, PanelKind, PeriodBoundary } from "./contracts.ts";
 
 function report() {
   const definition = newReport("Monthly sales");
@@ -30,18 +30,16 @@ test("a compact chart definition accepts symbolic enum names and supplies appear
   assert.deepEqual(parsePanels(JSON.parse(definitionText([chart]))), [chart]);
 });
 
-test("full definition import preserves SQL, exact numbers, period controls and access", () => {
+test("full definition import preserves SQL, exact numbers, period controls", () => {
   const d = report();
   const amount = "9007199254740993.123456789";
   d.queries[0].definition.sql = 'SELECT CAST($amount AS DECIMAL(28, 9)) AS amount -- keep this SQL\n';
   d.queries[0].definition.parameters = [{ key: "amount", label: "Amount", data_type: DataType.Decimal, control: FilterControl.Number, required: false,
     multiple: false, default_kind: DefaultKind.Literal, default_values: [{ value: { Decimal: amount } }], choices: [], lookup: null }];
-  d.grants = [{ subject: { Role: "accountant" }, capabilities: [Capability.View, Capability.Filter] }];
   d.period = { date_basis: "Posting date", selection: { DateRange: { start_filter: "from", end_filter: "to", end_boundary: PeriodBoundary.Exclusive } } };
   const definition = { schema_version: 1 as const, content: { Dashboard: d } };
   const encoded = definitionText(definition);
   assert.match(encoded, /"Exclusive"/);
-  assert.match(encoded, /"Filter"/);
   assert.deepEqual(parseDefinition(encoded), definition);
 });
 
@@ -53,7 +51,7 @@ test("invalid fields and enums fail with a location instead of silently losing s
   assert.throws(() => parsePanels([{ stacked: "false" }]), /charts\[0\].stacked/);
   assert.throws(() => parseDefinition('{"schema_version":2,"content":{"Dashboard":{}}}'), /schema_version/);
   assert.throws(() => parseDefinition('{"schema_version":1,"content":{"Dashboard":{},"Dataset":{}}}'), /content/);
-  assert.throws(() => parseDefinition('{"schema_version":1,"content":{"Dashboard":{"grants":[{"subject":{"Role":"a"},"capabilities":["Manage"]}]}}}'), /access\[0\].capabilities/);
+  assert.throws(() => parseDefinition('{"schema_version":1,"content":{"Dashboard":{"grants":[{"subject":{"Role":"a"},"capabilities":["Manage"]}]}}}'), /report.grants: unknown field/);
 });
 
 test("unfinished but well-typed report configuration remains editable", () => {
@@ -119,7 +117,6 @@ test("the documented example is importable and connects its charts and period to
   assert.equal(d.queries[0].key, d.panels[0].dataset_id);
   assert.equal(d.filters.length, 2);
   assert.equal(d.filters[0].targets[0].dataset_id, d.queries[0].key);
-  assert.deepEqual(d.grants, []);
   assert.deepEqual(parseDefinition(definitionText(example)), example);
 });
 

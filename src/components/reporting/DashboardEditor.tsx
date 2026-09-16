@@ -1,7 +1,7 @@
 import { useTranslation } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Capability, DataType, NullPolicy, Orientation, PanelKind, SortOrder, type AssetSummary, type DashboardDefinition, type DatasetSnapshot, type Panel } from "@/lib/reporting/contracts";
+import { DataType, NullPolicy, Orientation, PanelKind, SortOrder, type AssetSummary, type DashboardDefinition, type DatasetSnapshot, type Panel } from "@/lib/reporting/contracts";
 import { EditorTab } from "@/lib/reporting/authoring";
 import { newPanel, nextKey, replaceAt } from "@/lib/reporting/designer";
 import { ActionEditor } from "./ActionEditor";
@@ -9,7 +9,7 @@ import { ParameterEditor } from "./ParameterEditor";
 import { PeriodEditor } from "./PeriodEditor";
 import { ChoiceField, EnumField, TextField, ToggleField } from "./EditorFields";
 
-export function DashboardEditor({ section, profile, dashboard: d, datasets, dashboards, roles, users, onChange }: { section: EditorTab; profile: string; dashboard: DashboardDefinition; datasets: DatasetSnapshot[]; dashboards: AssetSummary[]; roles: string[]; users: { id: string; username: string }[]; onChange: (dashboard: DashboardDefinition) => void }) {
+export function DashboardEditor({ section, profile, dashboard: d, datasets, dashboards, onChange }: { section: EditorTab; profile: string; dashboard: DashboardDefinition; datasets: DatasetSnapshot[]; dashboards: AssetSummary[]; onChange: (dashboard: DashboardDefinition) => void }) {
   const { t } = useTranslation();
   const update = (change: Partial<DashboardDefinition>) => {
     const next = { ...d, ...change };
@@ -86,17 +86,5 @@ export function DashboardEditor({ section, profile, dashboard: d, datasets, dash
       }}>{t("reports-add-filter")}</Button>
     </section>
     </>}
-    {section === EditorTab.Access && <section className="space-y-3"><h3 className="font-medium">{t("reports-access")}</h3><p className="text-sm text-muted-foreground">{t("reports-access-help")}</p>
-      {d.grants.map((grant, index) => {
-        const role = "Role" in grant.subject;
-        return <div key={index} className="space-y-3 rounded-lg border p-4"><div className="grid gap-3 md:grid-cols-2">
-          <ChoiceField label={t("reports-grant-kind")} value={role ? "Role" : "UserId"} onChange={([kind]) => update({ grants: replaceAt(d.grants, index, { ...grant, subject: kind === "Role" ? { Role: "" } : { UserId: "" } }) })}><option value="Role">{t("reports-role")}</option><option value="UserId">{t("reports-user")}</option></ChoiceField>
-          <ChoiceField label={t(role ? "reports-role" : "reports-user")} value={"Role" in grant.subject ? grant.subject.Role : grant.subject.UserId} onChange={([value]) => update({ grants: replaceAt(d.grants, index, { ...grant, subject: role ? { Role: value } : { UserId: value } }) })}><option value="">{t("reports-choose-value")}</option>{role ? roles.map((role) => <option key={role} value={role}>{role}</option>) : users.map((user) => <option key={user.id} value={user.id}>{user.username}</option>)}</ChoiceField>
-        </div><div className="flex flex-wrap gap-4">{Object.entries(Capability).map(([name, capability]) => <ToggleField key={capability} label={t(`reports-capability-${name.toLowerCase()}`)} disabled={capability === Capability.View} value={grant.capabilities.includes(capability)} onChange={(value) => update({ grants: replaceAt(d.grants, index, { ...grant, capabilities: [...new Set([Capability.View, ...(value ? [...grant.capabilities, capability] : grant.capabilities.filter((item) => item !== capability))])] }) })} />)}</div>
-          <Button variant="ghost" onClick={() => update({ grants: d.grants.filter((_, current) => current !== index) })}>{t("reports-remove-grant")}</Button>
-        </div>;
-      })}
-      <Button variant="outline" disabled={d.grants.length >= 200} onClick={() => update({ grants: [...d.grants, { subject: { Role: roles[0] ?? "" }, capabilities: [Capability.View] }] })}>{t("reports-add-grant")}</Button>
-    </section>}
   </div>;
 }
