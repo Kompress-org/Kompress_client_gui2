@@ -21,7 +21,8 @@ incompatible, the viewer asks for review before running the changed selection.
 
 # Setting up the period
 
-Report managers open **Report setup → Manage reports**. In the dashboard editor:
+Report managers open **Report setup → Manage reports**. See [Creating a report](report-authoring.md) for the SQL, chart, definition import/export and publication workflow.
+In the **User controls** tab:
 
 1. Add dashboard filters and connect them to the relevant dataset parameters.
 2. Mark frequently used filters **Always show this filter**. Required filters
@@ -36,7 +37,7 @@ Report managers open **Report setup → Manage reports**. In the dashboard edito
 4. Describe the date basis, such as posting date or invoice date.
 5. Match the end boundary to the dataset query: inclusive for `date <= $to`,
    exclusive for `date < $to`. The viewer always displays the included last day.
-6. Set meaningful filter defaults, preview the report and publish it.
+6. Set meaningful filter defaults, validate the report and publish it. Preview is optional.
 
 Period filters cannot also define custom choices or lookup datasets. Accounting
 periods require access to the accounting-period listing. Use accounting periods

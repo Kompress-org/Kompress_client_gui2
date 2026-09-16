@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { completeDefinition, definitionText, newReport, parseDefinition, parsePanels, querySnapshots, queryUsed, renameQuery } from "./authoring.ts";
+import { Capability, DataType, DefaultKind, FilterControl, PanelKind, PeriodBoundary } from "./contracts.ts";
+
+function report() {
+  const definition = newReport("Monthly sales");
+  if (!("Dashboard" in definition.content)) throw new Error("Expected dashboard");
+  return definition.content.Dashboard;
+}
+
+test("a new report owns its query and can round-trip without records or external dataset IDs", () => {
+  const definition = newReport("Sales");
+  assert.deepEqual(parseDefinition(definitionText(definition)), definition);
+  const d = report();
+  assert.equal(d.panels[0].dataset_id, d.queries[0].key);
+  assert.equal(querySnapshots(d.queries)[0].definition.sql, d.queries[0].definition.sql);
+});
+
+test("a compact chart definition accepts symbolic enum names and supplies appearance defaults", () => {
+  const [chart] = parsePanels([{ id: "sales", title: "Sales", dataset_id: "monthly", kind: "Bar", x_field: "month", y_fields: ["revenue"] }]);
+  assert.equal(chart.kind, PanelKind.Bar);
+  assert.equal(chart.width, 6);
+  assert.equal(chart.height, 360);
+  assert.equal(chart.show_legend, true);
+  assert.deepEqual(chart.actions, []);
+  const charts = parsePanels([{ kind: "Table" }, { kind: "Kpi" }]);
+  assert.notEqual(charts[0].id, charts[1].id);
+  assert.deepEqual(parsePanels(JSON.parse(definitionText([chart]))), [chart]);
+});
+
+test("full definition import preserves SQL, exact numbers, period controls and access", () => {
+  const d = report();
+  const amount = "9007199254740993.123456789";
+  d.queries[0].definition.sql = 'SELECT CAST($amount AS DECIMAL(28, 9)) AS amount -- keep this SQL\n';
+  d.queries[0].definition.parameters = [{ key: "amount", label: "Amount", data_type: DataType.Decimal, control: FilterControl.Number, required: false,
+    multiple: false, default_kind: DefaultKind.Literal, default_values: [{ value: { Decimal: amount } }], choices: [], lookup: null }];
+  d.grants = [{ subject: { Role: "accountant" }, capabilities: [Capability.View, Capability.Filter] }];
+  d.period = { date_basis: "Posting date", selection: { DateRange: { start_filter: "from", end_filter: "to", end_boundary: PeriodBoundary.Exclusive } } };
+  const definition = { schema_version: 1 as const, content: { Dashboard: d } };
+  const encoded = definitionText(definition);
+  assert.match(encoded, /"Exclusive"/);
+  assert.match(encoded, /"Filter"/);
+  assert.deepEqual(parseDefinition(encoded), definition);
+});
+
+test("invalid fields and enums fail with a location instead of silently losing settings", () => {
+  assert.throws(() => parsePanels([{ kind: "Bars" }]), /charts\[0\].kind/);
+  assert.throws(() => parsePanels([{ kind: 999 }]), /charts\[0\].kind/);
+  assert.throws(() => parsePanels([{ kind: "Bar", category: "month" }]), /charts\[0\].category: unknown field/);
+  assert.throws(() => parsePanels([{ y_fields: "amount" }]), /charts\[0\].y_fields/);
+  assert.throws(() => parsePanels([{ stacked: "false" }]), /charts\[0\].stacked/);
+  assert.throws(() => parseDefinition('{"schema_version":2,"content":{"Dashboard":{}}}'), /schema_version/);
+  assert.throws(() => parseDefinition('{"schema_version":1,"content":{"Dashboard":{},"Dataset":{}}}'), /content/);
+  assert.throws(() => parseDefinition('{"schema_version":1,"content":{"Dashboard":{"grants":[{"subject":{"Role":"a"},"capabilities":["Manage"]}]}}}'), /access\[0\].capabilities/);
+});
+
+test("unfinished but well-typed report configuration remains editable", () => {
+  const definition = parseDefinition('{"schema_version":1,"content":{"Dashboard":{"title":"Work in progress","queries":[{"key":"sales","definition":{"sql":"SELECT"}}]}}}');
+  assert.ok("Dashboard" in definition.content);
+  assert.equal(definition.content.Dashboard.queries[0].definition.sql, "SELECT");
+  assert.deepEqual(definition.content.Dashboard.panels, []);
+  assert.deepEqual(parseDefinition(definitionText(definition)), definition);
+});
+
+test("renaming a query updates panels, lookup choices and filter targets without changing SQL", () => {
+  const d = report();
+  d.filters = [{ primary: true, parameter: { key: "customer", label: "Customer", data_type: DataType.Text, control: FilterControl.Select, required: false,
+    multiple: false, default_kind: DefaultKind.Literal, default_values: [], choices: [], lookup: { dataset_id: "query_1", value_field: "id", label_field: "name" } },
+    targets: [{ dataset_id: "query_1", parameter_key: "customer" }] }];
+  const renamed = renameQuery(d, "query_1", "sales");
+  assert.equal(renamed.panels[0].dataset_id, "sales");
+  assert.equal(renamed.filters[0].parameter.lookup?.dataset_id, "sales");
+  assert.equal(renamed.filters[0].targets[0].dataset_id, "sales");
+  assert.equal(renamed.queries[0].definition.sql, d.queries[0].definition.sql);
+  assert.equal(d.queries[0].key, "query_1");
+  assert.equal(queryUsed(renamed, "sales"), true);
+  assert.equal(queryUsed(renamed, "unused"), false);
+  assert.throws(() => renameQuery(d, "query_1", "bad key"));
+  d.queries.push({ ...structuredClone(d.queries[0]), key: "taken" });
+  assert.throws(() => renameQuery(d, "query_1", "taken"));
+});
+
+test("complete export captures pinned query definitions without changing the original", () => {
+  const d = report();
+  const snapshots = querySnapshots(d.queries);
+  snapshots[0].version = 7;
+  d.queries = [];
+  d.dataset_versions = [{ dataset_id: "query_1", version: 7 }];
+  const definition = { schema_version: 1 as const, content: { Dashboard: d } };
+  const complete = completeDefinition(definition, snapshots);
+  assert.ok("Dashboard" in complete.content);
+  assert.equal(complete.content.Dashboard.queries[0].definition.sql, snapshots[0].definition.sql);
+  assert.deepEqual(complete.content.Dashboard.dataset_versions, []);
+  assert.equal(d.queries.length, 0);
+  assert.equal(d.dataset_versions[0].version, 7);
+  assert.throws(() => completeDefinition(definition, []), /query_1/);
+});
+
+test("definition import limits UTF-8 bytes, not just character count", () => {
+  const source = JSON.stringify({ schema_version: 1, content: { Dashboard: { description: "€".repeat(400_000) } } });
+  assert.ok(source.length < 1024 * 1024);
+  assert.throws(() => parseDefinition(source), /1 MiB/);
+});
+
+test("an unfinished draft with a missing query can be reopened, while complete export identifies the missing query", () => {
+  const d = report();
+  d.queries = [];
+  const definition = { schema_version: 1 as const, content: { Dashboard: d } };
+  assert.deepEqual(completeDefinition(definition, [], false), definition);
+  assert.throws(() => completeDefinition(definition, []), /query_1/);
+});
+
+test("the documented example is importable and connects its charts and period to its owned query", () => {
+  const example = parseDefinition(readFileSync(new URL("../../../docs/report-example.json", import.meta.url), "utf8"));
+  assert.ok("Dashboard" in example.content);
+  const d = example.content.Dashboard;
+  assert.equal(d.queries[0].key, d.panels[0].dataset_id);
+  assert.equal(d.filters.length, 2);
+  assert.equal(d.filters[0].targets[0].dataset_id, d.queries[0].key);
+  assert.deepEqual(d.grants, []);
+  assert.deepEqual(parseDefinition(definitionText(example)), example);
+});
+
+test("protobuf integer settings reject fractional and out-of-range values before saving", () => {
+  assert.throws(() => parsePanels([{ width: 1.5 }]), /charts\[0\].width/);
+  assert.throws(() => parsePanels([{ height: -1 }]), /charts\[0\].height/);
+  assert.throws(() => parsePanels([{ height: 4294967296 }]), /charts\[0\].height/);
+});

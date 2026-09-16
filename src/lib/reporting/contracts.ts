@@ -97,7 +97,9 @@ export type Panel = {
 };
 export type Grant = { subject: { Role: string } | { UserId: string }; capabilities: Capability[] };
 export type DatasetVersionRef = { dataset_id: string; version: number };
+export type ReportQuery = { key: string; definition: DatasetDefinition };
 export type DashboardDefinition = {
+  queries: ReportQuery[];
   title: string;
   description: string;
   filters: DashboardFilter[];

@@ -184,6 +184,7 @@ pub fn run() {
       commands::reporting::list_report_assets,
       commands::reporting::get_report_asset,
       commands::reporting::save_report_draft,
+      commands::reporting::validate_report,
       commands::reporting::publish_report,
       commands::reporting::list_report_versions,
       commands::reporting::restore_report_draft,

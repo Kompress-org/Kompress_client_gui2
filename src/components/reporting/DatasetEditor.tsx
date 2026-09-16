@@ -40,14 +40,14 @@ export function DatasetEditor({ profile, dataset, onChange }: { profile: string;
         <p className="text-xs text-muted-foreground">{t("reports-sql-help")}</p>
         <label className="flex items-center gap-3 text-sm">{t("reports-row-limit")}<Input className="w-28" type="number" min={1} max={10000} value={dataset.max_rows} onChange={(event) => update({ max_rows: Number(event.target.value) })} /></label>
       </div>
-      <div className="space-y-2 rounded-lg border p-3"><h3 className="text-sm font-medium">{t("reports-catalog")}</h3>
+      <details className="space-y-2 self-start rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">{t("reports-catalog")}</summary>
         <Input aria-label={t("reports-search-fields")} placeholder={t("reports-search-fields")} value={search} onChange={(event) => setSearch(event.target.value)} />
         {catalogError && <p className="text-xs text-destructive">{catalogError}</p>}
         <div className="max-h-72 space-y-2 overflow-auto">{catalog.filter((table) => `${table.name} ${table.columns.map((column) => column.name).join(" ")}`.toLowerCase().includes(search.toLowerCase())).map((table) => <details key={table.name}>
           <summary className="cursor-pointer text-sm font-medium">{table.name}</summary><Button variant="ghost" size="sm" onClick={() => insert(table.name)}>{t("reports-insert-table")}</Button>
           {table.columns.map((column) => <button key={column.name} type="button" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-muted" onClick={() => insert(column.name)}>{column.name} <span className="text-muted-foreground">{column.field_type}</span></button>)}
         </details>)}</div>
-      </div>
+      </details>
     </div>
     <section className="space-y-3"><h3 className="font-medium">{t("reports-parameters")}</h3>
       {dataset.parameters.map((parameter, index) => <div key={index} className="space-y-3 rounded-lg border p-4">

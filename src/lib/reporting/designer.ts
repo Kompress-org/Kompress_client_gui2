@@ -28,7 +28,7 @@ export function newDataset(title: string): Definition {
     columns: [{ ...newColumn("value"), data_type: DataType.Decimal }], max_rows: 1000 } } };
 }
 export function newDashboard(title: string, datasetId: string): Definition {
-  return { schema_version: 1, content: { Dashboard: { title, description: "", filters: [], panels: [newPanel(datasetId, title)], grants: [], refresh_seconds: 0, dataset_versions: [], period: null } } };
+  return { schema_version: 1, content: { Dashboard: { title, description: "", filters: [], panels: [newPanel(datasetId, title)], queries: [], grants: [], refresh_seconds: 0, dataset_versions: [], period: null } } };
 }
 export function replaceAt<T>(items: T[], index: number, value: T): T[] {
   return items.map((item, current) => current === index ? value : item);

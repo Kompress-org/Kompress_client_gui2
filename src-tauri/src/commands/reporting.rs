@@ -47,6 +47,17 @@ pub async fn save_report_draft(
 }
 
 #[tauri::command]
+pub async fn validate_report(
+    state: State<'_, AppState>,
+    request: ValidateReportRequest,
+) -> Result<ReportAsset, String> {
+    client(&state)?
+        .validate_report(request)
+        .await
+        .map_err(crate::commands::command_error)
+}
+
+#[tauri::command]
 pub async fn publish_report(
     state: State<'_, AppState>,
     request: PublishReportRequest,

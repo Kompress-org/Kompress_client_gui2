@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "content": {
+    "Dashboard": {
+      "title": "Monthly invoice totals",
+      "description": "Invoice amounts grouped by invoice month.",
+      "queries": [
+        {
+          "key": "sales",
+          "definition": {
+            "title": "Monthly invoice totals",
+            "sql": "SELECT CAST(date_trunc('month', \"invoice_date\") AS DATE) AS month, SUM(\"amount\") AS revenue\nFROM \"invoices\"\nWHERE \"invoice_date\" >= CAST($from AS DATE) AND \"invoice_date\" <= CAST($to AS DATE)\nGROUP BY CAST(date_trunc('month', \"invoice_date\") AS DATE)\nORDER BY month",
+            "parameters": [
+              { "key": "from", "label": "From", "data_type": "Date", "required": true, "default_kind": "MonthStart" },
+              { "key": "to", "label": "To", "data_type": "Date", "required": true, "default_kind": "Today" }
+            ],
+            "columns": [
+              { "key": "month", "label": "Month", "data_type": "Date" },
+              { "key": "revenue", "label": "Invoice total", "data_type": "Decimal", "number_format": "Currency", "currency": "EUR" }
+            ]
+          }
+        }
+      ],
+      "panels": [
+        { "id": "sales_chart", "title": "Monthly invoice totals", "dataset_id": "sales", "kind": "Bar", "x_field": "month", "y_fields": ["revenue"] }
+      ],
+      "filters": [
+        {
+          "parameter": { "key": "from", "label": "From", "data_type": "Date", "required": true, "default_kind": "MonthStart" },
+          "targets": [{ "dataset_id": "sales", "parameter_key": "from" }]
+        },
+        {
+          "parameter": { "key": "to", "label": "To", "data_type": "Date", "required": true, "default_kind": "Today" },
+          "targets": [{ "dataset_id": "sales", "parameter_key": "to" }]
+        }
+      ],
+      "period": {
+        "date_basis": "Invoice date",
+        "selection": { "DateRange": { "start_filter": "from", "end_filter": "to", "end_boundary": "Inclusive" } }
+      },
+      "grants": []
+    }
+  }
+}
