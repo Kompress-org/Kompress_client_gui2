@@ -615,7 +615,38 @@ export default function ImportPage() {
                           >
                             <ChevronRight className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-90" : ""}`} />
                           </Button>
-                          <code className="min-w-0 break-words text-sm font-semibold">{destination.name}</code>
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <code className="min-w-0 break-words text-sm font-semibold">{destination.name}</code>
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              <div className="flex items-center gap-1">
+                                <small className="min-w-0 break-words text-muted-foreground">
+                                  {destination.logicalType}
+                                </small>
+                                {destination.required && (
+                                  <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px]">
+                                    {tr("import-required-short")}
+                                  </Badge>
+                                )}
+                                {destination.verification && (
+                                  <Badge variant="secondary" className="shrink-0 px-1 py-0 text-[9px]">
+                                    {tr("import-from-verify-short")}
+                                  </Badge>
+                                )}
+                              </div>
+                              {destination.link && (
+                                <small className="min-w-0 break-words text-muted-foreground">
+                                  {"→ "}
+                                  {destination.linkTarget}
+                                </small>
+                              )}
+                              {destination.verification && (
+                                <small className="min-w-0 break-words text-muted-foreground">
+                                  {"← "}
+                                  {destination.verificationSource}
+                                </small>
+                              )}
+                            </div>
+                          </div>
                           <div className="flex min-w-0 items-center gap-2" onClick={(event) => event.stopPropagation()}>
                             <Select
                               value={chosen == null ? "unmapped" : String(chosen)}
@@ -651,35 +682,6 @@ export default function ImportPage() {
                             <X className="h-3.5 w-3.5" />
                           </Button>
                           <div id={`import-options-${destination.key}`} hidden={!expanded} className={`col-span-4 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ${expanded ? "flex" : "hidden"}`} onClick={(event) => event.stopPropagation()}>
-                            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                              <div className="flex items-center gap-1">
-                                <small className="min-w-0 break-words text-muted-foreground">
-                                  {destination.logicalType}
-                                </small>
-                                {destination.required && (
-                                  <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px]">
-                                    {tr("import-required-short")}
-                                  </Badge>
-                                )}
-                                {destination.verification && (
-                                  <Badge variant="secondary" className="shrink-0 px-1 py-0 text-[9px]">
-                                    {tr("import-from-verify-short")}
-                                  </Badge>
-                                )}
-                              </div>
-                              {destination.link && (
-                                <small className="min-w-0 break-words text-muted-foreground">
-                                  {"→ "}
-                                  {destination.linkTarget}
-                                </small>
-                              )}
-                              {destination.verification && (
-                                <small className="min-w-0 break-words text-muted-foreground">
-                                  {"← "}
-                                  {destination.verificationSource}
-                                </small>
-                              )}
-                            </div>
                             <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs" title={tr("import-use-default-value")}>
                               <Checkbox
                                 className="shrink-0"
