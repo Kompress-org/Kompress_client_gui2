@@ -72,12 +72,23 @@ test("automatically maps exact qualified sources and preserves dotted and spaced
   assert.equal(draft.tables[1].columns.length, 2);
 });
 
-test("leaves unqualified, missing, and ambiguous sources unresolved without creating local columns", () => {
+test("creates accountant-entry columns for unqualified, missing, and ambiguous sources", () => {
   const draft = createSourceMappedInvoiceDraft(["Datum", "adresar.Unknown", "adresar.ICO", "PocetMJ"], "Zakazka", [
     { name: "adresar", columns: [{ name: "ICO", fieldType: "text" }] },
     { name: "adresar", columns: [{ name: "ICO", fieldType: "text" }] },
   ]);
-  assert.ok(draft.bindings.every((binding) => binding.columnId === null));
-  assert.equal(draft.tables[0].columns.length, 0);
-  assert.throws(() => buildInvoiceTemplateMapping(draft, "demo", "Zakazka"), /needs a column/);
+  assert.ok(draft.bindings.every((binding) => binding.columnId !== null && binding.sourceTableName === ""));
+  const payload = buildInvoiceTemplateMapping(draft, "demo", "Zakazka");
+  assert.deepEqual(payload.tables[0].definition.columns.map((column) => column.name), ["Datum", "adresar.Unknown", "adresar.ICO", "PocetMJ"]);
+});
+
+test("publishes a mix of linked data and accountant-entered header and item fields", () => {
+  const draft = createSourceMappedInvoiceDraft(["C.Zakazky", "adresar.ICO", "TOVAR[].PocetMJ", "TOVAR[].PC 10%"], "Zakazka", [
+    { name: "adresar", columns: [{ name: "ICO", fieldType: "text" }] },
+  ]);
+  const payload = buildInvoiceTemplateMapping(draft, "demo", "Zakazka");
+  assert.deepEqual(payload.fieldBindings.map((binding) => [binding.column_name, binding.source_column_name]), [
+    ["C.Zakazky", ""], ["adresar_adresar", "ICO"], ["PocetMJ", ""], ["PC 10%", ""],
+  ]);
+  assert.equal(payload.tables[1].definition.columns[0].field_type, "link(Zakazka)");
 });

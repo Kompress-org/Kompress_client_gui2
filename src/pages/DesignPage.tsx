@@ -191,6 +191,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [blueprintImportSuccessOpen, setBlueprintImportSuccessOpen] = useState(false);
   const [blueprintImporting, setBlueprintImporting] = useState(false);
   const [blueprintPlan, setBlueprintPlan] = useState<{ target: string; json: string; hash: string; actions: Array<{ action: string; resource: string; detail: string }> } | null>(null);
+  const [templateSetupSuccess, setTemplateSetupSuccess] = useState<{ name: string; table: string } | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [templateTable, setTemplateTable] = useState("");
   const [templatePath, setTemplatePath] = useState("");
@@ -531,8 +532,16 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (!response.success) throw new Error(tr("msg-the-template-was-refused"));
       const root = (response.tables ?? []).find((generated: any) => !(generated.collection_path ?? generated.collectionPath));
       const rootTable = root?.table_name ?? root?.tableName ?? templateMapping.inputTableName;
-      setOk(tr("msg-invoice-template-tables-generated"));
-      setTemplateMapping(null);
+      setTemplateSetupSuccess({ name: templateMapping.templateName, table: rootTable });
+      setTemplateName("");
+      setTemplateTable("");
+      setTemplatePath("");
+      setTemplateSource("");
+      setImportedTemplateFields([]);
+      setTemplateCompilerVersion("");
+      setTemplateSampleJson("");
+      setSelectedCatalogueTemplateName("");
+      clearTemplatePreview();
       await loadInvoiceCatalogue();
       if (rootTable) ws.setSelectedTable(rootTable, profile);
     } catch (cause: any) {
@@ -3104,6 +3113,21 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           )}
         </TabsContent>
       </Tabs>
+      <Dialog open={templateSetupSuccess !== null} onOpenChange={(open) => { if (!open) setTemplateSetupSuccess(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-success-text" />
+              {tr("invoice-setup-success-title")}
+            </DialogTitle>
+            <DialogDescription>
+              {tr("invoice-setup-success-description", { name: templateSetupSuccess?.name ?? "", table: templateSetupSuccess?.table ?? "" })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter showCloseButton />
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={blueprintImportSuccessOpen} onOpenChange={(open) => {
         setBlueprintImportSuccessOpen(open);
         if (!open) {

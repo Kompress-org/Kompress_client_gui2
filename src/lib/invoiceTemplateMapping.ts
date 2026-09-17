@@ -153,6 +153,18 @@ export function createSourceMappedInvoiceDraft(
     binding.sourceTableName = source.name;
     binding.sourceColumnName = column.name;
   }
+  for (const binding of draft.bindings) {
+    if (binding.columnId) continue;
+    const table = draft.tables.find((candidate) => candidate.scope === binding.scope)!;
+    const relativePath = binding.scope ? binding.fieldPath.slice(binding.scope.length + 1) : binding.fieldPath;
+    const used = new Set(table.columns.map((column) => column.name));
+    let name = relativePath;
+    let suffix = 2;
+    while (used.has(name)) name = `${relativePath}_${suffix++}`;
+    const id = `${binding.scope}:local:${binding.fieldPath}`;
+    table.columns.push({ id, name, fieldType: "text", currency: "", required: false, indexed: false, quantityLedger: false, booleanLedger: 0, rounded: false, parentLink: false });
+    binding.columnId = id;
+  }
   return draft;
 }
 

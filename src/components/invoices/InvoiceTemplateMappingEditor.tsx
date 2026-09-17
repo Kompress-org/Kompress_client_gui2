@@ -124,6 +124,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
   }
 
   function selectFieldSource(fieldPath: string, sourceTableName: string, sourceColumnName?: string) {
+    if (sourceTableName === "__unassigned__") sourceTableName = "__local__";
     setDraft((current) => {
       const binding = current.bindings.find((candidate) => candidate.fieldPath === fieldPath);
       const table = current.tables.find((candidate) => candidate.scope === binding?.scope);
@@ -190,6 +191,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">{tr("invoice-mapping-drag-help")}</p>
+        <p className="text-sm text-muted-foreground">{tr("invoice-mapping-empty-help")}</p>
         <div className="flex flex-wrap gap-2" aria-live="polite">
           <Badge variant="secondary">{tr("invoice-mapping-mapped-count", { count: mappedCount })}</Badge>
           <Badge variant="outline">{tr("invoice-mapping-new-count", { count: localCount })}</Badge>
@@ -201,8 +203,6 @@ export function InvoiceTemplateMappingEditor(props: Props) {
             <div className="space-y-1">
               {draft.tables.map((table) => {
                 const allFields = draft.bindings.filter((binding) => binding.scope === table.scope);
-                const sourceColumnIds = new Set(allFields.filter((binding) => binding.sourceTableName).map((binding) => binding.columnId));
-                const regularColumns = table.columns.filter((column) => !column.parentLink && baseType(column.fieldType) !== "accounting");
                 const hasAccounting = table.columns.some((column) => baseType(column.fieldType) === "accounting");
                 return (
                   <div key={table.scope || "root"} className="space-y-1">
@@ -210,8 +210,6 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                       {table.scope ? tr("invoice-mapping-items-group", { scope: table.scope }) : tr("invoice-mapping-header-group")}
                     </h4>
                     {allFields.map((binding) => {
-                      const local = !binding.sourceTableName && (!!binding.columnId || !!binding.accountingRole);
-                      const columnValue = binding.accountingRole ? `accounting:${binding.accountingRole}` : binding.columnId ? `column:${binding.columnId}` : "unassigned";
                       const mapped = !!binding.sourceTableName && !!binding.sourceColumnName;
                       const sources = props.sourceTables.filter((candidate) => candidate.name !== table.tableName && (candidate.name === sourceTableName || candidate.name === binding.sourceTableName));
                       const sourceOptions = sources.flatMap((candidate) => candidate.columns.map((column) => ({ table: candidate.name, column: column.name })));
@@ -230,7 +228,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                             if (!props.busy && draggedSource) selectFieldSource(binding.fieldPath, draggedSource.table, draggedSource.column);
                             setDraggedSource(null);
                           }}
-                          className={`${mappingStyles.destinationRow} ${mapped || local ? "border-primary/50" : ""}`}
+                          className={`${mappingStyles.destinationRow} ${mapped || binding.accountingRole ? "border-primary/50" : ""}`}
                         >
                           <button
                             type="button"
@@ -244,26 +242,21 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                           </button>
                           <div className="flex min-w-0 items-center gap-2">
                             <Select
-                              value={mapped ? `source:${selectedOption}` : local ? columnValue : "unassigned"}
+                              value={mapped ? `source:${selectedOption}` : binding.accountingRole ? `accounting:${binding.accountingRole}` : ""}
                               disabled={props.busy}
                               onValueChange={(value) => {
                                 if (value.startsWith("source:")) {
                                   const source = sourceOptions[Number(value.slice(7))];
                                   if (source) selectFieldSource(binding.fieldPath, source.table, source.column);
-                                } else if (value === "new") selectFieldSource(binding.fieldPath, "__local__");
-                                else if (value === "unassigned") selectFieldSource(binding.fieldPath, "__unassigned__");
+                                } else if (value === "unassigned") selectFieldSource(binding.fieldPath, "__unassigned__");
                                 else setBinding(binding.fieldPath, value);
                               }}
                             >
                               <SelectTrigger className={mappingStyles.select} aria-label={`${binding.fieldPath}: ${tr("invoice-mapping-source-column")}`}><SelectValue /></SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="unassigned">{tr("invoice-mapping-drop-column")}</SelectItem>
-                                <SelectItem value="new">{tr("invoice-mapping-local-source")}</SelectItem>
+                                <SelectItem value="unassigned">{tr("invoice-mapping-manual-entry")}</SelectItem>
                                 {sourceOptions.map((source, index) => (
                                   <SelectItem key={`${source.table}:${source.column}`} value={`source:${index}`}>{source.table}.{source.column}</SelectItem>
-                                ))}
-                                {regularColumns.filter((column) => !sourceColumnIds.has(column.id)).map((column) => (
-                                  <SelectItem key={column.id} value={`column:${column.id}`}>{column.name || tr("invoice-mapping-unnamed-column")}</SelectItem>
                                 ))}
                                 {hasAccounting && ACCOUNTING_ROLES.map((role) => (
                                   <SelectItem key={role.value} value={`accounting:${role.value}`}>{`ACCOUNTING · ${role.name}`}</SelectItem>
@@ -278,7 +271,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                             className="h-8 w-8"
                             title={tr("invoice-mapping-clear-field")}
                             aria-label={tr("invoice-mapping-clear-field")}
-                            disabled={props.busy || (!mapped && !local)}
+                            disabled={props.busy || (!mapped && !binding.accountingRole)}
                             onClick={() => selectFieldSource(binding.fieldPath, "__unassigned__")}
                           >
                             <X className="h-3.5 w-3.5" />
