@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountingLocation, accountingRecordScope, accountingTables, accountingView, accountContains, isBalanced, journalSources, transferBlock } from "./accountingWorkspace.ts";
-import { PERIOD_CLOSED, PERIOD_OPEN, PERIOD_YEAR, type AccountingPeriod } from "./accounting.ts";
+import { accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingRecordScope, accountingTables, accountingView, accountContains, isBalanced, journalSources, profilePeriod, postingDateIssue, transferBlock } from "./accountingWorkspace.ts";
+import { PERIOD_CLOSED, PERIOD_OPEN, PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "./accounting.ts";
 
 const period = (id: string, profile: string, status: number, previous = "0"): AccountingPeriod => ({ id, profile_name: profile, status, previous_period_id: previous, period_type: PERIOD_YEAR, period_start: "2027-01-01", period_end: "2027-12-31", closed_at: "", closed_by_user_id: "" });
 
@@ -83,4 +83,55 @@ test("accounting record tabs keep different target periods separate from ordinar
   assert.notEqual(accountingRecordScope(context), accountingRecordScope());
   assert.notEqual(accountingRecordScope(context), accountingRecordScope({ ...context, periodId: "21" }));
   assert.equal(accountingRecordScope(context), accountingRecordScope({ ...context, view: "periods" }));
+});
+
+test("a profile resolves one period without selecting a newest period or guessing a range", () => {
+  const january = { ...period("1", "January books", PERIOD_OPEN), period_end: "2027-01-31" };
+  assert.deepEqual(profilePeriod([]), { kind: "missing" });
+  assert.deepEqual(profilePeriod([january]), { kind: "configured", period: january });
+  assert.deepEqual(profilePeriod([january, period("2", "January books", PERIOD_CLOSED)]), { kind: "conflict" });
+});
+
+test("posting dates use the profile range independently of when work is entered", () => {
+  const january = { ...period("1", "January", PERIOD_OPEN), period_start: "2001-01-01", period_end: "2001-01-31" };
+  assert.equal(postingDateIssue("2001-01-01", january), null);
+  assert.equal(postingDateIssue("2001-01-20", january), null);
+  assert.equal(postingDateIssue("2001-01-31", january), null);
+  assert.equal(postingDateIssue("2001-05-20", january), "outside");
+  assert.equal(postingDateIssue("2000-12-31", january), "outside");
+  assert.equal(postingDateIssue("", january), "required");
+  assert.equal(postingDateIssue("2001-02-29", january), "invalid");
+  assert.equal(postingDateIssue("20/01/2001", january), "invalid");
+});
+
+test("the accounting date is identified by its binding, leaving other document dates alone", () => {
+  const tables = accountingTables({ tables: [{ name: "Any postings", columns: [
+    { name: "Due date", field_type: "date" },
+    { name: "My posting day", field_type: "date" },
+    { name: "Document", field_type: "text" },
+  ], column_behaviors: { "My posting day": { generated_from: "accounting" }, Document: { generated_from: "accounting" } } }] }, "January");
+  assert.equal(tables[0].accountingDateColumn, "My posting day");
+});
+
+test("annual setup previews twelve months from the chosen start without assuming January", () => {
+  assert.equal(accountingPeriodEnd(PERIOD_YEAR, "2026-01-01"), "2026-12-31");
+  assert.equal(accountingPeriodEnd(PERIOD_YEAR, "2026-04-01"), "2027-03-31");
+  assert.equal(accountingPeriodEnd(PERIOD_YEAR, "2023-03-01"), "2024-02-29");
+  assert.equal(accountingPeriodEnd(PERIOD_MONTH, "2024-02-01"), "2024-02-29");
+  assert.equal(accountingPeriodEnd(PERIOD_MONTH, "2026-12-01"), "2026-12-31");
+  assert.equal(accountingPeriodEnd(PERIOD_PARTIAL, "2026-04-15", "2026-12-31"), "2026-12-31");
+});
+
+test("setup cannot display a valid preview or enable saving with impossible dates", () => {
+  assert.equal(accountingPeriodEnd(PERIOD_YEAR, ""), null);
+  assert.equal(accountingPeriodEnd(PERIOD_YEAR, "2026-13-01"), null);
+  assert.equal(accountingPeriodEnd(PERIOD_YEAR, "2026-01-15"), null);
+  assert.equal(accountingPeriodEnd(PERIOD_PARTIAL, "2026-02-30", "2026-12-31"), null);
+  assert.equal(accountingPeriodEnd(PERIOD_PARTIAL, "2026-03-01", "2026-02-28"), null);
+  assert.equal(accountingPeriodEnd(999, "2026-01-01"), null);
+  assert.equal(accountingPeriodEnd(PERIOD_YEAR, "9999-04-01"), null);
+});
+
+test("the displayed accounting range preserves both years and calendar dates", () => {
+  assert.equal(accountingRangeLabel("2026-04-01", "2027-03-31", "en-GB"), "1 Apr 2026 – 31 Mar 2027");
 });

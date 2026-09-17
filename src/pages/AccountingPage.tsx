@@ -5,12 +5,13 @@ import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { ACCOUNTING_MODULE, FINANCIAL_REPORTS_MODULE, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { ConversionEvidence } from "@/components/modules/ConversionEvidence";
+import { ProfileAccountingPeriod } from "@/components/accounting/ProfileAccountingPeriod";
 import { AccountingJournal } from "@/components/accounting/AccountingJournal";
 import { OpeningBalanceReview, type TransferReview } from "@/components/accounting/OpeningBalanceReview";
 import { revaluationEntries, type Revaluation } from "@/lib/forms/revaluation";
 import { translateError, useTranslation } from "@/i18n";
-import { canClosePeriod, canReopenPeriod, newestPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, validPeriodInput, type AccountingPeriod, type JournalSummary, type OpeningBalanceResponse, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance } from "@/lib/accounting";
-import { accountingLocation, accountingTables, accountingView, periodLabel, type AccountingRecordContext, type AccountingSourceRecord, type AccountingTable, type AccountingView } from "@/lib/accountingWorkspace";
+import { canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type JournalSummary, type OpeningBalanceResponse, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance } from "@/lib/accounting";
+import { accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingTables, accountingView, periodLabel, profilePeriod, type AccountingRecordContext, type AccountingSourceRecord, type AccountingTable, type AccountingView } from "@/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/lib/accountingNavigation";
 import { canManage as canManageResource, canManageAccounting, canReadJournal, permitsTable, STRUCT_TABLE } from "@/lib/authz";
 import { useAuth, useWorkspace } from "@/stores/app";
@@ -81,7 +82,6 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
   const [params] = useSearchParams();
   const activeTab = accountingView(params.get("view"));
   const accountFilter = params.get("account") ?? "";
-  const [selectedPeriodId, setSelectedPeriodId] = useState(params.get("period") ?? "");
   const [periods, setPeriods] = useState<AccountingPeriod[]>([]);
   const [journals, setJournals] = useState<JournalSummary[]>([]);
   const [tables, setTables] = useState<AccountingTable[]>([]);
@@ -100,7 +100,9 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
   const moduleBlocked = moduleUnavailable(modules, ACCOUNTING_MODULE);
   const reportModuleBlocked = moduleUnavailable(modules, FINANCIAL_REPORTS_MODULE);
   const canManage = canManageAccounting(auth.permissions);
-  const selectedPeriod = periods.find((period) => period.id === selectedPeriodId);
+  const periodState = profilePeriod(periods);
+  const selectedPeriod = periodState.kind === "configured" ? periodState.period : undefined;
+  const selectedPeriodId = selectedPeriod?.id ?? "";
   const loadSequence = useRef(0);
   const [configureOpen, setConfigureOpen] = useState(false);
   const [periodType, setPeriodType] = useState(String(PERIOD_YEAR));
@@ -112,20 +114,12 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
   const [revaluationPreview, setRevaluationPreview] = useState<string | null>(null);
   const [revaluationRows, setRevaluationRows] = useState<Revaluation[]>([]);
   const [previewAttempt, setPreviewAttempt] = useState(0);
-  const periodFormValid = validPeriodInput(Number(periodType), periodStart, Number(periodType) === PERIOD_PARTIAL ? periodEnd : "");
+  const periodEndPreview = accountingPeriodEnd(Number(periodType), periodStart, periodEnd);
+  const periodFormValid = periodEndPreview !== null;
 
   function view(next: AccountingView, account = "", closing = false) {
     navigate(accountingLocation(profile, selectedPeriodId, next, account) + (closing ? "&closing=1" : ""));
   }
-  function selectPeriod(id: string, nextView = activeTab) {
-    setSelectedPeriodId(id);
-    setData(emptyData);
-    navigate(accountingLocation(profile, id, nextView));
-  }
-  useEffect(() => {
-    const requested = params.get("period");
-    if (requested && periods.some((period) => period.id === requested)) setSelectedPeriodId(requested);
-  }, [params, periods]);
 
   useEffect(() => {
     const sequence = ++loadSequence.current;
@@ -141,7 +135,6 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
       setApproval(nextApproval);
       setJournals(nextJournals);
       setTables(accountingTables(details, profile));
-      setSelectedPeriodId((current) => nextPeriods.some((period) => period.id === current) ? current : newestPeriod(nextPeriods.filter((period) => period.status === PERIOD_OPEN))?.id ?? newestPeriod(nextPeriods)?.id ?? "");
     }).catch((cause) => { if (sequence === loadSequence.current) setError(accountingError(cause)); })
       .finally(() => { if (sequence === loadSequence.current) setLoading(false); });
     return () => { loadSequence.current++; };
@@ -199,15 +192,13 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
   }, [confirmAction, previewAttempt]);
 
   async function openConfigure() {
-    const previous = newestPeriod(periods);
-    setPreviousPeriodId(previous?.id ?? "");
-    setPredecessorOptions(previous ? [previous] : []);
-    setPeriodStart(previous ? nextDate(previous.period_end) : "");
-    setPeriodEnd("");
-    setPeriodType(String(PERIOD_YEAR));
+    setPreviousPeriodId(selectedPeriod?.previous_period_id && selectedPeriod.previous_period_id !== "0" ? selectedPeriod.previous_period_id : "");
+    setPredecessorOptions(data.previous ? [data.previous] : []);
+    setPeriodStart(selectedPeriod?.period_start ?? "");
+    setPeriodEnd(selectedPeriod?.period_type === PERIOD_PARTIAL ? selectedPeriod.period_end : "");
+    setPeriodType(String(selectedPeriod?.period_type ?? PERIOD_YEAR));
     setError("");
     setConfigureOpen(true);
-    if (previous) return;
     try {
       const responses = await Promise.all(readableProfiles.filter((candidate) => candidate !== profile).map((candidate) => api.listAccountingPeriods(candidate)));
       const candidates = responses.flatMap((response) => response.periods ?? []);
@@ -226,7 +217,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
     setBusy(true); setError("");
     try {
       const created = await api.configureAccountingPeriod(profile, periodStart, previousPeriodId || null, Number(periodType), Number(periodType) === PERIOD_PARTIAL ? periodEnd : "");
-      setConfigureOpen(false); setSelectedPeriodId(created.id); setNotice(t("accounting-period-created")); setRevision((value) => value + 1);
+      setConfigureOpen(false); setNotice(t("accounting-period-created")); setRevision((value) => value + 1);
       navigate(accountingLocation(profile, created.id, "periods"));
     } catch (cause) { setError(accountingError(cause)); } finally { setBusy(false); }
   }
@@ -275,9 +266,9 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
     </div>
     {error && <Alert variant="destructive"><AlertTriangle className="h-4 w-4" /><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
     {notice && <Alert><CheckCircle2 className="h-4 w-4" /><AlertDescription className="flex items-center justify-between gap-2">{notice}<Button variant="ghost" size="xs" onClick={() => setNotice("")}>{t("common-dismiss")}</Button></AlertDescription></Alert>}
-    {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <p role="status" className="flex items-center gap-2 p-8"><Loader2 className="h-4 w-4 animate-spin" />{t("accounting-loading")}</p> : !profileLoaded ? <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>{t("common-refresh")}</Button> : <>
+    {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <p role="status" className="flex items-center gap-2 p-8"><Loader2 className="h-4 w-4 animate-spin" />{t("accounting-loading")}</p> : !profileLoaded ? <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>{t("common-refresh")}</Button> : periodState.kind === "conflict" ? <Alert variant="destructive"><AlertDescription>{t("accounting-period-conflict")}</AlertDescription></Alert> : <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-4">
-        <div className="flex flex-wrap items-center gap-3">{periods.length > 1 ? <div className="grid gap-1"><Label htmlFor="accounting-period">{t("accounting-selected-period")}</Label><Select value={selectedPeriodId} onValueChange={(id) => selectPeriod(id)} disabled={busy}><SelectTrigger id="accounting-period" className="w-80"><SelectValue /></SelectTrigger><SelectContent>{periods.map((period) => <SelectItem key={period.id} value={period.id}>{period.period_start} – {period.period_end}</SelectItem>)}</SelectContent></Select></div> : <span className="font-medium">{selectedPeriod ? `${selectedPeriod.period_start} – ${selectedPeriod.period_end}` : t("accounting-no-periods")}</span>}{selectedPeriod && <Badge variant="outline">{t(selectedPeriod.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</Badge>}{approval.approved && <Badge variant="secondary">{t("accounting-approved")}</Badge>}</div>
+        {selectedPeriod ? <ProfileAccountingPeriod period={selectedPeriod} approved={approval.approved} /> : <span className="font-medium">{t("accounting-no-periods")}</span>}
         {posting && <Button variant="outline" onClick={() => openRecords(posting.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: activeTab })}>{t("accounting-open-postings-records")}</Button>}
       </div>
       <Tabs value={activeTab} onValueChange={(value) => view(accountingView(value))}>
@@ -304,9 +295,10 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
           </>}
         </TabsContent>
         <TabsContent value="periods" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accounting-periods-closing")}</h2><p className="text-sm text-muted-foreground">{t("accounting-period-management-help")}</p></div>{canManage && !approval.approved && <Button disabled={busy} onClick={() => void openConfigure()}>{t("accounting-create-period")}</Button>}</div>
-          {periods.length === 0 ? <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /> : <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead>{t("accounting-range")}</TableHead><TableHead>{t("accounting-status")}</TableHead><TableHead>{t("accounting-closed-by")}</TableHead><TableHead>{t("common-actions")}</TableHead></TableRow></TableHeader><TableBody>{periods.map((period) => <TableRow key={period.id} className={period.id === selectedPeriodId ? "bg-muted/50" : undefined}><TableCell>{period.period_start} – {period.period_end}</TableCell><TableCell>{t(period.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</TableCell><TableCell>{formatDateTime(period.closed_at, language)}{period.closed_by_user_id && <div className="text-xs text-muted-foreground">{period.closed_by_user_id}</div>}</TableCell><TableCell><Button variant="link" disabled={busy} onClick={() => selectPeriod(period.id, "periods")}>{t("accounting-review")}</Button></TableCell></TableRow>)}</TableBody></Table></div>}
-          {selectedPeriod && <Card><CardHeader><CardTitle>{selectedPeriod.period_start} – {selectedPeriod.period_end}</CardTitle><CardDescription>{t("accounting-close-workflow-help")}</CardDescription></CardHeader><CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accounting-periods-closing")}</h2><p className="text-sm text-muted-foreground">{t("accounting-period-management-help")}</p></div>{canManage && !approval.approved && (!selectedPeriod || (selectedPeriod.status === PERIOD_OPEN && journals.length === 0)) && <Button variant="outline" disabled={busy} onClick={() => void openConfigure()}>{t(selectedPeriod ? "accounting-edit-profile-dates" : "accounting-create-period")}</Button>}</div>
+          {!selectedPeriod && <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
+          {selectedPeriod && <p className="text-sm text-muted-foreground">{t("accounting-dates-protection")}</p>}
+          {selectedPeriod && <Card><CardHeader><CardTitle>{selectedPeriod.profile_name}</CardTitle><CardDescription>{t("accounting-close-workflow-help")}</CardDescription></CardHeader><CardContent className="space-y-4">
             {reportLoading ? <p role="status">{t("accounting-loading")}</p> : <>
               {data.previous && <p className="text-sm">{t("accounting-previous")}: {periodLabel(data.previous)} · {t(data.previous.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>}
               {data.previousError && <Alert variant="destructive"><AlertDescription>{data.previousError}</AlertDescription></Alert>}
@@ -340,17 +332,18 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={String(PERIOD_MONTH)}>{t("accounting-type-month")}</SelectItem>
                   <SelectItem value={String(PERIOD_YEAR)}>{t("accounting-type-year")}</SelectItem>
+                  <SelectItem value={String(PERIOD_MONTH)}>{t("accounting-type-month")}</SelectItem>
                   <SelectItem value={String(PERIOD_PARTIAL)}>{t("accounting-type-partial")}</SelectItem>
                 </SelectContent>
               </Select>
+              {Number(periodType) === PERIOD_YEAR && <p className="text-xs text-muted-foreground">{t("accounting-year-length-help")}</p>}
             </div>
             <div className="grid gap-2">
               <Label>{t("accounting-previous")}</Label>
               <Select
                 value={previousPeriodId || "__none"}
-                disabled={periods.length > 0}
+                disabled={busy}
                 onValueChange={selectPreviousPeriod}
               >
                 <SelectTrigger>
@@ -383,6 +376,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                 {t(Number(periodType) === PERIOD_PARTIAL ? "accounting-partial-start-help" : "accounting-start-help")}
               </p>
             </div>
+            {Number(periodType) !== PERIOD_PARTIAL && <div className="grid gap-2"><Label htmlFor="accounting-derived-end">{t("accounting-end")}</Label><Input id="accounting-derived-end" type="date" value={periodEndPreview ?? ""} readOnly /><p className="text-xs text-muted-foreground">{t("accounting-derived-end-help")}</p></div>}
             {Number(periodType) === PERIOD_PARTIAL && (
               <div className="grid gap-2">
                 <Label htmlFor="accounting-period-end">{t("accounting-end")}</Label>
@@ -395,6 +389,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                 />
               </div>
             )}
+            {periodEndPreview && <div className="rounded-md border bg-muted/20 p-3 text-sm" aria-live="polite"><p className="font-medium">{profile}</p><p>{accountingRangeLabel(periodStart, periodEndPreview, language)}</p></div>}
           </div>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setConfigureOpen(false)}>
@@ -402,7 +397,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
             </Button>
             <Button disabled={busy || !periodFormValid} onClick={() => void configurePeriod()}>
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t("accounting-create-period")}
+              {t("common-save")}
             </Button>
           </DialogFooter>
         </DialogContent>
