@@ -1,0 +1,30 @@
+{
+  "cislo_zakazky": "1508",
+  "cislo_faktury": "TEST-1508",
+  "datum": "2026-09-17",
+  "obsah": "Skúška faktúry s dvoma položkami",
+  "customer": {
+    "name": "Testovací odberateľ",
+    "street": "Testovacia 1",
+    "postal_code": "811 01",
+    "city": "Bratislava",
+    "ico": "TEST"
+  },
+  "items": [
+    {
+      "product": { "name": "Testovací tovar A", "code": "A001" },
+      "pocet_mj": 2,
+      "jpc": 10,
+      "dph_percent": 0,
+      "suma": 20
+    },
+    {
+      "product": { "name": "Testovací tovar B", "code": "B001" },
+      "pocet_mj": 3,
+      "jpc": 5,
+      "dph_percent": 0,
+      "suma": 15
+    }
+  ],
+  "celkom": 35
+}
