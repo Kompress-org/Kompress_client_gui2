@@ -26,6 +26,7 @@ export type FieldDefinition = {
   dataType: string;
   isLink: boolean;
   isAccountPath?: boolean;
+  accountPathEncoding?: import("./accountPathEncoding").AccountPathEncoding;
   isComputed: boolean;
   linkTargetTable?: string;
   linkDisplayColumns?: string[];

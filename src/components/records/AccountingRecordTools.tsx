@@ -1,0 +1,182 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api } from "@/api/tauri";
+import { useTranslation, translateError } from "@/i18n";
+import { canManageAccounting, permissionsPermit, permitsTable } from "@/lib/authz";
+import { PERIOD_OPEN, type AccountingPeriod, type OpeningBalanceResponse, type ProfileApproval } from "@/lib/accounting";
+import { accountingLocation, isBalanced, journalSources, periodLabel, transferBlock, type AccountingRecordContext, type AccountingTable } from "@/lib/accountingWorkspace";
+import { openAccountingRecords } from "@/lib/accountingNavigation";
+import { normalizeJournalResponse, type JournalPreview } from "@/lib/forms/journalPreview";
+import { useAuth } from "@/stores/app";
+import { AccountPathInput } from "@/components/records/AccountPathInput";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+type Action = { kind: "generate" } | { kind: "close-journal" } | { kind: "reopen-journal" } | { kind: "remove-assignment"; account: string };
+const emptyOpening: OpeningBalanceResponse = { mappings: [], unmapped_source_balances: [], unmapped_source_denomination_balances: [] };
+
+export function AccountingRecordTools({ profile, table, role, context, journalId, rowRevision, disabled, onBusyChange, onReload, onPeriodChange, onReturn }: {
+  profile: string;
+  table: string;
+  role?: AccountingTable;
+  context?: AccountingRecordContext;
+  journalId: string | null;
+  rowRevision: number;
+  disabled: boolean;
+  onBusyChange: (busy: boolean) => void;
+  onReload: (id?: string) => Promise<void>;
+  onReturn: (path: string) => void;
+  onPeriodChange: (periodId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const [periods, setPeriods] = useState<AccountingPeriod[]>([]);
+  const [periodId, setPeriodId] = useState(context?.periodId ?? "");
+  const [previous, setPrevious] = useState<AccountingPeriod>();
+  const [opening, setOpening] = useState<OpeningBalanceResponse>(emptyOpening);
+  const [approval, setApproval] = useState<ProfileApproval>();
+  const [journal, setJournal] = useState<JournalPreview | null>(null);
+  const [rowIds, setRowIds] = useState<string[]>([]);
+  const [rowCount, setRowCount] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [journalLoading, setJournalLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [journalError, setJournalError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const [sourceAccount, setSourceAccount] = useState(context?.kind === "assignments" ? context.sourceAccount ?? "" : "");
+  const [targetAccount, setTargetAccount] = useState("");
+  const [action, setAction] = useState<Action | null>(null);
+  const hasPeriodTools = role?.kind === "transfer" || role?.kind === "catalog";
+  const period = periods.find((candidate) => candidate.id === periodId);
+  const canManage = canManageAccounting(auth.permissions);
+  const canGenerate = permissionsPermit(auth.permissions, `journal:${profile}`, "insert");
+  const canEditAssignments = canManage && period?.status === PERIOD_OPEN && !!previous && approval?.approved === false;
+  const generationBlock = transferBlock(period, previous, rowCount > 0, canGenerate);
+  const blockCopy = generationBlock === "no-predecessor" ? "accounting-transfer-no-predecessor"
+    : generationBlock === "target-closed" ? "accounting-transfer-target-closed"
+      : generationBlock === "source-unavailable" ? "accounting-source-unavailable"
+        : generationBlock === "source-open" ? "accounting-transfer-source-open"
+          : generationBlock === "already-generated" ? "accounting-transfer-already-generated"
+            : generationBlock === "permission" ? "accounting-transfer-no-insert" : null;
+
+  useEffect(() => { setAction(null); }, [periodId, journalId]);
+  useEffect(() => {
+    if (context?.periodId) setPeriodId(context.periodId);
+    if (context?.kind === "assignments") setSourceAccount(context.sourceAccount ?? "");
+  }, [context]);
+  useEffect(() => {
+    let cancelled = false;
+    if (!hasPeriodTools) return;
+    setLoading(true); setError(""); setPrevious(undefined); setOpening(emptyOpening); setRowIds([]); setRowCount(0);
+    void (async () => {
+      const [response, nextApproval] = await Promise.all([api.listAccountingPeriods(profile), api.getProfileApproval(profile)]);
+      const nextPeriods = response.periods ?? [];
+      const target = nextPeriods.find((candidate) => candidate.id === periodId);
+      if (!target) {
+        if (!cancelled) { setPeriods(nextPeriods); setApproval(nextApproval); if (!periodId && nextPeriods.length === 1) setPeriodId(nextPeriods[0].id); }
+        return;
+      }
+      const [nextPrevious, nextOpening, transfer] = await Promise.all([
+        target.previous_period_id && target.previous_period_id !== "0" ? api.getAccountingPeriod(target.previous_period_id) : Promise.resolve(undefined),
+        role?.kind === "catalog" ? api.listOpeningBalanceAccounts(target.id) : Promise.resolve(emptyOpening),
+        role?.kind === "transfer" && role.targetPeriodColumn ? api.searchTableByColumn(profile, table, role.targetPeriodColumn, target.id, 500) : Promise.resolve(null),
+      ]);
+      if (cancelled) return;
+      setPeriods(nextPeriods); setApproval(nextApproval); setPrevious(nextPrevious); setOpening(nextOpening);
+      setRowIds((transfer?.hits ?? []).map((hit) => String(hit.id))); setRowCount(transfer?.total_count ?? 0);
+    })().catch((cause) => { if (!cancelled) setError(translateError(cause)); }).finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [profile, table, role, hasPeriodTools, periodId, refresh, rowRevision]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setJournal(null); setJournalError(""); setJournalLoading(!!journalId);
+    if (journalId) void api.getJournal(profile, journalId).then((response) => { if (!cancelled) setJournal(normalizeJournalResponse(response)); })
+      .catch((cause) => { if (!cancelled) setJournalError(translateError(cause)); })
+      .finally(() => { if (!cancelled) setJournalLoading(false); });
+    return () => { cancelled = true; };
+  }, [profile, journalId, rowRevision, refresh]);
+
+  async function perform() {
+    if (!action || disabled) return;
+    onBusyChange(true); setError(""); setNotice("");
+    try {
+      if (action.kind === "generate") {
+        if (!period || !previous || generationBlock || !role?.targetPeriodColumn) return;
+        const result = await api.generateAccountingTransfer(profile, table, previous.id, period.id);
+        setNotice(t("accounting-transfer-generated", { count: result.generated_row_count }));
+        const response = await api.searchTableByColumn(profile, table, role.targetPeriodColumn, period.id, 1);
+        await onReload(response.hits?.[0] ? String(response.hits[0].id) : undefined);
+      } else if (action.kind === "remove-assignment") {
+        if (!period || !canEditAssignments) return;
+        await api.unmapOpeningBalanceAccount(period.id, action.account);
+        setNotice(t("accounting-mapping-removed"));
+      } else {
+        if (!journal) return;
+        if (action.kind === "close-journal") await api.closeJournal(profile, journal.id);
+        else await api.reopenJournal(profile, journal.id);
+        await onReload();
+      }
+      setAction(null); setRefresh((value) => value + 1);
+    } catch (cause) { setError(translateError(cause)); } finally { onBusyChange(false); }
+  }
+  async function assign() {
+    if (!period || !canEditAssignments || disabled || !sourceAccount.trim() || !targetAccount.trim()) return;
+    onBusyChange(true); setError("");
+    try {
+      await api.mapOpeningBalanceAccount(period.id, sourceAccount.trim(), targetAccount.trim());
+      setSourceAccount(""); setTargetAccount(""); setNotice(t("accounting-mapping-saved")); setRefresh((value) => value + 1);
+    } catch (cause) { setError(translateError(cause)); } finally { onBusyChange(false); }
+  }
+  function openSource(source: { table: string; id: string }) {
+    if (!journal || !permitsTable(auth.permissions, profile, source.table, "read")) return;
+    const nextContext: AccountingRecordContext = { kind: "journal", returnProfile: context?.returnProfile ?? profile, periodId: context?.periodId ?? periodId, view: "journal", account: context?.account, closing: context?.closing, journalId: journal.id, sources: journalSources(journal.lines) };
+    if (openAccountingRecords(profile, source.table, nextContext, source.id)) navigate("/record?view=form");
+  }
+  if (!context && !hasPeriodTools && !journalId) return null;
+  return <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="text-sm font-medium">{t("accounting-title")}</span>
+      <div className="flex flex-wrap gap-2"><Button variant="ghost" size="sm" disabled={disabled || loading || journalLoading} onClick={() => setRefresh((value) => value + 1)}>{t("common-refresh")}</Button><Button variant="outline" size="sm" onClick={() => onReturn(accountingLocation(context?.returnProfile ?? profile, context?.periodId ?? periodId, context?.view ?? "journal", context?.account, context?.closing, context?.kind === "journal" ? context.journalId : ""))}>{t("accounting-back")}</Button></div>
+    </div>
+    {notice && <p role="status" className="text-sm">{notice}</p>}
+    {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+    {journalError && <Alert variant="destructive"><AlertDescription>{journalError}</AlertDescription></Alert>}
+    {journalLoading && <p role="status" className="text-sm">{t("accounting-loading")}</p>}
+    {journal && <div className="space-y-2">
+      <p className="text-sm font-medium">{journal.name} · {t(journal.closed ? "accounting-closed" : "accounting-open")}</p>
+      <p className="text-sm">{t("accounting-debit")}: {journal.totalDebit} {journal.currency} · {t("accounting-credit")}: {journal.totalCredit} {journal.currency}</p>
+      {!isBalanced(journal.balance) && <p className="text-sm text-destructive">{t("accounting-journal-difference", { amount: journal.balance, currency: journal.currency })}</p>}
+      <div className="flex flex-wrap gap-2">{journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}</div>
+      {permissionsPermit(auth.permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
+    </div>}
+    {hasPeriodTools && <details open={role?.kind === "transfer" || context?.kind === "assignments" ? true : undefined}>
+      <summary className="cursor-pointer text-sm font-medium">{t(role?.kind === "transfer" ? "accounting-prepare-opening" : "accounting-mappings")}</summary>
+      <div className="mt-3 space-y-3">
+        <div className="grid gap-1"><Label htmlFor={`record-accounting-period-${table}`}>{t("accounting-target-period")}</Label><Select value={periodId} onValueChange={(id) => { setPeriodId(id); onPeriodChange(id); }} disabled={disabled || loading}><SelectTrigger id={`record-accounting-period-${table}`} className="w-full sm:w-96"><SelectValue placeholder={t("accounting-select-period")} /></SelectTrigger><SelectContent>{periods.map((candidate) => <SelectItem key={candidate.id} value={candidate.id}>{periodLabel(candidate)}</SelectItem>)}</SelectContent></Select></div>
+        {loading ? <p role="status" className="text-sm">{t("accounting-loading")}</p> : <>
+          {previous && <p className="text-sm">{t("accounting-source-period")}: {periodLabel(previous)}</p>}
+          {role?.kind === "transfer" ? <>
+            <p className="text-sm text-muted-foreground">{t("accounting-record-transfer-help")}</p>
+            {blockCopy && <p className="text-sm">{t(blockCopy)}</p>}
+            {!role.targetPeriodColumn && <p className="text-sm text-destructive">{t("accounting-transfer-metadata-missing")}</p>}
+            <Button disabled={disabled || !!error || !!generationBlock || approval?.approved !== false || !role.targetPeriodColumn} onClick={() => setAction({ kind: "generate" })}>{t("accounting-prepare-opening")}</Button>
+            {rowIds.length > 0 && <div className="flex flex-wrap items-center gap-2"><Label>{t("accounting-transfer-records")}</Label><Select value="" onValueChange={(id) => void onReload(id)} disabled={disabled}><SelectTrigger className="w-52"><SelectValue placeholder={t("accounting-select-transfer-record")} /></SelectTrigger><SelectContent>{rowIds.map((id) => <SelectItem key={id} value={id}>{t("accounting-record-number", { id })}</SelectItem>)}</SelectContent></Select><span className="text-xs text-muted-foreground">{t("accounting-preview-limit", { shown: rowIds.length, total: rowCount })}</span></div>}
+          </> : <>
+            <p className="text-sm text-muted-foreground">{t("accounting-record-assignments-help")}</p>
+            {opening.mappings.map((mapping) => <div key={mapping.target_account} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"><span>{mapping.source_profile_name} / {mapping.source_account} → {mapping.target_account} · {mapping.opening_balance} {mapping.currency}</span>{canEditAssignments && <Button variant="ghost" size="sm" disabled={disabled || !!error} onClick={() => setAction({ kind: "remove-assignment", account: mapping.target_account })}>{t("common-remove")}</Button>}</div>)}
+            {canEditAssignments ? <div className="flex flex-wrap items-end gap-3"><div className="grid gap-1"><Label>{t("accounting-source-account")}</Label><AccountPathInput profile={previous!.profile_name} value={sourceAccount} onChange={setSourceAccount} /></div><div className="grid gap-1"><Label>{t("accounting-target-account")}</Label><AccountPathInput profile={profile} value={targetAccount} onChange={setTargetAccount} /></div><Button disabled={disabled || !!error || !sourceAccount.trim() || !targetAccount.trim()} onClick={() => void assign()}>{t("common-save")}</Button></div>
+              : <p className="text-sm text-muted-foreground">{t(!period ? "accounting-select-period" : !previous ? "accounting-transfer-no-predecessor" : !canManage ? "accounting-manage-permission" : "accounting-transfer-target-closed")}</p>}
+          </>}
+        </>}
+      </div>
+    </details>}
+    {disabled && <p className="text-xs text-muted-foreground">{t("accounting-record-finish-edit")}</p>}
+    <Dialog open={action !== null} onOpenChange={(open) => { if (!open && !disabled) setAction(null); }}><DialogContent><DialogHeader><DialogTitle>{t(action?.kind === "generate" ? "accounting-generate-confirm-title" : action?.kind === "remove-assignment" ? "accounting-unmap-confirm-title" : action?.kind === "reopen-journal" ? "accounting-reopen-journal" : "accounting-close-journal")}</DialogTitle><DialogDescription>{action?.kind === "generate" ? t("accounting-generate-confirm", { table }) : action?.kind === "remove-assignment" ? t("accounting-unmap-confirm", { account: action.account }) : t("accounting-journal-operation-help")}</DialogDescription></DialogHeader>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<DialogFooter><Button variant="outline" disabled={disabled} onClick={() => setAction(null)}>{t("common-cancel")}</Button><Button disabled={disabled || loading} onClick={() => void perform()}>{t("accounting-confirm-action")}</Button></DialogFooter></DialogContent></Dialog>
+  </section>;
+}

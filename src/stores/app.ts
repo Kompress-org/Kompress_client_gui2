@@ -1,3 +1,4 @@
+import { accountingRecordScope, type AccountingRecordContext } from "@/lib/accountingWorkspace";
 import type { CarryMappings } from "@/lib/forms/carryMappings";
 import type { FormFilter } from "@/lib/forms/state";
 import { create } from "zustand";
@@ -80,9 +81,9 @@ type WorkspaceState = {
   setTables: (t: any[]) => void;
   setSelectedTable: (t: string, profile: string) => void;
   openExactRecord: (profile: string, table: string, id: unknown, version?: unknown) => boolean;
-  openRecordBuffer: (profile: string, table: string, newRecord?: boolean, initialCarry?: InitialCarry) => boolean;
+  openRecordBuffer: (profile: string, table: string, newRecord?: boolean, initialCarry?: InitialCarry, accountingContext?: AccountingRecordContext) => boolean;
   activateRecordBuffer: (key: string) => void;
-  updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord" | "saving" | "saveError">>) => void;
+  updateRecordBuffer: (key: string, update: Partial<Pick<RecordBuffer, "id" | "version" | "dirty" | "newRecord" | "saving" | "saveError" | "accountingContext">>) => void;
   closeRecordBuffer: (key: string) => void;
   clearRecordBuffers: () => void;
   resumeRecordBuffers: (serverId: string, username: string) => void;
@@ -95,6 +96,7 @@ type WorkspaceState = {
 export type InitialCarry = { mappings: CarryMappings; sources: Record<string, string>; filter: FormFilter | null };
 
 export type RecordBuffer = {
+  accountingContext?: AccountingRecordContext;
   initialCarry?: InitialCarry;
   key: string;
   draftId: string;
@@ -239,7 +241,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
     });
     return true;
   },
-  openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry) => {
+  openRecordBuffer: (selectedProfileForTable, selectedTable, newRecord = false, initialCarry, accountingContext) => {
     if (!selectedProfileForTable || !selectedTable) return false;
     wsPersist(WS_TABLE_KEY, selectedTable);
     wsPersist(WS_TABLE_PROFILE_KEY, selectedProfileForTable);
@@ -252,7 +254,8 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
       }
       const matching = !newRecord
         ? state.recordBuffers.filter((buffer) => buffer.profile === selectedProfileForTable
-          && buffer.table === selectedTable && !buffer.newRecord)
+          && buffer.table === selectedTable && !buffer.newRecord
+          && accountingRecordScope(buffer.accountingContext) === accountingRecordScope(accountingContext))
         : [];
       const existing = matching.find((buffer) => buffer.key === state.activeRecordBufferKey)
         ?? matching[matching.length - 1];
@@ -266,6 +269,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
         dirty: false,
         newRecord,
         ...(initialCarry ? { initialCarry } : {}),
+        ...(accountingContext ? { accountingContext } : {}),
         saving: false,
         saveError: "",
       };
