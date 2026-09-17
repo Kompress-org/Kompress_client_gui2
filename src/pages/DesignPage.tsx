@@ -536,9 +536,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       await loadInvoiceCatalogue();
       if (rootTable) ws.setSelectedTable(rootTable, profile);
     } catch (cause: any) {
-      const message = translateError(cause);
-      setError(message);
-      throw new Error(message);
+      throw new Error(translateError(cause));
     } finally {
       setBusy(false);
     }

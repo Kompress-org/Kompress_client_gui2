@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildInvoiceTemplateMapping, createInvoiceTemplateMapping } from "./invoiceTemplateMapping.ts";
+import { buildInvoiceTemplateMapping, createInvoiceTemplateMapping, createSourceMappedInvoiceDraft } from "./invoiceTemplateMapping.ts";
 
 test("creates nested table scopes and stable explicit field bindings", () => {
   const draft = createInvoiceTemplateMapping([
@@ -54,4 +54,30 @@ test("preserves broad column display names in table definitions and references",
   assert.deepEqual(payload.tables[0].definition.indexes, ["Číslo faktúry (€)"]);
   assert.deepEqual(payload.tables[0].definition.row_display_columns, ["Číslo faktúry (€)"]);
   assert.equal(payload.fieldBindings[0].column_name, "Číslo faktúry (€)");
+});
+
+
+test("automatically maps exact qualified sources and preserves dotted and spaced column names", () => {
+  const draft = createSourceMappedInvoiceDraft([
+    "adresar.Firma", "adresar.ICO", "TOVAR[].Skladova_karta.C.Karty", "TOVAR[].Skladova_karta.DPH %",
+  ], "Zakazka", [
+    { name: "adresar", columns: [{ name: "Firma", fieldType: "text" }, { name: "ICO", fieldType: "text" }] },
+    { name: "Skladova_karta", columns: [{ name: "C.Karty", fieldType: "text" }, { name: "DPH %", fieldType: "numeric" }] },
+  ]);
+  const payload = buildInvoiceTemplateMapping(draft, "demo", "Zakazka");
+  assert.deepEqual(payload.fieldBindings.map((binding) => binding.source_column_name), ["Firma", "ICO", "C.Karty", "DPH %"]);
+  assert.equal(draft.bindings[0].columnId, draft.bindings[1].columnId);
+  assert.equal(draft.bindings[2].columnId, draft.bindings[3].columnId);
+  assert.equal(draft.tables[0].columns.length, 1);
+  assert.equal(draft.tables[1].columns.length, 2);
+});
+
+test("leaves unqualified, missing, and ambiguous sources unresolved without creating local columns", () => {
+  const draft = createSourceMappedInvoiceDraft(["Datum", "adresar.Unknown", "adresar.ICO", "PocetMJ"], "Zakazka", [
+    { name: "adresar", columns: [{ name: "ICO", fieldType: "text" }] },
+    { name: "adresar", columns: [{ name: "ICO", fieldType: "text" }] },
+  ]);
+  assert.ok(draft.bindings.every((binding) => binding.columnId === null));
+  assert.equal(draft.tables[0].columns.length, 0);
+  assert.throws(() => buildInvoiceTemplateMapping(draft, "demo", "Zakazka"), /needs a column/);
 });

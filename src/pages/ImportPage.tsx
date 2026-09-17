@@ -1,3 +1,4 @@
+import { mappingStyles } from "@/lib/mappingStyles";
 import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -536,7 +537,7 @@ export default function ImportPage() {
                 </Button>
               </div>
               <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-                <section className="min-w-0 rounded-lg border p-2">
+                <section className={mappingStyles.panel}>
                   <div className="flex h-10 items-center justify-between gap-2">
                     <h3 className="font-semibold">{tr("import-csv-columns")}</h3>
                     <span className="text-xs text-muted-foreground">
@@ -556,7 +557,7 @@ export default function ImportPage() {
                           draggable
                           onClick={(event) => chooseSource(source.position, event)}
                           onDragStart={(event) => beginSourceDrag(source.position, event)}
-                          className={`flex h-11 w-full min-w-0 items-center gap-2 rounded-md border px-2 text-left ${selected
+                          className={`${mappingStyles.sourceRow} ${selected
                             ? "border-primary bg-primary/10"
                             : target ? "border-success/60 bg-success/5" : "hover:bg-muted"}`}
                         >
@@ -582,7 +583,7 @@ export default function ImportPage() {
                     })}
                   </div>
                 </section>
-                <section className="min-w-0 rounded-lg border p-2">
+                <section className={mappingStyles.panel}>
                   <div className="flex h-10 items-center">
                     <h3 className="font-semibold">{tr("import-table-columns")}</h3>
                   </div>
@@ -595,7 +596,7 @@ export default function ImportPage() {
                           onClick={() => assignSources(orderedSelectedSources, index)}
                           onDragOver={allowSourceDrop}
                           onDrop={(event) => dropSources(event, index)}
-                          className={`grid min-h-11 min-w-0 grid-cols-[minmax(0,.6fr)_minmax(0,1.4fr)_2rem] items-center gap-2 rounded-md border px-2 py-1 ${chosen ? "border-primary/50" : ""}`}
+                          className={`${mappingStyles.destinationRow} ${chosen ? "border-primary/50" : ""}`}
                         >
                           <div className="min-w-0">
                             <div className="flex min-w-0 items-center gap-1">
@@ -632,7 +633,7 @@ export default function ImportPage() {
                               value={chosen == null ? "unmapped" : String(chosen)}
                               onValueChange={(value) => setDestination(destination.key, value)}
                             >
-                              <SelectTrigger className="h-8 min-w-0 flex-1 px-2 text-xs">
+                              <SelectTrigger className={mappingStyles.select}>
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -665,7 +666,7 @@ export default function ImportPage() {
                               <span className="truncate">{tr("import-default-value")}</span>
                             </label>
                             {defaults[destination.key] !== undefined && <Input
-                              className="h-8 min-w-0 flex-1 px-2 text-xs"
+                              className={mappingStyles.select}
                               aria-label={`${destination.name}: ${tr("import-default-value")}`}
                               placeholder={tr("import-default-value")}
                               value={defaults[destination.key] ?? ""}
@@ -680,7 +681,7 @@ export default function ImportPage() {
                                 onValueChange={(value) => changeLinkMatch(destination.key, value)}
                               >
                                 <SelectTrigger
-                                  className="h-8 min-w-0 flex-1 px-2 text-xs"
+                                  className={mappingStyles.select}
                                   aria-label={tr(destination.accountReference ? "import-account-match-mode" : "import-link-match-mode")}
                                 >
                                   <SelectValue />

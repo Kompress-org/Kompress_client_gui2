@@ -124,6 +124,38 @@ export function createInvoiceTemplateMapping(fieldPaths: string[], inputTableNam
   return { fieldPaths, tables, bindings };
 }
 
+export function createSourceMappedInvoiceDraft(
+  fieldPaths: string[],
+  inputTableName: string,
+  sources: Array<{ name: string; columns: Array<{ name: string; fieldType: string }> }>,
+): InvoiceTemplateMappingDraft {
+  const draft = createInvoiceTemplateMapping(fieldPaths, inputTableName);
+  for (const table of draft.tables) table.columns = table.columns.filter((column) => column.parentLink);
+  for (const binding of draft.bindings) {
+    binding.columnId = null;
+    const relativePath = binding.scope ? binding.fieldPath.slice(binding.scope.length + 1) : binding.fieldPath;
+    const matches = sources.flatMap((source) => {
+      const prefix = `${source.name}.`;
+      if (!relativePath.startsWith(prefix)) return [];
+      const columnName = relativePath.slice(prefix.length);
+      return source.columns.filter((column) => column.name === columnName).map((column) => ({ source, column }));
+    });
+    if (matches.length !== 1) continue;
+    const { source, column } = matches[0];
+    const table = draft.tables.find((candidate) => candidate.scope === binding.scope)!;
+    if (canonicalTableName(source.name) === canonicalTableName(table.tableName)) continue;
+    const linkId = `${binding.scope}:source:${source.name}:${source.name}`;
+    if (!table.columns.some((candidate) => candidate.id === linkId)) {
+      const name = uniqueName(`${source.name}_${source.name}`, new Set(table.columns.map((candidate) => candidate.name)));
+      table.columns.push({ id: linkId, name, fieldType: `link(${source.name})`, currency: "", required: true, indexed: false, quantityLedger: false, booleanLedger: 0, rounded: false, parentLink: false });
+    }
+    binding.columnId = linkId;
+    binding.sourceTableName = source.name;
+    binding.sourceColumnName = column.name;
+  }
+  return draft;
+}
+
 function parseAliases(value: string): any[] {
   return value.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
     const separator = line.indexOf("=");

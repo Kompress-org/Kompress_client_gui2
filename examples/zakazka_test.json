@@ -1,30 +1,66 @@
 {
-  "cislo_zakazky": "1508",
-  "cislo_faktury": "TEST-1508",
-  "datum": "2026-09-17",
-  "obsah": "Skúška faktúry s dvoma položkami",
-  "customer": {
-    "name": "Testovací odberateľ",
-    "street": "Testovacia 1",
-    "postal_code": "811 01",
-    "city": "Bratislava",
-    "ico": "TEST"
+  "C": {
+    "Zakazky": "1508",
+    "DL": "DL-1508"
   },
-  "items": [
+  "Uctovnictvo": {
+    "C": {
+      "Faktury": "TEST-1508"
+    },
+    "Datum": "2026-09-17",
+    "Obsah": "Skúška faktúry s dvoma položkami"
+  },
+  "Obj": "OBJ-1508",
+  "ObjObj": "",
+  "Parita": "",
+  "Sofer": "",
+  "SPZ": "",
+  "c": {
+    "OP": ""
+  },
+  "adresar": {
+    "Firma": "Testovací odberateľ",
+    "Ulica": "Testovacia 1",
+    "PSC": "811 01",
+    "Mesto": "Bratislava",
+    "Stat": "SK",
+    "ICO": "TEST"
+  },
+  "TOVAR": [
     {
-      "product": { "name": "Testovací tovar A", "code": "A001" },
-      "pocet_mj": 2,
-      "jpc": 10,
-      "dph_percent": 0,
-      "suma": 20
+      "Skladova_karta": {
+        "Tovar": "Testovací tovar A",
+        "C": {
+          "Karty": "A001"
+        },
+        "DPH %": 0,
+        "Sarza": "A-01"
+      },
+      "PocetMJ": 2,
+      "JPC": 10,
+      "PC 0%": 20,
+      "PC 10%": 0,
+      "PC 20%": 0,
+      "Ks v Kart": 2,
+      "PocetKart": 1
     },
     {
-      "product": { "name": "Testovací tovar B", "code": "B001" },
-      "pocet_mj": 3,
-      "jpc": 5,
-      "dph_percent": 0,
-      "suma": 15
+      "Skladova_karta": {
+        "Tovar": "Testovací tovar B",
+        "C": {
+          "Karty": "B001"
+        },
+        "DPH %": 0,
+        "Sarza": "B-01"
+      },
+      "PocetMJ": 3,
+      "JPC": 5,
+      "PC 0%": 15,
+      "PC 10%": 0,
+      "PC 20%": 0,
+      "Ks v Kart": 3,
+      "PocetKart": 1
     }
   ],
-  "celkom": 35
+  "Celkom": 35
 }
