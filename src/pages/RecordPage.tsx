@@ -50,6 +50,10 @@ import { RecordTabs } from "@/components/records/RecordTabs";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
 import { revaluationChoices } from "@/lib/forms/revaluation";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
+import { AccountingRecordTools } from "@/components/records/AccountingRecordTools";
+import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
+import { PERIOD_OPEN } from "@/lib/accounting";
+import { accountingTables, postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
 import { tableCapabilities } from "@/lib/authz";
 
 const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
@@ -196,6 +200,9 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const [ledgerFullscreen, setLedgerFullscreen] = useState(false);
   const [ledgerSearch, setLedgerSearch] = useState("");
   const [tableHasLedger, setTableHasLedger] = useState(false);
+  const [accountingTable, setAccountingTable] = useState<AccountingTable>();
+  const [accountingPeriodState, setAccountingPeriodState] = useState<ProfilePeriodState | null>(null);
+  const accountingPeriod = accountingPeriodState?.kind === "configured" ? accountingPeriodState.period : undefined;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -396,6 +403,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     setViewingArchived(false);
     setArchivedVersion(null);
     setForm(null);
+    setAccountingPeriodState(null);
     setTableHasLedger(false);
     setLedgerFullscreen(false);
     setLedgerSearch("");
@@ -414,6 +422,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         api.getTableValidation(profile, table).catch(() => ({ fields: [] }) as any),
       ]);
       if (loadGeneration !== loadGenerationRef.current) return;
+      const nextAccountingTable = accountingTables(details, profile).find((candidate) => candidate.name === table);
+      setAccountingTable(nextAccountingTable);
       const scripts = formScriptsFromResponse(scriptsRes);
       setTableScripts(scripts);
       // Build validation set — mirrors `UiService::load_table_view` + `build_form_validation_set`
@@ -518,7 +528,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         setEditing(recordAccess.canInsert);
       } else if (!next.id) {
         beginNewRow(next);
-        setEditing(recordAccess.canInsert);
+        setEditing(recordAccess.canInsert && nextAccountingTable?.kind !== "transfer");
       } else {
         next.resolvedLinks = recordResolvedLinks(loaded);
         syncBaseline(next);
@@ -647,6 +657,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           }
         }
       }
+      if (accountingPeriod && def.dataKey === accountingTable?.accountingDateColumn && postingDateIssue(value, accountingPeriod)) {
+        diagnostic = tr("accounting-posting-date-required", { start: accountingPeriod.period_start, end: accountingPeriod.period_end });
+        diagnosticLevel = "error";
+      }
       const kind = semanticKindFor(def.dataType);
       const diags = !diagnostic ? diagnosticsFor(kind, value) : [];
       const primary = diags[0];
@@ -662,7 +676,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         index: idx,
         def,
         value,
-        displayValue: value || "—",
+        displayValue: displayAccountPath(value, def.accountPathEncoding) || "—",
         diagnostic,
         diagnosticLevel,
         details: tr("record-field-details", { type: def.dataType, link: def.isLink ? ` → ${def.linkTargetTable}` : "", auto: def.isComputed ? tr("record-field-auto-suffix") : "", validated: validation ? tr("record-field-validated-suffix") : "" }),
@@ -674,7 +688,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         isComputedScript: computedSet.has(def.dataKey),
       };
     });
-  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry]);
+  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable]);
 
   const currentLedgerIdentity = { profile, table, recordId, rowRevision: form?.rowRevision ?? 0 };
   const currentLedgerKey = recordLedgerKey(currentLedgerIdentity);
@@ -1080,6 +1094,16 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       return;
     }
     if (mutationGuard) { showSaveError(mutationGuard); return; }
+    if (accountingTable?.kind === "posting" || accountingTable?.kind === "transfer") {
+      if (!accountingPeriod) { showSaveError(tr(accountingPeriodState?.kind === "conflict" ? "accounting-period-conflict" : "accounting-dates-required")); return; }
+      if (accountingPeriod.status !== PERIOD_OPEN) { showSaveError(tr("accounting-closed-for-posting")); return; }
+      const dateIndex = form.fields.findIndex((field) => field.dataKey === accountingTable.accountingDateColumn);
+      if (dateIndex >= 0 && postingDateIssue(form.values[dateIndex] ?? "", accountingPeriod)) {
+        setActive(dateIndex);
+        showSaveError(tr("accounting-posting-date-required", { start: accountingPeriod.period_start, end: accountingPeriod.period_end }));
+        return;
+      }
+    }
     // 1) Server-driven validation first — mirrors `validate_form_before_save` (validation.rs)
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
@@ -1522,12 +1546,37 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     }
   }
 
+  const accountingTools = <AccountingRecordTools
+    profile={profile}
+    table={table}
+    role={accountingTable}
+    context={buffer.accountingContext}
+    journalId={committedLedger?.recordId === recordId ? committedLedger.journalId : null}
+    rowRevision={form?.rowRevision ?? 0}
+    disabled={busy || editing || dirty || gridDirty || viewingArchived}
+    onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
+    onReload={async (id) => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
+    onProfilePeriod={setAccountingPeriodState}
+    onNewOpening={() => { const current = formRef.current; if (current && !current.hasUnsavedChanges && !gridDirty) { setViewMode("form"); startNewRow(current); } }}
+    onReturn={leaveRecord}
+  />;
+
   if (!table) {
     return (
       <div className="p-6 text-sm text-muted-foreground">
         {tr("msg-no-table-selected")}<Button variant="link" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button>
       </div>
     );
+  }
+
+  if (form && buffer.accountingContext?.kind === "transfer" && !editing && !dirty && !gridDirty) {
+    const targetIndex = form.fields.findIndex((field) => field.dataKey === accountingTable?.targetPeriodColumn);
+    const targetPeriodId = targetIndex >= 0 ? form.values[targetIndex] : "";
+    if (!form.id || targetPeriodId !== (accountingPeriod?.id ?? buffer.accountingContext.periodId)) return <div className="space-y-3">
+      <h1 className="text-xl font-semibold">{table}</h1>
+      {accountingTools}
+      <p className="text-sm text-muted-foreground">{tr("accounting-select-matching-transfer")}</p>
+    </div>;
   }
 
   if (viewMode === "grid") {
@@ -1571,6 +1620,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             </Button>
           </div>
         </div>
+        {accountingTools}
         <Suspense fallback={<div role="status" className="p-6 text-sm text-muted-foreground">{tr("app-loading")}</div>}>
         <RecordGridView
           profile={profile}
@@ -1578,8 +1628,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           openedRecordId={recordId}
           onDirtyChange={setGridDirty}
           onSaveStateChange={handleSaveStateChange}
-          canInsert={recordAccess.canInsert}
-          canUpdate={recordAccess.canUpdate}
+          canInsert={recordAccess.canInsert && !busy && (!(accountingTable?.kind === "posting" || accountingTable?.kind === "transfer") || accountingPeriod?.status === PERIOD_OPEN)}
+          canUpdate={recordAccess.canUpdate && !busy && (!(accountingTable?.kind === "posting" || accountingTable?.kind === "transfer") || accountingPeriod?.status === PERIOD_OPEN)}
           bufferKey={buffer.key}
           onOpenForm={(id) => {
             setViewMode("form");
@@ -1595,6 +1645,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   if (!form) {
     return (
       <div className="space-y-3 p-6 text-sm text-muted-foreground">
+        {accountingTools}
         <div>{busy ? tr("msg-loading-form") : tr("msg-no-record-loaded")}</div>
         {error && (
           <Alert variant="destructive">
@@ -1630,6 +1681,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   return (
     <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
+      {accountingTools}
       {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="outline" onClick={() => leaveRecord(-1)}><ArrowLeft className="mr-2 size-4" />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
       <div className={`sticky top-10 z-20 mx-auto rounded-lg border bg-card/95 px-3 py-1.5 shadow-sm backdrop-blur ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
         <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto">
@@ -2165,8 +2217,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                             <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
                               <AccountPathInput
                                 profile={profile}
-                                value={f.value}
-                                onChange={(value) => updateField(f.def.dataKey, value)}
+                                value={displayAccountPath(f.value, f.def.accountPathEncoding)}
+                                onChange={(value) => updateField(f.def.dataKey, storeAccountPath(value, f.def.accountPathEncoding))}
                                 placeholder={f.def.originalDisplayName}
                                 autoFocus
                               />

@@ -10,6 +10,7 @@ import {
 } from "ag-grid-community";
 import { Columns3, ExternalLink, Plus, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 
+import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
@@ -406,7 +407,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         filter: true,
         sortable: true,
         cellEditor: type.includes("bool") ? "agSelectCellEditor" : undefined,
-        cellEditorParams: type.includes("bool") ? { values: ["", "true", "false"] } : undefined,
+        cellEditorParams: type.includes("bool") ? { values: ["", "true", "false"] } : field.accountPathEncoding ? { useFormatter: true } : undefined,
+        valueFormatter: field.accountPathEncoding ? (params) => displayAccountPath(String(params.value ?? ""), field.accountPathEncoding) : undefined,
+        valueParser: field.accountPathEncoding ? (params) => storeAccountPath(String(params.newValue ?? ""), field.accountPathEncoding) : undefined,
         cellClassRules: {
           "record-grid-cell-computed": () => field.isComputed,
           "record-grid-cell-dirty": (params) => {

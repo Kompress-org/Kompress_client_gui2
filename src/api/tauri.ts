@@ -257,6 +257,9 @@ export const api = {
   searchJournals: (profileName: string, nameQuery: string, pageSize: number, pageToken: string) =>
     invoke<{ journals: JournalSummary[]; total_count: number; next_page_token: string }>("search_journals", { profileName, nameQuery, pageSize, pageToken }),
   getJournal: (profileName: string, journalId: string) => invoke<any>("get_journal", { profileName, journalId }),
+  getAccountingPeriod: (periodId: string) => invoke<AccountingPeriod>("get_accounting_period", { periodId }),
+  closeJournal: (profileName: string, journalId: string) => invoke<unknown>("close_journal", { profileName, journalId }),
+  reopenJournal: (profileName: string, journalId: string) => invoke<unknown>("reopen_journal", { profileName, journalId }),
   getAccountingStatus: (profileName: string) => invoke<AccountingStatus>("get_accounting_status", { profileName }),
   listUnbalancedJournals: (profileName: string, pageSize = 50, pageToken = "", currency = "") =>
     invoke<{ journals: UnbalancedJournal[]; total_unbalanced_count: number; next_page_token: string }>("list_unbalanced_journals", { profileName, pageSize, pageToken, currency }),

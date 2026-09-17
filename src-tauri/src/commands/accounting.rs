@@ -52,6 +52,24 @@ pub async fn get_journal(state: State<'_, AppState>, profile_name: String, journ
 }
 
 #[tauri::command]
+pub async fn get_accounting_period(state: State<'_, AppState>, period_id: String) -> Result<serde_json::Value, String> {
+  let response = client(&state)?.get_accounting_period(positive_id(&period_id, "period id")?).await.map_err(crate::commands::command_error)?;
+  json_with_string_ids(response)
+}
+
+#[tauri::command]
+pub async fn close_journal(state: State<'_, AppState>, profile_name: String, journal_id: String) -> Result<serde_json::Value, String> {
+  let response = client(&state)?.close_journal(profile_name, positive_id(&journal_id, "journal id")?).await.map_err(crate::commands::command_error)?;
+  json_with_string_ids(response)
+}
+
+#[tauri::command]
+pub async fn reopen_journal(state: State<'_, AppState>, profile_name: String, journal_id: String) -> Result<serde_json::Value, String> {
+  let response = client(&state)?.reopen_journal(profile_name, positive_id(&journal_id, "journal id")?).await.map_err(crate::commands::command_error)?;
+  json_with_string_ids(response)
+}
+
+#[tauri::command]
 pub async fn resolve_conversion_evidence_target(state: State<'_, AppState>, profile_name: String, table_definition_id: String, evidence_id: String) -> Result<serde_json::Value, String> {
   let table_definition_id = positive_id(&table_definition_id, "conversion table id")?;
   let evidence_id = positive_id(&evidence_id, "conversion evidence id")?;
