@@ -35,3 +35,10 @@ test("preview eligibility requires a clean committed exact current row", () => {
   assert.equal(canPreviewJournal(identity, { ...current, recordId: "10" }, false, false), false);
   assert.notEqual(recordLedgerKey(current), recordLedgerKey({ ...current, rowRevision: 4 }));
 });
+
+test("preserves the journal period reference and its display range", () => {
+  const preview = normalizeJournalResponse({ accounting_period_id: "9007199254740993", period_start: "2017-12-01", period_end: "2017-12-31" });
+  assert.equal(preview.accountingPeriodId, "9007199254740993");
+  assert.equal(preview.periodStart, "2017-12-01");
+  assert.equal(preview.periodEnd, "2017-12-31");
+});

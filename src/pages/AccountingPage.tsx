@@ -51,12 +51,7 @@ function formatDateTime(value: string, locale: string): string {
 }
 function amount(value: string, currency: string, _locale: string): string { return `${value || "0"}${currency ? ` ${currency}` : ""}`; }
 function accountingError(cause: unknown): string {
-  const summary = translateError(cause);
-  if (typeof cause !== "string") return summary;
-  try {
-    const parsed = JSON.parse(cause) as { kind?: unknown; message?: unknown };
-    return parsed.kind === "grpc" && typeof parsed.message === "string" && parsed.message.trim() ? `${summary} ${parsed.message.trim()}` : summary;
-  } catch { return summary; }
+  return translateError(cause);
 }
 
 export default function AccountingPage() {
@@ -246,7 +241,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
   }
   const catalog = tables.find((table) => table.kind === "catalog" && permitsTable(auth.permissions, profile, table.name, "read"));
   const posting = tables.find((table) => table.kind === "posting" && permitsTable(auth.permissions, profile, table.name, "read"));
-  const blockers = selectedPeriod ? journals.filter((journal) => !journal.closed && journal.accounting_date <= selectedPeriod.period_end) : [];
+  const blockers = selectedPeriod ? journals.filter((journal) => !journal.closed && journal.period_start <= selectedPeriod.period_end) : [];
   const knownPeriods = data.previous ? [...periods, data.previous] : periods;
   const closeReason = approval.approved ? t("accounting-approved")
     : !selectedPeriod ? t("accounting-select-period")

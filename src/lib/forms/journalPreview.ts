@@ -26,7 +26,9 @@ export type JournalPreviewLine = {
 export type JournalPreview = {
   id: string;
   name: string;
-  accountingDate: string;
+  accountingPeriodId: string;
+  periodStart: string;
+  periodEnd: string;
   currency: string;
   description: string;
   totalDebit: string;
@@ -68,7 +70,9 @@ export function normalizeJournalResponse(response: any): JournalPreview {
   return {
     id: text(response?.id),
     name: text(value(response, "journal_name", "journalName")),
-    accountingDate: text(value(response, "accounting_date", "accountingDate")),
+    accountingPeriodId: text(value(response, "accounting_period_id", "accountingPeriodId")),
+    periodStart: text(value(response, "period_start", "periodStart")),
+    periodEnd: text(value(response, "period_end", "periodEnd")),
     currency: text(response?.currency),
     description: text(response?.description),
     totalDebit: text(value(response, "total_debit", "totalDebit")),

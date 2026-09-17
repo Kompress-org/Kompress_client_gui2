@@ -45,7 +45,9 @@ export type UnbalancedJournal = {
   missing_amount: string;
   active_line_count: number;
   created_at: string;
-  accounting_date: string;
+  accounting_period_id: string;
+  period_start: string;
+  period_end: string;
 };
 
 export type JournalSummary = {
@@ -59,7 +61,9 @@ export type JournalSummary = {
   active_line_count: number;
   closed: boolean;
   created_at: string;
-  accounting_date: string;
+  accounting_period_id: string;
+  period_start: string;
+  period_end: string;
 };
 
 export type TrialBalanceRow = {

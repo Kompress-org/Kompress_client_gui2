@@ -40,13 +40,13 @@ export function AccountingJournal({ profile, period, journals, account, closing,
   const [attempt, setAttempt] = useState(0);
   useEffect(() => { setFilter(closing ? "closing" : "all"); }, [closing]);
   const candidates = useMemo(() => journals.filter((journal) => {
-    if (period && journal.accounting_date > period.period_end) return false;
-    if (filter !== "closing" && period && journal.accounting_date < period.period_start) return false;
+    if (period && journal.period_start > period.period_end) return false;
+    if (filter !== "closing" && period && journal.period_end < period.period_start) return false;
     if ((filter === "open" || filter === "closing") && journal.closed) return false;
     if (filter === "closed" && !journal.closed) return false;
     if (filter === "unbalanced" && isBalanced(journal.balance)) return false;
     return `${journal.journal_name} ${journal.description}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  }).sort((a, b) => b.accounting_date.localeCompare(a.accounting_date) || a.journal_name.localeCompare(b.journal_name)), [journals, period, filter, query]);
+  }).sort((a, b) => b.period_start.localeCompare(a.period_start) || a.journal_name.localeCompare(b.journal_name)), [journals, period, filter, query]);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,11 +101,11 @@ export function AccountingJournal({ profile, period, journals, account, closing,
       : account && accountMatches === null ? <p role="status" className="p-6 text-sm">{t("accounting-loading-account")}</p>
         : <>
           <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow>
-            <TableHead>{t("accounting-date")}</TableHead><TableHead>{t("accounting-document")}</TableHead><TableHead>{t("accounting-description-column")}</TableHead>
+            <TableHead>{t("accounting-periods")}</TableHead><TableHead>{t("accounting-document")}</TableHead><TableHead>{t("accounting-description-column")}</TableHead>
             <TableHead className="text-right">{t("accounting-debit")}</TableHead><TableHead className="text-right">{t("accounting-credit")}</TableHead><TableHead>{t("accounting-status")}</TableHead>
           </TableRow></TableHeader><TableBody>
             {visible.slice(page * 25, (page + 1) * 25).map((journal) => <TableRow key={journal.journal_id} className={selected === journal.journal_id ? "bg-muted" : undefined}>
-              <TableCell className="whitespace-nowrap">{journal.accounting_date}</TableCell>
+              <TableCell className="whitespace-nowrap">{journal.period_start} – {journal.period_end}</TableCell>
               <TableCell><Button variant="link" className="h-auto px-0" onClick={() => setSelected(journal.journal_id)}>{journal.journal_name}</Button></TableCell>
               <TableCell>{journal.description}</TableCell><TableCell className="text-right tabular-nums">{journal.total_debit} {journal.currency}</TableCell><TableCell className="text-right tabular-nums">{journal.total_credit} {journal.currency}</TableCell>
               <TableCell><Badge variant={!isBalanced(journal.balance) ? "destructive" : "outline"}>{t(journal.closed ? "accounting-closed" : isBalanced(journal.balance) ? "accounting-balanced-open" : "accounting-unbalanced")}</Badge></TableCell>
@@ -118,7 +118,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
       {detailLoading && <p role="status">{t("accounting-loading")}</p>}
       {detailError && <Alert variant="destructive"><AlertDescription>{detailError}<Button variant="outline" className="ml-2" onClick={() => setAttempt((value) => value + 1)}>{t("common-refresh")}</Button></AlertDescription></Alert>}
       {detail && <>
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className="text-sm text-muted-foreground">{detail.accountingDate} · {detail.description}</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className="text-sm text-muted-foreground">{detail.periodStart} – {detail.periodEnd} · {detail.description}</p></div>
           {readableSources.length > 0 && <Button variant="outline" onClick={() => onOpenRecords(detail.id, readableSources)}>{t("accounting-open-document-records")}</Button>}
         </div>
         {!isBalanced(detail.balance) && <Alert variant="destructive"><AlertDescription>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</AlertDescription></Alert>}

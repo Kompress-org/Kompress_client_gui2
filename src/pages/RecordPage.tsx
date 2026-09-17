@@ -2398,15 +2398,15 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                       </div>
                     ) : (
                       <div className="space-y-4 text-xs">
-                        {(journalPreview.name || journalPreview.accountingDate || journalPreview.currency) && (
+                        {(journalPreview.name || journalPreview.periodStart || journalPreview.currency) && (
                           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                             {journalPreview.name && (
                               <span className="truncate font-medium text-foreground">
                                 {journalPreview.name}
                               </span>
                             )}
-                            {journalPreview.accountingDate && (
-                              <span>{journalPreview.accountingDate}</span>
+                            {journalPreview.periodStart && (
+                              <span>{journalPreview.periodStart} – {journalPreview.periodEnd}</span>
                             )}
                             {journalPreview.currency && (
                               <span>{journalPreview.currency}</span>
