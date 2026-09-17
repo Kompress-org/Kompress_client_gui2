@@ -79,7 +79,7 @@ test("creates accountant-entry columns for unqualified, missing, and ambiguous s
   ]);
   assert.ok(draft.bindings.every((binding) => binding.columnId !== null && binding.sourceTableName === ""));
   const payload = buildInvoiceTemplateMapping(draft, "demo", "Zakazka");
-  assert.deepEqual(payload.tables[0].definition.columns.map((column) => column.name), ["Datum", "adresar.Unknown", "adresar.ICO", "PocetMJ"]);
+  assert.deepEqual(payload.tables[0].definition.columns.map((column: { name: string }) => column.name), ["Datum", "adresar.Unknown", "adresar.ICO", "PocetMJ"]);
 });
 
 test("publishes a mix of linked data and accountant-entered header and item fields", () => {

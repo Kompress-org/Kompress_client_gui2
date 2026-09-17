@@ -2505,7 +2505,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </Button>
                 <p className="text-sm text-muted-foreground">{tr("blueprint-import-all-hint")}</p>
               </div>}
-              {blueprintPlan && !blueprintImportSuccess && blueprintPlan.target === blueprintTarget.trim()
+              {blueprintSource && blueprintPlan && !blueprintImportSuccess && blueprintPlan.target === blueprintTarget.trim()
                 && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) && (
                 <div className="space-y-2 rounded-md border p-3">
                   {blueprintPlan.actions.map((item, index) => <div key={index}>
