@@ -2,7 +2,7 @@ import { mappingStyles } from "@/lib/mappingStyles";
 import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { CheckCircle2, Download, FileInput, Upload, X } from "lucide-react";
+import { CheckCircle2, ChevronRight, Download, FileInput, Upload, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportInspection, type ImportLinkMatch, type ImportMapping, type ImportPreview, type ImportProgress, type ImportSourceColumn } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
@@ -81,6 +81,7 @@ export default function ImportPage() {
   const [dateFormat, setDateFormat] = useState<ImportDateFormat>("yyyy-mm-dd");
   const [inspection, setInspection] = useState<ImportInspection | null>(null);
   const [mapping, setMapping] = useState<MappingState>({});
+  const [expandedDestinations, setExpandedDestinations] = useState<Record<string, boolean>>({});
   const [defaults, setDefaults] = useState<Record<string, string>>({});
   const [linkMatches, setLinkMatches] = useState<LinkMatchState>({});
   const [selectedSources, setSelectedSources] = useState<Set<number>>(new Set());
@@ -153,7 +154,7 @@ export default function ImportPage() {
 
   function resetPreparation() {
     inspectionRequest.current += 1;
-    setInspection(null); setMapping({}); setDefaults({}); setLinkMatches({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
+    setInspection(null); setExpandedDestinations({}); setMapping({}); setDefaults({}); setLinkMatches({}); setSelectedSources(new Set()); setSelectionAnchor(null); setPreview(null); setBusy(false); setError("");
   }
   function clearImportedData() {
     setCsvData(""); setFileName(""); resetPreparation();
@@ -590,44 +591,31 @@ export default function ImportPage() {
                   <div className="space-y-1">
                     {destinations.map((destination, index) => {
                       const chosen = mapping[destination.key];
+                      const expanded = expandedDestinations[destination.key] ?? false;
                       return (
                         <div
                           key={destination.key}
                           onClick={() => assignSources(orderedSelectedSources, index)}
                           onDragOver={allowSourceDrop}
                           onDrop={(event) => dropSources(event, index)}
-                          className={`${mappingStyles.destinationRow} ${chosen ? "border-primary/50" : ""}`}
+                          className={`grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_2rem] items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1 ${chosen ? "border-primary/50" : ""}`}
                         >
-                          <div className="min-w-0">
-                            <div className="flex min-w-0 items-center gap-1">
-                              <code className="min-w-0 truncate text-xs">{destination.name}</code>
-                              <small className="shrink-0 whitespace-nowrap text-muted-foreground">
-                                {destination.logicalType}
-                              </small>
-                              {destination.required && (
-                                <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px]">
-                                  {tr("import-required-short")}
-                                </Badge>
-                              )}
-                              {destination.verification && (
-                                <Badge variant="secondary" className="shrink-0 px-1 py-0 text-[9px]">
-                                  {tr("import-from-verify-short")}
-                                </Badge>
-                              )}
-                            </div>
-                            {destination.link && (
-                              <small className="block truncate text-muted-foreground">
-                                {"→ "}
-                                {destination.linkTarget}
-                              </small>
-                            )}
-                            {destination.verification && (
-                              <small className="block truncate text-muted-foreground">
-                                {"← "}
-                                {destination.verificationSource}
-                              </small>
-                            )}
-                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            aria-label={`${destination.name}: ${tr("td-col-options")}`}
+                            aria-expanded={expanded}
+                            aria-controls={`import-options-${destination.key}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setExpandedDestinations((current) => ({ ...current, [destination.key]: !expanded }));
+                            }}
+                          >
+                            <ChevronRight className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-90" : ""}`} />
+                          </Button>
+                          <code className="min-w-0 break-words text-sm font-semibold">{destination.name}</code>
                           <div className="flex min-w-0 items-center gap-2" onClick={(event) => event.stopPropagation()}>
                             <Select
                               value={chosen == null ? "unmapped" : String(chosen)}
@@ -649,7 +637,50 @@ export default function ImportPage() {
                                 ))}
                               </SelectContent>
                             </Select>
-                            <label className="flex min-w-0 max-w-[20%] shrink items-center gap-1 whitespace-nowrap text-xs" title={tr("import-use-default-value")}>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            title={tr("import-clear-mapping")}
+                            aria-label={tr("import-clear-mapping")}
+                            disabled={chosen == null}
+                            onClick={(event) => clearDestination(event, destination.key)}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                          <div id={`import-options-${destination.key}`} hidden={!expanded} className={`col-span-4 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ${expanded ? "flex" : "hidden"}`} onClick={(event) => event.stopPropagation()}>
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              <div className="flex items-center gap-1">
+                                <small className="min-w-0 break-words text-muted-foreground">
+                                  {destination.logicalType}
+                                </small>
+                                {destination.required && (
+                                  <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px]">
+                                    {tr("import-required-short")}
+                                  </Badge>
+                                )}
+                                {destination.verification && (
+                                  <Badge variant="secondary" className="shrink-0 px-1 py-0 text-[9px]">
+                                    {tr("import-from-verify-short")}
+                                  </Badge>
+                                )}
+                              </div>
+                              {destination.link && (
+                                <small className="min-w-0 break-words text-muted-foreground">
+                                  {"→ "}
+                                  {destination.linkTarget}
+                                </small>
+                              )}
+                              {destination.verification && (
+                                <small className="min-w-0 break-words text-muted-foreground">
+                                  {"← "}
+                                  {destination.verificationSource}
+                                </small>
+                              )}
+                            </div>
+                            <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs" title={tr("import-use-default-value")}>
                               <Checkbox
                                 className="shrink-0"
                                 checked={defaults[destination.key] !== undefined}
@@ -663,10 +694,10 @@ export default function ImportPage() {
                                   setPreview(null);
                                 }}
                               />
-                              <span className="truncate">{tr("import-default-value")}</span>
+                              <span>{tr("import-default-value")}</span>
                             </label>
                             {defaults[destination.key] !== undefined && <Input
-                              className={mappingStyles.select}
+                              className={`${mappingStyles.select} basis-40`}
                               aria-label={`${destination.name}: ${tr("import-default-value")}`}
                               placeholder={tr("import-default-value")}
                               value={defaults[destination.key] ?? ""}
@@ -681,7 +712,7 @@ export default function ImportPage() {
                                 onValueChange={(value) => changeLinkMatch(destination.key, value)}
                               >
                                 <SelectTrigger
-                                  className={mappingStyles.select}
+                                  className={`${mappingStyles.select} basis-40`}
                                   aria-label={tr(destination.accountReference ? "import-account-match-mode" : "import-link-match-mode")}
                                 >
                                   <SelectValue />
@@ -700,18 +731,6 @@ export default function ImportPage() {
                               </Select>
                             )}
                           </div>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            title={tr("import-clear-mapping")}
-                            aria-label={tr("import-clear-mapping")}
-                            disabled={chosen == null}
-                            onClick={(event) => clearDestination(event, destination.key)}
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </Button>
                         </div>
                       );
                     })}
