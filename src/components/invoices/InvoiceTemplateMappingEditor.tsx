@@ -25,6 +25,7 @@ type Props = {
   heading: string;
   fieldPaths: string[];
   columnTypes: string[];
+  columnTypeGroups: Record<string, string[]>;
   linkTargets: string[];
   sourceTables: InvoiceSourceTable[];
   busy: boolean;
@@ -254,6 +255,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
           }
           const groupedPaths = new Set([...grouped.values()].flat().map((binding) => binding.fieldPath));
           const fields = allFields.filter((binding) => !groupedPaths.has(binding.fieldPath));
+          const sourceColumnIds = new Set(allFields.filter((binding) => binding.sourceTableName && groupedPaths.has(binding.fieldPath)).map((binding) => binding.columnId));
           return (
             <div key={table.scope || "root"} className="space-y-3 rounded-lg border p-3">
               <div className="flex flex-wrap items-end gap-2">
@@ -315,36 +317,43 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                             {bindings.map((binding) => {
                               const leaf = relativeFieldSegments(binding.fieldPath, table.scope).at(-1) ?? binding.fieldPath;
                               const value = binding.sourceTableName === sourceTable.name ? binding.sourceColumnName : "__local__";
+                              const mapped = binding.sourceTableName === sourceTable.name && !!binding.sourceColumnName;
                               return (
-                                <div
-                                  key={binding.fieldPath}
-                                  className="grid items-center gap-2 md:grid-cols-[minmax(12rem,1fr)_auto_minmax(12rem,1fr)]"
-                                >
-                                  <code className="break-all rounded bg-muted px-2 py-1 text-xs">
-                                    {binding.fieldPath}
-                                  </code>
-                                  <span className="text-xs text-muted-foreground">→</span>
-                                  <Select
-                                    value={value}
-                                    onValueChange={(selected) => selectSourceColumn(table.scope, group, binding.fieldPath, selected)}
+                                <details key={`${binding.fieldPath}:${value}`} open={mapped ? undefined : true} className="rounded-md border p-2">
+                                  <summary className="cursor-pointer break-words text-xs">
+                                    {mapped
+                                      ? `${binding.fieldPath} → ${sourceTable.name}.${binding.sourceColumnName} · ${tr("invoice-mapping-change-source")}`
+                                      : binding.fieldPath}
+                                  </summary>
+                                  <div
+                                    className="mt-2 grid items-center gap-2 md:grid-cols-[minmax(12rem,1fr)_auto_minmax(12rem,1fr)]"
                                   >
-                                    <SelectTrigger>
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      <SelectItem value="__local__">
-                                        {tr("invoice-source-create-local", { column: leaf })}
-                                      </SelectItem>
-                                      {sourceTable.columns.map((column) => (
-                                        <SelectItem key={column.name} value={column.name}>
-                                          {sourceTable.name}
-                                          .
-                                          {column.name}
+                                    <code className="break-all rounded bg-muted px-2 py-1 text-xs">
+                                      {binding.fieldPath}
+                                    </code>
+                                    <span className="text-xs text-muted-foreground">→</span>
+                                    <Select
+                                      value={value}
+                                      onValueChange={(selected) => selectSourceColumn(table.scope, group, binding.fieldPath, selected)}
+                                    >
+                                      <SelectTrigger>
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="__local__">
+                                          {tr("invoice-source-create-local", { column: leaf })}
                                         </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                </div>
+                                        {sourceTable.columns.map((column) => (
+                                          <SelectItem key={column.name} value={column.name}>
+                                            {sourceTable.name}
+                                            .
+                                            {column.name}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                </details>
                               );
                             })}
                           </div>
@@ -356,8 +365,12 @@ export function InvoiceTemplateMappingEditor(props: Props) {
               )}
 
               <div className="space-y-2">
-                {table.columns.map((column) => {
+                <p className="text-sm text-muted-foreground">{tr("invoice-mapping-local-columns-help")}</p>
+                {table.columns.filter((column) => !sourceColumnIds.has(column.id)).map((column) => {
                   const type = baseType(column.fieldType);
+                  const typeGroup = Object.entries(props.columnTypeGroups).find(([, members]) => members.includes(type))?.[0];
+                  const groupMembers = typeGroup ? props.columnTypeGroups[typeGroup] : [];
+                  const groupLabel = typeGroup === "gtin" ? tr("td-gtin-type") : typeGroup === "accounting" ? tr("td-accounting-type") : tr("td-temporal-type");
                   return (
                     <div
                       key={column.id}
@@ -369,21 +382,40 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                         placeholder={tr("gui-column-name")}
                       />
                       {column.parentLink ? <Input value={`link(${parentTable?.tableName ?? ""})`} disabled /> : (
-                        <Select
-                          value={type}
-                          onValueChange={(value) => changeColumnType(table.scope, column, value)}
-                        >
-                          <SelectTrigger className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {availableTypes.map((candidate) => (
-                              <SelectItem key={candidate} value={candidate}>
-                                {candidate.toLocaleUpperCase()}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <div className="space-y-2">
+                          <Select
+                            value={typeGroup ?? type}
+                            onValueChange={(value) => changeColumnType(table.scope, column, props.columnTypeGroups[value]?.[0] ?? value)}
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {availableTypes.map((candidate) => (
+                                <SelectItem key={candidate} value={candidate}>
+                                  {candidate.toLocaleUpperCase()}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          {groupMembers.length > 0 && (
+                            <div className="space-y-1">
+                              <Label>{groupLabel}</Label>
+                              <Select value={type} onValueChange={(value) => changeColumnType(table.scope, column, value)}>
+                                <SelectTrigger className="w-full" aria-label={groupLabel}>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {groupMembers.map((member) => (
+                                    <SelectItem key={member} value={member}>
+                                      {typeGroup === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          )}
+                        </div>
                       )}
                       {type === "link" && !column.parentLink ? (
                         <Select

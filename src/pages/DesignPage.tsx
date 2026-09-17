@@ -3022,6 +3022,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     </object>
                   </div>
                 )}
+                {templatePreviewUrl && templateMapping?.candidate && (
+                  <Alert>
+                    <AlertDescription className="space-y-2">
+                      <p className="font-medium">{tr("invoice-preview-next-heading")}</p>
+                      <p>{tr("invoice-preview-next-description")}</p>
+                    </AlertDescription>
+                  </Alert>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
                   <Input
                     value={templateCompilerVersion}
@@ -3060,6 +3068,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               heading={templateMapping.candidate ? tr("invoice-mapping-step-heading") : tr("invoice-mapping-heading")}
               fieldPaths={templateMapping.fieldPaths}
               columnTypes={columnTypes}
+              columnTypeGroups={columnTypeGroups}
               linkTargets={linkTargets}
               sourceTables={invoiceSourceTables}
               busy={busy}
