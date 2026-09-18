@@ -1,39 +1,29 @@
 import * as React from "react"
 
-import { formatTemporal, parseTemporal, isCanonicalDate, getDateOrder, subscribeDateOrder } from "@/lib/temporal"
+import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/lib/temporal"
+
+import { temporalInputPattern, temporalInputPlaceholder, withTemporalInputValue } from "@/lib/temporalInput"
 
 import { cn } from "@/lib/utils"
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
-  const order = React.useSyncExternalStore(subscribeDateOrder, getDateOrder)
+  const order = React.useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder)
   const temporal = type === "date" || type === "datetime-local"
   const [draft, setDraft] = React.useState<string | null>(null)
   const [focused, setFocused] = React.useState(false)
   React.useEffect(() => { if (!focused) setDraft(null) }, [props.value, order, focused])
   const display = formatTemporal(String(props.value ?? props.defaultValue ?? ""), order)
-  const pattern = order === "day-month-year" ? "DD-MM-YYYY" : "YYYY-MM-DD"
   const temporalProps: React.ComponentProps<"input"> = temporal ? {
     type: "text",
     value: focused && draft !== null ? draft : display,
     defaultValue: undefined,
-    placeholder: type === "date" ? pattern : `${pattern}THH:mm:ss`,
-    pattern: order === "day-month-year" ? (type === "date" ? "[0-9]{2}-[0-9]{2}-[0-9]{4}" : "[0-9]{2}-[0-9]{2}-[0-9]{4}[T ].+") : (type === "date" ? "[0-9]{4}-[0-9]{2}-[0-9]{2}" : "[0-9]{4}-[0-9]{2}-[0-9]{2}[T ].+"),
+    placeholder: temporalInputPlaceholder(type, order),
+    pattern: temporalInputPattern(type, order),
     onFocus: (event) => { setFocused(true); props.onFocus?.(event) },
     onBlur: (event) => { setFocused(false); setDraft(null); props.onBlur?.(event) },
     onChange: (event) => {
-      const text = event.target.value
-      const start = event.target.selectionStart
-      const end = event.target.selectionEnd
-      setDraft(text)
-      const canonical = parseTemporal(text, order)
-      const valid = !text || (isCanonicalDate(canonical.slice(0, 10))
-        && (type === "date" ? canonical.length === 10 : Number.isFinite(Date.parse(canonical)))
-        && (!props.min || canonical >= String(props.min)) && (!props.max || canonical <= String(props.max)))
-      event.target.setCustomValidity(valid ? "" : (type === "date" ? pattern : `${pattern}THH:mm:ss`))
-      event.target.value = canonical
-      props.onChange?.(event)
-      event.target.value = text
-      event.target.setSelectionRange(start, end)
+      setDraft(event.target.value)
+      withTemporalInputValue(event.target, type, order, () => props.onChange?.(event), props.min, props.max)
     },
   } : {}
   return (

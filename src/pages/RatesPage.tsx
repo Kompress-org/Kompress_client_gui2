@@ -164,8 +164,8 @@ export default function RatesPage() {
           status: b.status,
           window,
           endpoint: b.endpoint ?? "",
-          started_at: startedAt ? moment(startedAt) : "",
-          finished_at: completedAt ? timeOfDay(completedAt) : "",
+          started_at: startedAt,
+          finished_at: completedAt ?? "",
           took,
           verified_through: b.verified_through_date ?? b.verifiedThrough ?? "—",
           observations: observationsLabel(b.inserted_observation_count ?? b.insertedObservationCount ?? null, b.observation_count ?? b.observationCount ?? null),
@@ -283,8 +283,8 @@ export default function RatesPage() {
                           : tr("ecb-batch-running")}
                     </Badge>
                     <span className="w-full break-words text-muted-foreground sm:ml-auto sm:w-auto">
-                      {b.started_at}
-                      {b.finished_at ? tr("dynamic-finished-at", { finished_at: b.finished_at }) : ""}
+                      {moment(b.started_at)}
+                      {b.finished_at ? tr("dynamic-finished-at", { finished_at: timeOfDay(b.finished_at) }) : ""}
                       {b.took ? tr("dynamic-took", { took: b.took }) : ""}
                     </span>
                     <span className="text-muted-foreground">{b.observations}</span>

@@ -202,7 +202,9 @@ export function todayDateString(timezone?: string): string {
       month: "2-digit",
       day: "2-digit",
     });
-    return fmt.format(now); // en-CA → YYYY-MM-DD
+    const parts = fmt.formatToParts(now);
+    const part = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+    return `${part("year")}-${part("month")}-${part("day")}`; // en-CA → YYYY-MM-DD
   } catch {
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");

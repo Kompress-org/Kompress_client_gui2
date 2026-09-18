@@ -12,6 +12,8 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "check": "tsc --noEmit",
+    "test": "yarn test:temporal",
+    "test:temporal": "node --test --experimental-strip-types src/lib/temporal*.test.ts",
     "test:forms": "node --test --experimental-strip-types src/lib/forms/*.test.ts",
     "test:i18n": "node --test --experimental-strip-types src/i18n/catalogue.test.ts",
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",

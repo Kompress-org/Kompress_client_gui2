@@ -47,3 +47,11 @@ Shell: `components/layout/Sidebar` – collapsed rail, More grouping, admin gate
 `src-tauri/src/commands/*` mirrors `src/gui_app/mod.rs:177` `GuiEvent` – one Tauri command per event. `grpc.rs` is a verbatim port of `services/grpc_client.rs` (PostOperation idempotency, keepalive, SearchVersionScope).
 
 No `cargo check/build/test` runs in this repo by request.
+
+## Date display and input
+
+For temporal fields, use the shared `Input` and `lib/temporal.ts` so
+`config.toml`'s `i18n.date_order` is respected. Keep API and stored values in ISO
+format. See [Temporal data](docs/temporal-data.md) for examples and boundaries.
+Run `yarn test:temporal` (or `yarn test`) for formatting, input, report, and
+source-policy regression tests, including scans of newly added source files.

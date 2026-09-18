@@ -1,3 +1,4 @@
+import { formatTemporal } from "@/lib/temporal";
 import { normalizeDeleteConfirmation } from "@/lib/deleteConfirmation";
 import { CatalogFeature, supportsCatalogFeature, ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
@@ -2884,7 +2885,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     )}
                     {selectedCatalogueTemplate.createdAt && (
                       <span className="self-center text-muted-foreground">
-                        {selectedCatalogueTemplate.createdAt}
+                        {formatTemporal(selectedCatalogueTemplate.createdAt)}
                       </span>
                     )}
                   </div>
@@ -3102,7 +3103,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     {e.new_alias}
                   </span>
                   <span className="min-w-0 w-full break-words text-xs text-muted-foreground sm:w-[190px]">
-                    {e.changed_at}
+                    {formatTemporal(e.changed_at)}
                   </span>
                 </div>
               ))}

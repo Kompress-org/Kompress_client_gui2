@@ -47,3 +47,30 @@ test("calendar validation rejects rollover dates and noncanonical wire values", 
     assert.equal(isCanonicalDate(value), false);
   }
 });
+
+test("all supported temporal domain types use date order while non-temporal types remain untouched", () => {
+  const previous = getDateOrder();
+  try {
+    configureDateOrder("day-month-year");
+    for (const type of ["date", "datetime", "raw_datetime", "instant", "user_datetime", "timestamp", "timestamptz", "timestamp with time zone", "timestamp without time zone", " DATE "]) {
+      assert.equal(formatFieldValue("2026-09-18", type), "18-09-2026", type);
+    }
+    for (const type of ["text", "numeric", "time", "boolean", "email", "link(events)"]) {
+      assert.equal(formatFieldValue("2026-09-18", type), "2026-09-18", type);
+    }
+  } finally { configureDateOrder(previous); }
+});
+
+test("configuration rejects malformed values without changing state or notifying subscribers; unsubscribe stops updates", () => {
+  const previous = getDateOrder();
+  let count = 0;
+  const unsubscribe = subscribeDateOrder(() => { count += 1; });
+  try {
+    for (const value of [null, undefined, 1, true, {}, "", "DAY-MONTH-YEAR"]) assert.throws(() => configureDateOrder(value));
+    assert.equal(getDateOrder(), previous);
+    assert.equal(count, 0);
+    unsubscribe();
+    configureDateOrder(previous === "day-month-year" ? "year-month-day" : "day-month-year");
+    assert.equal(count, 0);
+  } finally { unsubscribe(); configureDateOrder(previous); }
+});

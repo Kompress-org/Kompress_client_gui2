@@ -1,3 +1,4 @@
+import { formatTemporal } from "@/lib/temporal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -196,7 +197,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
     {!definition && <p className="rounded-lg border border-dashed p-8 text-sm text-muted-foreground">{t("reports-author-empty")}</p>}
     {asset && definition && <>
       {history && <section className="space-y-2 rounded-lg border p-4"><h3 className="font-medium">{t("reports-history")}</h3>{versions.length === 0 && <p className="text-sm">{t("reports-no-versions")}</p>}{versions.map((version) => <div key={version.version} className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <span>{version.version} · {version.title} · {version.created_by} · {version.created_at}</span>
+        <span>{version.version} · {version.title} · {version.created_by} · {formatTemporal(version.created_at)}</span>
         <Button variant="outline" size="sm" disabled={busy || archived} onClick={() => void perform(async () => {
           if (!confirmDiscardUnsavedChanges(dirty)) return;
           const restored = await api.restoreReportDraft(reference, asset.summary.draft_revision, version.version);
