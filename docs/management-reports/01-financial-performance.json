@@ -1,0 +1,627 @@
+{
+  "schema_version": 1,
+  "content": {
+    "Dashboard": {
+      "title": "01 · Financial performance",
+      "description": "Management view of Uctovnictvo, classified using Uc_Osnova.APNV. EUR; default period 2017. Unclassified or duplicate account mappings are excluded from financial totals and counted separately. Closing/reversal postings are included: this is not a statutory P&L.",
+      "queries": [
+        {
+          "key": "overview",
+          "definition": {
+            "title": "Selected period",
+            "sql": "WITH account_map AS (\n  SELECT \"C.Uctu\" AS account_id, MIN(\"Nazov\") AS account_name,\n    CASE WHEN COUNT(*) = 1 AND MIN(\"APNV\") IN ('A','P','N','V') THEN MIN(\"APNV\") ELSE 'UNKNOWN' END AS class\n  FROM \"Uc_Osnova\" GROUP BY \"C.Uctu\"\n), entries AS (\n  SELECT u.\"id\" AS entry_id, u.\"Datum\" AS entry_date,\n    COALESCE(m.class, 'UNKNOWN') AS class,\n    COALESCE(l.\"full_path\", '[no account]') AS account_code,\n    COALESCE(m.account_name, '[no account name]') AS account_name,\n    COALESCE(NULLIF(TRIM(u.\"Stredisko\"), ''), '[unassigned]') AS centre,\n    u.\"Firma\" AS partner_id,\n    COALESCE(u.\"MD\", 0) AS debit, COALESCE(u.\"D\", 0) AS credit,\n    CASE WHEN u.\"MD\" IS NULL AND u.\"D\" IS NULL THEN 1 ELSE 0 END AS missing_amount\n  FROM \"Uctovnictvo\" u\n  LEFT JOIN account_map m ON m.account_id = u.\"C.Uctu\"\n  LEFT JOIN \"ledger_accounts\" l ON l.\"id\" = u.\"C.Uctu\"\n  WHERE u.\"Datum\" >= CAST($date_from AS DATE) AND u.\"Datum\" <= CAST($date_to AS DATE)\n)\nSELECT COUNT(*) AS entries,\n CAST(SUM(CASE WHEN class = 'V' THEN credit-debit ELSE 0 END) AS DECIMAL(28,2)) AS revenue,\n CAST(SUM(CASE WHEN class = 'N' THEN debit-credit ELSE 0 END) AS DECIMAL(28,2)) AS expenses,\n CAST(SUM(CASE WHEN class IN ('V','N') THEN credit-debit ELSE 0 END) AS DECIMAL(28,2)) AS result,\n COUNT(CASE WHEN class = 'UNKNOWN' THEN 1 END) AS unclassified\nFROM entries",
+            "columns": [
+              {
+                "key": "entries",
+                "label": "Entries",
+                "data_type": "Integer"
+              },
+              {
+                "key": "revenue",
+                "label": "Revenue postings",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "expenses",
+                "label": "Expense postings",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "result",
+                "label": "Net result",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "unclassified",
+                "label": "Unclassified entries",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [
+              {
+                "key": "date_from",
+                "label": "From",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-01-01"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "date_to",
+                "label": "Through",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-12-31"
+                    }
+                  }
+                ]
+              }
+            ],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "monthly",
+          "definition": {
+            "title": "Monthly performance",
+            "sql": "WITH account_map AS (\n  SELECT \"C.Uctu\" AS account_id, MIN(\"Nazov\") AS account_name,\n    CASE WHEN COUNT(*) = 1 AND MIN(\"APNV\") IN ('A','P','N','V') THEN MIN(\"APNV\") ELSE 'UNKNOWN' END AS class\n  FROM \"Uc_Osnova\" GROUP BY \"C.Uctu\"\n), entries AS (\n  SELECT u.\"id\" AS entry_id, u.\"Datum\" AS entry_date,\n    COALESCE(m.class, 'UNKNOWN') AS class,\n    COALESCE(l.\"full_path\", '[no account]') AS account_code,\n    COALESCE(m.account_name, '[no account name]') AS account_name,\n    COALESCE(NULLIF(TRIM(u.\"Stredisko\"), ''), '[unassigned]') AS centre,\n    u.\"Firma\" AS partner_id,\n    COALESCE(u.\"MD\", 0) AS debit, COALESCE(u.\"D\", 0) AS credit,\n    CASE WHEN u.\"MD\" IS NULL AND u.\"D\" IS NULL THEN 1 ELSE 0 END AS missing_amount\n  FROM \"Uctovnictvo\" u\n  LEFT JOIN account_map m ON m.account_id = u.\"C.Uctu\"\n  LEFT JOIN \"ledger_accounts\" l ON l.\"id\" = u.\"C.Uctu\"\n  WHERE u.\"Datum\" >= CAST($date_from AS DATE) AND u.\"Datum\" <= CAST($date_to AS DATE)\n)\nSELECT CAST(date_trunc('month', entry_date) AS DATE) AS month,\n  CAST(SUM(CASE WHEN class = 'V' THEN credit - debit ELSE 0 END) AS DECIMAL(28,2)) AS revenue,\n  CAST(SUM(CASE WHEN class = 'N' THEN debit - credit ELSE 0 END) AS DECIMAL(28,2)) AS expenses,\n  CAST(SUM(CASE WHEN class IN ('V','N') THEN credit - debit ELSE 0 END) AS DECIMAL(28,2)) AS result,\n  COUNT(*) AS entries\nFROM entries GROUP BY CAST(date_trunc('month', entry_date) AS DATE) ORDER BY month",
+            "columns": [
+              {
+                "key": "month",
+                "label": "Month",
+                "data_type": "Date"
+              },
+              {
+                "key": "revenue",
+                "label": "Revenue postings",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "expenses",
+                "label": "Expense postings",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "result",
+                "label": "Net result",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "entries",
+                "label": "Entries",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [
+              {
+                "key": "date_from",
+                "label": "From",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-01-01"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "date_to",
+                "label": "Through",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-12-31"
+                    }
+                  }
+                ]
+              }
+            ],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "cumulative",
+          "definition": {
+            "title": "Cumulative result",
+            "sql": "WITH account_map AS (\n  SELECT \"C.Uctu\" AS account_id, MIN(\"Nazov\") AS account_name,\n    CASE WHEN COUNT(*) = 1 AND MIN(\"APNV\") IN ('A','P','N','V') THEN MIN(\"APNV\") ELSE 'UNKNOWN' END AS class\n  FROM \"Uc_Osnova\" GROUP BY \"C.Uctu\"\n), entries AS (\n  SELECT u.\"id\" AS entry_id, u.\"Datum\" AS entry_date,\n    COALESCE(m.class, 'UNKNOWN') AS class,\n    COALESCE(l.\"full_path\", '[no account]') AS account_code,\n    COALESCE(m.account_name, '[no account name]') AS account_name,\n    COALESCE(NULLIF(TRIM(u.\"Stredisko\"), ''), '[unassigned]') AS centre,\n    u.\"Firma\" AS partner_id,\n    COALESCE(u.\"MD\", 0) AS debit, COALESCE(u.\"D\", 0) AS credit,\n    CASE WHEN u.\"MD\" IS NULL AND u.\"D\" IS NULL THEN 1 ELSE 0 END AS missing_amount\n  FROM \"Uctovnictvo\" u\n  LEFT JOIN account_map m ON m.account_id = u.\"C.Uctu\"\n  LEFT JOIN \"ledger_accounts\" l ON l.\"id\" = u.\"C.Uctu\"\n  WHERE u.\"Datum\" >= CAST($date_from AS DATE) AND u.\"Datum\" <= CAST($date_to AS DATE)\n), monthly AS (SELECT CAST(date_trunc('month', entry_date) AS DATE) AS month,\n  CAST(SUM(CASE WHEN class = 'V' THEN credit - debit ELSE 0 END) AS DECIMAL(28,2)) AS revenue,\n  CAST(SUM(CASE WHEN class = 'N' THEN debit - credit ELSE 0 END) AS DECIMAL(28,2)) AS expenses,\n  CAST(SUM(CASE WHEN class IN ('V','N') THEN credit - debit ELSE 0 END) AS DECIMAL(28,2)) AS result,\n  COUNT(*) AS entries\nFROM entries GROUP BY CAST(date_trunc('month', entry_date) AS DATE))\nSELECT month, CAST(SUM(result) OVER (ORDER BY month ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS DECIMAL(28,2)) AS cumulative_result\nFROM monthly ORDER BY month",
+            "columns": [
+              {
+                "key": "month",
+                "label": "Month",
+                "data_type": "Date"
+              },
+              {
+                "key": "cumulative_result",
+                "label": "Cumulative result",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              }
+            ],
+            "parameters": [
+              {
+                "key": "date_from",
+                "label": "From",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-01-01"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "date_to",
+                "label": "Through",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-12-31"
+                    }
+                  }
+                ]
+              }
+            ],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "centres",
+          "definition": {
+            "title": "Result by centre",
+            "sql": "WITH account_map AS (\n  SELECT \"C.Uctu\" AS account_id, MIN(\"Nazov\") AS account_name,\n    CASE WHEN COUNT(*) = 1 AND MIN(\"APNV\") IN ('A','P','N','V') THEN MIN(\"APNV\") ELSE 'UNKNOWN' END AS class\n  FROM \"Uc_Osnova\" GROUP BY \"C.Uctu\"\n), entries AS (\n  SELECT u.\"id\" AS entry_id, u.\"Datum\" AS entry_date,\n    COALESCE(m.class, 'UNKNOWN') AS class,\n    COALESCE(l.\"full_path\", '[no account]') AS account_code,\n    COALESCE(m.account_name, '[no account name]') AS account_name,\n    COALESCE(NULLIF(TRIM(u.\"Stredisko\"), ''), '[unassigned]') AS centre,\n    u.\"Firma\" AS partner_id,\n    COALESCE(u.\"MD\", 0) AS debit, COALESCE(u.\"D\", 0) AS credit,\n    CASE WHEN u.\"MD\" IS NULL AND u.\"D\" IS NULL THEN 1 ELSE 0 END AS missing_amount\n  FROM \"Uctovnictvo\" u\n  LEFT JOIN account_map m ON m.account_id = u.\"C.Uctu\"\n  LEFT JOIN \"ledger_accounts\" l ON l.\"id\" = u.\"C.Uctu\"\n  WHERE u.\"Datum\" >= CAST($date_from AS DATE) AND u.\"Datum\" <= CAST($date_to AS DATE)\n)\nSELECT centre,\n CAST(SUM(CASE WHEN class='V' THEN credit-debit ELSE 0 END) AS DECIMAL(28,2)) AS revenue,\n CAST(SUM(CASE WHEN class='N' THEN debit-credit ELSE 0 END) AS DECIMAL(28,2)) AS expenses,\n CAST(SUM(CASE WHEN class IN ('V','N') THEN credit-debit ELSE 0 END) AS DECIMAL(28,2)) AS result\nFROM entries WHERE class IN ('V','N') GROUP BY centre ORDER BY result ASC, centre LIMIT 20",
+            "columns": [
+              {
+                "key": "centre",
+                "label": "Centre",
+                "data_type": "Text"
+              },
+              {
+                "key": "revenue",
+                "label": "Revenue postings",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "expenses",
+                "label": "Expense postings",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "result",
+                "label": "Net result",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              }
+            ],
+            "parameters": [
+              {
+                "key": "date_from",
+                "label": "From",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-01-01"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "date_to",
+                "label": "Through",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-12-31"
+                    }
+                  }
+                ]
+              }
+            ],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "quality",
+          "definition": {
+            "title": "Data coverage",
+            "sql": "WITH account_map AS (\n  SELECT \"C.Uctu\" AS account_id, MIN(\"Nazov\") AS account_name,\n    CASE WHEN COUNT(*) = 1 AND MIN(\"APNV\") IN ('A','P','N','V') THEN MIN(\"APNV\") ELSE 'UNKNOWN' END AS class\n  FROM \"Uc_Osnova\" GROUP BY \"C.Uctu\"\n), entries AS (\n  SELECT u.\"id\" AS entry_id, u.\"Datum\" AS entry_date,\n    COALESCE(m.class, 'UNKNOWN') AS class,\n    COALESCE(l.\"full_path\", '[no account]') AS account_code,\n    COALESCE(m.account_name, '[no account name]') AS account_name,\n    COALESCE(NULLIF(TRIM(u.\"Stredisko\"), ''), '[unassigned]') AS centre,\n    u.\"Firma\" AS partner_id,\n    COALESCE(u.\"MD\", 0) AS debit, COALESCE(u.\"D\", 0) AS credit,\n    CASE WHEN u.\"MD\" IS NULL AND u.\"D\" IS NULL THEN 1 ELSE 0 END AS missing_amount\n  FROM \"Uctovnictvo\" u\n  LEFT JOIN account_map m ON m.account_id = u.\"C.Uctu\"\n  LEFT JOIN \"ledger_accounts\" l ON l.\"id\" = u.\"C.Uctu\"\n  WHERE u.\"Datum\" >= CAST($date_from AS DATE) AND u.\"Datum\" <= CAST($date_to AS DATE)\n)\nSELECT 'Entries in selected period' AS check_name, COUNT(*) AS affected FROM entries\nUNION ALL SELECT 'Unclassified or duplicate account mappings', COUNT(*) FROM entries WHERE class='UNKNOWN'\nUNION ALL SELECT 'Entries with neither debit nor credit', COUNT(*) FROM entries WHERE missing_amount=1\nUNION ALL SELECT 'Entries without a centre', COUNT(*) FROM entries WHERE centre='[unassigned]'\nUNION ALL SELECT 'Undated entries (all dates; excluded from period)', COUNT(*) FROM \"Uctovnictvo\" WHERE \"Datum\" IS NULL",
+            "columns": [
+              {
+                "key": "check_name",
+                "label": "Coverage check",
+                "data_type": "Text"
+              },
+              {
+                "key": "affected",
+                "label": "Entries",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [
+              {
+                "key": "date_from",
+                "label": "From",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-01-01"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "date_to",
+                "label": "Through",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-12-31"
+                    }
+                  }
+                ]
+              }
+            ],
+            "max_rows": 1000
+          }
+        }
+      ],
+      "panels": [
+        {
+          "id": "revenue",
+          "title": "Revenue postings",
+          "dataset_id": "overview",
+          "kind": "Kpi",
+          "x_field": "",
+          "y_fields": [
+            "revenue"
+          ],
+          "description": "Class V: credit minus debit. Includes all V accounts, not only sales.",
+          "width": 4,
+          "height": 200,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false
+        },
+        {
+          "id": "expenses",
+          "title": "Expense postings",
+          "dataset_id": "overview",
+          "kind": "Kpi",
+          "x_field": "",
+          "y_fields": [
+            "expenses"
+          ],
+          "description": "Class N: debit minus credit. Corrections remain signed.",
+          "width": 4,
+          "height": 200,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false
+        },
+        {
+          "id": "result",
+          "title": "Net posted result",
+          "dataset_id": "overview",
+          "kind": "Kpi",
+          "x_field": "",
+          "y_fields": [
+            "result"
+          ],
+          "description": "Revenue minus expenses. Not EBITDA, cash flow, or a statutory statement.",
+          "width": 4,
+          "height": 200,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false
+        },
+        {
+          "id": "trend",
+          "title": "Are costs growing faster than revenue?",
+          "dataset_id": "monthly",
+          "kind": "Bar",
+          "x_field": "month",
+          "y_fields": [
+            "revenue",
+            "expenses"
+          ],
+          "description": "Compare each month. Missing months have no postings; they are not filled with estimated values.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false
+        },
+        {
+          "id": "cumulative",
+          "title": "When did the result improve or deteriorate?",
+          "dataset_id": "cumulative",
+          "kind": "Area",
+          "x_field": "month",
+          "y_fields": [
+            "cumulative_result"
+          ],
+          "description": "Running total within the chosen date range; starts at zero before its first posting.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false
+        },
+        {
+          "id": "centres",
+          "title": "Which centres need a review?",
+          "dataset_id": "centres",
+          "kind": "Bar",
+          "x_field": "centre",
+          "y_fields": [
+            "result"
+          ],
+          "description": "Lowest 20 net results. Shared costs and incomplete centre allocation can distort comparisons.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false,
+          "orientation": "Horizontal"
+        },
+        {
+          "id": "quality",
+          "title": "Can the numbers support a decision?",
+          "dataset_id": "quality",
+          "kind": "Bar",
+          "x_field": "check_name",
+          "y_fields": [
+            "affected"
+          ],
+          "description": "Check missing classifications first. No imported data means these counts are zero and financial KPIs are blank.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false,
+          "orientation": "Horizontal"
+        },
+        {
+          "id": "monthly_detail",
+          "title": "Monthly reconciliation",
+          "dataset_id": "monthly",
+          "kind": "Table",
+          "x_field": "",
+          "y_fields": [],
+          "description": "Use this table to reconcile chart totals to dated source postings before a CEO presentation.",
+          "width": 12,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false,
+          "table_fields": [
+            "month",
+            "revenue",
+            "expenses",
+            "result",
+            "entries"
+          ]
+        }
+      ],
+      "filters": [
+        {
+          "parameter": {
+            "key": "date_from",
+            "label": "From",
+            "data_type": "Date",
+            "control": "Date",
+            "required": true,
+            "default_kind": "Literal",
+            "default_values": [
+              {
+                "value": {
+                  "Date": "2017-01-01"
+                }
+              }
+            ]
+          },
+          "primary": true,
+          "targets": [
+            {
+              "dataset_id": "overview",
+              "parameter_key": "date_from"
+            },
+            {
+              "dataset_id": "monthly",
+              "parameter_key": "date_from"
+            },
+            {
+              "dataset_id": "cumulative",
+              "parameter_key": "date_from"
+            },
+            {
+              "dataset_id": "centres",
+              "parameter_key": "date_from"
+            },
+            {
+              "dataset_id": "quality",
+              "parameter_key": "date_from"
+            }
+          ]
+        },
+        {
+          "parameter": {
+            "key": "date_to",
+            "label": "Through",
+            "data_type": "Date",
+            "control": "Date",
+            "required": true,
+            "default_kind": "Literal",
+            "default_values": [
+              {
+                "value": {
+                  "Date": "2017-12-31"
+                }
+              }
+            ]
+          },
+          "primary": true,
+          "targets": [
+            {
+              "dataset_id": "overview",
+              "parameter_key": "date_to"
+            },
+            {
+              "dataset_id": "monthly",
+              "parameter_key": "date_to"
+            },
+            {
+              "dataset_id": "cumulative",
+              "parameter_key": "date_to"
+            },
+            {
+              "dataset_id": "centres",
+              "parameter_key": "date_to"
+            },
+            {
+              "dataset_id": "quality",
+              "parameter_key": "date_to"
+            }
+          ]
+        }
+      ],
+      "period": {
+        "date_basis": "Uctovnictvo.Datum; inclusive dates",
+        "selection": {
+          "DateRange": {
+            "start_filter": "date_from",
+            "end_filter": "date_to",
+            "end_boundary": "Inclusive"
+          }
+        }
+      }
+    }
+  }
+}

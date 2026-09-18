@@ -1,0 +1,379 @@
+{
+  "schema_version": 1,
+  "content": {
+    "Dashboard": {
+      "title": "04 · Stock activity & review priorities",
+      "description": "Find positive-stock cards with old or missing recorded movement, plus warehouse activity patterns. Recency uses the latest movement date in the profile; stock values use the predefined Hodnota field on current cards. No inventory turnover, demand forecast, expiry risk, or lost-sales claim is inferred.",
+      "queries": [
+        {
+          "key": "inactivity",
+          "definition": {
+            "title": "Movement recency",
+            "sql": "WITH stock AS (\n SELECT k.\"id\" AS card_id,\n  COALESCE(k.\"Tovar\", '[unnamed]') || ' · ' || CAST(k.\"id\" AS VARCHAR) AS product,\n  COALESCE(w.\"Nazov\", '[no warehouse]') || ' · ' || COALESCE(CAST(k.\"C.Skladu\" AS VARCHAR),'?') AS warehouse,\n  COALESCE(a.\"Firma\", '[no supplier]') || ' · ' || COALESCE(CAST(k.\"Dodavatel\" AS VARCHAR),'?') AS supplier,\n  k.\"Pocet MJ\" AS quantity, k.\"Nakupna_cena\" AS purchase_price, k.\"Hodnota\" AS stock_value,\n  CASE WHEN k.\"Pocet MJ\">0 AND k.\"Hodnota\">=0\n    THEN CAST(k.\"Hodnota\" AS DECIMAL(28,2)) ELSE NULL END AS exposure,\n  k.\"Dodavatel\" AS supplier_id\n FROM \"Skladova_karta\" k\n LEFT JOIN \"Sk_Osnova\" w ON w.\"id\"=k.\"C.Skladu\"\n LEFT JOIN \"adresar\" a ON a.\"id\"=k.\"Dodavatel\"\n), movement_dates AS (\n SELECT \"Karta\" AS card_id, MAX(\"Datum\") AS last_movement, COUNT(*) AS movements\n FROM \"Prijem_Vydaj\" GROUP BY \"Karta\"\n), anchor AS (SELECT MAX(\"Datum\") AS latest_date FROM \"Prijem_Vydaj\"), activity AS (\n SELECT s.*, m.last_movement, COALESCE(m.movements,0) AS movements, a.latest_date,\n  CASE WHEN a.latest_date IS NULL THEN '0 · No dated movement data'\n   WHEN m.last_movement IS NULL THEN '1 · No dated movement for card'\n   WHEN m.last_movement < a.latest_date - INTERVAL '180 days' THEN '4 · Over 180 days'\n   WHEN m.last_movement < a.latest_date - INTERVAL '90 days' THEN '3 · Over 90 to 180 days'\n   ELSE '2 · Within 90 days' END AS inactivity\n FROM stock s LEFT JOIN movement_dates m ON m.card_id=s.card_id CROSS JOIN anchor a\n)\nSELECT inactivity, COUNT(*) AS cards, CAST(SUM(exposure) AS DECIMAL(28,2)) AS exposure\nFROM activity WHERE quantity>0 GROUP BY inactivity ORDER BY inactivity",
+            "columns": [
+              {
+                "key": "inactivity",
+                "label": "Recency group",
+                "data_type": "Text"
+              },
+              {
+                "key": "cards",
+                "label": "Positive-stock cards",
+                "data_type": "Integer"
+              },
+              {
+                "key": "exposure",
+                "label": "Recorded stock value",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              }
+            ],
+            "parameters": [],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "review",
+          "definition": {
+            "title": "Inactive stock review",
+            "sql": "WITH stock AS (\n SELECT k.\"id\" AS card_id,\n  COALESCE(k.\"Tovar\", '[unnamed]') || ' · ' || CAST(k.\"id\" AS VARCHAR) AS product,\n  COALESCE(w.\"Nazov\", '[no warehouse]') || ' · ' || COALESCE(CAST(k.\"C.Skladu\" AS VARCHAR),'?') AS warehouse,\n  COALESCE(a.\"Firma\", '[no supplier]') || ' · ' || COALESCE(CAST(k.\"Dodavatel\" AS VARCHAR),'?') AS supplier,\n  k.\"Pocet MJ\" AS quantity, k.\"Nakupna_cena\" AS purchase_price, k.\"Hodnota\" AS stock_value,\n  CASE WHEN k.\"Pocet MJ\">0 AND k.\"Hodnota\">=0\n    THEN CAST(k.\"Hodnota\" AS DECIMAL(28,2)) ELSE NULL END AS exposure,\n  k.\"Dodavatel\" AS supplier_id\n FROM \"Skladova_karta\" k\n LEFT JOIN \"Sk_Osnova\" w ON w.\"id\"=k.\"C.Skladu\"\n LEFT JOIN \"adresar\" a ON a.\"id\"=k.\"Dodavatel\"\n), movement_dates AS (\n SELECT \"Karta\" AS card_id, MAX(\"Datum\") AS last_movement, COUNT(*) AS movements\n FROM \"Prijem_Vydaj\" GROUP BY \"Karta\"\n), anchor AS (SELECT MAX(\"Datum\") AS latest_date FROM \"Prijem_Vydaj\"), activity AS (\n SELECT s.*, m.last_movement, COALESCE(m.movements,0) AS movements, a.latest_date,\n  CASE WHEN a.latest_date IS NULL THEN '0 · No dated movement data'\n   WHEN m.last_movement IS NULL THEN '1 · No dated movement for card'\n   WHEN m.last_movement < a.latest_date - INTERVAL '180 days' THEN '4 · Over 180 days'\n   WHEN m.last_movement < a.latest_date - INTERVAL '90 days' THEN '3 · Over 90 to 180 days'\n   ELSE '2 · Within 90 days' END AS inactivity\n FROM stock s LEFT JOIN movement_dates m ON m.card_id=s.card_id CROSS JOIN anchor a\n)\nSELECT card_id, product, warehouse, supplier, inactivity, last_movement, latest_date, exposure\nFROM activity WHERE quantity>0 AND inactivity<>'2 · Within 90 days'\nORDER BY exposure DESC NULLS LAST, card_id LIMIT 30",
+            "columns": [
+              {
+                "key": "card_id",
+                "label": "Card ID",
+                "data_type": "Integer"
+              },
+              {
+                "key": "product",
+                "label": "Product / ID",
+                "data_type": "Text"
+              },
+              {
+                "key": "warehouse",
+                "label": "Warehouse",
+                "data_type": "Text"
+              },
+              {
+                "key": "supplier",
+                "label": "Supplier",
+                "data_type": "Text"
+              },
+              {
+                "key": "inactivity",
+                "label": "Recency group",
+                "data_type": "Text"
+              },
+              {
+                "key": "last_movement",
+                "label": "Last recorded movement",
+                "data_type": "Date"
+              },
+              {
+                "key": "latest_date",
+                "label": "Data reference date",
+                "data_type": "Date"
+              },
+              {
+                "key": "exposure",
+                "label": "Recorded stock value",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              }
+            ],
+            "parameters": [],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "movement_months",
+          "definition": {
+            "title": "Recorded movement activity",
+            "sql": "SELECT CAST(date_trunc('month', \"Datum\") AS DATE) AS month,\n COUNT(CASE WHEN \"Pocet_MJ\">0 THEN 1 END) AS positive_rows,\n COUNT(CASE WHEN \"Pocet_MJ\"<0 THEN 1 END) AS negative_rows,\n COUNT(CASE WHEN \"Pocet_MJ\"=0 OR \"Pocet_MJ\" IS NULL THEN 1 END) AS other_rows\nFROM \"Prijem_Vydaj\" WHERE \"Datum\" IS NOT NULL\nGROUP BY CAST(date_trunc('month', \"Datum\") AS DATE) ORDER BY month",
+            "columns": [
+              {
+                "key": "month",
+                "label": "Month",
+                "data_type": "Date"
+              },
+              {
+                "key": "positive_rows",
+                "label": "Positive-quantity rows",
+                "data_type": "Integer"
+              },
+              {
+                "key": "negative_rows",
+                "label": "Negative-quantity rows",
+                "data_type": "Integer"
+              },
+              {
+                "key": "other_rows",
+                "label": "Zero / missing quantity rows",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "movement_heatmap",
+          "definition": {
+            "title": "Warehouse workload",
+            "sql": "WITH busiest AS (\n SELECT k.\"C.Skladu\" AS warehouse_id, COUNT(*) AS rows\n FROM \"Prijem_Vydaj\" m JOIN \"Skladova_karta\" k ON k.\"id\"=m.\"Karta\"\n WHERE m.\"Datum\" IS NOT NULL GROUP BY k.\"C.Skladu\" ORDER BY rows DESC, warehouse_id LIMIT 10\n)\nSELECT CAST(date_trunc('month', m.\"Datum\") AS DATE) AS month,\n COALESCE(w.\"Nazov\", '[no warehouse]') || ' · ' || COALESCE(CAST(k.\"C.Skladu\" AS VARCHAR),'?') AS warehouse,\n COUNT(*) AS movements\nFROM \"Prijem_Vydaj\" m JOIN \"Skladova_karta\" k ON k.\"id\"=m.\"Karta\"\nJOIN busiest b ON b.warehouse_id=k.\"C.Skladu\"\nLEFT JOIN \"Sk_Osnova\" w ON w.\"id\"=k.\"C.Skladu\"\nWHERE m.\"Datum\" IS NOT NULL GROUP BY CAST(date_trunc('month',m.\"Datum\") AS DATE), w.\"Nazov\", k.\"C.Skladu\"\nORDER BY month, warehouse",
+            "columns": [
+              {
+                "key": "month",
+                "label": "Month",
+                "data_type": "Date"
+              },
+              {
+                "key": "warehouse",
+                "label": "Warehouse",
+                "data_type": "Text"
+              },
+              {
+                "key": "movements",
+                "label": "Movement rows",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "movement_quality",
+          "definition": {
+            "title": "Movement coverage",
+            "sql": "SELECT 'All movement rows' AS check_name, COUNT(*) AS rows FROM \"Prijem_Vydaj\"\nUNION ALL SELECT 'Undated movement rows', COUNT(*) FROM \"Prijem_Vydaj\" WHERE \"Datum\" IS NULL\nUNION ALL SELECT 'Missing or unavailable stock card', COUNT(*) FROM \"Prijem_Vydaj\" m LEFT JOIN \"Skladova_karta\" k ON k.\"id\"=m.\"Karta\" WHERE k.\"id\" IS NULL\nUNION ALL SELECT 'Missing movement quantity', COUNT(*) FROM \"Prijem_Vydaj\" WHERE \"Pocet_MJ\" IS NULL\nUNION ALL SELECT 'Zero movement quantity', COUNT(*) FROM \"Prijem_Vydaj\" WHERE \"Pocet_MJ\"=0",
+            "columns": [
+              {
+                "key": "check_name",
+                "label": "Coverage check",
+                "data_type": "Text"
+              },
+              {
+                "key": "rows",
+                "label": "Movement rows",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "data_window",
+          "definition": {
+            "title": "Movement data window",
+            "sql": "SELECT MIN(\"Datum\") AS first_date, MAX(\"Datum\") AS last_date, COUNT(*) AS rows FROM \"Prijem_Vydaj\"",
+            "columns": [
+              {
+                "key": "first_date",
+                "label": "Earliest movement",
+                "data_type": "Date"
+              },
+              {
+                "key": "last_date",
+                "label": "Latest movement / recency reference",
+                "data_type": "Date"
+              },
+              {
+                "key": "rows",
+                "label": "All movement rows",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [],
+            "max_rows": 1000
+          }
+        }
+      ],
+      "panels": [
+        {
+          "id": "inactivity",
+          "title": "How much capital has little recent movement?",
+          "dataset_id": "inactivity",
+          "kind": "Bar",
+          "x_field": "inactivity",
+          "y_fields": [
+            "exposure"
+          ],
+          "description": "Recency is measured from the latest movement date in this profile, not today. Current stock value is not a historical balance.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false,
+          "orientation": "Horizontal"
+        },
+        {
+          "id": "inactivity_count",
+          "title": "How many stocked cards need attention?",
+          "dataset_id": "inactivity",
+          "kind": "Bar",
+          "x_field": "inactivity",
+          "y_fields": [
+            "cards"
+          ],
+          "description": "No movement history is shown separately: it does not prove dead stock.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false,
+          "orientation": "Horizontal"
+        },
+        {
+          "id": "flows",
+          "title": "How does recorded movement activity change?",
+          "dataset_id": "movement_months",
+          "kind": "Bar",
+          "x_field": "month",
+          "y_fields": [
+            "positive_rows",
+            "negative_rows",
+            "other_rows"
+          ],
+          "description": "Counts of records by quantity sign. Sign conventions are not assumed to mean purchases or sales.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false,
+          "stacked": true
+        },
+        {
+          "id": "workload",
+          "title": "When are warehouses busiest?",
+          "dataset_id": "movement_heatmap",
+          "kind": "Heatmap",
+          "x_field": "month",
+          "y_fields": [
+            "movements"
+          ],
+          "description": "Top 10 linked warehouses by movement-row count. This is a workload proxy, not units moved or labour hours.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false,
+          "series_field": "warehouse"
+        },
+        {
+          "id": "review",
+          "title": "Review before reordering or discounting",
+          "dataset_id": "review",
+          "kind": "Table",
+          "x_field": "",
+          "y_fields": [],
+          "description": "Top 30 positive-stock cards outside the recent group, ordered by recorded value. Confirm history completeness, demand and expiry before action.",
+          "width": 12,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false,
+          "table_fields": [
+            "product",
+            "warehouse",
+            "supplier",
+            "inactivity",
+            "last_movement",
+            "latest_date",
+            "exposure"
+          ]
+        },
+        {
+          "id": "window",
+          "title": "What dates does this report actually cover?",
+          "dataset_id": "data_window",
+          "kind": "Table",
+          "x_field": "",
+          "y_fields": [],
+          "description": "All recorded movement dates. An old latest date indicates an old dataset, not inactivity since that date.",
+          "width": 12,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false,
+          "table_fields": [
+            "first_date",
+            "last_date",
+            "rows"
+          ]
+        },
+        {
+          "id": "quality",
+          "title": "Movement-data exceptions",
+          "dataset_id": "movement_quality",
+          "kind": "Table",
+          "x_field": "",
+          "y_fields": [],
+          "description": "Missing links and dates reduce recency and workload coverage. Fix these before comparing operational performance.",
+          "width": 12,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false,
+          "table_fields": [
+            "check_name",
+            "rows"
+          ]
+        }
+      ]
+    }
+  }
+}

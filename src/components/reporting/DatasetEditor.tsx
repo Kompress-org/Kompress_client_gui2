@@ -11,7 +11,9 @@ import { tableQuery } from "@/lib/reporting/queryColumns";
 import { ParameterEditor } from "./ParameterEditor";
 import { EditorSection, ChoiceOption, ChoiceField, EnumField, TextField } from "./EditorFields";
 
-type CatalogTable = { name: string; columns: { name: string; field_type: string }[] };
+type CatalogColumn = { name: string; field_type: string; currency?: string };
+type CatalogTable = { name: string; columns: CatalogColumn[] };
+const columnLabel = (column: CatalogColumn) => [column.name, column.field_type, column.currency].filter(Boolean).join(" · ");
 export function DatasetEditor({ profile, dataset, onChange, onRun, running = false, error = "" }: { profile: string; dataset: DatasetDefinition; onChange: (dataset: DatasetDefinition) => void; onRun?: (dataset: DatasetDefinition) => void; running?: boolean; error?: string }) {
   const { t } = useTranslation();
   const [catalog, setCatalog] = useState<CatalogTable[]>([]);
@@ -49,11 +51,12 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
     </div>}
     {guided && table && <EditorSection defaultOpen title={t("reports-columns-totals")} className="rounded-lg border p-3">
       <p className="text-xs text-muted-foreground">{t("reports-columns-totals-help")}</p>
+      <p className="text-xs text-muted-foreground">{t("reports-defined-values-help")}</p>
       {!guided.groups.length && !guided.totals.length && <ChoiceField multiple label={t("reports-result-columns")} value={guided.columns} onChange={(columns) => changeGuided({ columns })}>
-        {table.columns.map((column) => <ChoiceOption key={column.name} value={column.name}>{column.name}</ChoiceOption>)}
+        {table.columns.map((column) => <ChoiceOption key={column.name} value={column.name}>{columnLabel(column)}</ChoiceOption>)}
       </ChoiceField>}
       <ChoiceField multiple label={t("reports-group-by")} value={guided.groups} onChange={(groups) => changeGuided({ groups, columns: [] })}>
-        {table.columns.map((column) => <ChoiceOption key={column.name} value={column.name}>{column.name}</ChoiceOption>)}
+        {table.columns.map((column) => <ChoiceOption key={column.name} value={column.name}>{columnLabel(column)}</ChoiceOption>)}
       </ChoiceField>
       {guided.totals.map((total, index) => <div key={index} className="space-y-2 rounded border p-2">
         <ChoiceField label={t("reports-calculation")} value={total.operation} onChange={([value]) => {
@@ -62,7 +65,7 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
         }}>{Object.values(Aggregate).map((operation) => <ChoiceOption key={operation} value={operation} disabled={operation !== Aggregate.Count && !totalColumns(operation).length}>{t(`reports-aggregate-${operation}`)}</ChoiceOption>)}</ChoiceField>
         <ChoiceField label={t("reports-result-columns")} value={total.column} onChange={([column]) => changeGuided({ totals: replaceAt(guided.totals, index, { ...total, column }) })}>
           {total.operation === Aggregate.Count && <ChoiceOption value="">{t("reports-all-rows")}</ChoiceOption>}
-          {totalColumns(total.operation).map((column) => <ChoiceOption key={column.name} value={column.name}>{column.name}</ChoiceOption>)}
+          {totalColumns(total.operation).map((column) => <ChoiceOption key={column.name} value={column.name}>{columnLabel(column)}</ChoiceOption>)}
         </ChoiceField>
         <Button variant="ghost" size="sm" onClick={() => changeGuided({ totals: guided.totals.filter((_, current) => current !== index) })}>{t("reports-remove-calculation")}</Button>
       </div>)}
@@ -70,7 +73,7 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
       <EditorSection title={t("reports-row-filters")}>
         {guided.filters.map((filter, index) => <div key={index} className="space-y-2 rounded border p-2">
           <ChoiceField label={t("reports-result-columns")} value={filter.column} onChange={([column]) => changeGuided({ filters: replaceAt(guided.filters, index, { ...filter, column }) })}>
-            {table.columns.map((column) => <ChoiceOption key={column.name} value={column.name}>{column.name}</ChoiceOption>)}
+            {table.columns.map((column) => <ChoiceOption key={column.name} value={column.name}>{columnLabel(column)}</ChoiceOption>)}
           </ChoiceField>
           <ChoiceField label={t("reports-comparison")} value={filter.comparison} onChange={([value]) => {
             const comparison = Object.values(Comparison).find((comparison) => comparison === value);
@@ -90,11 +93,12 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
         <p className="text-xs text-muted-foreground">{t("reports-sql-help")}</p>
         <label className="flex items-center gap-3 text-sm">{t("reports-row-limit")}<Input className="w-28" type="number" min={1} max={10000} value={dataset.max_rows} onChange={(event) => update({ max_rows: Number(event.target.value) })} /></label>
       </div>
-      <EditorSection className="space-y-2 self-start rounded-lg border p-3" title={<>{t("reports-catalog")}</>}>
+      <EditorSection defaultOpen className="space-y-2 self-start rounded-lg border p-3" title={<>{t("reports-catalog")}</>}>
+        <p className="text-xs text-muted-foreground">{t("reports-defined-values-help")}</p>
         <Input aria-label={t("reports-search-fields")} placeholder={t("reports-search-fields")} value={search} onChange={(event) => setSearch(event.target.value)} />
         {catalogError && <p className="text-xs text-destructive">{catalogError}</p>}
         <div className="max-h-72 space-y-2 overflow-auto">{catalog.filter((table) => `${table.name} ${table.columns.map((column) => column.name).join(" ")}`.toLowerCase().includes(search.toLowerCase())).map((table) => <EditorSection key={table.name} title={<>{table.name}</>}><Button variant="ghost" size="sm" onClick={() => insert(table.name)}>{t("reports-insert-table")}</Button>
-          {table.columns.map((column) => <button key={column.name} type="button" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-muted" onClick={() => insert(column.name)}>{column.name} <span className="text-muted-foreground">{column.field_type}</span></button>)}
+          {table.columns.map((column) => <button key={column.name} type="button" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-muted" onClick={() => insert(column.name)}>{column.name} <span className="text-muted-foreground">{[column.field_type, column.currency].filter(Boolean).join(" · ")}</span></button>)}
         </EditorSection>)}</div>
       </EditorSection>
     </div>

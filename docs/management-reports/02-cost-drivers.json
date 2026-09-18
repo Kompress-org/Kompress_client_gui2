@@ -1,0 +1,579 @@
+{
+  "schema_version": 1,
+  "content": {
+    "Dashboard": {
+      "title": "02 · Cost drivers & allocation",
+      "description": "Explore expense accounts (APNV=N), seasonality, centres and linked partners. EUR; selected posting dates. Rankings retain signed corrections and show only the stated top accounts. No savings estimate or supplier ranking is inferred from empty data.",
+      "queries": [
+        {
+          "key": "cost_accounts",
+          "definition": {
+            "title": "Cost accounts",
+            "sql": "WITH account_map AS (\n  SELECT \"C.Uctu\" AS account_id, MIN(\"Nazov\") AS account_name,\n    CASE WHEN COUNT(*) = 1 AND MIN(\"APNV\") IN ('A','P','N','V') THEN MIN(\"APNV\") ELSE 'UNKNOWN' END AS class\n  FROM \"Uc_Osnova\" GROUP BY \"C.Uctu\"\n), entries AS (\n  SELECT u.\"id\" AS entry_id, u.\"Datum\" AS entry_date,\n    COALESCE(m.class, 'UNKNOWN') AS class,\n    COALESCE(l.\"full_path\", '[no account]') AS account_code,\n    COALESCE(m.account_name, '[no account name]') AS account_name,\n    COALESCE(NULLIF(TRIM(u.\"Stredisko\"), ''), '[unassigned]') AS centre,\n    u.\"Firma\" AS partner_id,\n    COALESCE(u.\"MD\", 0) AS debit, COALESCE(u.\"D\", 0) AS credit,\n    CASE WHEN u.\"MD\" IS NULL AND u.\"D\" IS NULL THEN 1 ELSE 0 END AS missing_amount\n  FROM \"Uctovnictvo\" u\n  LEFT JOIN account_map m ON m.account_id = u.\"C.Uctu\"\n  LEFT JOIN \"ledger_accounts\" l ON l.\"id\" = u.\"C.Uctu\"\n  WHERE u.\"Datum\" >= CAST($date_from AS DATE) AND u.\"Datum\" <= CAST($date_to AS DATE)\n)\nSELECT account_code || ' · ' || account_name AS account,\n CAST(SUM(debit-credit) AS DECIMAL(28,2)) AS expense,\n COUNT(*) AS entries\nFROM entries WHERE class='N' GROUP BY account_code, account_name\nORDER BY expense DESC, account LIMIT 15",
+            "columns": [
+              {
+                "key": "account",
+                "label": "Account",
+                "data_type": "Text"
+              },
+              {
+                "key": "expense",
+                "label": "Net expense",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "entries",
+                "label": "Entries",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [
+              {
+                "key": "date_from",
+                "label": "From",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-01-01"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "date_to",
+                "label": "Through",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-12-31"
+                    }
+                  }
+                ]
+              }
+            ],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "cost_heatmap",
+          "definition": {
+            "title": "Monthly cost drivers",
+            "sql": "WITH account_map AS (\n  SELECT \"C.Uctu\" AS account_id, MIN(\"Nazov\") AS account_name,\n    CASE WHEN COUNT(*) = 1 AND MIN(\"APNV\") IN ('A','P','N','V') THEN MIN(\"APNV\") ELSE 'UNKNOWN' END AS class\n  FROM \"Uc_Osnova\" GROUP BY \"C.Uctu\"\n), entries AS (\n  SELECT u.\"id\" AS entry_id, u.\"Datum\" AS entry_date,\n    COALESCE(m.class, 'UNKNOWN') AS class,\n    COALESCE(l.\"full_path\", '[no account]') AS account_code,\n    COALESCE(m.account_name, '[no account name]') AS account_name,\n    COALESCE(NULLIF(TRIM(u.\"Stredisko\"), ''), '[unassigned]') AS centre,\n    u.\"Firma\" AS partner_id,\n    COALESCE(u.\"MD\", 0) AS debit, COALESCE(u.\"D\", 0) AS credit,\n    CASE WHEN u.\"MD\" IS NULL AND u.\"D\" IS NULL THEN 1 ELSE 0 END AS missing_amount\n  FROM \"Uctovnictvo\" u\n  LEFT JOIN account_map m ON m.account_id = u.\"C.Uctu\"\n  LEFT JOIN \"ledger_accounts\" l ON l.\"id\" = u.\"C.Uctu\"\n  WHERE u.\"Datum\" >= CAST($date_from AS DATE) AND u.\"Datum\" <= CAST($date_to AS DATE)\n), ranked AS (\n SELECT account_code, SUM(debit-credit) AS expense FROM entries WHERE class='N'\n GROUP BY account_code ORDER BY expense DESC, account_code LIMIT 10\n)\nSELECT CAST(date_trunc('month', e.entry_date) AS DATE) AS month,\n e.account_code || ' · ' || e.account_name AS account,\n CAST(SUM(e.debit-e.credit) AS DECIMAL(28,2)) AS expense\nFROM entries e JOIN ranked r ON r.account_code=e.account_code WHERE e.class='N'\nGROUP BY CAST(date_trunc('month', e.entry_date) AS DATE), e.account_code, e.account_name\nORDER BY month, account",
+            "columns": [
+              {
+                "key": "month",
+                "label": "Month",
+                "data_type": "Date"
+              },
+              {
+                "key": "account",
+                "label": "Account",
+                "data_type": "Text"
+              },
+              {
+                "key": "expense",
+                "label": "Net expense",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              }
+            ],
+            "parameters": [
+              {
+                "key": "date_from",
+                "label": "From",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-01-01"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "date_to",
+                "label": "Through",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-12-31"
+                    }
+                  }
+                ]
+              }
+            ],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "partner_costs",
+          "definition": {
+            "title": "Cost attribution by partner",
+            "sql": "WITH account_map AS (\n  SELECT \"C.Uctu\" AS account_id, MIN(\"Nazov\") AS account_name,\n    CASE WHEN COUNT(*) = 1 AND MIN(\"APNV\") IN ('A','P','N','V') THEN MIN(\"APNV\") ELSE 'UNKNOWN' END AS class\n  FROM \"Uc_Osnova\" GROUP BY \"C.Uctu\"\n), entries AS (\n  SELECT u.\"id\" AS entry_id, u.\"Datum\" AS entry_date,\n    COALESCE(m.class, 'UNKNOWN') AS class,\n    COALESCE(l.\"full_path\", '[no account]') AS account_code,\n    COALESCE(m.account_name, '[no account name]') AS account_name,\n    COALESCE(NULLIF(TRIM(u.\"Stredisko\"), ''), '[unassigned]') AS centre,\n    u.\"Firma\" AS partner_id,\n    COALESCE(u.\"MD\", 0) AS debit, COALESCE(u.\"D\", 0) AS credit,\n    CASE WHEN u.\"MD\" IS NULL AND u.\"D\" IS NULL THEN 1 ELSE 0 END AS missing_amount\n  FROM \"Uctovnictvo\" u\n  LEFT JOIN account_map m ON m.account_id = u.\"C.Uctu\"\n  LEFT JOIN \"ledger_accounts\" l ON l.\"id\" = u.\"C.Uctu\"\n  WHERE u.\"Datum\" >= CAST($date_from AS DATE) AND u.\"Datum\" <= CAST($date_to AS DATE)\n)\nSELECT COALESCE(a.\"Firma\", '[unassigned]') || ' · ' || COALESCE(CAST(e.partner_id AS VARCHAR), '?') AS partner,\n CAST(SUM(e.debit-e.credit) AS DECIMAL(28,2)) AS expense, COUNT(*) AS entries\nFROM entries e LEFT JOIN \"adresar\" a ON a.\"id\"=e.partner_id\nWHERE e.class='N' GROUP BY a.\"Firma\", e.partner_id ORDER BY expense DESC, partner LIMIT 15",
+            "columns": [
+              {
+                "key": "partner",
+                "label": "Partner / ID",
+                "data_type": "Text"
+              },
+              {
+                "key": "expense",
+                "label": "Attributed expense",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "entries",
+                "label": "Entries",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [
+              {
+                "key": "date_from",
+                "label": "From",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-01-01"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "date_to",
+                "label": "Through",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-12-31"
+                    }
+                  }
+                ]
+              }
+            ],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "centre_mix",
+          "definition": {
+            "title": "Expense allocation by centre",
+            "sql": "WITH account_map AS (\n  SELECT \"C.Uctu\" AS account_id, MIN(\"Nazov\") AS account_name,\n    CASE WHEN COUNT(*) = 1 AND MIN(\"APNV\") IN ('A','P','N','V') THEN MIN(\"APNV\") ELSE 'UNKNOWN' END AS class\n  FROM \"Uc_Osnova\" GROUP BY \"C.Uctu\"\n), entries AS (\n  SELECT u.\"id\" AS entry_id, u.\"Datum\" AS entry_date,\n    COALESCE(m.class, 'UNKNOWN') AS class,\n    COALESCE(l.\"full_path\", '[no account]') AS account_code,\n    COALESCE(m.account_name, '[no account name]') AS account_name,\n    COALESCE(NULLIF(TRIM(u.\"Stredisko\"), ''), '[unassigned]') AS centre,\n    u.\"Firma\" AS partner_id,\n    COALESCE(u.\"MD\", 0) AS debit, COALESCE(u.\"D\", 0) AS credit,\n    CASE WHEN u.\"MD\" IS NULL AND u.\"D\" IS NULL THEN 1 ELSE 0 END AS missing_amount\n  FROM \"Uctovnictvo\" u\n  LEFT JOIN account_map m ON m.account_id = u.\"C.Uctu\"\n  LEFT JOIN \"ledger_accounts\" l ON l.\"id\" = u.\"C.Uctu\"\n  WHERE u.\"Datum\" >= CAST($date_from AS DATE) AND u.\"Datum\" <= CAST($date_to AS DATE)\n)\nSELECT centre, CAST(SUM(debit-credit) AS DECIMAL(28,2)) AS expense, COUNT(*) AS entries\nFROM entries WHERE class='N' GROUP BY centre ORDER BY expense DESC, centre LIMIT 15",
+            "columns": [
+              {
+                "key": "centre",
+                "label": "Centre",
+                "data_type": "Text"
+              },
+              {
+                "key": "expense",
+                "label": "Net expense",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "entries",
+                "label": "Entries",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [
+              {
+                "key": "date_from",
+                "label": "From",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-01-01"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "date_to",
+                "label": "Through",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-12-31"
+                    }
+                  }
+                ]
+              }
+            ],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "cost_change",
+          "definition": {
+            "title": "Monthly expense change",
+            "sql": "WITH account_map AS (\n  SELECT \"C.Uctu\" AS account_id, MIN(\"Nazov\") AS account_name,\n    CASE WHEN COUNT(*) = 1 AND MIN(\"APNV\") IN ('A','P','N','V') THEN MIN(\"APNV\") ELSE 'UNKNOWN' END AS class\n  FROM \"Uc_Osnova\" GROUP BY \"C.Uctu\"\n), entries AS (\n  SELECT u.\"id\" AS entry_id, u.\"Datum\" AS entry_date,\n    COALESCE(m.class, 'UNKNOWN') AS class,\n    COALESCE(l.\"full_path\", '[no account]') AS account_code,\n    COALESCE(m.account_name, '[no account name]') AS account_name,\n    COALESCE(NULLIF(TRIM(u.\"Stredisko\"), ''), '[unassigned]') AS centre,\n    u.\"Firma\" AS partner_id,\n    COALESCE(u.\"MD\", 0) AS debit, COALESCE(u.\"D\", 0) AS credit,\n    CASE WHEN u.\"MD\" IS NULL AND u.\"D\" IS NULL THEN 1 ELSE 0 END AS missing_amount\n  FROM \"Uctovnictvo\" u\n  LEFT JOIN account_map m ON m.account_id = u.\"C.Uctu\"\n  LEFT JOIN \"ledger_accounts\" l ON l.\"id\" = u.\"C.Uctu\"\n  WHERE u.\"Datum\" >= CAST($date_from AS DATE) AND u.\"Datum\" <= CAST($date_to AS DATE)\n), monthly AS (\n SELECT CAST(date_trunc('month',entry_date) AS DATE) AS month, SUM(debit-credit) AS expense\n FROM entries WHERE class='N' GROUP BY CAST(date_trunc('month',entry_date) AS DATE)\n)\nSELECT month, CAST(expense AS DECIMAL(28,2)) AS expense,\n CAST(expense - LAG(expense) OVER (ORDER BY month) AS DECIMAL(28,2)) AS change\nFROM monthly ORDER BY month",
+            "columns": [
+              {
+                "key": "month",
+                "label": "Month",
+                "data_type": "Date"
+              },
+              {
+                "key": "expense",
+                "label": "Net expense",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "change",
+                "label": "Change vs previous observed month",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              }
+            ],
+            "parameters": [
+              {
+                "key": "date_from",
+                "label": "From",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-01-01"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "date_to",
+                "label": "Through",
+                "data_type": "Date",
+                "control": "Date",
+                "required": true,
+                "default_kind": "Literal",
+                "default_values": [
+                  {
+                    "value": {
+                      "Date": "2017-12-31"
+                    }
+                  }
+                ]
+              }
+            ],
+            "max_rows": 1000
+          }
+        }
+      ],
+      "panels": [
+        {
+          "id": "accounts",
+          "title": "Which accounts drive the expense base?",
+          "dataset_id": "cost_accounts",
+          "kind": "Bar",
+          "x_field": "account",
+          "y_fields": [
+            "expense"
+          ],
+          "description": "Largest 15 net expense accounts. Negative amounts are retained; top lists are not a whole-company total.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false,
+          "orientation": "Horizontal"
+        },
+        {
+          "id": "heatmap",
+          "title": "Where do expense spikes appear?",
+          "dataset_id": "cost_heatmap",
+          "kind": "Heatmap",
+          "x_field": "month",
+          "y_fields": [
+            "expense"
+          ],
+          "description": "Top 10 expense accounts over the selected period. Investigate one-off postings and seasonal effects.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false,
+          "series_field": "account"
+        },
+        {
+          "id": "partners",
+          "title": "Which partners carry the largest attributed costs?",
+          "dataset_id": "partner_costs",
+          "kind": "Bar",
+          "x_field": "partner",
+          "y_fields": [
+            "expense"
+          ],
+          "description": "Expense postings carrying a Firma link. Not purchase orders, cash paid, or a complete supplier-spend ledger.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false,
+          "orientation": "Horizontal"
+        },
+        {
+          "id": "centres",
+          "title": "Where are costs allocated?",
+          "dataset_id": "centre_mix",
+          "kind": "Bar",
+          "x_field": "centre",
+          "y_fields": [
+            "expense"
+          ],
+          "description": "Top 15 centres, including unassigned costs. Allocation quality should be reviewed before setting targets.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false,
+          "orientation": "Horizontal"
+        },
+        {
+          "id": "changes",
+          "title": "What changed since the previous observed month?",
+          "dataset_id": "cost_change",
+          "kind": "Bar",
+          "x_field": "month",
+          "y_fields": [
+            "change"
+          ],
+          "description": "Absolute change in EUR. The first month is blank; missing months are skipped, so this is not always a one-month comparison.",
+          "width": 12,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false
+        },
+        {
+          "id": "account_detail",
+          "title": "Account review list",
+          "dataset_id": "cost_accounts",
+          "kind": "Table",
+          "x_field": "",
+          "y_fields": [],
+          "description": "Review pricing, recurring contracts, posting corrections and allocation with the responsible manager.",
+          "width": 12,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false,
+          "table_fields": [
+            "account",
+            "expense",
+            "entries"
+          ]
+        },
+        {
+          "id": "partner_detail",
+          "title": "Partner review list",
+          "dataset_id": "partner_costs",
+          "kind": "Table",
+          "x_field": "",
+          "y_fields": [],
+          "description": "Start supplier discussions only after reconciling the underlying invoices and partner attribution.",
+          "width": 12,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false,
+          "table_fields": [
+            "partner",
+            "expense",
+            "entries"
+          ]
+        }
+      ],
+      "filters": [
+        {
+          "parameter": {
+            "key": "date_from",
+            "label": "From",
+            "data_type": "Date",
+            "control": "Date",
+            "required": true,
+            "default_kind": "Literal",
+            "default_values": [
+              {
+                "value": {
+                  "Date": "2017-01-01"
+                }
+              }
+            ]
+          },
+          "primary": true,
+          "targets": [
+            {
+              "dataset_id": "cost_accounts",
+              "parameter_key": "date_from"
+            },
+            {
+              "dataset_id": "cost_heatmap",
+              "parameter_key": "date_from"
+            },
+            {
+              "dataset_id": "partner_costs",
+              "parameter_key": "date_from"
+            },
+            {
+              "dataset_id": "centre_mix",
+              "parameter_key": "date_from"
+            },
+            {
+              "dataset_id": "cost_change",
+              "parameter_key": "date_from"
+            }
+          ]
+        },
+        {
+          "parameter": {
+            "key": "date_to",
+            "label": "Through",
+            "data_type": "Date",
+            "control": "Date",
+            "required": true,
+            "default_kind": "Literal",
+            "default_values": [
+              {
+                "value": {
+                  "Date": "2017-12-31"
+                }
+              }
+            ]
+          },
+          "primary": true,
+          "targets": [
+            {
+              "dataset_id": "cost_accounts",
+              "parameter_key": "date_to"
+            },
+            {
+              "dataset_id": "cost_heatmap",
+              "parameter_key": "date_to"
+            },
+            {
+              "dataset_id": "partner_costs",
+              "parameter_key": "date_to"
+            },
+            {
+              "dataset_id": "centre_mix",
+              "parameter_key": "date_to"
+            },
+            {
+              "dataset_id": "cost_change",
+              "parameter_key": "date_to"
+            }
+          ]
+        }
+      ],
+      "period": {
+        "date_basis": "Uctovnictvo.Datum; inclusive dates",
+        "selection": {
+          "DateRange": {
+            "start_filter": "date_from",
+            "end_filter": "date_to",
+            "end_boundary": "Inclusive"
+          }
+        }
+      }
+    }
+  }
+}

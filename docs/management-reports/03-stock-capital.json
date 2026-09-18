@@ -1,0 +1,372 @@
+{
+  "schema_version": 1,
+  "content": {
+    "Dashboard": {
+      "title": "03 · Stock capital & supplier concentration",
+      "description": "Current stock-card snapshot: uses the predefined Skladova_karta.Hodnota field, shown in profile currency EUR. Includes cards with positive quantity and nonnegative recorded value. Missing or invalid values are excluded and counted. No quantity × price recalculation or historical valuation is performed.",
+      "queries": [
+        {
+          "key": "stock_summary",
+          "definition": {
+            "title": "Stock coverage and capital",
+            "sql": "WITH stock AS (\n SELECT k.\"id\" AS card_id,\n  COALESCE(k.\"Tovar\", '[unnamed]') || ' · ' || CAST(k.\"id\" AS VARCHAR) AS product,\n  COALESCE(w.\"Nazov\", '[no warehouse]') || ' · ' || COALESCE(CAST(k.\"C.Skladu\" AS VARCHAR),'?') AS warehouse,\n  COALESCE(a.\"Firma\", '[no supplier]') || ' · ' || COALESCE(CAST(k.\"Dodavatel\" AS VARCHAR),'?') AS supplier,\n  k.\"Pocet MJ\" AS quantity, k.\"Nakupna_cena\" AS purchase_price, k.\"Hodnota\" AS stock_value,\n  CASE WHEN k.\"Pocet MJ\">0 AND k.\"Hodnota\">=0\n    THEN CAST(k.\"Hodnota\" AS DECIMAL(28,2)) ELSE NULL END AS exposure,\n  k.\"Dodavatel\" AS supplier_id\n FROM \"Skladova_karta\" k\n LEFT JOIN \"Sk_Osnova\" w ON w.\"id\"=k.\"C.Skladu\"\n LEFT JOIN \"adresar\" a ON a.\"id\"=k.\"Dodavatel\"\n)\nSELECT COUNT(*) AS cards, COUNT(CASE WHEN quantity>0 THEN 1 END) AS positive_cards,\n CAST(SUM(exposure) AS DECIMAL(28,2)) AS exposure,\n COUNT(CASE WHEN quantity>0 AND stock_value IS NULL THEN 1 END) AS missing_value,\n COUNT(CASE WHEN quantity<0 THEN 1 END) AS negative_cards\nFROM stock",
+            "columns": [
+              {
+                "key": "cards",
+                "label": "All cards",
+                "data_type": "Integer"
+              },
+              {
+                "key": "positive_cards",
+                "label": "Positive-stock cards",
+                "data_type": "Integer"
+              },
+              {
+                "key": "exposure",
+                "label": "Recorded stock value",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "missing_value",
+                "label": "Positive-stock cards without value",
+                "data_type": "Integer"
+              },
+              {
+                "key": "negative_cards",
+                "label": "Negative-stock cards",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "suppliers",
+          "definition": {
+            "title": "Supplier concentration",
+            "sql": "WITH stock AS (\n SELECT k.\"id\" AS card_id,\n  COALESCE(k.\"Tovar\", '[unnamed]') || ' · ' || CAST(k.\"id\" AS VARCHAR) AS product,\n  COALESCE(w.\"Nazov\", '[no warehouse]') || ' · ' || COALESCE(CAST(k.\"C.Skladu\" AS VARCHAR),'?') AS warehouse,\n  COALESCE(a.\"Firma\", '[no supplier]') || ' · ' || COALESCE(CAST(k.\"Dodavatel\" AS VARCHAR),'?') AS supplier,\n  k.\"Pocet MJ\" AS quantity, k.\"Nakupna_cena\" AS purchase_price, k.\"Hodnota\" AS stock_value,\n  CASE WHEN k.\"Pocet MJ\">0 AND k.\"Hodnota\">=0\n    THEN CAST(k.\"Hodnota\" AS DECIMAL(28,2)) ELSE NULL END AS exposure,\n  k.\"Dodavatel\" AS supplier_id\n FROM \"Skladova_karta\" k\n LEFT JOIN \"Sk_Osnova\" w ON w.\"id\"=k.\"C.Skladu\"\n LEFT JOIN \"adresar\" a ON a.\"id\"=k.\"Dodavatel\"\n), totals AS (\n SELECT supplier, SUM(exposure) AS exposure FROM stock WHERE exposure IS NOT NULL GROUP BY supplier\n), ranked AS (\n SELECT supplier, exposure, ROW_NUMBER() OVER (ORDER BY exposure DESC, supplier) AS rank FROM totals\n)\nSELECT CASE WHEN rank<=8 THEN supplier ELSE '[other suppliers]' END AS supplier,\n CAST(SUM(exposure) AS DECIMAL(28,2)) AS exposure\nFROM ranked GROUP BY CASE WHEN rank<=8 THEN supplier ELSE '[other suppliers]' END ORDER BY exposure DESC, supplier",
+            "columns": [
+              {
+                "key": "supplier",
+                "label": "Supplier / ID",
+                "data_type": "Text"
+              },
+              {
+                "key": "exposure",
+                "label": "Recorded stock value",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              }
+            ],
+            "parameters": [],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "warehouses",
+          "definition": {
+            "title": "Warehouse allocation",
+            "sql": "WITH stock AS (\n SELECT k.\"id\" AS card_id,\n  COALESCE(k.\"Tovar\", '[unnamed]') || ' · ' || CAST(k.\"id\" AS VARCHAR) AS product,\n  COALESCE(w.\"Nazov\", '[no warehouse]') || ' · ' || COALESCE(CAST(k.\"C.Skladu\" AS VARCHAR),'?') AS warehouse,\n  COALESCE(a.\"Firma\", '[no supplier]') || ' · ' || COALESCE(CAST(k.\"Dodavatel\" AS VARCHAR),'?') AS supplier,\n  k.\"Pocet MJ\" AS quantity, k.\"Nakupna_cena\" AS purchase_price, k.\"Hodnota\" AS stock_value,\n  CASE WHEN k.\"Pocet MJ\">0 AND k.\"Hodnota\">=0\n    THEN CAST(k.\"Hodnota\" AS DECIMAL(28,2)) ELSE NULL END AS exposure,\n  k.\"Dodavatel\" AS supplier_id\n FROM \"Skladova_karta\" k\n LEFT JOIN \"Sk_Osnova\" w ON w.\"id\"=k.\"C.Skladu\"\n LEFT JOIN \"adresar\" a ON a.\"id\"=k.\"Dodavatel\"\n)\nSELECT warehouse, CAST(SUM(exposure) AS DECIMAL(28,2)) AS exposure, COUNT(*) AS cards\nFROM stock GROUP BY warehouse ORDER BY exposure DESC NULLS LAST, warehouse LIMIT 20",
+            "columns": [
+              {
+                "key": "warehouse",
+                "label": "Warehouse / ID",
+                "data_type": "Text"
+              },
+              {
+                "key": "exposure",
+                "label": "Recorded stock value",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "cards",
+                "label": "Cards",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "top_stock",
+          "definition": {
+            "title": "Highest capital stock cards",
+            "sql": "WITH stock AS (\n SELECT k.\"id\" AS card_id,\n  COALESCE(k.\"Tovar\", '[unnamed]') || ' · ' || CAST(k.\"id\" AS VARCHAR) AS product,\n  COALESCE(w.\"Nazov\", '[no warehouse]') || ' · ' || COALESCE(CAST(k.\"C.Skladu\" AS VARCHAR),'?') AS warehouse,\n  COALESCE(a.\"Firma\", '[no supplier]') || ' · ' || COALESCE(CAST(k.\"Dodavatel\" AS VARCHAR),'?') AS supplier,\n  k.\"Pocet MJ\" AS quantity, k.\"Nakupna_cena\" AS purchase_price, k.\"Hodnota\" AS stock_value,\n  CASE WHEN k.\"Pocet MJ\">0 AND k.\"Hodnota\">=0\n    THEN CAST(k.\"Hodnota\" AS DECIMAL(28,2)) ELSE NULL END AS exposure,\n  k.\"Dodavatel\" AS supplier_id\n FROM \"Skladova_karta\" k\n LEFT JOIN \"Sk_Osnova\" w ON w.\"id\"=k.\"C.Skladu\"\n LEFT JOIN \"adresar\" a ON a.\"id\"=k.\"Dodavatel\"\n)\nSELECT card_id, product, warehouse, supplier,\n CAST(quantity AS DECIMAL(28,4)) AS quantity,\n CAST(purchase_price AS DECIMAL(28,4)) AS purchase_price, exposure\nFROM stock WHERE exposure>0 ORDER BY exposure DESC, card_id LIMIT 20",
+            "columns": [
+              {
+                "key": "card_id",
+                "label": "Card ID",
+                "data_type": "Integer"
+              },
+              {
+                "key": "product",
+                "label": "Product / card ID",
+                "data_type": "Text"
+              },
+              {
+                "key": "warehouse",
+                "label": "Warehouse",
+                "data_type": "Text"
+              },
+              {
+                "key": "supplier",
+                "label": "Supplier",
+                "data_type": "Text"
+              },
+              {
+                "key": "quantity",
+                "label": "Quantity (card unit)",
+                "data_type": "Decimal",
+                "fraction_digits": 2
+              },
+              {
+                "key": "purchase_price",
+                "label": "Purchase unit price",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "exposure",
+                "label": "Recorded stock value",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              }
+            ],
+            "parameters": [],
+            "max_rows": 1000
+          }
+        },
+        {
+          "key": "stock_quality",
+          "definition": {
+            "title": "Stock valuation coverage",
+            "sql": "WITH stock AS (\n SELECT k.\"id\" AS card_id,\n  COALESCE(k.\"Tovar\", '[unnamed]') || ' · ' || CAST(k.\"id\" AS VARCHAR) AS product,\n  COALESCE(w.\"Nazov\", '[no warehouse]') || ' · ' || COALESCE(CAST(k.\"C.Skladu\" AS VARCHAR),'?') AS warehouse,\n  COALESCE(a.\"Firma\", '[no supplier]') || ' · ' || COALESCE(CAST(k.\"Dodavatel\" AS VARCHAR),'?') AS supplier,\n  k.\"Pocet MJ\" AS quantity, k.\"Nakupna_cena\" AS purchase_price, k.\"Hodnota\" AS stock_value,\n  CASE WHEN k.\"Pocet MJ\">0 AND k.\"Hodnota\">=0\n    THEN CAST(k.\"Hodnota\" AS DECIMAL(28,2)) ELSE NULL END AS exposure,\n  k.\"Dodavatel\" AS supplier_id\n FROM \"Skladova_karta\" k\n LEFT JOIN \"Sk_Osnova\" w ON w.\"id\"=k.\"C.Skladu\"\n LEFT JOIN \"adresar\" a ON a.\"id\"=k.\"Dodavatel\"\n)\nSELECT 'All stock cards' AS check_name, COUNT(*) AS cards FROM stock\nUNION ALL SELECT 'Quantity missing', COUNT(*) FROM stock WHERE quantity IS NULL\nUNION ALL SELECT 'Negative quantity', COUNT(*) FROM stock WHERE quantity<0\nUNION ALL SELECT 'Positive quantity; stock value missing or negative', COUNT(*) FROM stock WHERE quantity>0 AND (stock_value IS NULL OR stock_value<0)\nUNION ALL SELECT 'Positive quantity; zero stock value', COUNT(*) FROM stock WHERE quantity>0 AND stock_value=0\nUNION ALL SELECT 'Positive quantity; supplier missing', COUNT(*) FROM stock WHERE quantity>0 AND supplier_id IS NULL",
+            "columns": [
+              {
+                "key": "check_name",
+                "label": "Coverage check",
+                "data_type": "Text"
+              },
+              {
+                "key": "cards",
+                "label": "Cards",
+                "data_type": "Integer"
+              }
+            ],
+            "parameters": [],
+            "max_rows": 1000
+          }
+        }
+      ],
+      "panels": [
+        {
+          "id": "capital",
+          "title": "Recorded stock value",
+          "dataset_id": "stock_summary",
+          "kind": "Kpi",
+          "x_field": "",
+          "y_fields": [
+            "exposure"
+          ],
+          "description": "Sum of Hodnota for positive-stock cards with a nonnegative recorded value. Missing values remain excluded.",
+          "width": 4,
+          "height": 200,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false
+        },
+        {
+          "id": "positive",
+          "title": "Cards holding stock",
+          "dataset_id": "stock_summary",
+          "kind": "Kpi",
+          "x_field": "",
+          "y_fields": [
+            "positive_cards"
+          ],
+          "description": "Count of cards with a positive quantity, not units across different products.",
+          "width": 4,
+          "height": 200,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false
+        },
+        {
+          "id": "negative",
+          "title": "Negative-stock cards",
+          "dataset_id": "stock_summary",
+          "kind": "Kpi",
+          "x_field": "",
+          "y_fields": [
+            "negative_cards"
+          ],
+          "description": "Reconcile movement timing and quantities before replenishment decisions.",
+          "width": 4,
+          "height": 200,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false
+        },
+        {
+          "id": "concentration",
+          "title": "How dependent is stock capital on each supplier?",
+          "dataset_id": "suppliers",
+          "kind": "Donut",
+          "x_field": "supplier",
+          "y_fields": [
+            "exposure"
+          ],
+          "description": "Top 8 suppliers plus Other: all valued positive stock is included. Supplier IDs keep names distinct.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": true
+        },
+        {
+          "id": "warehouses",
+          "title": "Where is capital held?",
+          "dataset_id": "warehouses",
+          "kind": "Bar",
+          "x_field": "warehouse",
+          "y_fields": [
+            "exposure"
+          ],
+          "description": "Top 20 warehouses. Current card quantities; not historical stock balances.",
+          "width": 6,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": true,
+          "show_labels": false,
+          "orientation": "Horizontal"
+        },
+        {
+          "id": "products",
+          "title": "Which cards tie up the most capital?",
+          "dataset_id": "top_stock",
+          "kind": "Treemap",
+          "x_field": "product",
+          "y_fields": [
+            "exposure"
+          ],
+          "description": "Top 20 cards only. Review minimum order quantities and replenishment policies; this does not prove excess stock.",
+          "width": 12,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": true
+        },
+        {
+          "id": "stock_detail",
+          "title": "Capital review list",
+          "dataset_id": "top_stock",
+          "kind": "Table",
+          "x_field": "",
+          "y_fields": [],
+          "description": "Quantities use each card’s own unit. Stock value comes directly from Hodnota; purchase price is shown only as context.",
+          "width": 12,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false,
+          "table_fields": [
+            "product",
+            "warehouse",
+            "supplier",
+            "quantity",
+            "purchase_price",
+            "exposure"
+          ]
+        },
+        {
+          "id": "coverage",
+          "title": "Valuation coverage and exceptions",
+          "dataset_id": "stock_quality",
+          "kind": "Table",
+          "x_field": "",
+          "y_fields": [],
+          "description": "Resolve missing or invalid Hodnota values and quantities before interpreting supplier shares. Current card values do not represent a historical balance.",
+          "width": 12,
+          "height": 400,
+          "colors": [
+            "#2563eb",
+            "#0d9488",
+            "#f59e0b",
+            "#e11d48",
+            "#7c3aed",
+            "#0891b2"
+          ],
+          "show_legend": false,
+          "show_labels": false,
+          "table_fields": [
+            "check_name",
+            "cards"
+          ]
+        }
+      ]
+    }
+  }
+}

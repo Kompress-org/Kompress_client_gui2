@@ -34,6 +34,21 @@ runs queries using your account and displays current data. It is optional and
 closes when configuration changes. **Publish** revalidates and publishes the saved
 draft atomically; subsequent draft edits do not affect that publication.
 
+# Use table-defined values
+
+Choose fields from the permission-filtered catalog. Its types and currencies come
+from table definitions; prefer an existing amount, balance or total to rebuilding
+that calculation in report SQL. For example, the stock reports use
+`Skladova_karta.Hodnota`, not quantity multiplied by purchase price.
+
+Chart formatting is display metadata, not an SQL type conversion. DataFusion
+plans arithmetic using the operand types: casting the final product does not fix
+an invalid multiplication of two high-scale decimals. When a new formula is
+actually required, inspect the source types, choose operand precision and scale
+explicitly, and preview it in DataFusion. PostgreSQL validation alone does not
+verify DataFusion's decimal coercion rules. Do not silently lower precision just
+to make a query run.
+
 # One editable definition
 
 **Report actions** contains complete-definition editing, import/export, duplication,

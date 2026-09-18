@@ -8,6 +8,7 @@ import { ChoiceField, ChoiceOption } from "@/components/reporting/EditorFields";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
+import { dirname, homeDir } from "@tauri-apps/api/path";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -19,6 +20,8 @@ import { AssetKind, ReadMode, type Asset, type AssetSummary, type ParameterBindi
 import { newReport, parseDefinition } from "@/lib/reporting/authoring";
 import { reportSelections, type ViewerSelection } from "@/lib/reporting/viewer";
 import AnalyticsPage from "./AnalyticsPage";
+
+const reportDirectoryKey = "reports:lastImportDirectory";
 
 type WorkspaceTool = "design" | "import" | "sql";
 
@@ -51,6 +54,9 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const [loading, setLoading] = useState(false);
   const [libraryLoading, setLibraryLoading] = useState(false);
   const [working, setWorking] = useState(false);
+  const [importDirectory, setImportDirectory] = useState(() => {
+    try { return localStorage.getItem(reportDirectoryKey) ?? ""; } catch { return ""; }
+  });
   const alive = useRef(true);
   const operation = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -96,8 +102,12 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     if (operation.current || !profile) return;
     operation.current = true; setWorking(true); setError("");
     try {
-      const path = await openFile({ multiple: false, filters: [{ name: "JSON", extensions: ["json"] }] });
+      const path = await openFile({ defaultPath: importDirectory || await homeDir(), multiple: false, filters: [{ name: "JSON", extensions: ["json"] }] });
       if (!path || !alive.current) return;
+      const directory = await dirname(path);
+      if (!alive.current) return;
+      setImportDirectory(directory);
+      try { localStorage.setItem(reportDirectoryKey, directory); } catch {}
       const definition = parseDefinition(await readTextFile(path));
       if (!alive.current) return;
       setTemporary({ key: Date.now(), definition });

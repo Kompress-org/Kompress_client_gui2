@@ -3726,6 +3726,7 @@ reports-save-report = Uložit přehled
 reports-save-changes = Uložit změny
 reports-save-as-new = Uložit jako nový
 reports-columns-totals = Sloupce a součty
+reports-defined-values-help = Pro součty a zůstatky použijte existující hodnoty tabulky před vlastním vzorcem. Typy polí a měny pocházejí z definice tabulky. Vyberte pole níže; u SQL kliknutí vloží jeho název v uvozovkách. Číselný formát grafu mění pouze zobrazení, nikoli výpočet SQL.
 reports-columns-totals-help = Vyberte sloupce nebo seskupte řádky a přidejte výpočty. Bez výběru se zobrazí všechny sloupce. Po změně dotazu načtěte náhled.
 reports-group-by = Seskupit podle
 reports-calculation = Výpočet

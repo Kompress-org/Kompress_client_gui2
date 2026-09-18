@@ -3708,6 +3708,7 @@ reports-save-report = Save report
 reports-save-changes = Save changes
 reports-save-as-new = Save as new
 reports-columns-totals = Columns & totals
+reports-defined-values-help = Use existing table values for totals and balances before writing a formula. Field types and currencies come from the table definition. Pick a field below; in SQL, clicking it inserts its quoted name. A chart number format changes display only, not the SQL calculation.
 reports-columns-totals-help = Choose columns, or group rows and add calculations. No column selection means all columns. Load the preview after changing the query.
 reports-group-by = Group by
 reports-calculation = Calculation
