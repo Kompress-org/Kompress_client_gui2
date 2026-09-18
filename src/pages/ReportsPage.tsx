@@ -105,11 +105,12 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     } catch (error) { if (alive.current) setError(translateError(error)); }
     finally { operation.current = false; if (alive.current) setWorking(false); }
   };
-  const section = tool ? tool : "library";
+  const section = tool ?? (reportId ? "view" : "library");
   const changeSection = (value: string) => {
-    if (working || !leaveDesigner()) return;
+    if (value === section || working || !leaveDesigner()) return;
     if (tool === "design" && value !== "design") setTemporary(null);
     if (value === "library") { setParams({}); setLibraryRefresh((value) => value + 1); }
+    else if (value === "view" && reportId) setParams({ report: reportId });
     else if (value === "design" || value === "import" || value === "sql") setParams(value === "design" && current ? { tool: value, edit: current.summary.id } : { tool: value });
     setError("");
   };
@@ -135,21 +136,27 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     <Tabs value={section} onValueChange={changeSection} className="gap-4">
       <TabsList className="flex w-full flex-wrap justify-start sm:w-fit" aria-label={t("reports-title")}>
         <TabsTrigger value="library" disabled={working}><BarChart3 className="size-4" />{t("reports-nav-library")}</TabsTrigger>
+        <TabsTrigger value="view" disabled={working || !reportId}>{t("reports-nav-view")}</TabsTrigger>
         <TabsTrigger value="design" disabled={working}><Pencil className="size-4" />{t("reports-nav-design")}</TabsTrigger>
         <TabsTrigger value="import" disabled={working}><FileInput className="size-4" />{t("reports-nav-import")}</TabsTrigger>
         <TabsTrigger value="sql" disabled={working}><SquareTerminal className="size-4" />{t("reports-nav-sql")}</TabsTrigger>
       </TabsList>
-      <TabsContent value={section} className="space-y-4">
-      {!(section === "library" && reportId) && <p className="max-w-3xl text-sm text-muted-foreground">{t(`reports-nav-${section}-help`)}</p>}
+      <div className="space-y-4">
+      {section !== "view" && <p className="max-w-3xl text-sm text-muted-foreground">{t(`reports-nav-${section}-help`)}</p>}
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-    {!profile ? <p className="text-muted-foreground">{t("reports-choose-profile")}</p> : tool ? tool === "design" ? <ReportDesigner key={params.get("edit") ?? temporary?.key ?? "new"} profile={profile} initialAssetId={params.get("edit") ?? ""} initialDefinition={temporary?.definition} canPublish={canManage} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /> : tool === "import" ? <Card className="max-w-2xl">
+    {!profile ? <p className="text-muted-foreground">{t("reports-choose-profile")}</p> : <>
+    <TabsContent value="design"><ReportDesigner key={params.get("edit") ?? temporary?.key ?? "new"} profile={profile} initialAssetId={params.get("edit") ?? ""} initialDefinition={temporary?.definition} canPublish={canManage} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /></TabsContent>
+    <TabsContent value="import"><Card className="max-w-2xl">
       <CardHeader><CardTitle className="flex items-center gap-2"><FileInput className="size-5" />{t("reports-import-heading")}</CardTitle><CardDescription>{t("reports-import-help")}</CardDescription></CardHeader>
       <CardContent className="space-y-4"><Button disabled={working} onClick={() => void importDefinition()}><FileInput className="mr-2 size-4" />{t(working ? "reports-author-working" : "reports-import-choose-file")}</Button><p className="text-sm text-muted-foreground">{t("reports-import-next")}</p></CardContent>
-    </Card> : <AnalyticsPage profile={profile} /> : reportId ? <>
+    </Card></TabsContent>
+    <TabsContent value="sql"><AnalyticsPage profile={profile} /></TabsContent>
+    <TabsContent value="view" className="space-y-4">
       {loading && <p role="status" className="text-sm text-muted-foreground">{t("reports-loading-data")}</p>}
       {current && <DashboardViewer key={`${reportId}:${location.key}`} asset={current} refresh={dataRefresh} initialSelection={session.get(`${reportId}@${location.key}`) ?? session.get(reportId)} onSelectionChange={remember} onRefresh={refreshReport} onOpen={open} />}
       {!loading && !current && error && <Button variant="outline" onClick={refreshReport}>{t("reports-refresh")}</Button>}
-    </> : <>
+    </TabsContent>
+    <TabsContent value="library" className="space-y-4">
       <div className="relative max-w-md"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" /><Input className="pl-9" aria-label={t("reports-search")} placeholder={t("reports-search")} value={search} onChange={(event) => setSearch(event.target.value)} /></div>
       {libraryLoading && <p role="status" className="text-sm text-muted-foreground">{t("reports-loading-data")}</p>}
       {!libraryLoading && !dashboards.length && <div className="rounded-xl border border-dashed p-12 text-center text-muted-foreground"><BarChart3 className="mx-auto mb-3 size-8" /><p>{t(search ? "reports-no-search-results" : "reports-no-dashboards")}</p></div>}
@@ -157,8 +164,9 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
         <CardHeader><CardTitle className="text-lg">{asset.title}</CardTitle><CardDescription>{asset.description}</CardDescription></CardHeader>
         <CardContent><Button variant="outline" disabled={working} onClick={() => setParams({ report: asset.id })}>{t("reports-open-dashboard")}</Button></CardContent>
       </Card>)}</div>
+    </TabsContent>
     </>}
-      </TabsContent>
+      </div>
     </Tabs>
   </div>;
 }

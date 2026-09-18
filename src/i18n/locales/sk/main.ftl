@@ -3403,7 +3403,7 @@ reports-unarchive = Obnoviť z archívu
 reports-no-versions = Zatiaľ neexistujú publikované verzie.
 reports-restored = Vybraná verzia bola obnovená ako koncept. Skontrolujte a publikujte ju, aby nahradila aktuálnu publikáciu.
 reports-restore-draft = Obnoviť ako koncept
-reports-preview = Náhľad uloženého konceptu
+reports-preview = Náhľad prehľadu
 reports-preview-navigation = Cieľový prehľad bol overený. Na prechádzanie medzi prehľadmi otvorte publikovaný prehľad z knižnice.
 reports-manage = Spravovať prehľady
 reports-datatype-text = Text
@@ -3698,6 +3698,7 @@ reports-table-source-help = Vyberte tabuľku na zobrazenie dát alebo napíšte 
 
 reports-navigation-intro = Prezerajte si dáta v uložených tabuľkách a grafoch.
 reports-nav-library = Prehľady
+reports-nav-view = Zobraziť prehľad
 reports-nav-design = Vytvoriť a upraviť
 reports-nav-import = Import
 reports-nav-sql = SQL pracovisko

@@ -3387,7 +3387,7 @@ reports-unarchive = Unarchive
 reports-no-versions = No published versions yet.
 reports-restored = The selected version was restored as a draft. Review and publish it to replace the current publication.
 reports-restore-draft = Restore as draft
-reports-preview = Saved draft preview
+reports-preview = Report preview
 reports-preview-navigation = The target dashboard was validated. Open published dashboards from the library to navigate between reports.
 reports-manage = Manage reports
 reports-datatype-text = Text
@@ -3682,6 +3682,7 @@ reports-table-source-help = Choose a table to see its data, or write SQL for a c
 
 reports-navigation-intro = Explore your data with saved tables and charts.
 reports-nav-library = Reports
+reports-nav-view = View report
 reports-nav-design = Create & edit
 reports-nav-import = Import
 reports-nav-sql = SQL workspace

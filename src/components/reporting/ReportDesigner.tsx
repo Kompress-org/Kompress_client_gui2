@@ -6,6 +6,7 @@ import { useTranslation, translateError } from "@/i18n";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -160,7 +161,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   };
   const beginSource = (section: SourceSection) => {
     if (!definition) return;
-    setPreview(null); setSource({ section, text: definitionText(section === SourceSection.Charts ? dashboard?.panels : definition), error: "" });
+    setSource({ section, text: definitionText(section === SourceSection.Charts ? dashboard?.panels : definition), error: "" });
   };
   return <div className="space-y-5" data-report-designer="true" data-dirty={dirty ? "true" : undefined}>
     <div className="flex flex-wrap items-end gap-2">
@@ -202,13 +203,15 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
           if (alive.current) { adopt(restored); setNotice(t("reports-restored")); await reload(); }
         })}>{t("reports-restore-draft")}</Button>
       </div>)}</section>}
-      {source ? <section className="space-y-3 rounded-xl border p-4">
-        <h3 className="font-medium">{t(source.section === SourceSection.Report ? "reports-edit-definition" : "reports-edit-charts")}</h3>
-        <p className="text-sm text-muted-foreground">{t("reports-source-help")}</p>
+      {source && <Dialog open onOpenChange={(open) => { if (!open && !busy && confirmDiscardUnsavedChanges(true)) setSource(null); }}>
+        <DialogContent className="overflow-y-auto sm:max-w-4xl">
+        <DialogHeader><DialogTitle>{t(source.section === SourceSection.Report ? "reports-edit-definition" : "reports-edit-charts")}</DialogTitle>
+        <DialogDescription>{t("reports-source-help")}</DialogDescription></DialogHeader>
         <Textarea disabled={busy} aria-label={t("reports-edit-definition")} aria-invalid={!!source.error} aria-describedby={source.error ? "report-source-error" : undefined} className="min-h-[28rem] font-mono text-sm" spellCheck={false} value={source.text} onChange={(event) => setSource({ ...source, text: event.target.value, error: "" })} />
         {source.error && <p id="report-source-error" role="alert" className="text-sm text-destructive">{source.error}</p>}
         <div className="flex gap-2"><Button disabled={busy} onClick={applySource}>{t("reports-apply-definition")}</Button><Button variant="outline" disabled={busy} onClick={() => { if (confirmDiscardUnsavedChanges(true)) setSource(null); }}>{t("reports-discard-source")}</Button></div>
-      </section> : <>
+        </DialogContent>
+      </Dialog>}
         <Tabs value={tab} onValueChange={(value) => { const next = editorTabs.find((tab) => tab === value); if (next) setTab(next); }} className="min-w-0 gap-4">
         <TabsList className="flex w-full flex-wrap justify-start sm:w-fit" aria-label={t("reports-report-settings")}>{editorTabs.map((value) => <TabsTrigger key={value} value={value} disabled={busy}>{t(`reports-step-${value}`)}</TabsTrigger>)}</TabsList>
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
@@ -266,7 +269,6 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         </section>
         </div>
         </Tabs>
-      </>}
       <div className="sticky bottom-0 z-20 space-y-2 rounded-lg border bg-background p-3 shadow-sm">
         {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
         {notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}
