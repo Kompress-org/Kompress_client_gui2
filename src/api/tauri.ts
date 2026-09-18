@@ -379,7 +379,6 @@ export const api = {
   listReportAssets: (profileName: string, includeArchived = false) => invoke<{ assets: Reports.AssetSummary[]; can_manage: boolean }>("list_report_assets", { request: { profile_name: profileName, include_archived: includeArchived } }),
   getReportAsset: (asset: Reports.AssetRef, mode: Reports.ReadMode, version = 0) => invoke<Reports.Asset>("get_report_asset", { request: { asset, mode, version } }),
   saveReportDraft: (asset: Reports.AssetRef, expectedRevision: number, definition: Reports.Definition) => invoke<Reports.Asset>("save_report_draft", { request: { asset, expected_revision: expectedRevision, definition } }),
-  importReportDefinition: (profileName: string, definition: unknown) => invoke<Reports.Asset>("save_report_draft", { request: { asset: { profile_name: profileName, asset_id: "" }, expected_revision: 0, definition } }),
   validateReport: (asset: Reports.AssetRef, expectedRevision: number) => invoke<Reports.Asset>("validate_report", { request: { asset, expected_revision: expectedRevision } }),
   publishReport: (asset: Reports.AssetRef, expectedRevision: number) => invoke<Reports.Asset>("publish_report", { request: { asset, expected_revision: expectedRevision } }),
   listReportVersions: (asset: Reports.AssetRef) => invoke<{ versions: Reports.VersionSummary[] }>("list_report_versions", { request: asset }),

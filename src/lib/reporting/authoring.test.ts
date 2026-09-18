@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { completeDefinition, definitionText, newReport, parseDefinition, parsePanels, querySnapshots, queryUsed, renameQuery } from "./authoring.ts";
+import { completeDefinition, definitionText, newReport, parseDefinition, parsePanels, querySnapshots, queryUsed, renameQuery, temporaryAsset } from "./authoring.ts";
 import { DataType, DefaultKind, FilterControl, PanelKind, PeriodBoundary } from "./contracts.ts";
 
 function report() {
@@ -124,4 +124,18 @@ test("protobuf integer settings reject fractional and out-of-range values before
   assert.throws(() => parsePanels([{ width: 1.5 }]), /charts\[0\].width/);
   assert.throws(() => parsePanels([{ height: -1 }]), /charts\[0\].height/);
   assert.throws(() => parsePanels([{ height: 4294967296 }]), /charts\[0\].height/);
+});
+
+
+test("temporary reports are detached from the source and have no stored identity", () => {
+  const definition = newReport("Sales");
+  const temporary = temporaryAsset("profile", definition);
+  assert.equal(temporary.summary.id, "");
+  assert.equal(temporary.summary.draft_revision, 0);
+  assert.equal(temporary.version, 0);
+  assert.equal(temporary.summary.can_edit, true);
+  if (!("Dashboard" in temporary.definition.content) || !("Dashboard" in definition.content)) throw new Error("Expected dashboard");
+  temporary.definition.content.Dashboard.title = "Experiment";
+  assert.equal(definition.content.Dashboard.title, "Sales");
+  assert.deepEqual(parseDefinition(definitionText(temporary.definition)), temporary.definition);
 });

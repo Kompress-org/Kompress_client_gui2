@@ -174,3 +174,14 @@ export function queryUsed(d: DashboardDefinition, key: string): boolean {
 export function querySnapshots(queries: ReportQuery[]): DatasetSnapshot[] {
   return queries.map((q) => ({ dataset_id: q.key, version: 0, definition: q.definition }));
 }
+
+
+export function temporaryAsset(profile: string, definition: Definition): import("./contracts.ts").Asset {
+  definition = structuredClone(definition);
+  const content = "Dashboard" in definition.content ? definition.content.Dashboard : definition.content.Dataset;
+  return { profile_name: profile, version: 0, definition,
+    datasets: "Dashboard" in definition.content ? querySnapshots(definition.content.Dashboard.queries) : [],
+    summary: { id: "", title: content.title, description: content.description,
+      kind: "Dashboard" in definition.content ? 2 : 1, draft_revision: 0, published_version: 0,
+      archived: false, updated_at: "", can_edit: true } };
+}

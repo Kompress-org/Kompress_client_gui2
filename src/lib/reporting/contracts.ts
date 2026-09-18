@@ -117,12 +117,13 @@ export type AssetSummary = {
   published_version: number;
   archived: boolean;
   updated_at: string;
+  can_edit: boolean;
 };
 export type Asset = { summary: AssetSummary; definition: Definition; datasets: DatasetSnapshot[]; profile_name: string; version: number };
 export type VersionSummary = { version: number; title: string; created_at: string; created_by: string };
 export type PanelPreference = { panel_id: string; width: number; height: number; hidden: boolean };
 export type PersonalView = { id: string; title: string; report_version: number; filters: ParameterBinding[]; panels: PanelPreference[]; revision: number };
-export type ExecuteRequest = { asset: AssetRef; version: number; dataset_id: string; filters: ParameterBinding[]; purpose: ExecutionPurpose; panel_id: string; action_index: number };
+export type ExecuteRequest = { asset: AssetRef; version: number; dataset_id: string; filters: ParameterBinding[]; purpose: ExecutionPurpose; panel_id: string; action_index: number; definition?: Definition };
 
 export type Cell = { kind: "null" }
   | { kind: "text" | "integer" | "unsigned" | "bytes"; value: string }

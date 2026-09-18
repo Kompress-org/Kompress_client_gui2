@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/stores/app";
 import { translateError } from "@/i18n";
 import { ExecutionPurpose, type Asset, type ParameterBinding } from "@/lib/reporting/contracts";
@@ -8,8 +8,9 @@ import { ReportFilterInput } from "./ReportFilterInput";
 import { ReportPanelView } from "./ReportPanelView";
 import { useReportResults } from "./useReportResults";
 
-export function DatasetPreview({ asset }: { asset: Asset }) {
+export function DatasetPreview({ asset, onFiltersChange }: { asset: Asset; onFiltersChange?: (filters: ParameterBinding[]) => void }) {
   const [filters, setFilters] = useState<ParameterBinding[]>([]);
+  useEffect(() => { onFiltersChange?.(filters); }, [filters, onFiltersChange]);
   const timezone = useAuth((state) => state.timezone);
   const [panel] = useState(() => newPanel(asset.summary.id, asset.summary.title));
   const results = useReportResults(asset, [asset.summary.id], filters, ExecutionPurpose.Preview, 0, { panel_id: "", action_index: 0 });

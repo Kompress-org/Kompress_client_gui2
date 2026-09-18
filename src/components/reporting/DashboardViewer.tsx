@@ -120,7 +120,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
     try { await operation(); } catch (error) { if (alive.current) setError(translateError(error)); } finally { if (alive.current) setBusy(false); }
   };
   const exportPanel = (panel: Panel) => void perform(async () => {
-    const result = await api.executeReportDataset({ asset: reference, version: asset.version, dataset_id: panel.dataset_id, filters, purpose: ExecutionPurpose.Export, ...action });
+    const result = await api.executeReportDataset({ asset: reference, version: asset.version, dataset_id: panel.dataset_id, filters, purpose: ExecutionPurpose.Export, ...action, definition: preview ? asset.definition : undefined });
     if (!alive.current) return;
     if (result.truncated) throw new Error(t("reports-export-incomplete"));
     const range = dashboard.period && "DateRange" in dashboard.period.selection ? readRange(dashboard.period.selection.DateRange, filters) : null;
@@ -290,7 +290,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
           {dataset ? <ReportPanelView panel={{ ...panel, ...settings, description: [panel.description, periodFields.size > 0 && ![...periodFields].every((key) => dashboard.filters.find((filter) => filter.parameter.key === key)?.targets.some((target) => target.dataset_id === panel.dataset_id)) ? t("reports-panel-period-independent") : ""].filter(Boolean).join(" ") }} dataset={dataset} selectionKey={JSON.stringify(filters)}
             state={state?.status === "ready" ? state : state?.status === "error" ? { status: "error", error: translateError(state.error) } : { status: "loading" }}
             onAction={!busy && !pending ? (index, row) => act(panel, index, row) : undefined}
-            onExport={!preview && !busy && !pending ? () => exportPanel(panel) : undefined} />
+            onExport={!busy && !pending ? () => exportPanel(panel) : undefined} />
             : <Alert variant="destructive"><AlertDescription>{t("reports-dataset-missing")}</AlertDescription></Alert>}
         </div>;
       })}

@@ -59,7 +59,7 @@ test("a validated preview can restyle charts without reusing results for changed
   const definition = newReport("Sales");
   assert.ok("Dashboard" in definition.content);
   const asset: Asset = { definition, datasets: querySnapshots(definition.content.Dashboard.queries), profile_name: "test", version: 0,
-    summary: { id: "report", title: "Sales", description: "", kind: AssetKind.Dashboard, draft_revision: 3, published_version: 0, archived: false, updated_at: "" } };
+    summary: { id: "report", title: "Sales", description: "", kind: AssetKind.Dashboard, draft_revision: 3, published_version: 0, archived: false, updated_at: "", can_edit: true } };
   const changed = structuredClone(definition);
   assert.ok("Dashboard" in changed.content);
   changed.content.Dashboard.panels[0].kind = PanelKind.Bar;

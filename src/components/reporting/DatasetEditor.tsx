@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DataType, NumberFormat, type DatasetDefinition } from "@/lib/reporting/contracts";
 import { newColumn, newParameter, nextKey, replaceAt } from "@/lib/reporting/designer";
+import { Aggregate, Comparison, guidedSql, readGuidedQuery, type GuidedQuery } from "@/lib/reporting/guidedQuery";
 import { tableQuery } from "@/lib/reporting/queryColumns";
 import { ParameterEditor } from "./ParameterEditor";
 import { EditorSection, ChoiceOption, ChoiceField, EnumField, TextField } from "./EditorFields";
@@ -30,17 +31,58 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
     update({ sql: dataset.sql.slice(0, start) + identifier + dataset.sql.slice(end) });
     requestAnimationFrame(() => { sql.current?.focus(); sql.current?.setSelectionRange(start + identifier.length, start + identifier.length); });
   };
-  const selectedTable = catalog.find((table) => tableQuery(table.name) === dataset.sql)?.name ?? "";
+  const guided = readGuidedQuery(dataset.sql);
+  const selectedTable = guided?.table ?? "";
+  const table = catalog.find((table) => table.name === selectedTable);
+  const totalColumns = (operation: Aggregate) => (table?.columns ?? []).filter((column) => ![Aggregate.Sum, Aggregate.Average].some((numeric) => numeric === operation) || /^(money|numeric|decimal|bigint|integer|int|smallint|real|float|double)/i.test(column.field_type));
+  const changeGuided = (patch: Partial<GuidedQuery>) => { if (guided) update({ sql: guidedSql({ ...guided, ...patch }), columns: [] }); };
   return <div className="space-y-4">
     {onRun && <div className="space-y-2">
       <ChoiceField label={t("reports-source-table")} value={selectedTable} onChange={([name]) => {
         if (!name) return;
-        const next = { ...dataset, sql: tableQuery(name), parameters: [] };
+        if (!guided && dataset.sql !== "SELECT CAST(0 AS DECIMAL(28, 2)) AS value" && !window.confirm(t("reports-replace-custom-sql"))) return;
+        const next = { ...dataset, sql: tableQuery(name), parameters: [], columns: [] };
         onChange(next); onRun(next);
       }}><ChoiceOption value="">{t("reports-choose-source")}</ChoiceOption>{catalog.map((table) => <ChoiceOption key={table.name} value={table.name}>{table.name}</ChoiceOption>)}</ChoiceField>
       {catalogError && <p role="alert" className="text-sm text-destructive">{catalogError}</p>}
       <p className="text-xs text-muted-foreground">{t("reports-table-source-help")}</p>
     </div>}
+    {guided && table && <EditorSection defaultOpen title={t("reports-columns-totals")} className="rounded-lg border p-3">
+      <p className="text-xs text-muted-foreground">{t("reports-columns-totals-help")}</p>
+      {!guided.groups.length && !guided.totals.length && <ChoiceField multiple label={t("reports-result-columns")} value={guided.columns} onChange={(columns) => changeGuided({ columns })}>
+        {table.columns.map((column) => <ChoiceOption key={column.name} value={column.name}>{column.name}</ChoiceOption>)}
+      </ChoiceField>}
+      <ChoiceField multiple label={t("reports-group-by")} value={guided.groups} onChange={(groups) => changeGuided({ groups, columns: [] })}>
+        {table.columns.map((column) => <ChoiceOption key={column.name} value={column.name}>{column.name}</ChoiceOption>)}
+      </ChoiceField>
+      {guided.totals.map((total, index) => <div key={index} className="space-y-2 rounded border p-2">
+        <ChoiceField label={t("reports-calculation")} value={total.operation} onChange={([value]) => {
+          const operation = Object.values(Aggregate).find((operation) => operation === value);
+          if (operation) changeGuided({ totals: replaceAt(guided.totals, index, { ...total, operation, column: operation === Aggregate.Count ? total.column : totalColumns(operation).some((column) => column.name === total.column) ? total.column : totalColumns(operation)[0]?.name ?? "" }) });
+        }}>{Object.values(Aggregate).map((operation) => <ChoiceOption key={operation} value={operation} disabled={operation !== Aggregate.Count && !totalColumns(operation).length}>{t(`reports-aggregate-${operation}`)}</ChoiceOption>)}</ChoiceField>
+        <ChoiceField label={t("reports-result-columns")} value={total.column} onChange={([column]) => changeGuided({ totals: replaceAt(guided.totals, index, { ...total, column }) })}>
+          {total.operation === Aggregate.Count && <ChoiceOption value="">{t("reports-all-rows")}</ChoiceOption>}
+          {totalColumns(total.operation).map((column) => <ChoiceOption key={column.name} value={column.name}>{column.name}</ChoiceOption>)}
+        </ChoiceField>
+        <Button variant="ghost" size="sm" onClick={() => changeGuided({ totals: guided.totals.filter((_, current) => current !== index) })}>{t("reports-remove-calculation")}</Button>
+      </div>)}
+      <Button variant="outline" size="sm" onClick={() => changeGuided({ totals: [...guided.totals, { operation: Aggregate.Count, column: "" }], columns: [] })}>{t("reports-add-calculation")}</Button>
+      <EditorSection title={t("reports-row-filters")}>
+        {guided.filters.map((filter, index) => <div key={index} className="space-y-2 rounded border p-2">
+          <ChoiceField label={t("reports-result-columns")} value={filter.column} onChange={([column]) => changeGuided({ filters: replaceAt(guided.filters, index, { ...filter, column }) })}>
+            {table.columns.map((column) => <ChoiceOption key={column.name} value={column.name}>{column.name}</ChoiceOption>)}
+          </ChoiceField>
+          <ChoiceField label={t("reports-comparison")} value={filter.comparison} onChange={([value]) => {
+            const comparison = Object.values(Comparison).find((comparison) => comparison === value);
+            if (comparison) changeGuided({ filters: replaceAt(guided.filters, index, { ...filter, comparison }) });
+          }}>{Object.entries(Comparison).map(([name, value]) => <ChoiceOption key={name} value={value}>{t(`reports-comparison-${name.toLowerCase()}`)}</ChoiceOption>)}</ChoiceField>
+          <TextField label={t("reports-value")} value={filter.value} onChange={(value) => changeGuided({ filters: replaceAt(guided.filters, index, { ...filter, value }) })} />
+          <Button variant="ghost" size="sm" onClick={() => changeGuided({ filters: guided.filters.filter((_, current) => current !== index) })}>{t("reports-remove-filter")}</Button>
+        </div>)}
+        <Button variant="outline" size="sm" disabled={!table.columns.length} onClick={() => changeGuided({ filters: [...guided.filters, { column: table.columns[0].name, comparison: Comparison.Equal, value: "" }] })}>{t("reports-add-filter")}</Button>
+      </EditorSection>
+    </EditorSection>}
+    {!guided && dataset.sql !== "SELECT CAST(0 AS DECIMAL(28, 2)) AS value" && <p className="text-sm text-muted-foreground">{t("reports-custom-sql-help")}</p>}
     <EditorSection defaultOpen={!onRun || !selectedTable && dataset.sql !== "SELECT CAST(0 AS DECIMAL(28, 2)) AS value"} className="space-y-3" title={<>{t("reports-write-sql")}</>}>
     <div className="space-y-3">
       <div className="space-y-2"><label className="text-sm font-medium" htmlFor="report-dataset-sql">SQL</label>
