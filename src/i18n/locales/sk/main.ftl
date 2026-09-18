@@ -3261,6 +3261,7 @@ reports-loading-data = Načítavajú sa údaje…
 reports-single-value-required = Tento panel vyžaduje úplný výsledok obsahujúci presne jeden riadok.
 reports-no-data = Týmto filtrom nezodpovedajú žiadne údaje.
 reports-delete = Natrvalo odstrániť
+reports-delete-confirm = Na potvrdenie odstránenia napíšte { $report }.
 reports-delete-title = Odstrániť „{ $report }“?
 reports-delete-help = Natrvalo sa odstráni prehľad, všetky uložené verzie a osobné zobrazenia. Odkazy na tento prehľad prestanú fungovať. Zdrojové tabuľky a ich údaje sa neodstránia. Túto akciu nemožno vrátiť späť.
 reports-delete-cancel = Zrušiť

@@ -1,3 +1,4 @@
+import { normalizeDeleteConfirmation } from "@/lib/deleteConfirmation";
 import { CatalogFeature, supportsCatalogFeature, ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -86,10 +87,6 @@ function expandCopyTableSelection(seed: string[], available: string[], dependenc
     }
   }
   return available.filter((candidate) => selected.has(candidate));
-}
-
-function normalizeDeleteConfirmation(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9._]/g, "");
 }
 
 function blueprintErrorMessage(error: unknown): string {

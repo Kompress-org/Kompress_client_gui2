@@ -3245,6 +3245,7 @@ reports-loading-data = Loading data…
 reports-single-value-required = This panel needs a complete result containing exactly one row.
 reports-no-data = No data matches these filters.
 reports-delete = Delete permanently
+reports-delete-confirm = Type { $report } to confirm deletion.
 reports-delete-title = Delete “{ $report }”?
 reports-delete-help = This permanently removes the report, all saved versions and personal views. Links to this report will stop working. Source tables and their data are not deleted. This cannot be undone.
 reports-delete-cancel = Cancel

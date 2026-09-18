@@ -1,3 +1,5 @@
+import { reportDeleteConfirmation } from "@/lib/deleteConfirmation";
+import { Label } from "@/components/ui/label";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, BarChart3, FileInput, MoreHorizontal, Pencil, RefreshCw, Search, SquareTerminal } from "lucide-react";
@@ -53,6 +55,9 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const [selected, setSelected] = useState<Asset | null>(null);
   const [search, setSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<AssetSummary | null>(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const deleteName = deleteTarget ? reportDeleteConfirmation(deleteTarget.title) : "";
+  const deleteConfirmed = !!deleteName && deleteConfirmation.trim().toLowerCase() === deleteName;
   const [libraryView, setLibraryView] = useState<"active" | "archived">("active");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -108,7 +113,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     if (alive.current) setAssets((assets) => assets.map((entry) => entry.id === asset.id ? updated.summary : entry));
   });
   const deleteReport = () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !deleteConfirmed) return;
     const asset = deleteTarget;
     void manageReport(async () => {
       await api.deleteReportAsset({ profile_name: profile, asset_id: asset.id }, asset.draft_revision);
@@ -218,7 +223,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
                     {!asset.archived && <DropdownMenuItem onSelect={() => { setTemporary(null); setParams({ tool: "design", edit: asset.id }); }}>{t("reports-edit-report")}</DropdownMenuItem>}
                     <DropdownMenuItem onSelect={() => exportReport(asset)}>{t("reports-export-definition")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => archiveReport(asset)}>{t(asset.archived ? "reports-restore" : "reports-archive")}</DropdownMenuItem>
-                    <DropdownMenuItem className="text-destructive" onSelect={() => { setError(""); setDeleteTarget(asset); }}>{t("reports-delete")}</DropdownMenuItem>
+                    <DropdownMenuItem className="text-destructive" onSelect={() => { setError(""); setDeleteConfirmation(""); setDeleteTarget(asset); }}>{t("reports-delete")}</DropdownMenuItem>
                   </DropdownMenuContent></DropdownMenu>}
                 </div>
               </CardContent>
@@ -234,7 +239,12 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
       <DialogContent>
         <DialogHeader><DialogTitle>{t("reports-delete-title", { report: deleteTarget?.title ?? "" })}</DialogTitle><DialogDescription>{t("reports-delete-help")}</DialogDescription></DialogHeader>
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-        <DialogFooter><Button variant="outline" disabled={working} onClick={() => setDeleteTarget(null)}>{t("reports-delete-cancel")}</Button><Button variant="destructive" disabled={working} onClick={deleteReport}>{t(working ? "reports-author-working" : "reports-delete")}</Button></DialogFooter>
+        <div className="space-y-2">
+          <Label htmlFor="delete-report-confirmation">{t("reports-delete-confirm", { report: deleteName })}</Label>
+          <code className="block break-all rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">{deleteName}</code>
+          <Input id="delete-report-confirmation" value={deleteConfirmation} disabled={working} onChange={(event) => setDeleteConfirmation(event.target.value)} placeholder={deleteName} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} />
+        </div>
+        <DialogFooter><Button variant="outline" disabled={working} onClick={() => setDeleteTarget(null)}>{t("reports-delete-cancel")}</Button><Button variant="destructive" disabled={working || !deleteConfirmed} onClick={deleteReport}>{t(working ? "reports-author-working" : "reports-delete")}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   </div>;
