@@ -192,6 +192,7 @@ pub fn run() {
       commands::reporting::list_report_versions,
       commands::reporting::restore_report_draft,
       commands::reporting::set_report_archived,
+      commands::reporting::delete_report_asset,
       commands::reporting::execute_report_dataset,
       commands::reporting::get_report_personal_views,
       commands::reporting::save_report_personal_view,

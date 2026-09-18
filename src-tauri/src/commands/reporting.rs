@@ -102,6 +102,17 @@ pub async fn set_report_archived(
 }
 
 #[tauri::command]
+pub async fn delete_report_asset(
+    state: State<'_, AppState>,
+    request: DeleteReportAssetRequest,
+) -> Result<ReportMutationResult, String> {
+    client(&state)?
+        .delete_report_asset(request)
+        .await
+        .map_err(crate::commands::command_error)
+}
+
+#[tauri::command]
 pub async fn get_report_personal_views(
     state: State<'_, AppState>,
     request: ReportAssetRef,

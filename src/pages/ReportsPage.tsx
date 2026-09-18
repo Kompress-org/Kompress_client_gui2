@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, BarChart3, FileInput, Pencil, RefreshCw, Search, SquareTerminal } from "lucide-react";
+import { ArrowLeft, BarChart3, FileInput, MoreHorizontal, Pencil, RefreshCw, Search, SquareTerminal } from "lucide-react";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { useTranslation, translateError } from "@/i18n";
 import { ChoiceField, ChoiceOption } from "@/components/reporting/EditorFields";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { readTextFile } from "@tauri-apps/plugin-fs";
+import { open as openFile, save } from "@tauri-apps/plugin-dialog";
+import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { dirname, homeDir } from "@tauri-apps/api/path";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +19,7 @@ import { DashboardViewer } from "@/components/reporting/DashboardViewer";
 import { ReportDesigner } from "@/components/reporting/ReportDesigner";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { AssetKind, ReadMode, type Asset, type AssetSummary, type ParameterBinding, type Definition } from "@/lib/reporting/contracts";
-import { newReport, parseDefinition } from "@/lib/reporting/authoring";
+import { completeDefinition, definitionText, newReport, parseDefinition } from "@/lib/reporting/authoring";
 import { reportSelections, type ViewerSelection } from "@/lib/reporting/viewer";
 import AnalyticsPage from "./AnalyticsPage";
 
@@ -50,6 +52,8 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const [canManage, setCanManage] = useState(false);
   const [selected, setSelected] = useState<Asset | null>(null);
   const [search, setSearch] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<AssetSummary | null>(null);
+  const [libraryView, setLibraryView] = useState<"active" | "archived">("active");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [libraryLoading, setLibraryLoading] = useState(false);
@@ -67,7 +71,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     if (!profile) return;
     let current = true;
     setLibraryLoading(true);
-    void api.listReportAssets(profile).then((response) => {
+    void api.listReportAssets(profile, true).then((response) => {
       if (current) { setAssets(response.assets); setCanManage(response.can_manage); }
     }).catch((error) => { if (current) setError(translateError(error)); }).finally(() => { if (current) setLibraryLoading(false); });
     return () => { current = false; };
@@ -91,7 +95,36 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     session.open(asset.summary.id, filters, asset.version);
     setParams({ report: asset.summary.id }, { state: current ? { reportParent: { title: current.summary.title, id: current.summary.id } } : null });
   };
-  const dashboards = assets.filter((asset) => asset.kind === AssetKind.Dashboard && asset.published_version > 0 && !asset.archived && `${asset.title} ${asset.description}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+  const dashboards = assets.filter((asset) => asset.kind === AssetKind.Dashboard && `${asset.title} ${asset.description}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+  const manageReport = async (action: () => Promise<void>) => {
+    if (operation.current) return;
+    operation.current = true; setWorking(true); setError("");
+    try { await action(); }
+    catch (error) { if (alive.current) setError(translateError(error)); }
+    finally { operation.current = false; if (alive.current) setWorking(false); }
+  };
+  const archiveReport = (asset: AssetSummary) => void manageReport(async () => {
+    const updated = await api.setReportArchived({ profile_name: profile, asset_id: asset.id }, asset.draft_revision, !asset.archived);
+    if (alive.current) setAssets((assets) => assets.map((entry) => entry.id === asset.id ? updated.summary : entry));
+  });
+  const deleteReport = () => {
+    if (!deleteTarget) return;
+    const asset = deleteTarget;
+    void manageReport(async () => {
+      await api.deleteReportAsset({ profile_name: profile, asset_id: asset.id }, asset.draft_revision);
+      if (alive.current) {
+        setAssets((assets) => assets.filter((entry) => entry.id !== asset.id));
+        setDeleteTarget(null);
+      }
+    });
+  };
+  const exportReport = (asset: AssetSummary) => void manageReport(async () => {
+    const report = await api.getReportAsset({ profile_name: profile, asset_id: asset.id }, ReadMode.Draft);
+    if (!alive.current) return;
+    const text = definitionText(completeDefinition(report.definition, report.datasets));
+    const path = await save({ defaultPath: `${asset.id}.json`, filters: [{ name: "JSON", extensions: ["json"] }] });
+    if (path && alive.current) await writeTextFile(path, text);
+  });
   const leaveDesigner = () => tool !== "design" || confirmDiscardUnsavedChanges(!!document.querySelector("[data-report-designer='true'][data-dirty='true']"));
   const create = async () => {
     if (operation.current || !profile || !leaveDesigner()) return;
@@ -140,7 +173,8 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
         {!tool && (current
           ? <Button variant="outline" onClick={() => setParams({ tool: "design", edit: current.summary.id })}>{t("reports-edit-report")}</Button>
           : <Button disabled={!profile || working} onClick={() => void create()}>{t("reports-new-report")}</Button>)}
-        {!reportId && !tool && <Button variant="outline" disabled={libraryLoading || !profile} onClick={() => setLibraryRefresh((value) => value + 1)}><RefreshCw className={`mr-2 size-4 ${libraryLoading ? "animate-spin" : ""}`} />{t("reports-refresh")}</Button>}
+        {!reportId && !tool && <Button variant="outline" disabled={!profile || working} onClick={() => changeSection("import")}>{t("reports-nav-import")}</Button>}
+        {!reportId && !tool && <Button variant="outline" disabled={working || libraryLoading || !profile} onClick={() => setLibraryRefresh((value) => value + 1)}><RefreshCw className={`mr-2 size-4 ${libraryLoading ? "animate-spin" : ""}`} />{t("reports-refresh")}</Button>}
       </div>
     </div>
     <Tabs value={section} onValueChange={changeSection} className="gap-4">
@@ -169,14 +203,39 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     <TabsContent value="library" className="space-y-4">
       <div className="relative max-w-md"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" /><Input className="pl-9" aria-label={t("reports-search")} placeholder={t("reports-search")} value={search} onChange={(event) => setSearch(event.target.value)} /></div>
       {libraryLoading && <p role="status" className="text-sm text-muted-foreground">{t("reports-loading-data")}</p>}
-      {!libraryLoading && !dashboards.length && <div className="rounded-xl border border-dashed p-12 text-center text-muted-foreground"><BarChart3 className="mx-auto mb-3 size-8" /><p>{t(search ? "reports-no-search-results" : "reports-no-dashboards")}</p></div>}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{dashboards.map((asset) => <Card key={asset.id} className="gap-3">
-        <CardHeader><CardTitle className="text-lg">{asset.title}</CardTitle><CardDescription>{asset.description}</CardDescription></CardHeader>
-        <CardContent><Button variant="outline" disabled={working} onClick={() => setParams({ report: asset.id })}>{t("reports-open-dashboard")}</Button></CardContent>
-      </Card>)}</div>
+      <Tabs value={libraryView} onValueChange={(value) => { if (value === "active" || value === "archived") setLibraryView(value); }}>
+        <TabsList aria-label={t("reports-library-status")}><TabsTrigger value="active" disabled={working}>{t("reports-active")}</TabsTrigger><TabsTrigger value="archived" disabled={working}>{t("reports-archived")}</TabsTrigger></TabsList>
+        {(["active", "archived"] as const).map((view) => {
+          const reports = dashboards.filter((asset) => asset.archived === (view === "archived"));
+          return <TabsContent key={view} value={view} className="space-y-3">
+            {!libraryLoading && !reports.length && <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">{t(search ? "reports-no-search-results" : view === "archived" ? "reports-no-archived" : "reports-no-active")}</p>}
+            {reports.map((asset) => <Card key={asset.id} className="gap-0 py-4">
+              <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1"><h2 className="font-medium break-words">{asset.title}</h2><p className="text-sm text-muted-foreground">{t(asset.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.published_version })}</p>{asset.description && <p className="line-clamp-2 text-sm text-muted-foreground">{asset.description}</p>}</div>
+                <div className="flex items-center gap-2">
+                  {!asset.archived && asset.published_version > 0 && <Button variant="outline" disabled={working} onClick={() => setParams({ report: asset.id })}>{t("reports-open-dashboard")}</Button>}
+                  {asset.can_edit && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" disabled={working} aria-label={t("reports-row-actions", { report: asset.title })}><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
+                    {!asset.archived && <DropdownMenuItem onSelect={() => { setTemporary(null); setParams({ tool: "design", edit: asset.id }); }}>{t("reports-edit-report")}</DropdownMenuItem>}
+                    <DropdownMenuItem onSelect={() => exportReport(asset)}>{t("reports-export-definition")}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => archiveReport(asset)}>{t(asset.archived ? "reports-restore" : "reports-archive")}</DropdownMenuItem>
+                    <DropdownMenuItem className="text-destructive" onSelect={() => { setError(""); setDeleteTarget(asset); }}>{t("reports-delete")}</DropdownMenuItem>
+                  </DropdownMenuContent></DropdownMenu>}
+                </div>
+              </CardContent>
+            </Card>)}
+          </TabsContent>;
+        })}
+      </Tabs>
     </TabsContent>
     </>}
       </div>
     </Tabs>
+    <Dialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open && !working) setDeleteTarget(null); }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{t("reports-delete-title", { report: deleteTarget?.title ?? "" })}</DialogTitle><DialogDescription>{t("reports-delete-help")}</DialogDescription></DialogHeader>
+        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+        <DialogFooter><Button variant="outline" disabled={working} onClick={() => setDeleteTarget(null)}>{t("reports-delete-cancel")}</Button><Button variant="destructive" disabled={working} onClick={deleteReport}>{t(working ? "reports-author-working" : "reports-delete")}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>;
 }

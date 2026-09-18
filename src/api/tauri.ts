@@ -383,6 +383,7 @@ export const api = {
   publishReport: (asset: Reports.AssetRef, expectedRevision: number) => invoke<Reports.Asset>("publish_report", { request: { asset, expected_revision: expectedRevision } }),
   listReportVersions: (asset: Reports.AssetRef) => invoke<{ versions: Reports.VersionSummary[] }>("list_report_versions", { request: asset }),
   restoreReportDraft: (asset: Reports.AssetRef, expectedRevision: number, version: number) => invoke<Reports.Asset>("restore_report_draft", { request: { asset, expected_revision: expectedRevision, version } }),
+  deleteReportAsset: (asset: Reports.AssetRef, expectedRevision: number) => invoke<{ success: boolean }>("delete_report_asset", { request: { asset, expected_revision: expectedRevision } }),
   setReportArchived: (asset: Reports.AssetRef, expectedRevision: number, archived: boolean) => invoke<Reports.Asset>("set_report_archived", { request: { asset, expected_revision: expectedRevision, archived } }),
   executeReportDataset: (request: Reports.ExecuteRequest) => invoke<Reports.QueryResult>("execute_report_dataset", { request }),
   getReportPersonalViews: (asset: Reports.AssetRef) => invoke<{ views: Reports.PersonalView[] }>("get_report_personal_views", { request: asset }),
