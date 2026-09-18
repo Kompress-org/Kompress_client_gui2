@@ -2937,7 +2937,7 @@ accounting-predecessor-help = Vyberte předchozí profil stejných účetních k
 accounting-start-help = Měsíční a roční období musí začínat prvním dnem měsíce.
 accounting-partial-start-help = Částečné období může začít nebo skončit v průběhu měsíce.
 blueprint-export-title = Exportovat profil
-blueprint-export-description = Exportujte strukturu tohoto profilu do přenosného souboru pro jiný server.
+blueprint-export-description = Exportujte strukturu tohoto profilu a koncepty nearchivovaných přehledů do přenosného souboru pro jiný server.
 blueprint-export-profile = Exportovat profil
 blueprint-export-table = Exportovat tabulku: { $table }
 blueprint-no-data-hint = Soubor obsahuje pouze strukturální konfiguraci. Řádky tabulek, historie, oprávnění, přihlašovací údaje a lokální stav serveru jsou vyloučeny.
@@ -3717,3 +3717,5 @@ reports-editor-charts-help = Vyberte tabulku nebo graf a pole, která chcete zob
 reports-editor-controls-help = Volitelné: přidejte období a filtry pro dotazy s parametry. Pokud je nepotřebujete, tuto kartu přeskočte.
 reports-editor-save-help = Pojmenujte přehled. Koncept můžete dokončit později; publikováním jej zpřístupníte v části Přehledy.
 reports-next-step = Dále: { $step }
+
+blueprint-detail-reports-hint = Aktivní přehledy jsou zahrnuty jako koncepty s definicemi datových sad. Po importu otevřete Přehledy, zkontrolujte tabulky a publikujte. Archivované přehledy a osobní zobrazení se nepřenášejí.

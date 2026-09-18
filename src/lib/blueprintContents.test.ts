@@ -105,3 +105,13 @@ test("profile and unattached settings add no row when empty", () => {
   assert.equal(rows[0].kind, "profile");
   assert.deepEqual(rows[0].counts, { definition: 1, scripts: 0, validations: 0, relationships: 0, templates: 0 });
 });
+
+
+test("report drafts are visible as individual blueprint definitions", () => {
+  const report = { id: "report-id", definition: { schema_version: 1, content: { Dashboard: { title: "Monthly totals" } } } };
+  const rows = blueprintContentRows({ tables: [], reports: [report] });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].kind, "report");
+  assert.equal(rows[0].report, report);
+  assert.equal(rows[0].counts.definition, 1);
+});

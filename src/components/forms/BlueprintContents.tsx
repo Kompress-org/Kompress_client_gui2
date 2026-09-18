@@ -83,6 +83,11 @@ function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: B
   const contents = useMemo(() => blueprintContents({ ...blueprint, invoice_bindings: row.bindings }, row.table ? [row.table] : []), [blueprint, row]);
   const [showJson, setShowJson] = useState(false);
   return <div className="space-y-4 text-sm">
+    {category === "definition" && row.report && <Section title="reports-title">
+      <p className="mb-3 text-muted-foreground">{tr("blueprint-detail-reports-hint")}</p>
+      <p className="mb-3">{row.report.definition.content?.Dashboard?.description ?? row.report.definition.content?.Dataset?.description}</p>
+      <Source text={JSON.stringify(row.report.definition, null, 2)} />
+    </Section>}
     {category === "definition" && row.table && <TableDefinition table={row.table} />}
     {category === "definition" && row.kind === "profile" && <Section title="blueprint-detail-profile">
       <p className="mb-3 text-muted-foreground">{tr("blueprint-detail-source-profile", { profile: String(blueprint.source_profile ?? "") })}</p>
@@ -164,6 +169,7 @@ export function BlueprintContents({ source, target, catalog, busy, onOpenTable }
     <TableBody>
       {rows.map((row) => {
         const name = row.table ? `${row.table.global ? "global." : ""}${row.table.name}`
+          : row.report ? `${tr("reports-title")}: ${row.report.definition.content?.Dashboard?.title ?? row.report.definition.content?.Dataset?.title ?? row.report.id}`
           : tr(row.kind === "profile" ? "blueprint-detail-profile" : "blueprint-detail-templates");
         const status = row.tableIndex !== undefined ? blueprintTableStatus(source, row.tableIndex, target, catalog) : undefined;
         const selected = expanded?.row === row.key && row.counts[expanded.category] > 0 ? expanded.category : null;

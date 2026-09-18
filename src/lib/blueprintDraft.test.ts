@@ -22,8 +22,8 @@ const table = (name: string, columns: any[], extra = {}): any => ({
   indexes_json: [], row_display_columns: [], links: [], projections: [], scripts: [], ...extra,
 });
 const blueprint = (tables: any[]) => ({
-  format: "komp-ac-profile-blueprint", version: 2,
-  profile: { accounting_currency: "EUR" }, modules: [], module_tables: [], tables,
+  format: "komp-ac-profile-blueprint", version: 3,
+  profile: { accounting_currency: "EUR" }, modules: [], module_tables: [], reports: [], tables,
 });
 
 test("prefills ordinary form fields using only creation inputs", () => {
@@ -189,4 +189,14 @@ test("version two preserves module settings and nested document contracts", () =
   const missing = { ...input } as any;
   delete missing.module_tables;
   assert.throws(() => parseBlueprintDraft(JSON.stringify(missing)), /blueprint-invalid-draft/);
+});
+
+
+test("blueprints require the report-aware version and preserve report definitions", () => {
+  const draft = blueprint([]);
+  const report = { id: "report-id", definition: { schema_version: 1, content: { Dataset: { title: "Sales", sql: "SELECT 1" } } } };
+  const input = { ...draft, reports: [report] };
+  assert.deepEqual(parseBlueprintDraft(JSON.stringify(input)).reports, [report]);
+  assert.throws(() => parseBlueprintDraft(JSON.stringify({ ...input, version: 2 })));
+  assert.throws(() => parseBlueprintDraft(JSON.stringify({ ...input, reports: undefined })));
 });

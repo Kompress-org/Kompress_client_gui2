@@ -2919,7 +2919,7 @@ accounting-predecessor-help = Choose the previous profile for the same set of bo
 accounting-start-help = Month and year periods must start on the first day of a month.
 accounting-partial-start-help = A partial period may start or end part-way through a month.
 blueprint-export-title = Export profile
-blueprint-export-description = Export this profile's structure to a portable file for another server.
+blueprint-export-description = Export this profile’s structure and non-archived report drafts to a portable file for another server.
 blueprint-export-profile = Export profile
 blueprint-export-table = Export table: { $table }
 blueprint-no-data-hint = Blueprint files contain structural configuration only. Table rows, history, permissions, credentials, and server-local state are excluded.
@@ -3699,3 +3699,5 @@ reports-editor-charts-help = Choose a table or chart and the fields to display. 
 reports-editor-controls-help = Optional: add period controls and filters for queries that use parameters. Skip this tab if you do not need them.
 reports-editor-save-help = Name your report. Save a draft to finish later, or publish it so it appears under Reports.
 reports-next-step = Next: { $step }
+
+blueprint-detail-reports-hint = Active reports are included as drafts with their dataset definitions. After import, open Reports to review the tables and publish. Archived reports and personal views are excluded.

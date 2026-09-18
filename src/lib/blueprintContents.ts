@@ -1,4 +1,4 @@
-import { blueprintDocuments } from "./blueprintDraft";
+import { blueprintDocuments } from "./blueprintDraft.ts";
 
 export function blueprintColumnLabel(table: any, physicalName: string): string {
   return table?.columns?.find((column: any) => column.physical_name === physicalName)?.display_name ?? physicalName;
@@ -45,7 +45,8 @@ export function blueprintContents(blueprint: any, selectedTables?: any[]) {
 export type BlueprintContentKind = "definition" | "scripts" | "validations" | "relationships" | "templates";
 export type BlueprintContentRow = {
   key: string;
-  kind: "table" | "profile" | "templates";
+  kind: "table" | "profile" | "templates" | "report";
+  report?: any;
   tableIndex?: number;
   table?: any;
   templates: any[];
@@ -86,5 +87,9 @@ export function blueprintContentRows(blueprint: any): BlueprintContentRow[] {
   const count = templates.length + enabled.length + bindings.length;
   if (count) rows.push({ key: "templates", kind: "templates", templates, enabled, bindings,
     counts: { definition: 0, scripts: 0, validations: 0, relationships: 0, templates: count } });
+  for (const report of blueprint.reports ?? []) {
+    rows.push({ key: `report-${report.id}`, kind: "report", report, templates: [], enabled: [], bindings: [],
+      counts: { definition: 1, scripts: 0, validations: 0, relationships: 0, templates: 0 } });
+  }
   return rows;
 }

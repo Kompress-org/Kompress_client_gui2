@@ -38,8 +38,9 @@ export function blueprintDocuments(blueprint: any) {
 export function parseBlueprintDraft(json: string): any {
   const draft = JSON.parse(json);
   const documents = blueprintDocuments(draft ?? {});
-  if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 2
+  if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 3
     || !draft.profile || !Array.isArray(draft.tables)
+    || !Array.isArray(draft.reports) || draft.reports.some((report: any) => !report || typeof report.id !== "string" || !report.definition)
     || !Array.isArray(draft.modules) || !Array.isArray(draft.module_tables)
     || [draft.profile?.documents_typst, draft.profile?.documents_text].some((contract) => contract != null
       && (!Array.isArray(contract.templates) || !Array.isArray(contract.enabled_templates) || !Array.isArray(contract.invoice_bindings)))
