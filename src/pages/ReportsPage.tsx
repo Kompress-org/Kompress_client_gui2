@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, BarChart3, RefreshCw, Search } from "lucide-react";
+import { ArrowLeft, BarChart3, FileInput, Pencil, RefreshCw, Search, SquareTerminal } from "lucide-react";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { useTranslation, translateError } from "@/i18n";
 import { ChoiceField, ChoiceOption } from "@/components/reporting/EditorFields";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { open as openFile } from "@tauri-apps/plugin-dialog";
+import { readTextFile } from "@tauri-apps/plugin-fs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -14,11 +16,11 @@ import { DashboardViewer } from "@/components/reporting/DashboardViewer";
 import { ReportDesigner } from "@/components/reporting/ReportDesigner";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { AssetKind, ReadMode, type Asset, type AssetSummary, type ParameterBinding } from "@/lib/reporting/contracts";
-import { newReport } from "@/lib/reporting/authoring";
+import { newReport, parseDefinition } from "@/lib/reporting/authoring";
 import { reportSelections, type ViewerSelection } from "@/lib/reporting/viewer";
 import AnalyticsPage from "./AnalyticsPage";
 
-type WorkspaceTool = "design" | "sql";
+type WorkspaceTool = "design" | "import" | "sql";
 
 export default function ReportsPage() {
   const profile = useWorkspace((state) => state.selectedProfile);
@@ -38,7 +40,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const [params, setParams] = useSearchParams();
   const reportId = params.get("report") ?? "";
   const requestedTool = params.get("tool");
-  const tool: WorkspaceTool | null = requestedTool === "design" || requestedTool === "sql" ? requestedTool : null;
+  const tool: WorkspaceTool | null = requestedTool === "design" || requestedTool === "import" || requestedTool === "sql" ? requestedTool : null;
   const session = useMemo(() => reportSelections(scope), [scope]);
   const [assets, setAssets] = useState<AssetSummary[]>([]);
   const [canManage, setCanManage] = useState(false);
@@ -47,7 +49,10 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [libraryLoading, setLibraryLoading] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [working, setWorking] = useState(false);
+  const alive = useRef(true);
+  const operation = useRef(false);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const [refresh, setRefresh] = useState(0);
   const [dataRefresh, setDataRefresh] = useState(0);
   const [libraryRefresh, setLibraryRefresh] = useState(0);
@@ -82,39 +87,70 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const dashboards = assets.filter((asset) => asset.kind === AssetKind.Dashboard && asset.published_version > 0 && !asset.archived && `${asset.title} ${asset.description}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
   const leaveDesigner = () => tool !== "design" || confirmDiscardUnsavedChanges(!!document.querySelector("[data-report-designer='true'][data-dirty='true']"));
   const create = async () => {
-    if (creating || !profile || !leaveDesigner()) return;
-    setCreating(true); setError("");
+    if (operation.current || !profile || !leaveDesigner()) return;
+    operation.current = true;
+    setWorking(true); setError("");
     try {
       const asset = await api.saveReportDraft({ profile_name: profile, asset_id: "" }, 0, newReport(t("reports-new-report")));
-      setParams({ tool: "design", edit: asset.summary.id });
-    } catch (error) { setError(translateError(error)); }
-    finally { setCreating(false); }
+      if (alive.current) setParams({ tool: "design", edit: asset.summary.id });
+    } catch (error) { if (alive.current) setError(translateError(error)); }
+    finally { operation.current = false; if (alive.current) setWorking(false); }
+  };
+  const importDefinition = async () => {
+    if (operation.current || !profile) return;
+    operation.current = true; setWorking(true); setError("");
+    try {
+      const path = await openFile({ multiple: false, filters: [{ name: "JSON", extensions: ["json"] }] });
+      if (!path || !alive.current) return;
+      const definition = parseDefinition(await readTextFile(path));
+      if (!alive.current) return;
+      const asset = await api.importReportDefinition(profile, definition);
+      if (alive.current) { setParams({ tool: "design", edit: asset.summary.id }); setLibraryRefresh((value) => value + 1); }
+    } catch (error) { if (alive.current) setError(translateError(error)); }
+    finally { operation.current = false; if (alive.current) setWorking(false); }
+  };
+  const section = tool && canManage ? tool : "library";
+  const changeSection = (value: string) => {
+    if (working || !leaveDesigner()) return;
+    if (value === "library") { setParams({}); setLibraryRefresh((value) => value + 1); }
+    else if (value === "design" || value === "import" || value === "sql") setParams(value === "design" && current ? { tool: value, edit: current.summary.id } : { tool: value });
+    setError("");
   };
   const parent = location.state?.reportParent;
   return <div className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">{current?.summary.title ?? t("reports-title")}</h1>
-        <p className="text-sm text-muted-foreground">{current?.summary.description ?? t("reports-intro")}</p>
+        <p className="text-sm text-muted-foreground">{current?.summary.description ?? t("reports-navigation-intro")}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <ChoiceField className="w-full sm:w-60" label={t("reports-profile")} hideLabel value={profile} disabled={creating} onChange={([value]) => { if (leaveDesigner()) { setParams({}); useWorkspace.getState().setSelectedProfile(value); } }}>
+      <div className="flex flex-wrap items-end gap-2">
+        <ChoiceField className="w-full sm:w-60" label={t("reports-profile")} value={profile} disabled={working} onChange={([value]) => { if (leaveDesigner()) { setParams({}); useWorkspace.getState().setSelectedProfile(value); } }}>
           <ChoiceOption value="">{t("reports-choose-profile")}</ChoiceOption>{profiles.map((profile) => <ChoiceOption key={profile} value={profile}>{profile}</ChoiceOption>)}
         </ChoiceField>
         {reportId && parent && typeof parent.title === "string" && <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft className="mr-2 size-4" />{t("reports-back-report", { report: parent.title })}</Button>}
-        {(reportId || tool) && <Button variant="ghost" onClick={() => { if (leaveDesigner()) { setParams({}); setLibraryRefresh((value) => value + 1); } }}>{t("reports-back-library")}</Button>}
+        {reportId && <Button variant="ghost" onClick={() => { if (leaveDesigner()) { setParams({}); setLibraryRefresh((value) => value + 1); } }}>{t("reports-back-library")}</Button>}
         {canManage && !tool && (current
           ? <Button variant="outline" onClick={() => setParams({ tool: "design", edit: current.summary.id })}>{t("reports-edit-report")}</Button>
-          : <Button disabled={!profile || creating} onClick={() => void create()}>{t("reports-new-report")}</Button>)}
-        {canManage && !reportId && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline">{t("reports-author-tools")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => { if (leaveDesigner()) setParams({ tool: "design" }); }}>{t("reports-manage")}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => { if (leaveDesigner()) setParams({ tool: "sql" }); }}>{t("reports-sql-workspace")}</DropdownMenuItem>
-        </DropdownMenuContent></DropdownMenu>}
+          : <Button disabled={!profile || working} onClick={() => void create()}>{t("reports-new-report")}</Button>)}
         {!reportId && !tool && <Button variant="outline" disabled={libraryLoading || !profile} onClick={() => setLibraryRefresh((value) => value + 1)}><RefreshCw className={`mr-2 size-4 ${libraryLoading ? "animate-spin" : ""}`} />{t("reports-refresh")}</Button>}
       </div>
     </div>
+    <Tabs value={section} onValueChange={changeSection} className="gap-4">
+      <TabsList className="flex w-full flex-wrap justify-start sm:w-fit" aria-label={t("reports-title")}>
+        <TabsTrigger value="library" disabled={working}><BarChart3 className="size-4" />{t("reports-nav-library")}</TabsTrigger>
+        {canManage && <>
+          <TabsTrigger value="design" disabled={working}><Pencil className="size-4" />{t("reports-nav-design")}</TabsTrigger>
+          <TabsTrigger value="import" disabled={working}><FileInput className="size-4" />{t("reports-nav-import")}</TabsTrigger>
+          <TabsTrigger value="sql" disabled={working}><SquareTerminal className="size-4" />{t("reports-nav-sql")}</TabsTrigger>
+        </>}
+      </TabsList>
+      <TabsContent value={section} className="space-y-4">
+      {!(section === "library" && reportId) && <p className="max-w-3xl text-sm text-muted-foreground">{t(`reports-nav-${section}-help`)}</p>}
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-    {!profile ? <p className="text-muted-foreground">{t("reports-choose-profile")}</p> : tool && canManage ? tool === "design" ? <ReportDesigner key={params.get("edit") ?? "library"} profile={profile} initialAssetId={params.get("edit") ?? ""} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /> : <AnalyticsPage /> : reportId ? <>
+    {!profile ? <p className="text-muted-foreground">{t("reports-choose-profile")}</p> : tool && canManage ? tool === "design" ? <ReportDesigner key={params.get("edit") ?? "library"} profile={profile} initialAssetId={params.get("edit") ?? ""} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /> : tool === "import" ? <Card className="max-w-2xl">
+      <CardHeader><CardTitle className="flex items-center gap-2"><FileInput className="size-5" />{t("reports-import-heading")}</CardTitle><CardDescription>{t("reports-import-help")}</CardDescription></CardHeader>
+      <CardContent className="space-y-4"><Button disabled={working} onClick={() => void importDefinition()}><FileInput className="mr-2 size-4" />{t(working ? "reports-author-working" : "reports-import-choose-file")}</Button><p className="text-sm text-muted-foreground">{t("reports-import-next")}</p></CardContent>
+    </Card> : <AnalyticsPage profile={profile} /> : reportId ? <>
       {loading && <p role="status" className="text-sm text-muted-foreground">{t("reports-loading-data")}</p>}
       {current && <DashboardViewer key={`${reportId}:${location.key}`} asset={current} refresh={dataRefresh} initialSelection={session.get(`${reportId}@${location.key}`) ?? session.get(reportId)} onSelectionChange={remember} onRefresh={refreshReport} onOpen={open} />}
       {!loading && !current && error && <Button variant="outline" onClick={refreshReport}>{t("reports-refresh")}</Button>}
@@ -124,8 +160,10 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
       {!libraryLoading && !dashboards.length && <div className="rounded-xl border border-dashed p-12 text-center text-muted-foreground"><BarChart3 className="mx-auto mb-3 size-8" /><p>{t(search ? "reports-no-search-results" : "reports-no-dashboards")}</p></div>}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{dashboards.map((asset) => <Card key={asset.id} className="gap-3">
         <CardHeader><CardTitle className="text-lg">{asset.title}</CardTitle><CardDescription>{asset.description}</CardDescription></CardHeader>
-        <CardContent><Button variant="outline" onClick={() => setParams({ report: asset.id })}>{t("reports-open-dashboard")}</Button></CardContent>
+        <CardContent><Button variant="outline" disabled={working} onClick={() => setParams({ report: asset.id })}>{t("reports-open-dashboard")}</Button></CardContent>
       </Card>)}</div>
     </>}
+      </TabsContent>
+    </Tabs>
   </div>;
 }

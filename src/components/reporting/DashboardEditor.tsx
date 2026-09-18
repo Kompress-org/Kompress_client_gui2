@@ -22,7 +22,7 @@ export function DashboardEditor({ section, profile, dashboard: d, datasets, dash
     .find(({ dataset, parameter }) => !d.filters.some((filter) => filter.targets.some((target) => target.dataset_id === dataset.dataset_id && target.parameter_key === parameter.key)));
   return <div className="space-y-6">
     {section === EditorTab.Charts && <>
-    <section className="space-y-3"><p className="text-sm text-muted-foreground">{t("reports-presentation-help")}</p>
+    <section className="space-y-3">
       {d.panels.map((panel, index) => {
         const dataset = datasets.find((dataset) => dataset.dataset_id === panel.dataset_id)?.definition;
         const change = (patch: Partial<Panel>) => update({ panels: replaceAt(d.panels, index, { ...panel, ...patch }) });

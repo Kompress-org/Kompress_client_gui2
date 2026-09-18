@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { open, save } from "@tauri-apps/plugin-dialog";
-import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { save } from "@tauri-apps/plugin-dialog";
+import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
@@ -49,6 +49,7 @@ export function ReportDesigner({ profile, initialAssetId = "", onPublished }: { 
   const dirty = source !== null || !!definition && fingerprint !== JSON.stringify(asset?.definition);
   const dashboard = definition && "Dashboard" in definition.content ? definition.content.Dashboard : null;
   const query = dashboard?.queries.find((q) => q.key === queryKey) ?? dashboard?.queries[0];
+  const editorTabs = dashboard ? [EditorTab.Sql, EditorTab.Charts, EditorTab.Controls, EditorTab.Save] : [EditorTab.Sql, EditorTab.Save];
   const selectedDataset = query?.definition ?? (definition && "Dataset" in definition.content ? definition.content.Dataset : null);
   const reference = { profile_name: profile, asset_id: asset?.summary.id ?? "" };
   const archived = asset?.summary.archived ?? false;
@@ -137,15 +138,6 @@ export function ReportDesigner({ profile, initialAssetId = "", onPublished }: { 
       if (alive.current) setQueryErrors((errors) => ({ ...errors, [key]: translateError(error) }));
     }
   });
-  const importDefinition = () => void perform(async () => {
-    if (!confirmDiscardUnsavedChanges(dirty)) return;
-    const path = await open({ multiple: false, filters: [{ name: "JSON", extensions: ["json"] }] });
-    if (!path || !alive.current) return;
-    const imported = parseDefinition(await readTextFile(path));
-    if (!alive.current) return;
-    const next = await api.importReportDefinition(profile, imported);
-    if (alive.current) { adopt(next); await reload(); }
-  });
   const exportDefinition = () => void perform(async () => {
     if (!definition) return;
     const path = await save({ defaultPath: `${asset?.summary.id ?? "report"}.json`, filters: [{ name: "JSON", extensions: ["json"] }] });
@@ -166,8 +158,8 @@ export function ReportDesigner({ profile, initialAssetId = "", onPublished }: { 
     setPreview(null); setSource({ section, text: definitionText(section === SourceSection.Charts ? dashboard?.panels : definition), error: "" });
   };
   return <div className="space-y-5" data-report-designer="true" data-dirty={dirty ? "true" : undefined}>
-    <div className="flex flex-wrap items-center gap-2">
-      <ChoiceField className="w-full sm:max-w-md" label={t("reports-edit-asset")} hideLabel value={asset?.summary.id ?? ""} disabled={busy} onChange={([value]) => { if (value) select(value); }}>
+    <div className="flex flex-wrap items-end gap-2">
+      <ChoiceField className="w-full sm:max-w-md" label={t("reports-edit-asset")} value={asset?.summary.id ?? ""} disabled={busy} onChange={([value]) => { if (value) select(value); }}>
         <ChoiceOption value="">{t("reports-edit-asset")}</ChoiceOption>{assets.map((asset) => <ChoiceOption key={asset.id} value={asset.id}>{asset.title || t("reports-new-report")}{asset.kind === AssetKind.Dataset ? ` · ${t("reports-dataset")}` : ""}{asset.archived ? ` (${t("reports-archived")})` : ""}</ChoiceOption>)}
       </ChoiceField>
       <Button disabled={busy} onClick={() => void perform(async () => {
@@ -175,8 +167,7 @@ export function ReportDesigner({ profile, initialAssetId = "", onPublished }: { 
         const next = await api.saveReportDraft({ profile_name: profile, asset_id: "" }, 0, newReport(t("reports-new-report")));
         if (alive.current) { adopt(next); await reload(); }
       })}>{t("reports-new-report")}</Button>
-      <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline">{t("reports-definition-menu")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="min-w-56">
-        <DropdownMenuItem disabled={busy} onSelect={importDefinition}>{t("reports-import-definition")}</DropdownMenuItem>
+      {definition && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline">{t("reports-definition-menu")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="min-w-56">
         {definition && <>
           <DropdownMenuItem disabled={busy || source?.section === SourceSection.Charts} onSelect={exportDefinition}>{t("reports-export-definition")}</DropdownMenuItem>
           <DropdownMenuItem disabled={busy || archived || source !== null} onSelect={() => beginSource(SourceSection.Report)}>{t("reports-edit-definition")}</DropdownMenuItem>
@@ -195,7 +186,7 @@ export function ReportDesigner({ profile, initialAssetId = "", onPublished }: { 
             if (alive.current) { adopt(next); await reload(); }
           })}>{t(archived ? "reports-unarchive" : "reports-archive")}</DropdownMenuItem>
         </>}
-      </DropdownMenuContent></DropdownMenu>
+      </DropdownMenuContent></DropdownMenu>}
     </div>
     {!definition && <p className="rounded-lg border border-dashed p-8 text-sm text-muted-foreground">{t("reports-author-empty")}</p>}
     {asset && definition && <>
@@ -214,12 +205,13 @@ export function ReportDesigner({ profile, initialAssetId = "", onPublished }: { 
         {source.error && <p id="report-source-error" role="alert" className="text-sm text-destructive">{source.error}</p>}
         <div className="flex gap-2"><Button disabled={busy} onClick={applySource}>{t("reports-apply-definition")}</Button><Button variant="outline" disabled={busy} onClick={() => { if (confirmDiscardUnsavedChanges(true)) setSource(null); }}>{t("reports-discard-source")}</Button></div>
       </section> : <>
+        <Tabs value={tab} onValueChange={(value) => { const next = editorTabs.find((tab) => tab === value); if (next) setTab(next); }} className="min-w-0 gap-4">
+        <TabsList className="flex w-full flex-wrap justify-start sm:w-fit" aria-label={t("reports-report-settings")}>{editorTabs.map((value) => <TabsTrigger key={value} value={value} disabled={busy}>{t(`reports-step-${value}`)}</TabsTrigger>)}</TabsList>
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
-        <Tabs value={tab} onValueChange={(value) => { const next = Object.values(EditorTab).find((tab) => tab === value); if (next) setTab(next); }} className="min-w-0 gap-4">
-        <TabsList className="w-full" aria-label={t("reports-report-settings")}>{(dashboard ? [EditorTab.Sql, EditorTab.Charts, EditorTab.Save] : [EditorTab.Sql, EditorTab.Save]).map((value, step) => <TabsTrigger key={value} value={value} disabled={busy} className="px-2">{step + 1}. {t(`reports-step-${value}`)}</TabsTrigger>)}</TabsList>
+        <div className="min-w-0 space-y-4">
         <TabsContent key={tab} value={tab}><Card className="py-4"><CardContent className="px-4"><fieldset disabled={busy || archived} className="min-w-0 space-y-4 disabled:opacity-70">
+          <div className="space-y-1"><h2 className="font-semibold">{t(`reports-step-${tab}`)}</h2><p className="text-sm text-muted-foreground">{t(`reports-editor-${tab}-help`)}</p></div>
           {tab === EditorTab.Sql && <>
-            <p className="text-sm text-muted-foreground">{t("reports-data-step-help")}</p>
             {selectedDataset && <DatasetEditor key={query?.key ?? asset.summary.id} profile={profile} dataset={selectedDataset} onChange={updateDataset} onRun={runDataset} running={busy} error={queryErrors[query?.key ?? asset.summary.id]} />}
             {dashboard && <EditorSection className="space-y-3" title={<>{t("reports-advanced-queries")}</>}>
               <div className="flex flex-wrap gap-2">
@@ -235,6 +227,7 @@ export function ReportDesigner({ profile, initialAssetId = "", onPublished }: { 
 
           </>}
           {dashboard && tab === EditorTab.Charts && <DashboardEditor section={EditorTab.Charts} profile={profile} dashboard={dashboard} datasets={querySnapshots(dashboard.queries)} dashboards={assets.filter((a) => a.kind === AssetKind.Dashboard && a.published_version > 0 && !a.archived)} onChange={(Dashboard) => change({ schema_version: 1, content: { Dashboard } })} />}
+          {dashboard && tab === EditorTab.Controls && <DashboardEditor section={EditorTab.Controls} profile={profile} dashboard={dashboard} datasets={querySnapshots(dashboard.queries)} dashboards={assets.filter((a) => a.kind === AssetKind.Dashboard && a.published_version > 0 && !a.archived)} onChange={(Dashboard) => change({ schema_version: 1, content: { Dashboard } })} />}
           {tab === EditorTab.Save && <>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{t("reports-report-settings")}</h2><span className="text-sm text-muted-foreground" role="status">{t(archived ? "reports-archived" : asset.summary.published_version === 0 ? "reports-status-unpublished" : "reports-status-published", { version: asset.summary.published_version })}{publishedFingerprint !== null && fingerprint !== publishedFingerprint ? ` · ${t("reports-status-changes")}` : ""}{dirty ? ` · ${t("reports-unsaved")}` : ""}</span></div>
@@ -245,13 +238,10 @@ export function ReportDesigner({ profile, initialAssetId = "", onPublished }: { 
         <p className="text-xs text-muted-foreground">{t("reports-draft-help")}</p>
       </div>
 
-            {dashboard && <EditorSection className="space-y-4 border-t pt-3" title={<>{t("reports-advanced-controls")}</>}>
-              <DashboardEditor section={EditorTab.Controls} profile={profile} dashboard={dashboard} datasets={querySnapshots(dashboard.queries)} dashboards={assets.filter((a) => a.kind === AssetKind.Dashboard && a.published_version > 0 && !a.archived)} onChange={(Dashboard) => change({ schema_version: 1, content: { Dashboard } })} />
-            </EditorSection>}
           </>}
         </fieldset></CardContent></Card></TabsContent>
-        {tab !== EditorTab.Save && <Button className="w-full" variant="outline" disabled={busy} onClick={() => setTab(tab === EditorTab.Sql && dashboard ? EditorTab.Charts : EditorTab.Save)}>{t(tab === EditorTab.Sql && dashboard ? "reports-next-presentation" : "reports-next-save")}</Button>}
-        </Tabs>
+        {tab !== EditorTab.Save && <Button className="w-full" variant="outline" disabled={busy} onClick={() => setTab(editorTabs[editorTabs.indexOf(tab) + 1] ?? EditorTab.Save)}>{t("reports-next-step", { step: t(`reports-step-${editorTabs[editorTabs.indexOf(tab) + 1] ?? EditorTab.Save}`) })}</Button>}
+        </div>
         <section className="min-w-0 space-y-4 xl:sticky xl:top-4" aria-label={t("reports-preview")}>
           <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">{t("reports-preview")}</h2><p className="text-xs text-muted-foreground">{t("reports-live-preview-help")}</p></div>
             <Button variant="outline" disabled={busy || archived} onClick={() => void perform(async () => { const result = await validateCurrent(); if (result) { setPreview(result); setPreviewRefresh((value) => value + 1); } })}>{t("reports-preview-filters")}</Button>
@@ -271,6 +261,7 @@ export function ReportDesigner({ profile, initialAssetId = "", onPublished }: { 
           })}
         </section>
         </div>
+        </Tabs>
       </>}
       <div className="sticky bottom-0 z-20 space-y-2 rounded-lg border bg-background p-3 shadow-sm">
         {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}

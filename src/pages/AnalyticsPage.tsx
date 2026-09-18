@@ -3,7 +3,6 @@ import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { cellText } from "@/lib/reporting/contracts";
-import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { BarChart3, Copy, Check, ChevronDown, Database, Search, Sparkles } from "lucide-react";
+import { Copy, Check, ChevronDown, Database, Search, Sparkles } from "lucide-react";
 
 // ── mirrors web/src/pages/analytics/loader.rs helpers ───────────────────────
 function quoteIdentifier(identifier: string): string {
@@ -132,9 +131,7 @@ function buildChartOption(columns: string[], rows: string[][], chartType: string
   }
 }
 
-export default function AnalyticsPage() {
-  const ws = useWorkspace();
-  const [profile, setProfile] = useState(ws.selectedProfile || "");
+export default function AnalyticsPage({ profile }: { profile: string }) {
   const [catalog, setCatalog] = useState<CatalogTableView[]>([]);
   const [llmContext, setLlmContext] = useState("");
   const [sql, setSql] = useState('SELECT *\nFROM "my_table"\nLIMIT 100;');
@@ -152,10 +149,6 @@ export default function AnalyticsPage() {
   const sqlRef = useRef<HTMLTextAreaElement>(null);
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInstanceRef = useRef<any>(null);
-
-  useEffect(() => {
-    if (ws.selectedProfile && !profile) setProfile(ws.selectedProfile);
-  }, [ws.selectedProfile]);
 
   useEffect(() => {
     if (profile) loadCatalog();
@@ -274,17 +267,6 @@ export default function AnalyticsPage() {
 
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <BarChart3 className="h-6 w-6 text-primary" />
-          {tr("nav-analytics")}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {tr("gui-read-only-catalog-and-select-runner-streaming-batches-s")}
-          <code className="text-xs">{tr("gui-web-src-pages-analytics-ui-rs")}</code>
-          .
-        </p>
-      </div>
       {error && (
         <Alert variant="destructive">
           <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
@@ -292,16 +274,6 @@ export default function AnalyticsPage() {
       )}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <Select value={profile} onValueChange={setProfile}>
-          <SelectTrigger className="w-full sm:max-w-xs">
-            <SelectValue placeholder={tr("analytics-profile")} />
-          </SelectTrigger>
-          <SelectContent>
-            {ws.profiles.map((p) => (
-              <SelectItem key={p} value={p}>{p}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
         <Button variant="outline" onClick={loadCatalog} disabled={catalogBusy}>
           {catalogBusy ? tr("msg-loading") : tr("msg-load-catalog")}
         </Button>
