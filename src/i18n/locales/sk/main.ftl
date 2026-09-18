@@ -716,6 +716,7 @@ gui-workspace-search = Vyhľadávanie v pracovnom priestore
 gui-search-across-all-tables-in-the-workspace = Hľadať vo všetkých tabuľkách pracovného priestoru.
 gui-no-results = Žiadne výsledky.
 gui-search-related-records = Hľadať súvisiace záznamy…
+record-search-current-table = Hľadať v aktuálnej tabuľke
 gui-search-workspace = Hľadať v pracovnom priestore…
 gui-k-2 = k
 gui-collapsed = : collapsed ?

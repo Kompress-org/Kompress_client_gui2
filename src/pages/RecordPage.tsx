@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ArrowRight, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 
@@ -210,6 +210,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const [linkPickerField, setLinkPickerField] = useState("");
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
   const [workspacePickerOpen, setWorkspacePickerOpen] = useState(false);
+  const [currentTablePickerOpen, setCurrentTablePickerOpen] = useState(false);
   const [viewingArchived, setViewingArchived] = useState(false);
   const [archivedVersion, setArchivedVersion] = useState<number | null>(null);
   const [exactPositionKnown, setExactPositionKnown] = useState(true);
@@ -1726,6 +1727,19 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             {" "}
             <ArrowRight className="h-3.5 w-3.5" />
           </Button>
+          <Button
+            type="button"
+            tabIndex={editing ? -1 : undefined}
+            variant="outline"
+            size="icon-sm"
+            className="h-7 w-7 shrink-0"
+            disabled={busy || !profile || !table}
+            onClick={() => setCurrentTablePickerOpen(true)}
+            aria-label={tr("record-search-current-table")}
+            title={tr("record-search-current-table")}
+          >
+            <Search className="h-3.5 w-3.5" />
+          </Button>
           <span className="w-28 shrink-0 truncate px-1 text-center font-mono text-xs text-muted-foreground tabular-nums"
             title={recordFilter ? filterPositionText : positionText}>
             {recordFilter ? filterPositionText : positionText}
@@ -2514,6 +2528,14 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         onSelect={(id, displayValues) => {
           const fieldIndex = form?.fields.findIndex((field) => field.dataKey === linkPickerField) ?? -1;
           if (fieldIndex >= 0) updateLinkField(fieldIndex, id, displayValues);
+        }}
+      />
+      <WorkspacePicker
+        open={isActive && currentTablePickerOpen}
+        onOpenChange={setCurrentTablePickerOpen}
+        targetTable={table}
+        onSelect={(p, t, id, version) => {
+          requestExactRecord(p, t, id, version);
         }}
       />
       <WorkspacePicker

@@ -226,10 +226,12 @@ export function LinkPicker({
 export function WorkspacePicker({
   open,
   onOpenChange,
+  targetTable,
   onSelect,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  targetTable?: string;
   onSelect: (profile: string, table: string, id: string, version?: number) => void;
 }) {
   const ws = useWorkspace();
@@ -246,17 +248,17 @@ export function WorkspacePicker({
   useEffect(() => {
     setHighlightedIndex(null);
     setResults([]);
-  }, [profile]);
+  }, [profile, targetTable]);
 
   useEffect(() => {
     const requestId = ++requestSequence.current;
     validationSequence.current += 1;
     setHighlightedIndex(null);
-    if (!open || !q.trim()) { setResults([]); return; }
+    if (!open || (!targetTable && !q.trim())) { setResults([]); return; }
     const id = setTimeout(async () => {
       if (!profile) return;
       try {
-        const res: any = await api.search(profile, null, q, 60, 0);
+        const res: any = await api.search(profile, targetTable ?? null, q, 60, 0);
         if (requestId !== requestSequence.current) return;
         const hits: any[] = res.hits ?? [];
         setHighlightedIndex(null);
@@ -264,7 +266,7 @@ export function WorkspacePicker({
       } catch {}
     }, 300);
     return () => clearTimeout(id);
-  }, [q, open, profile, refreshNonce]);
+  }, [q, open, profile, targetTable, refreshNonce]);
 
   useEffect(() => {
     if (highlightedIndex === null) return;
@@ -317,15 +319,15 @@ export function WorkspacePicker({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="grid max-h-[calc(100dvh-2rem)] max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
         <DialogHeader>
-          <DialogTitle>{tr("gui-workspace-search")}</DialogTitle>
-          <DialogDescription>{tr("gui-search-across-all-tables-in-the-workspace")}</DialogDescription>
+          <DialogTitle>{targetTable ? tr("record-search-current-table") : tr("gui-workspace-search")}</DialogTitle>
+          <DialogDescription>{targetTable || tr("gui-search-across-all-tables-in-the-workspace")}</DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-3">
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={handleSearchKeyDown}
-            placeholder={tr("gui-search-workspace")}
+            placeholder={tr(targetTable ? "record-search-current-table" : "gui-search-workspace")}
             autoFocus
             role="combobox"
             aria-autocomplete="list"

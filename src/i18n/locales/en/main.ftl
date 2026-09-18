@@ -713,6 +713,7 @@ gui-workspace-search = Workspace search
 gui-search-across-all-tables-in-the-workspace = Search across all tables in the workspace.
 gui-no-results = No results.
 gui-search-related-records = Search related records…
+record-search-current-table = Search current table
 gui-search-workspace = Search workspace…
 gui-k-2 = k
 gui-collapsed = : collapsed ?
