@@ -1,3 +1,4 @@
+import { configureDateOrder } from "@/lib/temporal";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth, useWorkspace } from "@/stores/app";
@@ -13,6 +14,7 @@ export function useBootstrap() {
   useEffect(() => {
     // restore session + theme
     api.getSettings().then((s) => {
+      configureDateOrder(s.i18n.date_order);
       const theme = themeFromSettings(s);
       applyTheme(themeFor(theme));
       document.documentElement.classList.toggle("dark", theme.toLowerCase().includes("dark") || theme.toLowerCase().includes("mocha") || theme.toLowerCase().includes("night"));

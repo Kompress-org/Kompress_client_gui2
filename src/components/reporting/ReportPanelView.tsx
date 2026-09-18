@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BarChart3, Download, Loader2, Table2 } from "lucide-react";
 import { useTranslation, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ function themeFor(element: HTMLElement): ChartTheme {
 
 export function ReportPanelView({ panel, dataset, state, selectionKey, onAction, onExport }: Props) {
   const { t, language } = useTranslation();
+  const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [showTable, setShowTable] = useState(false);
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
   const [chartError, setChartError] = useState("");
@@ -52,7 +54,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
       const currencyCell = row[currencyIndex];
       return formatNumericCell(cell, column, language, currencyCell ? cellText(currencyCell) : undefined, exact);
     }
-    return cellText(cell);
+    return column && (column.data_type === DataType.Date || column.data_type === DataType.Timestamp) ? formatTemporal(cellText(cell)) : cellText(cell);
   };
   const view = useMemo(() => {
     if (!result) return { rows: [], error: "" };
@@ -92,7 +94,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
     }).catch((error) => { if (!disposed) setChartError(translateError(error)); });
     return () => { disposed = true; resize.disconnect(); themeObserver?.disconnect(); instance?.dispose(); };
-  }, [panelKey, dataset, result, language, table]);
+  }, [panelKey, dataset, result, language, table, dateOrder]);
 
   const fields = panel.table_fields.length ? panel.table_fields : dataset.columns.map((column) => column.key);
   const visibleRows = view.rows.slice(page * 50, page * 50 + 50);

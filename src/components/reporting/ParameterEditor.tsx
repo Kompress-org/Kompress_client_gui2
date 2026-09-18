@@ -26,7 +26,7 @@ export function ParameterEditor({ parameter: p, onChange, datasets }: Props) {
     {p.default_kind === DefaultKind.Literal && <div className="space-y-2">
       {p.default_values.map((value, index) => <div key={index} className="flex items-end gap-2">
         {p.data_type === DataType.Boolean ? <ChoiceField label={t("reports-default-value")} value={scalarText(value)} onChange={([text]) => update({ default_values: replaceAt(p.default_values, index, scalarDraft(p.data_type, text)) })}><ChoiceOption value="false">{t("reports-no")}</ChoiceOption><ChoiceOption value="true">{t("reports-yes")}</ChoiceOption></ChoiceField>
-          : <TextField label={t("reports-default-value")} value={scalarText(value)} onChange={(text) => update({ default_values: replaceAt(p.default_values, index, scalarDraft(p.data_type, text)) })} />}
+          : <TextField type={p.data_type === DataType.Date ? "date" : p.data_type === DataType.Timestamp ? "datetime-local" : undefined} label={t("reports-default-value")} value={scalarText(value)} onChange={(text) => update({ default_values: replaceAt(p.default_values, index, scalarDraft(p.data_type, text)) })} />}
         <Button type="button" variant="ghost" onClick={() => update({ default_values: p.default_values.filter((_, current) => current !== index) })}>{t("reports-remove")}</Button>
       </div>)}
       <Button type="button" variant="outline" size="sm" disabled={!p.multiple && p.default_values.length > 0} onClick={() => update({ default_values: [...p.default_values, scalarDraft(p.data_type, p.data_type === DataType.Boolean ? "false" : "")] })}>{t("reports-add-default")}</Button>
@@ -41,7 +41,7 @@ export function ParameterEditor({ parameter: p, onChange, datasets }: Props) {
         {p.choices.map((choice, index) => <div key={index} className="flex flex-wrap items-end gap-2">
           <TextField label={t("reports-label")} value={choice.label} onChange={(label) => update({ choices: replaceAt(p.choices, index, { ...choice, label }) })} />
           {p.data_type === DataType.Boolean ? <ChoiceField label={t("reports-choice-value")} value={scalarText(choice.value)} onChange={([value]) => update({ choices: replaceAt(p.choices, index, { ...choice, value: scalarDraft(p.data_type, value) }) })}><ChoiceOption value="false">{t("reports-no")}</ChoiceOption><ChoiceOption value="true">{t("reports-yes")}</ChoiceOption></ChoiceField>
-            : <TextField label={t("reports-choice-value")} value={scalarText(choice.value)} onChange={(value) => update({ choices: replaceAt(p.choices, index, { ...choice, value: scalarDraft(p.data_type, value) }) })} />}
+            : <TextField type={p.data_type === DataType.Date ? "date" : p.data_type === DataType.Timestamp ? "datetime-local" : undefined} label={t("reports-choice-value")} value={scalarText(choice.value)} onChange={(value) => update({ choices: replaceAt(p.choices, index, { ...choice, value: scalarDraft(p.data_type, value) }) })} />}
           <Button variant="ghost" onClick={() => update({ choices: p.choices.filter((_, current) => current !== index) })}>{t("reports-remove")}</Button>
         </div>)}
         <Button variant="outline" size="sm" onClick={() => update({ choices: [...p.choices, { label: "", value: scalarDraft(p.data_type, "") }] })}>{t("reports-add-choice")}</Button>

@@ -1,3 +1,4 @@
+import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
@@ -27,6 +28,7 @@ export function RecordLinkInput({
   placeholder?: string;
   autoFocus?: boolean;
 }) {
+  const recordFormatting = useRecordFormatting(profile);
   const listId = useId();
   const [query, setQuery] = useState(selectedDisplay);
   const [focused, setFocused] = useState(false);
@@ -163,9 +165,9 @@ export function RecordLinkInput({
                 <span
                   key={`${columns[valueIndex] ?? valueIndex}`}
                   className="truncate px-3 py-2.5"
-                  title={value}
+                  title={recordFormatting.field(targetTable, columns[valueIndex], value)}
                 >
-                  {value || "—"}
+                  {recordFormatting.field(targetTable, columns[valueIndex], value) || "—"}
                 </span>
               ))}
             </button>

@@ -1,3 +1,4 @@
+import { formatTemporal, formatLocalDateTime } from "@/lib/temporal";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -47,7 +48,7 @@ const emptyApproval: ProfileApproval = { profile_name: "", approved: false, appr
 function formatDateTime(value: string, locale: string): string {
   if (!value) return "—";
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(parsed);
+  return Number.isNaN(parsed.getTime()) ? value : formatLocalDateTime(value);
 }
 function amount(value: string, currency: string, _locale: string): string { return `${value || "0"}${currency ? ` ${currency}` : ""}`; }
 function accountingError(cause: unknown): string {
@@ -350,9 +351,9 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                     <SelectItem key={period.id} value={period.id}>
                       {period.profile_name}
                       {" · "}
-                      {period.period_start}
+                      {formatTemporal(period.period_start)}
                       {" – "}
-                      {period.period_end}
+                      {formatTemporal(period.period_end)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -414,8 +415,8 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                 return <div key={row.rule.account} className="rounded border p-3">
                   <p className="font-medium">{row.rule.account}: {row.quantity} {row.rule.currency}</p>
                   <p>{t("accounting-fx-book-value", { amount: row.previous_book_value, currency: row.book_currency })}</p>
-                  <p>{t("accounting-fx-closing-value", { date: row.basis_date, amount: row.closing_value, currency: row.book_currency })}</p>
-                  {row.rate_date && <p>{t("accounting-fx-rate", { source: row.rate_source, date: row.rate_date })}</p>}
+                  <p>{t("accounting-fx-closing-value", { date: formatTemporal(row.basis_date), amount: row.closing_value, currency: row.book_currency })}</p>
+                  {row.rate_date && <p>{t("accounting-fx-rate", { source: row.rate_source, date: formatTemporal(row.rate_date) })}</p>}
                   {row.rate_evidence && <ConversionEvidence moduleId={row.rate_evidence.module_id} evidenceJson="" />}
                   {entry ? <>
                     <p>{t("accounting-debit")} {entry.debit}: {entry.amount} {row.book_currency}</p>
@@ -464,7 +465,7 @@ function nextDate(value: string): string {
 function confirmationCopy(action: ConfirmAction | null, profile: string, t: (key: string, args?: any) => string) {
   if (!action) return { title: "", description: "", button: "" };
   if (action.kind === "approve") return { title: t("accounting-approve-confirm-title"), description: t("accounting-approve-confirm", { profile }), button: t("accounting-approve") };
-  return action.kind === "close" ? { title: t("accounting-close-confirm-title"), description: t("accounting-close-confirm", { start: action.period.period_start, end: action.period.period_end }), button: t("accounting-close") } : { title: t("accounting-reopen-confirm-title"), description: t("accounting-reopen-confirm", { start: action.period.period_start, end: action.period.period_end }), button: t("accounting-reopen") };
+  return action.kind === "close" ? { title: t("accounting-close-confirm-title"), description: t("accounting-close-confirm", { start: formatTemporal(action.period.period_start), end: formatTemporal(action.period.period_end) }), button: t("accounting-close") } : { title: t("accounting-reopen-confirm-title"), description: t("accounting-reopen-confirm", { start: formatTemporal(action.period.period_start), end: formatTemporal(action.period.period_end) }), button: t("accounting-reopen") };
 }
 async function listAllJournals(profile: string): Promise<JournalSummary[]> {
   const journals: JournalSummary[] = [];

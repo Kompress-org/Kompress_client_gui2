@@ -1,3 +1,4 @@
+import { isCanonicalDate } from "../temporal.ts";
 import { getLanguage, translate as tr } from "@/i18n";
 // Port of `client/src/pages/forms/state.rs` (ClientFieldSemantic) +
 // `client/src/pages/forms/decimal.rs` + `client/src/pages/forms/phone.rs` +
@@ -104,7 +105,7 @@ export function diagnosticsFor(kind: SemanticKind, raw: string): Diagnostic[] {
     case "gtin-12": return gtinDiagnostics(raw, 12);
     case "gtin-13": return gtinDiagnostics(raw, 13);
     case "gtin-14": return gtinDiagnostics(raw, 14);
-    case "jiff-date": return isValidDate(raw) ? [] : [{ level: "error", message: tr("ui-invalid-date-yyyy-mm-dd") }];
+    case "jiff-date": return isValidDate(raw) ? [] : [{ level: "error", message: tr("reports-invalid-date") }];
     case "jiff-time": return isValidTime(raw) ? [] : [{ level: "error", message: tr("ui-invalid-time-hh-mm-ss") }];
     case "jiff-datetime":
     case "jiff-instant": return isValidDateTime(raw) ? [] : [{ level: "error", message: tr("ui-invalid-date-time") }];
@@ -123,14 +124,13 @@ function luhnValid(digits: string): boolean {
 }
 
 function isValidDate(s: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s.trim())) return false;
-  const d = new Date(s + "T00:00:00");
-  return !isNaN(d.getTime());
+  return isCanonicalDate(s);
 }
 function isValidTime(s: string): boolean {
   return /^\d{2}:\d{2}(:\d{2})?$/.test(s.trim());
 }
 function isValidDateTime(s: string): boolean {
+  if (!isCanonicalDate(s.slice(0, 10)) || !/[T ]/.test(s[10] ?? "")) return false;
   const d = new Date(s.replace(" ", "T"));
   return !isNaN(d.getTime());
 }

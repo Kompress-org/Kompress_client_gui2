@@ -12,9 +12,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 const MultipleChoice = createContext<{ values: string[]; onChange: (values: string[]) => void } | null>(null);
 const choiceValue = (value: string | number) => JSON.stringify(String(value));
 
-export function TextField({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
+export function TextField({ label, value, onChange, placeholder, type }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; type?: "date" | "datetime-local" }) {
   const id = useId();
-  return <div className="space-y-1.5"><Label htmlFor={id}>{label}</Label><Input id={id} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /></div>;
+  return <div className="space-y-1.5"><Label htmlFor={id}>{label}</Label><Input id={id} type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /></div>;
 }
 export function ChoiceField({ label, value, onChange, children, multiple = false, disabled = false, required = false, hideLabel = false, id: suppliedId, className = "", emptyLabel }: { label: string; value: string | string[]; onChange: (value: string[]) => void; children: ReactNode; multiple?: boolean; disabled?: boolean; required?: boolean; hideLabel?: boolean; id?: string; className?: string; emptyLabel?: string }) {
   const generatedId = useId();

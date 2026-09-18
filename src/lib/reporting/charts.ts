@@ -1,3 +1,4 @@
+import { formatTemporal } from "../temporal.ts";
 import type { EChartsOption, SeriesOption } from "echarts";
 import { DataType, NullPolicy, Orientation, PanelKind, SortOrder, cellText, type Cell, type DatasetDefinition, type Panel, type QueryResult } from "./contracts.ts";
 import { chartNumber, compareExactDecimals, formatNumericCell } from "./numbers.ts";
@@ -47,7 +48,11 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
     return row.cells[index];
   };
   const label = (key: string) => metadata.get(key)?.label ?? key;
-  const category = (row: ChartRow, key: string) => cellText(cell(row, key));
+  const category = (row: ChartRow, key: string) => {
+    const type = metadata.get(key)?.data_type;
+    const text = cellText(cell(row, key));
+    return type === DataType.Date || type === DataType.Timestamp ? formatTemporal(text) : text;
+  };
   const number = (row: ChartRow, key: string) => {
     const value = chartNumber(cell(row, key));
     return value === null && panel.null_policy === NullPolicy.Zero ? 0 : value;
@@ -71,7 +76,7 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
         const value = cell(row, key);
         const formatted = column && (column.data_type === DataType.Integer || column.data_type === DataType.Decimal)
           ? formatNumericCell(value, column, locale, column.currency_field ? category(row, column.currency_field) : undefined, true)
-          : cellText(value);
+          : category(row, key);
         return `${label(key)}: ${formatted}`;
       });
     }).join("\n");

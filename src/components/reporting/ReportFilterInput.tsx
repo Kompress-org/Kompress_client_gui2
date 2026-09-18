@@ -46,7 +46,7 @@ export function ReportFilterInput({ parameter, values, choices = parameter.choic
     </ChoiceField> : parameter.control === FilterControl.Checkbox ? <ChoiceField id={id} label={parameter.label} value={text} disabled={disabled} required={parameter.required} onChange={([value]) => commit(value)}>
       <ChoiceOption value="">{t(parameter.required ? "reports-choose-value" : "reports-all-values")}</ChoiceOption><ChoiceOption value="true">{t("reports-yes")}</ChoiceOption><ChoiceOption value="false">{t("reports-no")}</ChoiceOption>
     </ChoiceField> : <Input id={id} value={input} disabled={disabled} required={parameter.required} aria-invalid={!!inputError} aria-describedby={inputError || error ? `${id}-error` : undefined}
-      type={parameter.control === FilterControl.Date ? "date" : "text"}
+      type={parameter.data_type === DataType.Date ? "date" : parameter.data_type === DataType.Timestamp ? "datetime-local" : "text"}
       inputMode={parameter.control === FilterControl.Number ? "decimal" : undefined}
       placeholder={parameter.control === FilterControl.Timestamp ? "2026-09-16T12:00:00+02:00" : undefined}
       onChange={(event) => commit(event.target.value)} />}

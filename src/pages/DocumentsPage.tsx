@@ -1,3 +1,4 @@
+import { formatTemporal } from "@/lib/temporal";
 import { type DocumentDataChangeKind, documentDataChangeKindLabel, parseDocumentDataChangeKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -425,7 +426,7 @@ export default function DocumentsPage() {
                             {tr("msg-v")}
                             {version}
                             {" · "}
-                            {d.updated_at ?? d.updatedAt ?? d.created_at ?? d.createdAt ?? ""}
+                            {formatTemporal(d.updated_at ?? d.updatedAt ?? d.created_at ?? d.createdAt ?? "")}
                             {" "}
                             {source?.record_id != null || source?.recordId != null
                               ? `${source.table_name ?? source.tableName} #${source.record_id ?? source.recordId}`

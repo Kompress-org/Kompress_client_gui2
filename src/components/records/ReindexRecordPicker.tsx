@@ -1,3 +1,4 @@
+import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
@@ -17,6 +18,7 @@ export function ReindexRecordPicker({ open, onOpenChange, profile, table, select
   open: boolean; onOpenChange: (open: boolean) => void; profile: string; table: string;
   selected: Record<string, string>; onApply: (selection: Record<string, string>) => void;
 }) {
+  const recordFormatting = useRecordFormatting(profile);
   const [selection, setSelection] = useState(selected);
   const [rows, setRows] = useState<RecordRow[]>([]);
   const [page, setPage] = useState(0);
@@ -98,7 +100,7 @@ export function ReindexRecordPicker({ open, onOpenChange, profile, table, select
           <TableBody>
             {rows.map((row) => <TableRow key={row.id} data-state={row.id in selection ? "selected" : undefined} className="cursor-pointer" onClick={() => toggle(row, !(row.id in selection))}>
               <TableCell onClick={(event) => event.stopPropagation()}><Checkbox checked={row.id in selection} aria-label={label(row) || tr("admin-reindex-select-record")} onCheckedChange={(checked) => toggle(row, checked === true)} /></TableCell>
-              {columns.map((column) => <TableCell key={column} className="max-w-xs truncate" title={valueText(row.data[column])}>{valueText(row.data[column])}</TableCell>)}
+              {columns.map((column) => <TableCell key={column} className="max-w-xs truncate" title={recordFormatting.field(table, column, valueText(row.data[column]))}>{recordFormatting.field(table, column, valueText(row.data[column]))}</TableCell>)}
             </TableRow>)}
             {!rows.length && !error && <TableRow><TableCell colSpan={columns.length + 1} className="h-48 text-center text-muted-foreground">{tr("admin-reindex-no-records")}</TableCell></TableRow>}
           </TableBody>

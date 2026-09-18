@@ -1,3 +1,4 @@
+import { formatTemporal } from "../temporal.ts";
 import { DataType, DefaultKind, cellText, type ActionBinding, type Cell, type DashboardDefinition, type Parameter, type ParameterBinding, type ParameterChoice, type QueryResult, type Scalar } from "./contracts.ts";
 
 export function scalarText(scalar: Scalar): string {
@@ -61,7 +62,9 @@ export function lookupChoices(parameter: Parameter, result: QueryResult): Parame
     const key = JSON.stringify(value);
     if (seen.has(key)) return [];
     seen.add(key);
-    return [{ value, label: cellText(row[labelIndex]) }];
+    const label = cellText(row[labelIndex]);
+    const temporalLabel = /^(?:Date32|Date64|Timestamp(?:\(|$))/.test(result.columns[labelIndex].data_type);
+    return [{ value, label: temporalLabel ? formatTemporal(label) : label }];
   });
 }
 

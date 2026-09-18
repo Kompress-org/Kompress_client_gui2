@@ -1,3 +1,4 @@
+import { formatTemporal } from "@/lib/temporal";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
@@ -200,7 +201,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
       onChange={(values) => update({ draft: mergeFilters(draft, [{ key: parameter.key, values }]) })}
       onValidityChange={(valid) => setInvalidFilters((current) => ({ ...current, [parameter.key]: !valid }))} />;
   };
-  const dateLabel = (value: string) => new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
+  const dateLabel = (value: string) => formatTemporal(value);
   let periodLabel = "";
   if (periodSelection && "DateRange" in periodSelection) {
     const range = readRange(periodSelection.DateRange, filters);

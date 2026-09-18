@@ -1,3 +1,4 @@
+import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { translate as tr } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/tauri";
@@ -24,6 +25,7 @@ export function LinkPicker({
   onSelect: (id: string, displayValues: string[]) => void;
 }) {
   const ws = useWorkspace();
+  const recordFormatting = useRecordFormatting(ws.selectedProfileForTable || ws.selectedProfile);
   const [q, setQ] = useState("");
   const [results, setResults] = useState<any[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -50,6 +52,7 @@ export function LinkPicker({
       const mapped = hits.map((h: any, index: number) => ({
         key: `${requestId}:${offset + index}`,
         id: assessSearchHit(h).id,
+        raw: h,
         label: h.row_display_values?.join(" · ") || h.content_json?.slice(0, 80) || String(h.id),
         displayValues: (h.row_display_values ?? h.rowDisplayValues ?? []).map(String),
         table: h.table_name ?? targetTable,
@@ -174,7 +177,7 @@ export function LinkPicker({
                     onMouseEnter={() => setHighlightedIndex(index)}
                   >
                     <TableCell className="font-medium">
-                      <div>{r.label}</div>
+                      <div>{recordFormatting.label(r.raw, r.label, r.table)}</div>
                       <Badge
                         variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"}
                         className="mt-1 text-[10px]"
@@ -235,6 +238,7 @@ export function WorkspacePicker({
   onSelect: (profile: string, table: string, id: string, version?: number) => void;
 }) {
   const ws = useWorkspace();
+  const recordFormatting = useRecordFormatting(ws.selectedProfileForTable || ws.selectedProfile);
   const [q, setQ] = useState("");
   const [results, setResults] = useState<any[]>([]);
   const [refreshNonce, setRefreshNonce] = useState(0);
@@ -360,7 +364,7 @@ export function WorkspacePicker({
                   >
                     <TableCell>
                       <div>
-                        {h.row_display_values?.join(" · ") || h.rowDisplayValues?.join(" · ") || h.id}
+                        {recordFormatting.label(h, String(h.id))}
                       </div>
                       <Badge
                         variant={h.validation === "stale" || h.assessment.kind === "stale" ? "destructive" : "secondary"}

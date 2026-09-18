@@ -72,7 +72,7 @@ export function buildRecordFieldDefinitions(
       isComputed,
       linkTargetTable,
       ...(linkedValue ? { linkedValue } : {}),
-      ...(isLink && !isAccountPath ? { linkDisplayColumns } : {}),
+      ...(isLink && !isAccountPath ? { linkDisplayColumns, linkDisplayTypes: linkDisplayColumns.map((name) => linkTargetDetail?.columns?.find((column: any) => column.name === name)?.field_type ?? "text") } : {}),
     });
   }
 

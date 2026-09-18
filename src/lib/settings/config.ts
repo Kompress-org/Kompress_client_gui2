@@ -16,7 +16,7 @@ export type SettingsResponse = {
     font_size: number;
     gpu_renderer: boolean;
   };
-  i18n: { language: SettingsLanguage };
+  i18n: { language: SettingsLanguage; date_order: import("../temporal").DateOrder };
   connection: { grpc_endpoint: string };
   keybindings: KeybindingsSettings;
   source: "defaults" | "config";

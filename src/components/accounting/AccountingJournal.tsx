@@ -1,3 +1,4 @@
+import { formatTemporal } from "@/lib/temporal";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
@@ -96,7 +97,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
       </SelectContent></Select></div>
       {account && <Button variant="outline" onClick={onClearAccount}>{account} · {t("accounting-clear-account")}</Button>}
     </div>
-    {filter === "closing" && <p className="text-sm text-muted-foreground">{t("accounting-through-end", { date: period?.period_end ?? "—" })}</p>}
+    {filter === "closing" && <p className="text-sm text-muted-foreground">{t("accounting-through-end", { date: formatTemporal(period?.period_end ?? "—") })}</p>}
     {accountError ? <Alert variant="destructive"><AlertDescription>{accountError}<Button variant="outline" className="ml-2" onClick={() => setAttempt((value) => value + 1)}>{t("common-refresh")}</Button></AlertDescription></Alert>
       : account && accountMatches === null ? <p role="status" className="p-6 text-sm">{t("accounting-loading-account")}</p>
         : <>
@@ -105,7 +106,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
             <TableHead className="text-right">{t("accounting-debit")}</TableHead><TableHead className="text-right">{t("accounting-credit")}</TableHead><TableHead>{t("accounting-status")}</TableHead>
           </TableRow></TableHeader><TableBody>
             {visible.slice(page * 25, (page + 1) * 25).map((journal) => <TableRow key={journal.journal_id} className={selected === journal.journal_id ? "bg-muted" : undefined}>
-              <TableCell className="whitespace-nowrap">{journal.period_start} – {journal.period_end}</TableCell>
+              <TableCell className="whitespace-nowrap">{formatTemporal(journal.period_start)} – {formatTemporal(journal.period_end)}</TableCell>
               <TableCell><Button variant="link" className="h-auto px-0" onClick={() => setSelected(journal.journal_id)}>{journal.journal_name}</Button></TableCell>
               <TableCell>{journal.description}</TableCell><TableCell className="text-right tabular-nums">{journal.total_debit} {journal.currency}</TableCell><TableCell className="text-right tabular-nums">{journal.total_credit} {journal.currency}</TableCell>
               <TableCell><Badge variant={!isBalanced(journal.balance) ? "destructive" : "outline"}>{t(journal.closed ? "accounting-closed" : isBalanced(journal.balance) ? "accounting-balanced-open" : "accounting-unbalanced")}</Badge></TableCell>

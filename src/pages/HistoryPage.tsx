@@ -1,3 +1,5 @@
+import { useRecordFormatting } from "@/hooks/useRecordFormatting";
+import { formatTemporal } from "@/lib/temporal";
 import { translate as tr, translateError } from "@/i18n";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -31,6 +33,7 @@ export default function HistoryPage() {
   const nav = useNavigate();
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
   const table = ws.selectedTable;
+  const recordFormatting = useRecordFormatting(profile);
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<any[]>([]);
   const [searchError, setSearchError] = useState("");
@@ -230,8 +233,8 @@ export default function HistoryPage() {
                       const target = archivedTargetFromHit(r.raw ?? r, profile, table);
                       return (
                         <TableRow key={`${r.id}:${r.version}:${i}`}>
-                          <TableCell className="font-medium max-w-[320px] truncate" title={r.label}>
-                            {r.label}
+                          <TableCell className="font-medium max-w-[320px] truncate" title={recordFormatting.label(r.raw, r.label, r.table_name)}>
+                            {recordFormatting.label(r.raw, r.label, r.table_name)}
                           </TableCell>
                           <TableCell>
                             {target
@@ -248,7 +251,7 @@ export default function HistoryPage() {
                             )}
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground truncate max-w-[180px]">
-                            {r.archived_at || "—"}
+                            {formatTemporal(r.archived_at || "—")}
                           </TableCell>
                           <TableCell className="text-right">
                             <Button
@@ -302,7 +305,7 @@ export default function HistoryPage() {
             </div>
             <div className="sm:col-span-2">
               <p className="text-xs text-muted-foreground">{tr("gui-archived-at")}</p>
-              <p className="font-medium break-words">{previewMeta?.archived_at || "—"}</p>
+              <p className="font-medium break-words">{formatTemporal(previewMeta?.archived_at || "—")}</p>
             </div>
           </div>
           <ScrollArea className="flex-1 min-h-0 overscroll-contain pr-3 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
@@ -332,7 +335,7 @@ export default function HistoryPage() {
                       >
                         <div className="text-sm font-medium break-words">{field.name}</div>
                         <div className="text-sm whitespace-pre-wrap break-words">
-                          {historyPreviewValue(field.value)}
+                          {recordFormatting.field(previewTarget?.table ?? table, field.name, historyPreviewValue(field.value))}
                         </div>
                       </div>
                     ))}
@@ -355,7 +358,7 @@ export default function HistoryPage() {
                         >
                           <span className="break-all font-mono font-medium">{field.name}</span>
                           <span className="whitespace-pre-wrap break-words">
-                            {historyPreviewValue(field.value)}
+                            {recordFormatting.field(previewTarget?.table ?? table, field.name, historyPreviewValue(field.value))}
                           </span>
                         </div>
                       ))}

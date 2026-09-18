@@ -1,3 +1,4 @@
+import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -42,6 +43,7 @@ export default function SearchPage() {
   resultsRef.current = results;
 
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
+  const recordFormatting = useRecordFormatting(profile);
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 768px)");
@@ -363,7 +365,7 @@ export default function SearchPage() {
                       className={`rounded-md border p-3 ${highlightedIndex === index ? "bg-accent ring-2 ring-primary" : ""}`}
                     >
                       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-                        <p className="min-w-0 break-words font-medium" title={r.label}>{r.label}</p>
+                        <p className="min-w-0 break-words font-medium" title={recordFormatting.label(r.raw, r.label, r.table_name)}>{recordFormatting.label(r.raw, r.label, r.table_name)}</p>
                         <Badge
                           variant="outline"
                           className="max-w-full whitespace-normal break-all font-mono text-xs"
@@ -426,8 +428,8 @@ export default function SearchPage() {
                           data-state={highlightedIndex === index ? "selected" : undefined}
                           onMouseEnter={() => setHighlightedIndex(index)}
                         >
-                          <TableCell className="font-medium max-w-[260px] truncate" title={r.label}>
-                            <div>{r.label}</div>
+                          <TableCell className="font-medium max-w-[260px] truncate" title={recordFormatting.label(r.raw, r.label, r.table_name)}>
+                            <div>{recordFormatting.label(r.raw, r.label, r.table_name)}</div>
                             <Badge
                               variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"}
                               className="mt-1 max-w-full whitespace-normal break-all text-[10px]"

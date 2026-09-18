@@ -1,3 +1,4 @@
+import { formatTemporal } from "@/lib/temporal";
 import { ImportBatchStatus, parseImportBatchStatus } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState, useRef } from "react";
@@ -29,7 +30,7 @@ function moment(raw: string): string {
   if (isNaN(d.getTime())) return raw;
   // "2026-08-12T17:00:04.512Z" → "2026-08-12 17:00 UTC"
   const pad = (n: number) => String(n).padStart(2, "0");
-  return tr("ui-value1-value2-value3-value4-value5-utc", { value1: d.getUTCFullYear(), value2: pad(d.getUTCMonth() + 1), value3: pad(d.getUTCDate()), value4: pad(d.getUTCHours()), value5: pad(d.getUTCMinutes()) });
+  return `${formatTemporal(d.toISOString().slice(0, 10))} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
 }
 function timeOfDay(raw: string): string {
   const d = new Date(raw);
@@ -154,7 +155,7 @@ export default function RatesPage() {
       setBatches(rawBatches.map((b: any) => {
         const from = b.requested_from ?? b.requestedFrom ?? "";
         const through = b.requested_through ?? b.requestedThrough ?? "";
-        const window = from && through ? (from === through ? from : `${from} → ${through}`) : (from || through || "");
+        const window = from && through ? (from === through ? formatTemporal(from) : `${formatTemporal(from)} → ${formatTemporal(through)}`) : formatTemporal(from || through || "");
         const startedAt: string = b.started_at ?? b.startedAt ?? "";
         const completedAt: string | undefined = b.completed_at ?? b.completedAt ?? undefined;
         const took = startedAt && completedAt ? elapsedBetween(startedAt, completedAt) ?? "" : "";
@@ -187,7 +188,7 @@ export default function RatesPage() {
             const coverage = tr(s.coverage_complete ? "ecb-coverage-complete" : "ecb-coverage-partial");
             const through = s.verified_through_date ?? s.verifiedThroughDate ?? "?";
             const from = s.verified_from_date ?? s.verifiedFromDate ?? "?";
-            return tr("ui-value1-coverage-from-through", { value1: s.source_id ?? s.sourceId, coverage: coverage, from: from, through: through });
+            return tr("ui-value1-coverage-from-through", { value1: s.source_id ?? s.sourceId, coverage: coverage, from: formatTemporal(from), through: formatTemporal(through) });
           }).join("; "),
         })));
         if (!newSource && providers.sources?.[0]) setNewSource(providers.sources[0].id ?? providers.sources[0]);
@@ -251,7 +252,7 @@ export default function RatesPage() {
           <CardDescription>{explanation}</CardDescription>
           <p className="text-xs text-muted-foreground">
             {verifiedThrough && verifiedThrough !== "—"
-              ? tr("dynamic-rates-verified-through-verifiedthrough-daysbehind-day-s", { verifiedThrough: verifiedThrough, daysBehind: daysBehind })
+              ? tr("dynamic-rates-verified-through-verifiedthrough-daysbehind-day-s", { verifiedThrough: formatTemporal(verifiedThrough), daysBehind: daysBehind })
               : tr("msg-provider-status-has-not-been-loaded-yet")}
           </p>
           <p className="text-xs text-muted-foreground">{importLine}</p>
@@ -292,7 +293,7 @@ export default function RatesPage() {
                     {b.window}
                     {" "}
                     {tr("msg-verified")}
-                    {b.verified_through}
+                    {formatTemporal(b.verified_through)}
                   </div>
                   <div className="break-all text-xs text-muted-foreground">{b.endpoint}</div>
                   {b.error && (
@@ -503,8 +504,8 @@ export default function RatesPage() {
                           value1: x.row_revision ?? x.rowRevision,
                           value2: x.source_id ?? x.sourceId,
                           value3: x.determination_method ?? x.determinationMethod,
-                          value4: x.rate_date ?? x.rateDate ?? "?",
-                          value5: x.evidence_created_at ?? x.evidenceCreatedAt,
+                          value4: formatTemporal(x.rate_date ?? x.rateDate ?? "?"),
+                          value5: formatTemporal(x.evidence_created_at ?? x.evidenceCreatedAt ?? ""),
                           value6: x.selection_reason ?? x.selectionReason
                         }
                       ),

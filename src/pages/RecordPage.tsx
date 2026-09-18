@@ -1,5 +1,6 @@
+import { getDateOrder, subscribeDateOrder, formatFieldValue, temporalInputType, formatTemporal } from "@/lib/temporal";
 import { translate as tr, translateError } from "@/i18n";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace, type RecordBuffer } from "@/stores/app";
@@ -143,6 +144,7 @@ type RecordEditorProps = {
 };
 
 function RecordEditor({ buffer, isActive }: RecordEditorProps) {
+  const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
   const auth = useAuth();
   const nav = useNavigate();
@@ -659,7 +661,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         }
       }
       if (accountingPeriod && def.dataKey === accountingTable?.accountingDateColumn && postingDateIssue(value, accountingPeriod)) {
-        diagnostic = tr("accounting-posting-date-required", { start: accountingPeriod.period_start, end: accountingPeriod.period_end });
+        diagnostic = tr("accounting-posting-date-required", { start: formatTemporal(accountingPeriod.period_start), end: formatTemporal(accountingPeriod.period_end) });
         diagnosticLevel = "error";
       }
       const kind = semanticKindFor(def.dataType);
@@ -677,19 +679,19 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         index: idx,
         def,
         value,
-        displayValue: displayAccountPath(value, def.accountPathEncoding) || "—",
+        displayValue: formatFieldValue(displayAccountPath(value, def.accountPathEncoding), def.dataType) || "—",
         diagnostic,
         diagnosticLevel,
         details: tr("record-field-details", { type: def.dataType, link: def.isLink ? ` → ${def.linkTargetTable}` : "", auto: def.isComputed ? tr("record-field-auto-suffix") : "", validated: validation ? tr("record-field-validated-suffix") : "" }),
         facts,
         modified,
         isBoolean,
-        linkDisplay: form.linkDisplayMap[idx],
+        linkDisplay: form.linkDisplayMap[idx] === undefined ? undefined : form.linkDisplayMap[idx].split(" · ").map((part, index) => formatFieldValue(part, def.linkDisplayTypes?.[index] ?? "text")).join(" · "),
         filterLocked: isFilterLockedField(form, idx),
         isComputedScript: computedSet.has(def.dataKey),
       };
     });
-  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable]);
+  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder]);
 
   const currentLedgerIdentity = { profile, table, recordId, rowRevision: form?.rowRevision ?? 0 };
   const currentLedgerKey = recordLedgerKey(currentLedgerIdentity);
@@ -1101,7 +1103,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       const dateIndex = form.fields.findIndex((field) => field.dataKey === accountingTable.accountingDateColumn);
       if (dateIndex >= 0 && postingDateIssue(form.values[dateIndex] ?? "", accountingPeriod)) {
         setActive(dateIndex);
-        showSaveError(tr("accounting-posting-date-required", { start: accountingPeriod.period_start, end: accountingPeriod.period_end }));
+        showSaveError(tr("accounting-posting-date-required", { start: formatTemporal(accountingPeriod.period_start), end: formatTemporal(accountingPeriod.period_end) }));
         return;
       }
     }
@@ -2273,9 +2275,9 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                                 onChange={(e) => updateField(f.def.dataKey, e.target.value)}
                                 placeholder={f.def.originalDisplayName}
                                 className="h-8 text-base md:text-base"
-                                type={f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric")
+                                type={temporalInputType(f.def.dataType) ?? (f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric")
                                   ? "text"
-                                  : f.def.dataType.toLowerCase().includes("password") ? "password" : "text"}
+                                  : f.def.dataType.toLowerCase().includes("password") ? "password" : "text")}
                                 autoFocus={isActive}
                               />
                             </div>

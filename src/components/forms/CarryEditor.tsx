@@ -1,3 +1,4 @@
+import { formatFieldValue } from "@/lib/temporal";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { api } from "@/api/tauri";
@@ -294,7 +295,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                 }}>
                   <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="w-32 shrink-0 truncate font-medium" title={field.displayName}>{field.displayName}</span>
-                  <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)]}>{source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] || tr("carry-example-source")}</span>
+                  <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={formatFieldValue(source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] ?? "", field.dataType)}>{formatFieldValue(source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] ?? "", field.dataType) || tr("carry-example-source")}</span>
                 </button>
               ))}
               {!carrySourceFields(source).some((field) => field.displayName.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())) && <p className="p-3 text-sm text-muted-foreground">{tr("table-inspect-no-matches")}</p>}
@@ -318,7 +319,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                     setSourceField(mapping?.source ?? "");
                   }}>
                     <span className="w-32 shrink-0 truncate font-medium" title={`${field.displayName}${!writable ? ` · ${tr("carry-locked")}` : ""}`}>{field.displayName}{!writable && ` · ${tr("carry-locked")}`}</span>
-                    <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={mapping ? `${describeFieldBehaviour(mapping.rule)} · ${ruleExample(mapping.rule)}` : tr("carry-example-unset")}>{targetPreview.values[index] || (mapping ? ruleExample(mapping.rule) : tr("carry-example-unset"))}</span>
+                    <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={mapping ? `${describeFieldBehaviour(mapping.rule)} · ${ruleExample(mapping.rule)}` : tr("carry-example-unset")}>{formatFieldValue(targetPreview.values[index] ?? "", field.dataType) || (mapping ? ruleExample(mapping.rule) : tr("carry-example-unset"))}</span>
                     {mapping?.source && <span className="max-w-48 truncate text-xs text-primary" title={`${mapping.source} → ${field.dataKey}`}>{mapping.source} → {field.dataKey}</span>}
                   </button>
                   {mapping && (

@@ -1,3 +1,5 @@
+import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
+import { useSyncExternalStore } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -129,6 +131,7 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
 // are separate transfer grants, not implied by read.
 
 export default function App() {
+  useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
   const conn = useConnection();
   const ui = useUi();
@@ -200,6 +203,7 @@ export default function App() {
   useEffect(() => {
     api.getEndpoint().then((e) => conn.setEndpoint(e)).catch(() => {});
     api.getSettings().then((s) => {
+      configureDateOrder(s.i18n.date_order);
       const theme = themeFromSettings(s);
       try { localStorage.setItem("app:theme", theme); } catch {}
       applyTheme(themeFor(theme));

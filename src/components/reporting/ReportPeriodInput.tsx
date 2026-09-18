@@ -1,3 +1,4 @@
+import { formatTemporal } from "@/lib/temporal";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -23,7 +24,7 @@ export function ReportPeriodInput({ period, filters, periods, loading, error, di
   const [inputError, setInputError] = useState("");
   useEffect(() => { if (range) setYear(range.start.slice(0, 4)); }, [range?.start]);
   useEffect(() => { setMonth(startValue.slice(0, 7)); }, [startValue]);
-  const dateLabel = (value: string) => new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
+  const dateLabel = (value: string) => formatTemporal(value);
   const arrow = (direction: -1 | 1, enabled: boolean, run: () => void) => <Button type="button" variant="outline" size="icon" disabled={disabled || !enabled} aria-label={t(direction === -1 ? "reports-period-previous" : "reports-period-next")} onClick={() => { onValidityChange(true); run(); }}>{direction === -1 ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}</Button>;
   const attempt = (change: () => void) => {
     try { change(); setInputError(""); onValidityChange(true); }

@@ -34,6 +34,14 @@ pub struct GuiSettings {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct I18nSettings {
   pub language: String,
+  pub date_order: DateOrder,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum DateOrder {
+  YearMonthDay,
+  DayMonthYear,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -76,7 +84,7 @@ fn defaults(source: &'static str) -> SettingsResponse {
       font_size: DEFAULT_FONT_SIZE,
       gpu_renderer: DEFAULT_GPU_RENDERER,
     },
-    i18n: I18nSettings { language: DEFAULT_LANGUAGE.to_string() },
+    i18n: I18nSettings { language: DEFAULT_LANGUAGE.to_string(), date_order: DateOrder::DayMonthYear },
     connection: ConnectionSettings { grpc_endpoint: DEFAULT_GRPC_ENDPOINT.to_string() },
     keybindings: KeybindingsSettings::default(),
     source,
@@ -175,6 +183,11 @@ fn settings_from_document(doc: &DocumentMut, source: &'static str) -> Result<Set
   )?;
   let language = read_string(doc, &[("i18n", "language")], DEFAULT_LANGUAGE)?;
   result.i18n.language = validate_language(language, "i18n.language")?;
+  result.i18n.date_order = match read_string(doc, &[("i18n", "date_order")], "day-month-year")?.as_str() {
+    "year-month-day" => DateOrder::YearMonthDay,
+    "day-month-year" => DateOrder::DayMonthYear,
+    _ => return Err("Invalid config setting 'i18n.date_order': expected year-month-day or day-month-year.".into()),
+  };
   let endpoint = read_string(doc, &[("connection", "grpc_endpoint")], DEFAULT_GRPC_ENDPOINT)?;
   result.connection.grpc_endpoint = validate_endpoint(&endpoint)?;
   result.keybindings = read_keybindings(doc)?;
@@ -393,6 +406,23 @@ mod tests {
   use super::{apply_settings_patch, defaults, settings_from_document};
   use serde_json::json;
   use toml_edit::DocumentMut;
+
+  #[test]
+  fn date_order_is_typed_and_invalid_configuration_is_rejected() {
+    for (value, expected) in [
+      ("day-month-year", super::DateOrder::DayMonthYear),
+      ("year-month-day", super::DateOrder::YearMonthDay),
+    ] {
+      let doc: DocumentMut = format!("[i18n]\ndate_order = \"{value}\"\n").parse().unwrap();
+      let result = settings_from_document(&doc, "config").unwrap();
+      assert_eq!(result.i18n.date_order, expected);
+      assert_eq!(serde_json::to_value(&result).unwrap()["i18n"]["date_order"], value);
+    }
+    for value in ["\"month-day-year\"", "1", "true"] {
+      let doc: DocumentMut = format!("[i18n]\ndate_order = {value}\n").parse().unwrap();
+      assert!(settings_from_document(&doc, "config").unwrap_err().contains("i18n.date_order"));
+    }
+  }
 
   #[test]
   fn missing_values_use_typed_defaults() {

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getDateOrder, subscribeDateOrder, formatFieldValue, parseTemporal, temporalInputType } from "@/lib/temporal";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AgGridReact } from "ag-grid-react";
 import {
   AllCommunityModule,
@@ -186,6 +187,7 @@ function fieldError(field: FieldDefinition, value: string, validation?: FieldVal
 }
 
 export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, onSaveStateChange, onOpenForm, canInsert, canUpdate, bufferKey }: Props) {
+  const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
   const baselineRef = useRef(new Map<string, GridRow>());
@@ -406,10 +408,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           && (params.data?.__new === "true" ? canInsert : canUpdate),
         filter: true,
         sortable: true,
-        cellEditor: type.includes("bool") ? "agSelectCellEditor" : undefined,
-        cellEditorParams: type.includes("bool") ? { values: ["", "true", "false"] } : field.accountPathEncoding ? { useFormatter: true } : undefined,
-        valueFormatter: field.accountPathEncoding ? (params) => displayAccountPath(String(params.value ?? ""), field.accountPathEncoding) : undefined,
-        valueParser: field.accountPathEncoding ? (params) => storeAccountPath(String(params.newValue ?? ""), field.accountPathEncoding) : undefined,
+        cellEditor: type.includes("bool") ? "agSelectCellEditor" : temporalInputType(type) ? "agTextCellEditor" : undefined,
+        cellDataType: temporalInputType(type) ? false : undefined,
+        filterValueGetter: temporalInputType(type) ? (params) => formatFieldValue(String(params.data?.[field.dataKey] ?? ""), type) : undefined,
+        cellEditorParams: type.includes("bool") ? { values: ["", "true", "false"] } : field.accountPathEncoding || temporalInputType(type) ? { useFormatter: true } : undefined,
+        valueFormatter: field.accountPathEncoding ? (params) => displayAccountPath(String(params.value ?? ""), field.accountPathEncoding) : (params) => formatFieldValue(String(params.value ?? ""), type),
+        valueParser: field.accountPathEncoding ? (params) => storeAccountPath(String(params.newValue ?? ""), field.accountPathEncoding) : temporalInputType(type) ? (params) => parseTemporal(String(params.newValue ?? "")) : undefined,
         cellClassRules: {
           "record-grid-cell-computed": () => field.isComputed,
           "record-grid-cell-dirty": (params) => {
@@ -426,7 +430,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations]);
+  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;

@@ -1,3 +1,4 @@
+import { formatTemporal } from "./temporal.ts";
 import { PERIOD_CLOSED, PERIOD_OPEN, PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "./accounting.ts";
 import { normalizeRecordId } from "./forms/openExactRecord.ts";
 
@@ -106,7 +107,7 @@ export function transferBlock(target: AccountingPeriod | undefined, source: Acco
 }
 
 export function periodLabel(period: AccountingPeriod): string {
-  return `${period.profile_name} · ${period.period_start} – ${period.period_end}`;
+  return `${period.profile_name} · ${formatTemporal(period.period_start)} – ${formatTemporal(period.period_end)}`;
 }
 
 export function accountingRecordScope(context?: AccountingRecordContext): string {
@@ -150,7 +151,7 @@ export function accountingRangeLabel(start: string, end: string, locale: string)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
     const date = new Date(`${value}T00:00:00Z`);
     return Number.isFinite(date.getTime())
-      ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date)
+      ? formatTemporal(value)
       : value;
   };
   return `${format(start)} – ${format(end)}`;

@@ -1,3 +1,4 @@
+import { formatLocalDateTime } from "@/lib/temporal";
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { CircleAlert, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { api, type InternalError, type ListInternalErrorsRequest } from "@/api/tauri";
@@ -307,7 +308,7 @@ export default function ErrorsPage() {
                           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                         </TableCell>
                         <TableCell>
-                          {new Date(entry.occurred_at_unix_milliseconds).toLocaleString()}
+                          {formatLocalDateTime(entry.occurred_at_unix_milliseconds)}
                         </TableCell>
                         <TableCell className="font-mono text-xs">{entry.reference_id}</TableCell>
                         <TableCell>{entry.username || "—"}</TableCell>
