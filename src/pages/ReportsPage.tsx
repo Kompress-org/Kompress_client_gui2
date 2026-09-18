@@ -4,6 +4,8 @@ import { ArrowLeft, BarChart3, RefreshCw, Search } from "lucide-react";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { useTranslation, translateError } from "@/i18n";
+import { ChoiceField, ChoiceOption } from "@/components/reporting/EditorFields";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -12,6 +14,7 @@ import { DashboardViewer } from "@/components/reporting/DashboardViewer";
 import { ReportDesigner } from "@/components/reporting/ReportDesigner";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { AssetKind, ReadMode, type Asset, type AssetSummary, type ParameterBinding } from "@/lib/reporting/contracts";
+import { newReport } from "@/lib/reporting/authoring";
 import { reportSelections, type ViewerSelection } from "@/lib/reporting/viewer";
 import AnalyticsPage from "./AnalyticsPage";
 
@@ -44,6 +47,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [libraryLoading, setLibraryLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [dataRefresh, setDataRefresh] = useState(0);
   const [libraryRefresh, setLibraryRefresh] = useState(0);
@@ -77,28 +81,40 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   };
   const dashboards = assets.filter((asset) => asset.kind === AssetKind.Dashboard && asset.published_version > 0 && !asset.archived && `${asset.title} ${asset.description}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
   const leaveDesigner = () => tool !== "design" || confirmDiscardUnsavedChanges(!!document.querySelector("[data-report-designer='true'][data-dirty='true']"));
+  const create = async () => {
+    if (creating || !profile || !leaveDesigner()) return;
+    setCreating(true); setError("");
+    try {
+      const asset = await api.saveReportDraft({ profile_name: profile, asset_id: "" }, 0, newReport(t("reports-new-report")));
+      setParams({ tool: "design", edit: asset.summary.id });
+    } catch (error) { setError(translateError(error)); }
+    finally { setCreating(false); }
+  };
   const parent = location.state?.reportParent;
-  return <div className="mx-auto w-full max-w-[1600px] space-y-6 p-4 md:p-6">
-    <div className="flex flex-wrap items-start justify-between gap-4">
+  return <div className="space-y-5">
+    <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">{current?.summary.title ?? t("reports-title")}</h1>
         <p className="text-sm text-muted-foreground">{current?.summary.description ?? t("reports-intro")}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label={t("reports-profile")} className="rounded-md border bg-background px-3 py-2 text-sm" value={profile} onChange={(event) => { if (leaveDesigner()) { setParams({}); useWorkspace.getState().setSelectedProfile(event.target.value); } }}>
-          <option value="">{t("reports-choose-profile")}</option>{profiles.map((profile) => <option key={profile} value={profile}>{profile}</option>)}
-        </select>
+        <ChoiceField className="w-full sm:w-60" label={t("reports-profile")} hideLabel value={profile} disabled={creating} onChange={([value]) => { if (leaveDesigner()) { setParams({}); useWorkspace.getState().setSelectedProfile(value); } }}>
+          <ChoiceOption value="">{t("reports-choose-profile")}</ChoiceOption>{profiles.map((profile) => <ChoiceOption key={profile} value={profile}>{profile}</ChoiceOption>)}
+        </ChoiceField>
         {reportId && parent && typeof parent.title === "string" && <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft className="mr-2 size-4" />{t("reports-back-report", { report: parent.title })}</Button>}
         {(reportId || tool) && <Button variant="ghost" onClick={() => { if (leaveDesigner()) { setParams({}); setLibraryRefresh((value) => value + 1); } }}>{t("reports-back-library")}</Button>}
-        {canManage && <details className="relative"><summary className="cursor-pointer rounded-md border px-3 py-2 text-sm">{t("reports-author-tools")}</summary><div className="absolute right-0 z-20 mt-2 flex min-w-48 flex-col gap-2 rounded-lg border bg-background p-2 shadow-md">
-          <Button variant="ghost" onClick={() => { if (leaveDesigner()) setParams({ tool: "design" }); }}>{t("reports-manage")}</Button>
-          <Button variant="ghost" onClick={() => { if (leaveDesigner()) setParams({ tool: "sql" }); }}>{t("reports-sql-workspace")}</Button>
-        </div></details>}
+        {canManage && !tool && (current
+          ? <Button variant="outline" onClick={() => setParams({ tool: "design", edit: current.summary.id })}>{t("reports-edit-report")}</Button>
+          : <Button disabled={!profile || creating} onClick={() => void create()}>{t("reports-new-report")}</Button>)}
+        {canManage && !reportId && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline">{t("reports-author-tools")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => { if (leaveDesigner()) setParams({ tool: "design" }); }}>{t("reports-manage")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => { if (leaveDesigner()) setParams({ tool: "sql" }); }}>{t("reports-sql-workspace")}</DropdownMenuItem>
+        </DropdownMenuContent></DropdownMenu>}
         {!reportId && !tool && <Button variant="outline" disabled={libraryLoading || !profile} onClick={() => setLibraryRefresh((value) => value + 1)}><RefreshCw className={`mr-2 size-4 ${libraryLoading ? "animate-spin" : ""}`} />{t("reports-refresh")}</Button>}
       </div>
     </div>
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-    {!profile ? <p className="text-muted-foreground">{t("reports-choose-profile")}</p> : tool && canManage ? tool === "design" ? <ReportDesigner profile={profile} /> : <AnalyticsPage /> : reportId ? <>
+    {!profile ? <p className="text-muted-foreground">{t("reports-choose-profile")}</p> : tool && canManage ? tool === "design" ? <ReportDesigner key={params.get("edit") ?? "library"} profile={profile} initialAssetId={params.get("edit") ?? ""} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /> : <AnalyticsPage /> : reportId ? <>
       {loading && <p role="status" className="text-sm text-muted-foreground">{t("reports-loading-data")}</p>}
       {current && <DashboardViewer key={`${reportId}:${location.key}`} asset={current} refresh={dataRefresh} initialSelection={session.get(`${reportId}@${location.key}`) ?? session.get(reportId)} onSelectionChange={remember} onRefresh={refreshReport} onOpen={open} />}
       {!loading && !current && error && <Button variant="outline" onClick={refreshReport}>{t("reports-refresh")}</Button>}

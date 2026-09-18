@@ -4,7 +4,7 @@ import { useTranslation, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { DataType, ReadMode, type AssetSummary, type DashboardDefinition, type DatasetColumn, type PanelAction, type Parameter } from "@/lib/reporting/contracts";
 import { replaceAt } from "@/lib/reporting/designer";
-import { ChoiceField, TextField } from "./EditorFields";
+import { ChoiceOption, ChoiceField, TextField } from "./EditorFields";
 
 export function ActionEditor({ profile, action, columns, dashboard, dashboards, onChange }: { profile: string; action: PanelAction; columns: DatasetColumn[]; dashboard: DashboardDefinition; dashboards: AssetSummary[]; onChange: (action: PanelAction) => void }) {
   const { t } = useTranslation();
@@ -33,17 +33,17 @@ export function ActionEditor({ profile, action, columns, dashboard, dashboards, 
         if (kind === "Filter") onChange({ ...action, target: { Filter: { bindings: [] } } });
         if (kind === "Record") onChange({ ...action, target: { Record: { table_name: "", id_field: "" } } });
         if (kind === "Dashboard") onChange({ ...action, target: { Dashboard: { dashboard_id: "", bindings: [] } } });
-      }}><option value="Filter">{t("reports-action-filter")}</option><option value="Record">{t("reports-action-record")}</option><option value="Dashboard">{t("reports-action-dashboard")}</option></ChoiceField>
+      }}><ChoiceOption value="Filter">{t("reports-action-filter")}</ChoiceOption><ChoiceOption value="Record">{t("reports-action-record")}</ChoiceOption><ChoiceOption value="Dashboard">{t("reports-action-dashboard")}</ChoiceOption></ChoiceField>
     </div>
     {"Record" in target ? <div className="grid gap-3 md:grid-cols-2">
       <TextField label={t("reports-record-table")} value={target.Record.table_name} onChange={(table_name) => onChange({ ...action, target: { Record: { ...target.Record, table_name } } })} />
-      <ChoiceField label={t("reports-record-id")} value={target.Record.id_field} onChange={([id_field]) => onChange({ ...action, target: { Record: { ...target.Record, id_field } } })}><option value="">{t("reports-choose-value")}</option>{columns.filter((column) => column.data_type === DataType.Integer).map((column) => <option key={column.key} value={column.key}>{column.label}</option>)}</ChoiceField>
+      <ChoiceField label={t("reports-record-id")} value={target.Record.id_field} onChange={([id_field]) => onChange({ ...action, target: { Record: { ...target.Record, id_field } } })}><ChoiceOption value="">{t("reports-choose-value")}</ChoiceOption>{columns.filter((column) => column.data_type === DataType.Integer).map((column) => <ChoiceOption key={column.key} value={column.key}>{column.label}</ChoiceOption>)}</ChoiceField>
     </div> : <>
-      {"Dashboard" in target && <ChoiceField label={t("reports-target-dashboard")} value={target.Dashboard.dashboard_id} onChange={([dashboard_id]) => onChange({ ...action, target: { Dashboard: { dashboard_id, bindings: [] } } })}><option value="">{t("reports-choose-value")}</option>{dashboards.map((dashboard) => <option key={dashboard.id} value={dashboard.id}>{dashboard.title}</option>)}</ChoiceField>}
+      {"Dashboard" in target && <ChoiceField label={t("reports-target-dashboard")} value={target.Dashboard.dashboard_id} onChange={([dashboard_id]) => onChange({ ...action, target: { Dashboard: { dashboard_id, bindings: [] } } })}><ChoiceOption value="">{t("reports-choose-value")}</ChoiceOption>{dashboards.map((dashboard) => <ChoiceOption key={dashboard.id} value={dashboard.id}>{dashboard.title}</ChoiceOption>)}</ChoiceField>}
       {error && <p className="text-sm text-destructive">{error}</p>}
       {bindings.map((binding, index) => <div key={index} className="grid items-end gap-2 md:grid-cols-[1fr_1fr_auto]">
-        <ChoiceField label={t("reports-target-filter")} value={binding.filter_key} onChange={([filter_key]) => setBindings(replaceAt(bindings, index, { filter_key, column_key: "" }))}><option value="">{t("reports-choose-value")}</option>{filters.map((filter) => <option key={filter.key} value={filter.key}>{filter.label}</option>)}</ChoiceField>
-        <ChoiceField label={t("reports-source-field")} value={binding.column_key} onChange={([column_key]) => setBindings(replaceAt(bindings, index, { ...binding, column_key }))}><option value="">{t("reports-choose-value")}</option>{columns.filter((column) => column.data_type === filters.find((filter) => filter.key === binding.filter_key)?.data_type).map((column) => <option key={column.key} value={column.key}>{column.label}</option>)}</ChoiceField>
+        <ChoiceField label={t("reports-target-filter")} value={binding.filter_key} onChange={([filter_key]) => setBindings(replaceAt(bindings, index, { filter_key, column_key: "" }))}><ChoiceOption value="">{t("reports-choose-value")}</ChoiceOption>{filters.map((filter) => <ChoiceOption key={filter.key} value={filter.key}>{filter.label}</ChoiceOption>)}</ChoiceField>
+        <ChoiceField label={t("reports-source-field")} value={binding.column_key} onChange={([column_key]) => setBindings(replaceAt(bindings, index, { ...binding, column_key }))}><ChoiceOption value="">{t("reports-choose-value")}</ChoiceOption>{columns.filter((column) => column.data_type === filters.find((filter) => filter.key === binding.filter_key)?.data_type).map((column) => <ChoiceOption key={column.key} value={column.key}>{column.label}</ChoiceOption>)}</ChoiceField>
         <Button variant="ghost" onClick={() => setBindings(bindings.filter((_, current) => current !== index))}>{t("reports-remove")}</Button>
       </div>)}
       <Button variant="outline" size="sm" disabled={!filters.length || bindings.length >= 32} onClick={() => setBindings([...bindings, { filter_key: "", column_key: "" }])}>{t("reports-add-binding")}</Button>

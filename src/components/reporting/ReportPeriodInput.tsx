@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "@/i18n";
+import { ChoiceField, ChoiceOption } from "./EditorFields";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PERIOD_CLOSED, type AccountingPeriod } from "@/lib/accounting";
@@ -34,13 +36,13 @@ export function ReportPeriodInput({ period, filters, periods, loading, error, di
     const ordered = [...periods].sort((a, b) => a.period_start.localeCompare(b.period_start) || a.period_end.localeCompare(b.period_end));
     const selected = bindingText(filters, selection.AccountingPeriodFilter);
     const index = ordered.findIndex((period) => period.id === selected);
-    return <div className="space-y-1.5"><label className="text-sm font-medium" htmlFor="report-accounting-period">{t("reports-period")}</label><div className="flex items-center gap-2">
+    return <div className="space-y-1.5"><Label htmlFor="report-accounting-period">{t("reports-period")}</Label><div className="flex items-center gap-2">
       {arrow(-1, index > 0, () => bind(selection.AccountingPeriodFilter, DataType.Integer, ordered[index - 1].id))}
-      <select id="report-accounting-period" className="max-w-full rounded-md border bg-background px-3 py-2 text-sm" disabled={disabled || loading || !!error} value={selected} onChange={(event) => bind(selection.AccountingPeriodFilter, DataType.Integer, event.target.value)}>
-        <option value="">{t(loading ? "reports-loading-data" : "reports-choose-period")}</option>
-        {selected && index < 0 && <option value={selected} disabled>{t("reports-period-unavailable")}</option>}
-        {ordered.map((period) => <option key={period.id} value={period.id}>{dateLabel(period.period_start)} – {dateLabel(period.period_end)} · {t(period.status === PERIOD_CLOSED ? "reports-period-closed" : "reports-period-open")}</option>)}
-      </select>
+      <ChoiceField id="report-accounting-period" label={t("reports-period")} hideLabel disabled={disabled || loading || !!error} value={selected} onChange={([value]) => bind(selection.AccountingPeriodFilter, DataType.Integer, value)}>
+        <ChoiceOption value="">{t(loading ? "reports-loading-data" : "reports-choose-period")}</ChoiceOption>
+        {selected && index < 0 && <ChoiceOption value={selected} disabled>{t("reports-period-unavailable")}</ChoiceOption>}
+        {ordered.map((period) => <ChoiceOption key={period.id} value={period.id}>{dateLabel(period.period_start)} – {dateLabel(period.period_end)} · {t(period.status === PERIOD_CLOSED ? "reports-period-closed" : "reports-period-open")}</ChoiceOption>)}
+      </ChoiceField>
       {arrow(1, index >= 0 && index < ordered.length - 1, () => bind(selection.AccountingPeriodFilter, DataType.Integer, ordered[index + 1].id))}
     </div>{error && <p className="text-sm text-destructive" role="alert">{error}</p>}{!loading && !error && !ordered.length && <p className="text-sm text-muted-foreground">{t("reports-no-periods")}</p>}</div>;
   }
@@ -64,15 +66,15 @@ export function ReportPeriodInput({ period, filters, periods, loading, error, di
   return <fieldset disabled={disabled} className="space-y-1.5"><legend className="mb-1.5 text-sm font-medium">{t("reports-period")}</legend>
     <div className="flex flex-wrap items-center gap-2">
       {arrow(-1, !!previous, () => previous && attempt(() => onChange(previous)))}
-      <select className="rounded-md border bg-background px-3 py-2 text-sm" aria-label={t("reports-period-size")} value={unit} onChange={(event) => {
-        const next = Object.values(CalendarUnit).find((unit) => unit === Number(event.target.value));
+      <ChoiceField label={t("reports-period-size")} hideLabel value={String(unit)} disabled={disabled} onChange={([value]) => {
+        const next = Object.values(CalendarUnit).find((unit) => unit === Number(value));
         if (next === undefined) return;
         setUnit(next); onValidityChange(true); setInputError(""); setYear(start.slice(0, 4));
         if (next !== CalendarUnit.Custom && start) choose(start, next);
-      }}>{Object.entries(CalendarUnit).map(([name, value]) => <option key={value} value={value}>{t(`reports-period-${name.toLowerCase()}`)}</option>)}</select>
+      }}>{Object.entries(CalendarUnit).map(([name, value]) => <ChoiceOption key={value} value={value}>{t(`reports-period-${name.toLowerCase()}`)}</ChoiceOption>)}</ChoiceField>
       {unit === CalendarUnit.Month && <Input className="w-auto" type="month" aria-label={t("reports-period-month")} value={month} onChange={(event) => { setMonth(event.target.value); if (event.target.value) choose(`${event.target.value}-01`, CalendarUnit.Month); else attempt(() => onChange([{ key: config.start_filter, values: [] }, { key: config.end_filter, values: [] }])); }} />}
       {(unit === CalendarUnit.Quarter || unit === CalendarUnit.Year) && <>
-        {unit === CalendarUnit.Quarter && <select className="rounded-md border bg-background px-3 py-2 text-sm" aria-label={t("reports-period-quarter")} value={start ? Math.floor((Number(start.slice(5, 7)) - 1) / 3) + 1 : 1} onChange={(event) => { if (/^[1-9]\d{3}$/.test(year)) choose(`${year}-${String((Number(event.target.value) - 1) * 3 + 1).padStart(2, "0")}-01`, CalendarUnit.Quarter); }}>{[1, 2, 3, 4].map((quarter) => <option key={quarter} value={quarter}>{t("reports-quarter-number", { quarter })}</option>)}</select>}
+        {unit === CalendarUnit.Quarter && <ChoiceField label={t("reports-period-quarter")} hideLabel disabled={disabled} value={String(start ? Math.floor((Number(start.slice(5, 7)) - 1) / 3) + 1 : 1)} onChange={([value]) => { if (/^[1-9]\d{3}$/.test(year)) choose(`${year}-${String((Number(value) - 1) * 3 + 1).padStart(2, "0")}-01`, CalendarUnit.Quarter); }}>{[1, 2, 3, 4].map((quarter) => <ChoiceOption key={quarter} value={quarter}>{t("reports-quarter-number", { quarter })}</ChoiceOption>)}</ChoiceField>}
         <Input className="w-28" type="number" min={1000} max={9999} aria-label={t("reports-period-year")} value={year} onChange={(event) => changeYear(event.target.value)} />
       </>}
       {unit === CalendarUnit.Custom && <>

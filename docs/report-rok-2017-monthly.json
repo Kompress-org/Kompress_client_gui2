@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "content": {
+    "Dashboard": {
+      "title": "Mesačný prehľad účtovných zápisov",
+      "description": "Súčty MD a D v EUR a počet záznamov podľa mesiaca z tabuľky Uctovnictvo. Zahŕňa všetky záznamy s vyplneným dátumom; nejde o výkaz zisku ani kontrolu uzávierky.",
+      "queries": [
+        {
+          "key": "mesacne_pohyby",
+          "definition": {
+            "title": "Mesačné pohyby",
+            "sql": "SELECT\n  CAST(date_trunc('month', \"Datum\") AS DATE) AS mesiac,\n  COUNT(*) AS pocet_zaznamov,\n  CAST(SUM(COALESCE(\"MD\", 0)) AS DECIMAL(28, 2)) AS md,\n  CAST(SUM(COALESCE(\"D\", 0)) AS DECIMAL(28, 2)) AS dal\nFROM \"Uctovnictvo\"\nWHERE \"Datum\" IS NOT NULL\nGROUP BY CAST(date_trunc('month', \"Datum\") AS DATE)\nORDER BY mesiac",
+            "max_rows": 1000,
+            "columns": [
+              {
+                "key": "mesiac",
+                "label": "Mesiac",
+                "data_type": "Date"
+              },
+              {
+                "key": "pocet_zaznamov",
+                "label": "Počet záznamov",
+                "data_type": "Integer"
+              },
+              {
+                "key": "md",
+                "label": "Má dať",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              },
+              {
+                "key": "dal",
+                "label": "Dal",
+                "data_type": "Decimal",
+                "number_format": "Currency",
+                "currency": "EUR",
+                "fraction_digits": 2
+              }
+            ]
+          }
+        }
+      ],
+      "panels": [
+        {
+          "id": "mesacny_graf",
+          "title": "MD a D podľa mesiaca",
+          "dataset_id": "mesacne_pohyby",
+          "kind": "Bar",
+          "x_field": "mesiac",
+          "y_fields": [
+            "md",
+            "dal"
+          ],
+          "width": 12
+        },
+        {
+          "id": "mesacna_tabulka",
+          "title": "Mesačné súčty a počty záznamov",
+          "dataset_id": "mesacne_pohyby",
+          "kind": "Table",
+          "table_fields": [
+            "mesiac",
+            "pocet_zaznamov",
+            "md",
+            "dal"
+          ],
+          "width": 12
+        }
+      ]
+    }
+  }
+}

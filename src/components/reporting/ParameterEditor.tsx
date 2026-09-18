@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { DataType, DefaultKind, FilterControl, type DatasetSnapshot, type Parameter } from "@/lib/reporting/contracts";
 import { replaceAt, scalarDraft } from "@/lib/reporting/designer";
 import { scalarText } from "@/lib/reporting/runtime";
-import { ChoiceField, EnumField, TextField, ToggleField } from "./EditorFields";
+import { ChoiceOption, ChoiceField, EnumField, TextField, ToggleField } from "./EditorFields";
 
 type Props = { parameter: Parameter; onChange: (parameter: Parameter) => void; datasets?: DatasetSnapshot[] };
 export function ParameterEditor({ parameter: p, onChange, datasets }: Props) {
@@ -25,7 +25,7 @@ export function ParameterEditor({ parameter: p, onChange, datasets }: Props) {
     {p.data_type === DataType.Date && !p.multiple && <EnumField label={t("reports-default-kind")} value={p.default_kind} values={DefaultKind} group="default" onChange={(default_kind) => update({ default_kind, default_values: [] })} />}
     {p.default_kind === DefaultKind.Literal && <div className="space-y-2">
       {p.default_values.map((value, index) => <div key={index} className="flex items-end gap-2">
-        {p.data_type === DataType.Boolean ? <ChoiceField label={t("reports-default-value")} value={scalarText(value)} onChange={([text]) => update({ default_values: replaceAt(p.default_values, index, scalarDraft(p.data_type, text)) })}><option value="false">{t("reports-no")}</option><option value="true">{t("reports-yes")}</option></ChoiceField>
+        {p.data_type === DataType.Boolean ? <ChoiceField label={t("reports-default-value")} value={scalarText(value)} onChange={([text]) => update({ default_values: replaceAt(p.default_values, index, scalarDraft(p.data_type, text)) })}><ChoiceOption value="false">{t("reports-no")}</ChoiceOption><ChoiceOption value="true">{t("reports-yes")}</ChoiceOption></ChoiceField>
           : <TextField label={t("reports-default-value")} value={scalarText(value)} onChange={(text) => update({ default_values: replaceAt(p.default_values, index, scalarDraft(p.data_type, text)) })} />}
         <Button type="button" variant="ghost" onClick={() => update({ default_values: p.default_values.filter((_, current) => current !== index) })}>{t("reports-remove")}</Button>
       </div>)}
@@ -33,14 +33,14 @@ export function ParameterEditor({ parameter: p, onChange, datasets }: Props) {
     </div>}
     {(p.control === FilterControl.Select || p.control === FilterControl.Multiselect) && <div className="space-y-3">
       {datasets && <ChoiceField label={t("reports-choice-source")} value={p.lookup?.dataset_id ?? ""} onChange={([id]) => update({ choices: [], lookup: id ? { dataset_id: id, value_field: "", label_field: "" } : null })}>
-        <option value="">{t("reports-static-choices")}</option>{datasets.map((dataset) => <option key={dataset.dataset_id} value={dataset.dataset_id}>{dataset.definition.title}</option>)}
+        <ChoiceOption value="">{t("reports-static-choices")}</ChoiceOption>{datasets.map((dataset) => <ChoiceOption key={dataset.dataset_id} value={dataset.dataset_id}>{dataset.definition.title}</ChoiceOption>)}
       </ChoiceField>}
       {p.lookup ? <div className="grid gap-3 md:grid-cols-2">{(["value_field", "label_field"] as const).map((field) => <ChoiceField key={field} label={t(`reports-${field}`)} value={p.lookup![field]} onChange={([value]) => update({ lookup: { ...p.lookup!, [field]: value } })}>
-        <option value="">{t("reports-choose-value")}</option>{datasets?.find((dataset) => dataset.dataset_id === p.lookup?.dataset_id)?.definition.columns.filter((column) => field === "label_field" || column.data_type === p.data_type).map((column) => <option key={column.key} value={column.key}>{column.label}</option>)}
+        <ChoiceOption value="">{t("reports-choose-value")}</ChoiceOption>{datasets?.find((dataset) => dataset.dataset_id === p.lookup?.dataset_id)?.definition.columns.filter((column) => field === "label_field" || column.data_type === p.data_type).map((column) => <ChoiceOption key={column.key} value={column.key}>{column.label}</ChoiceOption>)}
       </ChoiceField>)}</div> : <>
         {p.choices.map((choice, index) => <div key={index} className="flex flex-wrap items-end gap-2">
           <TextField label={t("reports-label")} value={choice.label} onChange={(label) => update({ choices: replaceAt(p.choices, index, { ...choice, label }) })} />
-          {p.data_type === DataType.Boolean ? <ChoiceField label={t("reports-choice-value")} value={scalarText(choice.value)} onChange={([value]) => update({ choices: replaceAt(p.choices, index, { ...choice, value: scalarDraft(p.data_type, value) }) })}><option value="false">{t("reports-no")}</option><option value="true">{t("reports-yes")}</option></ChoiceField>
+          {p.data_type === DataType.Boolean ? <ChoiceField label={t("reports-choice-value")} value={scalarText(choice.value)} onChange={([value]) => update({ choices: replaceAt(p.choices, index, { ...choice, value: scalarDraft(p.data_type, value) }) })}><ChoiceOption value="false">{t("reports-no")}</ChoiceOption><ChoiceOption value="true">{t("reports-yes")}</ChoiceOption></ChoiceField>
             : <TextField label={t("reports-choice-value")} value={scalarText(choice.value)} onChange={(value) => update({ choices: replaceAt(p.choices, index, { ...choice, value: scalarDraft(p.data_type, value) }) })} />}
           <Button variant="ghost" onClick={() => update({ choices: p.choices.filter((_, current) => current !== index) })}>{t("reports-remove")}</Button>
         </div>)}

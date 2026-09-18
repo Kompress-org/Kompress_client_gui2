@@ -6,6 +6,9 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { useTranslation, translateError } from "@/i18n";
+import { ChoiceField, ChoiceOption, EditorSection, ToggleField } from "./EditorFields";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -217,7 +220,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
     {drillHistory.length > 0 && <Button variant="outline" disabled={busy || pending} onClick={() => { const previous = drillHistory[drillHistory.length - 1]; setSelection(previous); setDrillHistory((history) => history.slice(0, -1)); }}><ArrowLeft className="mr-2 size-4" />{t("reports-back-selection")}</Button>}
-    <form className="space-y-4 rounded-xl border bg-card p-4" onSubmit={(event) => { event.preventDefault(); apply(); }}>
+    <Card className="py-4"><CardContent className="px-4"><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); apply(); }}>
       <div className="flex flex-wrap items-end gap-4">
         {dashboard.period && <ReportPeriodInput key={`period:${filterGeneration}`} period={dashboard.period} filters={draft} periods={periods} loading={periodLoading} error={periodError} disabled={busy}
           onChange={(bindings) => update({ draft: mergeFilters(draft, bindings) })} onValidityChange={setPeriodValid} />}
@@ -228,7 +231,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
       </div>
       <div id="report-more-filters" className={moreFilters ? "flex flex-wrap items-end gap-4 border-t pt-4" : "hidden"}>{secondary.map(renderFilter)}</div>
       {pending && <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-400">{t("reports-unapplied")}</p>}
-    </form>
+    </form></CardContent></Card>
     <div className="space-y-2 text-sm" aria-live="polite">
       <p className="text-muted-foreground">{[t("reports-displayed-results"), periodLabel, dashboard.period?.date_basis, ...currencies, completedAt ? t("reports-updated-at", { time: new Intl.DateTimeFormat(language, { timeStyle: "short", timeZone: timezone || "UTC" }).format(completedAt) }) : runnable && states.some((state) => !state || state.status === "loading") ? t("reports-loading-data") : ""].filter(Boolean).join(" · ")}</p>
       <div className="flex flex-wrap gap-2">{ordinary.map(({ parameter }) => {
@@ -238,14 +241,14 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
         const lookup = parameter.lookup ? choices[parameter.lookup.dataset_id] : undefined;
         try { if (lookup?.status === "ready") options = lookupChoices(parameter, lookup.result); } catch { /* Keep the applied value visible if choices cannot load. */ }
         const label = values.map((value) => options.find((choice) => JSON.stringify(choice.value) === JSON.stringify(value))?.label ?? scalarText(value)).join(", ");
-        return <span key={parameter.key} className="inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1"><span className="break-words">{parameter.label}: {label}</span>{!parameter.required && <button type="button" disabled={busy} aria-label={t("reports-remove-filter-value", { filter: parameter.label })} onClick={() => update({ draft: mergeFilters(draft, [{ key: parameter.key, values: [] }]) })}><X className="size-3.5" /></button>}</span>;
+        return <Badge key={parameter.key} variant="outline" className="max-w-full gap-2 whitespace-normal px-3 py-1"><span className="break-words">{parameter.label}: {label}</span>{!parameter.required && <Button type="button" variant="ghost" size="icon" className="size-5" disabled={busy} aria-label={t("reports-remove-filter-value", { filter: parameter.label })} onClick={() => update({ draft: mergeFilters(draft, [{ key: parameter.key, values: [] }]) })}><X className="size-3.5" /></Button>}</Badge>;
       })}</div>
     </div>
-    {!preview && <details className="rounded-lg border px-4 py-3"><summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium"><MoreHorizontal className="size-4" />{t("reports-more")}</summary>
+    {!preview && <EditorSection className="rounded-lg border px-4 py-3" title={<span className="flex items-center gap-2"><MoreHorizontal className="size-4" />{t("reports-more")}</span>}>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <select className="rounded-md border bg-background px-3 py-2 text-sm" aria-label={t("reports-personal-views")} value={selectedView} onChange={(event) => selectView(event.target.value)} disabled={busy}>
-          <option value="">{t("reports-default-view")}</option>{views.map((view) => <option key={view.id} value={view.id}>{view.title}</option>)}
-        </select>
+        <ChoiceField className="w-56" label={t("reports-personal-views")} hideLabel value={selectedView} onChange={([value]) => selectView(value)} disabled={busy}>
+          <ChoiceOption value="">{t("reports-default-view")}</ChoiceOption>{views.map((view) => <ChoiceOption key={view.id} value={view.id}>{view.title}</ChoiceOption>)}
+        </ChoiceField>
         <>
           <Input className="w-56" aria-label={t("reports-view-name")} placeholder={t("reports-view-name")} value={viewTitle} onChange={(event) => update({ viewTitle: event.target.value })} />
           <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable} onClick={() => saveView()}>{t("reports-save-view")}</Button>
@@ -265,16 +268,16 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
       {customizing && <div className="mt-4 space-y-3 border-t pt-4">
         <Button variant="ghost" size="sm" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button>
         {ordered.map((panel, index) => { const settings = preference(panel); return <div key={panel.id} className="flex flex-wrap items-center gap-3">
-          <label className="flex min-w-48 items-center gap-2 text-sm"><input type="checkbox" checked={!settings.hidden} onChange={(event) => updatePreference(panel, { hidden: !event.target.checked })} />{panel.title}</label>
-          <select className="rounded border bg-background p-1 text-sm" value={settings.width} aria-label={t("reports-panel-width")} onChange={(event) => updatePreference(panel, { width: Number(event.target.value) })}>
-            {![4, 6, 12].includes(settings.width) && <option value={settings.width}>{t("reports-layout-current")}</option>}
-            <option value={4}>{t("reports-layout-small")}</option><option value={6}>{t("reports-layout-medium")}</option><option value={12}>{t("reports-layout-wide")}</option>
-          </select>
+          <ToggleField label={panel.title} value={!settings.hidden} onChange={(visible) => updatePreference(panel, { hidden: !visible })} />
+          <ChoiceField className="w-40" value={String(settings.width)} label={t("reports-panel-width")} hideLabel onChange={([width]) => updatePreference(panel, { width: Number(width) })}>
+            {![4, 6, 12].includes(settings.width) && <ChoiceOption value={settings.width}>{t("reports-layout-current")}</ChoiceOption>}
+            <ChoiceOption value={4}>{t("reports-layout-small")}</ChoiceOption><ChoiceOption value={6}>{t("reports-layout-medium")}</ChoiceOption><ChoiceOption value={12}>{t("reports-layout-wide")}</ChoiceOption>
+          </ChoiceField>
           <Button variant="ghost" size="sm" disabled={index === 0} onClick={() => move(index, -1)}>{t("reports-move-up")}</Button>
           <Button variant="ghost" size="sm" disabled={index === ordered.length - 1} onClick={() => move(index, 1)}>{t("reports-move-down")}</Button>
         </div>; })}
       </div>}
-    </details>}
+    </EditorSection>}
     {periodError && <Button variant="outline" onClick={onRefresh}>{t("reports-refresh")}</Button>}
     {runnable && panelIds.length === 0 && <div className="rounded-lg border border-dashed p-8 text-center"><p className="mb-3 text-muted-foreground">{t("reports-panels-hidden")}</p><Button variant="outline" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button></div>}
     {!runnable ? <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : "reports-complete-filters")}</p> : <div className="grid grid-cols-12 gap-4">

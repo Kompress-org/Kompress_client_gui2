@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { useTranslation, translateError } from "@/i18n";
 import { Input } from "@/components/ui/input";
+import { ChoiceField, ChoiceOption } from "./EditorFields";
 import { Label } from "@/components/ui/label";
 import { DataType, FilterControl, type Parameter, type ParameterChoice, type Scalar } from "@/lib/reporting/contracts";
 import { inputScalar, scalarText } from "@/lib/reporting/runtime";
@@ -33,23 +34,18 @@ export function ReportFilterInput({ parameter, values, choices = parameter.choic
   const selected = values.map((value) => JSON.stringify(value));
   const visible = choices.filter((choice) => choice.label.toLocaleLowerCase(language).includes(search.toLocaleLowerCase(language)) || selected.includes(JSON.stringify(choice.value)));
   return <div className="min-w-44 space-y-1.5">
-    <Label htmlFor={id}>{parameter.label}{parameter.required && <span aria-hidden="true"> *</span>}</Label>
+    {!select && parameter.control !== FilterControl.Checkbox && <Label htmlFor={id}>{parameter.label}{parameter.required && <span aria-hidden="true"> *</span>}</Label>}
     {select && choices.length > 8 && <Input aria-label={t("reports-search-choices", { filter: parameter.label })} placeholder={t("reports-search-choices", { filter: parameter.label })} value={search} onChange={(event) => setSearch(event.target.value)} disabled={disabled || loading} />}
-    {select && parameter.multiple ? <details className="rounded-md border bg-background text-sm"><summary id={id} className="cursor-pointer px-3 py-2">{values.length ? t("reports-selected-count", { count: values.length }) : t(parameter.required ? "reports-choose-value" : "reports-all-values")}</summary>
-      <div className="max-h-52 space-y-2 overflow-auto border-t p-3">{visible.map((choice) => <label key={JSON.stringify(choice.value)} className="flex items-center gap-2"><input type="checkbox" disabled={disabled || loading || !!error} checked={selected.includes(JSON.stringify(choice.value))} onChange={(event) => onChange(event.target.checked ? [...values, choice.value] : values.filter((value) => JSON.stringify(value) !== JSON.stringify(choice.value)))} />{choice.label}</label>)}</div>
-    </details> : select ? <select id={id} className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-      disabled={disabled || loading || !!error} required={parameter.required}
-      value={selected[0] ?? ""}
-      onChange={(event) => {
-        const keys = new Set([...event.currentTarget.selectedOptions].map((option) => option.value));
-        onChange(choices.filter((choice) => keys.has(JSON.stringify(choice.value))).map((choice) => choice.value));
-      }}>
-      <option value="">{t(loading ? "reports-loading-data" : parameter.required ? "reports-choose-value" : "reports-all-values")}</option>
-      {values.filter((value) => !choices.some((choice) => JSON.stringify(choice.value) === JSON.stringify(value))).map((value) => <option key={JSON.stringify(value)} value={JSON.stringify(value)} disabled>{t("reports-choice-unavailable")}</option>)}
-      {visible.map((choice) => <option key={JSON.stringify(choice.value)} value={JSON.stringify(choice.value)}>{choice.label}</option>)}
-    </select> : parameter.control === FilterControl.Checkbox ? <select id={id} className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={text} disabled={disabled} onChange={(event) => commit(event.target.value)}>
-      <option value="">{t(parameter.required ? "reports-choose-value" : "reports-all-values")}</option><option value="true">{t("reports-yes")}</option><option value="false">{t("reports-no")}</option>
-    </select> : <Input id={id} value={input} disabled={disabled} required={parameter.required} aria-invalid={!!inputError} aria-describedby={inputError || error ? `${id}-error` : undefined}
+    {select ? <ChoiceField id={id} label={parameter.label} value={parameter.multiple ? selected : selected[0] ?? ""} multiple={parameter.multiple} emptyLabel={t(loading ? "reports-loading-data" : parameter.required ? "reports-choose-value" : "reports-all-values")} disabled={disabled || loading || !!error} required={parameter.required} onChange={(keys) => onChange(keys.flatMap((key) => {
+      const value = choices.find((choice) => JSON.stringify(choice.value) === key)?.value ?? values.find((value) => JSON.stringify(value) === key);
+      return value ? [value] : [];
+    }))}>
+      {!parameter.multiple && <ChoiceOption value="">{t(loading ? "reports-loading-data" : parameter.required ? "reports-choose-value" : "reports-all-values")}</ChoiceOption>}
+      {values.filter((value) => !choices.some((choice) => JSON.stringify(choice.value) === JSON.stringify(value))).map((value) => <ChoiceOption key={JSON.stringify(value)} value={JSON.stringify(value)} disabled>{t("reports-choice-unavailable")}</ChoiceOption>)}
+      {visible.map((choice) => <ChoiceOption key={JSON.stringify(choice.value)} value={JSON.stringify(choice.value)}>{choice.label}</ChoiceOption>)}
+    </ChoiceField> : parameter.control === FilterControl.Checkbox ? <ChoiceField id={id} label={parameter.label} value={text} disabled={disabled} required={parameter.required} onChange={([value]) => commit(value)}>
+      <ChoiceOption value="">{t(parameter.required ? "reports-choose-value" : "reports-all-values")}</ChoiceOption><ChoiceOption value="true">{t("reports-yes")}</ChoiceOption><ChoiceOption value="false">{t("reports-no")}</ChoiceOption>
+    </ChoiceField> : <Input id={id} value={input} disabled={disabled} required={parameter.required} aria-invalid={!!inputError} aria-describedby={inputError || error ? `${id}-error` : undefined}
       type={parameter.control === FilterControl.Date ? "date" : "text"}
       inputMode={parameter.control === FilterControl.Number ? "decimal" : undefined}
       placeholder={parameter.control === FilterControl.Timestamp ? "2026-09-16T12:00:00+02:00" : undefined}

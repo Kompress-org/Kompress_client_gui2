@@ -1,7 +1,7 @@
 import { DataType, DefaultKind, FilterControl, NullPolicy, NumberFormat, Orientation, PanelKind, PeriodBoundary, SortOrder, type Definition, type DatasetDefinition, type DatasetSnapshot, type Panel, type Parameter, type Scalar, type DashboardDefinition, type ReportQuery } from "./contracts.ts";
 import { newDataset, newPanel } from "./designer.ts";
 
-export const EditorTab = { Sql: "sql", Charts: "charts", Controls: "controls" } as const;
+export const EditorTab = { Sql: "sql", Charts: "charts", Controls: "controls", Save: "save" } as const;
 export type EditorTab = typeof EditorTab[keyof typeof EditorTab];
 export const SourceSection = { Report: "report", Charts: "charts" } as const;
 export type SourceSection = typeof SourceSection[keyof typeof SourceSection];
@@ -144,7 +144,7 @@ export function newReport(title: string): Definition {
   const definition = newDataset("query_1");
   if (!("Dataset" in definition.content)) throw new Error("Expected dataset");
   return { schema_version: 1, content: { Dashboard: { title, description: "", queries: [{ key: "query_1", definition: definition.content.Dataset }],
-    panels: [{ ...newPanel("query_1", title), id: "chart_1" }], filters: [], refresh_seconds: 0, dataset_versions: [], period: null } } };
+    panels: [{ ...newPanel("query_1", title), id: "chart_1", width: 12 }], filters: [], refresh_seconds: 0, dataset_versions: [], period: null } } };
 }
 export function completeDefinition(definition: Definition, snapshots: DatasetSnapshot[], strict = true): Definition {
   const copy = structuredClone(definition);
