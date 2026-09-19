@@ -8,7 +8,6 @@ import { accountingLocation, isBalanced, journalSources, periodLabel, profilePer
 import { openAccountingRecords } from "@/lib/accountingNavigation";
 import { normalizeJournalResponse, type JournalPreview } from "@/lib/forms/journalPreview";
 import { useAuth } from "@/stores/app";
-import { ProfileAccountingPeriod } from "@/components/accounting/ProfileAccountingPeriod";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
@@ -144,32 +143,36 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
     if (openAccountingRecords(profile, source.table, nextContext, source.id)) navigate("/record?view=form");
   }
   if (!context && !role && !journalId) return null;
-  return <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-sm font-medium">{t("accounting-title")}</span>
-      <div className="flex flex-wrap gap-2"><RefreshButton label={t("common-refresh")} loading={loading || journalLoading} disabled={disabled} onRefresh={() => setRefresh((value) => value + 1)} /><Button variant="outline" size="sm" onClick={() => onReturn(accountingLocation(context?.returnProfile ?? profile, periodId || context?.periodId || "", context?.view ?? "journal", context?.account, context?.closing, context?.kind === "journal" ? context.journalId : ""))}>{t("accounting-back")}</Button></div>
+  return <section className="flex h-28 flex-col gap-2 rounded-lg border bg-muted/20 p-2">
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-sm font-medium">{t("accounting-title")}</span>
+        {period && <span className="min-w-0 truncate text-xs text-muted-foreground">{periodLabel(period)} · {t(approval?.approved ? "accounting-approved" : period.status === PERIOD_OPEN ? "accounting-open-for-posting" : "accounting-closed-for-posting")}</span>}
+        {role?.accountingDateColumn && <span className="min-w-0 truncate text-xs text-muted-foreground">{t("accounting-posting-date-field", { field: role.accountingDateColumn })}</span>}
+      </div>
+      <div className="flex shrink-0 flex-wrap gap-2"><RefreshButton className="h-8 px-3" label={t("common-refresh")} loading={loading || journalLoading} disabled={disabled} onRefresh={() => setRefresh((value) => value + 1)} /><Button variant="outline" size="sm" onClick={() => onReturn(accountingLocation(context?.returnProfile ?? profile, periodId || context?.periodId || "", context?.view ?? "journal", context?.account, context?.closing, context?.kind === "journal" ? context.journalId : ""))}>{t("accounting-back")}</Button></div>
     </div>
-    <div className="h-44 space-y-3 overflow-y-auto">
-      {period && <ProfileAccountingPeriod period={period} approved={approval?.approved} compact />}
-      {role?.accountingDateColumn && <p className={uiText.hint}>{t("accounting-posting-date-field", { field: role.accountingDateColumn })}</p>}
-      {periodState?.kind === "missing" && <p className="text-sm">{t("accounting-setup-permission")}</p>}
+    <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+      {periodState?.kind === "missing" && <p className="text-xs">{t("accounting-setup-permission")}</p>}
       {periodState?.kind === "conflict" && <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert>}
-      {notice && <p role="status" className="text-sm">{notice}</p>}
+      {notice && <p role="status" className="text-xs">{notice}</p>}
       {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
       {journalError && <ErrorAlert>{journalError}</ErrorAlert>}
       {journalLoading && <LoadingStatus label={t("accounting-loading")} />}
       {journal && <div className="space-y-2">
-        <p className="text-sm font-medium">{journal.name} · {t(journal.closed ? "accounting-closed" : "accounting-open")}</p>
-        <p className="text-sm">{t("accounting-debit")}: {journal.totalDebit} {journal.currency} · {t("accounting-credit")}: {journal.totalCredit} {journal.currency}</p>
-        {!isBalanced(journal.balance) && <p className="text-sm text-destructive">{t("accounting-journal-difference", { amount: journal.balance, currency: journal.currency })}</p>}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="font-medium">{journal.name} · {t(journal.closed ? "accounting-closed" : "accounting-open")}</span>
+          <span>{t("accounting-debit")}: {journal.totalDebit} {journal.currency} · {t("accounting-credit")}: {journal.totalCredit} {journal.currency}</span>
+          {!isBalanced(journal.balance) && <span className="text-destructive">{t("accounting-journal-difference", { amount: journal.balance, currency: journal.currency })}</span>}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}
           {permissionsPermit(auth.permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
         </div>
       </div>}
       {hasPeriodTools && <details>
-        <summary className="cursor-pointer text-sm font-medium">{t(role?.kind === "transfer" ? "accounting-prepare-opening" : "accounting-mappings")}</summary>
-        <div className="mt-3 space-y-3">
+        <summary className="cursor-pointer text-xs font-medium">{t(role?.kind === "transfer" ? "accounting-prepare-opening" : "accounting-mappings")}</summary>
+        <div className="mt-2 space-y-2">
 
           {loading ? <LoadingStatus label={t("accounting-loading")} /> : <>
             {previous && <p className="text-sm">{t("accounting-source-period")}: {periodLabel(previous)}</p>}
