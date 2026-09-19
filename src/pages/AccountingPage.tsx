@@ -313,7 +313,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
         <TabsContent value="reports">
           <FinancialReports key={`${selectedPeriodId}:${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} journals={journals} modules={modules}
             onCatalogue={catalog ? () => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports" }) : undefined}
-            onTrial={() => { setReportMode("trial"); view("balances"); }} onPeriods={() => view("periods")}
+            onTrial={() => { setReportMode("trial"); view("balances"); }} onPeriods={() => view("periods")} onJournals={() => view("journal")}
             onSettings={() => { ws.setSelectedProfile(profile); navigate("/profile-settings", { state: { tab: "modules" } }); }} />
         </TabsContent>
         <TabsContent value="journal"><AccountingJournal key={selectedPeriodId} profile={profile} period={selectedPeriod} journals={journals} initialJournalId={params.get("journal") ?? undefined} account={accountFilter} closing={params.get("closing") === "1"} onClearAccount={() => view("journal")} onOpenRecords={openJournalRecords} /></TabsContent>

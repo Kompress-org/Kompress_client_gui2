@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
-import { ClosingKind, ReportBasis, ReportIssue, SavedPeriodState, defaultReportBasis, finalizationBlock, financialRequestKey, parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, validFinancialRequest, type FinancialReportBundle, type FinancialReportRequest } from "./financialReports.ts";
+import { ClosingKind, ReportBasis, ReportIssue, SavedPeriodState, defaultReportBasis, finalizationBlock, financialRequestKey, isZeroReportAmount, reportHasActivity, parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, validFinancialRequest, type FinancialReportBundle, type FinancialReportRequest } from "./financialReports.ts";
 import { accountingLocation, accountingView } from "./accountingWorkspace.ts";
 import { configureDateOrder, formatTemporal } from "./temporal.ts";
 
@@ -167,4 +167,25 @@ test("normal preview includes open journals for an open period and keeps closed 
   const preview = report();
   preview.source.basis = openRequest.basis;
   assert.equal(finalizationBlock(preview), "drafts");
+});
+
+
+test("an empty scope is distinguished from carried balances and activity with zero net results", () => {
+  const input = report();
+  const zero = { opening_debit: "0", opening_credit: "0.00", period_debit: "-0", period_credit: "0", closing_debit: "0", closing_credit: "0" };
+  input.trial_balance.rows = [];
+  assert.equal(reportHasActivity(input), false);
+  input.trial_balance.rows = [{ ...zero, account: "cash", depth: 1, is_summary: false, currency: "EUR" }];
+  assert.equal(reportHasActivity(input), false);
+  input.trial_balance.rows[0].opening_debit = "0.00000000000000000001";
+  assert.equal(reportHasActivity(input), true);
+  input.trial_balance.rows[0].opening_debit = "0";
+  input.trial_balance.rows[0].period_debit = "100";
+  input.trial_balance.rows[0].period_credit = "100";
+  assert.equal(reportHasActivity(input), true);
+});
+
+test("reconciliation highlighting preserves tiny differences and recognizes signed zero", () => {
+  for (const amount of ["0", "0.00", "-0.000"]) assert.equal(isZeroReportAmount(amount), true);
+  for (const amount of ["1", "-1", "0.00000000000000000001"]) assert.equal(isZeroReportAmount(amount), false);
 });

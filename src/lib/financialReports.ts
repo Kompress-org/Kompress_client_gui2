@@ -117,10 +117,19 @@ export function financialRequestKey(request: FinancialReportRequest): string {
   return JSON.stringify({ ...request, closing_journals: [...request.closing_journals].sort((a, b) => a.journal_id.localeCompare(b.journal_id)) });
 }
 
+export function isZeroReportAmount(value: string): boolean {
+  return /^-?0+(?:\.0+)?$/.test(value);
+}
+
+export function reportHasActivity(report: FinancialReportBundle): boolean {
+  return report.trial_balance.rows.some((row) =>
+    [row.opening_debit, row.opening_credit, row.period_debit, row.period_credit, row.closing_debit, row.closing_credit].some((value) => !isZeroReportAmount(value)));
+}
+
 export function finalizationBlock(report: FinancialReportBundle): "drafts" | "open" | "issues" | null {
   if (report.source.basis === ReportBasis.IncludeOpen) return "drafts";
   if (!report.source.periods.length || report.source.period.status !== PERIOD_CLOSED || !report.source.period.closed_at
     || report.source.periods.some((period) => period.status !== PERIOD_CLOSED || !period.closed_at)) return "open";
-  if (report.issues.some((issue) => issue.kind !== ReportIssue.UnexpectedSide) || !/^-?0+(?:\.0+)?$/.test(report.balance_sheet.difference)) return "issues";
+  if (report.issues.some((issue) => issue.kind !== ReportIssue.UnexpectedSide) || !isZeroReportAmount(report.balance_sheet.difference)) return "issues";
   return null;
 }

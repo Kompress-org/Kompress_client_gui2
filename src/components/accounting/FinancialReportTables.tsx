@@ -1,6 +1,5 @@
-import { useState } from "react";
 import { useTranslation } from "@/i18n";
-import { StatementClass, type FinancialReportBundle } from "@/lib/financialReports";
+import { StatementClass, isZeroReportAmount, type FinancialReportBundle } from "@/lib/financialReports";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { uiTable } from "@/lib/uiTable";
 import { uiText } from "@/lib/uiText";
@@ -10,27 +9,34 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 
-type ReportView = "balance" | "trial" | "profit";
+export type ReportView = "balance" | "trial" | "profit";
+type Props = {
+  report: FinancialReportBundle;
+  view: ReportView;
+  onViewChange: (view: ReportView) => void;
+  query: string;
+  onQueryChange: (query: string) => void;
+};
 const classLabels = {
-  [StatementClass.Assets]: "financial-class-a",
-  [StatementClass.Liabilities]: "financial-class-p",
-  [StatementClass.Expenses]: "financial-class-n",
-  [StatementClass.Revenue]: "financial-class-v",
+  [StatementClass.Assets]: "financial-assets",
+  [StatementClass.Liabilities]: "financial-liabilities",
+  [StatementClass.Expenses]: "financial-expenses",
+  [StatementClass.Revenue]: "financial-revenue",
 } as const;
 const trialFields = ["opening_debit", "opening_credit", "period_debit", "period_credit", "closing_debit", "closing_credit"] as const;
 const trialLabels = ["accounting-opening-debit", "accounting-opening-credit", "accounting-period-debit", "accounting-period-credit", "accounting-closing-debit", "accounting-closing-credit"];
 
-export function FinancialReportTables({ report }: { report: FinancialReportBundle }) {
+export function FinancialReportTables({ report, view, onViewChange, query, onQueryChange }: Props) {
   const { t } = useTranslation();
-  const [view, setView] = useState<ReportView>("balance");
-  const [query, setQuery] = useState("");
   const matches = (account: string) => account.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
   const amount = (value: string) => `${value} ${report.source.currency}`;
   const numeric = `${uiTable.numericCell} font-mono`;
-  const summary = (label: string, value: string) => <div key={label} className="rounded-lg border bg-muted/20 p-4"><p className={uiText.help}>{t(label)}</p><p className="mt-1 break-all text-xl font-semibold tabular-nums">{amount(value)}</p></div>;
+  const summary = (label: string, value: string, warning = false) => <div key={label} className={`rounded-lg border p-4 ${warning ? "border-destructive/40 bg-destructive/5" : "bg-muted/20"}`}><p className={uiText.help}>{t(label)}</p><p className={`mt-1 break-all text-xl font-semibold tabular-nums ${warning ? "text-destructive" : ""}`}>{amount(value)}</p>{warning && <p className="mt-1 text-sm text-destructive">{t("financial-unbalanced-short")}</p>}</div>;
+  const movementSummary = (label: string, debit: string, credit: string) => <div key={label} className="space-y-2 rounded-lg border bg-muted/20 p-4"><p className="text-sm font-medium">{t(label)}</p><dl className="space-y-1 text-sm"><div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">{t("financial-debit")}</dt><dd className="break-all font-semibold tabular-nums">{amount(debit)}</dd></div><div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">{t("financial-credit")}</dt><dd className="break-all font-semibold tabular-nums">{amount(credit)}</dd></div></dl></div>;
   const balance = report.balance_sheet, profit = report.profit_and_loss, trial = report.trial_balance;
   const statementRows = (view === "profit" ? profit.rows : balance.rows).filter((row) => matches(row.account));
   const trialRows = trial.rows.filter((row) => matches(row.account));
+  const filter = <div className="flex flex-wrap items-end justify-between gap-3"><div className="grid gap-1"><Label htmlFor="financial-account-filter">{t("accounting-find-account")}</Label><Input id="financial-account-filter" type="search" value={query} onChange={(event) => onQueryChange(event.target.value)} aria-describedby="report-filter-help" /></div><p id="report-filter-help" className={uiText.help}>{t("financial-totals-scope")}</p></div>;
   const statementTable = <div className="rounded-md border"><Table>
     <TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("financial-classification")}</TableHead><TableHead className="text-right">{t("financial-amount")}</TableHead></TableRow></TableHeader>
     <TableBody>{statementRows.map((row) => <TableRow key={row.account}><TableCell>{row.account}</TableCell><TableCell>{t(classLabels[row.statement_class])}</TableCell><TableCell className={numeric}>{amount(row.amount)}</TableCell></TableRow>)}
@@ -38,22 +44,21 @@ export function FinancialReportTables({ report }: { report: FinancialReportBundl
     </TableBody>
   </Table></div>;
 
-  return <SectionSwitcher value={view} onSwitch={setView} label={t("financial-choose-report")}
+  return <SectionSwitcher value={view} onSwitch={onViewChange} label={t("financial-choose-report")}
     sections={[{ value: "balance", label: t("financial-balance") }, { value: "trial", label: t("financial-trial") }, { value: "profit", label: t("financial-profit") }]}>
-    <div className="my-3 flex flex-wrap items-end justify-between gap-3"><div className="grid gap-1"><Label htmlFor="financial-account-filter">{t("accounting-find-account")}</Label><Input id="financial-account-filter" value={query} onChange={(event) => setQuery(event.target.value)} /></div><p className={uiText.help}>{t("financial-totals-scope")}</p></div>
-    <TabsContent value="balance" className="space-y-4">
-      <p className={uiText.help}>{t("financial-balance-help")}</p>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{summary("financial-assets", balance.assets)}{summary("financial-liabilities", balance.equity_and_liabilities)}{summary("financial-untransferred", balance.untransferred_result)}{summary("financial-difference", balance.difference)}</div>
-      <p className="text-sm">{t("financial-untransferred-help")}</p>
+    <TabsContent value="balance" className="space-y-4 pt-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{summary("financial-assets", balance.assets)}{summary("financial-liabilities", balance.equity_and_liabilities)}{summary("financial-untransferred", balance.untransferred_result)}{summary("financial-difference", balance.difference, !isZeroReportAmount(balance.difference))}</div>
+      {filter}
       {statementTable}
     </TabsContent>
-    <TabsContent value="profit" className="space-y-4">
-      <p className={uiText.help}>{t("financial-profit-help")}</p>
+    <TabsContent value="profit" className="space-y-4 pt-2">
       <div className="grid gap-3 sm:grid-cols-3">{summary("financial-revenue", profit.revenue)}{summary("financial-expenses", profit.expenses)}{summary("financial-result", profit.result)}</div>
+      {filter}
       {statementTable}
     </TabsContent>
-    <TabsContent value="trial" className="space-y-4">
-      <p className={uiText.help}>{t("financial-trial-help")}</p>
+    <TabsContent value="trial" className="space-y-4 pt-2">
+      <div className="grid gap-3 sm:grid-cols-3">{movementSummary("accounting-opening", trial.totals.opening_debit, trial.totals.opening_credit)}{movementSummary("financial-period-movements", trial.totals.period_debit, trial.totals.period_credit)}{movementSummary("accounting-closing", trial.totals.closing_debit, trial.totals.closing_credit)}</div>
+      {filter}
       <div className="rounded-md border"><Table>
         <TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead>{trialLabels.map((label) => <TableHead key={label} className="text-right">{t(label)}</TableHead>)}</TableRow></TableHeader>
         <TableBody>{trialRows.map((row) => <TableRow key={row.account} className={row.is_summary ? "bg-muted/40 font-semibold" : undefined}>
