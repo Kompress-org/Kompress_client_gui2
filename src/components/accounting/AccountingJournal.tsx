@@ -1,5 +1,5 @@
 import { formatTemporal } from "@/lib/temporal";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
 import { normalizeJournalResponse, type JournalPreview } from "@/lib/forms/journalPreview";
@@ -93,6 +93,26 @@ export function AccountingJournal({ profile, period, journals, account, closing,
   const sources = detail ? journalSources(detail.lines) : [];
   const readableSources = sources.filter((source) => permitsTable(auth.permissions, profile, source.table, "read"));
 
+  const detailPanel = <section className="space-y-3 rounded-lg border p-4" aria-busy={detailLoading}>
+      {detailLoading && <LoadingStatus label={t("accounting-loading")} />}
+      {detailError && <ErrorAlert>{detailError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={detailLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>}
+      {detail?.id === selected && <>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className={uiText.help}>{detail.periodStart} – {detail.periodEnd} · {detail.description}</p></div>
+          {readableSources.length > 0 && <Button variant="outline" onClick={() => onOpenRecords(detail.id, readableSources)}>{t("accounting-open-document-records")}</Button>}
+        </div>
+        {!isBalanced(detail.balance) && <ErrorAlert>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</ErrorAlert>}
+        <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
+          {detail.lines.map((line) => <TableRow key={line.id} className={account && accountContains(account, line.account) ? "bg-muted/50" : undefined}>
+            <TableCell>{line.account}</TableCell><TableCell>{line.side}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>
+            <TableCell>{line.sourceTableName && /^[1-9]\d*$/.test(line.sourceRecordId)
+              ? <Button variant="link" className="h-auto px-0" disabled={!permitsTable(auth.permissions, profile, line.sourceTableName, "read")} onClick={() => onOpenRecords(detail.id, readableSources, { table: line.sourceTableName, id: line.sourceRecordId })}>{t("accounting-open-source", { table: line.sourceTableName, id: line.sourceRecordId })}</Button>
+              : <span className={uiText.help}>{t("accounting-generated-entry")}</span>}</TableCell>
+          </TableRow>)}
+        </TableBody></Table></div>
+        {readableSources.length === 0 && <p className={uiText.help}>{t("accounting-no-readable-source")}</p>}
+      </>}
+    </section>;
+
   return <div className="space-y-4">
     <div className="space-y-1"><h2 className="text-lg font-semibold">{t("accounting-journal-title")}</h2><p className={uiText.help}>{t("accounting-journal-help")}</p></div>
     <div className="flex flex-wrap items-end gap-3">
@@ -112,34 +132,17 @@ export function AccountingJournal({ profile, period, journals, account, closing,
             <TableHead>{t("accounting-periods")}</TableHead><TableHead>{t("accounting-document")}</TableHead><TableHead>{t("accounting-description-column")}</TableHead>
             <TableHead className="text-right">{t("accounting-debit")}</TableHead><TableHead className="text-right">{t("accounting-credit")}</TableHead><TableHead>{t("accounting-status")}</TableHead>
           </TableRow></TableHeader><TableBody>
-            {visible.slice(page * 25, (page + 1) * 25).map((journal) => <TableRow key={journal.journal_id} className={selected === journal.journal_id ? "bg-muted" : undefined}>
+            {visible.slice(page * 25, (page + 1) * 25).map((journal) => <Fragment key={journal.journal_id}><TableRow className={selected === journal.journal_id ? "bg-muted" : undefined}>
               <TableCell className="whitespace-nowrap">{formatTemporal(journal.period_start)} – {formatTemporal(journal.period_end)}</TableCell>
-              <TableCell><Button variant="link" className="h-auto px-0" onClick={() => setSelected(journal.journal_id)}>{journal.journal_name}</Button></TableCell>
+              <TableCell><Button variant="link" className="h-auto px-0" aria-expanded={selected === journal.journal_id} onClick={() => setSelected(journal.journal_id)}>{journal.journal_name}</Button></TableCell>
               <TableCell>{journal.description}</TableCell><TableCell className={uiTable.numericCell}>{journal.total_debit} {journal.currency}</TableCell><TableCell className={uiTable.numericCell}>{journal.total_credit} {journal.currency}</TableCell>
               <TableCell><Badge variant={!isBalanced(journal.balance) ? "destructive" : "outline"}>{t(journal.closed ? "accounting-closed" : isBalanced(journal.balance) ? "accounting-balanced-open" : "accounting-unbalanced")}</Badge></TableCell>
-            </TableRow>)}
+            </TableRow>
+              {selected === journal.journal_id && <TableRow><TableCell colSpan={6} className="p-4 whitespace-normal">{detailPanel}</TableCell></TableRow>}
+            </Fragment>)}
             {visible.length === 0 && <TableRow><TableCell colSpan={6} className="p-8 text-center text-muted-foreground">{t("accounting-no-journals")}</TableCell></TableRow>}
           </TableBody></Table></div>
           {visible.length > 25 && <div className="flex items-center justify-end gap-3 text-sm"><Button variant="outline" disabled={page === 0} onClick={() => setPage((value) => value - 1)}>{t("gui-prev")}</Button><span>{page + 1} / {Math.ceil(visible.length / 25)}</span><Button variant="outline" disabled={(page + 1) * 25 >= visible.length} onClick={() => setPage((value) => value + 1)}>{t("gui-next")}</Button></div>}
         </>}
-    {selected && <section className="space-y-3 rounded-lg border p-4" aria-busy={detailLoading}>
-      {detailLoading && <LoadingStatus label={t("accounting-loading")} />}
-      {detailError && <ErrorAlert>{detailError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={detailLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>}
-      {detail && <>
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className={uiText.help}>{detail.periodStart} – {detail.periodEnd} · {detail.description}</p></div>
-          {readableSources.length > 0 && <Button variant="outline" onClick={() => onOpenRecords(detail.id, readableSources)}>{t("accounting-open-document-records")}</Button>}
-        </div>
-        {!isBalanced(detail.balance) && <ErrorAlert>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</ErrorAlert>}
-        <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
-          {detail.lines.map((line) => <TableRow key={line.id} className={account && accountContains(account, line.account) ? "bg-muted/50" : undefined}>
-            <TableCell>{line.account}</TableCell><TableCell>{line.side}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>
-            <TableCell>{line.sourceTableName && /^[1-9]\d*$/.test(line.sourceRecordId)
-              ? <Button variant="link" className="h-auto px-0" disabled={!permitsTable(auth.permissions, profile, line.sourceTableName, "read")} onClick={() => onOpenRecords(detail.id, readableSources, { table: line.sourceTableName, id: line.sourceRecordId })}>{t("accounting-open-source", { table: line.sourceTableName, id: line.sourceRecordId })}</Button>
-              : <span className={uiText.help}>{t("accounting-generated-entry")}</span>}</TableCell>
-          </TableRow>)}
-        </TableBody></Table></div>
-        {readableSources.length === 0 && <p className={uiText.help}>{t("accounting-no-readable-source")}</p>}
-      </>}
-    </section>}
   </div>;
 }
