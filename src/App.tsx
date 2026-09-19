@@ -38,6 +38,7 @@ import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved"
 import { applicationErrorEvent, type ApplicationError } from "@/lib/errorDialog";
 import { uiText } from "@/lib/uiText";
 import { MessageDialog } from "@/components/layout/MessageDialog";
+import { ConfirmDialogProvider } from "@/components/layout/ConfirmDialogProvider";
 
 const pageLoaders = {
   TablesPage: () => import("@/pages/TablesPage"),
@@ -358,7 +359,8 @@ export default function App() {
   }
 
   return (
-    <TooltipProvider>
+    <ConfirmDialogProvider>
+      <TooltipProvider>
       <MessageDialog
         open={applicationError !== null}
         onOpenChange={(open) => {
@@ -485,6 +487,7 @@ export default function App() {
           </main>
         </div>
       </div>
-    </TooltipProvider>
+      </TooltipProvider>
+    </ConfirmDialogProvider>
   );
 }

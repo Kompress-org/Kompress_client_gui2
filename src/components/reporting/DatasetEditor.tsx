@@ -11,12 +11,14 @@ import { tableQuery } from "@/lib/reporting/queryColumns";
 import { ParameterEditor } from "./ParameterEditor";
 import { EditorSection, ChoiceOption, ChoiceField, EnumField, TextField } from "./EditorFields";
 import { uiText } from "@/lib/uiText";
+import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 
 type CatalogColumn = { name: string; field_type: string; currency?: string };
 type CatalogTable = { name: string; columns: CatalogColumn[] };
 const columnLabel = (column: CatalogColumn) => [column.name, column.field_type, column.currency].filter(Boolean).join(" · ");
 export function DatasetEditor({ profile, dataset, onChange, onRun, running = false, error = "" }: { profile: string; dataset: DatasetDefinition; onChange: (dataset: DatasetDefinition) => void; onRun?: (dataset: DatasetDefinition) => void; running?: boolean; error?: string }) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const [catalog, setCatalog] = useState<CatalogTable[]>([]);
   const [catalogError, setCatalogError] = useState("");
   const [search, setSearch] = useState("");
@@ -39,14 +41,22 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
   const table = catalog.find((table) => table.name === selectedTable);
   const totalColumns = (operation: Aggregate) => (table?.columns ?? []).filter((column) => ![Aggregate.Sum, Aggregate.Average].some((numeric) => numeric === operation) || /^(money|numeric|decimal|bigint|integer|int|smallint|real|float|double)/i.test(column.field_type));
   const changeGuided = (patch: Partial<GuidedQuery>) => { if (guided) update({ sql: guidedSql({ ...guided, ...patch }), columns: [] }); };
+  const selectSourceTable = async (name: string) => {
+    if (!name) return;
+    if (!guided && dataset.sql !== "SELECT CAST(0 AS DECIMAL(28, 2)) AS value") {
+      if (!await confirm({
+        title: t("users-confirm"),
+        description: t("reports-replace-custom-sql"),
+        destructive: true,
+      })) return;
+    }
+    const next = { ...dataset, sql: tableQuery(name), parameters: [], columns: [] };
+    onChange(next);
+    onRun?.(next);
+  };
   return <div className="space-y-4">
     {onRun && <div className="space-y-2">
-      <ChoiceField label={t("reports-source-table")} value={selectedTable} onChange={([name]) => {
-        if (!name) return;
-        if (!guided && dataset.sql !== "SELECT CAST(0 AS DECIMAL(28, 2)) AS value" && !window.confirm(t("reports-replace-custom-sql"))) return;
-        const next = { ...dataset, sql: tableQuery(name), parameters: [], columns: [] };
-        onChange(next); onRun(next);
-      }}><ChoiceOption value="">{t("reports-choose-source")}</ChoiceOption>{catalog.map((table) => <ChoiceOption key={table.name} value={table.name}>{table.name}</ChoiceOption>)}</ChoiceField>
+      <ChoiceField label={t("reports-source-table")} value={selectedTable} onChange={([name]) => void selectSourceTable(name)}><ChoiceOption value="">{t("reports-choose-source")}</ChoiceOption>{catalog.map((table) => <ChoiceOption key={table.name} value={table.name}>{table.name}</ChoiceOption>)}</ChoiceField>
       {catalogError && <p role="alert" className="text-sm text-destructive">{catalogError}</p>}
       <p className={uiText.hint}>{t("reports-table-source-help")}</p>
     </div>}

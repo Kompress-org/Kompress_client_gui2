@@ -16,6 +16,7 @@ import { cloneCarryForm, loadCarryForm, rememberedCarryForm } from "@/lib/forms/
 import { describeFieldBehaviour, type FieldBehaviour } from "@/lib/forms/behaviour";
 import { registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { uiText } from "@/lib/uiText";
+import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 
 const RULES: FieldBehaviour[] = ["copy", "+1", "sticky", "today", "clear", "unset"];
 const RULE_KEYS: Record<FieldBehaviour, string> = { copy: "carry-rule-copy", "+1": "carry-rule-increment", sticky: "carry-rule-sticky", today: "carry-rule-today", clear: "carry-rule-clear", unset: "carry-rule-remove" };
@@ -38,6 +39,7 @@ function previewForm(source: FormStateShape, target: FormStateShape, destination
 
 export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: string; table: string; onSaved: () => void; onCancel: () => void }) {
   const auth = useAuth();
+  const confirm = useConfirm();
   const [source, setSource] = useState<FormStateShape | null>(null);
   const [target, setTarget] = useState<FormStateShape | null>(null);
   const [destinationKey, setDestinationKey] = useState("self");
@@ -276,7 +278,13 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
       {(error || preview.error) && <Alert variant="destructive"><AlertDescription>{error || preview.error}</AlertDescription></Alert>}
       {(loading || (source && !target && !error)) ? <Skeleton className="h-64 w-full" /> : !source || !targetPreview ? (
         <Button variant="outline" onClick={() => {
-          if (!dirty || window.confirm(tr("carry-discard"))) setReload((value) => value + 1);
+          void (async () => {
+            if (!dirty || await confirm({
+              title: tr("common-retry"),
+              description: tr("carry-discard"),
+              destructive: true,
+            })) setReload((value) => value + 1);
+          })();
         }}>{tr("common-retry")}</Button>
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
@@ -350,7 +358,12 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
       <div className="flex flex-wrap items-center gap-2">
         <Button className="ml-auto" size="sm" onClick={() => void save()} disabled={loading || saving || !target || !dirty || !!preview.error}>{tr("carry-save-rules")}</Button>
         <Button variant="outline" size="sm" disabled={saving} onClick={() => {
-          if (dirty && !window.confirm(tr("carry-discard"))) return;
+          void (async () => {
+            if (dirty && !await confirm({
+              title: tr("common-cancel"),
+              description: tr("carry-discard"),
+              destructive: true,
+            })) return;
           setWorking(structuredClone(saved));
           setMappingSource(false);
           setSourceField("");
@@ -358,6 +371,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
           setRule("copy");
           setError("");
           onCancel();
+          })();
         }}>{tr("common-cancel")}</Button>
       </div>
     </div>

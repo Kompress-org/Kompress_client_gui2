@@ -17,6 +17,7 @@ import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
+import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 
 type Health = {
   endpoint: string;
@@ -166,6 +167,7 @@ function OperationCard({ operation }: { operation: Operation }) {
 
 export default function ServerPage() {
   const auth = useAuth();
+  const confirm = useConfirm();
   const [tab, setTab] = useState<ServerTab>("health");
   const canManageServer = canManageBackup(auth.permissions);
   const [health, setHealth] = useState<Health | null>(null);
@@ -243,7 +245,10 @@ export default function ServerPage() {
   }
 
   async function migrateDatabase(database: DatabaseInfo) {
-    if (!window.confirm(tr("server-confirm-migrate", { database: database.database_name }))) return;
+    if (!await confirm({
+      title: tr("users-confirm"),
+      description: tr("server-confirm-migrate", { database: database.database_name }),
+    })) return;
     setDatabaseBusy(database.database_name);
     setError("");
     try {
@@ -258,7 +263,11 @@ export default function ServerPage() {
 
   async function restoreDump() {
     if (!restoreDumpFile || !restoreDatabase) return;
-    if (!window.confirm(tr("server-confirm-restore", { database: restoreDatabase }))) return;
+    if (!await confirm({
+      title: tr("users-confirm"),
+      description: tr("server-confirm-restore", { database: restoreDatabase }),
+      destructive: true,
+    })) return;
     setRestoreBusy(true);
     setRestoreMessage("");
     setError("");
@@ -322,7 +331,10 @@ export default function ServerPage() {
   }
 
   async function start(action: () => Promise<Operation>, confirmation: string) {
-    if (!window.confirm(confirmation)) return;
+    if (!await confirm({
+      title: tr("users-confirm"),
+      description: confirmation,
+    })) return;
     setBusy(true);
     setError("");
     try {

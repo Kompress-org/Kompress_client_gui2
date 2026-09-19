@@ -44,6 +44,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { MessageDialog } from "@/components/layout/MessageDialog";
+import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 
 type DetailColumn = {
   column_id: string;
@@ -127,6 +128,7 @@ function flagsFor(col: DetailColumn): string[] {
 export default function DesignPage({ scope = "table", initialTab = "general" }: { scope?: "table" | "profile"; initialTab?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const confirm = useConfirm();
   const profileSettings = scope === "profile";
   const auth = useAuth();
   const canManageTables = canManage(auth.permissions, STRUCT_TABLE);
@@ -2116,7 +2118,18 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <Button
                       variant="destructive"
                       disabled={busy || hasData || !canAdjustDefinition || !columns.some((column) => column.selected_for_removal)}
-                      onClick={() => applyDefinition("remove")}
+                      onClick={() => {
+                        const removals = columns.filter((column) => column.selected_for_removal);
+                        void (async () => {
+                          const confirmed = await confirm({
+                            title: tr("design-remove-columns-button"),
+                            description: tr("td-remove-column-confirm", { column: removals.map((column) => column.name).join(", ") }),
+                            destructive: true,
+                          });
+                          if (!confirmed) return;
+                          await applyDefinition("remove");
+                        })();
+                      }}
                     >
                       <Trash2 />
                       {busy ? tr("msg-applying") : tr("design-remove-columns-button")}

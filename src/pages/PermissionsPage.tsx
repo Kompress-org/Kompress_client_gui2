@@ -21,6 +21,7 @@ import {
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
+import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 
 const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
 const GRANT_ACTIONS = [...ACTIONS, "deny_read"] as const;
@@ -96,6 +97,7 @@ function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
 
 export default function PermissionsPage() {
   type PermissionsTab = "roles" | "users" | "grants";
+  const confirm = useConfirm();
   const [tab, setTab] = useState<PermissionsTab>("roles");
   const [roles, setRoles] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
@@ -376,7 +378,11 @@ export default function PermissionsPage() {
   }
 
   async function revokeUserSessions(username: string) {
-    if (!window.confirm(tr("users-confirm-revoke-sessions", { username }))) return;
+    if (!await confirm({
+      title: tr("users-confirm"),
+      description: tr("users-confirm-revoke-sessions", { username }),
+      destructive: true,
+    })) return;
     setRevokingUsername(username);
     setSessionNotice("");
     setError("");

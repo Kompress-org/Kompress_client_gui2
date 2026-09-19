@@ -1,6 +1,7 @@
 import { translate as tr } from "@/i18n";
 import { useWorkspace } from "@/stores/app";
 import { hasSavingRecordBuffer, pendingRecordBufferCount } from "@/lib/workspaceUnsaved";
+import { showErrorDialog } from "@/lib/errorDialog";
 const discardHandlers = new Set<() => void>();
 const recordDiscardHandlers = new Map<string, Set<() => void>>();
 const recordPersistHandlers = new Map<string, Set<() => void>>();
@@ -53,7 +54,7 @@ export function confirmUnsavedChanges(dirty: boolean): boolean {
 export function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): boolean {
   const buffers = useWorkspace.getState().recordBuffers;
   if (dirtyOverride === undefined && hasSavingRecordBuffer(buffers)) {
-    window.alert(tr("record-buffer-wait-for-save"));
+    showErrorDialog(tr("record-buffer-wait-for-save"), tr("msg-error"));
     return false;
   }
   const dirty = dirtyOverride ?? hasUnsavedWorkspaceChanges();

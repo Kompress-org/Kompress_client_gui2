@@ -26,6 +26,7 @@ import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
+import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 
 // Port of `web/src/pages/admin/admin/state.rs` + `ui.rs` + `table_definition` overview
 // plus `web/src/pages/permissions/common` nav gates. Shows the admin console that
@@ -60,6 +61,7 @@ export default function AdminPage() {
   const [searchParams] = useSearchParams();
   const auth = useAuth();
   const ws = useWorkspace();
+  const confirm = useConfirm();
   const [createOpen, setCreateOpen] = useState(false);
   const [profileName, setProfileName] = useState("");
   const [profileCurrency, setProfileCurrency] = useState("");
@@ -284,10 +286,17 @@ export default function AdminPage() {
     if (!selectedProfile || selectedProfile === sharedProfile) return;
     setReindexError("");
     setReindexResult("");
-    if (kind !== "rows" && !window.confirm(tr(
-      kind === "table" ? "admin-reindex-confirm-table" : "admin-reindex-confirm-profile",
-      kind === "table" ? { table: reindexTable, profile: selectedProfile } : { profile: selectedProfile },
-    ))) return;
+    if (kind !== "rows") {
+      const confirmed = await confirm({
+        title: tr(kind === "table" ? "admin-reindex-whole-table" : "admin-reindex-whole-profile"),
+        description: tr(
+          kind === "table" ? "admin-reindex-confirm-table" : "admin-reindex-confirm-profile",
+          kind === "table" ? { table: reindexTable, profile: selectedProfile } : { profile: selectedProfile },
+        ),
+        destructive: true,
+      });
+      if (!confirmed) return;
+    }
     setReindexBusy(kind);
     try {
       const result = kind === "rows"
