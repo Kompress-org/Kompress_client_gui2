@@ -1,13 +1,13 @@
 import { reportDeleteConfirmation } from "@/lib/deleteConfirmation";
 import { Label } from "@/components/ui/label";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, BarChart3, FileInput, MoreHorizontal, Pencil, RefreshCw, Search, SquareTerminal } from "lucide-react";
+import { ArrowLeft, BarChart3, Eye, FileInput, MoreHorizontal, Pencil, RefreshCw, Search, SquareTerminal } from "lucide-react";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { useTranslation, translateError } from "@/i18n";
 import { ChoiceField, ChoiceOption } from "@/components/reporting/EditorFields";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { open as openFile, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { dirname, homeDir } from "@tauri-apps/api/path";
@@ -26,10 +26,26 @@ import { reportSelections, type ViewerSelection } from "@/lib/reporting/viewer";
 import AnalyticsPage from "./AnalyticsPage";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 
 const reportDirectoryKey = "reports:lastImportDirectory";
 
 type WorkspaceTool = "design" | "import" | "sql";
+type ReportSection = "library" | "view" | WorkspaceTool;
+
+type ReportSectionDefinition = {
+  value: ReportSection;
+  labelKey: "reports-nav-library" | "reports-nav-view" | "reports-nav-design" | "reports-nav-import" | "reports-nav-sql";
+  icon?: ComponentType<{ className?: string }>;
+};
+
+const reportSections: readonly ReportSectionDefinition[] = [
+  { value: "library", labelKey: "reports-nav-library", icon: BarChart3 },
+  { value: "view", labelKey: "reports-nav-view", icon: Eye },
+  { value: "design", labelKey: "reports-nav-design", icon: Pencil },
+  { value: "import", labelKey: "reports-nav-import", icon: FileInput },
+  { value: "sql", labelKey: "reports-nav-sql", icon: SquareTerminal },
+];
 
 export default function ReportsPage() {
   const profile = useWorkspace((state) => state.selectedProfile);
@@ -155,9 +171,9 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     } catch (error) { if (alive.current) setError(translateError(error)); }
     finally { operation.current = false; if (alive.current) setWorking(false); }
   };
-  const section = tool ?? (reportId ? "view" : "library");
-  const changeSection = (value: string) => {
-    if (value === section || working || !leaveDesigner()) return;
+  const section: ReportSection = tool ?? (reportId ? "view" : "library");
+  const changeSection = (value: ReportSection) => {
+    if (working || !leaveDesigner()) return;
     if (tool === "design" && value !== "design") setTemporary(null);
     if (value === "library") { setParams({}); setLibraryRefresh((value) => value + 1); }
     else if (value === "view" && reportId) setParams({ report: reportId });
@@ -185,14 +201,22 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
         {!reportId && !tool && <Button variant="outline" disabled={working || libraryLoading || !profile} onClick={() => setLibraryRefresh((value) => value + 1)}><RefreshCw className={`mr-2 size-4 ${libraryLoading ? "animate-spin" : ""}`} />{t("reports-refresh")}</Button>}
       </div>
     </div>
-    <Tabs value={section} onValueChange={changeSection} className="gap-4">
-      <TabsList className="flex w-full flex-wrap justify-start sm:w-fit" aria-label={t("reports-title")}>
-        <TabsTrigger value="library" disabled={working}><BarChart3 />{t("reports-nav-library")}</TabsTrigger>
-        <TabsTrigger value="view" disabled={working || !reportId}>{t("reports-nav-view")}</TabsTrigger>
-        <TabsTrigger value="design" disabled={working}><Pencil />{t("reports-nav-design")}</TabsTrigger>
-        <TabsTrigger value="import" disabled={working}><FileInput />{t("reports-nav-import")}</TabsTrigger>
-        <TabsTrigger value="sql" disabled={working}><SquareTerminal />{t("reports-nav-sql")}</TabsTrigger>
-      </TabsList>
+    <SectionSwitcher
+      value={section}
+      onSwitch={changeSection}
+      label={t("reports-title")}
+      className="gap-4"
+      sections={reportSections.map(({ value, labelKey, icon }) => {
+        const Icon = icon;
+
+        return {
+          value,
+          label: t(labelKey),
+          icon: Icon ? <Icon /> : undefined,
+          disabled: working || (value === "view" && !reportId),
+        };
+      })}
+    >
       <div className="space-y-4">
       {section !== "view" && <p className="max-w-3xl text-sm text-muted-foreground">{t(`reports-nav-${section}-help`)}</p>}
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
@@ -211,8 +235,15 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     <TabsContent value="library" className="space-y-4">
       <div className="relative max-w-md"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" /><Input className="pl-9" aria-label={t("reports-search")} placeholder={t("reports-search")} value={search} onChange={(event) => setSearch(event.target.value)} /></div>
       {libraryLoading && <p role="status" className={uiText.help}>{t("reports-loading-data")}</p>}
-      <Tabs value={libraryView} onValueChange={(value) => { if (value === "active" || value === "archived") setLibraryView(value); }}>
-        <TabsList aria-label={t("reports-library-status")}><TabsTrigger value="active" disabled={working}>{t("reports-active")}</TabsTrigger><TabsTrigger value="archived" disabled={working}>{t("reports-archived")}</TabsTrigger></TabsList>
+      <SectionSwitcher
+        value={libraryView}
+        onSwitch={setLibraryView}
+        label={t("reports-library-status")}
+        sections={[
+          { value: "active", label: t("reports-active"), disabled: working },
+          { value: "archived", label: t("reports-archived"), disabled: working },
+        ]}
+      >
         {(["active", "archived"] as const).map((view) => {
           const reports = dashboards.filter((asset) => asset.archived === (view === "archived"));
           return <TabsContent key={view} value={view} className="space-y-3">
@@ -233,11 +264,11 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
             </Card>)}
           </TabsContent>;
         })}
-      </Tabs>
+      </SectionSwitcher>
     </TabsContent>
     </>}
       </div>
-    </Tabs>
+    </SectionSwitcher>
     <Dialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open && !working) setDeleteTarget(null); }}>
       <DialogContent>
         <DialogHeader><DialogTitle>{t("reports-delete-title", { report: deleteTarget?.title ?? "" })}</DialogTitle><DialogDescription>{t("reports-delete-help")}</DialogDescription></DialogHeader>

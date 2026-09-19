@@ -11,10 +11,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { ChevronDown, Database, DatabaseBackup, FileArchive, HeartPulse, ServerCog, Upload, Workflow } from "lucide-react";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 
 type Health = {
   endpoint: string;
@@ -46,6 +47,7 @@ type Health = {
   database_user_can_create_database: boolean;
   database_default_tablespace: string;
 };
+type ServerTab = "health" | "databases" | "sqlx" | "pgbackrest" | "dumps";
 
 enum SearchIndexOperation {
   Upsert = 1,
@@ -163,7 +165,7 @@ function OperationCard({ operation }: { operation: Operation }) {
 
 export default function ServerPage() {
   const auth = useAuth();
-  const [tab, setTab] = useState("health");
+  const [tab, setTab] = useState<ServerTab>("health");
   const canManageServer = canManageBackup(auth.permissions);
   const [health, setHealth] = useState<Health | null>(null);
   const [operation, setOperation] = useState<Operation | null>(null);
@@ -361,37 +363,19 @@ export default function ServerPage() {
         </Alert>
       )}
 
-      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
-        <TabsList className="h-auto max-w-full flex-wrap">
-          <TabsTrigger value="health">
-            <HeartPulse />
-            {tr("server-category-health")}
-          </TabsTrigger>
-          {canManageServer && (
-            <TabsTrigger value="databases">
-              <Database />
-              {tr("server-category-databases")}
-            </TabsTrigger>
-          )}
-          {canManageServer && (
-            <TabsTrigger value="sqlx">
-              <Workflow />
-              {tr("server-category-sqlx")}
-            </TabsTrigger>
-          )}
-          {canManageServer && (
-            <TabsTrigger value="pgbackrest">
-              <DatabaseBackup />
-              {tr("server-category-pgbackrest")}
-            </TabsTrigger>
-          )}
-          {canManageServer && (
-            <TabsTrigger value="dumps">
-              <FileArchive />
-              {tr("server-category-dumps")}
-            </TabsTrigger>
-          )}
-        </TabsList>
+      <SectionSwitcher
+        value={tab}
+        onSwitch={setTab}
+        label={tr("nav-server")}
+        className="space-y-4"
+        sections={[
+          { value: "health", label: tr("server-category-health"), icon: <HeartPulse /> },
+          { value: "databases", label: tr("server-category-databases"), icon: <Database />, hidden: !canManageServer },
+          { value: "sqlx", label: tr("server-category-sqlx"), icon: <Workflow />, hidden: !canManageServer },
+          { value: "pgbackrest", label: tr("server-category-pgbackrest"), icon: <DatabaseBackup />, hidden: !canManageServer },
+          { value: "dumps", label: tr("server-category-dumps"), icon: <FileArchive />, hidden: !canManageServer },
+        ]}
+      >
 
         <TabsContent value="health">
           <Card>
@@ -921,7 +905,7 @@ export default function ServerPage() {
             </Card>
           </TabsContent>
         )}
-      </Tabs>
+      </SectionSwitcher>
     </div>
   );
 }

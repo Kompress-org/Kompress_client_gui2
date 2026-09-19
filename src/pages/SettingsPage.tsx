@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { applyResolvedTheme, applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
@@ -21,6 +21,7 @@ import { setLanguage, translate as tr, translateError, useTranslation } from "@/
 import { showErrorDialog } from "@/lib/errorDialog";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 
 const unsavedToastId = "settings-unsaved";
 const themeToastId = "settings-theme-preview";
@@ -466,22 +467,22 @@ export default function SettingsPage() {
         </Alert>
       )}
 
-      <Tabs
+      <SectionSwitcher
         value={activeTab}
-        onValueChange={(value) => {
-          const tab = settingsTabFromQuery(value);
-          setActiveTab(tab);
-          setSearchParams(tab === "appearance" ? {} : { tab });
+        onSwitch={(value) => {
+          setActiveTab(value);
+          setSearchParams(value === "appearance" ? {} : { tab: value });
         }}
+        label={t("settings-title")}
         className="w-full"
+        sections={[
+          { value: "appearance", label: t("settings-tab-appearance") },
+          { value: "record", label: t("settings-tab-record") },
+          { value: "connection", label: t("settings-tab-connection") },
+          { value: "language", label: t("settings-tab-language") },
+          { value: "account", label: t("settings-tab-account") },
+        ]}
       >
-        <TabsList className="h-auto max-w-full flex-wrap">
-          <TabsTrigger value="appearance">{t("settings-tab-appearance")}</TabsTrigger>
-          <TabsTrigger value="record">{t("settings-tab-record")}</TabsTrigger>
-          <TabsTrigger value="connection">{t("settings-tab-connection")}</TabsTrigger>
-          <TabsTrigger value="language">{t("settings-tab-language")}</TabsTrigger>
-          <TabsTrigger value="account">{t("settings-tab-account")}</TabsTrigger>
-        </TabsList>
 
         <TabsContent value="appearance" className="space-y-4">
           <Card>
@@ -859,7 +860,7 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
         </TabsContent>
-      </Tabs>
+      </SectionSwitcher>
     </div>
   );
 }

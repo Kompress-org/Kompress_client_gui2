@@ -5,7 +5,7 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,6 +18,7 @@ import { newDataset, newPanel, nextKey } from "@/lib/reporting/designer";
 import { completeDefinition, definitionText, EditorTab, newReport, parseDefinition, parsePanels, querySnapshots, queryUsed, renameQuery, temporaryAsset, SourceSection } from "@/lib/reporting/authoring";
 import { resultCsv } from "@/lib/reporting/runtime";
 import { inferColumns, restylePreview, queryKey as dataKey } from "@/lib/reporting/queryColumns";
+import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { ReportPanelView } from "./ReportPanelView";
 import { DatasetEditor } from "./DatasetEditor";
 import { DashboardEditor } from "./DashboardEditor";
@@ -214,8 +215,17 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         <div className="flex gap-2"><Button disabled={busy} onClick={applySource}>{t("reports-apply-definition")}</Button><Button variant="outline" disabled={busy} onClick={() => { if (confirmDiscardUnsavedChanges(true)) setSource(null); }}>{t("reports-discard-source")}</Button></div>
         </DialogContent>
       </Dialog>}
-        <Tabs value={tab} onValueChange={(value) => { const next = editorTabs.find((tab) => tab === value); if (next) setTab(next); }} className="min-w-0 gap-4">
-        <TabsList className="flex w-full flex-wrap justify-start sm:w-fit" aria-label={t("reports-report-settings")}>{editorTabs.map((value) => <TabsTrigger key={value} value={value} disabled={busy}>{t(`reports-step-${value}`)}</TabsTrigger>)}</TabsList>
+        <SectionSwitcher
+          value={tab}
+          onSwitch={setTab}
+          label={t("reports-report-settings")}
+          className="min-w-0 gap-4"
+          sections={editorTabs.map((value) => ({
+            value,
+            label: t(`reports-step-${value}`),
+            disabled: busy,
+          }))}
+        >
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">
         <TabsContent key={tab} value={tab}><Card className="py-4"><CardContent className="px-4"><fieldset disabled={busy || archived} className="min-w-0 space-y-4 disabled:opacity-70">
@@ -270,7 +280,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
           })}
         </section>
         </div>
-        </Tabs>
+        </SectionSwitcher>
       <div className="sticky bottom-0 z-20 space-y-2 rounded-lg border bg-background p-3 shadow-sm">
         {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
         {notice && <p className={uiText.help} role="status">{notice}</p>}

@@ -25,11 +25,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { AlertTriangle, CheckCircle2, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 
 type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reopen"; period: AccountingPeriod } | { kind: "approve" };
 type ReportMode = "trial" | "book" | "denomination";
@@ -273,10 +274,17 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
         {selectedPeriod ? <ProfileAccountingPeriod period={selectedPeriod} approved={approval.approved} /> : <span className="font-medium">{t("accounting-no-periods")}</span>}
         {posting && <Button variant="outline" onClick={() => openRecords(posting.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: activeTab })}>{t("accounting-open-postings-records")}</Button>}
       </div>
-      <Tabs value={activeTab} onValueChange={(value) => view(accountingView(value))}>
-        <TabsList className="flex w-full flex-wrap justify-start sm:w-fit" aria-label={t("accounting-title")}>
-          <TabsTrigger value="balances">{t("accounting-balances")}</TabsTrigger><TabsTrigger value="journal">{t("accounting-journal-title")}</TabsTrigger><TabsTrigger value="opening">{t("accounting-opening-balances")}</TabsTrigger><TabsTrigger value="periods">{t("accounting-periods-closing")}</TabsTrigger>
-        </TabsList>
+      <SectionSwitcher
+        value={activeTab}
+        onSwitch={(value) => view(accountingView(value))}
+        label={t("accounting-title")}
+        sections={[
+          { value: "balances", label: t("accounting-balances") },
+          { value: "journal", label: t("accounting-journal-title") },
+          { value: "opening", label: t("accounting-opening-balances") },
+          { value: "periods", label: t("accounting-periods-closing") },
+        ]}
+      >
         <TabsContent value="balances" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accounting-balances")}</h2><p className={uiText.help}>{t("accounting-balances-help")}</p></div>{catalog && <Button variant="outline" onClick={() => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "balances" })}>{t("accounting-open-catalog-records")}</Button>}</div>
           {selectedPeriod ? <>
@@ -313,7 +321,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
           </CardContent></Card>}
           <Card><CardHeader><CardTitle>{t("accounting-approval")}</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm">{approval.approved ? t("accounting-approved-detail", { user: approval.approved_by_user_id || "—", date: formatDateTime(approval.approved_at, language) }) : t("accounting-approval-help")}</p>{!approval.approved && !allPeriodsClosed && <p className={uiText.help}>{t("accounting-approve-disabled")}</p>}{canManage && !approval.approved && <Button variant="outline" disabled={busy || !allPeriodsClosed || !!error} onClick={() => setConfirmAction({ kind: "approve" })}>{t("accounting-approve")}</Button>}</CardContent></Card>
         </TabsContent>
-      </Tabs>
+      </SectionSwitcher>
     </>}
       <Dialog open={configureOpen} onOpenChange={(open) => !busy && setConfigureOpen(open)}>
         <DialogContent>

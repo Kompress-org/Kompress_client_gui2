@@ -4,7 +4,7 @@ import { api } from "@/api/tauri";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -20,6 +20,7 @@ import {
 } from "@/lib/forms/permissionExplain";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 
 const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
 const GRANT_ACTIONS = [...ACTIONS, "deny_read"] as const;
@@ -94,7 +95,8 @@ function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
 }
 
 export default function PermissionsPage() {
-  const [tab, setTab] = useState("roles");
+  type PermissionsTab = "roles" | "users" | "grants";
+  const [tab, setTab] = useState<PermissionsTab>("roles");
   const [roles, setRoles] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [userRoleDrafts, setUserRoleDrafts] = useState<Record<string, string>>({});
@@ -417,25 +419,20 @@ export default function PermissionsPage() {
         </Alert>
       )}
 
-      <Tabs
+      <SectionSwitcher
         value={tab}
-        onValueChange={(v) => {
-          setTab(v);
-          if (v === "grants" && selectedGrantsRole) loadGrants(selectedGrantsRole);
-          if (v !== "grants") loadPermissions();
+        onSwitch={(value) => {
+          setTab(value);
+          if (value === "grants" && selectedGrantsRole) loadGrants(selectedGrantsRole);
+          if (value !== "grants") loadPermissions();
         }}
+        label={tr("nav-permissions")}
+        sections={[
+          { value: "roles", label: tr("perm-tab-roles"), hidden: !canManageRoles, className: "whitespace-normal" },
+          { value: "users", label: tr("users-heading"), hidden: !canManageUsers, className: "whitespace-normal" },
+          { value: "grants", label: tr("gui-grants"), hidden: !canManageRoles, className: "whitespace-normal" },
+        ]}
       >
-        <TabsList className="h-auto max-w-full flex-wrap">
-          {canManageRoles && (
-            <TabsTrigger value="roles" className="whitespace-normal">{tr("perm-tab-roles")}</TabsTrigger>
-          )}
-          {canManageUsers && (
-            <TabsTrigger value="users" className="whitespace-normal">{tr("users-heading")}</TabsTrigger>
-          )}
-          {canManageRoles && (
-            <TabsTrigger value="grants" className="whitespace-normal">{tr("gui-grants")}</TabsTrigger>
-          )}
-        </TabsList>
 
         <TabsContent value="roles" className="space-y-4">
           <Card>
@@ -986,7 +983,7 @@ export default function PermissionsPage() {
             </Alert>
           )}
         </TabsContent>
-      </Tabs>
+      </SectionSwitcher>
     </div>
   );
 }

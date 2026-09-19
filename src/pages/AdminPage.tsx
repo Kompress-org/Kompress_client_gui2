@@ -5,7 +5,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { canManage, STRUCT_PROFILE } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { ModuleSettings } from "@/components/modules/ModuleSettings";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ShieldCheck, Database, Table2, Layers, Settings2, Users, ArrowRight, Globe, Wrench, Loader2, RefreshCw } from "lucide-react";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 
 // Port of `web/src/pages/admin/admin/state.rs` + `ui.rs` + `table_definition` overview
 // plus `web/src/pages/permissions/common` nav gates. Shows the admin console that
@@ -32,6 +33,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 
 type ProfileView = { label: string; scope: string; tableCount: number; global: boolean };
 type TableView = { name: string; dependsOn: string[]; rowDisplayColumns: string[]; tableKind: ManagedTableKind; global: boolean; ownerProfile: string };
+type AdminTab = "general" | "modules" | "maintenance";
 type ColumnView = { name: string; dataType: string; nullable: boolean; primaryKey: boolean; quantityLedger: boolean; system: boolean };
 
 function columnsForTable(detail: any): ColumnView[] {
@@ -53,7 +55,7 @@ function columnsForTable(detail: any): ColumnView[] {
 export default function AdminPage() {
   const nav = useNavigate();
   const location = useLocation();
-  const [tab, setTab] = useState(location.state?.tab === "modules" ? "modules" : "general");
+  const [tab, setTab] = useState<AdminTab>(location.state?.tab === "modules" ? "modules" : "general");
   const [searchParams] = useSearchParams();
   const auth = useAuth();
   const ws = useWorkspace();
@@ -343,12 +345,20 @@ export default function AdminPage() {
         }
       />
 
-      <Tabs value={tab} onValueChange={(value) => { if (tab === "modules" && !confirmDiscardUnsavedChanges()) return; setTab(value); }} className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="general">{tr("settings-general")}</TabsTrigger>
-          {canManage(auth.permissions, STRUCT_PROFILE) && <TabsTrigger value="modules">{tr("modules-defaults-title")}</TabsTrigger>}
-          <TabsTrigger value="maintenance">{tr("admin-maintenance")}</TabsTrigger>
-        </TabsList>
+      <SectionSwitcher
+        value={tab}
+        onSwitch={(value) => {
+          if (tab === "modules" && !confirmDiscardUnsavedChanges()) return;
+          setTab(value);
+        }}
+        label={tr("nav-admin")}
+        className="space-y-4"
+        sections={[
+          { value: "general", label: tr("settings-general") },
+          { value: "modules", label: tr("modules-defaults-title"), hidden: !canManage(auth.permissions, STRUCT_PROFILE) },
+          { value: "maintenance", label: tr("admin-maintenance") },
+        ]}
+      >
         {canManage(auth.permissions, STRUCT_PROFILE) && <TabsContent value="modules">
           <ModuleSettings scope={{ kind: "defaults" }} />
         </TabsContent>}
@@ -771,7 +781,7 @@ export default function AdminPage() {
         </Card>
       )}
         </TabsContent>
-      </Tabs>
+      </SectionSwitcher>
     </div>
   );
 }

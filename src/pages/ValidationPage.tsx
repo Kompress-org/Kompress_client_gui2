@@ -7,16 +7,18 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { uiText } from "@/lib/uiText";
+import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 
 export default function ValidationPage() {
   const ws = useWorkspace();
-  const [tab, setTab] = useState("field");
+  type ValidationTab = "field" | "rule" | "set";
+  const [tab, setTab] = useState<ValidationTab>("field");
   const [tables, setTables] = useState<string[]>([]);
   const [rules, setRuleOptions] = useState<string[]>([]);
   const [sets, setSets] = useState<string[]>([]);
@@ -226,18 +228,16 @@ export default function ValidationPage() {
         </Alert>
       )}
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="flex h-auto w-full flex-wrap justify-start">
-          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="field">
-            {tr("gui-field-validation")}
-          </TabsTrigger>
-          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="rule">
-            {tr("gui-reusable-rule")}
-          </TabsTrigger>
-          <TabsTrigger className="min-w-0 flex-1 whitespace-normal sm:flex-none" value="set">
-            {tr("gui-validation-set")}
-          </TabsTrigger>
-        </TabsList>
+      <SectionSwitcher
+        value={tab}
+        onSwitch={setTab}
+        label={tr("nav-validations")}
+        sections={[
+          { value: "field", label: tr("gui-field-validation"), className: "min-w-0 flex-1 whitespace-normal sm:flex-none" },
+          { value: "rule", label: tr("gui-reusable-rule"), className: "min-w-0 flex-1 whitespace-normal sm:flex-none" },
+          { value: "set", label: tr("gui-validation-set"), className: "min-w-0 flex-1 whitespace-normal sm:flex-none" },
+        ]}
+      >
 
         <TabsContent value="field" className="space-y-4">
           <Card>
@@ -407,7 +407,7 @@ export default function ValidationPage() {
             </CardContent>
           </Card>
         </TabsContent>
-      </Tabs>
+      </SectionSwitcher>
     </div>
   );
 }

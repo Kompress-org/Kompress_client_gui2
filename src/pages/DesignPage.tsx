@@ -14,7 +14,7 @@ import { canManage, STRUCT_TABLE } from "@/lib/authz";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -42,6 +42,7 @@ import { parseBlueprintDraft, type BlueprintCreatedTable, type BlueprintSource }
 import { useLocation, useNavigate } from "react-router-dom";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 
 type DetailColumn = {
   column_id: string;
@@ -1812,47 +1813,86 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         </Alert>
       )}
 
-      <Tabs value={visibleTab} onValueChange={changeTab}>
-        <TabsList className="h-auto max-w-full flex-wrap">
-          <TabsTrigger disabled={!profileSettings && !canManageTables} value="general">{tr("settings-general")}</TabsTrigger>
-          {!profileSettings && (<>
-          <TabsTrigger hidden={!hasColumnSettings} disabled={!canManageTables} value="columns" className="whitespace-normal">
-            <Columns3 />
-            {tr("admin-columns")}
-          </TabsTrigger>
-          <TabsTrigger hidden={!canReplaceDefinition && !canAddColumns} disabled={!canManageTables} value="physical" className="whitespace-nowrap">
-            <Columns3 />
-            {tr("physical-title")}
-          </TabsTrigger>
-          <TabsTrigger hidden={!hasPresentationSettings} disabled={!canManageTables} value="presentation" className="whitespace-normal">
-            <Wrench />
-            {tr("td-tab-presentation")}
-          </TabsTrigger>
-          <TabsTrigger hidden={!canSetDataEntry} value="data-entry">{tr("settings-data-entry")}</TabsTrigger>
-          <TabsTrigger hidden={!canSetIndexes} disabled={!canManageTables} value="indexes">{tr("settings-indexes")}</TabsTrigger>
-          <TabsTrigger disabled={!profileSettings && !canManageTables} value="history" className="whitespace-normal">
-            <History />
-            {tr("nav-history")}
-          </TabsTrigger>
-          </>)}
-          {profileSettings && (<>
-          <TabsTrigger value="modules">{tr("modules-title")}</TabsTrigger>
-          <TabsTrigger value="profile">{tr("settings-blueprints")}</TabsTrigger>
-          <TabsTrigger value="documents" className="whitespace-normal">
-            <FileText />
-            {tr("nav-documents")}
-          </TabsTrigger>
-          </>)}
-          <TabsTrigger
-            disabled={!profileSettings && !canManageTables}
-            hidden={!profileSettings && !canDeleteTable}
-            value="danger"
-            className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"
-          >
-            <Trash2 />
-            {tr("gui-danger-zone")}
-          </TabsTrigger>
-        </TabsList>
+      <SectionSwitcher
+        value={visibleTab}
+        onSwitch={changeTab}
+        label={profileSettings ? tr("nav-profile-settings") : tr("nav-design")}
+        sections={[
+          {
+            value: "general",
+            label: tr("settings-general"),
+            disabled: !profileSettings && !canManageTables,
+          },
+          {
+            value: "columns",
+            label: tr("admin-columns"),
+            icon: <Columns3 />,
+            hidden: profileSettings || !hasColumnSettings,
+            disabled: !canManageTables,
+            className: "whitespace-normal",
+          },
+          {
+            value: "physical",
+            label: tr("physical-title"),
+            icon: <Columns3 />,
+            hidden: profileSettings || !(canReplaceDefinition || canAddColumns),
+            disabled: !canManageTables,
+            className: "whitespace-nowrap",
+          },
+          {
+            value: "presentation",
+            label: tr("td-tab-presentation"),
+            icon: <Wrench />,
+            hidden: profileSettings || !hasPresentationSettings,
+            disabled: !canManageTables,
+            className: "whitespace-normal",
+          },
+          {
+            value: "data-entry",
+            label: tr("settings-data-entry"),
+            hidden: profileSettings || !canSetDataEntry,
+          },
+          {
+            value: "indexes",
+            label: tr("settings-indexes"),
+            hidden: profileSettings || !canSetIndexes,
+            disabled: !canManageTables,
+          },
+          {
+            value: "history",
+            label: tr("nav-history"),
+            icon: <History />,
+            hidden: profileSettings,
+            disabled: !profileSettings && !canManageTables,
+            className: "whitespace-normal",
+          },
+          {
+            value: "modules",
+            label: tr("modules-title"),
+            hidden: !profileSettings,
+          },
+          {
+            value: "profile",
+            label: tr("settings-blueprints"),
+            hidden: !profileSettings,
+          },
+          {
+            value: "documents",
+            label: tr("nav-documents"),
+            icon: <FileText />,
+            hidden: !profileSettings,
+            className: "whitespace-normal",
+          },
+          {
+            value: "danger",
+            label: tr("gui-danger-zone"),
+            icon: <Trash2 />,
+            hidden: !profileSettings && !canDeleteTable,
+            disabled: !profileSettings && !canManageTables,
+            className: "whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground",
+          },
+        ]}
+      >
 
         {profileSettings && <TabsContent value="modules">
           <ModuleSettings scope={moduleScope(profile)} onSaved={() => void load()} />
@@ -3115,7 +3155,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             </div>
           )}
         </TabsContent>
-      </Tabs>
+      </SectionSwitcher>
       <Dialog open={templateSetupSuccess !== null} onOpenChange={(open) => { if (!open) setTemplateSetupSuccess(null); }}>
         <DialogContent>
           <DialogHeader>
