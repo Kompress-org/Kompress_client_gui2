@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { uiText } from "@/lib/uiText";
+import { uiTable } from "@/lib/uiTable";
 
 export type TransferReview = {
   table: AccountingTable;
@@ -45,7 +46,7 @@ export function OpeningBalanceReview({ period, previous, opening, balances, tran
       : <Alert><AlertDescription>{t("accounting-root-no-opening")}</AlertDescription></Alert>}
     {previous?.status === PERIOD_OPEN && <Alert><AlertDescription>{t(generated ? "accounting-opening-source-reopened" : "accounting-opening-provisional-help")}</AlertDescription></Alert>}
     {balances.length > 0 && <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead className="text-right">{t("accounting-opening")}</TableHead></TableRow></TableHeader><TableBody>
-      {balances.map((row) => <TableRow key={`${row.account}:${row.currency}`}><TableCell>{row.account}</TableCell><TableCell className="text-right tabular-nums">{row.opening_balance} {row.currency}</TableCell></TableRow>)}
+      {balances.map((row) => <TableRow key={`${row.account}:${row.currency}`}><TableCell>{row.account}</TableCell><TableCell className={uiTable.numericCell}>{row.opening_balance} {row.currency}</TableCell></TableRow>)}
     </TableBody></Table></div>}
     <>
       {transfers.length === 0 && <Alert><AlertDescription className="space-y-2"><p>{t("accounting-transfer-setup-help")}</p>{onSetup && <Button variant="outline" onClick={onSetup}>{t("accounting-create-transfer-table")}</Button>}</AlertDescription></Alert>}
@@ -64,14 +65,14 @@ export function OpeningBalanceReview({ period, previous, opening, balances, tran
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{t("accounting-mappings")}</h3>{canOpenAssignments && <Button variant="outline" onClick={() => onAssignments()}>{t("accounting-edit-assignments-records")}</Button>}</div>
           {opening.mappings.length > 0 ? <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead>{t("accounting-source-account")}</TableHead><TableHead>{t("accounting-target-account")}</TableHead><TableHead className="text-right">{t("accounting-opening")}</TableHead><TableHead>{t("accounting-state")}</TableHead></TableRow></TableHeader><TableBody>
-            {opening.mappings.map((mapping) => <TableRow key={mapping.target_account}><TableCell>{mapping.source_profile_name} / {mapping.source_account}</TableCell><TableCell>{mapping.target_account}</TableCell><TableCell className="text-right tabular-nums">{mapping.opening_balance} {mapping.currency}</TableCell><TableCell><Badge variant="outline">{t(mapping.status === OPENING_FINAL ? "accounting-final" : "accounting-provisional")}</Badge></TableCell></TableRow>)}
+            {opening.mappings.map((mapping) => <TableRow key={mapping.target_account}><TableCell>{mapping.source_profile_name} / {mapping.source_account}</TableCell><TableCell>{mapping.target_account}</TableCell><TableCell className={uiTable.numericCell}>{mapping.opening_balance} {mapping.currency}</TableCell><TableCell><Badge variant="outline">{t(mapping.status === OPENING_FINAL ? "accounting-final" : "accounting-provisional")}</Badge></TableCell></TableRow>)}
           </TableBody></Table></div> : <p className={uiText.help}>{t("accounting-no-explicit-assignments")}</p>}
         </section>
         {(opening.unmapped_source_balances.length > 0 || opening.unmapped_source_denomination_balances.length > 0) && <section className="space-y-3">
           <h3 className="font-semibold">{t("accounting-unassigned-balances")}</h3>
           <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead>{t("accounting-source-account")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("common-actions")}</TableHead></TableRow></TableHeader><TableBody>
-            {opening.unmapped_source_balances.map((row) => <TableRow key={`${row.source_account}:${row.currency}`}><TableCell>{row.source_account}</TableCell><TableCell className="text-right tabular-nums">{row.unmapped_balance} {row.currency}</TableCell><TableCell>{canOpenAssignments && <Button variant="link" onClick={() => onAssignments(row.source_account)}>{t("accounting-resolve-records")}</Button>}</TableCell></TableRow>)}
-            {opening.unmapped_source_denomination_balances.map((row) => <TableRow key={`${row.source_account}:${row.denomination_currency}`}><TableCell>{row.source_account}</TableCell><TableCell className="text-right tabular-nums">{row.unmapped_quantity} {row.denomination_currency}</TableCell><TableCell>{canOpenAssignments && <Button variant="link" onClick={() => onAssignments(row.source_account)}>{t("accounting-resolve-records")}</Button>}</TableCell></TableRow>)}
+            {opening.unmapped_source_balances.map((row) => <TableRow key={`${row.source_account}:${row.currency}`}><TableCell>{row.source_account}</TableCell><TableCell className={uiTable.numericCell}>{row.unmapped_balance} {row.currency}</TableCell><TableCell>{canOpenAssignments && <Button variant="link" onClick={() => onAssignments(row.source_account)}>{t("accounting-resolve-records")}</Button>}</TableCell></TableRow>)}
+            {opening.unmapped_source_denomination_balances.map((row) => <TableRow key={`${row.source_account}:${row.denomination_currency}`}><TableCell>{row.source_account}</TableCell><TableCell className={uiTable.numericCell}>{row.unmapped_quantity} {row.denomination_currency}</TableCell><TableCell>{canOpenAssignments && <Button variant="link" onClick={() => onAssignments(row.source_account)}>{t("accounting-resolve-records")}</Button>}</TableCell></TableRow>)}
           </TableBody></Table></div>
         </section>}
       </>}

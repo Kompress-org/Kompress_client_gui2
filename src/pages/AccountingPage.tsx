@@ -28,6 +28,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertTriangle, CheckCircle2, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 import { uiText } from "@/lib/uiText";
+import { uiTable } from "@/lib/uiTable";
 import { PageHeader } from "@/components/layout/PageHeader";
 
 type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reopen"; period: AccountingPeriod } | { kind: "approve" };
@@ -263,7 +264,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
         title={t("accounting-title")}
         description={t("accounting-workspace-help")}
       />
-      <div className="flex items-end gap-2"><div className="grid gap-1"><Label htmlFor="accounting-profile">{t("accounting-profile")}</Label><Select value={profile} onValueChange={onProfile} disabled={busy}><SelectTrigger id="accounting-profile" className="w-60"><SelectValue /></SelectTrigger><SelectContent>{readableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent></Select></div><Button variant="outline" size="icon" disabled={loading || busy} aria-label={t("common-refresh")} onClick={() => setRevision((value) => value + 1)}><RefreshCw className="h-4 w-4" /></Button></div>
+      <div className="flex items-end gap-2"><div className="grid gap-1"><Label htmlFor="accounting-profile">{t("accounting-profile")}</Label><Select value={profile} onValueChange={onProfile} disabled={busy}><SelectTrigger id="accounting-profile" className="w-60"><SelectValue /></SelectTrigger><SelectContent>{readableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent></Select></div><Button variant="outline" size="icon" disabled={loading || busy} aria-label={t("common-refresh")} onClick={() => setRevision((value) => value + 1)}><RefreshCw /></Button></div>
     </div>
     {error && <Alert variant="destructive"><AlertTriangle className="h-4 w-4" /><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
     {notice && <Alert><CheckCircle2 className="h-4 w-4" /><AlertDescription className="flex items-center justify-between gap-2">{notice}<Button variant="ghost" size="xs" onClick={() => setNotice("")}>{t("common-dismiss")}</Button></AlertDescription></Alert>}
@@ -397,7 +398,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
               {t("common-cancel")}
             </Button>
             <Button disabled={busy || !periodFormValid} onClick={() => void configurePeriod()}>
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              {busy && <Loader2 className="animate-spin" />}
               {t("common-save")}
             </Button>
           </DialogFooter>
@@ -449,7 +450,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
               disabled={busy || (confirmAction?.kind === "close" && revaluationPreview === null)}
               onClick={() => void performConfirmedAction()}
             >
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              {busy && <Loader2 className="animate-spin" />}
               {confirmationCopy(confirmAction, profile, t).button}
             </Button>
           </DialogFooter>
@@ -516,7 +517,7 @@ function TrialTable({ report, locale, t, onAccount }: { onAccount: (account: str
                 <Button variant="link" className="h-auto p-0" onClick={() => onAccount(row.account)}>{row.account}</Button>
               </TableCell>
               {fields.map((field) => (
-                <TableCell key={field} className="text-right tabular-nums">
+                <TableCell key={field} className={uiTable.numericCell}>
                   {amount(row[field], report.currency, locale)}
                 </TableCell>
               ))}
@@ -526,7 +527,7 @@ function TrialTable({ report, locale, t, onAccount }: { onAccount: (account: str
             <TableRow className="border-t-2 bg-muted font-semibold">
               <TableCell>{t("common-total")}</TableCell>
               {fields.map((field) => (
-                <TableCell key={field} className="text-right tabular-nums">
+                <TableCell key={field} className={uiTable.numericCell}>
                   {amount(report.totals![field], report.currency, locale)}
                 </TableCell>
               ))}
@@ -556,16 +557,16 @@ function BookBalanceTable({ rows, locale, t, onAccount }: { onAccount: (account:
           {rows.map((row) => (
             <TableRow key={`${row.account}:${row.currency}`}>
               <TableCell><Button variant="link" className="h-auto p-0" onClick={() => onAccount(row.account)}>{row.account}</Button></TableCell>
-              <TableCell className="text-right tabular-nums">
+              <TableCell className={uiTable.numericCell}>
                 {amount(row.opening_balance, row.currency, locale)}
               </TableCell>
-              <TableCell className="text-right tabular-nums">
+              <TableCell className={uiTable.numericCell}>
                 {amount(row.period_debit, row.currency, locale)}
               </TableCell>
-              <TableCell className="text-right tabular-nums">
+              <TableCell className={uiTable.numericCell}>
                 {amount(row.period_credit, row.currency, locale)}
               </TableCell>
-              <TableCell className="text-right tabular-nums font-medium">
+              <TableCell className={`${uiTable.numericCell} font-medium`}>
                 {amount(row.closing_balance, row.currency, locale)}
               </TableCell>
             </TableRow>
@@ -596,16 +597,16 @@ function DenominationTable({ rows, locale, t, onAccount }: { onAccount: (account
             <TableRow key={`${row.account}:${row.denomination_currency}`}>
               <TableCell><Button variant="link" className="h-auto p-0" onClick={() => onAccount(row.account)}>{row.account}</Button></TableCell>
               <TableCell>{row.denomination_currency}</TableCell>
-              <TableCell className="text-right tabular-nums">
+              <TableCell className={uiTable.numericCell}>
                 {amount(row.opening_quantity, "", locale)}
               </TableCell>
-              <TableCell className="text-right tabular-nums">
+              <TableCell className={uiTable.numericCell}>
                 {amount(row.period_debit_quantity, "", locale)}
               </TableCell>
-              <TableCell className="text-right tabular-nums">
+              <TableCell className={uiTable.numericCell}>
                 {amount(row.period_credit_quantity, "", locale)}
               </TableCell>
-              <TableCell className="text-right tabular-nums font-medium">
+              <TableCell className={`${uiTable.numericCell} font-medium`}>
                 {amount(row.closing_quantity, "", locale)}
               </TableCell>
             </TableRow>

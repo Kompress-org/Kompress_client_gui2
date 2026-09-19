@@ -1711,7 +1711,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       </div>
                     </details>
                     <Button type="submit" disabled={!canAddColumn}>
-                      <Plus className="mr-2 h-4 w-4" />
+                      <Plus />
                       {tr("design-add-column-to-list")}
                     </Button>
                   </form>
@@ -1817,21 +1817,21 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           <TabsTrigger disabled={!profileSettings && !canManageTables} value="general">{tr("settings-general")}</TabsTrigger>
           {!profileSettings && (<>
           <TabsTrigger hidden={!hasColumnSettings} disabled={!canManageTables} value="columns" className="whitespace-normal">
-            <Columns3 className="mr-1 h-4 w-4" />
+            <Columns3 />
             {tr("admin-columns")}
           </TabsTrigger>
           <TabsTrigger hidden={!canReplaceDefinition && !canAddColumns} disabled={!canManageTables} value="physical" className="whitespace-nowrap">
-            <Columns3 className="mr-1 h-4 w-4" />
+            <Columns3 />
             {tr("physical-title")}
           </TabsTrigger>
           <TabsTrigger hidden={!hasPresentationSettings} disabled={!canManageTables} value="presentation" className="whitespace-normal">
-            <Wrench className="mr-1 h-4 w-4" />
+            <Wrench />
             {tr("td-tab-presentation")}
           </TabsTrigger>
           <TabsTrigger hidden={!canSetDataEntry} value="data-entry">{tr("settings-data-entry")}</TabsTrigger>
           <TabsTrigger hidden={!canSetIndexes} disabled={!canManageTables} value="indexes">{tr("settings-indexes")}</TabsTrigger>
           <TabsTrigger disabled={!profileSettings && !canManageTables} value="history" className="whitespace-normal">
-            <History className="mr-1 h-4 w-4" />
+            <History />
             {tr("nav-history")}
           </TabsTrigger>
           </>)}
@@ -1839,7 +1839,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           <TabsTrigger value="modules">{tr("modules-title")}</TabsTrigger>
           <TabsTrigger value="profile">{tr("settings-blueprints")}</TabsTrigger>
           <TabsTrigger value="documents" className="whitespace-normal">
-            <FileText className="mr-1 h-4 w-4" />
+            <FileText />
             {tr("nav-documents")}
           </TabsTrigger>
           </>)}
@@ -1849,7 +1849,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             value="danger"
             className="whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground"
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 />
             {tr("gui-danger-zone")}
           </TabsTrigger>
         </TabsList>
@@ -1912,7 +1912,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       disabled={busy || !canAdjustDefinition || !newTableName.trim() || newTableName.trim() === table}
                       onClick={() => applyDefinition("rename")}
                     >
-                      <Save className="mr-2 h-4 w-4" />
+                      <Save />
                       {busy ? tr("msg-applying") : tr("design-rename-table-button")}
                     </Button>
                   </div>
@@ -1937,7 +1937,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   disabled={busy || !table}
                   onClick={() => void exportBlueprint([table])}
                 >
-                  <Download className="h-4 w-4" />
+                  <Download />
                   {tr("blueprint-export-table", { table: table || tr("design-table-placeholder") })}
                 </Button>
                 {blueprintExportError && <Alert variant="destructive"><AlertDescription>{blueprintExportError}</AlertDescription></Alert>}
@@ -2077,7 +2077,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       disabled={busy || hasData || !canAdjustDefinition || !columns.some((column) => column.selected_for_removal)}
                       onClick={() => applyDefinition("remove")}
                     >
-                      <Trash2 className="mr-2 h-4 w-4" />
+                      <Trash2 />
                       {busy ? tr("msg-applying") : tr("design-remove-columns-button")}
                     </Button>
                   </div>
@@ -2175,7 +2175,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         onPointerDown={(event) => beginColumnDrag(event, String(index), (reorder) => {
                           setStaged((current) => reorder(current.map((_, position) => String(position))).map((id) => current[Number(id)]));
                         })}>
-                        <GripVertical className="h-4 w-4" />
+                        <GripVertical />
                       </Button>
                       <span className="min-w-0 flex-1 truncate text-sm font-semibold">{column.name}</span>
                       <span className="truncate text-xs text-muted-foreground">
@@ -2189,7 +2189,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         disabled={index === 0}
                         onClick={() => moveStagedColumn(index, -1)}
                       >
-                        <ArrowUp className="h-4 w-4" />
+                        <ArrowUp />
                       </Button>
                       <Button
                         size="icon"
@@ -2197,7 +2197,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         disabled={index === staged.length - 1}
                         onClick={() => moveStagedColumn(index, 1)}
                       >
-                        <ArrowDown className="h-4 w-4" />
+                        <ArrowDown />
                       </Button>
                       {projectionLinkFromColumn(column) && (
                         <Badge variant="secondary">{tr("column-flag-read-only")}</Badge>
@@ -2220,7 +2220,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       disabled={busy || !canAddColumns || staged.length === 0}
                       onClick={() => applyDefinition("add")}
                     >
-                      <Save className="mr-2 h-4 w-4" />
+                      <Save />
                       {busy ? tr("msg-applying") : tr("design-save-pending-changes")}
                     </Button>
                   </div>
@@ -2260,7 +2260,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     aria-label={tr("gui-presentation-drag-column")}
                     onPointerDown={(event) => beginColumnDrag(event, col.column_id)}
                   >
-                    <GripVertical className="h-4 w-4" />
+                    <GripVertical />
                   </Button>
                   <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[160px]">
                     {col.name}
@@ -2292,7 +2292,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       disabled={busy || idx === 0}
                       onClick={() => moveColumn(col.column_id, -1)}
                     >
-                      <ArrowUp className="h-4 w-4" />
+                      <ArrowUp />
                     </Button>
                     <Button
                       size="icon"
@@ -2300,7 +2300,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       disabled={busy || idx === presentationColumns.length - 1}
                       onClick={() => moveColumn(col.column_id, 1)}
                     >
-                      <ArrowDown className="h-4 w-4" />
+                      <ArrowDown />
                     </Button>
                   </div>
                   {canAliasOptions && col.option_value_aliases.length > 0 && (
@@ -2436,7 +2436,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             <CardContent className="space-y-4">
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" disabled={busy} onClick={() => void exportBlueprint([])}>
-                  <Download className="h-4 w-4" />
+                  <Download />
                   {tr("blueprint-export-profile")}
                 </Button>
 
@@ -2469,7 +2469,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     disabled={busy}
                     onClick={() => void chooseBlueprint()}
                   >
-                    <Upload className="h-4 w-4" />
+                    <Upload />
                     {tr("blueprint-choose-file")}
                   </Button>
                 </div>
@@ -2503,7 +2503,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               {blueprintSource && <div className="space-y-2">
                 <Button disabled={busy || blueprintCatalogLoading || !blueprintTarget.trim() || blueprintImportSuccess}
                   onClick={() => void importAllBlueprint()}>
-                  <Upload className="h-4 w-4" />
+                  <Upload />
                   {tr(blueprintImporting ? "blueprint-importing-all" : blueprintPlan?.target === blueprintTarget.trim() && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) ? "blueprint-apply-reviewed" : "blueprint-review-import")}
                 </Button>
                 <p className={uiText.help}>{tr("blueprint-import-all-hint")}</p>
@@ -2698,7 +2698,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   disabled={!canCopyTables}
                   onClick={doCopyTables}
                 >
-                  {!busy && !copyTargetLoading && <Copy className="h-4 w-4" />}
+                  {!busy && !copyTargetLoading && <Copy />}
                   {busy ? tr("msg-working") : copyTargetLoading ? tr("copy-checking-destination") : tr("copy-button", { count: copySelectedTables.length })}
                 </Button>
               </div>

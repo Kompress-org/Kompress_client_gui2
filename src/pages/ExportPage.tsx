@@ -144,7 +144,7 @@ export default function ExportPage() {
           </Label>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={busy} onClick={preview}>
-              <Eye className="mr-2 h-4 w-4" />
+              <Eye />
               {tr("gui-preview")}
             </Button>
             {hasPreview && previewTotalRows !== null && (
@@ -274,7 +274,7 @@ export default function ExportPage() {
                 className="min-w-0 flex-1 font-mono text-xs"
               />
               <Button disabled={busy} onClick={doExport} className="w-full sm:w-auto">
-                <Download className="mr-2 h-4 w-4" />
+                <Download />
                 {tr("nav-export")}
               </Button>
             </div>

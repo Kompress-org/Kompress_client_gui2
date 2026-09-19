@@ -364,30 +364,30 @@ export default function ServerPage() {
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList className="h-auto max-w-full flex-wrap">
           <TabsTrigger value="health">
-            <HeartPulse className="mr-1 h-4 w-4" />
+            <HeartPulse />
             {tr("server-category-health")}
           </TabsTrigger>
           {canManageServer && (
             <TabsTrigger value="databases">
-              <Database className="mr-1 h-4 w-4" />
+              <Database />
               {tr("server-category-databases")}
             </TabsTrigger>
           )}
           {canManageServer && (
             <TabsTrigger value="sqlx">
-              <Workflow className="mr-1 h-4 w-4" />
+              <Workflow />
               {tr("server-category-sqlx")}
             </TabsTrigger>
           )}
           {canManageServer && (
             <TabsTrigger value="pgbackrest">
-              <DatabaseBackup className="mr-1 h-4 w-4" />
+              <DatabaseBackup />
               {tr("server-category-pgbackrest")}
             </TabsTrigger>
           )}
           {canManageServer && (
             <TabsTrigger value="dumps">
-              <FileArchive className="mr-1 h-4 w-4" />
+              <FileArchive />
               {tr("server-category-dumps")}
             </TabsTrigger>
           )}
@@ -869,7 +869,7 @@ export default function ServerPage() {
                     disabled={restoreBusy || busy}
                     onClick={() => void chooseLocalDump()}
                   >
-                    <Upload className="mr-2 h-4 w-4" />
+                    <Upload />
                     {tr("server-copy-local-dump")}
                   </Button>
                 )

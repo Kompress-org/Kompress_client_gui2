@@ -154,7 +154,7 @@ export default function HomePage() {
               </div>
               <div className="flex flex-wrap justify-center gap-2">
                 <Button size="sm" variant="outline" onClick={loadProfiles}>
-                  <RefreshCw className="mr-2 h-4 w-4" />
+                  <RefreshCw />
                   {tr("gui-refresh")}
                 </Button>
                 <Button
@@ -164,7 +164,7 @@ export default function HomePage() {
                   }}
                 >
                   {tr("builder-create-table")}
-                  <ArrowRight className="ml-2 h-4 w-4" />
+                  <ArrowRight />
                 </Button>
               </div>
             </div>
@@ -201,10 +201,10 @@ export default function HomePage() {
                   }}
                 >
                   {tr("gui-open-tables")}
-                  <ArrowRight className="ml-2 h-4 w-4" />
+                  <ArrowRight />
                 </Button>
                 <Button variant="outline" onClick={loadProfiles}>
-                  <RefreshCw className="mr-2 h-4 w-4" />
+                  <RefreshCw />
                   {tr("gui-refresh")}
                 </Button>
               </div>
@@ -295,7 +295,7 @@ export default function HomePage() {
               }}
             >
               {tr("gui-go-to-tables")}
-              <ArrowRight className="ml-1 h-3 w-3" />
+              <ArrowRight />
             </Button>
           </CardContent>
         </Card>

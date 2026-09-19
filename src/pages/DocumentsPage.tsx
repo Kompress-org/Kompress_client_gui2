@@ -415,7 +415,7 @@ export default function DocumentsPage() {
                         onClick={()=>openDoc(id, version || undefined, version || undefined)}
                         className={`h-auto min-w-0 w-full justify-start rounded-none px-3 py-2.5 text-left ${isSelected?"bg-accent":""}`}
                       >
-                        <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
+                        <FileText className="text-muted-foreground shrink-0" />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">
                             {d.label ?? (invoiceNumber ? tr("documents-invoice-label", { number: invoiceNumber }) : tr("dynamic-document-id", { id }))}
@@ -431,7 +431,7 @@ export default function DocumentsPage() {
                               : ""}
                           </div>
                         </div>
-                        <Eye className="h-3 w-3 text-muted-foreground shrink-0" />
+                        <Eye className="text-muted-foreground shrink-0" />
                       </Button>
                     );
                   })}
@@ -469,7 +469,7 @@ export default function DocumentsPage() {
                     disabled={opening || !selectedVersion || selectedVersion <= 1}
                     onClick={() => openDoc(selectedId, (selectedVersion ?? 1) - 1, latestVersion ?? undefined)}
                   >
-                    <ChevronLeft className="h-4 w-4" />
+                    <ChevronLeft />
                   </Button>
                   <span className="min-w-14 text-center text-xs text-muted-foreground">
                     v
@@ -484,7 +484,7 @@ export default function DocumentsPage() {
                     disabled={opening || !selectedVersion || !latestVersion || selectedVersion >= latestVersion}
                     onClick={() => openDoc(selectedId, (selectedVersion ?? 0) + 1, latestVersion ?? undefined)}
                   >
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight />
                   </Button>
                 </div>
               )}
@@ -521,7 +521,7 @@ export default function DocumentsPage() {
                         {sourceTable}
                         {" #"}
                         {sourceId}
-                        <ExternalLink className="ml-1 h-3 w-3" />
+                        <ExternalLink />
                       </Button>
                     );
                   })}
@@ -557,11 +557,11 @@ export default function DocumentsPage() {
                 disabled={!selectedId || selectedVersion !== latestVersion || content === savedContent || opening}
                 onClick={saveAdjustment}
               >
-                <Save className="mr-2 h-4 w-4" />
+                <Save />
                 {tr("documents-save-adjustment")}
               </Button>
               <Button variant="outline" disabled={!selectedId || opening} onClick={saveSnapshot}>
-                <Download className="mr-2 h-4 w-4" />
+                <Download />
                 {tr("gui-export")}
               </Button>
               <Button
@@ -569,11 +569,11 @@ export default function DocumentsPage() {
                 disabled={!selectedId || opening || rendering}
                 onClick={renderArchivedPdf}
               >
-                <Eye className="mr-2 h-4 w-4" />
+                <Eye />
                 {rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf")}
               </Button>
               <Button variant="outline" disabled={!pdfBytes} onClick={savePdf}>
-                <FileDown className="mr-2 h-4 w-4" />
+                <FileDown />
                 {tr("print-invoice-save-pdf")}
               </Button>
               <span className="text-xs text-muted-foreground self-center ml-auto">

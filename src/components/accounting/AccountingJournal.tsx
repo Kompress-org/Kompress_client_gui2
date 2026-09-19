@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { uiText } from "@/lib/uiText";
+import { uiTable } from "@/lib/uiTable";
 
 type JournalFilter = "all" | "open" | "unbalanced" | "closed" | "closing";
 
@@ -109,7 +110,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
             {visible.slice(page * 25, (page + 1) * 25).map((journal) => <TableRow key={journal.journal_id} className={selected === journal.journal_id ? "bg-muted" : undefined}>
               <TableCell className="whitespace-nowrap">{formatTemporal(journal.period_start)} – {formatTemporal(journal.period_end)}</TableCell>
               <TableCell><Button variant="link" className="h-auto px-0" onClick={() => setSelected(journal.journal_id)}>{journal.journal_name}</Button></TableCell>
-              <TableCell>{journal.description}</TableCell><TableCell className="text-right tabular-nums">{journal.total_debit} {journal.currency}</TableCell><TableCell className="text-right tabular-nums">{journal.total_credit} {journal.currency}</TableCell>
+              <TableCell>{journal.description}</TableCell><TableCell className={uiTable.numericCell}>{journal.total_debit} {journal.currency}</TableCell><TableCell className={uiTable.numericCell}>{journal.total_credit} {journal.currency}</TableCell>
               <TableCell><Badge variant={!isBalanced(journal.balance) ? "destructive" : "outline"}>{t(journal.closed ? "accounting-closed" : isBalanced(journal.balance) ? "accounting-balanced-open" : "accounting-unbalanced")}</Badge></TableCell>
             </TableRow>)}
             {visible.length === 0 && <TableRow><TableCell colSpan={6} className="p-8 text-center text-muted-foreground">{t("accounting-no-journals")}</TableCell></TableRow>}
@@ -126,7 +127,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
         {!isBalanced(detail.balance) && <Alert variant="destructive"><AlertDescription>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</AlertDescription></Alert>}
         <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
           {detail.lines.map((line) => <TableRow key={line.id} className={account && accountContains(account, line.account) ? "bg-muted/50" : undefined}>
-            <TableCell>{line.account}</TableCell><TableCell>{line.side}</TableCell><TableCell className="text-right tabular-nums">{line.amount} {detail.currency}</TableCell>
+            <TableCell>{line.account}</TableCell><TableCell>{line.side}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>
             <TableCell>{line.sourceTableName && /^[1-9]\d*$/.test(line.sourceRecordId)
               ? <Button variant="link" className="h-auto px-0" disabled={!permitsTable(auth.permissions, profile, line.sourceTableName, "read")} onClick={() => onOpenRecords(detail.id, readableSources, { table: line.sourceTableName, id: line.sourceRecordId })}>{t("accounting-open-source", { table: line.sourceTableName, id: line.sourceRecordId })}</Button>
               : <span className={uiText.help}>{t("accounting-generated-entry")}</span>}</TableCell>

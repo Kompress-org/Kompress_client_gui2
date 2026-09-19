@@ -130,7 +130,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
         className="h-8 min-w-0 max-w-full shrink justify-center bg-muted/30 px-2 text-xs text-muted-foreground md:w-72 md:justify-start md:px-3"
         aria-label={tr("gui-open-command-palette")}
       >
-        <Search className="h-3.5 w-3.5" />
+        <Search />
         <span className="hidden md:inline">{tr("gui-search-commands")}</span>
         <kbd className="ml-auto hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[10px] lg:inline">
           {tr("gui-k")}
@@ -143,7 +143,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           <CommandGroup heading={tr("ui-go")}>
             {core.map((e) => (
               <CommandItem key={e.to} onSelect={() => go(e.to)}>
-                <e.icon className="mr-2 h-4 w-4" />
+                <e.icon  />
                 {e.label}
                 {e.to === "/record" && !selectedTable && (
                   <span className="ml-auto text-xs text-muted-foreground">{tr("gui-needs-table")}</span>
@@ -157,7 +157,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               <CommandGroup heading={tr("nav-data-reports")}>
                 {dataVisible.map((e) => (
                   <CommandItem key={e.to} onSelect={() => go(e.to)}>
-                    <e.icon className="mr-2 h-4 w-4" />
+                    <e.icon  />
                     {e.label}
                   </CommandItem>
                 ))}
@@ -170,7 +170,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               <CommandGroup heading={tr("nav-management")}>
                 {manageVisible.map((e) => (
                   <CommandItem key={e.to} onSelect={() => go(e.to)}>
-                    <e.icon className="mr-2 h-4 w-4" />
+                    <e.icon  />
                     {e.label}
                   </CommandItem>
                 ))}
@@ -180,7 +180,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           <CommandSeparator />
           <CommandGroup heading={tr("settings-tab-account")}>
             <CommandItem onSelect={() => go("/settings")}>
-              <Settings className="mr-2 h-4 w-4" />
+              <Settings />
               {" "}
               {tr("nav-settings")}
             </CommandItem>

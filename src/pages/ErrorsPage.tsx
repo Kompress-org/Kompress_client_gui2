@@ -259,7 +259,7 @@ export default function ErrorsPage() {
                 disabled={loading}
                 onClick={() => setReload((value) => value + 1)}
               >
-                <RefreshCw className="h-4 w-4" />
+                <RefreshCw />
                 {t("gui-refresh")}
               </Button>
             </div>

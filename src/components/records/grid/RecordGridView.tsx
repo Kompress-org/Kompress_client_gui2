@@ -583,7 +583,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="h-8">
-              <Columns3 className="h-3.5 w-3.5" />
+              <Columns3 />
               {" "}
               {tr("record-grid-columns")}
             </Button>
@@ -611,7 +611,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           className="h-8"
           onClick={() => setDensity((value) => value === "compact" ? "comfortable" : "compact")}
         >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <SlidersHorizontal />
           {" "}
           {density === "compact" ? tr("record-grid-compact") : tr("record-grid-comfortable")}
         </Button>
@@ -622,7 +622,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           disabled={loading || saving || !canInsert}
           title={!canInsert ? tr("record-permission-insert-required") : undefined}
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus />
           {" "}
           {tr("record-grid-new-row")}
         </Button>
@@ -697,7 +697,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             disabled={loading || saving || dirtyKeys.size > 0}
             onClick={() => void loadRows(query, true)}
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw />
             {" "}
             {tr("record-grid-refresh")}
           </Button>
@@ -708,7 +708,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             disabled={!selectedRow?.__id || dirtyKeys.size > 0}
             onClick={() => selectedRow?.__id && onOpenForm(selectedRow.__id)}
           >
-            <ExternalLink className="h-3.5 w-3.5" />
+            <ExternalLink />
             {" "}
             {tr("record-grid-open-form")}
           </Button>

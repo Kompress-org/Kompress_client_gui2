@@ -435,7 +435,7 @@ export default function PrintPage() {
                 variant="outline"
                 onClick={() => nav(`/documents?document=${encodeURIComponent(generatedDocumentId)}`)}
               >
-                <Archive className="mr-2 h-4 w-4" />
+                <Archive />
                 {tr("print-invoice-open-archive")}
               </Button>
             )}
@@ -549,7 +549,7 @@ export default function PrintPage() {
                   onClick={loadRecord}
                   disabled={loadingRecord || !selectedTemplate || !recordId.trim()}
                 >
-                  <FileJson className="mr-2 h-4 w-4" />
+                  <FileJson />
                   {loadingRecord ? tr("msg-loading") : tr("print-invoice-load-record")}
                 </Button>
               </div>
@@ -595,7 +595,7 @@ export default function PrintPage() {
               onClick={generateInvoice}
               disabled={!canGenerateInvoice}
             >
-              <FileCheck2 className="mr-2 h-4 w-4" />
+              <FileCheck2 />
               {generating ? tr("print-invoice-generating") : tr("print-invoice-generate")}
             </Button>
             <p className={uiText.hint}>{tr("print-invoice-generate-description")}</p>
@@ -616,7 +616,7 @@ export default function PrintPage() {
                 onClick={exportJson}
                 disabled={!invoiceJson}
               >
-                <Download className="mr-2 h-4 w-4" />
+                <Download />
                 {tr("print-invoice-export-json")}
               </Button>
             </div>
@@ -651,11 +651,11 @@ export default function PrintPage() {
                 onClick={renderPdf}
                 disabled={rendering || !selectedTemplate || !invoiceJson}
               >
-                <Eye className="mr-2 h-4 w-4" />
+                <Eye />
                 {rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf")}
               </Button>
               <Button variant="outline" onClick={savePdf} disabled={!pdfBytes}>
-                <FileDown className="mr-2 h-4 w-4" />
+                <FileDown />
                 {tr("print-invoice-save-pdf")}
               </Button>
               {compilerVersion && (

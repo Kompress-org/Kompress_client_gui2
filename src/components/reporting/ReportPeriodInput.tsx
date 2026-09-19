@@ -26,7 +26,7 @@ export function ReportPeriodInput({ period, filters, periods, loading, error, di
   useEffect(() => { if (range) setYear(range.start.slice(0, 4)); }, [range?.start]);
   useEffect(() => { setMonth(startValue.slice(0, 7)); }, [startValue]);
   const dateLabel = (value: string) => formatTemporal(value);
-  const arrow = (direction: -1 | 1, enabled: boolean, run: () => void) => <Button type="button" variant="outline" size="icon" disabled={disabled || !enabled} aria-label={t(direction === -1 ? "reports-period-previous" : "reports-period-next")} onClick={() => { onValidityChange(true); run(); }}>{direction === -1 ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}</Button>;
+  const arrow = (direction: -1 | 1, enabled: boolean, run: () => void) => <Button type="button" variant="outline" size="icon" disabled={disabled || !enabled} aria-label={t(direction === -1 ? "reports-period-previous" : "reports-period-next")} onClick={() => { onValidityChange(true); run(); }}>{direction === -1 ? <ChevronLeft /> : <ChevronRight />}</Button>;
   const attempt = (change: () => void) => {
     try { change(); setInputError(""); onValidityChange(true); }
     catch { setInputError(t("reports-invalid-date")); onValidityChange(false); }

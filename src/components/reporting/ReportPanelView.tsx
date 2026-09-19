@@ -122,9 +122,9 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
       </div>
       <div className="flex shrink-0 gap-1">
         {panel.kind !== PanelKind.Table && <Button size="icon" variant="ghost" onClick={() => setShowTable(!showTable)} title={t(table ? "reports-show-chart" : "reports-show-data")} aria-label={t(table ? "reports-show-chart" : "reports-show-data")}>
-          {table ? <BarChart3 className="size-4" /> : <Table2 className="size-4" />}
+          {table ? <BarChart3 /> : <Table2 />}
         </Button>}
-        {onExport && <Button size="icon" variant="ghost" onClick={onExport} disabled={!result} title={t("reports-export-data")} aria-label={t("reports-export-data")}><Download className="size-4" /></Button>}
+        {onExport && <Button size="icon" variant="ghost" onClick={onExport} disabled={!result} title={t("reports-export-data")} aria-label={t("reports-export-data")}><Download /></Button>}
       </div>
     </CardHeader>
     <CardContent className="min-h-0 flex-1 space-y-3 px-4">

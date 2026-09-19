@@ -221,13 +221,13 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
   return <div className="space-y-5">
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     {notice && <p role="status" className={uiText.help}>{notice}</p>}
-    {drillHistory.length > 0 && <Button variant="outline" disabled={busy || pending} onClick={() => { const previous = drillHistory[drillHistory.length - 1]; setSelection(previous); setDrillHistory((history) => history.slice(0, -1)); }}><ArrowLeft className="mr-2 size-4" />{t("reports-back-selection")}</Button>}
+    {drillHistory.length > 0 && <Button variant="outline" disabled={busy || pending} onClick={() => { const previous = drillHistory[drillHistory.length - 1]; setSelection(previous); setDrillHistory((history) => history.slice(0, -1)); }}><ArrowLeft />{t("reports-back-selection")}</Button>}
     <Card className="py-4"><CardContent className="px-4"><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); apply(); }}>
       <div className="flex flex-wrap items-end gap-4">
         {dashboard.period && <ReportPeriodInput key={`period:${filterGeneration}`} period={dashboard.period} filters={draft} periods={periods} loading={periodLoading} error={periodError} disabled={busy}
           onChange={(bindings) => update({ draft: mergeFilters(draft, bindings) })} onValidityChange={setPeriodValid} />}
         {primary.map(renderFilter)}
-        {secondary.length > 0 && <Button type="button" variant="outline" aria-expanded={moreFilters} aria-controls="report-more-filters" onClick={() => setMoreFilters(!moreFilters)}><SlidersHorizontal className="mr-2 size-4" />{t("reports-more-filters", { count: activeSecondary })}</Button>}
+        {secondary.length > 0 && <Button type="button" variant="outline" aria-expanded={moreFilters} aria-controls="report-more-filters" onClick={() => setMoreFilters(!moreFilters)}><SlidersHorizontal />{t("reports-more-filters", { count: activeSecondary })}</Button>}
         <Button type="submit" disabled={busy || Object.values(invalidFilters).some(Boolean) || !periodValid || !selectionValid(dashboard, draft) || !knownPeriod(draft)}>{t("reports-update-results")}</Button>
         {dashboard.filters.length > 0 && <Button type="button" variant="ghost" disabled={busy} onClick={resetFilters}>{t("reports-reset-filters")}</Button>}
       </div>
@@ -243,7 +243,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
         const lookup = parameter.lookup ? choices[parameter.lookup.dataset_id] : undefined;
         try { if (lookup?.status === "ready") options = lookupChoices(parameter, lookup.result); } catch { /* Keep the applied value visible if choices cannot load. */ }
         const label = values.map((value) => options.find((choice) => JSON.stringify(choice.value) === JSON.stringify(value))?.label ?? scalarText(value)).join(", ");
-        return <Badge key={parameter.key} variant="outline" className="max-w-full gap-2 whitespace-normal px-3 py-1"><span className="break-words">{parameter.label}: {label}</span>{!parameter.required && <Button type="button" variant="ghost" size="icon" className="size-5" disabled={busy} aria-label={t("reports-remove-filter-value", { filter: parameter.label })} onClick={() => update({ draft: mergeFilters(draft, [{ key: parameter.key, values: [] }]) })}><X className="size-3.5" /></Button>}</Badge>;
+        return <Badge key={parameter.key} variant="outline" className="max-w-full gap-2 whitespace-normal px-3 py-1"><span className="break-words">{parameter.label}: {label}</span>{!parameter.required && <Button type="button" variant="ghost" size="icon" className="size-5" disabled={busy} aria-label={t("reports-remove-filter-value", { filter: parameter.label })} onClick={() => update({ draft: mergeFilters(draft, [{ key: parameter.key, values: [] }]) })}><X /></Button>}</Badge>;
       })}</div>
     </div>
     {!preview && <EditorSection className="rounded-lg border px-4 py-3" title={<span className="flex items-center gap-2"><MoreHorizontal className="size-4" />{t("reports-more")}</span>}>

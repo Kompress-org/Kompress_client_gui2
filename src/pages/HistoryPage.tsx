@@ -172,7 +172,7 @@ export default function HistoryPage() {
                 setRows([]);
               }}
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw />
             </Button>
           </div>
           <p className="text-xs text-muted-foreground flex items-center gap-1">
@@ -257,7 +257,7 @@ export default function HistoryPage() {
                               disabled={!target}
                               onClick={()=>openVersion(r)}
                             >
-                              <Eye className="mr-1 h-3 w-3" />
+                              <Eye />
                               {tr("gui-open-version")}
                             </Button>
                           </TableCell>
@@ -365,7 +365,7 @@ export default function HistoryPage() {
                 <Collapsible>
                   <CollapsibleTrigger asChild>
                     <Button variant="ghost" size="sm">
-                      <ChevronDown className="mr-1 h-4 w-4" />
+                      <ChevronDown />
                       {tr("gui-raw-json-diagnostics")}
                     </Button>
                   </CollapsibleTrigger>

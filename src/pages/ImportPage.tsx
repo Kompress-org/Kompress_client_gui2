@@ -452,7 +452,7 @@ export default function ImportPage() {
               <Label>{tr("import-csv-file")}</Label>
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="button" variant="outline" onClick={() => void pickFile()} disabled={busy}>
-                  <Upload className="mr-2 h-4 w-4" />
+                  <Upload />
                   {tr("gui-browse")}
                 </Button>
                 {fileName && (
@@ -679,7 +679,7 @@ export default function ImportPage() {
                             disabled={chosen == null}
                             onClick={(event) => clearDestination(event, destination.key)}
                           >
-                            <X className="h-3.5 w-3.5" />
+                            <X />
                           </Button>
                           <div id={`import-options-${destination.key}`} hidden={!expanded} className={`col-span-4 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ${expanded ? "flex" : "hidden"}`} onClick={(event) => event.stopPropagation()}>
                             <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs" title={tr("import-use-default-value")}>
@@ -816,11 +816,11 @@ export default function ImportPage() {
               </details>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="secondary" onClick={() => void downloadPrepared()}>
-                  <Download className="mr-2 h-4 w-4" />
+                  <Download />
                   {tr("import-download-prepared")}
                 </Button>
                 <Button onClick={() => void startImport()} disabled={busy || progress?.status === "running"}>
-                  <Upload className="mr-2 h-4 w-4" />
+                  <Upload />
                   {tr("import-import-rows")}
                 </Button>
               </div>

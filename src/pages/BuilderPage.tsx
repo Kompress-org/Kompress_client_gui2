@@ -860,7 +860,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                         return a;
                       })}
                     >
-                      <ArrowUp className="h-4 w-4" />
+                      <ArrowUp />
                     </Button>
                     <Button
                       size="icon-xs"
@@ -873,7 +873,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                         return a;
                       })}
                     >
-                      <ArrowDown className="h-4 w-4" />
+                      <ArrowDown />
                     </Button>
                     <Button size="xs" variant="ghost" onClick={() => removeColumn(idx)}>
                       {tr("common-remove")}

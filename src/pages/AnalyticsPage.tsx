@@ -388,7 +388,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
                     variant="ghost"
                     className="h-auto w-full flex-wrap justify-start whitespace-normal rounded-b-none px-3 py-2 text-left text-sm font-medium"
                   >
-                    <Sparkles className="h-4 w-4 shrink-0" />
+                    <Sparkles className="shrink-0" />
                     {" "}
                     {tr("msg-llm-context")}
                     <span className="text-xs font-normal text-muted-foreground">
@@ -416,12 +416,12 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
                   >
                     {copied ? (
                       <>
-                        <Check className="mr-2 h-4 w-4" />
+                        <Check />
                         {tr("analytics-copied")}
                       </>
                     ) : (
                       <>
-                        <Copy className="mr-2 h-4 w-4" />
+                        <Copy />
                         {tr("analytics-copy-context")}
                       </>
                     )}

@@ -139,7 +139,7 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
             }
           }}
         >
-          <Settings className="h-3.5 w-3.5" />
+          <Settings />
         </Button>
       </div>
     );
@@ -211,7 +211,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground", !collapsed && "ml-auto")}
           onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}
         >
-          {variant === "drawer" ? <X className="h-4 w-4" />: collapsed ?<PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+          {variant === "drawer" ? <X />: collapsed ?<PanelLeftOpen /> : <PanelLeftClose />}
         </Button>
       </div>
 
@@ -230,11 +230,11 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
               onClick={toggleMoreOpen}
               className="h-7 w-full justify-start px-3 py-0 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
             >
-              <Ellipsis className="h-3 w-3" />
+              <Ellipsis />
               {" "}
               {t("nav-workspace")}
               {" "}
-              {moreOpen ? <ChevronsUp className="ml-auto h-3 w-3" /> : <ChevronsDown className="ml-auto h-3 w-3" />}
+              {moreOpen ? <ChevronsUp className="ml-auto" /> : <ChevronsDown className="ml-auto" />}
             </Button>
             {moreOpen && (
               <nav className="mt-0.5 space-y-0.5">
@@ -292,7 +292,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
                     <div className="truncate text-sm font-medium leading-none">{auth.username}</div>
                     <div className="truncate text-xs opacity-60">{auth.role}</div>
                   </div>
-                  <ChevronDown className="ml-auto h-4 w-4 opacity-60" />
+                  <ChevronDown className="ml-auto opacity-60" />
                 </>
               )}
             </Button>
@@ -308,7 +308,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
                 }
               }}
             >
-              <Settings className="mr-2 h-4 w-4" />
+              <Settings />
               {t("nav-settings")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -325,7 +325,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
                 onClose?.();
               }}
             >
-              <LogOut className="mr-2 h-4 w-4" />
+              <LogOut />
               {t("nav-sign-out")}
             </DropdownMenuItem>
           </DropdownMenuContent>

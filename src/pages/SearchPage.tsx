@@ -322,12 +322,12 @@ export default function SearchPage() {
           </div>
           <div className="flex gap-1">
             <Button variant="outline" size="sm" disabled={loading || offset === 0} onClick={handlePrevPage}>
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft />
               {tr("gui-prev")}
             </Button>
             <Button variant="outline" size="sm" disabled={loading || !hasMore} onClick={handleLoadMore}>
               {tr("gui-more")}
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight />
             </Button>
           </div>
         </CardHeader>
@@ -392,7 +392,7 @@ export default function SearchPage() {
                         disabled={r.validation === "validating"}
                         onClick={() => openResult(r)}
                       >
-                        <ExternalLink className="mr-1 h-3 w-3" />
+                        <ExternalLink />
                         {" "}
                         {r.validation === "validating"
                           ? tr("msg-validating")
@@ -461,7 +461,7 @@ export default function SearchPage() {
                               disabled={r.validation === "validating"}
                               onClick={() => openResult(r)}
                             >
-                              <ExternalLink className="mr-1 h-3 w-3" />
+                              <ExternalLink />
                               {" "}
                               {r.validation === "validating"
                                 ? tr("msg-checking")

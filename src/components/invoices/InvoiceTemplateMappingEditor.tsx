@@ -275,7 +275,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                             disabled={props.busy || (!mapped && !binding.accountingRole)}
                             onClick={() => selectFieldSource(binding.fieldPath, "__unassigned__")}
                           >
-                            <X className="h-3.5 w-3.5" />
+                            <X />
                           </Button>
                         </div>
                       );

@@ -514,7 +514,7 @@ export default function AdminPage() {
                   onClick={() => selectedTable && nav("/record")}
                 >
                   {tr("gui-open-record")}
-                  <ArrowRight className="ml-1 h-3 w-3" />
+                  <ArrowRight />
                 </Button>
                 <Button
                   size="sm"
@@ -653,7 +653,7 @@ export default function AdminPage() {
                   disabled={!selectedTable || !selectedProfile || !caps.canImport}
                   onClick={() => nav("/import")}
                 >
-                  <Users className="mr-1 h-3 w-3" />
+                  <Users />
                   {tr("nav-import")}
                 </Button>
                 <Button
@@ -756,11 +756,11 @@ export default function AdminPage() {
                     disabled={reindexBusy !== null || !reindexTable}
                     onClick={() => void runReindex("table")}
                   >
-                    {reindexBusy === "table" && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {reindexBusy === "table" && <Loader2 className="animate-spin" />}
                     {tr("admin-reindex-whole-table")}
                   </Button>
                   <Button disabled={reindexBusy !== null} onClick={() => void runReindex("profile")}>
-                    {reindexBusy === "profile" && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {reindexBusy === "profile" && <Loader2 className="animate-spin" />}
                     {tr("admin-reindex-whole-profile")}
                   </Button>
                 </div>

@@ -18,6 +18,7 @@ import { Table2, Database, SearchX, RefreshCw, Eye, ExternalLink, Settings2 } fr
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
 import { uiText } from "@/lib/uiText";
+import { uiTable } from "@/lib/uiTable";
 import { PageHeader } from "@/components/layout/PageHeader";
 
 const SHOW_SYSTEM_KEY = "ui:tablesShowSystem";
@@ -370,16 +371,16 @@ export default function TablesPage() {
                             onClick={() => openInspection(t, "settings")}
                             title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}
                           >
-                            <Settings2 className="mr-1 h-3.5 w-3.5" />
+                            <Settings2 />
                             {" "}
                             {tr("nav-settings")}
                           </Button>
                           <Button className="w-full" size="sm" variant="secondary" onClick={() => openInspection(t)}>
-                            <Eye className="mr-1 h-3 w-3" />
+                            <Eye />
                             {tr("gui-inspect")}
                           </Button>
                           <Button className="w-full" size="sm" onClick={() => openRecord(t)}>
-                            <ExternalLink className="mr-1 h-3 w-3" />
+                            <ExternalLink />
                             {tr("gui-open")}
                           </Button>
                         </div>
@@ -424,7 +425,7 @@ export default function TablesPage() {
                             <TableCell className="break-all text-muted-foreground text-xs whitespace-normal">
                               {profile}
                             </TableCell>
-                            <TableCell className="text-right tabular-nums">
+                            <TableCell className={uiTable.numericCell}>
                               {renderRowCount(profile, name)}
                             </TableCell>
                             <TableCell className="text-right">
@@ -435,16 +436,16 @@ export default function TablesPage() {
                                   onClick={() => openInspection(t, "settings")}
                                   title={tr("gui-configure-how-this-table-behaves-in-record-carry-rules")}
                                 >
-                                  <Settings2 className="mr-1 h-3.5 w-3.5" />
+                                  <Settings2 />
                                   {" "}
                                   {tr("nav-settings")}
                                 </Button>
                                 <Button size="sm" variant="secondary" onClick={() => openInspection(t)}>
-                                  <Eye className="mr-1 h-3 w-3" />
+                                  <Eye />
                                   {tr("gui-inspect")}
                                 </Button>
                                 <Button size="sm" onClick={() => openRecord(t)}>
-                                  <ExternalLink className="mr-1 h-3 w-3" />
+                                  <ExternalLink />
                                   {tr("gui-open")}
                                 </Button>
                               </div>

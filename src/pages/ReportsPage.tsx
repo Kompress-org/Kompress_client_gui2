@@ -176,7 +176,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
         <ChoiceField className="w-full sm:w-60" label={t("reports-profile")} value={profile} disabled={working} onChange={([value]) => { if (leaveDesigner()) { setParams({}); useWorkspace.getState().setSelectedProfile(value); } }}>
           <ChoiceOption value="">{t("reports-choose-profile")}</ChoiceOption>{profiles.map((profile) => <ChoiceOption key={profile} value={profile}>{profile}</ChoiceOption>)}
         </ChoiceField>
-        {reportId && parent && typeof parent.title === "string" && <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft className="mr-2 size-4" />{t("reports-back-report", { report: parent.title })}</Button>}
+        {reportId && parent && typeof parent.title === "string" && <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft />{t("reports-back-report", { report: parent.title })}</Button>}
         {reportId && <Button variant="ghost" onClick={() => { if (leaveDesigner()) { setParams({}); setLibraryRefresh((value) => value + 1); } }}>{t("reports-back-library")}</Button>}
         {!tool && (current
           ? <Button variant="outline" onClick={() => setParams({ tool: "design", edit: current.summary.id })}>{t("reports-edit-report")}</Button>
@@ -187,11 +187,11 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     </div>
     <Tabs value={section} onValueChange={changeSection} className="gap-4">
       <TabsList className="flex w-full flex-wrap justify-start sm:w-fit" aria-label={t("reports-title")}>
-        <TabsTrigger value="library" disabled={working}><BarChart3 className="size-4" />{t("reports-nav-library")}</TabsTrigger>
+        <TabsTrigger value="library" disabled={working}><BarChart3 />{t("reports-nav-library")}</TabsTrigger>
         <TabsTrigger value="view" disabled={working || !reportId}>{t("reports-nav-view")}</TabsTrigger>
-        <TabsTrigger value="design" disabled={working}><Pencil className="size-4" />{t("reports-nav-design")}</TabsTrigger>
-        <TabsTrigger value="import" disabled={working}><FileInput className="size-4" />{t("reports-nav-import")}</TabsTrigger>
-        <TabsTrigger value="sql" disabled={working}><SquareTerminal className="size-4" />{t("reports-nav-sql")}</TabsTrigger>
+        <TabsTrigger value="design" disabled={working}><Pencil />{t("reports-nav-design")}</TabsTrigger>
+        <TabsTrigger value="import" disabled={working}><FileInput />{t("reports-nav-import")}</TabsTrigger>
+        <TabsTrigger value="sql" disabled={working}><SquareTerminal />{t("reports-nav-sql")}</TabsTrigger>
       </TabsList>
       <div className="space-y-4">
       {section !== "view" && <p className="max-w-3xl text-sm text-muted-foreground">{t(`reports-nav-${section}-help`)}</p>}
@@ -200,7 +200,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     <TabsContent value="design"><ReportDesigner key={params.get("edit") ?? temporary?.key ?? "new"} profile={profile} initialAssetId={params.get("edit") ?? ""} initialDefinition={temporary?.definition} canPublish={canManage} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /></TabsContent>
     <TabsContent value="import"><Card className="max-w-2xl">
       <CardHeader><CardTitle className="flex items-center gap-2"><FileInput className="size-5" />{t("reports-import-heading")}</CardTitle><CardDescription>{t("reports-import-help")}</CardDescription></CardHeader>
-      <CardContent className="space-y-4"><Button disabled={working} onClick={() => void importDefinition()}><FileInput className="mr-2 size-4" />{t(working ? "reports-author-working" : "reports-import-choose-file")}</Button><p className={uiText.help}>{t("reports-import-next")}</p></CardContent>
+      <CardContent className="space-y-4"><Button disabled={working} onClick={() => void importDefinition()}><FileInput />{t(working ? "reports-author-working" : "reports-import-choose-file")}</Button><p className={uiText.help}>{t("reports-import-next")}</p></CardContent>
     </Card></TabsContent>
     <TabsContent value="sql"><AnalyticsPage profile={profile} /></TabsContent>
     <TabsContent value="view" className="space-y-4">
@@ -222,7 +222,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
                 <div className="min-w-0 flex-1"><h2 className="font-medium break-words">{asset.title}</h2><p className={uiText.help}>{t(asset.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.published_version })}</p>{asset.description && <p className="line-clamp-2 text-sm text-muted-foreground">{asset.description}</p>}</div>
                 <div className="flex items-center gap-2">
                   {!asset.archived && asset.published_version > 0 && <Button variant="outline" disabled={working} onClick={() => setParams({ report: asset.id })}>{t("reports-open-dashboard")}</Button>}
-                  {asset.can_edit && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" disabled={working} aria-label={t("reports-row-actions", { report: asset.title })}><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
+                  {asset.can_edit && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" disabled={working} aria-label={t("reports-row-actions", { report: asset.title })}><MoreHorizontal /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
                     {!asset.archived && <DropdownMenuItem onSelect={() => { setTemporary(null); setParams({ tool: "design", edit: asset.id }); }}>{t("reports-edit-report")}</DropdownMenuItem>}
                     <DropdownMenuItem onSelect={() => exportReport(asset)}>{t("reports-export-definition")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => archiveReport(asset)}>{t(asset.archived ? "reports-restore" : "reports-archive")}</DropdownMenuItem>

@@ -47,7 +47,7 @@ export function PhysicalDefinitionEditor({ rows, original, disabled, dirty, drag
               className="touch-none cursor-grab active:cursor-grabbing"
               title={tr("gui-presentation-drag-column")} aria-label={tr("gui-presentation-drag-column")}
               onPointerDown={(event) => onDrag(event, row.key)}>
-              <GripVertical className="h-4 w-4" />
+              <GripVertical />
             </Button>
             <span className="w-6 text-xs text-muted-foreground">{index + 1}</span>
             <span className="min-w-0 flex-1 break-words font-medium">{row.column.name}</span>
@@ -57,11 +57,11 @@ export function PhysicalDefinitionEditor({ rows, original, disabled, dirty, drag
             {row.kind === "new" && <Badge variant="secondary"><Plus className="mr-1 h-3 w-3" />{tr("physical-new-column")}</Badge>}
             <Button size="icon" variant="ghost" disabled={disabled || index === 0}
               aria-label={tr("physical-move-up", { name: row.column.name })} onClick={() => move(index, -1)}>
-              <ArrowUp className="h-4 w-4" />
+              <ArrowUp />
             </Button>
             <Button size="icon" variant="ghost" disabled={disabled || index === rows.length - 1}
               aria-label={tr("physical-move-down", { name: row.column.name })} onClick={() => move(index, 1)}>
-              <ArrowDown className="h-4 w-4" />
+              <ArrowDown />
             </Button>
             <Button size="sm" variant="ghost" disabled={disabled || (row.kind === "existing" && !row.column.removable)}
               aria-label={tr("physical-remove-column", { name: row.column.name })}
@@ -83,7 +83,7 @@ export function PhysicalDefinitionEditor({ rows, original, disabled, dirty, drag
         <p className={uiText.hint}>{tr("physical-dependency-hint")}</p>
         <div className="flex justify-end gap-2 border-t pt-3">
           <Button variant="outline" disabled={disabled || !dirty} onClick={onReset}>{tr("td-order-reset")}</Button>
-          <Button disabled={disabled || !dirty} onClick={onSave}><Save className="mr-2 h-4 w-4" />{tr("physical-save")}</Button>
+          <Button disabled={disabled || !dirty} onClick={onSave}><Save />{tr("physical-save")}</Button>
         </div>
       </CardContent>
     </Card>

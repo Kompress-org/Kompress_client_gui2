@@ -57,6 +57,7 @@ import { PERIOD_OPEN } from "@/lib/accounting";
 import { accountingTables, postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
 import { tableCapabilities } from "@/lib/authz";
 import { uiText } from "@/lib/uiText";
+import { uiTable } from "@/lib/uiTable";
 
 const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
@@ -1595,7 +1596,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             onClick={() => leaveRecord("/tables")}
             aria-label={tr("gui-back-to-tables")}
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft />
           </Button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold tracking-tight">{table}</h1>
@@ -1686,7 +1687,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   return (
     <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
       {accountingTools}
-      {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="outline" onClick={() => leaveRecord(-1)}><ArrowLeft className="mr-2 size-4" />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
+      {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="outline" onClick={() => leaveRecord(-1)}><ArrowLeft />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
       <div className={`sticky top-10 z-20 mx-auto rounded-lg border bg-card/95 px-3 py-1.5 shadow-sm backdrop-blur ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
         <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto">
           <Button
@@ -1698,7 +1699,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             onClick={() => leaveRecord("/tables")}
             aria-label={tr("gui-back-to-tables")}
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft />
           </Button>
           <div className="mr-1 flex min-w-0 max-w-64 flex-1 items-baseline gap-2">
             <h1 className="min-w-0 truncate text-base font-semibold tracking-tight">{titleText}</h1>
@@ -1713,7 +1714,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             disabled={previousRecordDisabled}
             onClick={() => handlePrevNext(-1)}
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
+            <ArrowLeft />
             {" "}
             <span className="hidden sm:inline ml-1">{tr("gui-prev")}</span>
           </Button>
@@ -1728,7 +1729,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           >
             <span className="hidden sm:inline mr-1">{tr("gui-next")}</span>
             {" "}
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight />
           </Button>
           <Button
             type="button"
@@ -1741,7 +1742,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             aria-label={tr("record-search-current-table")}
             title={tr("record-search-current-table")}
           >
-            <Search className="h-3.5 w-3.5" />
+            <Search />
           </Button>
           <span className="w-28 shrink-0 truncate px-1 text-center font-mono text-xs text-muted-foreground tabular-nums"
             title={recordFilter ? filterPositionText : positionText}>
@@ -2388,7 +2389,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                         title={ledgerFullscreen ? tr("record-ledger-exit-fullscreen") : tr("record-ledger-fullscreen")}
                         onClick={() => setLedgerFullscreen((open) => !open)}
                       >
-                        {ledgerFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                        {ledgerFullscreen ? <Minimize2 /> : <Maximize2 />}
                       </Button>
                     </div>
                   </div>
@@ -2446,7 +2447,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                               const foreignCurrency = !!line.originalCurrency
                               && line.originalCurrency.toUpperCase() !== journalPreview.currency.toUpperCase();
                               const amount = (
-                                <div className="whitespace-nowrap text-right tabular-nums">
+                                <div className={`whitespace-nowrap ${uiTable.numericCell}`}>
                                   <div className="font-medium">{line.amount}</div>
                                   {foreignCurrency && (
                                     <div className="text-[10px] text-muted-foreground">

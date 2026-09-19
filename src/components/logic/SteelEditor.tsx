@@ -209,7 +209,7 @@ export function SteelEditor(props: SteelEditorProps) {
         <div className="flex items-center gap-3">
           <span className={uiText.hint}>{tr("msg-complete-with")} <kbd className="rounded border bg-muted px-1 font-mono">{tr("msg-ctrl-space")}</kbd></span>
           <Button type="button" variant="ghost" size="sm" aria-pressed={expanded} aria-controls={editorId} onClick={() => setExpanded((current) => !current)}>
-            {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            {expanded ? <Minimize2 /> : <Maximize2 />}
             {tr(expanded ? "steel-editor-collapse" : "steel-editor-expand")}
           </Button>
         </div>
