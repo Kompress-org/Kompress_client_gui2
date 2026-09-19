@@ -1,7 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 type RefreshButtonProps = {
   label: string;
@@ -13,18 +12,26 @@ type RefreshButtonProps = {
 
 export function RefreshButton({ label, loading, disabled = false, className, onRefresh }: RefreshButtonProps) {
   const [pending, setPending] = useState(false);
+  const [spinning, setSpinning] = useState(false);
+  const busyRef = useRef(false);
   const busy = loading || pending;
+
+  useEffect(() => {
+    busyRef.current = busy;
+    if (busy) setSpinning(true);
+  }, [busy]);
 
   return (
     <Button
       type="button"
       variant="outline"
-      aria-busy={busy}
-      disabled={disabled || busy}
+      aria-busy={busy || spinning}
+      disabled={disabled || busy || spinning}
       className={className}
       onClick={async () => {
-        if (busy) return;
+        if (busy || spinning) return;
         setPending(true);
+        setSpinning(true);
         try {
           await onRefresh();
         } finally {
@@ -32,7 +39,17 @@ export function RefreshButton({ label, loading, disabled = false, className, onR
         }
       }}
     >
-      <RefreshCw aria-hidden className={cn("size-4", busy && "animate-spin")} />
+      <RefreshCw
+        aria-hidden
+        className="size-4 refresh-icon-spin"
+        style={{ animationPlayState: spinning ? "running" : "paused" }}
+        onAnimationIteration={(event) => {
+          if (!busyRef.current) {
+            event.currentTarget.style.animationPlayState = "paused";
+            setSpinning(false);
+          }
+        }}
+      />
       {label}
     </Button>
   );

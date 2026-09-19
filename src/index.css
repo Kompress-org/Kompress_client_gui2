@@ -424,3 +424,17 @@ html {
   box-shadow: 0 24px 80px color-mix(in srgb, var(--overlay) 28%, transparent);
   overflow: hidden;
 }
+
+@keyframes refresh-icon-half-turn {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(180deg);
+  }
+}
+
+.refresh-icon-spin {
+  animation: refresh-icon-half-turn 400ms linear infinite;
+}
