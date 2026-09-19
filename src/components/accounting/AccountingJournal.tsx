@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
 import { RefreshButton } from "@/components/layout/RefreshButton";
+import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
 type JournalFilter = "all" | "open" | "unbalanced" | "closed" | "closing";
 
@@ -105,7 +106,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
     </div>
     {filter === "closing" && <p className={uiText.help}>{t("accounting-through-end", { date: formatTemporal(period?.period_end ?? "—") })}</p>}
     {accountError ? <ErrorAlert>{accountError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={accountLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>
-      : account && accountMatches === null ? <p role="status" className="p-6 text-sm">{t("accounting-loading-account")}</p>
+      : account && accountMatches === null ? <LoadingStatus className="p-6" label={t("accounting-loading-account")} />
         : <>
           <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow>
             <TableHead>{t("accounting-periods")}</TableHead><TableHead>{t("accounting-document")}</TableHead><TableHead>{t("accounting-description-column")}</TableHead>
@@ -122,7 +123,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
           {visible.length > 25 && <div className="flex items-center justify-end gap-3 text-sm"><Button variant="outline" disabled={page === 0} onClick={() => setPage((value) => value - 1)}>{t("gui-prev")}</Button><span>{page + 1} / {Math.ceil(visible.length / 25)}</span><Button variant="outline" disabled={(page + 1) * 25 >= visible.length} onClick={() => setPage((value) => value + 1)}>{t("gui-next")}</Button></div>}
         </>}
     {selected && <section className="space-y-3 rounded-lg border p-4" aria-busy={detailLoading}>
-      {detailLoading && <p role="status">{t("accounting-loading")}</p>}
+      {detailLoading && <LoadingStatus label={t("accounting-loading")} />}
       {detailError && <ErrorAlert>{detailError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={detailLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>}
       {detail && <>
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className={uiText.help}>{detail.periodStart} – {detail.periodEnd} · {detail.description}</p></div>

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { Loader2 } from "lucide-react";
+import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { uiText } from "@/lib/uiText";
 
 type RecordRow = { id: string; data: Record<string, unknown> };
@@ -90,7 +90,7 @@ export function ReindexRecordPicker({ open, onOpenChange, profile, table, select
       </div>
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="min-h-48 overflow-auto rounded-md border">
-        {busy ? <div className="flex min-h-48 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin" aria-label={tr("msg-working")} /></div> : <Table>
+        {busy ? <LoadingStatus className="min-h-48 justify-center" label={tr("msg-working")} /> : <Table>
           <TableHeader><TableRow>
             <TableHead className="w-10"><Checkbox aria-label={tr("admin-reindex-select-page")} checked={allSelected ? true : rows.some((row) => row.id in selection) ? "indeterminate" : false} disabled={!rows.length} onCheckedChange={(checked) => setSelection((current) => {
               const next = { ...current };

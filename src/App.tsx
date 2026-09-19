@@ -39,6 +39,7 @@ import { applicationErrorEvent, type ApplicationError } from "@/lib/errorDialog"
 import { uiText } from "@/lib/uiText";
 import { MessageDialog } from "@/components/layout/MessageDialog";
 import { ConfirmDialogProvider } from "@/components/layout/ConfirmDialogProvider";
+import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
 const pageLoaders = {
   TablesPage: () => import("@/pages/TablesPage"),
@@ -455,7 +456,7 @@ export default function App() {
           >
             <div className={`mx-auto w-full min-w-0 max-w-none px-3 py-[8px] ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
               <AdminBreadcrumbs />
-              <Suspense fallback={<div role="status" className="p-6 text-sm text-muted-foreground">{t("app-loading")}</div>}>
+              <Suspense fallback={<LoadingStatus className="p-6" label={t("app-loading")} />}>
               <Routes>
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />

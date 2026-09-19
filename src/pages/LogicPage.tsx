@@ -20,6 +20,7 @@ import { uiText } from "@/lib/uiText";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { RefreshButton } from "@/components/layout/RefreshButton";
+import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
 type EditorColumn = SteelColumn;
 
@@ -351,7 +352,7 @@ export default function LogicPage() {
             </Alert>
           )}
           {scriptsBusy ? (
-            <p className={uiText.help} role="status">{tr("gui-loading-scripts")}</p>
+            <LoadingStatus label={tr("gui-loading-scripts")} />
           ) : empty ? (
             <div className="space-y-2 rounded-lg border border-dashed bg-muted/20 p-6 text-center">
               <SearchX className="mx-auto h-6 w-6 text-muted-foreground" />

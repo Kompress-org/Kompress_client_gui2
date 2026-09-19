@@ -60,6 +60,7 @@ import { tableCapabilities } from "@/lib/authz";
 import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
 import { Placeholder } from "@/components/layout/Placeholder";
+import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
 const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
@@ -1628,7 +1629,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           </div>
         </div>
         {accountingTools}
-        <Suspense fallback={<div role="status" className="p-6 text-sm text-muted-foreground">{tr("app-loading")}</div>}>
+        <Suspense fallback={<LoadingStatus className="p-6" label={tr("app-loading")} />}>
         <RecordGridView
           profile={profile}
           table={table}

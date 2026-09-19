@@ -11,6 +11,7 @@ import type { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 import { Placeholder } from "@/components/layout/Placeholder";
+import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { uiText } from "@/lib/uiText";
 import { FinancialReportTables } from "./FinancialReportTables";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
@@ -151,7 +152,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
       </CardContent>
     </Card>
     {error && <ErrorAlert>{error}<p className="mt-2">{t("financial-error-help")}</p></ErrorAlert>}
-    {operation && <p role="status" className="text-sm">{t(operation === "save" ? "financial-saving" : "financial-loading")}</p>}
+    {operation && <LoadingStatus label={t(operation === "save" ? "financial-saving" : "financial-loading")} />}
     {displayed && <Card ref={resultElement} tabIndex={-1} aria-label={t(displayed.kind === "saved" ? "financial-saved-title" : "financial-preview-result")}>
       <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><CardTitle>{t(displayed.kind === "saved" ? "financial-saved-title" : "financial-preview-result")}</CardTitle><Badge variant={displayed.kind === "saved" ? "default" : "outline"}>{displayed.kind === "saved" ? `#${displayed.saved.id}` : t("financial-not-saved")}</Badge></div>
         <CardDescription>{formatTemporal(displayed.report.source.period.period_start)} – {formatTemporal(displayed.report.source.period.period_end)} · {displayed.report.source.currency} · {t(displayed.report.source.basis === ReportBasis.IncludeOpen ? "financial-include-open" : displayed.report.source.basis === ReportBasis.Posted ? "financial-posted" : "financial-before-closing")}</CardDescription>
@@ -183,7 +184,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
         {history.length > 0 && <Table><TableHeader><TableRow><TableHead>{t("financial-period")}</TableHead><TableHead>{t("financial-created")}</TableHead><TableHead>{t("financial-author")}</TableHead><TableHead><span className="sr-only">{t("financial-open-saved")}</span></TableHead></TableRow></TableHeader><TableBody>{history.map((item) => <TableRow key={item.id}>
           <TableCell>{formatTemporal(item.period_start)} – {formatTemporal(item.period_end)}</TableCell><TableCell>{formatTemporal(item.created_at)}</TableCell><TableCell className="max-w-40 truncate" title={item.created_by_user_id}>{item.created_by_user_id}</TableCell><TableCell><Button variant="outline" size="sm" disabled={!!operation || !available} onClick={() => void loadReport("open", item.id)}>{t("financial-open-saved")} #{item.id}</Button></TableCell>
         </TableRow>)}</TableBody></Table>}
-        {historyBusy ? <p role="status">{t("financial-loading")}</p> : !history.length && !historyError && available && <Placeholder>{t(nextBefore === "0" ? "financial-no-saved" : "financial-history-page-empty")}</Placeholder>}
+        {historyBusy ? <LoadingStatus label={t("financial-loading")} /> : !history.length && !historyError && available && <Placeholder>{t(nextBefore === "0" ? "financial-no-saved" : "financial-history-page-empty")}</Placeholder>}
         {nextBefore !== "0" && <Button variant="outline" disabled={historyBusy || !!operation || !available} onClick={() => void loadHistory(nextBefore)}>{t("financial-more-saved")}</Button>}
       </CardContent>
     </Card>

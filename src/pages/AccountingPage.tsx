@@ -36,6 +36,7 @@ import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { RefreshButton } from "@/components/layout/RefreshButton";
+import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
 type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reopen"; period: AccountingPeriod } | { kind: "approve" };
 type ReportMode = "trial" | "book" | "denomination";
@@ -277,7 +278,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
     </div>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {notice && <FeedbackAlert tone="success" icon={false} descriptionClassName="flex items-center justify-between gap-2">{notice}<Button variant="ghost" size="xs" onClick={() => setNotice("")}>{t("common-dismiss")}</Button></FeedbackAlert>}
-    {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <p role="status" className="flex items-center gap-2 p-8"><Loader2 className="h-4 w-4 animate-spin" />{t("accounting-loading")}</p> : !profileLoaded ? <RefreshButton label={t("common-refresh")} loading={loading} onRefresh={() => setRevision((value) => value + 1)} /> : periodState.kind === "conflict" ? <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert> : <>
+    {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <LoadingStatus className="p-8" label={t("accounting-loading")} /> : !profileLoaded ? <RefreshButton label={t("common-refresh")} loading={loading} onRefresh={() => setRevision((value) => value + 1)} /> : periodState.kind === "conflict" ? <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert> : <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-4">
         {selectedPeriod ? <ProfileAccountingPeriod period={selectedPeriod} approved={approval.approved} /> : <span className="font-medium">{t("accounting-no-periods")}</span>}
         {posting && <Button variant="outline" onClick={() => openRecords(posting.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: activeTab })}>{t("accounting-open-postings-records")}</Button>}
@@ -299,7 +300,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
           {selectedPeriod ? <>
             <div className="flex flex-wrap items-end gap-3"><div className="grid gap-1"><Label htmlFor="accounting-report">{t("accounting-report-view")}</Label><Select value={reportMode} onValueChange={(value) => { if (value === "trial" || value === "book" || value === "denomination") setReportMode(value); }}><SelectTrigger id="accounting-report" className="w-64"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="trial">{t("accounting-trial-balance")}</SelectItem><SelectItem value="book">{t("accounting-book-balances")}</SelectItem><SelectItem value="denomination">{t("accounting-denomination-balances")}</SelectItem></SelectContent></Select></div><div className="grid gap-1"><Label htmlFor="accounting-account-search">{t("accounting-find-account")}</Label><Input id="accounting-account-search" value={accountQuery} onChange={(event) => setAccountQuery(event.target.value)} /></div></div>
             <p className={uiText.help}>{t(selectedPeriod.status === PERIOD_CLOSED ? "accounting-snapshot-final" : "accounting-snapshot-preview")}</p>
-            {reportLoading ? <p role="status">{t("accounting-loading")}</p> : reportMode === "trial" ? <><ModuleNotice state={modules} module={FINANCIAL_REPORTS_MODULE} />{data.trialError ? <ErrorAlert>{data.trialError}</ErrorAlert> : !reportModuleBlocked && <TrialTable report={filteredTrial} locale={language} t={t} onAccount={(account) => view("journal", account)} />}</>
+            {reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : reportMode === "trial" ? <><ModuleNotice state={modules} module={FINANCIAL_REPORTS_MODULE} />{data.trialError ? <ErrorAlert>{data.trialError}</ErrorAlert> : !reportModuleBlocked && <TrialTable report={filteredTrial} locale={language} t={t} onAccount={(account) => view("journal", account)} />}</>
               : data.balancesError ? <ErrorAlert>{data.balancesError}</ErrorAlert> : reportMode === "book" ? <BookBalanceTable rows={data.book.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} /> : <DenominationTable rows={data.denominations.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} />}
           </> : <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
         </TabsContent>
@@ -311,7 +312,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
         </TabsContent>
         <TabsContent value="journal"><AccountingJournal key={selectedPeriodId} profile={profile} period={selectedPeriod} journals={journals} initialJournalId={params.get("journal") ?? undefined} account={accountFilter} closing={params.get("closing") === "1"} onClearAccount={() => view("journal")} onOpenRecords={openJournalRecords} /></TabsContent>
         <TabsContent value="opening" className="space-y-3">
-          {!selectedPeriod ? <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /> : reportLoading ? <p role="status">{t("accounting-loading")}</p> : <>
+          {!selectedPeriod ? <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /> : reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
             {data.openingError && <ErrorAlert>{data.openingError}</ErrorAlert>}{data.balancesError && <ErrorAlert>{data.balancesError}</ErrorAlert>}{data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
             <OpeningBalanceReview period={selectedPeriod} previous={data.previous} opening={data.opening} balances={data.book} transfers={data.transfers} canOpenAssignments={!!catalog}
               onAssignments={(sourceAccount) => { if (catalog) openRecords(catalog.name, { kind: "assignments", returnProfile: profile, periodId: selectedPeriodId, view: "opening", sourceAccount }); }}
@@ -324,7 +325,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
           {!selectedPeriod && <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
           {selectedPeriod && <p className={uiText.help}>{t("accounting-dates-protection")}</p>}
           {selectedPeriod && <Card><CardHeader><CardTitle>{selectedPeriod.profile_name}</CardTitle><CardDescription>{t("accounting-close-workflow-help")}</CardDescription></CardHeader><CardContent className="space-y-4">
-            {reportLoading ? <p role="status">{t("accounting-loading")}</p> : <>
+            {reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
               {data.previous && <p className="text-sm">{t("accounting-previous")}: {periodLabel(data.previous)} · {t(data.previous.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>}
               {data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><p className="text-sm">{blockers.length > 0 ? t("accounting-open-blockers", { count: blockers.length }) : t("accounting-no-open-journals")}</p><Button variant="outline" onClick={() => view("journal", "", true)}>{t("accounting-view-journals")}</Button></div>

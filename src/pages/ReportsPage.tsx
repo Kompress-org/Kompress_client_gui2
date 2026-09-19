@@ -30,6 +30,7 @@ import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { RefreshButton } from "@/components/layout/RefreshButton";
+import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
 const reportDirectoryKey = "reports:lastImportDirectory";
 
@@ -231,13 +232,13 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     </Card></TabsContent>
     <TabsContent value="sql"><AnalyticsPage profile={profile} /></TabsContent>
     <TabsContent value="view" className="space-y-4">
-      {loading && <p role="status" className={uiText.help}>{t("reports-loading-data")}</p>}
+      {loading && <LoadingStatus label={t("reports-loading-data")} />}
       {current && <DashboardViewer key={`${reportId}:${location.key}`} asset={current} refresh={dataRefresh} initialSelection={session.get(`${reportId}@${location.key}`) ?? session.get(reportId)} onSelectionChange={remember} onRefresh={refreshReport} onOpen={open} />}
       {!current && error && <RefreshButton label={t("reports-refresh")} loading={loading} onRefresh={refreshReport} />}
     </TabsContent>
     <TabsContent value="library" className="space-y-4">
       <div className="relative max-w-md"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" /><Input className="pl-9" aria-label={t("reports-search")} placeholder={t("reports-search")} value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-      {libraryLoading && <p role="status" className={uiText.help}>{t("reports-loading-data")}</p>}
+      {libraryLoading && <LoadingStatus label={t("reports-loading-data")} />}
       <SectionSwitcher
         value={libraryView}
         onSwitch={setLibraryView}

@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { uiText } from "@/lib/uiText";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { RefreshButton } from "@/components/layout/RefreshButton";
+import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
 type Action = { kind: "generate" } | { kind: "close-journal" } | { kind: "reopen-journal" } | { kind: "remove-assignment"; account: string };
 const emptyOpening: OpeningBalanceResponse = { mappings: [], unmapped_source_balances: [], unmapped_source_denomination_balances: [] };
@@ -155,7 +156,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
     {notice && <p role="status" className="text-sm">{notice}</p>}
     {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
     {journalError && <ErrorAlert>{journalError}</ErrorAlert>}
-    {journalLoading && <p role="status" className="text-sm">{t("accounting-loading")}</p>}
+    {journalLoading && <LoadingStatus label={t("accounting-loading")} />}
     {journal && <div className="space-y-2">
       <p className="text-sm font-medium">{journal.name} · {t(journal.closed ? "accounting-closed" : "accounting-open")}</p>
       <p className="text-sm">{t("accounting-debit")}: {journal.totalDebit} {journal.currency} · {t("accounting-credit")}: {journal.totalCredit} {journal.currency}</p>
@@ -167,7 +168,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       <summary className="cursor-pointer text-sm font-medium">{t(role?.kind === "transfer" ? "accounting-prepare-opening" : "accounting-mappings")}</summary>
       <div className="mt-3 space-y-3">
 
-        {loading ? <p role="status" className="text-sm">{t("accounting-loading")}</p> : <>
+        {loading ? <LoadingStatus label={t("accounting-loading")} /> : <>
           {previous && <p className="text-sm">{t("accounting-source-period")}: {periodLabel(previous)}</p>}
           {role?.kind === "transfer" ? <>
             <p className={uiText.help}>{t("accounting-record-transfer-help")}</p>
