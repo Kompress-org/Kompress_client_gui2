@@ -3858,3 +3858,6 @@ financial-include-open = Zahrnúť otvorené denníky
 financial-include-open-help = Pracovný náhľad: vo všetkých troch výkazoch zahŕňa zaúčtované zápisy aj zápisy z otvorených denníkov v zvolenom období. Počiatočné stavy zostávajú nezmenené. Rozpracované zápisy môžu byť neúplné alebo nevyrovnané; rozdiely sa zobrazia. Tento náhľad nemožno uložiť ako finálny výkaz.
 financial-issue-open-drafts = Tento náhľad zahŕňa otvorené denníky. Zápisy a čakajúce úpravy sa ešte môžu zmeniť.
 financial-save-drafts = Na uloženie finálneho výkazu vyberte zaúčtované zápisy a znova vytvorte náhľad. Výkazy zahŕňajúce otvorené denníky nemožno finalizovať.
+
+accounting-predecessor-loading = Načítavajú sa dostupné predchádzajúce profily…
+accounting-predecessor-unavailable = Predchádzajúce obdobia sa nepodarilo načítať z profilov: { $profiles }. Tieto profily nie sú v ponuke. V nastavovaní vybraného profilu môžete pokračovať.

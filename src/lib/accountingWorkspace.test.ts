@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingRecordScope, accountingTables, accountingView, accountContains, isBalanced, journalSources, profilePeriod, postingDateIssue, transferBlock } from "./accountingWorkspace.ts";
+import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingRecordScope, accountingTables, accountingView, accountContains, isBalanced, journalSources, profilePeriod, postingDateIssue, transferBlock } from "./accountingWorkspace.ts";
 import { PERIOD_CLOSED, PERIOD_OPEN, PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "./accounting.ts";
 
 const period = (id: string, profile: string, status: number, previous = "0"): AccountingPeriod => ({ id, profile_name: profile, status, previous_period_id: previous, period_type: PERIOD_YEAR, period_start: "2027-01-01", period_end: "2027-12-31", closed_at: "", closed_by_user_id: "" });
@@ -134,4 +134,27 @@ test("setup cannot display a valid preview or enable saving with impossible date
 
 test("the displayed accounting range preserves both years and calendar dates", () => {
   assert.equal(accountingRangeLabel("2026-04-01", "2027-03-31", "en-GB"), "1 Apr 2026 – 31 Mar 2027");
+});
+
+
+test("unrelated profiles without accounting cannot fail predecessor discovery", async () => {
+  const calls: string[] = [];
+  const previous = period("16", "rok_2016", PERIOD_CLOSED);
+  const result = await loadAccountingPredecessors("rok_2017", ["rok_2017", "temp_ops_2026_09", "rok_2016"], async (profile) => {
+    calls.push(profile);
+    if (profile === "temp_ops_2026_09") throw new Error("Module accounting is not enabled");
+    return { periods: [previous] };
+  });
+  assert.deepEqual(calls, ["temp_ops_2026_09", "rok_2016"]);
+  assert.deepEqual(result.periods, [previous]);
+  assert.deepEqual(result.unavailable, ["temp_ops_2026_09"]);
+});
+
+test("predecessor discovery preserves the current link when another profile is unavailable", async () => {
+  const previous = period("16", "rok_2016", PERIOD_CLOSED);
+  const result = await loadAccountingPredecessors("rok_2017", ["rok_2016"], async () => { throw new Error("Unavailable"); }, previous);
+  assert.deepEqual(result.periods, [previous]);
+  assert.deepEqual(result.unavailable, ["rok_2016"]);
+  const empty = await loadAccountingPredecessors("rok_2017", ["rok_2017"], async () => { throw new Error("Must not query the selected profile"); });
+  assert.deepEqual(empty, { periods: [], unavailable: [] });
 });

@@ -13,7 +13,7 @@ import { OpeningBalanceReview, type TransferReview } from "@/components/accounti
 import { revaluationEntries, type Revaluation } from "@/lib/forms/revaluation";
 import { translateError, useTranslation } from "@/i18n";
 import { canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type JournalSummary, type OpeningBalanceResponse, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance } from "@/lib/accounting";
-import { accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingTables, accountingView, periodLabel, profilePeriod, type AccountingRecordContext, type AccountingSourceRecord, type AccountingTable, type AccountingView } from "@/lib/accountingWorkspace";
+import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingTables, accountingView, periodLabel, profilePeriod, type AccountingRecordContext, type AccountingSourceRecord, type AccountingTable, type AccountingView } from "@/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/lib/accountingNavigation";
 import { canManage as canManageResource, canManageAccounting, canReadJournal, permitsTable, STRUCT_TABLE } from "@/lib/authz";
 import { useAuth, useWorkspace } from "@/stores/app";
@@ -115,6 +115,10 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
   const [previousPeriodId, setPreviousPeriodId] = useState("");
+  const predecessorSequence = useRef(0);
+  const [predecessorLoading, setPredecessorLoading] = useState(false);
+  const [unavailablePredecessors, setUnavailablePredecessors] = useState<string[]>([]);
+  useEffect(() => () => { predecessorSequence.current++; }, []);
   const [predecessorOptions, setPredecessorOptions] = useState<AccountingPeriod[]>([]);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [revaluationPreview, setRevaluationPreview] = useState<string | null>(null);
@@ -200,6 +204,9 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
   }, [confirmAction, previewAttempt]);
 
   async function openConfigure() {
+    const sequence = ++predecessorSequence.current;
+    setPredecessorLoading(true);
+    setUnavailablePredecessors([]);
     setPreviousPeriodId(selectedPeriod?.previous_period_id && selectedPeriod.previous_period_id !== "0" ? selectedPeriod.previous_period_id : "");
     setPredecessorOptions(data.previous ? [data.previous] : []);
     setPeriodStart(selectedPeriod?.period_start ?? "");
@@ -207,12 +214,11 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
     setPeriodType(String(selectedPeriod?.period_type ?? PERIOD_YEAR));
     setError("");
     setConfigureOpen(true);
-    try {
-      const responses = await Promise.all(readableProfiles.filter((candidate) => candidate !== profile).map((candidate) => api.listAccountingPeriods(candidate)));
-      const candidates = responses.flatMap((response) => response.periods ?? []);
-      const referenced = new Set(candidates.map((period) => period.previous_period_id));
-      setPredecessorOptions(candidates.filter((period) => !referenced.has(period.id)).sort((a, b) => b.period_end.localeCompare(a.period_end)));
-    } catch (cause) { setError(accountingError(cause)); }
+    const result = await loadAccountingPredecessors(profile, readableProfiles, (candidate) => api.listAccountingPeriods(candidate), data.previous);
+    if (sequence !== predecessorSequence.current) return;
+    setPredecessorOptions(result.periods);
+    setUnavailablePredecessors(result.unavailable);
+    setPredecessorLoading(false);
   }
   function selectPreviousPeriod(value: string) {
     const id = value === "__none" ? "" : value;
@@ -369,7 +375,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
               <Label>{t("accounting-previous")}</Label>
               <Select
                 value={previousPeriodId || "__none"}
-                disabled={busy}
+                disabled={busy || predecessorLoading}
                 onValueChange={selectPreviousPeriod}
               >
                 <SelectTrigger>
@@ -389,6 +395,8 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                 </SelectContent>
               </Select>
               <p className={uiText.hint}>{t("accounting-predecessor-help")}</p>
+              {predecessorLoading && <p role="status" className={uiText.hint}>{t("accounting-predecessor-loading")}</p>}
+              {unavailablePredecessors.length > 0 && <p role="status" className={uiText.hint}>{t("accounting-predecessor-unavailable", { profiles: unavailablePredecessors.join(", ") })}</p>}
             </div>
             <div className="grid gap-2">
               <Label htmlFor="accounting-period-start">{t("accounting-start")}</Label>

@@ -3842,3 +3842,6 @@ financial-include-open = Include open journals
 financial-include-open-help = Working preview: includes posted entries and open-journal entries dated within the selected period in all three reports. Opening balances remain unchanged. Drafts may be incomplete or unbalanced; differences are shown. This preview cannot be saved as a finalized report.
 financial-issue-open-drafts = This preview includes open journals. Entries and pending adjustments may still change.
 financial-save-drafts = To save a finalized report, select posted journals and preview again. Draft-inclusive reports cannot be finalized.
+
+accounting-predecessor-loading = Loading available previous profiles…
+accounting-predecessor-unavailable = Previous periods could not be loaded from: { $profiles }. These profiles are omitted from the choices. You can continue configuring the selected profile.

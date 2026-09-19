@@ -156,3 +156,24 @@ export function accountingRangeLabel(start: string, end: string, locale: string)
   };
   return `${format(start)} – ${format(end)}`;
 }
+
+
+export async function loadAccountingPredecessors(
+  profile: string,
+  readableProfiles: readonly string[],
+  load: (profile: string) => Promise<{ periods?: AccountingPeriod[] }>,
+  current?: AccountingPeriod,
+): Promise<{ periods: AccountingPeriod[]; unavailable: string[] }> {
+  const profiles = [...new Set(readableProfiles)].filter((candidate) => candidate !== profile);
+  const results = await Promise.allSettled(profiles.map(async (candidate) => load(candidate)));
+  const periods: AccountingPeriod[] = [];
+  const unavailable: string[] = [];
+  results.forEach((result, index) => {
+    if (result.status === "fulfilled") periods.push(...(result.value.periods ?? []));
+    else unavailable.push(profiles[index]);
+  });
+  const referenced = new Set(periods.map((period) => period.previous_period_id));
+  const candidates = periods.filter((period) => !referenced.has(period.id));
+  if (current && !candidates.some((period) => period.id === current.id)) candidates.push(current);
+  return { periods: candidates.sort((a, b) => b.period_end.localeCompare(a.period_end)), unavailable };
+}
