@@ -12,10 +12,25 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Table2, Database, SearchX, RefreshCw, Eye, ExternalLink, Settings2 } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
+
+const SHOW_SYSTEM_KEY = "ui:tablesShowSystem";
+
+function initialShowSystem(): boolean {
+  try {
+    return localStorage.getItem(SHOW_SYSTEM_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function isSystemTable(table: any): boolean {
+  return parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.System;
+}
 
 export default function TablesPage() {
   const ws = useWorkspace();
@@ -28,6 +43,16 @@ export default function TablesPage() {
   const catalogRequest = useRef(0);
   const selectedProfileRef = useRef(ws.selectedProfile);
   selectedProfileRef.current = ws.selectedProfile;
+  const [showSystem, setShowSystem] = useState(initialShowSystem);
+  const showSystemRef = useRef(showSystem);
+  showSystemRef.current = showSystem;
+
+  function updateShowSystem(next: boolean) {
+    setShowSystem(next);
+    try {
+      localStorage.setItem(SHOW_SYSTEM_KEY, String(next));
+    } catch {}
+  }
 
   useEffect(() => {
     void api.getProfileTree().then((tree: any) => {
@@ -61,7 +86,8 @@ export default function TablesPage() {
       if (!isCurrent()) return;
       const tables = res.tables ?? res ?? [];
       ws.setTables(tables);
-      void loadRowCounts(tables, profile, isCurrent);
+      const visible = showSystemRef.current ? tables : tables.filter((t: any) => !isSystemTable(t));
+      void loadRowCounts(visible, profile, isCurrent);
     } catch (e: any) {
       if (!isCurrent()) return;
       ws.setTables([]);
@@ -76,6 +102,17 @@ export default function TablesPage() {
     return () => { catalogRequest.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ws.selectedProfile]);
+
+  useEffect(() => {
+    if (!showSystem) return;
+    const request = catalogRequest.current;
+    const profile = selectedProfileRef.current;
+    if (!profile) return;
+    const systemTables = (ws.tables as any[]).filter(isSystemTable);
+    if (systemTables.length === 0) return;
+    void loadRowCounts(systemTables, profile, () => catalogRequest.current === request);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSystem]);
 
   async function loadRowCounts(tables: any[], selectedProfile: string, isCurrent: () => boolean) {
     let next = 0;
@@ -134,7 +171,9 @@ export default function TablesPage() {
     nav("/record");
   }
 
-  const filtered = (ws.tables as any[]).filter((t) => {
+  const visible = (ws.tables as any[]).filter((t) => showSystem || !isSystemTable(t));
+  const hiddenSystemCount = (ws.tables as any[]).length - visible.length;
+  const filtered = visible.filter((t) => {
     const name = (t.name ?? t.table_name ?? "").toLowerCase();
     return !q || name.includes(q.toLowerCase());
   });
@@ -218,16 +257,30 @@ export default function TablesPage() {
               <CardDescription>
                 {loading ? tr("msg-loading") : tr("dynamic-length-table-s", { length: filtered.length })}
                 {q ? tr("dynamic-filtered-by-q", { q: q }) : ""}
+                {!loading && !showSystem && hiddenSystemCount > 0
+                  ? tr("dynamic-system-tables-hidden", { count: hiddenSystemCount })
+                  : ""}
               </CardDescription>
             </div>
-            <div className="relative w-full max-w-none sm:max-w-xs">
-              <SearchX className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden" />
-              <Input
-                placeholder={tr("gui-filter-tables")}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                className="w-full min-w-0"
-              />
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              <div className="flex shrink-0 items-center gap-2">
+                <Switch checked={showSystem} onCheckedChange={updateShowSystem} />
+                <span
+                  className="cursor-pointer select-none whitespace-nowrap text-sm text-muted-foreground"
+                  onClick={() => updateShowSystem(!showSystem)}
+                >
+                  {tr("gui-show-system-tables")}
+                </span>
+              </div>
+              <div className="relative w-full max-w-none sm:max-w-xs">
+                <SearchX className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden" />
+                <Input
+                  placeholder={tr("gui-filter-tables")}
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  className="w-full min-w-0"
+                />
+              </div>
             </div>
           </CardHeader>
           <CardContent>
@@ -241,22 +294,37 @@ export default function TablesPage() {
             ) : filtered.length === 0 ? (
               <div className="py-10 text-center space-y-2">
                 <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
-                <p className="text-sm font-medium">{tr("gui-no-tables-match")}</p>
-                <p className="text-xs text-muted-foreground">
-                  {q ? tr("dynamic-no-table-name-contains-q", { q: q }) : tr("msg-this-profile-has-no-tables-yet")}
-                </p>
                 {q ? (
-                  <Button variant="ghost" size="sm" onClick={() => setQ("")}>{tr("gui-clear-filter")}</Button>
+                  <>
+                    <p className="text-sm font-medium">{tr("gui-no-tables-match")}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {tr("dynamic-no-table-name-contains-q", { q: q })}
+                    </p>
+                    <Button variant="ghost" size="sm" onClick={() => setQ("")}>{tr("gui-clear-filter")}</Button>
+                  </>
+                ) : hiddenSystemCount > 0 ? (
+                  <>
+                    <p className="text-sm font-medium">{tr("gui-only-system-tables")}</p>
+                    <Button variant="outline" size="sm" onClick={() => updateShowSystem(true)}>
+                      {tr("gui-show-system-tables")}
+                    </Button>
+                  </>
                 ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      if (confirmDiscardUnsavedChanges()) nav("/create-table");
-                    }}
-                  >
-                    {tr("builder-create-table")}
-                  </Button>
+                  <>
+                    <p className="text-sm font-medium">{tr("gui-no-tables-match")}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {tr("msg-this-profile-has-no-tables-yet")}
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        if (confirmDiscardUnsavedChanges()) nav("/create-table");
+                      }}
+                    >
+                      {tr("builder-create-table")}
+                    </Button>
+                  </>
                 )}
               </div>
             ) : (
@@ -265,7 +333,7 @@ export default function TablesPage() {
                   {filtered.map((t: any, i: number) => {
                     const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
                     const profile = tableProfile(t, ws.selectedProfile).profile;
-                    const isSystem = parseManagedTableKind(t.table_kind ?? t.tableKind) === ManagedTableKind.System;
+                    const isSystem = isSystemTable(t);
                     const isGlobal = !!t.global;
                     const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
                     return (
@@ -330,7 +398,7 @@ export default function TablesPage() {
                       {filtered.map((t: any, i: number) => {
                         const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
                         const profile = tableProfile(t, ws.selectedProfile).profile;
-                        const isSystem = parseManagedTableKind(t.table_kind ?? t.tableKind) === ManagedTableKind.System;
+                        const isSystem = isSystemTable(t);
                         const isGlobal = !!t.global;
                         const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
                         return (
