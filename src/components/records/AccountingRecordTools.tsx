@@ -149,46 +149,50 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       <span className="text-sm font-medium">{t("accounting-title")}</span>
       <div className="flex flex-wrap gap-2"><RefreshButton label={t("common-refresh")} loading={loading || journalLoading} disabled={disabled} onRefresh={() => setRefresh((value) => value + 1)} /><Button variant="outline" size="sm" onClick={() => onReturn(accountingLocation(context?.returnProfile ?? profile, periodId || context?.periodId || "", context?.view ?? "journal", context?.account, context?.closing, context?.kind === "journal" ? context.journalId : ""))}>{t("accounting-back")}</Button></div>
     </div>
-    {period && <ProfileAccountingPeriod period={period} approved={approval?.approved} />}
-    {role?.accountingDateColumn && <p className={uiText.hint}>{t("accounting-posting-date-field", { field: role.accountingDateColumn })}</p>}
-    {periodState?.kind === "missing" && <p className="text-sm">{t("accounting-setup-permission")}</p>}
-    {periodState?.kind === "conflict" && <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert>}
-    {notice && <p role="status" className="text-sm">{notice}</p>}
-    {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
-    {journalError && <ErrorAlert>{journalError}</ErrorAlert>}
-    {journalLoading && <LoadingStatus label={t("accounting-loading")} />}
-    {journal && <div className="space-y-2">
-      <p className="text-sm font-medium">{journal.name} · {t(journal.closed ? "accounting-closed" : "accounting-open")}</p>
-      <p className="text-sm">{t("accounting-debit")}: {journal.totalDebit} {journal.currency} · {t("accounting-credit")}: {journal.totalCredit} {journal.currency}</p>
-      {!isBalanced(journal.balance) && <p className="text-sm text-destructive">{t("accounting-journal-difference", { amount: journal.balance, currency: journal.currency })}</p>}
-      <div className="flex flex-wrap gap-2">{journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}</div>
-      {permissionsPermit(auth.permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
-    </div>}
-    {hasPeriodTools && <details open={role?.kind === "transfer" || context?.kind === "assignments" ? true : undefined}>
-      <summary className="cursor-pointer text-sm font-medium">{t(role?.kind === "transfer" ? "accounting-prepare-opening" : "accounting-mappings")}</summary>
-      <div className="mt-3 space-y-3">
+    <div className="h-44 space-y-3 overflow-y-auto">
+      {period && <ProfileAccountingPeriod period={period} approved={approval?.approved} compact />}
+      {role?.accountingDateColumn && <p className={uiText.hint}>{t("accounting-posting-date-field", { field: role.accountingDateColumn })}</p>}
+      {periodState?.kind === "missing" && <p className="text-sm">{t("accounting-setup-permission")}</p>}
+      {periodState?.kind === "conflict" && <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert>}
+      {notice && <p role="status" className="text-sm">{notice}</p>}
+      {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
+      {journalError && <ErrorAlert>{journalError}</ErrorAlert>}
+      {journalLoading && <LoadingStatus label={t("accounting-loading")} />}
+      {journal && <div className="space-y-2">
+        <p className="text-sm font-medium">{journal.name} · {t(journal.closed ? "accounting-closed" : "accounting-open")}</p>
+        <p className="text-sm">{t("accounting-debit")}: {journal.totalDebit} {journal.currency} · {t("accounting-credit")}: {journal.totalCredit} {journal.currency}</p>
+        {!isBalanced(journal.balance) && <p className="text-sm text-destructive">{t("accounting-journal-difference", { amount: journal.balance, currency: journal.currency })}</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          {journalSources(journal.lines).map((source) => <Button key={`${source.table}:${source.id}`} variant="outline" size="sm" disabled={!permitsTable(auth.permissions, profile, source.table, "read")} onClick={() => openSource(source)}>{source.table} · {source.id}</Button>)}
+          {permissionsPermit(auth.permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
+        </div>
+      </div>}
+      {hasPeriodTools && <details>
+        <summary className="cursor-pointer text-sm font-medium">{t(role?.kind === "transfer" ? "accounting-prepare-opening" : "accounting-mappings")}</summary>
+        <div className="mt-3 space-y-3">
 
-        {loading ? <LoadingStatus label={t("accounting-loading")} /> : <>
-          {previous && <p className="text-sm">{t("accounting-source-period")}: {periodLabel(previous)}</p>}
-          {role?.kind === "transfer" ? <>
-            <p className={uiText.help}>{t("accounting-record-transfer-help")}</p>
-            {blockCopy && period?.previous_period_id !== "0" && <p className="text-sm">{t(blockCopy)}</p>}
-            {period && (!period.previous_period_id || period.previous_period_id === "0") && <p className="text-sm">{t("accounting-first-opening-help")}</p>}
-            {previous?.status === PERIOD_OPEN && rowCount > 0 && <FeedbackAlert tone="info">{t("accounting-opening-source-reopened")}</FeedbackAlert>}
-            {period && <Button variant="outline" disabled={disabled || period.status !== PERIOD_OPEN || approval?.approved !== false || !permitsTable(auth.permissions, profile, table, "insert")} onClick={onNewOpening}>{t("accounting-add-opening-record")}</Button>}
-            {!role.targetPeriodColumn && <p className="text-sm text-destructive">{t("accounting-transfer-metadata-missing")}</p>}
-            {period?.previous_period_id && period.previous_period_id !== "0" && <Button disabled={disabled || !!error || !!generationBlock || approval?.approved !== false || !role.targetPeriodColumn} onClick={() => setAction({ kind: "generate" })}>{t("accounting-prepare-opening")}</Button>}
-            {rowIds.length > 0 && <div className="flex flex-wrap items-center gap-2"><Label>{t("accounting-transfer-records")}</Label><Select value="" onValueChange={(id) => void onReload(id)} disabled={disabled}><SelectTrigger className="w-52"><SelectValue placeholder={t("accounting-select-transfer-record")} /></SelectTrigger><SelectContent>{rowIds.map((id) => <SelectItem key={id} value={id}>{t("accounting-record-number", { id })}</SelectItem>)}</SelectContent></Select><span className={uiText.hint}>{t("accounting-preview-limit", { shown: rowIds.length, total: rowCount })}</span></div>}
-          </> : <>
-            <p className={uiText.help}>{t("accounting-record-assignments-help")}</p>
-            {opening.mappings.map((mapping) => <div key={mapping.target_account} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"><span>{mapping.source_profile_name} / {mapping.source_account} → {mapping.target_account} · {mapping.opening_balance} {mapping.currency}</span>{canEditAssignments && <Button variant="ghost" size="sm" disabled={disabled || !!error} onClick={() => setAction({ kind: "remove-assignment", account: mapping.target_account })}>{t("common-remove")}</Button>}</div>)}
-            {canEditAssignments ? <div className="flex flex-wrap items-end gap-3"><div className="grid gap-1"><Label>{t("accounting-source-account")}</Label><AccountPathInput profile={previous!.profile_name} value={sourceAccount} onChange={setSourceAccount} /></div><div className="grid gap-1"><Label>{t("accounting-target-account")}</Label><AccountPathInput profile={profile} value={targetAccount} onChange={setTargetAccount} /></div><Button disabled={disabled || !!error || !sourceAccount.trim() || !targetAccount.trim()} onClick={() => void assign()}>{t("common-save")}</Button></div>
-              : <p className={uiText.help}>{t(!period ? "accounting-select-period" : !previous ? "accounting-transfer-no-predecessor" : !canManage ? "accounting-manage-permission" : "accounting-transfer-target-closed")}</p>}
+          {loading ? <LoadingStatus label={t("accounting-loading")} /> : <>
+            {previous && <p className="text-sm">{t("accounting-source-period")}: {periodLabel(previous)}</p>}
+            {role?.kind === "transfer" ? <>
+              <p className={uiText.help}>{t("accounting-record-transfer-help")}</p>
+              {blockCopy && period?.previous_period_id !== "0" && <p className="text-sm">{t(blockCopy)}</p>}
+              {period && (!period.previous_period_id || period.previous_period_id === "0") && <p className="text-sm">{t("accounting-first-opening-help")}</p>}
+              {previous?.status === PERIOD_OPEN && rowCount > 0 && <FeedbackAlert tone="info">{t("accounting-opening-source-reopened")}</FeedbackAlert>}
+              {period && <Button variant="outline" disabled={disabled || period.status !== PERIOD_OPEN || approval?.approved !== false || !permitsTable(auth.permissions, profile, table, "insert")} onClick={onNewOpening}>{t("accounting-add-opening-record")}</Button>}
+              {!role.targetPeriodColumn && <p className="text-sm text-destructive">{t("accounting-transfer-metadata-missing")}</p>}
+              {period?.previous_period_id && period.previous_period_id !== "0" && <Button disabled={disabled || !!error || !!generationBlock || approval?.approved !== false || !role.targetPeriodColumn} onClick={() => setAction({ kind: "generate" })}>{t("accounting-prepare-opening")}</Button>}
+              {rowIds.length > 0 && <div className="flex flex-wrap items-center gap-2"><Label>{t("accounting-transfer-records")}</Label><Select value="" onValueChange={(id) => void onReload(id)} disabled={disabled}><SelectTrigger className="w-52"><SelectValue placeholder={t("accounting-select-transfer-record")} /></SelectTrigger><SelectContent>{rowIds.map((id) => <SelectItem key={id} value={id}>{t("accounting-record-number", { id })}</SelectItem>)}</SelectContent></Select><span className={uiText.hint}>{t("accounting-preview-limit", { shown: rowIds.length, total: rowCount })}</span></div>}
+            </> : <>
+              <p className={uiText.help}>{t("accounting-record-assignments-help")}</p>
+              {opening.mappings.map((mapping) => <div key={mapping.target_account} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"><span>{mapping.source_profile_name} / {mapping.source_account} → {mapping.target_account} · {mapping.opening_balance} {mapping.currency}</span>{canEditAssignments && <Button variant="ghost" size="sm" disabled={disabled || !!error} onClick={() => setAction({ kind: "remove-assignment", account: mapping.target_account })}>{t("common-remove")}</Button>}</div>)}
+              {canEditAssignments ? <div className="flex flex-wrap items-end gap-3"><div className="grid gap-1"><Label>{t("accounting-source-account")}</Label><AccountPathInput profile={previous!.profile_name} value={sourceAccount} onChange={setSourceAccount} /></div><div className="grid gap-1"><Label>{t("accounting-target-account")}</Label><AccountPathInput profile={profile} value={targetAccount} onChange={setTargetAccount} /></div><Button disabled={disabled || !!error || !sourceAccount.trim() || !targetAccount.trim()} onClick={() => void assign()}>{t("common-save")}</Button></div>
+                : <p className={uiText.help}>{t(!period ? "accounting-select-period" : !previous ? "accounting-transfer-no-predecessor" : !canManage ? "accounting-manage-permission" : "accounting-transfer-target-closed")}</p>}
+            </>}
           </>}
-        </>}
-      </div>
-    </details>}
-    {disabled && <p className={uiText.hint}>{t("accounting-record-finish-edit")}</p>}
+        </div>
+      </details>}
+      {disabled && <p className={uiText.hint}>{t("accounting-record-finish-edit")}</p>}
+    </div>
     <ConfirmDialog
       open={action !== null}
       onOpenChange={(open) => { if (!open && !disabled) setAction(null); }}
