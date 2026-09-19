@@ -22,6 +22,7 @@ import { ExecutionPurpose, ReadMode, type Asset, type Cell, type DashboardFilter
 import { actionFilters, lookupChoices, mergeFilters, resultCsv, scalarText } from "@/lib/reporting/runtime";
 import { bindingText, inheritedPeriod, periodKeys, readRange, resolvedFilters, restoreView, sameFilters, selectionValid, type ViewerSelection } from "@/lib/reporting/viewer";
 import { uiText } from "@/lib/uiText";
+import { Placeholder } from "@/components/layout/Placeholder";
 
 type Props = { asset: Asset; refresh: number; preview?: boolean; initialFilters?: ParameterBinding[]; initialSelection?: ViewerSelection; onSelectionChange?: (selection: ViewerSelection) => void; onRefresh: () => void; onOpen: (asset: Asset, filters: ParameterBinding[]) => void };
 
@@ -282,7 +283,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
     </EditorSection>}
     {periodError && <Button variant="outline" onClick={onRefresh}>{t("reports-refresh")}</Button>}
     {runnable && panelIds.length === 0 && <div className="rounded-lg border border-dashed p-8 text-center"><p className="mb-3 text-muted-foreground">{t("reports-panels-hidden")}</p><Button variant="outline" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button></div>}
-    {!runnable ? <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : "reports-complete-filters")}</p> : <div className="grid grid-cols-12 gap-4">
+    {!runnable ? <Placeholder bordered>{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : "reports-complete-filters")}</Placeholder> : <div className="grid grid-cols-12 gap-4">
       {ordered.map((panel) => {
         const settings = preference(panel);
         if (settings.hidden) return null;

@@ -16,6 +16,7 @@ import { ChevronDown, Database, DatabaseBackup, FileArchive, HeartPulse, ServerC
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
+import { Placeholder } from "@/components/layout/Placeholder";
 
 type Health = {
   endpoint: string;
@@ -543,7 +544,7 @@ export default function ServerPage() {
                   </div>
                 ))}
                 {databases.length === 0 && (
-                  <div className="py-6 text-center text-sm text-muted-foreground">{tr("msg-loading")}</div>
+                  <Placeholder className="py-6">{tr("msg-loading")}</Placeholder>
                 )}
                 <Button
                   variant="outline"

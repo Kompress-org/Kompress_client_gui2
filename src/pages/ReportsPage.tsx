@@ -27,6 +27,7 @@ import AnalyticsPage from "./AnalyticsPage";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
+import { Placeholder } from "@/components/layout/Placeholder";
 
 const reportDirectoryKey = "reports:lastImportDirectory";
 
@@ -247,7 +248,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
         {(["active", "archived"] as const).map((view) => {
           const reports = dashboards.filter((asset) => asset.archived === (view === "archived"));
           return <TabsContent key={view} value={view} className="space-y-3">
-            {!libraryLoading && !reports.length && <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">{t(search ? "reports-no-search-results" : view === "archived" ? "reports-no-archived" : "reports-no-active")}</p>}
+            {!libraryLoading && !reports.length && <Placeholder bordered>{t(search ? "reports-no-search-results" : view === "archived" ? "reports-no-archived" : "reports-no-active")}</Placeholder>}
             {reports.map((asset) => <Card key={asset.id} className="gap-0 py-4">
               <CardContent className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1"><h2 className="font-medium break-words">{asset.title}</h2><p className={uiText.help}>{t(asset.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.published_version })}</p>{asset.description && <p className="line-clamp-2 text-sm text-muted-foreground">{asset.description}</p>}</div>

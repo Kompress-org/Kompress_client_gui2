@@ -58,6 +58,7 @@ import { accountingTables, postingDateIssue, type ProfilePeriodState, type Accou
 import { tableCapabilities } from "@/lib/authz";
 import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
+import { Placeholder } from "@/components/layout/Placeholder";
 
 const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
@@ -2151,9 +2152,9 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       >
         <CardContent className="p-0">
           {fieldViews.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">
+            <Placeholder>
               {busy ? tr("common-loading") : tr("msg-no-fields")}
-            </div>
+            </Placeholder>
           ) : (
             <div data-has-ledger={tableHasLedger || undefined} className="record-form-layout grid">
               <section className="min-w-0">
@@ -2396,9 +2397,9 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
                   <div className="record-ledger-content min-h-0 flex-1 p-4">
                     {journalLoading ? (
-                      <div className="py-10 text-center text-xs text-muted-foreground">
+                      <Placeholder className="text-xs">
                         {tr("gui-loading-journal")}
-                      </div>
+                      </Placeholder>
                     ) : journalError ? (
                       <Alert variant="destructive">
                         <AlertDescription className="break-words text-xs">{journalError}</AlertDescription>
@@ -2411,9 +2412,9 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                         </p>
                       </div>
                     ) : !ledgerMatchesCurrent || !journalPreview ? (
-                      <div className="py-10 text-center text-xs text-muted-foreground">
+                      <Placeholder className="text-xs">
                         {tr("record-ledger-after-save")}
-                      </div>
+                      </Placeholder>
                     ) : (
                       <div className="space-y-4 text-xs">
                         {(journalPreview.name || journalPreview.periodStart || journalPreview.currency) && (

@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Placeholder } from "@/components/layout/Placeholder";
 
 type Filters = {
   referenceId: string;
@@ -282,7 +283,7 @@ export default function ErrorsPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {!loading && !loadError && errors.length === 0 ? (
-            <div className="py-8 text-center text-sm text-muted-foreground">{t("errors-empty")}</div>
+            <Placeholder className="py-8">{t("errors-empty")}</Placeholder>
           ) : (
             <Table>
               <TableHeader>

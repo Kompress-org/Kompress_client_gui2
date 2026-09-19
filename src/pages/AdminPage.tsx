@@ -25,6 +25,7 @@ import { ShieldCheck, Database, Table2, Layers, Settings2, Users, ArrowRight, Gl
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
+import { Placeholder } from "@/components/layout/Placeholder";
 
 // Port of `web/src/pages/admin/admin/state.rs` + `ui.rs` + `table_definition` overview
 // plus `web/src/pages/permissions/common` nav gates. Shows the admin console that
@@ -320,9 +321,9 @@ export default function AdminPage() {
           </AlertDescription>
         </Alert>
         <Card className="border-dashed">
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">
+          <Placeholder className="px-6 py-8">
             {tr("gui-ask-an-admin-to-grant-you-access-or-switch-to-an-admin-")}
-          </CardContent>
+          </Placeholder>
         </Card>
       </div>
     );
@@ -432,9 +433,9 @@ export default function AdminPage() {
                     </button>
                   ))}
                   {profiles.length === 0 && (
-                    <div className="p-6 text-center text-sm text-muted-foreground">
+                    <Placeholder className="p-6">
                       {tr("gui-no-profiles")}
-                    </div>
+                    </Placeholder>
                   )}
                 </div>
               </ScrollArea>
@@ -469,9 +470,9 @@ export default function AdminPage() {
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-4">
               {!selectedProfile ? (
-                <div className="flex min-h-[240px] flex-1 items-center justify-center text-center text-sm text-muted-foreground">
+                <Placeholder className="flex min-h-[240px] flex-1 items-center justify-center py-0">
                   {tr("gui-select-a-profile-to-browse-its-tables")}
-                </div>
+                </Placeholder>
               ) : (
                 <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
                   <div className="divide-y">
@@ -509,9 +510,9 @@ export default function AdminPage() {
                       </button>
                     ))}
                     {tables.length === 0 && (
-                      <div className="p-6 text-center text-sm text-muted-foreground">
+                      <Placeholder className="p-6">
                         {tr("gui-no-tables-in-this-profile")}
-                      </div>
+                      </Placeholder>
                     )}
                   </div>
                 </ScrollArea>
@@ -584,13 +585,13 @@ export default function AdminPage() {
                 {columnsLoading ? (
                   <Skeleton className="min-h-[180px] w-full" />
                 ) : !selectedTable ? (
-                  <div className="py-10 text-center text-sm text-muted-foreground">
+                  <Placeholder>
                     {tr("admin-select-table-inspect")}
-                  </div>
+                  </Placeholder>
                 ) : columns.length === 0 ? (
-                  <div className="py-10 text-center text-sm text-muted-foreground">
+                  <Placeholder>
                     {tr("gui-no-columns")}
-                  </div>
+                  </Placeholder>
                 ) : (
                   <>
                     {userColumns.length > 0 && (
@@ -646,9 +647,9 @@ export default function AdminPage() {
                       </div>
                     )}
                     {userColumns.length === 0 && systemColumns.length === 0 && (
-                      <div className="py-6 text-center text-xs text-muted-foreground">
+                      <Placeholder className="py-6 text-xs">
                         {tr("gui-no-columns-to-display")}
-                      </div>
+                      </Placeholder>
                     )}
                   </>
                 )}

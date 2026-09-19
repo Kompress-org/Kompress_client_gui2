@@ -43,6 +43,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
+import { Placeholder } from "@/components/layout/Placeholder";
 
 type DetailColumn = {
   column_id: string;
@@ -1960,9 +1961,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               </Card>
           ) : (
             <Card className="border-dashed">
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              <Placeholder className="px-6">
                 {tr("design-select-table-for-section")}
-              </CardContent>
+              </Placeholder>
             </Card>
           )}
           {table && (
@@ -2045,9 +2046,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               </Card>
           ) : (
             <Card className="border-dashed">
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              <Placeholder className="px-6">
                 {tr("design-select-table-for-section")}
-              </CardContent>
+              </Placeholder>
             </Card>
           )}
         </TabsContent>
@@ -2055,9 +2056,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         <TabsContent value="columns" className="space-y-4">
           {!table ? (
             <Card className="border-dashed">
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              <Placeholder className="px-6">
                 {tr("design-select-table-for-section")}
-              </CardContent>
+              </Placeholder>
             </Card>
           ) : (
             <>
@@ -2273,9 +2274,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         <TabsContent value="presentation" className="space-y-3">
           {!table ? (
             <Card className="border-dashed">
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              <Placeholder className="px-6">
                 {tr("design-select-table-for-section")}
-              </CardContent>
+              </Placeholder>
             </Card>
           ) : (
             <>

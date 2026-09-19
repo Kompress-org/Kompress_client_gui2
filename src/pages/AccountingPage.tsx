@@ -31,6 +31,7 @@ import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
+import { Placeholder } from "@/components/layout/Placeholder";
 
 type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reopen"; period: AccountingPeriod } | { kind: "approve" };
 type ReportMode = "trial" | "book" | "denomination";
@@ -625,4 +626,4 @@ function DenominationTable({ rows, locale, t, onAccount }: { onAccount: (account
   );
 }
 
-function EmptyReport({ t }: { t: (key: string) => string }) { return <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">{t("accounting-no-report-data")}</div>; }
+function EmptyReport({ t }: { t: (key: string) => string }) { return <Placeholder bordered>{t("accounting-no-report-data")}</Placeholder>; }
