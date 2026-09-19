@@ -12,7 +12,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -20,6 +19,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { MessageDialog } from "@/components/layout/MessageDialog";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 
@@ -374,14 +374,12 @@ export default function ImportPage() {
           </CardContent>
         </Card>
       )}
-      <Dialog open={progress?.status === "running" && progressOpen} onOpenChange={setProgressOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {tr("import-progress-heading", { table: progress?.tableName ?? table })}
-            </DialogTitle>
-            <DialogDescription>{tr("import-progress-hint")}</DialogDescription>
-          </DialogHeader>
+      <MessageDialog
+        open={progress?.status === "running" && progressOpen}
+        onOpenChange={setProgressOpen}
+        title={tr("import-progress-heading", { table: progress?.tableName ?? table })}
+        description={tr("import-progress-hint")}
+      >
           {progress?.status === "running" && (
             <div className="space-y-4">
               <p className="text-sm font-medium">
@@ -406,9 +404,7 @@ export default function ImportPage() {
               </dl>
             </div>
           )}
-          <DialogFooter showCloseButton />
-        </DialogContent>
-      </Dialog>
+      </MessageDialog>
       <Card>
         <CardHeader>
           <CardTitle>{tr("import-csv-file")}</CardTitle>
@@ -828,27 +824,24 @@ export default function ImportPage() {
           )}
         </CardContent>
       </Card>
-      <Dialog open={successOpen} onOpenChange={setSuccessOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-success-text" />
-              {tr("import-success-title")}
-            </DialogTitle>
-            <DialogDescription>
-              {tr(
-                "import-success-message",
-                {
-                  inserted: progress?.insertedRows ?? 0,
-                  source_rows: progress?.totalRows ?? 0,
-                  table: progress?.tableName ?? table
-                }
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter showCloseButton />
-        </DialogContent>
-      </Dialog>
+      <MessageDialog
+        open={successOpen}
+        onOpenChange={setSuccessOpen}
+        title={(
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 text-success-text" />
+            {tr("import-success-title")}
+          </span>
+        )}
+        description={tr(
+          "import-success-message",
+          {
+            inserted: progress?.insertedRows ?? 0,
+            source_rows: progress?.totalRows ?? 0,
+            table: progress?.tableName ?? table
+          }
+        )}
+      />
     </div>
   );
 }

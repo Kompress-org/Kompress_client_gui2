@@ -7,7 +7,6 @@ import { useLogicDrafts, logicDraft, type LogicDraft } from "@/stores/logicDraft
 import { useAuth, useWorkspace } from "@/stores/app";
 import { formScriptsFromResponse, type FormScriptDependency, type FormTableScript } from "@/lib/forms/scripts";
 import { diagnoseSteel, type SteelColumn } from "@/lib/forms/steelEditor";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Code2, FileCode, Plus, RefreshCw, SearchX } from "lucide-react";
 import { uiText } from "@/lib/uiText";
+import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
 
 type EditorColumn = SteelColumn;
@@ -269,22 +269,20 @@ export default function LogicPage() {
 
   return (
     <div className="min-w-0 max-w-6xl space-y-4 overflow-x-hidden">
-      <Dialog open={pendingDiscard !== null} onOpenChange={(open) => { if (!open) setPendingDiscard(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{tr(pendingDiscard === "clear" ? "grants-clear" : "gui-edit")}</DialogTitle>
-            <DialogDescription>{tr(pendingDiscard === "clear" ? "logic-clear-confirm" : "logic-replace-draft-confirm")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPendingDiscard(null)}>{tr("common-cancel")}</Button>
-            <Button type="button" variant="destructive" disabled={busy} onClick={() => {
-              if (pendingDiscard === "clear") clearEditor();
-              else if (pendingDiscard) loadScriptIntoEditor(pendingDiscard);
-              setPendingDiscard(null);
-            }}>{tr(pendingDiscard === "clear" ? "grants-clear" : "users-confirm")}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={pendingDiscard !== null}
+        onOpenChange={(open) => { if (!open) setPendingDiscard(null); }}
+        title={tr(pendingDiscard === "clear" ? "grants-clear" : "gui-edit")}
+        description={tr(pendingDiscard === "clear" ? "logic-clear-confirm" : "logic-replace-draft-confirm")}
+        confirmLabel={tr(pendingDiscard === "clear" ? "grants-clear" : "users-confirm")}
+        destructive
+        busy={busy}
+        onConfirm={() => {
+          if (pendingDiscard === "clear") clearEditor();
+          else if (pendingDiscard) loadScriptIntoEditor(pendingDiscard);
+          setPendingDiscard(null);
+        }}
+      />
       <PageHeader
         icon={<FileCode className="h-6 w-6 text-primary" />}
         title={tr("nav-table-logic")}

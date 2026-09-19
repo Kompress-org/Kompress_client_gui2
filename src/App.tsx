@@ -36,8 +36,8 @@ import { toast } from "sonner";
 import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved";
 import { applicationErrorEvent, type ApplicationError } from "@/lib/errorDialog";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { uiText } from "@/lib/uiText";
+import { MessageDialog } from "@/components/layout/MessageDialog";
 
 const pageLoaders = {
   TablesPage: () => import("@/pages/TablesPage"),
@@ -359,26 +359,18 @@ export default function App() {
 
   return (
     <TooltipProvider>
-      <Dialog
+      <MessageDialog
         open={applicationError !== null}
         onOpenChange={(open) => {
           if (!open) setApplicationError(null);
         }}
-      >
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle className="text-destructive">
-              {applicationError?.title || t("msg-error")}
-            </DialogTitle>
-            <DialogDescription className="max-h-[min(60vh,32rem)] overflow-y-auto whitespace-pre-wrap break-words text-foreground">
-              {applicationError?.message}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" onClick={() => setApplicationError(null)}>{t("common-dismiss")}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        className="sm:max-w-xl"
+        title={applicationError?.title || t("msg-error")}
+        titleClassName="text-destructive"
+        description={applicationError?.message}
+        descriptionClassName="max-h-[min(60vh,32rem)] overflow-y-auto whitespace-pre-wrap break-words text-foreground"
+        footer={<Button type="button" onClick={() => setApplicationError(null)}>{t("common-dismiss")}</Button>}
+      />
       <div className="flex h-dvh w-full max-w-full overflow-hidden bg-background">
         <Sidebar />
         {mobileNavOpen && (

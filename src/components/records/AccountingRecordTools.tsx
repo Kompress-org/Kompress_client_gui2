@@ -14,8 +14,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { uiText } from "@/lib/uiText";
+import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 
 type Action = { kind: "generate" } | { kind: "close-journal" } | { kind: "reopen-journal" } | { kind: "remove-assignment"; account: string };
 const emptyOpening: OpeningBalanceResponse = { mappings: [], unmapped_source_balances: [], unmapped_source_denomination_balances: [] };
@@ -186,6 +186,17 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       </div>
     </details>}
     {disabled && <p className={uiText.hint}>{t("accounting-record-finish-edit")}</p>}
-    <Dialog open={action !== null} onOpenChange={(open) => { if (!open && !disabled) setAction(null); }}><DialogContent><DialogHeader><DialogTitle>{t(action?.kind === "generate" ? "accounting-generate-confirm-title" : action?.kind === "remove-assignment" ? "accounting-unmap-confirm-title" : action?.kind === "reopen-journal" ? "accounting-reopen-journal" : "accounting-close-journal")}</DialogTitle><DialogDescription>{action?.kind === "generate" ? t("accounting-generate-confirm", { table }) : action?.kind === "remove-assignment" ? t("accounting-unmap-confirm", { account: action.account }) : t("accounting-journal-operation-help")}</DialogDescription></DialogHeader>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<DialogFooter><Button variant="outline" disabled={disabled} onClick={() => setAction(null)}>{t("common-cancel")}</Button><Button disabled={disabled || loading} onClick={() => void perform()}>{t("accounting-confirm-action")}</Button></DialogFooter></DialogContent></Dialog>
+    <ConfirmDialog
+      open={action !== null}
+      onOpenChange={(open) => { if (!open && !disabled) setAction(null); }}
+      title={t(action?.kind === "generate" ? "accounting-generate-confirm-title" : action?.kind === "remove-assignment" ? "accounting-unmap-confirm-title" : action?.kind === "reopen-journal" ? "accounting-reopen-journal" : "accounting-close-journal")}
+      description={action?.kind === "generate" ? t("accounting-generate-confirm", { table }) : action?.kind === "remove-assignment" ? t("accounting-unmap-confirm", { account: action.account }) : t("accounting-journal-operation-help")}
+      confirmLabel={t("accounting-confirm-action")}
+      busy={loading}
+      disabled={disabled}
+      onConfirm={() => void perform()}
+    >
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </ConfirmDialog>
   </section>;
 }

@@ -12,7 +12,6 @@ import { open as openFile, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { dirname, homeDir } from "@tauri-apps/api/path";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -28,6 +27,7 @@ import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
+import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 
 const reportDirectoryKey = "reports:lastImportDirectory";
 
@@ -270,17 +270,24 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     </>}
       </div>
     </SectionSwitcher>
-    <Dialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open && !working) setDeleteTarget(null); }}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>{t("reports-delete-title", { report: deleteTarget?.title ?? "" })}</DialogTitle><DialogDescription>{t("reports-delete-help")}</DialogDescription></DialogHeader>
-        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-        <div className="space-y-2">
-          <Label htmlFor="delete-report-confirmation">{t("reports-delete-confirm", { report: deleteName })}</Label>
+    <ConfirmDialog
+      open={deleteTarget !== null}
+      onOpenChange={(open) => { if (!open && !working) setDeleteTarget(null); }}
+      title={t("reports-delete-title", { report: deleteTarget?.title ?? "" })}
+      description={t("reports-delete-help")}
+      confirmLabel={t(working ? "reports-author-working" : "reports-delete")}
+      cancelLabel={t("reports-delete-cancel")}
+      destructive
+      busy={working}
+      disabled={!deleteConfirmed}
+      onConfirm={deleteReport}
+    >
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      <div className="space-y-2">
+        <Label htmlFor="delete-report-confirmation">{t("reports-delete-confirm", { report: deleteName })}</Label>
           <code className="block break-all rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">{deleteName}</code>
-          <Input id="delete-report-confirmation" value={deleteConfirmation} disabled={working} onChange={(event) => setDeleteConfirmation(event.target.value)} placeholder={deleteName} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} />
-        </div>
-        <DialogFooter><Button variant="outline" disabled={working} onClick={() => setDeleteTarget(null)}>{t("reports-delete-cancel")}</Button><Button variant="destructive" disabled={working || !deleteConfirmed} onClick={deleteReport}>{t(working ? "reports-author-working" : "reports-delete")}</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <Input id="delete-report-confirmation" value={deleteConfirmation} disabled={working} onChange={(event) => setDeleteConfirmation(event.target.value)} placeholder={deleteName} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} />
+      </div>
+    </ConfirmDialog>
   </div>;
 }

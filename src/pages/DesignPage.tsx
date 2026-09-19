@@ -21,7 +21,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowUp, ArrowDown, GripVertical, CheckCircle2, ShieldAlert, Wrench, History, Columns3, Copy, Download, FileText, Plus, Save, Trash2, Upload } from "lucide-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
@@ -44,6 +43,7 @@ import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
+import { MessageDialog } from "@/components/layout/MessageDialog";
 
 type DetailColumn = {
   column_id: string;
@@ -3157,22 +3157,19 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           )}
         </TabsContent>
       </SectionSwitcher>
-      <Dialog open={templateSetupSuccess !== null} onOpenChange={(open) => { if (!open) setTemplateSetupSuccess(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-success-text" />
-              {tr("invoice-setup-success-title")}
-            </DialogTitle>
-            <DialogDescription>
-              {tr("invoice-setup-success-description", { name: templateSetupSuccess?.name ?? "", table: templateSetupSuccess?.table ?? "" })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter showCloseButton />
-        </DialogContent>
-      </Dialog>
+      <MessageDialog
+        open={templateSetupSuccess !== null}
+        onOpenChange={(open) => { if (!open) setTemplateSetupSuccess(null); }}
+        title={(
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 text-success-text" />
+            {tr("invoice-setup-success-title")}
+          </span>
+        )}
+        description={tr("invoice-setup-success-description", { name: templateSetupSuccess?.name ?? "", table: templateSetupSuccess?.table ?? "" })}
+      />
 
-      <Dialog open={blueprintImportSuccessOpen} onOpenChange={(open) => {
+      <MessageDialog open={blueprintImportSuccessOpen} onOpenChange={(open) => {
         setBlueprintImportSuccessOpen(open);
         if (!open) {
           setBlueprintSource(null);
@@ -3188,55 +3185,47 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             navigate(location.pathname + location.search, { replace: true, state });
           }
         }
-      }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-success-text" />
-              {tr("import-success-title")}
-            </DialogTitle>
-            <DialogDescription>{tr("blueprint-import-success")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter showCloseButton />
-        </DialogContent>
-      </Dialog>
+      }} title={(
+        <span className="flex items-center gap-2">
+          <CheckCircle2 className="h-5 w-5 text-success-text" />
+          {tr("import-success-title")}
+        </span>
+      )} description={tr("blueprint-import-success")} />
 
-      <Dialog
+      <MessageDialog
         open={!!blueprintExportSuccess}
         onOpenChange={(open) => {
           if (!open) setBlueprintExportSuccess("");
         }}
+        title={(
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 text-success-text" />
+            {tr("blueprint-export-success-title")}
+          </span>
+        )}
+        description={blueprintExportSuccess}
       >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-success-text" />
-              {tr("blueprint-export-success-title")}
-            </DialogTitle>
-            <DialogDescription>{blueprintExportSuccess}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter showCloseButton />
-        </DialogContent>
-      </Dialog>
+      </MessageDialog>
 
-      <Dialog
+      <MessageDialog
         open={!!copySuccess}
         onOpenChange={(open) => {
           if (!open) setCopySuccess(null);
         }}
+        title={(
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 text-success-text" />
+            {tr("copy-success-title")}
+          </span>
+        )}
+        description={(
+          <span className="space-y-1">
+            <span className="block">{copySuccess ? tr("copy-success-description", copySuccess) : ""}</span>
+            <span className="block">{copySuccess ? tr("copy-success-scripts", copySuccess) : ""}</span>
+          </span>
+        )}
       >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-success-text" />
-              {tr("copy-success-title")}
-            </DialogTitle>
-            <DialogDescription className="space-y-1">
-              <span className="block">{copySuccess ? tr("copy-success-description", copySuccess) : ""}</span>
-              <span className="block">{copySuccess ? tr("copy-success-scripts", copySuccess) : ""}</span>
-            </DialogDescription>
-          </DialogHeader>
-          {copySuccess?.warnings && (
+        {copySuccess?.warnings && (
             <Alert className="border-warning/50 bg-warning/5">
               <ShieldAlert className="h-4 w-4 text-warning-text" />
               <AlertDescription>
@@ -3246,30 +3235,23 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 {copySuccess.warnings}
               </AlertDescription>
             </Alert>
-          )}
-          <DialogFooter showCloseButton />
-        </DialogContent>
-      </Dialog>
+        )}
+      </MessageDialog>
 
-      <Dialog
+      <MessageDialog
         open={!!deletedProfileSuccess}
         onOpenChange={(open) => {
           if (!open) setDeletedProfileSuccess(null);
         }}
+        title={(
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 text-success-text" />
+            {tr("delete-profile-success-title")}
+          </span>
+        )}
+        description={deletedProfileSuccess ? tr("dynamic-profile-profile-deleted", { profile: deletedProfileSuccess }) : ""}
       >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-success-text" />
-              {tr("delete-profile-success-title")}
-            </DialogTitle>
-            <DialogDescription>
-              {deletedProfileSuccess ? tr("dynamic-profile-profile-deleted", { profile: deletedProfileSuccess }) : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter showCloseButton />
-        </DialogContent>
-      </Dialog>
+      </MessageDialog>
     </div>
   );
 

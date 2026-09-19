@@ -16,13 +16,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowUp, ArrowDown, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { showErrorDialog } from "@/lib/errorDialog";
 import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionSourceTable } from "@/lib/linkProjections";
+import { MessageDialog } from "@/components/layout/MessageDialog";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 
@@ -1013,27 +1013,20 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           {busy ? tr("msg-creating") : tr("msg-create-table")}
         </Button>
       </div>
-      <Dialog
+      <MessageDialog
         open={createdTable !== null}
         onOpenChange={(open) => {
           if (!open) setCreatedTable(null);
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-success-text" />
-              {tr("builder-table-created-title")}
-            </DialogTitle>
-            <DialogDescription>
-              {createdTable ? tr("builder-table-created-message", { table: createdTable }) : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter showCloseButton>
-            {blueprintSource && <Button onClick={returnToBlueprint}>{tr("blueprint-return")}</Button>}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        title={(
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 text-success-text" />
+            {tr("builder-table-created-title")}
+          </span>
+        )}
+        description={createdTable ? tr("builder-table-created-message", { table: createdTable }) : ""}
+        footer={blueprintSource ? <Button onClick={returnToBlueprint}>{tr("blueprint-return")}</Button> : undefined}
+      />
     </div>
   );
 }

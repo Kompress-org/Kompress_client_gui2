@@ -32,6 +32,7 @@ import { uiTable } from "@/lib/uiTable";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
+import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 
 type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reopen"; period: AccountingPeriod } | { kind: "approve" };
 type ReportMode = "trial" | "book" | "denomination";
@@ -259,6 +260,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
   const allPeriodsClosed = periods.length > 0 && periods.every((period) => period.status === PERIOD_CLOSED);
   const searchAccount = (account: string) => account.toLocaleLowerCase().includes(accountQuery.trim().toLocaleLowerCase());
   const filteredTrial = data.trial ? { ...data.trial, rows: data.trial.rows.filter((row) => searchAccount(row.account)), totals: accountQuery.trim() ? undefined : data.trial.totals } : null;
+  const confirmation = confirmationCopy(confirmAction, profile, t);
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-4">
@@ -414,12 +416,17 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
         </DialogContent>
       </Dialog>
 
-      <Dialog open={confirmAction !== null} onOpenChange={(open) => !open && !busy && setConfirmAction(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{confirmationCopy(confirmAction, profile, t).title}</DialogTitle>
-            <DialogDescription>{confirmationCopy(confirmAction, profile, t).description}</DialogDescription>
-          </DialogHeader>
+      <ConfirmDialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => { if (!open && !busy) setConfirmAction(null); }}
+        title={confirmation.title}
+        description={confirmation.description}
+        confirmLabel={confirmation.button}
+        destructive={confirmAction?.kind === "approve"}
+        busy={busy}
+        disabled={confirmAction?.kind === "close" && revaluationPreview === null}
+        onConfirm={() => void performConfirmedAction()}
+      >
           {confirmAction?.kind === "close" && (
             <div className="max-h-80 space-y-3 overflow-auto text-sm">
               <p>{t("accounting-fx-close-explanation")}</p>
@@ -450,21 +457,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
           {error && (
             <p role="alert" className="text-sm text-destructive">{error}</p>
           )}
-          <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={() => setConfirmAction(null)}>
-              {t("common-cancel")}
-            </Button>
-            <Button
-              variant={confirmAction?.kind === "approve" ? "destructive" : "default"}
-              disabled={busy || (confirmAction?.kind === "close" && revaluationPreview === null)}
-              onClick={() => void performConfirmedAction()}
-            >
-              {busy && <Loader2 className="animate-spin" />}
-              {confirmationCopy(confirmAction, profile, t).button}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      </ConfirmDialog>
   </div>;
 }
 
