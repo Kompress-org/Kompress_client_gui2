@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 type JournalFilter = "all" | "open" | "unbalanced" | "closed" | "closing";
 
@@ -39,6 +40,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
   const [detailLoading, setDetailLoading] = useState(false);
   const [accountMatches, setAccountMatches] = useState<Set<string> | null>(null);
   const [accountError, setAccountError] = useState("");
+  const [accountLoading, setAccountLoading] = useState(false);
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => { setFilter(closing ? "closing" : "all"); }, [closing]);
@@ -55,7 +57,8 @@ export function AccountingJournal({ profile, period, journals, account, closing,
     let cancelled = false;
     setAccountMatches(null);
     setAccountError("");
-    if (!account) return;
+    if (!account) { setAccountLoading(false); return; }
+    setAccountLoading(true);
     void (async () => {
       const matches = new Set<string>();
       // Bound concurrency when inspecting the lines behind an account balance.
@@ -67,7 +70,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
         batch.forEach((id) => { if (id) matches.add(id); });
       }
       if (!cancelled) setAccountMatches(matches);
-    })().catch((cause) => { if (!cancelled) setAccountError(translateError(cause)); });
+    })().catch((cause) => { if (!cancelled) setAccountError(translateError(cause)); }).finally(() => { if (!cancelled) setAccountLoading(false); });
     return () => { cancelled = true; };
   }, [profile, account, candidates, attempt]);
 
@@ -100,7 +103,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
       {account && <Button variant="outline" onClick={onClearAccount}>{account} · {t("accounting-clear-account")}</Button>}
     </div>
     {filter === "closing" && <p className={uiText.help}>{t("accounting-through-end", { date: formatTemporal(period?.period_end ?? "—") })}</p>}
-    {accountError ? <Alert variant="destructive"><AlertDescription>{accountError}<Button variant="outline" className="ml-2" onClick={() => setAttempt((value) => value + 1)}>{t("common-refresh")}</Button></AlertDescription></Alert>
+    {accountError ? <Alert variant="destructive"><AlertDescription>{accountError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={accountLoading} onRefresh={() => setAttempt((value) => value + 1)} /></AlertDescription></Alert>
       : account && accountMatches === null ? <p role="status" className="p-6 text-sm">{t("accounting-loading-account")}</p>
         : <>
           <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow>
@@ -119,7 +122,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
         </>}
     {selected && <section className="space-y-3 rounded-lg border p-4" aria-busy={detailLoading}>
       {detailLoading && <p role="status">{t("accounting-loading")}</p>}
-      {detailError && <Alert variant="destructive"><AlertDescription>{detailError}<Button variant="outline" className="ml-2" onClick={() => setAttempt((value) => value + 1)}>{t("common-refresh")}</Button></AlertDescription></Alert>}
+      {detailError && <Alert variant="destructive"><AlertDescription>{detailError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={detailLoading} onRefresh={() => setAttempt((value) => value + 1)} /></AlertDescription></Alert>}
       {detail && <>
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className={uiText.help}>{detail.periodStart} – {detail.periodEnd} · {detail.description}</p></div>
           {readableSources.length > 0 && <Button variant="outline" onClick={() => onOpenRecords(detail.id, readableSources)}>{t("accounting-open-document-records")}</Button>}

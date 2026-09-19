@@ -13,8 +13,9 @@ import { Badge } from "@/components/ui/badge";
 import { exactResponseMatchesTarget } from "@/lib/forms/recentRecords";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
-import { Database, RefreshCw, Table2, ArrowRight, Layers, History } from "lucide-react";
+import { Database, Table2, ArrowRight, Layers, History } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 import { uiText } from "@/lib/uiText";
 
 function recentKey(target: ExactRecordTarget): string {
@@ -153,10 +154,7 @@ export default function HomePage() {
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-2">
-                <Button size="sm" variant="outline" onClick={loadProfiles}>
-                  <RefreshCw />
-                  {tr("gui-refresh")}
-                </Button>
+                <RefreshButton label={tr("gui-refresh")} loading={loading} onRefresh={loadProfiles} />
                 <Button
                   size="sm"
                   onClick={async () => {
@@ -203,10 +201,7 @@ export default function HomePage() {
                   {tr("gui-open-tables")}
                   <ArrowRight />
                 </Button>
-                <Button variant="outline" onClick={loadProfiles}>
-                  <RefreshCw />
-                  {tr("gui-refresh")}
-                </Button>
+                <RefreshButton label={tr("gui-refresh")} loading={loading} onRefresh={loadProfiles} />
               </div>
             </>
           )}

@@ -9,7 +9,7 @@ import {
   type ColDef,
   type RowClickedEvent,
 } from "ag-grid-community";
-import { Columns3, ExternalLink, Plus, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { Columns3, ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
 
 import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
 import { api } from "@/api/tauri";
@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 import { formScriptsFromResponse } from "@/lib/forms/scripts";
 import { diagnosticsFor, semanticKindFor } from "@/lib/forms/semantics";
 import type { FieldDefinition } from "@/lib/forms/state";
@@ -690,17 +691,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           </span>
         )}
         <div className="ml-auto flex items-center gap-1.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7"
-            disabled={loading || saving || dirtyKeys.size > 0}
-            onClick={() => void loadRows(query, true)}
-          >
-            <RefreshCw />
-            {" "}
-            {tr("record-grid-refresh")}
-          </Button>
+          <RefreshButton
+            label={tr("record-grid-refresh")}
+            loading={loading || saving}
+            disabled={dirtyKeys.size > 0}
+            onRefresh={() => loadRows(query, true)}
+          />
           <Button
             variant="outline"
             size="sm"

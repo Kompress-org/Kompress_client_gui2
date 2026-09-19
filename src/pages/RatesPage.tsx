@@ -21,6 +21,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 type Batch = { batch_id: string; status: ImportBatchStatus; window: string; endpoint: string; started_at: string; finished_at: string; took: string; verified_through: string; observations: string; error: string };
 type CurrencyRow = { currency: string; default_source: string; sources: string };
@@ -305,9 +306,7 @@ export default function RatesPage() {
               ))}
             </div>
           )}
-          <Button variant="outline" size="sm" disabled={busy} onClick={load}>
-            {busy ? tr("msg-working") : tr("msg-refresh")}
-          </Button>
+          <RefreshButton label={tr("msg-refresh")} loading={busy} onRefresh={load} />
         </CardContent>
       </Card>
 
@@ -326,9 +325,7 @@ export default function RatesPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <Button variant="outline" size="sm" disabled={busy} onClick={load}>
-                {busy ? tr("msg-working") : tr("msg-refresh")}
-              </Button>
+              <RefreshButton label={tr("msg-refresh")} loading={busy} onRefresh={load} />
             </div>
           </div>
           {accountingCurrency && (

@@ -26,13 +26,14 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TabsContent } from "@/components/ui/tabs";
-import { AlertTriangle, CheckCircle2, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, LockKeyhole } from "lucide-react";
 import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reopen"; period: AccountingPeriod } | { kind: "approve" };
 type ReportMode = "trial" | "book" | "denomination";
@@ -116,6 +117,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
   const [revaluationPreview, setRevaluationPreview] = useState<string | null>(null);
   const [revaluationRows, setRevaluationRows] = useState<Revaluation[]>([]);
   const [previewAttempt, setPreviewAttempt] = useState(0);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const periodEndPreview = accountingPeriodEnd(Number(periodType), periodStart, periodEnd);
   const periodFormValid = periodEndPreview !== null;
 
@@ -180,7 +182,8 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
     let cancelled = false;
     setRevaluationPreview(null);
     setRevaluationRows([]);
-    if (confirmAction?.kind !== "close") return;
+    if (confirmAction?.kind !== "close") { setPreviewLoading(false); return; }
+    setPreviewLoading(true);
     setError("");
     void api.listPeriodBalances(confirmAction.period.id, true).then((result) => {
       if (cancelled) return;
@@ -189,7 +192,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
       rows.forEach(revaluationEntries);
       setRevaluationRows(rows);
       setRevaluationPreview(result.revaluation_preview);
-    }).catch((cause) => { if (!cancelled) setError(accountingError(cause)); });
+    }).catch((cause) => { if (!cancelled) setError(accountingError(cause)); }).finally(() => { if (!cancelled) setPreviewLoading(false); });
     return () => { cancelled = true; };
   }, [confirmAction, previewAttempt]);
 
@@ -268,11 +271,11 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
         title={t("accounting-title")}
         description={t("accounting-workspace-help")}
       />
-      <div className="flex items-end gap-2"><div className="grid gap-1"><Label htmlFor="accounting-profile">{t("accounting-profile")}</Label><Select value={profile} onValueChange={onProfile} disabled={busy}><SelectTrigger id="accounting-profile" className="w-60"><SelectValue /></SelectTrigger><SelectContent>{readableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent></Select></div><Button variant="outline" size="icon" disabled={loading || busy} aria-label={t("common-refresh")} onClick={() => setRevision((value) => value + 1)}><RefreshCw /></Button></div>
+      <div className="flex items-end gap-2"><div className="grid gap-1"><Label htmlFor="accounting-profile">{t("accounting-profile")}</Label><Select value={profile} onValueChange={onProfile} disabled={busy}><SelectTrigger id="accounting-profile" className="w-60"><SelectValue /></SelectTrigger><SelectContent>{readableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent></Select></div><RefreshButton label={t("common-refresh")} loading={loading || busy} onRefresh={() => setRevision((value) => value + 1)} /></div>
     </div>
     {error && <Alert variant="destructive"><AlertTriangle className="h-4 w-4" /><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
     {notice && <Alert><CheckCircle2 className="h-4 w-4" /><AlertDescription className="flex items-center justify-between gap-2">{notice}<Button variant="ghost" size="xs" onClick={() => setNotice("")}>{t("common-dismiss")}</Button></AlertDescription></Alert>}
-    {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <p role="status" className="flex items-center gap-2 p-8"><Loader2 className="h-4 w-4 animate-spin" />{t("accounting-loading")}</p> : !profileLoaded ? <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>{t("common-refresh")}</Button> : periodState.kind === "conflict" ? <Alert variant="destructive"><AlertDescription>{t("accounting-period-conflict")}</AlertDescription></Alert> : <>
+    {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <p role="status" className="flex items-center gap-2 p-8"><Loader2 className="h-4 w-4 animate-spin" />{t("accounting-loading")}</p> : !profileLoaded ? <RefreshButton label={t("common-refresh")} loading={loading} onRefresh={() => setRevision((value) => value + 1)} /> : periodState.kind === "conflict" ? <Alert variant="destructive"><AlertDescription>{t("accounting-period-conflict")}</AlertDescription></Alert> : <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-4">
         {selectedPeriod ? <ProfileAccountingPeriod period={selectedPeriod} approved={approval.approved} /> : <span className="font-medium">{t("accounting-no-periods")}</span>}
         {posting && <Button variant="outline" onClick={() => openRecords(posting.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: activeTab })}>{t("accounting-open-postings-records")}</Button>}
@@ -450,7 +453,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                 <summary className="cursor-pointer font-medium">{t("conversion-provider-evidence")}</summary>
                 <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words text-xs">{revaluationPreview}</pre>
               </details>}
-              <Button variant="outline" disabled={busy} onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>{t("accounting-fx-refresh")}</Button>
+              <RefreshButton label={t("accounting-fx-refresh")} loading={previewLoading || busy} onRefresh={() => setPreviewAttempt((attempt) => attempt + 1)} />
             </div>
           )}
           {confirmAction?.kind === "reopen" && <p className="text-sm">{t("accounting-fx-reopen-explanation")}</p>}

@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 type Health = {
   endpoint: string;
@@ -179,7 +180,9 @@ export default function ServerPage() {
   const [databaseMode, setDatabaseMode] = useState("");
   const [newDatabase, setNewDatabase] = useState("");
   const [databaseBusy, setDatabaseBusy] = useState("");
+  const [databasesLoading, setDatabasesLoading] = useState(false);
   const [serverDumps, setServerDumps] = useState<DumpInfo[]>([]);
+  const [serverDumpsLoading, setServerDumpsLoading] = useState(false);
   const [restoreDumpFile, setRestoreDumpFile] = useState("");
   const [restoreDatabase, setRestoreDatabase] = useState("");
   const [restoreBusy, setRestoreBusy] = useState(false);
@@ -200,21 +203,27 @@ export default function ServerPage() {
   }
 
   async function loadDatabases() {
+    setDatabasesLoading(true);
     try {
       const response = await api.listServerDatabases();
       setDatabaseMode(response.mode ?? "");
       setDatabases(Array.isArray(response.databases) ? response.databases : []);
     } catch (cause) {
       setError(translateError(cause));
+    } finally {
+      setDatabasesLoading(false);
     }
   }
 
   async function loadServerDumps() {
+    setServerDumpsLoading(true);
     try {
       const response = await api.listServerDatabaseDumps();
       setServerDumps(Array.isArray(response) ? response : []);
     } catch (cause) {
       setError(translateError(cause));
+    } finally {
+      setServerDumpsLoading(false);
     }
   }
 
@@ -492,14 +501,7 @@ export default function ServerPage() {
               </CardContent>
             )}
             <CardContent className="pt-0">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={loading || busy}
-                onClick={() => void loadHealth()}
-              >
-                {tr("gui-refresh")}
-              </Button>
+              <RefreshButton label={tr("gui-refresh")} loading={loading || busy} onRefresh={loadHealth} />
             </CardContent>
           </Card>
         </TabsContent>
@@ -558,14 +560,7 @@ export default function ServerPage() {
                 {databases.length === 0 && (
                   <Placeholder className="py-6">{tr("msg-loading")}</Placeholder>
                 )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!!databaseBusy}
-                  onClick={() => void loadDatabases()}
-                >
-                  {tr("gui-refresh")}
-                </Button>
+                <RefreshButton label={tr("gui-refresh")} loading={databasesLoading || !!databaseBusy} onRefresh={loadDatabases} />
               </CardContent>
             </Card>
             <Alert>
@@ -895,13 +890,7 @@ export default function ServerPage() {
                   </div>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    disabled={restoreBusy || busy}
-                    onClick={() => void loadServerDumps()}
-                  >
-                    {tr("gui-refresh")}
-                  </Button>
+                  <RefreshButton label={tr("gui-refresh")} loading={serverDumpsLoading || restoreBusy || busy} onRefresh={loadServerDumps} />
                   <Button
                     disabled={restoreBusy || busy || !restoreDatabase || !restoreDumpFile || !selectedDump?.readable}
                     onClick={() => void restoreDump()}

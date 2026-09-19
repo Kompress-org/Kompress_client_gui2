@@ -23,6 +23,7 @@ import { actionFilters, lookupChoices, mergeFilters, resultCsv, scalarText } fro
 import { bindingText, inheritedPeriod, periodKeys, readRange, resolvedFilters, restoreView, sameFilters, selectionValid, type ViewerSelection } from "@/lib/reporting/viewer";
 import { uiText } from "@/lib/uiText";
 import { Placeholder } from "@/components/layout/Placeholder";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 type Props = { asset: Asset; refresh: number; preview?: boolean; initialFilters?: ParameterBinding[]; initialSelection?: ViewerSelection; onSelectionChange?: (selection: ViewerSelection) => void; onRefresh: () => void; onOpen: (asset: Asset, filters: ParameterBinding[]) => void };
 
@@ -281,7 +282,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
         </div>; })}
       </div>}
     </EditorSection>}
-    {periodError && <Button variant="outline" onClick={onRefresh}>{t("reports-refresh")}</Button>}
+    {periodError && <RefreshButton label={t("reports-refresh")} loading={periodLoading || busy} onRefresh={onRefresh} />}
     {runnable && panelIds.length === 0 && <div className="rounded-lg border border-dashed p-8 text-center"><p className="mb-3 text-muted-foreground">{t("reports-panels-hidden")}</p><Button variant="outline" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button></div>}
     {!runnable ? <Placeholder bordered>{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : "reports-complete-filters")}</Placeholder> : <div className="grid grid-cols-12 gap-4">
       {ordered.map((panel) => {

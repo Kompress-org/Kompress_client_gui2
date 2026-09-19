@@ -17,13 +17,14 @@ import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
-import { Files, FileText, Download, Eye, RefreshCw, SearchX, ChevronLeft, ChevronRight, FileDown, Save, ExternalLink } from "lucide-react";
+import { Files, FileText, Download, Eye, SearchX, ChevronLeft, ChevronRight, FileDown, Save, ExternalLink } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceFileStem, invoiceIdentifier } from "@/lib/invoiceIdentity";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 function prettyDocumentData(value: unknown): string {
   const raw = typeof value === "string" ? value : JSON.stringify(value ?? {});
@@ -306,10 +307,7 @@ export default function DocumentsPage() {
               {tr("documents-current-table")}
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={() => void load()} disabled={busy}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />
-            {tr("gui-refresh")}
-          </Button>
+          <RefreshButton label={tr("gui-refresh")} loading={busy} onRefresh={load} />
         </div>
       </div>
       <Card>
@@ -384,11 +382,7 @@ export default function DocumentsPage() {
           </CardHeader>
           <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
             <div className="flex gap-2">
-              <Button onClick={() => void load()} disabled={busy} size="sm" className="w-full">
-                <RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} />
-                {" "}
-                {busy ? tr("msg-loading") : tr("msg-load-documents")}
-              </Button>
+              <RefreshButton className="w-full" label={tr("msg-load-documents")} loading={busy} onRefresh={load} />
             </div>
             <Separator />
             {busy ? (

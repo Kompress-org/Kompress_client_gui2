@@ -14,12 +14,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { Table2, Database, SearchX, RefreshCw, Eye, ExternalLink, Settings2 } from "lucide-react";
+import { Table2, Database, SearchX, Eye, ExternalLink, Settings2 } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
 import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 const SHOW_SYSTEM_KEY = "ui:tablesShowSystem";
 
@@ -218,11 +219,7 @@ export default function TablesPage() {
               </SelectContent>
             </Select>
           </div>
-          <Button variant="outline" onClick={load} disabled={loading || emptyProfiles}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            {" "}
-            {tr("gui-refresh")}
-          </Button>
+          <RefreshButton label={tr("gui-refresh")} loading={loading} disabled={emptyProfiles} onRefresh={load} />
         </div>
       </div>
 

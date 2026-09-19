@@ -45,6 +45,7 @@ import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { MessageDialog } from "@/components/layout/MessageDialog";
 import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 type DetailColumn = {
   column_id: string;
@@ -152,6 +153,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
   const [invoiceSourceTables, setInvoiceSourceTables] = useState<InvoiceSourceTable[]>([]);
   const [history, setHistory] = useState<any[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [hasData, setHasData] = useState(false);
   const [isSystemTable, setIsSystemTable] = useState(false);
   const [featureTable, setFeatureTable] = useState<{ key: string; catalog_features?: number[] } | null>(null);
@@ -208,6 +210,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [templatePreviewCompiler, setTemplatePreviewCompiler] = useState("");
   const [reviewedTemplateSignature, setReviewedTemplateSignature] = useState("");
   const [templateCatalogue, setTemplateCatalogue] = useState<InvoiceTemplateSummary[]>([]);
+  const [templateCatalogueLoading, setTemplateCatalogueLoading] = useState(false);
   const [selectedCatalogueTemplateName, setSelectedCatalogueTemplateName] = useState("");
   const [enabledTemplateNames, setEnabledTemplateNames] = useState<Set<string>>(new Set());
   const [templateCatalogueError, setTemplateCatalogueError] = useState("");
@@ -430,6 +433,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function loadInvoiceCatalogue() {
     if (!profile) return;
+    setTemplateCatalogueLoading(true);
     setTemplateCatalogueError("");
     try {
       const [catalogue, enabled] = await Promise.all([
@@ -440,6 +444,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setEnabledTemplateNames(new Set(invoiceTemplatesFromResponse(enabled).map((template) => template.templateName.toLocaleLowerCase())));
     } catch (cause: any) {
       setTemplateCatalogueError(translateError(cause));
+    } finally {
+      setTemplateCatalogueLoading(false);
     }
   }
 
@@ -2883,9 +2889,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-semibold">{tr("invoice-use-published-heading")}</h3>
                   <Badge variant="secondary">{templateCatalogue.length}</Badge>
-                  <Button size="sm" variant="ghost" className="ml-auto" onClick={loadInvoiceCatalogue}>
-                    {tr("gui-refresh")}
-                  </Button>
+                  <RefreshButton className="ml-auto" label={tr("gui-refresh")} loading={templateCatalogueLoading} disabled={!profile} onRefresh={loadInvoiceCatalogue} />
                 </div>
                 <p className={uiText.hint}>{tr("invoice-use-published-description")}</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
@@ -3145,7 +3149,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         </TabsContent>
 
         <TabsContent value="history" className="space-y-3">
-          <Button variant="outline" size="sm" onClick={loadHistory}>{tr("gui-reload")}</Button>
+          <RefreshButton label={tr("gui-reload")} loading={historyLoading} disabled={!profile} onRefresh={loadHistory} />
           {history.length === 0 ? (
             <p className={uiText.help}>{tr("gui-no-renames-recorded")}</p>
           ) : (
@@ -3272,10 +3276,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function loadHistory() {
     if (!profile) return;
+    setHistoryLoading(true);
     try {
       const res: any = await api.getColumnHistory(profile, table || undefined);
       const entries: any[] = res.entries ?? res ?? [];
       setHistory(entries.filter((e: any) => !table || (e.table_name ?? e.tableName) === table));
-    } catch (e: any) { setError(translateError(e)); }
+    } catch (e: any) { setError(translateError(e)); } finally { setHistoryLoading(false); }
   }
 }

@@ -15,7 +15,7 @@ import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
-import { Archive, Download, Eye, FileCheck2, FileDown, FileJson, Printer, RefreshCw } from "lucide-react";
+import { Archive, Download, Eye, FileCheck2, FileDown, FileJson, Printer } from "lucide-react";
 import { invoiceCollectionParentColumn, invoiceCollectionScopes, projectInvoiceTemplateData, rowFromSearchHit } from "@/lib/invoiceHydration";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
@@ -23,6 +23,7 @@ import { invoiceFileStem } from "@/lib/invoiceIdentity";
 import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 type InvoiceSource = { table_name: string; record_id: string };
 type HydrationSummary = { collections: number; linkedRecords: number; sourceRecords: number; warnings: string[] };
@@ -489,16 +490,13 @@ export default function PrintPage() {
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
                 <Label htmlFor="invoice-template">{tr("print-invoice-template")}</Label>
-                <Button
-                  className="ml-auto h-7 px-2"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void loadTemplates()}
-                  disabled={!profile || loadingTemplates}
-                >
-                  <RefreshCw className={`mr-1 h-3.5 w-3.5 ${loadingTemplates ? "animate-spin" : ""}`} />
-                  {tr("gui-refresh")}
-                </Button>
+                <RefreshButton
+                  className="ml-auto"
+                  label={tr("gui-refresh")}
+                  loading={loadingTemplates}
+                  disabled={!profile}
+                  onRefresh={loadTemplates}
+                />
               </div>
               <Select
                 value={templateName}

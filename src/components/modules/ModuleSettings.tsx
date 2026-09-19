@@ -14,6 +14,7 @@ import { useAuth, useConnection } from "@/stores/app";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { uiText } from "@/lib/uiText";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 export function moduleLabel(id: string): string {
   if (id === ACCOUNTING_MODULE) return tr("modules-accounting");
@@ -139,10 +140,10 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
         <p className={uiText.help}>{tr("modules-save-hint")}</p>
         <div className="flex gap-2">
           <Button disabled={!dirty || saving || modules.loading || !!modules.error} onClick={() => void save()}>{tr(saving ? "msg-working" : "modules-save")}</Button>
-          <Button variant="outline" disabled={saving || modules.loading} onClick={async () => { if (!await confirmDiscardUnsavedChanges(dirty)) return; setError(""); setSaved(false); modules.refresh(); }}>{tr("msg-refresh")}</Button>
+          <RefreshButton label={tr("msg-refresh")} loading={saving || modules.loading} onRefresh={async () => { if (!await confirmDiscardUnsavedChanges(dirty)) return; setError(""); setSaved(false); modules.refresh(); }} />
         </div>
       </>}
-      {!configuration && modules.error && <Button variant="outline" onClick={modules.refresh}>{tr("msg-refresh")}</Button>}
+      {!configuration && modules.error && <RefreshButton label={tr("msg-refresh")} loading={modules.loading} onRefresh={modules.refresh} />}
       <div className="min-h-14" aria-live="polite">
         {modules.loading && <p className={uiText.help}>{tr("msg-loading")}</p>}
         {(error || modules.error) && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error || modules.error}</AlertDescription></Alert>}

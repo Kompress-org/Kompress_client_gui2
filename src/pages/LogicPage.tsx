@@ -15,10 +15,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Code2, FileCode, Plus, RefreshCw, SearchX } from "lucide-react";
+import { Code2, FileCode, Plus, SearchX } from "lucide-react";
 import { uiText } from "@/lib/uiText";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 type EditorColumn = SteelColumn;
 
@@ -303,20 +304,12 @@ export default function LogicPage() {
         <CardHeader className="pb-2">
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle className="text-base">{tr("gui-select-table")}</CardTitle>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="ml-auto h-7"
-              onClick={() => {
-                void loadMetadata(selectedTable);
-                void loadScripts(selectedTable);
-              }}
-              disabled={scriptsBusy || columnsBusy || busy}
-            >
-              <RefreshCw className={`mr-1 h-3 w-3 ${scriptsBusy || columnsBusy ? "animate-spin" : ""}`} />
-              {tr("gui-refresh-table")}
-            </Button>
+            <RefreshButton
+              className="ml-auto"
+              label={tr("gui-refresh-table")}
+              loading={scriptsBusy || columnsBusy || busy}
+              onRefresh={() => Promise.all([loadMetadata(selectedTable), loadScripts(selectedTable)])}
+            />
           </div>
           <CardDescription>{tr("gui-table-logic-is-per-table-pick-a-non-system-table")}</CardDescription>
         </CardHeader>

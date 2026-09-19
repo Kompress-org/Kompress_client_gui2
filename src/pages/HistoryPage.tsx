@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { History, Search, SearchX, Clock, Eye, Database, RefreshCw, ChevronDown } from "lucide-react";
+import { History, Search, SearchX, Clock, Eye, Database, X, ChevronDown } from "lucide-react";
 import { archivedTargetFromHit, archivedVersionFromHit } from "@/lib/forms/historyVersionTarget";
 import { historyPreviewValue, normalizeHistoryPreview, type HistoryPreviewPayload } from "@/lib/forms/historyPreview";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
@@ -167,12 +167,13 @@ export default function HistoryPage() {
             <Button
               variant="outline"
               disabled={searchBusy || !q}
+              aria-label={tr("gui-clear-filter")}
               onClick={() => {
                 setQ("");
                 setRows([]);
               }}
             >
-              <RefreshCw />
+              <X />
             </Button>
           </div>
           <p className="text-xs text-muted-foreground flex items-center gap-1">

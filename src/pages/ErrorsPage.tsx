@@ -1,6 +1,7 @@
 import { formatLocalDateTime } from "@/lib/temporal";
 import { Fragment, useEffect, useState, type FormEvent } from "react";
-import { CircleAlert, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { CircleAlert, ChevronDown, ChevronRight } from "lucide-react";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 import { api, type InternalError, type ListInternalErrorsRequest } from "@/api/tauri";
 import { useAuth } from "@/stores/app";
 import { canListInternalErrors } from "@/lib/authz";
@@ -254,15 +255,7 @@ export default function ErrorsPage() {
               <Button type="button" variant="outline" disabled={loading} onClick={resetFilters}>
                 {t("errors-reset")}
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={loading}
-                onClick={() => setReload((value) => value + 1)}
-              >
-                <RefreshCw />
-                {t("gui-refresh")}
-              </Button>
+              <RefreshButton label={t("gui-refresh")} loading={loading} onRefresh={() => setReload((value) => value + 1)} />
             </div>
           </form>
         </CardContent>

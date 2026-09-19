@@ -2,7 +2,7 @@ import { reportDeleteConfirmation } from "@/lib/deleteConfirmation";
 import { Label } from "@/components/ui/label";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, BarChart3, Eye, FileInput, MoreHorizontal, Pencil, RefreshCw, Search, SquareTerminal } from "lucide-react";
+import { ArrowLeft, BarChart3, Eye, FileInput, MoreHorizontal, Pencil, Search, SquareTerminal } from "lucide-react";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { useTranslation, translateError } from "@/i18n";
@@ -28,6 +28,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 const reportDirectoryKey = "reports:lastImportDirectory";
 
@@ -199,7 +200,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
           ? <Button variant="outline" onClick={() => setParams({ tool: "design", edit: current.summary.id })}>{t("reports-edit-report")}</Button>
           : <Button disabled={!profile || working} onClick={() => void create()}>{t("reports-new-report")}</Button>)}
         {!reportId && !tool && <Button variant="outline" disabled={!profile || working} onClick={() => changeSection("import")}>{t("reports-nav-import")}</Button>}
-        {!reportId && !tool && <Button variant="outline" disabled={working || libraryLoading || !profile} onClick={() => setLibraryRefresh((value) => value + 1)}><RefreshCw className={`mr-2 size-4 ${libraryLoading ? "animate-spin" : ""}`} />{t("reports-refresh")}</Button>}
+        {!reportId && !tool && <RefreshButton label={t("reports-refresh")} loading={libraryLoading || working} disabled={!profile} onRefresh={() => setLibraryRefresh((value) => value + 1)} />}
       </div>
     </div>
     <SectionSwitcher
@@ -231,7 +232,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     <TabsContent value="view" className="space-y-4">
       {loading && <p role="status" className={uiText.help}>{t("reports-loading-data")}</p>}
       {current && <DashboardViewer key={`${reportId}:${location.key}`} asset={current} refresh={dataRefresh} initialSelection={session.get(`${reportId}@${location.key}`) ?? session.get(reportId)} onSelectionChange={remember} onRefresh={refreshReport} onOpen={open} />}
-      {!loading && !current && error && <Button variant="outline" onClick={refreshReport}>{t("reports-refresh")}</Button>}
+      {!current && error && <RefreshButton label={t("reports-refresh")} loading={loading} onRefresh={refreshReport} />}
     </TabsContent>
     <TabsContent value="library" className="space-y-4">
       <div className="relative max-w-md"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" /><Input className="pl-9" aria-label={t("reports-search")} placeholder={t("reports-search")} value={search} onChange={(event) => setSearch(event.target.value)} /></div>

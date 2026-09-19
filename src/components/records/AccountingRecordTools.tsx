@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { uiText } from "@/lib/uiText";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 type Action = { kind: "generate" } | { kind: "close-journal" } | { kind: "reopen-journal" } | { kind: "remove-assignment"; account: string };
 const emptyOpening: OpeningBalanceResponse = { mappings: [], unmapped_source_balances: [], unmapped_source_denomination_balances: [] };
@@ -144,7 +145,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
   return <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-sm font-medium">{t("accounting-title")}</span>
-      <div className="flex flex-wrap gap-2"><Button variant="ghost" size="sm" disabled={disabled || loading || journalLoading} onClick={() => setRefresh((value) => value + 1)}>{t("common-refresh")}</Button><Button variant="outline" size="sm" onClick={() => onReturn(accountingLocation(context?.returnProfile ?? profile, periodId || context?.periodId || "", context?.view ?? "journal", context?.account, context?.closing, context?.kind === "journal" ? context.journalId : ""))}>{t("accounting-back")}</Button></div>
+      <div className="flex flex-wrap gap-2"><RefreshButton label={t("common-refresh")} loading={loading || journalLoading} disabled={disabled} onRefresh={() => setRefresh((value) => value + 1)} /><Button variant="outline" size="sm" onClick={() => onReturn(accountingLocation(context?.returnProfile ?? profile, periodId || context?.periodId || "", context?.view ?? "journal", context?.account, context?.closing, context?.kind === "journal" ? context.journalId : ""))}>{t("accounting-back")}</Button></div>
     </div>
     {period && <ProfileAccountingPeriod period={period} approved={approval?.approved} />}
     {role?.accountingDateColumn && <p className={uiText.hint}>{t("accounting-posting-date-field", { field: role.accountingDateColumn })}</p>}

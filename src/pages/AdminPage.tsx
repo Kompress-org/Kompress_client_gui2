@@ -27,6 +27,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 // Port of `web/src/pages/admin/admin/state.rs` + `ui.rs` + `table_definition` overview
 // plus `web/src/pages/permissions/common` nav gates. Shows the admin console that
@@ -457,9 +458,7 @@ export default function AdminPage() {
                     {tr("profile-create")}
                   </Button>
                 )}
-                <Button size="sm" variant="ghost" disabled={refreshing} onClick={() => void load()}>
-                  {tr("gui-refresh")}
-                </Button>
+                <RefreshButton label={tr("gui-refresh")} loading={refreshing} onRefresh={load} />
               </div>
             </CardContent>
           </section>
