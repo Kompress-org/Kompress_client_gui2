@@ -8,9 +8,10 @@ The reports use the accounting period already configured for that profile.
    Subaccounts need their own classification. Account groups are optional.
    **Open trial balance only** goes to the existing trial balance, which does not
    require classifications.
-2. Leave **Posted activity** selected for ordinary reporting and choose
-   **Preview all three reports**. Open periods can be previewed. They include
-   posted journals only, without draft entries or pending closing adjustments.
+2. Choose **Preview all three reports**. Open periods default to **Include open
+   journals**, so the preview includes your current draft entries. Closed periods
+   default to **Posted activity** and use frozen balances. You can explicitly
+   choose **Posted activity** for an open period to exclude draft entries.
 3. Switch between **Balance sheet**, **Trial balance**, and **Profit and loss**. Amounts and totals
    come from the server. Search filters account rows; totals still describe the
    entire report. Parent rows in trial balance include their descendants.

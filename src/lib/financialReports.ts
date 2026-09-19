@@ -1,7 +1,10 @@
-import { PERIOD_CLOSED, type AccountingPeriod, type TrialBalance } from "./accounting.ts";
+import { PERIOD_OPEN, PERIOD_CLOSED, type AccountingPeriod, type TrialBalance } from "./accounting.ts";
 
 export const ReportBasis = { Posted: 1, BeforeClosing: 2, IncludeOpen: 3 } as const;
 export type ReportBasis = typeof ReportBasis[keyof typeof ReportBasis];
+export function defaultReportBasis(period?: Pick<AccountingPeriod, "status">): ReportBasis {
+  return period?.status === PERIOD_OPEN ? ReportBasis.IncludeOpen : ReportBasis.Posted;
+}
 export const ClosingKind = { Income: 1, Balance: 2 } as const;
 export type ClosingKind = typeof ClosingKind[keyof typeof ClosingKind];
 export const StatementClass = { Assets: 1, Liabilities: 2, Expenses: 3, Revenue: 4 } as const;

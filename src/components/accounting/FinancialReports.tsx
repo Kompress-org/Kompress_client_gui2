@@ -4,7 +4,7 @@ import { api } from "@/api/tauri";
 import { translateError, useTranslation } from "@/i18n";
 import type { AccountingPeriod, JournalSummary } from "@/lib/accounting";
 import { PERIOD_CLOSED } from "@/lib/accounting";
-import { ClosingKind, ReportBasis, ReportIssue, SavedPeriodState, finalizationBlock, financialRequestKey, validFinancialRequest, type ClosingSelection, type FinancialReportBundle, type FinancialReportRequest, type FinancialReportSummary, type SavedFinancialReport } from "@/lib/financialReports";
+import { ClosingKind, ReportBasis, ReportIssue, SavedPeriodState, defaultReportBasis, finalizationBlock, financialRequestKey, validFinancialRequest, type ClosingSelection, type FinancialReportBundle, type FinancialReportRequest, type FinancialReportSummary, type SavedFinancialReport } from "@/lib/financialReports";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { FINANCIAL_REPORTS_MODULE } from "@/lib/modules";
 import type { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
@@ -40,7 +40,7 @@ const issueLabels = { [ReportIssue.UnexpectedSide]: "financial-issue-side", [Rep
 export function FinancialReports({ profile, period, journals, modules, onCatalogue, onPeriods, onTrial, onSettings }: Props) {
   const { t } = useTranslation();
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
-  const [basis, setBasis] = useState<ReportBasis>(ReportBasis.Posted);
+  const [basis, setBasis] = useState<ReportBasis>(() => defaultReportBasis(period));
   const [selections, setSelections] = useState<(ClosingSelection & { key: number })[]>([]);
   const selectionId = useRef(0);
   const resultElement = useRef<HTMLDivElement>(null);
@@ -63,7 +63,9 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
   const stale = displayed?.kind === "preview" && displayed.key !== requestKey;
   const saveBlock = displayed ? finalizationBlock(displayed.report) : null;
   const closedJournals = journals.filter((journal) => journal.closed && journal.accounting_period_id === period?.id);
+  const openJournals = journals.filter((journal) => !journal.closed && journal.accounting_period_id === period?.id);
 
+  useEffect(() => { setBasis(defaultReportBasis(period)); }, [period?.id, period?.status]);
   useEffect(() => () => { sequence.current++; historySequence.current++; }, []);
   useEffect(() => { if (displayed) resultElement.current?.focus(); }, [displayed]);
   useEffect(() => {
@@ -85,16 +87,19 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     finally { if (token === historySequence.current) setHistoryBusy(false); }
   }
 
-  async function loadReport(kind: Operation, reportId?: string) {
-    if (busy.current || !available || (kind !== "open" && !valid)) return;
+  async function loadReport(kind: Operation, reportId?: string, previewBasis: ReportBasis = basis) {
+    const reportRequest = kind === "preview" ? { ...request, basis: previewBasis, closing_journals: previewBasis === ReportBasis.BeforeClosing ? request.closing_journals : [] } : request;
+    const requestValid = validFinancialRequest(reportRequest) && !(reportRequest.basis === ReportBasis.BeforeClosing && closingAccessMissing);
+    if (busy.current || !available || (kind !== "open" && !requestValid)) return;
     if (kind === "save" && (displayed?.kind !== "preview" || stale || saveBlock)) return;
     busy.current = true;
+    if (kind === "preview") setBasis(previewBasis);
     const token = ++sequence.current;
     setOperation(kind); setError("");
     if (kind !== "save") setDisplayed(null);
     try {
       let result: Displayed;
-      if (kind === "preview") result = { kind: "preview", key: requestKey, report: await api.previewFinancialReports(request) };
+      if (kind === "preview") result = { kind: "preview", key: financialRequestKey(reportRequest), report: await api.previewFinancialReports(reportRequest) };
       else {
         const saved = kind === "save" ? await api.finalizeFinancialReports(request) : await api.getFinancialReport(profile, reportId!);
         result = { kind: "saved", saved, report: saved.report };
@@ -112,6 +117,11 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
   function updateSelection(key: number, update: Partial<ClosingSelection>) {
     setSelections((rows) => rows.map((row) => row.key === key ? { ...row, ...update } : row));
   }
+
+  const excludedDraftsNotice = openJournals.length > 0 && <FeedbackAlert tone="warning">
+    <p>{t(closedJournals.length ? "financial-open-journals-excluded" : "financial-only-open-journals", { count: openJournals.length })}</p>
+    <Button variant="outline" className="mt-2" disabled={!!operation || !available || !period} onClick={() => void loadReport("preview", undefined, ReportBasis.IncludeOpen)}>{t("financial-preview-with-open")}</Button>
+  </FeedbackAlert>;
 
   if (blocked) return <ModuleNotice state={modules} module={FINANCIAL_REPORTS_MODULE} />;
   return <div className="space-y-5">
@@ -131,6 +141,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
       <CardContent className="space-y-4">
         {period ? <div className="flex flex-wrap items-center gap-3"><span className="font-medium">{formatTemporal(period.period_start)} – {formatTemporal(period.period_end)}</span><Badge variant="outline">{t(period.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</Badge><span className={uiText.help}>{t(period.status === PERIOD_CLOSED ? "financial-closed-help" : basis === ReportBasis.IncludeOpen ? "financial-issue-open-drafts" : "financial-open-help")}</span></div>
           : <FeedbackAlert><p>{t("accounting-no-periods")}</p><Button variant="link" className="h-auto p-0" onClick={onPeriods}>{t("accounting-periods-closing")}</Button></FeedbackAlert>}
+        {basis === ReportBasis.Posted && !displayed && excludedDraftsNotice}
         <fieldset disabled={!!operation || !available || !period} className="space-y-3 disabled:opacity-60">
           <div className="grid max-w-xl gap-1"><Label htmlFor="financial-basis">{t("financial-basis")}</Label><Select value={String(basis)} onValueChange={(value) => { if (value === "1" || value === "2" || value === "3") setBasis(value === "1" ? ReportBasis.Posted : value === "2" ? ReportBasis.BeforeClosing : ReportBasis.IncludeOpen); }} disabled={!!operation || !available || !period}><SelectTrigger id="financial-basis"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="1">{t("financial-posted")}</SelectItem><SelectItem value="3">{t("financial-include-open")}</SelectItem><SelectItem value="2">{t("financial-before-closing")}</SelectItem></SelectContent></Select></div>
           <p className={uiText.help}>{t(basis === ReportBasis.IncludeOpen ? "financial-include-open-help" : basis === ReportBasis.Posted ? "financial-posted-help" : "financial-before-help")}</p>
@@ -159,6 +170,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
       </CardHeader>
       <CardContent className="space-y-4">
         {displayed.report.source.basis === ReportBasis.IncludeOpen && <FeedbackAlert tone="warning">{t("financial-include-open-help")}</FeedbackAlert>}
+        {displayed.kind === "preview" && displayed.report.source.basis === ReportBasis.Posted && excludedDraftsNotice}
         {stale && <FeedbackAlert tone="warning">{t("financial-stale")}</FeedbackAlert>}
         {displayed.kind === "saved" && <FeedbackAlert tone={displayed.saved.period_state === SavedPeriodState.Same ? "success" : "warning"}>
           <p>{t("financial-saved-by", { date: formatTemporal(displayed.saved.created_at), user: displayed.saved.created_by_user_id })}</p>

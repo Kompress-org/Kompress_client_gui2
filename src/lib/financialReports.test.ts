@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
-import { ClosingKind, ReportBasis, ReportIssue, SavedPeriodState, finalizationBlock, financialRequestKey, parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, validFinancialRequest, type FinancialReportBundle, type FinancialReportRequest } from "./financialReports.ts";
+import { ClosingKind, ReportBasis, ReportIssue, SavedPeriodState, defaultReportBasis, finalizationBlock, financialRequestKey, parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, validFinancialRequest, type FinancialReportBundle, type FinancialReportRequest } from "./financialReports.ts";
 import { accountingLocation, accountingView } from "./accountingWorkspace.ts";
 import { configureDateOrder, formatTemporal } from "./temporal.ts";
 
@@ -135,7 +135,7 @@ test("the financial workflow has complete, valid translations in every supported
       const message = bundle.getMessage(key);
       assert.ok(message?.value, `${language}: ${key}`);
       const errors: Error[] = [];
-      bundle.formatPattern(message.value, { date: "date", user: "user", table: "table" }, errors);
+      bundle.formatPattern(message.value, { date: "date", user: "user", table: "table", count: 12 }, errors);
       assert.deepEqual(errors, [], `${language}: ${key}`);
     }
   }
@@ -155,4 +155,16 @@ test("open-journal previews are explicit, preserve their basis and cannot be fin
   parsed.source.period.status = 1;
   parsed.balance_sheet.difference = "25";
   assert.equal(finalizationBlock(parsed), "drafts");
+});
+
+
+test("normal preview includes open journals for an open period and keeps closed reports posted-only", () => {
+  const openRequest = { ...request(), basis: defaultReportBasis({ status: 1 }) };
+  assert.equal(openRequest.basis, ReportBasis.IncludeOpen);
+  assert.equal(validFinancialRequest(openRequest), true);
+  assert.equal(defaultReportBasis({ status: 2 }), ReportBasis.Posted);
+  assert.equal(defaultReportBasis(), ReportBasis.Posted);
+  const preview = report();
+  preview.source.basis = openRequest.basis;
+  assert.equal(finalizationBlock(preview), "drafts");
 });

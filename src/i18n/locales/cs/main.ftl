@@ -3779,7 +3779,7 @@ financial-class-v = V — Výnosy
 financial-class-help = Pro rozvahu a výsledovku zařaďte každý účet s počátečním stavem, obratem nebo konečným stavem, včetně podúčtů. Zařazení se nedědí z nadřazeného účtu. Samostatná předvaha A/P/N/V nepotřebuje.
 financial-trial-only = Otevřít pouze předvahu
 financial-preview-title = 2. Zobrazte náhled výkazů
-financial-period-help = Účetní období určuje vybraný profil. Pro jiné účetnictví změňte profil výše.
+financial-period-help = Vybraný profil určuje účetní období. Otevřená období ve výchozím nastavení zahrnují otevřené deníky; uzavřená období používají zmrazené zůstatky. Jiné účetní knihy vyberete změnou profilu výše.
 financial-open-help = Náhled je dostupný. Zahrnuje pouze zaúčtované doklady; rozpracované doklady a neprovedené přecenění nezahrnuje.
 financial-closed-help = Používá zůstatky uložené při uzavření období.
 financial-access-help = Správce musí v nastavení modulu Účetní výkazy tohoto profilu povolit přístup k účetním zůstatkům a zařazení účtů. Potřebujete také právo číst deník a účtový rozvrh.
@@ -3863,3 +3863,7 @@ financial-save-drafts = Pro uložení finálního výkazu vyberte zaúčtované 
 
 accounting-predecessor-loading = Načítají se dostupné předchozí profily…
 accounting-predecessor-unavailable = Předchozí období se nepodařilo načíst z profilů: { $profiles }. Tyto profily nejsou v nabídce. V nastavování vybraného profilu můžete pokračovat.
+
+financial-only-open-journals = Všech { $count } deníků v tomto období je otevřených. Zaúčtovaná aktivita jejich zápisy nezahrnuje, proto se v těchto číslech neprojeví. Aktuální rozpracované údaje zobrazíte náhledem včetně otevřených deníků.
+financial-open-journals-excluded = Zaúčtovaná aktivita nezahrnuje { $count } otevřených deníků. Jejich zápisy zobrazíte náhledem včetně otevřených deníků.
+financial-preview-with-open = Náhled včetně otevřených deníků

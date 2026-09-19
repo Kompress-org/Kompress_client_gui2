@@ -3761,7 +3761,7 @@ financial-class-v = V — Revenue
 financial-class-help = For the balance sheet and profit and loss, classify every account with an opening balance, movement or closing balance, including subaccounts. Classification is not inherited from a parent. Trial balance on its own does not need A/P/N/V.
 financial-trial-only = Open trial balance only
 financial-preview-title = 2. Preview the reports
-financial-period-help = The selected profile determines the accounting period. Change the profile above to work with another set of books.
+financial-period-help = The selected profile determines the accounting period. Open periods include open journals by default; closed periods use frozen balances. Change the profile above to work with another set of books.
 financial-open-help = Preview is available. Only posted journals are included; draft entries and pending revaluation are excluded.
 financial-closed-help = Uses balances frozen when the period was closed.
 financial-access-help = An administrator needs to enable access to accounting balances and account classifications in this profile’s Financial reports module settings. You also need read access to the journal and account catalogue.
@@ -3845,3 +3845,7 @@ financial-save-drafts = To save a finalized report, select posted journals and p
 
 accounting-predecessor-loading = Loading available previous profiles…
 accounting-predecessor-unavailable = Previous periods could not be loaded from: { $profiles }. These profiles are omitted from the choices. You can continue configuring the selected profile.
+
+financial-only-open-journals = All { $count } journals in this period are open. Posted activity excludes their entries, so they contribute nothing to these figures. Preview including open journals to see your current work.
+financial-open-journals-excluded = { $count } open journals are excluded from posted activity. Preview including open journals to include their entries.
+financial-preview-with-open = Preview including open journals
