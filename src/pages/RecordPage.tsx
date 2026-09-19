@@ -264,10 +264,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     });
   }, [archivedVersion, buffer.key, form, recordId, viewingArchived, ws.updateRecordBuffer]);
 
-  function setRecordView(nextView: RecordViewMode) {
+  async function setRecordView(nextView: RecordViewMode) {
     if (nextView === viewMode) return;
     const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
-    if (!confirmDiscardUnsavedChanges(hasUnsaved)) return;
+    if (!await confirmDiscardUnsavedChanges(hasUnsaved)) return;
     if (hasUnsaved) discardRecordBuffer(buffer.key);
     if (viewMode === "form" && form) {
       clearDraft(form);
@@ -841,7 +841,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   useEffect(() => {
     if (!isActive || editing) return;
-    const handler = (event: KeyboardEvent) => {
+    const handler = async (event: KeyboardEvent) => {
       if (!form || fieldViews.length === 0) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
@@ -859,7 +859,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   useEffect(() => {
     if (!isActive) return;
-    const handler = (event: KeyboardEvent) => {
+    const handler = async (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const target = event.target;
       const inFieldEditor = target instanceof Element && target.closest("[data-record-field-editor]");
@@ -907,7 +907,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       event.preventDefault();
       if (intent === "save") {
         void handleSave();
-      } else if (confirmDiscardUnsavedChanges(dirty)) {
+      } else if (await confirmDiscardUnsavedChanges(dirty)) {
         const current = formRef.current;
         if (current) clearDraft(current);
         ws.updateRecordBuffer(buffer.key, { saveError: "" });
@@ -1014,10 +1014,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     setRecoverableDrafts((previous) => previous.filter((item) => item.recordId !== draft.recordId));
   }
 
-  function discardInline() {
+  async function discardInline() {
     const current = formRef.current;
     if (!current) return;
-    if (!confirmDiscardUnsavedChanges(current.hasUnsavedChanges)) return;
+    if (!await confirmDiscardUnsavedChanges(current.hasUnsavedChanges)) return;
     clearDraft(current);
     ws.updateRecordBuffer(buffer.key, { saveError: "" });
     setEditing(false);
@@ -1478,8 +1478,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) setError(tr("msg-cannot-open-the-selected-record"));
   }
 
-  function leaveRecord(path: string | number) {
-    if (!confirmDiscardUnsavedChanges()) return;
+  async function leaveRecord(path: string | number) {
+    if (!await confirmDiscardUnsavedChanges()) return;
     if (formRef.current?.hasUnsavedChanges) clearDraft(formRef.current);
     if (typeof path === "number") nav(path); else nav(path);
   }

@@ -60,9 +60,9 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
     return () => window.removeEventListener("keydown", switchBuffer);
   }, [ws.recordBuffers, ws.activeRecordBufferKey, ws.activateRecordBuffer]);
 
-  function closeBuffer(buffer: RecordBuffer) {
+  async function closeBuffer(buffer: RecordBuffer) {
     if (!recordTabCanClose(buffer)) return;
-    if (!confirmUnsavedChanges(buffer.dirty)) return;
+    if (!await confirmUnsavedChanges(buffer.dirty)) return;
     discardRecordBuffer(buffer.key);
     ws.closeRecordBuffer(buffer.key);
   }

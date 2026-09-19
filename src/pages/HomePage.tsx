@@ -93,7 +93,7 @@ export default function HomePage() {
         ? await api.getRecordVersion(target.profile, target.table, target.id, target.version)
         : await api.getRecord(target.profile, target.table, target.id);
       if (!exactResponseMatchesTarget(response, target)) throw new Error(tr("msg-the-exact-record-response-did-not-contain-the-requested"));
-      if (!confirmDiscardUnsavedChanges()) return;
+      if (!await confirmDiscardUnsavedChanges()) return;
       ws.rememberRecord(target.profile, target.table, target.id, target.version);
       if (!ws.openExactRecord(target.profile, target.table, target.id, target.version)) throw new Error(tr("msg-the-saved-record-metadata-is-malformed"));
       nav("/record");
@@ -159,8 +159,8 @@ export default function HomePage() {
                 </Button>
                 <Button
                   size="sm"
-                  onClick={() => {
-                    if (confirmDiscardUnsavedChanges()) nav("/create-table");
+                  onClick={async () => {
+                    if (await confirmDiscardUnsavedChanges()) nav("/create-table");
                   }}
                 >
                   {tr("builder-create-table")}
@@ -196,8 +196,8 @@ export default function HomePage() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   disabled={!ws.selectedProfile}
-                  onClick={() => {
-                    if (confirmDiscardUnsavedChanges()) nav("/tables");
+                  onClick={async () => {
+                    if (await confirmDiscardUnsavedChanges()) nav("/tables");
                   }}
                 >
                   {tr("gui-open-tables")}
@@ -290,8 +290,8 @@ export default function HomePage() {
               size="sm"
               variant="ghost"
               className="ml-0 sm:ml-auto"
-              onClick={() => {
-                if (confirmDiscardUnsavedChanges()) nav("/tables");
+              onClick={async () => {
+                if (await confirmDiscardUnsavedChanges()) nav("/tables");
               }}
             >
               {tr("gui-go-to-tables")}

@@ -179,8 +179,8 @@ export default function PrintPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile]);
 
-  function selectProfile(value: string) {
-    if (value === profile || !confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
+  async function selectProfile(value: string) {
+    if (value === profile || !await confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
     setProfile(value);
     setTable("");
     setTemplates([]);
@@ -189,8 +189,8 @@ export default function PrintPage() {
     resetLoadedInvoice("");
   }
 
-  function selectTable(value: string) {
-    if (value === table || !confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
+  async function selectTable(value: string) {
+    if (value === table || !await confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
     setTable(value);
     const automaticRecordId = activeRecord?.profile === profile && activeRecord.table === value && !activeRecord.version
       ? String(activeRecord.id ?? "")
@@ -201,7 +201,7 @@ export default function PrintPage() {
   async function loadRecord() {
     const normalizedId = recordId.trim();
     if (!profile || !table || !normalizedId) { setError(tr("print-invoice-record-required")); return; }
-    if (!confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
+    if (!await confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
     setLoadingRecord(true); setError(""); setSuccess("");
     setGeneratedDocumentId("");
     setWarningsAcknowledged(false);
@@ -502,8 +502,8 @@ export default function PrintPage() {
               </div>
               <Select
                 value={templateName}
-                onValueChange={(value) => {
-                  if (!confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
+                onValueChange={async (value) => {
+                  if (!await confirmDiscardUnsavedChanges(invoiceJson !== savedInvoiceJson)) return;
                   setTemplateName(value);
                   resetLoadedInvoice(recordId);
                 }}

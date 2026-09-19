@@ -227,8 +227,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     } finally { setBusy(false); }
   }
 
-  function returnToBlueprint() {
-    if (!blueprintSource || !confirmDiscardUnsavedChanges()) return;
+  async function returnToBlueprint() {
+    if (!blueprintSource || !await confirmDiscardUnsavedChanges()) return;
     navigate(blueprintSource.returnTo, { state: { blueprintSource } });
   }
 

@@ -147,20 +147,20 @@ export default function TablesPage() {
     return result.count;
   }
 
-  function openInspection(table: any, tab = "inspect") {
+  async function openInspection(table: any, tab = "inspect") {
     const name = table.name ?? table.table_name ?? table.id;
     const resolution = tableProfile(table, ws.selectedProfile);
     if (resolution.conflict || resolution.malformed) {
       setError(profileMetadataError(name, resolution));
       return;
     }
-    if (!confirmDiscardUnsavedChanges()) return;
+    if (!await confirmDiscardUnsavedChanges()) return;
     ws.setSelectedTable(name, resolution.profile);
     const params = new URLSearchParams({ table: name, profile: resolution.profile });
     nav(`${tab === "settings" ? "/table-settings/data-entry" : "/admin"}?${params}`);
   }
 
-  function openRecord(table: any) {
+  async function openRecord(table: any) {
     const name = table.name ?? table.table_name ?? table.id;
     const profileResolution = tableProfile(table, ws.selectedProfile);
     if (profileResolution.conflict || profileResolution.malformed) {
@@ -168,7 +168,7 @@ export default function TablesPage() {
       return;
     }
     const profile = profileResolution.profile;
-    if (!confirmDiscardUnsavedChanges()) return;
+    if (!await confirmDiscardUnsavedChanges()) return;
     ws.setSelectedTable(name, profile);
     ws.openRecordBuffer(profile, name);
     nav("/record");
@@ -237,8 +237,8 @@ export default function TablesPage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => {
-                if (confirmDiscardUnsavedChanges()) nav("/home");
+              onClick={async () => {
+                if (await confirmDiscardUnsavedChanges()) nav("/home");
               }}
             >
               {tr("app-go-home")}
@@ -322,8 +322,8 @@ export default function TablesPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                        if (confirmDiscardUnsavedChanges()) nav("/create-table");
+                      onClick={async () => {
+                        if (await confirmDiscardUnsavedChanges()) nav("/create-table");
                       }}
                     >
                       {tr("builder-create-table")}

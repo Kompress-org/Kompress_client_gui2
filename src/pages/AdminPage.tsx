@@ -93,7 +93,7 @@ export default function AdminPage() {
   const isAdmin = auth.role === "admin" || auth.role === "superadmin";
 
   async function createProfile() {
-    if (creating || !confirmDiscardUnsavedChanges()) return;
+    if (creating || !await confirmDiscardUnsavedChanges()) return;
     setCreating(true);
     setCreateError("");
     try {
@@ -357,8 +357,8 @@ export default function AdminPage() {
 
       <SectionSwitcher
         value={tab}
-        onSwitch={(value) => {
-          if (tab === "modules" && !confirmDiscardUnsavedChanges()) return;
+        onSwitch={async (value) => {
+          if (tab === "modules" && !await confirmDiscardUnsavedChanges()) return;
           setTab(value);
         }}
         label={tr("nav-admin")}

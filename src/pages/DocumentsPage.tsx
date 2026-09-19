@@ -98,9 +98,9 @@ export default function DocumentsPage() {
     setSelectedDocument(null); setSelectedId(""); setSelectedVersion(null); setLatestVersion(null); setContent(""); setSavedContent(""); setSuccess(""); clearPdfPreview();
   }
 
-  function changeScope(nextScope: "table" | "profile") {
+  async function changeScope(nextScope: "table" | "profile") {
     if (nextScope === scope) return;
-    if (!confirmDiscardUnsavedChanges(content !== savedContent)) return;
+    if (!await confirmDiscardUnsavedChanges(content !== savedContent)) return;
     setScope(nextScope);
     clearDocumentSelection();
     void load(nextScope);
@@ -144,8 +144,8 @@ export default function DocumentsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile]);
 
-  function selectProfile(value: string) {
-    if (value === profile || !confirmDiscardUnsavedChanges(content !== savedContent)) return;
+  async function selectProfile(value: string) {
+    if (value === profile || !await confirmDiscardUnsavedChanges(content !== savedContent)) return;
     loadRequest.current += 1;
     setProfile(value);
     setTable("");
@@ -156,8 +156,8 @@ export default function DocumentsPage() {
     clearDocumentSelection();
   }
 
-  function selectTable(value: string) {
-    if (value === table || !confirmDiscardUnsavedChanges(content !== savedContent)) return;
+  async function selectTable(value: string) {
+    if (value === table || !await confirmDiscardUnsavedChanges(content !== savedContent)) return;
     setTable(value);
     setScope("table");
     clearDocumentSelection();
@@ -184,7 +184,7 @@ export default function DocumentsPage() {
   });
 
   async function openDoc(id: string, version?: number, knownLatestVersion?: number, skipDirtyCheck = false) {
-    if (!skipDirtyCheck && content !== savedContent && (id !== selectedId || version !== selectedVersion) && !confirmDiscardUnsavedChanges(true)) return;
+    if (!skipDirtyCheck && content !== savedContent && (id !== selectedId || version !== selectedVersion) && !await confirmDiscardUnsavedChanges(true)) return;
     setOpening(true); setError(""); setSuccess(""); clearPdfPreview();
     try {
       const res = version != null ? await api.getDocumentVersion(profile, id, version) : await api.getDocument(profile, id);
@@ -211,8 +211,8 @@ export default function DocumentsPage() {
     } catch(e:any){ setError(translateError(e)); }
   }
 
-  function openSourceRecord(source: any) {
-    if (!confirmDiscardUnsavedChanges(content !== savedContent)) return;
+  async function openSourceRecord(source: any) {
+    if (!await confirmDiscardUnsavedChanges(content !== savedContent)) return;
     const sourceProfile = String(source.profile_name ?? source.profileName ?? "");
     const sourceTable = String(source.table_name ?? source.tableName ?? "");
     const sourceId = String(source.record_id ?? source.recordId ?? "");

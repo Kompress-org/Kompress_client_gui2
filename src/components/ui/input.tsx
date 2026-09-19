@@ -1,6 +1,7 @@
 import * as React from "react"
 
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/lib/temporal"
+import type { TemporalInputKind } from "@/lib/temporalInput"
 
 import { temporalInputPattern, temporalInputPlaceholder, withTemporalInputValue } from "@/lib/temporalInput"
 
@@ -8,22 +9,22 @@ import { cn } from "@/lib/utils"
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   const order = React.useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder)
-  const temporal = type === "date" || type === "datetime-local"
+  const temporalKind: TemporalInputKind | null = type === "date" || type === "datetime-local" ? type : null
   const [draft, setDraft] = React.useState<string | null>(null)
   const [focused, setFocused] = React.useState(false)
   React.useEffect(() => { if (!focused) setDraft(null) }, [props.value, order, focused])
   const display = formatTemporal(String(props.value ?? props.defaultValue ?? ""), order)
-  const temporalProps: React.ComponentProps<"input"> = temporal ? {
+  const temporalProps: React.ComponentProps<"input"> = temporalKind ? {
     type: "text",
     value: focused && draft !== null ? draft : display,
     defaultValue: undefined,
-    placeholder: temporalInputPlaceholder(type, order),
-    pattern: temporalInputPattern(type, order),
+    placeholder: temporalInputPlaceholder(temporalKind, order),
+    pattern: temporalInputPattern(temporalKind, order),
     onFocus: (event) => { setFocused(true); props.onFocus?.(event) },
     onBlur: (event) => { setFocused(false); setDraft(null); props.onBlur?.(event) },
     onChange: (event) => {
       setDraft(event.target.value)
-      withTemporalInputValue(event.target, type, order, () => props.onChange?.(event), props.min, props.max)
+      withTemporalInputValue(event.target, temporalKind, order, () => props.onChange?.(event), props.min, props.max)
     },
   } : {}
   return (

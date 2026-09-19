@@ -106,8 +106,8 @@ export default function HistoryPage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => {
-                if (!confirmDiscardUnsavedChanges()) return;
+              onClick={async () => {
+                if (!await confirmDiscardUnsavedChanges()) return;
                 nav("/tables");
               }}
             >
@@ -384,9 +384,9 @@ export default function HistoryPage() {
             </Button>
             <Button
               disabled={!previewTarget || previewState.status !== "data"}
-              onClick={() => {
+              onClick={async () => {
                 if (!previewTarget) return;
-                if (!confirmDiscardUnsavedChanges()) return;
+                if (!await confirmDiscardUnsavedChanges()) return;
                 if (!ws.openExactRecord(previewTarget.profile, previewTarget.table, previewTarget.id, previewTarget.version)) return;
                 setPreviewOpen(false);
                 nav("/record");

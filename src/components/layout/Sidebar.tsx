@@ -87,15 +87,17 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
   const link = (
     <NavLink
       to={item.to}
-      onClick={(e) => {
+      onClick={async (e) => {
         if (disabled) {
           e.preventDefault();
           return;
         }
-        if ((item.to !== "/record" || location.pathname !== "/record") && !confirmDiscardUnsavedChanges()) {
+        e.preventDefault();
+        if ((item.to !== "/record" || location.pathname !== "/record") && !await confirmDiscardUnsavedChanges()) {
           e.preventDefault();
           return;
         }
+        nav(item.to);
         onNavigate?.();
       }}
       className={({ isActive }) =>
@@ -132,8 +134,8 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
           className="h-8 w-8 text-sidebar-foreground/50 opacity-0 hover:bg-sidebar-accent hover:text-sidebar-foreground group-hover:opacity-100 focus-visible:opacity-100"
           aria-label={t("nav-item-settings", { item: label })}
           title={t("nav-item-settings", { item: label })}
-          onClick={() => {
-            if (confirmDiscardUnsavedChanges()) {
+          onClick={async () => {
+            if (await confirmDiscardUnsavedChanges()) {
               nav(settingsTo);
               onNavigate?.();
             }
@@ -301,8 +303,8 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
             <DropdownMenuLabel>{t("nav-signed-in-as", { username: auth.username })}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onClick={() => {
-                if (location.pathname !== "/settings" && confirmDiscardUnsavedChanges()) {
+              onClick={async () => {
+                if (location.pathname !== "/settings" && await confirmDiscardUnsavedChanges()) {
                   nav("/settings");
                   onClose?.();
                 }
@@ -314,7 +316,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={async () => {
-                if (!confirmDiscardUnsavedChanges()) return;
+                if (!await confirmDiscardUnsavedChanges()) return;
                 await api.logout();
                 auth.clear();
                 ws.clearRecordBuffers();

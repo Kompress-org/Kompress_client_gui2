@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { translate as tr } from "@/i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { registerConfirmHandler } from "@/lib/confirmService";
 
 export type ConfirmOptions = {
   title: ReactNode;
@@ -42,6 +43,11 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const contextValue = useMemo(() => confirm, [confirm]);
+
+  useEffect(() => {
+    registerConfirmHandler(confirm);
+    return () => registerConfirmHandler(null);
+  }, [confirm]);
 
   return (
     <ConfirmContext.Provider value={contextValue}>

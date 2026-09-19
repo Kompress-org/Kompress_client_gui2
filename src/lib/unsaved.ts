@@ -2,6 +2,7 @@ import { translate as tr } from "@/i18n";
 import { useWorkspace } from "@/stores/app";
 import { hasSavingRecordBuffer, pendingRecordBufferCount } from "@/lib/workspaceUnsaved";
 import { showErrorDialog } from "@/lib/errorDialog";
+import { requestConfirm } from "@/lib/confirmService";
 const discardHandlers = new Set<() => void>();
 const recordDiscardHandlers = new Map<string, Set<() => void>>();
 const recordPersistHandlers = new Map<string, Set<() => void>>();
@@ -47,11 +48,18 @@ export function hasUnsavedWorkspaceChanges(): boolean {
     || document.querySelector("[data-dirty='true']") !== null;
 }
 
-export function confirmUnsavedChanges(dirty: boolean): boolean {
-  return !dirty || window.confirm(tr("dynamic-you-have-unsaved-changes-leave-this-record-and-discard-"));
+export async function confirmUnsavedChanges(dirty: boolean): Promise<boolean> {
+  if (!dirty) return true;
+  return await requestConfirm({
+    title: tr("gui-discard-unsaved-changes"),
+    description: tr("dynamic-you-have-unsaved-changes-leave-this-record-and-discard-"),
+    confirmLabel: tr("common-discard"),
+    cancelLabel: tr("common-cancel"),
+    destructive: true,
+  });
 }
 
-export function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): boolean {
+export async function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): Promise<boolean> {
   const buffers = useWorkspace.getState().recordBuffers;
   if (dirtyOverride === undefined && hasSavingRecordBuffer(buffers)) {
     showErrorDialog(tr("record-buffer-wait-for-save"), tr("msg-error"));
@@ -59,7 +67,7 @@ export function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): boolean {
   }
   const dirty = dirtyOverride ?? hasUnsavedWorkspaceChanges();
   if (!dirty) return true;
-  if (!confirmUnsavedChanges(dirty)) return false;
+  if (!await confirmUnsavedChanges(dirty)) return false;
   discardHandlers.forEach((handler) => handler());
   if (dirtyOverride !== undefined) return true;
   recordDiscardHandlers.forEach((handlers) => handlers.forEach((handler) => handler()));

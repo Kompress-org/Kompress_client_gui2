@@ -805,7 +805,7 @@ export default function SettingsPage() {
               <Button
                 variant="destructive"
                 onClick={async () => {
-                  if (!confirmDiscardUnsavedChanges()) return;
+                  if (!await confirmDiscardUnsavedChanges()) return;
                   await api.logout();
                   auth.clear();
                   ws.clearRecordBuffers();

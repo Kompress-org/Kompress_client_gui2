@@ -86,7 +86,7 @@ export default function SearchPage() {
         const response = await api.resolveRecordNavigationNumber(profile, tableFilter, navigationNumber);
         const id = recordIdFromResponse(response);
         if (!id) throw new Error(tr("dynamic-no-record-resolves-from-navigationnumber-with-the-confi", { navigationNumber: navigationNumber }));
-        if (!confirmDiscardUnsavedChanges()) return;
+        if (!await confirmDiscardUnsavedChanges()) return;
         if (!ws.openExactRecord(profile, tableFilter, id)) throw new Error(tr("msg-the-resolved-record-could-not-be-opened"));
         nav("/record");
       } catch (e: any) {
@@ -139,12 +139,12 @@ export default function SearchPage() {
       return;
     }
     if (result.assessment.kind === "archived") {
-      if (!confirmDiscardUnsavedChanges()) return;
+      if (!await confirmDiscardUnsavedChanges()) return;
       if (ws.openExactRecord(result.profile_name, result.table_name, result.assessment.id, result.assessment.version)) nav("/record");
       else void doSearch(0, false);
       return;
     }
-    if (!confirmDiscardUnsavedChanges()) return;
+    if (!await confirmDiscardUnsavedChanges()) return;
     setResults((current) => current.map((item) => item.key === result.key ? { ...item, validation: "validating" } : item));
     try {
       const response = await api.getRecord(result.profile_name, result.table_name, result.assessment.id);

@@ -115,8 +115,8 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const dataVisible = useMemo(() => filtered(data), [permissions]);
   const manageVisible = useMemo(() => filtered(manage), [permissions, role]);
 
-  const go = (to: string) => {
-    if ((to !== "/record" || location.pathname !== "/record") && !confirmDiscardUnsavedChanges()) return;
+  const go = async (to: string) => {
+    if ((to !== "/record" || location.pathname !== "/record") && !await confirmDiscardUnsavedChanges()) return;
     setOpen(false);
     nav(to);
   };

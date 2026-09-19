@@ -149,9 +149,9 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     const path = await save({ defaultPath: `${asset.id}.json`, filters: [{ name: "JSON", extensions: ["json"] }] });
     if (path && alive.current) await writeTextFile(path, text);
   });
-  const leaveDesigner = () => tool !== "design" || confirmDiscardUnsavedChanges(!!document.querySelector("[data-report-designer='true'][data-dirty='true']"));
+  const leaveDesigner = async () => tool !== "design" || await confirmDiscardUnsavedChanges(!!document.querySelector("[data-report-designer='true'][data-dirty='true']"));
   const create = async () => {
-    if (operation.current || !profile || !leaveDesigner()) return;
+    if (operation.current || !profile || !await leaveDesigner()) return;
     setTemporary({ key: Date.now(), definition: newReport(t("reports-new-report")) });
     setParams({ tool: "design" });
   };
@@ -173,8 +173,8 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     finally { operation.current = false; if (alive.current) setWorking(false); }
   };
   const section: ReportSection = tool ?? (reportId ? "view" : "library");
-  const changeSection = (value: ReportSection) => {
-    if (working || !leaveDesigner()) return;
+  const changeSection = async (value: ReportSection) => {
+    if (working || !await leaveDesigner()) return;
     if (tool === "design" && value !== "design") setTemporary(null);
     if (value === "library") { setParams({}); setLibraryRefresh((value) => value + 1); }
     else if (value === "view" && reportId) setParams({ report: reportId });
@@ -190,11 +190,11 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
         description={current?.summary.description ?? t("reports-navigation-intro")}
       />
       <div className="flex flex-wrap items-end gap-2">
-        <ChoiceField className="w-full sm:w-60" label={t("reports-profile")} value={profile} disabled={working} onChange={([value]) => { if (leaveDesigner()) { setParams({}); useWorkspace.getState().setSelectedProfile(value); } }}>
+        <ChoiceField className="w-full sm:w-60" label={t("reports-profile")} value={profile} disabled={working} onChange={async ([value]) => { if (await leaveDesigner()) { setParams({}); useWorkspace.getState().setSelectedProfile(value); } }}>
           <ChoiceOption value="">{t("reports-choose-profile")}</ChoiceOption>{profiles.map((profile) => <ChoiceOption key={profile} value={profile}>{profile}</ChoiceOption>)}
         </ChoiceField>
         {reportId && parent && typeof parent.title === "string" && <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft />{t("reports-back-report", { report: parent.title })}</Button>}
-        {reportId && <Button variant="ghost" onClick={() => { if (leaveDesigner()) { setParams({}); setLibraryRefresh((value) => value + 1); } }}>{t("reports-back-library")}</Button>}
+        {reportId && <Button variant="ghost" onClick={async () => { if (await leaveDesigner()) { setParams({}); setLibraryRefresh((value) => value + 1); } }}>{t("reports-back-library")}</Button>}
         {!tool && (current
           ? <Button variant="outline" onClick={() => setParams({ tool: "design", edit: current.summary.id })}>{t("reports-edit-report")}</Button>
           : <Button disabled={!profile || working} onClick={() => void create()}>{t("reports-new-report")}</Button>)}

@@ -55,8 +55,8 @@ export function AdminBreadcrumbs() {
   const activeTable = location.pathname === "/admin" && adminParams.has("table");
   const activeAdmin = location.pathname === "/admin" && !activeProfile && !activeTable;
 
-  function go(path: string) {
-    if (path !== `${location.pathname}${location.search}` && !confirmDiscardUnsavedChanges()) return;
+  async function go(path: string) {
+    if (path !== `${location.pathname}${location.search}` && !await confirmDiscardUnsavedChanges()) return;
     navigate(path);
   }
 

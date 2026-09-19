@@ -108,7 +108,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   };
   const previewCurrent = (): Asset | null => definition && !source ? temporaryAsset(profile, definition) : null;
   const select = (id: string) => void perform(async () => {
-    if (!confirmDiscardUnsavedChanges(dirty)) return;
+    if (!await confirmDiscardUnsavedChanges(dirty)) return;
     const next = await api.getReportAsset({ profile_name: profile, asset_id: id }, assets.find((asset) => asset.id === id)?.can_edit === false ? ReadMode.Published : ReadMode.Draft);
     if (alive.current) adopt(next);
   });
@@ -172,7 +172,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         <ChoiceOption value="">{t("reports-edit-asset")}</ChoiceOption>{assets.map((asset) => <ChoiceOption key={asset.id} value={asset.id}>{asset.title || t("reports-new-report")}{asset.kind === AssetKind.Dataset ? ` · ${t("reports-dataset")}` : ""}{asset.archived ? ` (${t("reports-archived")})` : ""}</ChoiceOption>)}
       </ChoiceField>
       <Button disabled={busy} onClick={() => void perform(async () => {
-        if (!confirmDiscardUnsavedChanges(dirty)) return;
+        if (!await confirmDiscardUnsavedChanges(dirty)) return;
         adopt(temporaryAsset(profile, newReport(t("reports-new-report"))));
       })}>{t("reports-new-report")}</Button>
       {definition && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline">{t("reports-definition-menu")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="min-w-56">
@@ -183,7 +183,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
           <DropdownMenuItem disabled={busy || source !== null} onSelect={() => void perform(async () => {
             const copy = structuredClone(definition); const content = "Dashboard" in copy.content ? copy.content.Dashboard : copy.content.Dataset;
             content.title = t("reports-copy-name", { name: content.title });
-            if (!confirmDiscardUnsavedChanges(dirty)) return;
+            if (!await confirmDiscardUnsavedChanges(dirty)) return;
             adopt(temporaryAsset(profile, copy));
           })}>{t("reports-duplicate")}</DropdownMenuItem>
           <DropdownMenuItem disabled={busy || !asset?.summary.id || !canSave} onSelect={() => void perform(async () => { const result = await api.listReportVersions(reference); if (alive.current) { setVersions(result.versions); setHistory(!history); } })}>{t("reports-history")}</DropdownMenuItem>
@@ -201,18 +201,23 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
       {history && <section className="space-y-2 rounded-lg border p-4"><h3 className="font-medium">{t("reports-history")}</h3>{versions.length === 0 && <p className="text-sm">{t("reports-no-versions")}</p>}{versions.map((version) => <div key={version.version} className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <span>{version.version} · {version.title} · {version.created_by} · {formatTemporal(version.created_at)}</span>
         <Button variant="outline" size="sm" disabled={busy || archived} onClick={() => void perform(async () => {
-          if (!confirmDiscardUnsavedChanges(dirty)) return;
+          if (!await confirmDiscardUnsavedChanges(dirty)) return;
           const restored = await api.restoreReportDraft(reference, asset.summary.draft_revision, version.version);
           if (alive.current) { adopt(restored); setNotice(t("reports-restored")); await reload(); }
         })}>{t("reports-restore-draft")}</Button>
       </div>)}</section>}
-      {source && <Dialog open onOpenChange={(open) => { if (!open && !busy && confirmDiscardUnsavedChanges(true)) setSource(null); }}>
+      {source && <Dialog open onOpenChange={async (open) => {
+        if (!open) {
+          if (busy || !await confirmDiscardUnsavedChanges(true)) return;
+          setSource(null);
+        }
+      }}>
         <DialogContent className="overflow-y-auto sm:max-w-4xl">
         <DialogHeader><DialogTitle>{t(source.section === SourceSection.Report ? "reports-edit-definition" : "reports-edit-charts")}</DialogTitle>
         <DialogDescription>{t("reports-source-help")}</DialogDescription></DialogHeader>
         <Textarea disabled={busy} aria-label={t("reports-edit-definition")} aria-invalid={!!source.error} aria-describedby={source.error ? "report-source-error" : undefined} className="min-h-[28rem] font-mono text-sm" spellCheck={false} value={source.text} onChange={(event) => setSource({ ...source, text: event.target.value, error: "" })} />
         {source.error && <p id="report-source-error" role="alert" className="text-sm text-destructive">{source.error}</p>}
-        <div className="flex gap-2"><Button disabled={busy} onClick={applySource}>{t("reports-apply-definition")}</Button><Button variant="outline" disabled={busy} onClick={() => { if (confirmDiscardUnsavedChanges(true)) setSource(null); }}>{t("reports-discard-source")}</Button></div>
+        <div className="flex gap-2"><Button disabled={busy} onClick={applySource}>{t("reports-apply-definition")}</Button><Button variant="outline" disabled={busy} onClick={async () => { if (await confirmDiscardUnsavedChanges(true)) setSource(null); }}>{t("reports-discard-source")}</Button></div>
         </DialogContent>
       </Dialog>}
         <SectionSwitcher

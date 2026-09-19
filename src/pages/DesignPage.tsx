@@ -378,8 +378,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     ws.setSelectedTable("", "");
   }
 
-  function selectDesignProfile(nextProfile: string) {
-    if (nextProfile === profile || !confirmDiscardUnsavedChanges(tab === "data-entry" || tab === "modules" || tab === "profile" ? undefined : designSelectionDirty)) return;
+  async function selectDesignProfile(nextProfile: string) {
+    if (nextProfile === profile || !await confirmDiscardUnsavedChanges(tab === "data-entry" || tab === "modules" || tab === "profile" ? undefined : designSelectionDirty)) return;
     setError("");
     setOk("");
     setAvailableTables([]);
@@ -389,8 +389,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     ws.setSelectedTable("", "");
   }
 
-  function selectDesignTable(nextTable: string) {
-    if (nextTable === table || !confirmDiscardUnsavedChanges(tab === "data-entry" ? undefined : designSelectionDirty)) return;
+  async function selectDesignTable(nextTable: string) {
+    if (nextTable === table || !await confirmDiscardUnsavedChanges(tab === "data-entry" ? undefined : designSelectionDirty)) return;
     setError("");
     setOk("");
     ws.setSelectedTable(nextTable, profile);
@@ -869,11 +869,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setNewRounded(false);
   }
 
-  function changeTab(value: string) {
+  async function changeTab(value: string) {
     if (!profileSettings && value !== "data-entry" && !canManageTables) return;
-    if (["data-entry", "modules", "profile"].includes(tab) && !confirmDiscardUnsavedChanges()) return;
+    if (["data-entry", "modules", "profile"].includes(tab) && !await confirmDiscardUnsavedChanges()) return;
     if (tab === "physical" && value !== tab) {
-      if (!confirmDiscardUnsavedChanges(physicalDirty)) return;
+      if (!await confirmDiscardUnsavedChanges(physicalDirty)) return;
       resetPhysicalDefinition();
       setNewName("");
     }
@@ -2547,11 +2547,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 catalog={blueprintCatalog?.target === blueprintTarget ? blueprintCatalog.tables : undefined}
                 busy={busy || blueprintCatalogLoading}
                 onOpenTable={(index) => {
-                  if (!confirmDiscardUnsavedChanges()) return;
+                  void (async () => {
+                    if (!await confirmDiscardUnsavedChanges()) return;
                   navigate("/create-table", { state: {
                     blueprintSource: { ...blueprintSource, target: blueprintTarget },
                     blueprintTableIndex: index,
                   } });
+                  })();
                 }}
               />}
               {blueprintSource && <div className="space-y-2">
