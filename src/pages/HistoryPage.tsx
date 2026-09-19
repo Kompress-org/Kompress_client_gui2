@@ -22,6 +22,7 @@ import { historyPreviewValue, normalizeHistoryPreview, type HistoryPreviewPayloa
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 type PreviewState =
   | { status: "idle" }
@@ -89,15 +90,12 @@ export default function HistoryPage() {
   if (!profile || !table) {
     return (
       <div className="space-y-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <History className="h-6 w-6 text-primary" />
-            {tr("nav-history")}
-          </h1>
-          <p className={uiText.help}>
-            {tr("gui-archived-row-search-and-exact-archived-version-opening-")}
-          </p>
-        </div>
+        <PageHeader
+          className="min-w-0"
+          icon={<History className="h-6 w-6 text-primary" />}
+          title={tr("nav-history")}
+          description={tr("gui-archived-row-search-and-exact-archived-version-opening-")}
+        />
         <Card className="border-dashed">
           <CardContent className="py-10 text-center space-y-2">
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
@@ -124,15 +122,13 @@ export default function HistoryPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <History className="h-6 w-6 text-primary" />
-            {tr("nav-history")}
-          </h1>
-          <p className="break-words text-sm text-muted-foreground">
-            {tr("history-page-description", { scope: `${profile}/${table}` })}
-          </p>
-        </div>
+        <PageHeader
+          className="min-w-0"
+          icon={<History className="h-6 w-6 text-primary" />}
+          title={tr("nav-history")}
+          descriptionClassName="break-words text-sm text-muted-foreground"
+          description={tr("history-page-description", { scope: `${profile}/${table}` })}
+        />
         <Badge variant="secondary" className="ml-auto">{rows.length} {tr("msg-archived-row-s")}</Badge>
       </div>
       {searchError && (

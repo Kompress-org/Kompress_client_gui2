@@ -16,6 +16,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileOutput, Download, Eye, ShieldCheck } from "lucide-react";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 export default function ExportPage() {
   const ws = useWorkspace();
@@ -75,15 +76,11 @@ export default function ExportPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <FileOutput className="h-6 w-6 text-primary" />
-          {tr("export-title")}
-        </h1>
-        <p className={uiText.help}>
-          {tr("gui-preview-and-safely-export-the-table-to-a-csv-file-non-o")}
-        </p>
-      </div>
+      <PageHeader
+        icon={<FileOutput className="h-6 w-6 text-primary" />}
+        title={tr("export-title")}
+        description={tr("gui-preview-and-safely-export-the-table-to-a-csv-file-non-o")}
+      />
       {error && (
         <Alert variant="destructive">
           <AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">

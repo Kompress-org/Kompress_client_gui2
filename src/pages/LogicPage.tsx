@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Code2, FileCode, Plus, RefreshCw, SearchX } from "lucide-react";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 type EditorColumn = SteelColumn;
 
@@ -284,15 +285,11 @@ export default function LogicPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-          <FileCode className="h-6 w-6 text-primary" />
-          {tr("nav-table-logic")}
-        </h1>
-        <p className={uiText.help}>
-          {tr("gui-create-or-replace-computed-column-steel-scripts-with-ed")}
-        </p>
-      </div>
+      <PageHeader
+        icon={<FileCode className="h-6 w-6 text-primary" />}
+        title={tr("nav-table-logic")}
+        description={tr("gui-create-or-replace-computed-column-steel-scripts-with-ed")}
+      />
       {error && (
         <Alert variant="destructive" role="alert">
           <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>

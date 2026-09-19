@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 type Filters = {
   referenceId: string;
@@ -141,13 +142,11 @@ export default function ErrorsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-          <CircleAlert className="h-6 w-6 text-primary" />
-          {t("errors-title")}
-        </h1>
-        <p className={uiText.help}>{t("errors-description")}</p>
-      </div>
+      <PageHeader
+        icon={<CircleAlert className="h-6 w-6 text-primary" />}
+        title={t("errors-title")}
+        description={t("errors-description")}
+      />
 
       <Card>
         <CardHeader>

@@ -23,6 +23,7 @@ import { invoiceFileStem, invoiceIdentifier } from "@/lib/invoiceIdentity";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 function prettyDocumentData(value: unknown): string {
   const raw = typeof value === "string" ? value : JSON.stringify(value ?? {});
@@ -281,15 +282,11 @@ export default function DocumentsPage() {
       className="min-w-0 max-w-full space-y-4 overflow-x-hidden"
     >
       <div className="flex flex-wrap items-end gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Files className="h-6 w-6 text-primary" />
-            {tr("nav-documents")}
-          </h1>
-          <p className={uiText.help}>
-            {tr("documents-page-description", { scope: scope === "table" && table ? `${profile}/${table}` : profile })}
-          </p>
-        </div>
+        <PageHeader
+          icon={<Files className="h-6 w-6 text-primary" />}
+          title={tr("nav-documents")}
+          description={tr("documents-page-description", { scope: scope === "table" && table ? `${profile}/${table}` : profile })}
+        />
         <div className="ml-auto flex gap-2">
           <Button
             variant={scope === "profile" ? "secondary" : "outline"}

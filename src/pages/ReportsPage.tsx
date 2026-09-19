@@ -25,6 +25,7 @@ import { completeDefinition, definitionText, newReport, parseDefinition } from "
 import { reportSelections, type ViewerSelection } from "@/lib/reporting/viewer";
 import AnalyticsPage from "./AnalyticsPage";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 const reportDirectoryKey = "reports:lastImportDirectory";
 
@@ -166,10 +167,11 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const parent = location.state?.reportParent;
   return <div className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{current?.summary.title ?? t("reports-title")}</h1>
-        <p className={uiText.help}>{current?.summary.description ?? t("reports-navigation-intro")}</p>
-      </div>
+      <PageHeader
+        className="space-y-1"
+        title={current?.summary.title ?? t("reports-title")}
+        description={current?.summary.description ?? t("reports-navigation-intro")}
+      />
       <div className="flex flex-wrap items-end gap-2">
         <ChoiceField className="w-full sm:w-60" label={t("reports-profile")} value={profile} disabled={working} onChange={([value]) => { if (leaveDesigner()) { setParams({}); useWorkspace.getState().setSelectedProfile(value); } }}>
           <ChoiceOption value="">{t("reports-choose-profile")}</ChoiceOption>{profiles.map((profile) => <ChoiceOption key={profile} value={profile}>{profile}</ChoiceOption>)}

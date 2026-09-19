@@ -41,6 +41,7 @@ import { expandedRemovalIds } from "@/lib/columnRemoval";
 import { parseBlueprintDraft, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
 import { useLocation, useNavigate } from "react-router-dom";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 type DetailColumn = {
   column_id: string;
@@ -1720,28 +1721,31 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden" data-dirty={physicalDirty ? "true" : undefined}>
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{tr(profileSettings ? "nav-profile-settings" : "nav-design")}</h1>
-        {profileSettings ? (
-          <p className={uiText.help}>{tr("profile-settings-description")}</p>
-        ) : table ? (
-          <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
-            <span>{tr("msg-designing")}</span>
-            <span className="break-all font-medium text-foreground">{table}</span>
-            <span>{tr("gui-in")}</span>
-            <span className="break-all font-medium text-foreground">{profile}</span>
-            <span aria-hidden="true">·</span>
-            <span>{columnCountsLabel}</span>
-            <span aria-hidden="true">·</span>
-            <span>{hasData ? tr("msg-contains-rows-append-only") : tr("msg-empty-table")}</span>
-            {isSystemTable && (
-              <span>{tr("design-system-structure")}</span>
-            )}
-          </p>
-        ) : (
-          <p className={uiText.help}>{tr("design-documents-without-table")}</p>
-        )}
-      </div>
+      <PageHeader
+        title={tr(profileSettings ? "nav-profile-settings" : "nav-design")}
+        descriptionClassName={profileSettings || !table ? uiText.help : "flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground"}
+        description={
+          profileSettings ? (
+            tr("profile-settings-description")
+          ) : table ? (
+            <>
+              <span>{tr("msg-designing")}</span>
+              <span className="break-all font-medium text-foreground">{table}</span>
+              <span>{tr("gui-in")}</span>
+              <span className="break-all font-medium text-foreground">{profile}</span>
+              <span aria-hidden="true">·</span>
+              <span>{columnCountsLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span>{hasData ? tr("msg-contains-rows-append-only") : tr("msg-empty-table")}</span>
+              {isSystemTable && (
+                <span>{tr("design-system-structure")}</span>
+              )}
+            </>
+          ) : (
+            tr("design-documents-without-table")
+          )
+        }
+      />
       <Card>
         <CardHeader>
           <CardTitle>{tr(profileSettings ? "design-profile" : "design-table-selection-heading")}</CardTitle>

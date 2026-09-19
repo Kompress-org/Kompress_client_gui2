@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 type Batch = { batch_id: string; status: ImportBatchStatus; window: string; endpoint: string; started_at: string; finished_at: string; took: string; verified_through: string; observations: string; error: string };
 type CurrencyRow = { currency: string; default_source: string; sources: string };
@@ -219,7 +220,7 @@ export default function RatesPage() {
   useEffect(() => { if (ws.selectedProfile && !profile) setProfile(ws.selectedProfile); }, [ws.selectedProfile]);
 
   if (moduleBlocked) return <div className="space-y-4">
-    <h1 className="text-2xl font-bold tracking-tight">{tr("admin-exchange-rates")}</h1>
+    <PageHeader title={tr("admin-exchange-rates")} />
     <Select value={profile} onValueChange={setProfile}>
       <SelectTrigger className="w-full sm:w-56"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
       <SelectContent>{ws.profiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
@@ -229,12 +230,10 @@ export default function RatesPage() {
 
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{tr("admin-exchange-rates")}</h1>
-        <p className={uiText.help}>
-          {tr("gui-provider-health-profile-currency-configuration-and-conv")}
-        </p>
-      </div>
+      <PageHeader
+        title={tr("admin-exchange-rates")}
+        description={tr("gui-provider-health-profile-currency-configuration-and-conv")}
+      />
       {error && (
         <Alert variant="destructive">
           <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>

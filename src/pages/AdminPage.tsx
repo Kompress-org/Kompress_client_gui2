@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ShieldCheck, Database, Table2, Layers, Settings2, Users, ArrowRight, Globe, Wrench, Loader2, RefreshCw } from "lucide-react";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 // Port of `web/src/pages/admin/admin/state.rs` + `ui.rs` + `table_definition` overview
 // plus `web/src/pages/permissions/common` nav gates. Shows the admin console that
@@ -327,19 +328,20 @@ export default function AdminPage() {
 
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <Settings2 className="h-6 w-6 text-primary" />
-          {tr("nav-admin")}
-        </h1>
-        <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
-          <span>{tr("gui-profile-tables-columns-shared-tables-live-in")}</span>
-          <span className="break-all font-medium text-foreground">
-            {sharedProfile ? tr("dynamic-sharedprofile-global", { sharedProfile: sharedProfile }) : tr("msg-the-shared-profile")}
-          </span>
-          <span>{tr("gui-and-are-visible-from-every-profile")}</span>
-        </p>
-      </div>
+      <PageHeader
+        icon={<Settings2 className="h-6 w-6 text-primary" />}
+        title={tr("nav-admin")}
+        descriptionClassName="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground"
+        description={
+          <>
+            <span>{tr("gui-profile-tables-columns-shared-tables-live-in")}</span>
+            <span className="break-all font-medium text-foreground">
+              {sharedProfile ? tr("dynamic-sharedprofile-global", { sharedProfile: sharedProfile }) : tr("msg-the-shared-profile")}
+            </span>
+            <span>{tr("gui-and-are-visible-from-every-profile")}</span>
+          </>
+        }
+      />
 
       <Tabs value={tab} onValueChange={(value) => { if (tab === "modules" && !confirmDiscardUnsavedChanges()) return; setTab(value); }} className="space-y-4">
         <TabsList>

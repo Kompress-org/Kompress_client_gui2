@@ -22,6 +22,7 @@ import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib
 import { invoiceFileStem } from "@/lib/invoiceIdentity";
 import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 type InvoiceSource = { table_name: string; record_id: string };
 type HydrationSummary = { collections: number; linkedRecords: number; sourceRecords: number; warnings: string[] };
@@ -407,13 +408,11 @@ export default function PrintPage() {
       className="min-w-0 max-w-6xl space-y-4 overflow-x-hidden"
     >
       <div className="flex flex-wrap items-end gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <Printer className="h-6 w-6 text-primary" />
-            {tr("print-invoice-title")}
-          </h1>
-          <p className={uiText.help}>{tr("print-invoice-subtitle")}</p>
-        </div>
+        <PageHeader
+          icon={<Printer className="h-6 w-6 text-primary" />}
+          title={tr("print-invoice-title")}
+          description={tr("print-invoice-subtitle")}
+        />
         {profile && table && (
           <Badge variant="secondary" className="ml-auto">{profile} / {table}</Badge>
         )}

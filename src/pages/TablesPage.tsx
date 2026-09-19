@@ -18,6 +18,7 @@ import { Table2, Database, SearchX, RefreshCw, Eye, ExternalLink, Settings2 } fr
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 const SHOW_SYSTEM_KEY = "ui:tablesShowSystem";
 
@@ -186,19 +187,20 @@ export default function TablesPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Table2 className="h-6 w-6 text-primary" />
-            {tr("admin-tables-heading")}
-          </h1>
-          <p className="flex flex-wrap items-baseline gap-x-1 text-sm text-muted-foreground">
-            <span>{tr("msg-browse-tables-in")}</span>
-            <span className="font-medium text-foreground">{selectedProfileLabel}</span>
-            {!loading && (
-              <span className="ml-1 text-xs">· {filtered.length} {tr("msg-table-s")}</span>
-            )}
-          </p>
-        </div>
+        <PageHeader
+          icon={<Table2 className="h-6 w-6 text-primary" />}
+          title={tr("admin-tables-heading")}
+          descriptionClassName="flex flex-wrap items-baseline gap-x-1 text-sm text-muted-foreground"
+          description={
+            <>
+              <span>{tr("msg-browse-tables-in")}</span>
+              <span className="font-medium text-foreground">{selectedProfileLabel}</span>
+              {!loading && (
+                <span className="ml-1 text-xs">· {filtered.length} {tr("msg-table-s")}</span>
+              )}
+            </>
+          }
+        />
         <div className="ml-0 flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
           <div className="w-full sm:w-48">
             <Label className="sr-only">{tr("analytics-profile")}</Label>

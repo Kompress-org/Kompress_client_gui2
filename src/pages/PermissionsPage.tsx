@@ -19,6 +19,7 @@ import {
   type PermissionSubject,
 } from "@/lib/forms/permissionExplain";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
 const GRANT_ACTIONS = [...ACTIONS, "deny_read"] as const;
@@ -401,12 +402,10 @@ export default function PermissionsPage() {
 
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{tr("nav-permissions")}</h1>
-        <p className={uiText.help}>
-          {tr("gui-roles-users-and-grants-server-is-authoritative-for-ever")}
-        </p>
-      </div>
+      <PageHeader
+        title={tr("nav-permissions")}
+        description={tr("gui-roles-users-and-grants-server-is-authoritative-for-ever")}
+      />
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>

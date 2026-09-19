@@ -14,6 +14,7 @@ import { exactResponseMatchesTarget } from "@/lib/forms/recentRecords";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { Database, RefreshCw, Table2, ArrowRight, Layers, History } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { uiText } from "@/lib/uiText";
 
 function recentKey(target: ExactRecordTarget): string {
@@ -105,15 +106,11 @@ export default function HomePage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <Layers className="h-6 w-6 text-primary" />
-          {tr("nav-home")}
-        </h1>
-        <p className={uiText.help}>
-          {tr("gui-choose-a-workspace-to-browse-its-tables-profiles-are-is")}
-        </p>
-      </div>
+      <PageHeader
+        icon={<Layers className="h-6 w-6 text-primary" />}
+        title={tr("nav-home")}
+        description={tr("gui-choose-a-workspace-to-browse-its-tables-profiles-are-is")}
+      />
 
       {error && (
         <Alert variant="destructive">

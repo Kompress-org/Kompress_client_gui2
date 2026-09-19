@@ -20,6 +20,7 @@ import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/l
 import { setLanguage, translate as tr, translateError, useTranslation } from "@/i18n";
 import { showErrorDialog } from "@/lib/errorDialog";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 const unsavedToastId = "settings-unsaved";
 const themeToastId = "settings-theme-preview";
@@ -429,8 +430,10 @@ export default function SettingsPage() {
     <div className="space-y-4" data-dirty={loaded && !sameSettings({ ...draft, theme: saved.theme }, saved) ? "true" : undefined}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold tracking-tight">{t("settings-title")}</h1>
-          <p className={uiText.help}>{t("settings-description")}</p>
+          <PageHeader
+            title={t("settings-title")}
+            description={t("settings-description")}
+          />
           <p className={`mt-1 text-xs ${isDirty ? "font-medium text-warning-text" : "text-muted-foreground"}`}>
             {!loaded ? (settingsLoadError ? t("settings-unavailable") : t("settings-loading")) : isDirty ? t("settings-unsaved") : t("settings-saved")}
           </p>

@@ -24,6 +24,7 @@ import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { showErrorDialog } from "@/lib/errorDialog";
 import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionSourceTable } from "@/lib/linkProjections";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 const TYPE_DISPLAY_ORDER = [
   "text",
@@ -413,12 +414,10 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
 
   return (
     <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden pb-6" data-dirty={!!blueprintSource && (columns.length > 0 || !!tableName)}>
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{tr("builder-create-table")}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {tr("gui-port-of-the-slint-builder-shared-global-new-profile-and")}
-        </p>
-      </div>
+      <PageHeader
+        title={tr("builder-create-table")}
+        description={tr("gui-port-of-the-slint-builder-shared-global-new-profile-and")}
+      />
       {blueprintSource && <div className="space-y-3">
         <Button variant="outline" disabled={busy} onClick={returnToBlueprint}>{tr("blueprint-return")}</Button>
         <p className={uiText.help}>{tr("blueprint-create-scope")}</p>

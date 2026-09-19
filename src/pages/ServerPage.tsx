@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChevronDown, Database, DatabaseBackup, FileArchive, HeartPulse, ServerCog, Upload, Workflow } from "lucide-react";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 type Health = {
   endpoint: string;
@@ -348,13 +349,11 @@ export default function ServerPage() {
 
   return (
     <div className="min-w-0 space-y-4">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-          <ServerCog className="h-6 w-6 text-primary" />
-          {tr("nav-server")}
-        </h1>
-        <p className={uiText.help}>{tr("server-page-description")}</p>
-      </div>
+      <PageHeader
+        icon={<ServerCog className="h-6 w-6 text-primary" />}
+        title={tr("nav-server")}
+        description={tr("server-page-description")}
+      />
 
       {error && (
         <Alert variant="destructive">

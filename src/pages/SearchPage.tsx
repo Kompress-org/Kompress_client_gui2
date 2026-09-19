@@ -20,6 +20,7 @@ import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 const PAGE_SIZE = 50;
 
@@ -189,23 +190,23 @@ export default function SearchPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <Search className="h-6 w-6 text-primary" />
-          {tr("nav-search")}
-        </h1>
-        <p className={uiText.help}>
-          {tr("gui-global-search-across-the-workspace-same-tantivy-index-a")}
-          <code className="text-xs">{tr("gui-column")}</code>
-          {", "}
-          <code className="text-xs">{tr("gui-data")}</code>
-          {", "}
-          <code className="text-xs">{tr("gui-order-by")}</code>
-          {tr("gui-modifiers-with-a-table-selected")}
-          <code className="text-xs">{tr("gui-number")}</code>
-          {tr("gui-opens-that-id-or-visible-position-according-to-record-n")}
-        </p>
-      </div>
+      <PageHeader
+        icon={<Search className="h-6 w-6 text-primary" />}
+        title={tr("nav-search")}
+        description={
+          <>
+            {tr("gui-global-search-across-the-workspace-same-tantivy-index-a")}
+            <code className="text-xs">{tr("gui-column")}</code>
+            {", "}
+            <code className="text-xs">{tr("gui-data")}</code>
+            {", "}
+            <code className="text-xs">{tr("gui-order-by")}</code>
+            {tr("gui-modifiers-with-a-table-selected")}
+            <code className="text-xs">{tr("gui-number")}</code>
+            {tr("gui-opens-that-id-or-visible-position-according-to-record-n")}
+          </>
+        }
+      />
 
       {error && (
         <Alert variant="destructive">

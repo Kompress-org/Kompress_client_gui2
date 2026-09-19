@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { uiText } from "@/lib/uiText";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 type Scope = { name: string; label: string; tables: string[] };
 type MappingState = Record<string, number | null>;
@@ -305,13 +306,11 @@ export default function ImportPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-          <FileInput className="h-6 w-6 text-primary" />
-          {tr("import-title")}
-        </h1>
-        <p className={uiText.help}>{tr("import-lead")}</p>
-      </div>
+      <PageHeader
+        icon={<FileInput className="h-6 w-6 text-primary" />}
+        title={tr("import-title")}
+        description={tr("import-lead")}
+      />
       {error && (
         <Alert variant="destructive">
           <AlertDescription className="whitespace-pre-wrap [overflow-wrap:anywhere]">
