@@ -8,8 +8,7 @@ import { api, type ImportDateFormat, type ImportDestinationColumn, type ImportIn
 import { translate as tr, translateError } from "@/i18n";
 import { permitsTable } from "@/lib/authz";
 import { useAuth, useWorkspace } from "@/stores/app";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

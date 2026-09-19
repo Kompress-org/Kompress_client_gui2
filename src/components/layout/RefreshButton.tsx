@@ -7,7 +7,7 @@ type RefreshButtonProps = {
   loading: boolean;
   disabled?: boolean;
   className?: string;
-  onRefresh: () => void | Promise<void>;
+  onRefresh: () => void | Promise<unknown>;
 };
 
 export function RefreshButton({ label, loading, disabled = false, className, onRefresh }: RefreshButtonProps) {
