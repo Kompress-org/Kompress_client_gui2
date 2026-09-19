@@ -8,7 +8,7 @@ import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -132,11 +132,9 @@ export default function HistoryPage() {
         <Badge variant="secondary" className="ml-auto">{rows.length} {tr("msg-archived-row-s")}</Badge>
       </div>
       {searchError && (
-        <Alert variant="destructive">
-          <AlertDescription className="min-w-0 break-words whitespace-pre-wrap">
+        <ErrorAlert descriptionClassName="min-w-0 break-words whitespace-pre-wrap">
             {searchError}
-          </AlertDescription>
-        </Alert>
+          </ErrorAlert>
       )}
 
       <Card>
@@ -315,12 +313,10 @@ export default function HistoryPage() {
               </div>
             )}
             {previewState.status === "error" && (
-              <Alert variant="destructive">
-                <AlertDescription className="min-w-0 break-words whitespace-pre-wrap">
+              <ErrorAlert descriptionClassName="min-w-0 break-words whitespace-pre-wrap">
                   {tr("msg-preview-unavailable")}
                   {previewState.message}
-                </AlertDescription>
-              </Alert>
+                </ErrorAlert>
             )}
             {previewState.status === "data" && (
               <div className="space-y-4 py-2">

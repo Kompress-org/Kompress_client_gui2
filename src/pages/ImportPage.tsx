@@ -9,6 +9,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { permitsTable } from "@/lib/authz";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -312,15 +313,12 @@ export default function ImportPage() {
         description={tr("import-lead")}
       />
       {error && (
-        <Alert variant="destructive">
-          <AlertDescription className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <ErrorAlert descriptionClassName="whitespace-pre-wrap [overflow-wrap:anywhere]">
             {error}
-          </AlertDescription>
-        </Alert>
+          </ErrorAlert>
       )}
       {progress?.status === "failed" && (
-        <Alert variant="destructive">
-          <AlertDescription className="space-y-3">
+        <ErrorAlert descriptionClassName="space-y-3">
             <p className="whitespace-pre-wrap">
               {progress.csvRow != null
                 ? tr("import-failure-no-rows-message", { row: progress.csvRow, error: progress.error ?? "" })
@@ -341,8 +339,7 @@ export default function ImportPage() {
                 </dl>
               </div>
             )}
-          </AlertDescription>
-        </Alert>
+          </ErrorAlert>
       )}
       {progress?.status === "running" && (
         <Card>
@@ -514,10 +511,7 @@ export default function ImportPage() {
                   {tr("import-mapping-rows", { rows: inspection.sourceRows })}
                 </span>
               </div>
-              {verificationDestinations.length > 0 && (
-                <Alert>
-                  <AlertDescription>{tr("import-from-verification-hint")}</AlertDescription>
-                </Alert>
+              {verificationDestinations.length > 0 && (<FeedbackAlert tone="info">{tr("import-from-verification-hint")}</FeedbackAlert>
               )}
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="secondary" size="sm" onClick={mapInOrder}>
@@ -764,11 +758,9 @@ export default function ImportPage() {
                 </div>
               </dl>
               {preview.missingRequired.length > 0 && (
-                <Alert variant="destructive">
-                  <AlertDescription>
+                <ErrorAlert>
                     {tr("import-summary-missing-required", { columns: preview.missingRequired.join(", ") })}
-                  </AlertDescription>
-                </Alert>
+                  </ErrorAlert>
               )}
               <div className="max-h-[420px] overflow-auto rounded-lg border">
                 <Table>

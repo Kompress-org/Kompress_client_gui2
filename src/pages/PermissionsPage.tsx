@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
@@ -414,15 +415,9 @@ export default function PermissionsPage() {
         title={tr("nav-permissions")}
         description={tr("gui-roles-users-and-grants-server-is-authoritative-for-ever")}
       />
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+      {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
-      {catalogWarning && (
-        <Alert>
-          <AlertDescription>{catalogWarning}</AlertDescription>
-        </Alert>
+      {catalogWarning && (<FeedbackAlert tone="info">{catalogWarning}</FeedbackAlert>
       )}
 
       <SectionSwitcher
@@ -550,10 +545,7 @@ export default function PermissionsPage() {
         </TabsContent>
 
         <TabsContent value="users" className="space-y-4">
-          {sessionNotice && (
-            <Alert>
-              <AlertDescription>{tr("users-sessions-revoked", { username: sessionNotice })}</AlertDescription>
-            </Alert>
+          {sessionNotice && (<FeedbackAlert tone="info">{tr("users-sessions-revoked", { username: sessionNotice })}</FeedbackAlert>
           )}
           <Card>
             <CardContent className="pt-4">
@@ -856,28 +848,21 @@ export default function PermissionsPage() {
           </Card>
 
           {grantsLoadState === "loading" && (
-            <Alert>
-              <AlertDescription>
+            <FeedbackAlert tone="info">
                 {tr("msg-loading-the-grant-matrix-for")}
                 {selectedGrantsRole || tr("msg-the-current-role")}
                 …
-              </AlertDescription>
-            </Alert>
+              </FeedbackAlert>
           )}
           {grantsLoadState === "error" && (
-            <Alert variant="destructive">
-              <AlertDescription>
+            <ErrorAlert>
                 {tr("msg-could-not-load-the-grant-matrix")}
                 {selectedGrantsRole ? tr("dynamic-for-selectedgrantsrole", { selectedGrantsRole: selectedGrantsRole }) : ""}
                 {": "}
                 {grantsLoadError}
-              </AlertDescription>
-            </Alert>
+              </ErrorAlert>
           )}
-          {grantsLoadState === "idle" && !selectedGrantsRole && (
-            <Alert>
-              <AlertDescription>{tr("gui-no-role-is-available-for-grant-inspection")}</AlertDescription>
-            </Alert>
+          {grantsLoadState === "idle" && !selectedGrantsRole && (<FeedbackAlert tone="info">{tr("gui-no-role-is-available-for-grant-inspection")}</FeedbackAlert>
           )}
 
           {grantsLoadState === "ready" && groups.map((group) => (
@@ -982,11 +967,9 @@ export default function PermissionsPage() {
             </Card>
           ))}
           {grantsLoadState === "ready" && groups.length === 0 && selectedGrantsRole && (
-            <Alert>
-              <AlertDescription>
+            <FeedbackAlert tone="info">
                 {tr("gui-no-grantable-objects-for-this-role-create-tables-first-")}
-              </AlertDescription>
-            </Alert>
+              </FeedbackAlert>
           )}
         </TabsContent>
       </SectionSwitcher>

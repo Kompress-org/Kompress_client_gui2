@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DashboardViewer } from "@/components/reporting/DashboardViewer";
 import { ReportDesigner } from "@/components/reporting/ReportDesigner";
@@ -221,7 +222,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     >
       <div className="space-y-4">
       {section !== "view" && <p className="max-w-3xl text-sm text-muted-foreground">{t(`reports-nav-${section}-help`)}</p>}
-    {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+    {error && <ErrorAlert>{error}</ErrorAlert>}
     {!profile ? <p className="text-muted-foreground">{t("reports-choose-profile")}</p> : <>
     <TabsContent value="design"><ReportDesigner key={params.get("edit") ?? temporary?.key ?? "new"} profile={profile} initialAssetId={params.get("edit") ?? ""} initialDefinition={temporary?.definition} canPublish={canManage} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /></TabsContent>
     <TabsContent value="import"><Card className="max-w-2xl">
@@ -283,7 +284,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
       disabled={!deleteConfirmed}
       onConfirm={deleteReport}
     >
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="space-y-2">
         <Label htmlFor="delete-report-confirmation">{t("reports-delete-confirm", { report: deleteName })}</Label>
           <code className="block break-all rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">{deleteName}</code>

@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import type { AccountingPeriod } from "@/lib/accounting";
 import { ReportPanelView } from "./ReportPanelView";
 import { ReportFilterInput } from "./ReportFilterInput";
@@ -105,7 +106,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
     return () => window.clearInterval(timer);
   }, [dashboard?.refresh_seconds, preview, busy, pending, needsReview, onRefresh]);
 
-  if (!dashboard) return <Alert variant="destructive"><AlertDescription>{t("reports-not-dashboard")}</AlertDescription></Alert>;
+  if (!dashboard) return <ErrorAlert>{t("reports-not-dashboard")}</ErrorAlert>;
   const normalPurpose = preview ? ExecutionPurpose.Preview : ExecutionPurpose.View;
   const clearAction = { panel_id: "", action_index: 0 };
   const apply = () => {
@@ -221,7 +222,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
   const completedAt = states.length && states.every((state) => state?.status === "ready") ? Math.max(...states.map((state) => state?.status === "ready" ? state.completedAt : 0)) : 0;
 
   return <div className="space-y-5">
-    {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+    {error && <ErrorAlert>{error}</ErrorAlert>}
     {notice && <p role="status" className={uiText.help}>{notice}</p>}
     {drillHistory.length > 0 && <Button variant="outline" disabled={busy || pending} onClick={() => { const previous = drillHistory[drillHistory.length - 1]; setSelection(previous); setDrillHistory((history) => history.slice(0, -1)); }}><ArrowLeft />{t("reports-back-selection")}</Button>}
     <Card className="py-4"><CardContent className="px-4"><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); apply(); }}>
@@ -295,7 +296,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
             state={state?.status === "ready" ? state : state?.status === "error" ? { status: "error", error: translateError(state.error) } : { status: "loading" }}
             onAction={!busy && !pending ? (index, row) => act(panel, index, row) : undefined}
             onExport={!busy && !pending ? () => exportPanel(panel) : undefined} />
-            : <Alert variant="destructive"><AlertDescription>{t("reports-dataset-missing")}</AlertDescription></Alert>}
+            : <ErrorAlert>{t("reports-dataset-missing")}</ErrorAlert>}
         </div>;
       })}
     </div>}

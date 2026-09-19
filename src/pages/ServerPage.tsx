@@ -5,6 +5,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { canManageBackup } from "@/lib/authz";
 import { useAuth } from "@/stores/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -379,10 +380,7 @@ export default function ServerPage() {
         description={tr("server-page-description")}
       />
 
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+      {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
 
       <SectionSwitcher
@@ -562,10 +560,7 @@ export default function ServerPage() {
                 )}
                 <RefreshButton label={tr("gui-refresh")} loading={databasesLoading || !!databaseBusy} onRefresh={loadDatabases} />
               </CardContent>
-            </Card>
-            <Alert>
-              <AlertDescription>{tr("server-no-delete")}</AlertDescription>
-            </Alert>
+            </Card><FeedbackAlert tone="info">{tr("server-no-delete")}</FeedbackAlert>
           </TabsContent>
         )}
 
@@ -898,10 +893,7 @@ export default function ServerPage() {
                     {restoreBusy ? tr("msg-working") : tr("server-restore-dump")}
                   </Button>
                 </div>
-                {restoreMessage && (
-                  <Alert>
-                    <AlertDescription>{restoreMessage}</AlertDescription>
-                  </Alert>
+                {restoreMessage && (<FeedbackAlert tone="info">{restoreMessage}</FeedbackAlert>
                 )}
               </CardContent>
             </Card>

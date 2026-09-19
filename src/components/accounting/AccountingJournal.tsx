@@ -8,6 +8,7 @@ import type { AccountingPeriod, JournalSummary } from "@/lib/accounting";
 import { permitsTable } from "@/lib/authz";
 import { useAuth } from "@/stores/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -103,7 +104,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
       {account && <Button variant="outline" onClick={onClearAccount}>{account} · {t("accounting-clear-account")}</Button>}
     </div>
     {filter === "closing" && <p className={uiText.help}>{t("accounting-through-end", { date: formatTemporal(period?.period_end ?? "—") })}</p>}
-    {accountError ? <Alert variant="destructive"><AlertDescription>{accountError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={accountLoading} onRefresh={() => setAttempt((value) => value + 1)} /></AlertDescription></Alert>
+    {accountError ? <ErrorAlert>{accountError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={accountLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>
       : account && accountMatches === null ? <p role="status" className="p-6 text-sm">{t("accounting-loading-account")}</p>
         : <>
           <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow>
@@ -122,12 +123,12 @@ export function AccountingJournal({ profile, period, journals, account, closing,
         </>}
     {selected && <section className="space-y-3 rounded-lg border p-4" aria-busy={detailLoading}>
       {detailLoading && <p role="status">{t("accounting-loading")}</p>}
-      {detailError && <Alert variant="destructive"><AlertDescription>{detailError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={detailLoading} onRefresh={() => setAttempt((value) => value + 1)} /></AlertDescription></Alert>}
+      {detailError && <ErrorAlert>{detailError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={detailLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>}
       {detail && <>
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className={uiText.help}>{detail.periodStart} – {detail.periodEnd} · {detail.description}</p></div>
           {readableSources.length > 0 && <Button variant="outline" onClick={() => onOpenRecords(detail.id, readableSources)}>{t("accounting-open-document-records")}</Button>}
         </div>
-        {!isBalanced(detail.balance) && <Alert variant="destructive"><AlertDescription>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</AlertDescription></Alert>}
+        {!isBalanced(detail.balance) && <ErrorAlert>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</ErrorAlert>}
         <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
           {detail.lines.map((line) => <TableRow key={line.id} className={account && accountContains(account, line.account) ? "bg-muted/50" : undefined}>
             <TableCell>{line.account}</TableCell><TableCell>{line.side}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>

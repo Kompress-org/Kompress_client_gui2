@@ -4,6 +4,7 @@ import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleDataDescription, moduleDataExportKey, moduleScopeKey, sameModuleSelection, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/lib/modules";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -89,14 +90,12 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
           <Input id="profile-bookkeeping-currency" value={currency} maxLength={3} placeholder="EUR"
             disabled={saving || modules.loading || !!configuration.accounting_currency}
             onChange={(event) => { setCurrency(event.target.value.toUpperCase()); setSaved(false); }} />
-          {!configuration.accounting_currency && suggestedCurrency && /^[A-Z]{3}$/.test(suggestedCurrency) && <Alert>
-            <AlertDescription className="space-y-2">
+          {!configuration.accounting_currency && suggestedCurrency && /^[A-Z]{3}$/.test(suggestedCurrency) && <FeedbackAlert tone="info" descriptionClassName="space-y-2">
               <p>{tr("modules-blueprint-currency-hint", { currency: suggestedCurrency, profile: scope.profile_name })}</p>
               <Button variant="outline" disabled={saving || modules.loading} onClick={() => { setCurrency(suggestedCurrency); setSaved(false); setError(""); }}>
                 {tr("modules-use-blueprint-currency", { currency: suggestedCurrency })}
               </Button>
-            </AlertDescription>
-          </Alert>}
+            </FeedbackAlert>}
         </div>}
         <Table>
           <TableHeader><TableRow>
@@ -146,8 +145,8 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
       {!configuration && modules.error && <RefreshButton label={tr("msg-refresh")} loading={modules.loading} onRefresh={modules.refresh} />}
       <div className="min-h-14" aria-live="polite">
         {modules.loading && <p className={uiText.help}>{tr("msg-loading")}</p>}
-        {(error || modules.error) && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error || modules.error}</AlertDescription></Alert>}
-        {saved && !modules.loading && !error && !modules.error && <Alert><AlertDescription>{tr("modules-saved")}</AlertDescription></Alert>}
+        {(error || modules.error) && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error || modules.error}</ErrorAlert>}
+        {saved && !modules.loading && !error && !modules.error && <FeedbackAlert tone="success">{tr("modules-saved")}</FeedbackAlert>}
       </div>
     </CardContent>
   </Card>;

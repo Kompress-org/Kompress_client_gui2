@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -322,14 +323,12 @@ export default function AdminPage() {
   if (!isAdmin) {
     return (
       <div className="space-y-4">
-        <Alert>
-          <AlertDescription className="flex gap-2">
+        <FeedbackAlert tone="info" icon={false} descriptionClassName="flex gap-2">
             <ShieldCheck className="h-4 w-4 shrink-0" />
             {tr("gui-admin-console-is-available-to-admin-and-superadmin-role")}
             <span className="font-medium">{auth.role || "—"}</span>
             .
-          </AlertDescription>
-        </Alert>
+          </FeedbackAlert>
         <Card className="border-dashed">
           <Placeholder className="px-6 py-8">
             {tr("gui-ask-an-admin-to-grant-you-access-or-switch-to-an-admin-")}
@@ -375,9 +374,7 @@ export default function AdminPage() {
         </TabsContent>}
         <TabsContent value="general" className="space-y-4">
       {error && (
-        <Alert variant="destructive">
-          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
-        </Alert>
+        <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
 
       {loading ? (
@@ -410,7 +407,7 @@ export default function AdminPage() {
                       <Input id="new-profile-currency" value={profileCurrency} onChange={(event) => setProfileCurrency(event.target.value.toUpperCase())} pattern="[A-Z]{3}" maxLength={3} placeholder="EUR" disabled={creating} />
                       <p className={uiText.hint}>{tr("profile-create-currency-hint")}</p>
                     </div>
-                    {createError && <Alert variant="destructive"><AlertDescription className="break-words whitespace-pre-wrap">{createError}</AlertDescription></Alert>}
+                    {createError && <ErrorAlert descriptionClassName="break-words whitespace-pre-wrap">{createError}</ErrorAlert>}
                     <DialogFooter>
                       <Button type="button" variant="outline" disabled={creating} onClick={() => setCreateOpen(false)}>{tr("common-cancel")}</Button>
                       <Button type="submit" disabled={creating || !profileName.trim()}>{tr(creating ? "msg-working" : "profile-create")}</Button>
@@ -692,7 +689,7 @@ export default function AdminPage() {
 
         </TabsContent>
         <TabsContent value="maintenance" className="space-y-4">
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
       {!loading && (
         <Card>
           <CardHeader>
@@ -722,10 +719,7 @@ export default function AdminPage() {
                 </SelectContent>
               </Select>
             </div>
-            {!selectedProfile || selectedProfile === sharedProfile ? (
-              <Alert>
-                <AlertDescription>{tr("admin-reindex-select-profile")}</AlertDescription>
-              </Alert>
+            {!selectedProfile || selectedProfile === sharedProfile ? (<FeedbackAlert tone="info">{tr("admin-reindex-select-profile")}</FeedbackAlert>
             ) : (
               <>
                 <div className="max-w-sm">
@@ -760,14 +754,9 @@ export default function AdminPage() {
                 <ReindexRecordPicker key={`${selectedProfile}/${reindexTable}`} open={recordPickerOpen} onOpenChange={setRecordPickerOpen}
                   profile={selectedProfile} table={reindexTable} selected={recordChoices} onApply={setRecordChoices} />
                 {reindexError && (
-                  <Alert variant="destructive">
-                    <AlertDescription className="whitespace-pre-wrap">{reindexError}</AlertDescription>
-                  </Alert>
+                  <ErrorAlert descriptionClassName="whitespace-pre-wrap">{reindexError}</ErrorAlert>
                 )}
-                {reindexResult && (
-                  <Alert>
-                    <AlertDescription>{reindexResult}</AlertDescription>
-                  </Alert>
+                {reindexResult && (<FeedbackAlert tone="success">{reindexResult}</FeedbackAlert>
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Button

@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -269,9 +270,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       {error && (
-        <Alert variant="destructive">
-          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
-        </Alert>
+        <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -489,10 +488,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
               <Badge variant="secondary" className="self-end">{status}</Badge>
             )}
           </div>
-          {chartError && (
-            <Alert variant="destructive">
-              <AlertDescription>{chartError}</AlertDescription>
-            </Alert>
+          {chartError && (<ErrorAlert>{chartError}</ErrorAlert>
           )}
         </CardContent>
       </Card>

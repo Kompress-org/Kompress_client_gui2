@@ -17,6 +17,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -629,10 +630,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         </Button>
       </div>
 
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+      {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
       {(!canInsert || !canUpdate) && (
         <div className="border-b bg-warning/10 px-3 py-2 text-xs text-warning-text">

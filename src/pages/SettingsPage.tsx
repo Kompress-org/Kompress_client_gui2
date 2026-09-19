@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { applyResolvedTheme, applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
 import { applyTypography } from "@/lib/typography";
 import { getCuratedThemes } from "@/lib/themeCatalog";
@@ -459,12 +460,10 @@ export default function SettingsPage() {
       </div>
 
       {settingsLoadError && (
-        <Alert variant="destructive">
-          <AlertDescription className="break-words">
+        <ErrorAlert descriptionClassName="break-words">
             {tr("msg-settings-could-not-be-loaded-so-no-configuration-change")}
             {settingsLoadError}
-          </AlertDescription>
-        </Alert>
+          </ErrorAlert>
       )}
 
       <SectionSwitcher
@@ -512,15 +511,13 @@ export default function SettingsPage() {
                 </span>
               </div>
               {themeChanged && (
-                <Alert>
-                  <AlertDescription>
+                <FeedbackAlert tone="info">
                     {tr("gui-previewing")}
                     <span className="font-medium">{draft.theme}</span>
                     {tr("gui-save-changes-to-keep-it-or-discard-to-return-to")}
                     <span className="font-medium">{saved.theme}</span>
                     .
-                  </AlertDescription>
-                </Alert>
+                  </FeedbackAlert>
               )}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
                 {filteredCurated.map((theme) => (
@@ -661,9 +658,7 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="max-w-lg space-y-5">
               {recordSettingsError && (
-                <Alert variant="destructive">
-                  <AlertDescription className="break-words">{recordSettingsError}</AlertDescription>
-                </Alert>
+                <ErrorAlert descriptionClassName="break-words">{recordSettingsError}</ErrorAlert>
               )}
               <div className="space-y-2">
                 <Label>{tr("gui-default-for-all-tables")}</Label>
@@ -755,10 +750,7 @@ export default function SettingsPage() {
                 {connectionResult && (
                   <span className="text-xs text-success-text">{tr("gui-connection-ready")}</span>
                 )}
-                {connectionError && (
-                  <Alert variant="destructive">
-                    <AlertDescription>{connectionError}</AlertDescription>
-                  </Alert>
+                {connectionError && (<ErrorAlert>{connectionError}</ErrorAlert>
                 )}
               </div>
               <div className="break-words text-xs text-muted-foreground">
@@ -823,14 +815,9 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="max-w-md space-y-3">
               {pwError && (
-                <Alert variant="destructive">
-                  <AlertDescription className="break-words">{pwError}</AlertDescription>
-                </Alert>
+                <ErrorAlert descriptionClassName="break-words">{pwError}</ErrorAlert>
               )}
-              {pwOk && (
-                <Alert>
-                  <AlertDescription>{pwOk}</AlertDescription>
-                </Alert>
+              {pwOk && (<FeedbackAlert tone="success">{pwOk}</FeedbackAlert>
               )}
               <form onSubmit={submitPassword} className="space-y-3">
                 <div className="space-y-2">

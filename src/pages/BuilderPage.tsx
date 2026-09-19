@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { blueprintTableDraft, type BlueprintSource } from "@/lib/blueprintDraft";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
@@ -422,7 +423,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         <Button variant="outline" disabled={busy} onClick={returnToBlueprint}>{tr("blueprint-return")}</Button>
         <p className={uiText.help}>{tr("blueprint-create-scope")}</p>
       </div>}
-      {blueprintError && <Alert variant="destructive"><AlertDescription>{blueprintError}</AlertDescription></Alert>}
+      {blueprintError && <ErrorAlert>{blueprintError}</ErrorAlert>}
       <Card>
         <CardHeader className="pb-5">
           <CardTitle>{tr("builder-table-details")}</CardTitle>

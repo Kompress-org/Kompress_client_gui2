@@ -11,6 +11,7 @@ import { useAuth } from "@/stores/app";
 import { ProfileAccountingPeriod } from "@/components/accounting/ProfileAccountingPeriod";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -150,10 +151,10 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
     {period && <ProfileAccountingPeriod period={period} approved={approval?.approved} />}
     {role?.accountingDateColumn && <p className={uiText.hint}>{t("accounting-posting-date-field", { field: role.accountingDateColumn })}</p>}
     {periodState?.kind === "missing" && <p className="text-sm">{t("accounting-setup-permission")}</p>}
-    {periodState?.kind === "conflict" && <Alert variant="destructive"><AlertDescription>{t("accounting-period-conflict")}</AlertDescription></Alert>}
+    {periodState?.kind === "conflict" && <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert>}
     {notice && <p role="status" className="text-sm">{notice}</p>}
-    {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
-    {journalError && <Alert variant="destructive"><AlertDescription>{journalError}</AlertDescription></Alert>}
+    {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
+    {journalError && <ErrorAlert>{journalError}</ErrorAlert>}
     {journalLoading && <p role="status" className="text-sm">{t("accounting-loading")}</p>}
     {journal && <div className="space-y-2">
       <p className="text-sm font-medium">{journal.name} · {t(journal.closed ? "accounting-closed" : "accounting-open")}</p>
@@ -172,7 +173,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
             <p className={uiText.help}>{t("accounting-record-transfer-help")}</p>
             {blockCopy && period?.previous_period_id !== "0" && <p className="text-sm">{t(blockCopy)}</p>}
             {period && (!period.previous_period_id || period.previous_period_id === "0") && <p className="text-sm">{t("accounting-first-opening-help")}</p>}
-            {previous?.status === PERIOD_OPEN && rowCount > 0 && <Alert><AlertDescription>{t("accounting-opening-source-reopened")}</AlertDescription></Alert>}
+            {previous?.status === PERIOD_OPEN && rowCount > 0 && <FeedbackAlert tone="info">{t("accounting-opening-source-reopened")}</FeedbackAlert>}
             {period && <Button variant="outline" disabled={disabled || period.status !== PERIOD_OPEN || approval?.approved !== false || !permitsTable(auth.permissions, profile, table, "insert")} onClick={onNewOpening}>{t("accounting-add-opening-record")}</Button>}
             {!role.targetPeriodColumn && <p className="text-sm text-destructive">{t("accounting-transfer-metadata-missing")}</p>}
             {period?.previous_period_id && period.previous_period_id !== "0" && <Button disabled={disabled || !!error || !!generationBlock || approval?.approved !== false || !role.targetPeriodColumn} onClick={() => setAction({ kind: "generate" })}>{t("accounting-prepare-opening")}</Button>}

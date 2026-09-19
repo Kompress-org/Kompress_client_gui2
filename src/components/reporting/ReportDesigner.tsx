@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { AssetKind, ExecutionPurpose, ReadMode, type Asset, type AssetSummary, type Definition, type VersionSummary, type DatasetDefinition, type QueryResult, type ParameterBinding } from "@/lib/reporting/contracts";
 import { newDataset, newPanel, nextKey } from "@/lib/reporting/designer";
 import { completeDefinition, definitionText, EditorTab, newReport, parseDefinition, parsePanels, querySnapshots, queryUsed, renameQuery, temporaryAsset, SourceSection } from "@/lib/reporting/authoring";
@@ -287,7 +288,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         </div>
         </SectionSwitcher>
       <div className="sticky bottom-0 z-20 space-y-2 rounded-lg border bg-background p-3 shadow-sm">
-        {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+        {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
         {notice && <p className={uiText.help} role="status">{notice}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-auto text-sm" role="status">{t(!asset.summary.id ? "reports-temporary" : dirty ? "reports-unsaved" : asset.summary.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.summary.published_version })}</span>
@@ -314,6 +315,6 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         </div>
       </div>
     </>}
-    {!definition && error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+    {!definition && error && <ErrorAlert>{error}</ErrorAlert>}
   </div>;
 }

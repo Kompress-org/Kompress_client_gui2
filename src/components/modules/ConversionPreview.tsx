@@ -4,6 +4,7 @@ import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { defaultRateSelection, exchangeRateSelection, validConversionDate, type ConversionPreviewResult } from "@/lib/currencyConversion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -62,7 +63,7 @@ function ProfileConversionPreview({ profile }: { profile: string }) {
       </div>
       <RateSelectionFields value={selection} onChange={(value) => { changed(); setSelection(value); }} />
       <Button disabled={busy || !profile} onClick={() => void preview()}>{tr(busy ? "msg-working" : "conversion-preview")}</Button>
-      {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
+      {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
       {result && <div className="space-y-2 rounded-md border p-3">
         <p className="font-semibold">{result.original_amount} {result.original_currency} → {result.converted_amount} {result.accounting_currency}</p>
         <p className="text-sm">{tr("rates-rate-date")}: {formatTemporal(result.rate_date ?? "") || "—"} · {tr("gui-rate-source")}: {result.source_id || "—"}</p>

@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -345,14 +346,10 @@ export default function DocumentsPage() {
         </CardContent>
       </Card>
       {error && (
-        <Alert variant="destructive">
-          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
-        </Alert>
+        <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
       {success && (
-        <Alert>
-          <AlertDescription className="whitespace-pre-wrap">{success}</AlertDescription>
-        </Alert>
+        <FeedbackAlert tone="success" descriptionClassName="whitespace-pre-wrap">{success}</FeedbackAlert>
       )}
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
         <Card className="flex min-w-0 flex-col">

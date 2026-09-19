@@ -5,6 +5,7 @@ import { useTranslation, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { buildReportChart, chartRowIndex, defaultChartTheme, panelRows, type ChartTheme } from "@/lib/reporting/charts";
 import { DataType, PanelKind, cellText, type Cell, type DatasetDefinition, type Panel, type QueryResult } from "@/lib/reporting/contracts";
@@ -129,8 +130,8 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
     </CardHeader>
     <CardContent className="min-h-0 flex-1 space-y-3 px-4">
       {state.status === "loading" && <div className="flex min-h-36 items-center justify-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="size-4 animate-spin" />{t("reports-loading-data")}</div>}
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-      {result?.truncated && <Alert><AlertDescription>{t("reports-truncated", { count: result.row_count })}</AlertDescription></Alert>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+      {result?.truncated && <FeedbackAlert tone="info">{t("reports-truncated", { count: result.row_count })}</FeedbackAlert>}
       {result && !error && result.rows.length === 0 && <div className="flex min-h-36 items-center justify-center text-sm text-muted-foreground">{t("reports-no-data")}</div>}
       {result && !error && result.rows.length > 0 && table && <>
         <div className="overflow-auto" style={{ maxHeight: Math.max(160, panel.height - 130) }}>

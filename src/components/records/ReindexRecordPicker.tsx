@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Loader2 } from "lucide-react";
 import { uiText } from "@/lib/uiText";
 
@@ -87,7 +88,7 @@ export function ReindexRecordPicker({ open, onOpenChange, profile, table, select
         <span className="text-sm">{tr("admin-reindex-selection-count", { count: selectionCount })}</span>
         <Button variant="ghost" disabled={!selectionCount} onClick={() => setSelection({})}>{tr("admin-reindex-clear-selection")}</Button>
       </div>
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="min-h-48 overflow-auto rounded-md border">
         {busy ? <div className="flex min-h-48 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin" aria-label={tr("msg-working")} /></div> : <Table>
           <TableHeader><TableRow>

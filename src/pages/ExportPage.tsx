@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -82,18 +82,14 @@ export default function ExportPage() {
         description={tr("gui-preview-and-safely-export-the-table-to-a-csv-file-non-o")}
       />
       {error && (
-        <Alert variant="destructive">
-          <AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <ErrorAlert descriptionClassName="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
             {error}
-          </AlertDescription>
-        </Alert>
+          </ErrorAlert>
       )}
       {success && (
-        <Alert>
-          <AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <FeedbackAlert tone="success" descriptionClassName="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
             {success}
-          </AlertDescription>
-        </Alert>
+          </FeedbackAlert>
       )}
 
       <Card>

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { applyCarryMappings, beginNewRow, isCarryWritable, type FormStateShape } from "@/lib/forms/state";
@@ -275,7 +276,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
         </div>
       </div>
       <p className={uiText.help}>{tr("carry-instructions")}</p>
-      {(error || preview.error) && <Alert variant="destructive"><AlertDescription>{error || preview.error}</AlertDescription></Alert>}
+      {(error || preview.error) && <ErrorAlert>{error || preview.error}</ErrorAlert>}
       {(loading || (source && !target && !error)) ? <Skeleton className="h-64 w-full" /> : !source || !targetPreview ? (
         <Button variant="outline" onClick={() => {
           void (async () => {

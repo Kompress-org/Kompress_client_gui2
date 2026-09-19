@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowLeft, ArrowRight, Search, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -1654,9 +1655,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         {accountingTools}
         <div>{busy ? tr("msg-loading-form") : tr("msg-no-record-loaded")}</div>
         {error && (
-          <Alert variant="destructive">
-            <AlertDescription className="whitespace-pre-wrap break-words text-xs">{error}</AlertDescription>
-          </Alert>
+          <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error}</ErrorAlert>
         )}
       </div>
     );
@@ -2036,9 +2035,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       )}
 
       {error && (
-        <Alert variant="destructive">
-          <AlertDescription className="whitespace-pre-wrap break-words text-xs">{error}</AlertDescription>
-        </Alert>
+        <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error}</ErrorAlert>
       )}
 
       {conflictReady && !viewingArchived && (
@@ -2401,9 +2398,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                         {tr("gui-loading-journal")}
                       </Placeholder>
                     ) : journalError ? (
-                      <Alert variant="destructive">
-                        <AlertDescription className="break-words text-xs">{journalError}</AlertDescription>
-                      </Alert>
+                      <ErrorAlert descriptionClassName="break-words text-xs">{journalError}</ErrorAlert>
                     ) : ledgerNotPosted ? (
                       <div className="py-10 text-center">
                         <Badge variant="secondary">{tr("gui-not-posted")}</Badge>

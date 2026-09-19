@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { exactResponseMatchesTarget } from "@/lib/forms/recentRecords";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
@@ -114,9 +115,7 @@ export default function HomePage() {
       />
 
       {error && (
-        <Alert variant="destructive">
-          <AlertDescription className="min-w-0 break-words whitespace-pre-wrap">{error}</AlertDescription>
-        </Alert>
+        <ErrorAlert descriptionClassName="min-w-0 break-words whitespace-pre-wrap">{error}</ErrorAlert>
       )}
 
       <Card>

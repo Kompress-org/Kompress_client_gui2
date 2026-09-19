@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -209,11 +209,9 @@ export default function SearchPage() {
       />
 
       {error && (
-        <Alert variant="destructive">
-          <AlertDescription className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <ErrorAlert descriptionClassName="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
             {error}
-          </AlertDescription>
-        </Alert>
+          </ErrorAlert>
       )}
 
       <Card>

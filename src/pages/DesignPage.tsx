@@ -16,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { TabsContent } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1801,25 +1802,18 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         </CardContent>
       </Card>
       {error && (
-        <Alert variant="destructive">
-          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
-        </Alert>
+        <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
       {ok && (
-        <Alert>
-          <AlertDescription className="whitespace-pre-wrap">{ok}</AlertDescription>
-        </Alert>
+        <FeedbackAlert tone="success" descriptionClassName="whitespace-pre-wrap">{ok}</FeedbackAlert>
       )}
-      {!profileSettings && table && featuresLoaded && !hasSettings && (
-        <Alert><AlertDescription>{tr("design-no-catalog-settings")}</AlertDescription></Alert>
+      {!profileSettings && table && featuresLoaded && !hasSettings && (<FeedbackAlert tone="info">{tr("design-no-catalog-settings")}</FeedbackAlert>
       )}
       {table && isSystemTable && (
-        <Alert>
-          <AlertDescription className="flex gap-2">
+        <FeedbackAlert tone="info" icon={false} descriptionClassName="flex gap-2">
             <ShieldAlert className="h-4 w-4 shrink-0" />
             {tr("gui-system-table-structural-writes-are-refused-by-the-serve")}
-          </AlertDescription>
-        </Alert>
+          </FeedbackAlert>
       )}
 
       <SectionSwitcher
@@ -1989,7 +1983,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <Download />
                   {tr("blueprint-export-table", { table: table || tr("design-table-placeholder") })}
                 </Button>
-                {blueprintExportError && <Alert variant="destructive"><AlertDescription>{blueprintExportError}</AlertDescription></Alert>}
+                {blueprintExportError && <ErrorAlert>{blueprintExportError}</ErrorAlert>}
               </CardContent>
             </Card>
           )}
@@ -2200,7 +2194,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <CardTitle>{tr("physical-title")}</CardTitle>
               <CardDescription>{tr("physical-description")}</CardDescription>
             </CardHeader>
-            {hasData && <CardContent><Alert><AlertDescription>{tr("physical-has-data")}</AlertDescription></Alert></CardContent>}
+            {hasData && <CardContent><FeedbackAlert tone="info">{tr("physical-has-data")}</FeedbackAlert></CardContent>}
           </Card>
           {table && (canReplaceDefinition || canAddColumns) && <fieldset disabled={busy || !canManageTables} className="min-w-0 space-y-4">
             {addColumnEditor}
@@ -2500,14 +2494,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   {tr("blueprint-export-profile")}
                 </Button>
 
-              </div>
-              <Alert>
-                <AlertDescription>{tr("blueprint-no-data-hint")}</AlertDescription>
-              </Alert>
-              {blueprintExportError && (
-                <Alert variant="destructive">
-                  <AlertDescription>{blueprintExportError}</AlertDescription>
-                </Alert>
+              </div><FeedbackAlert tone="info">{tr("blueprint-no-data-hint")}</FeedbackAlert>
+              {blueprintExportError && (<ErrorAlert>{blueprintExportError}</ErrorAlert>
               )}
             </CardContent>
           </Card>
@@ -2580,9 +2568,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </div>
               )}
               {blueprintImportError && (
-                <Alert variant="destructive">
-                  <AlertDescription className="whitespace-pre-wrap">{blueprintImportError}</AlertDescription>
-                </Alert>
+                <ErrorAlert descriptionClassName="whitespace-pre-wrap">{blueprintImportError}</ErrorAlert>
               )}
             </CardContent>
           </Card>
@@ -2722,34 +2708,20 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     {tr("copy-no-tables")}
                   </p>
                 )}
-              </div>
-
-              <Alert>
-                <AlertDescription>{tr("copy-no-rows-hint")}</AlertDescription>
-              </Alert>
-              {copyError && (
-                <Alert variant="destructive">
-                  <AlertDescription>{copyError}</AlertDescription>
-                </Alert>
+              </div><FeedbackAlert tone="info">{tr("copy-no-rows-hint")}</FeedbackAlert>
+              {copyError && (<ErrorAlert>{copyError}</ErrorAlert>
               )}
               {copyConflicts.length > 0 && (
-                <Alert variant="destructive">
-                  <AlertDescription>
+                <ErrorAlert>
                     {tr("copy-conflict-error", { tables: copyConflicts.join(", ") })}
-                  </AlertDescription>
-                </Alert>
+                  </ErrorAlert>
               )}
-              {copyTarget === profile && (
-                <Alert variant="destructive">
-                  <AlertDescription>{tr("copy-same-profile-error")}</AlertDescription>
-                </Alert>
+              {copyTarget === profile && (<ErrorAlert>{tr("copy-same-profile-error")}</ErrorAlert>
               )}
               {copyMissingDependencies.length > 0 && (
-                <Alert variant="destructive">
-                  <AlertDescription>
+                <ErrorAlert>
                     {tr("copy-dependency-error", { tables: copyMissingDependencies.join(", ") })}
-                  </AlertDescription>
-                </Alert>
+                  </ErrorAlert>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
@@ -3093,12 +3065,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </div>
                 )}
                 {templatePreviewUrl && templateMapping?.candidate && (
-                  <Alert>
-                    <AlertDescription className="space-y-2">
+                  <FeedbackAlert tone="info" descriptionClassName="space-y-2">
                       <p className="font-medium">{tr("invoice-preview-next-heading")}</p>
                       <p>{tr("invoice-preview-next-description")}</p>
-                    </AlertDescription>
-                  </Alert>
+                    </FeedbackAlert>
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   <Input

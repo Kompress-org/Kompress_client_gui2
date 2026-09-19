@@ -7,6 +7,7 @@ import { useAuth } from "@/stores/app";
 import { canListInternalErrors } from "@/lib/authz";
 import { translateError, useTranslation } from "@/i18n";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -173,7 +174,7 @@ export default function ErrorsPage() {
               onChange={(event) => setReferenceId(event.target.value)} disabled={lookupBusy} />
             <Button type="submit" disabled={lookupBusy || !referenceId.trim()}>{t("diagnostics-lookup")}</Button>
           </form>
-          {lookupError && <Alert variant="destructive"><AlertDescription>{lookupError}</AlertDescription></Alert>}
+          {lookupError && <ErrorAlert>{lookupError}</ErrorAlert>}
           {lookup && <div>
             <p className="mb-2 font-mono text-xs">{lookup.reference_id}</p>
             <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border p-3 text-xs">{lookup.detail}</pre>
@@ -261,10 +262,7 @@ export default function ErrorsPage() {
         </CardContent>
       </Card>
 
-      {loadError && (
-        <Alert variant="destructive">
-          <AlertDescription>{loadError}</AlertDescription>
-        </Alert>
+      {loadError && (<ErrorAlert>{loadError}</ErrorAlert>
       )}
 
       <Card>

@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 
 export default function ChangePasswordPage() {
@@ -32,15 +33,9 @@ export default function ChangePasswordPage() {
         title={tr("password-title")}
         description={tr("gui-update-your-account-password")}
       />
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+      {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
-      {ok && (
-        <Alert>
-          <AlertDescription>{ok}</AlertDescription>
-        </Alert>
+      {ok && (<FeedbackAlert tone="success">{ok}</FeedbackAlert>
       )}
       <Card>
         <CardHeader>

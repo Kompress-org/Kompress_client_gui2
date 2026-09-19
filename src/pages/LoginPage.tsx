@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Separator } from "@/components/ui/separator";
 import { useTranslation } from "@/i18n";
 
@@ -128,9 +129,7 @@ export default function LoginPage() {
 
             <div className="min-w-0 space-y-[14px]">
               {error && error !== conn.error && (
-                <Alert variant="destructive">
-                  <AlertDescription className="break-words leading-normal">{error}</AlertDescription>
-                </Alert>
+                <ErrorAlert descriptionClassName="break-words leading-normal">{error}</ErrorAlert>
               )}
 
               <form onSubmit={onLogin} className="space-y-[14px]">

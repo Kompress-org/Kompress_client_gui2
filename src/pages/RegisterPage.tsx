@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Separator } from "@/components/ui/separator";
 import { useTranslation } from "@/i18n";
 
@@ -58,9 +59,7 @@ export default function RegisterPage() {
           </CardHeader>
           <CardContent className="min-w-0 space-y-[14px] px-[24px]">
             {error && (
-              <Alert variant="destructive">
-                <AlertDescription className="break-words">{error}</AlertDescription>
-              </Alert>
+              <ErrorAlert descriptionClassName="break-words">{error}</ErrorAlert>
             )}
 
             <form onSubmit={onRegister} className="grid grid-cols-1 gap-x-[20px] gap-y-[12px] md:grid-cols-2">
