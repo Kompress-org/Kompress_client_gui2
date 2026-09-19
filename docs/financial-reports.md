@@ -6,14 +6,14 @@ The reports use the accounting period already configured for that profile.
 1. In the account catalogue, classify each account with balances or movements:
    **A** assets, **P** equity/liabilities, **N** expenses, **V** revenue.
    Subaccounts need their own classification. Account groups are optional.
-   **Open predvaha only** goes to the existing trial balance, which does not
+   **Open trial balance only** goes to the existing trial balance, which does not
    require classifications.
 2. Leave **Posted activity** selected for ordinary reporting and choose
    **Preview all three reports**. Open periods can be previewed. They include
    posted journals only, without draft entries or pending closing adjustments.
-3. Switch between **Súvaha**, **Predvaha**, and **Výsledovka**. Amounts and totals
+3. Switch between **Balance sheet**, **Trial balance**, and **Profit and loss**. Amounts and totals
    come from the server. Search filters account rows; totals still describe the
-   entire report. Parent rows in predvaha include their descendants.
+   entire report. Parent rows in trial balance include their descendants.
 4. Review reported issues. Saving requires closed source periods and reconciled
    balances and movements. An unexpected balance-side warning allows saving.
    **Save all three reports** recalculates and stores the bundle and its source
@@ -21,8 +21,8 @@ The reports use the accounting period already configured for that profile.
 5. Open stored results under **Saved reports**. The screen explains whether the
    source periods have since changed or been removed. Saved figures stay intact.
 
-Súvaha uses closing balances; its untransferred N/V result may include carried
-amounts. Výsledovka uses period movements and excludes opening balances, so its
+Balance sheet uses closing balances; its untransferred N/V result may include carried
+amounts. Profit and loss uses period movements and excludes opening balances, so its
 profit need not equal the untransferred result.
 
 If year-end transfers have zeroed accounts, select **Before technical closing
