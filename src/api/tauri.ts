@@ -1,5 +1,6 @@
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type * as Reports from "@/lib/reporting/contracts";
+import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/lib/financialReports";
 import type { CarryTransfers } from "@/lib/forms/carryMappings";
 import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/lib/modules";
 import type { CurrencyConversionOptions, ConversionPreviewRequest, ConversionPreviewResult } from "@/lib/currencyConversion";
@@ -272,6 +273,10 @@ export const api = {
   listAccountingPeriods: (profileName: string) => invoke<{ periods: AccountingPeriod[] }>("list_accounting_periods", { profileName }),
   listPeriodBalances: (periodId: string, previewRevaluation = false) => invoke<{ balances: PeriodBalance[]; denomination_balances: PeriodDenominationBalance[]; revaluation_preview: string }>("list_period_balances", { periodId, previewRevaluation }),
   getTrialBalance: (periodId: string) => invoke<TrialBalance>("get_trial_balance", { periodId }),
+  previewFinancialReports: (request: FinancialReportRequest) => invoke<unknown>("preview_financial_reports", { request }).then(parseFinancialReport),
+  finalizeFinancialReports: (request: FinancialReportRequest) => invoke<unknown>("finalize_financial_reports", { request }).then(parseSavedFinancialReport),
+  getFinancialReport: (profileName: string, reportId: string) => invoke<unknown>("get_financial_report", { profileName, reportId }).then(parseSavedFinancialReport),
+  listFinancialReports: (profileName: string, beforeId = "0") => invoke<unknown>("list_financial_reports", { profileName, beforeId }).then(parseFinancialReportPage),
   generateAccountingTransfer: (profileName: string, tableName: string, sourcePeriodId: string, targetPeriodId: string) =>
     invoke<AccountingTransferResult>("generate_accounting_transfer", { profileName, tableName, sourcePeriodId, targetPeriodId }),
   mapOpeningBalanceAccount: (targetPeriodId: string, sourceAccount: string, targetAccount: string) =>

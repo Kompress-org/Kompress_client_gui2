@@ -173,3 +173,75 @@ pub async fn list_opening_balance_accounts(state: State<'_, AppState>, target_pe
   let response = client(&state)?.list_opening_balance_accounts(positive_id(&target_period_id, "target period id")?).await.map_err(crate::commands::command_error)?;
   json_with_string_ids(response)
 }
+
+#[derive(serde::Deserialize)]
+pub struct FinancialReportInput {
+  profile_name: String,
+  period_id: String,
+  first_period_id: String,
+  basis: i32,
+  closing_journals: Vec<ReportClosingInput>,
+}
+
+#[derive(serde::Deserialize)]
+struct ReportClosingInput {
+  journal_id: String,
+  kind: i32,
+  closing_account: String,
+}
+
+impl FinancialReportInput {
+  fn into_request(self) -> Result<common::proto::komp_ac::accounting::FinancialReportRequest, String> {
+    use common::proto::komp_ac::accounting::{FinancialReportBasis, FinancialReportRequest, TechnicalClosingJournal, TechnicalClosingKind};
+    let basis = FinancialReportBasis::try_from(self.basis).map_err(|_| "Invalid report basis")?;
+    if basis == FinancialReportBasis::Unspecified || self.profile_name.trim().is_empty() { return Err("Choose a profile and report basis".into()); }
+    let first_period_id = if self.first_period_id == "0" { 0 } else { positive_id(&self.first_period_id, "first period id")? };
+    let closing_journals = self.closing_journals.into_iter().map(|item| {
+      let kind = TechnicalClosingKind::try_from(item.kind).map_err(|_| "Invalid technical closing kind")?;
+      if kind == TechnicalClosingKind::Unspecified { return Err("Choose a technical closing kind".into()); }
+      Ok(TechnicalClosingJournal { journal_id: positive_id(&item.journal_id, "journal id")?, kind: kind.into(), closing_account: item.closing_account })
+    }).collect::<Result<Vec<_>, String>>()?;
+    Ok(FinancialReportRequest { profile_name: self.profile_name, period_id: positive_id(&self.period_id, "period id")?, first_period_id, basis: basis.into(), closing_journals })
+  }
+}
+
+fn financial_request<T>(state: &AppState, message: T) -> Result<(common::proto::komp_ac::accounting::financial_reports_client::FinancialReportsClient<tonic::transport::Channel>, tonic::Request<T>), String> {
+  let (channel, token) = {
+    let guard = state.grpc.lock().map_err(|_| "Connection state is unavailable")?;
+    let client = guard.as_ref().ok_or("not connected")?;
+    (client.channel.clone(), client.auth_token.clone())
+  };
+  let request = komp_app::transport::authenticated_request(token.as_deref(), message).map_err(crate::commands::command_error)?;
+  Ok((common::proto::komp_ac::accounting::financial_reports_client::FinancialReportsClient::new(channel), request))
+}
+
+#[tauri::command]
+pub async fn preview_financial_reports(state: State<'_, AppState>, request: FinancialReportInput) -> Result<serde_json::Value, String> {
+  let (mut client, request) = financial_request(&state, request.into_request()?)?;
+  let response = client.preview_financial_reports(request).await.map_err(crate::commands::command_error)?;
+  json_with_string_ids(response.into_inner())
+}
+
+#[tauri::command]
+pub async fn finalize_financial_reports(state: State<'_, AppState>, request: FinancialReportInput) -> Result<serde_json::Value, String> {
+  let (mut client, request) = financial_request(&state, request.into_request()?)?;
+  let response = client.finalize_financial_reports(request).await.map_err(crate::commands::command_error)?;
+  json_with_string_ids(response.into_inner())
+}
+
+#[tauri::command]
+pub async fn get_financial_report(state: State<'_, AppState>, profile_name: String, report_id: String) -> Result<serde_json::Value, String> {
+  let message = common::proto::komp_ac::accounting::GetFinancialReportRequest { profile_name, report_id: positive_id(&report_id, "report id")? };
+  let (mut client, request) = financial_request(&state, message)?;
+  let response = client.get_financial_report(request).await.map_err(crate::commands::command_error)?;
+  json_with_string_ids(response.into_inner())
+}
+
+#[tauri::command]
+pub async fn list_financial_reports(state: State<'_, AppState>, profile_name: String, before_id: String) -> Result<serde_json::Value, String> {
+  let before_id = if before_id == "0" { 0 } else { positive_id(&before_id, "before id")? };
+  let message = common::proto::komp_ac::accounting::ListFinancialReportsRequest { profile_name, before_id, limit: 25 };
+  let (mut client, request) = financial_request(&state, message)?;
+  let response = client.list_financial_reports(request).await.map_err(crate::commands::command_error)?;
+  json_with_string_ids(response.into_inner())
+}

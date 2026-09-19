@@ -8,6 +8,7 @@ import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNoti
 import { ConversionEvidence } from "@/components/modules/ConversionEvidence";
 import { ProfileAccountingPeriod } from "@/components/accounting/ProfileAccountingPeriod";
 import { AccountingJournal } from "@/components/accounting/AccountingJournal";
+import { FinancialReports } from "@/components/accounting/FinancialReports";
 import { OpeningBalanceReview, type TransferReview } from "@/components/accounting/OpeningBalanceReview";
 import { revaluationEntries, type Revaluation } from "@/lib/forms/revaluation";
 import { translateError, useTranslation } from "@/i18n";
@@ -74,7 +75,7 @@ export default function AccountingPage() {
   if (!profile) return <Alert><LockKeyhole className="h-4 w-4" /><AlertTitle>{t("accounting-no-access-title")}</AlertTitle><AlertDescription>{t("accounting-no-access-description")}</AlertDescription></Alert>;
   return <AccountingWorkspace key={profile} profile={profile} readableProfiles={readableProfiles} onProfile={(next) => {
     ws.setSelectedProfile(next);
-    navigate(accountingLocation(next, "", "balances"));
+    navigate(accountingLocation(next, "", accountingView(params.get("view")) === "reports" ? "reports" : "balances"));
   }} />;
 }
 
@@ -287,6 +288,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
         label={t("accounting-title")}
         sections={[
           { value: "balances", label: t("accounting-balances") },
+          { value: "reports", label: t("financial-title") },
           { value: "journal", label: t("accounting-journal-title") },
           { value: "opening", label: t("accounting-opening-balances") },
           { value: "periods", label: t("accounting-periods-closing") },
@@ -300,6 +302,12 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
             {reportLoading ? <p role="status">{t("accounting-loading")}</p> : reportMode === "trial" ? <><ModuleNotice state={modules} module={FINANCIAL_REPORTS_MODULE} />{data.trialError ? <ErrorAlert>{data.trialError}</ErrorAlert> : !reportModuleBlocked && <TrialTable report={filteredTrial} locale={language} t={t} onAccount={(account) => view("journal", account)} />}</>
               : data.balancesError ? <ErrorAlert>{data.balancesError}</ErrorAlert> : reportMode === "book" ? <BookBalanceTable rows={data.book.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} /> : <DenominationTable rows={data.denominations.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} />}
           </> : <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
+        </TabsContent>
+        <TabsContent value="reports">
+          <FinancialReports key={`${selectedPeriodId}:${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} journals={journals} modules={modules}
+            onCatalogue={catalog ? () => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports" }) : undefined}
+            onTrial={() => { setReportMode("trial"); view("balances"); }} onPeriods={() => view("periods")}
+            onSettings={() => { ws.setSelectedProfile(profile); navigate("/profile-settings", { state: { tab: "modules" } }); }} />
         </TabsContent>
         <TabsContent value="journal"><AccountingJournal key={selectedPeriodId} profile={profile} period={selectedPeriod} journals={journals} initialJournalId={params.get("journal") ?? undefined} account={accountFilter} closing={params.get("closing") === "1"} onClearAccount={() => view("journal")} onOpenRecords={openJournalRecords} /></TabsContent>
         <TabsContent value="opening" className="space-y-3">

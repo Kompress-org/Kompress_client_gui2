@@ -2,7 +2,7 @@ import { formatTemporal } from "./temporal.ts";
 import { PERIOD_CLOSED, PERIOD_OPEN, PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "./accounting.ts";
 import { normalizeRecordId } from "./forms/openExactRecord.ts";
 
-export type AccountingView = "balances" | "journal" | "opening" | "periods";
+export type AccountingView = "balances" | "reports" | "journal" | "opening" | "periods";
 export type AccountingTableKind = "catalog" | "posting" | "transfer";
 export type AccountingTable = {
   name: string;
@@ -32,7 +32,7 @@ function object(value: unknown): Record<string, unknown> {
 }
 
 export function accountingView(value: unknown): AccountingView {
-  if (value === "journal" || value === "opening" || value === "periods") return value;
+  if (value === "reports" || value === "journal" || value === "opening" || value === "periods") return value;
   return "balances";
 }
 
