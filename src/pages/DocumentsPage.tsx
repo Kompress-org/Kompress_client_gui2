@@ -22,6 +22,7 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceFileStem, invoiceIdentifier } from "@/lib/invoiceIdentity";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
+import { uiText } from "@/lib/uiText";
 
 function prettyDocumentData(value: unknown): string {
   const raw = typeof value === "string" ? value : JSON.stringify(value ?? {});
@@ -285,7 +286,7 @@ export default function DocumentsPage() {
             <Files className="h-6 w-6 text-primary" />
             {tr("nav-documents")}
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className={uiText.help}>
             {tr("documents-page-description", { scope: scope === "table" && table ? `${profile}/${table}` : profile })}
           </p>
         </div>
@@ -440,7 +441,7 @@ export default function DocumentsPage() {
                   {filtered.length===0 && (
                     <div className="p-8 text-center space-y-2">
                       <SearchX className="mx-auto h-6 w-6 text-muted-foreground" />
-                      <p className="text-sm text-muted-foreground">
+                      <p className={uiText.help}>
                         {docs.length===0 ? tr("msg-no-documents-load-to-fetch") : tr("msg-no-documents-match-the-filter")}
                       </p>
                       {filter && (
@@ -583,7 +584,7 @@ export default function DocumentsPage() {
               </span>
             </div>
             {selectedId && selectedVersion !== latestVersion && (
-              <p className="text-xs text-muted-foreground">{tr("documents-historical-read-only")}</p>
+              <p className={uiText.hint}>{tr("documents-historical-read-only")}</p>
             )}
             {compilerVersion && (
               <p className="text-right text-xs text-muted-foreground">{compilerVersion}</p>

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { uiText } from "@/lib/uiText";
 
 type JournalFilter = "all" | "open" | "unbalanced" | "closed" | "closing";
 
@@ -87,7 +88,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
   const readableSources = sources.filter((source) => permitsTable(auth.permissions, profile, source.table, "read"));
 
   return <div className="space-y-4">
-    <div className="space-y-1"><h2 className="text-lg font-semibold">{t("accounting-journal-title")}</h2><p className="text-sm text-muted-foreground">{t("accounting-journal-help")}</p></div>
+    <div className="space-y-1"><h2 className="text-lg font-semibold">{t("accounting-journal-title")}</h2><p className={uiText.help}>{t("accounting-journal-help")}</p></div>
     <div className="flex flex-wrap items-end gap-3">
       <div className="grid gap-1"><Label htmlFor="accounting-journal-search">{t("accounting-find-document")}</Label><Input id="accounting-journal-search" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
       <div className="grid gap-1"><Label htmlFor="accounting-journal-filter">{t("accounting-show")}</Label><Select value={filter} onValueChange={(value) => {
@@ -97,7 +98,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
       </SelectContent></Select></div>
       {account && <Button variant="outline" onClick={onClearAccount}>{account} · {t("accounting-clear-account")}</Button>}
     </div>
-    {filter === "closing" && <p className="text-sm text-muted-foreground">{t("accounting-through-end", { date: formatTemporal(period?.period_end ?? "—") })}</p>}
+    {filter === "closing" && <p className={uiText.help}>{t("accounting-through-end", { date: formatTemporal(period?.period_end ?? "—") })}</p>}
     {accountError ? <Alert variant="destructive"><AlertDescription>{accountError}<Button variant="outline" className="ml-2" onClick={() => setAttempt((value) => value + 1)}>{t("common-refresh")}</Button></AlertDescription></Alert>
       : account && accountMatches === null ? <p role="status" className="p-6 text-sm">{t("accounting-loading-account")}</p>
         : <>
@@ -119,7 +120,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
       {detailLoading && <p role="status">{t("accounting-loading")}</p>}
       {detailError && <Alert variant="destructive"><AlertDescription>{detailError}<Button variant="outline" className="ml-2" onClick={() => setAttempt((value) => value + 1)}>{t("common-refresh")}</Button></AlertDescription></Alert>}
       {detail && <>
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className="text-sm text-muted-foreground">{detail.periodStart} – {detail.periodEnd} · {detail.description}</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className={uiText.help}>{detail.periodStart} – {detail.periodEnd} · {detail.description}</p></div>
           {readableSources.length > 0 && <Button variant="outline" onClick={() => onOpenRecords(detail.id, readableSources)}>{t("accounting-open-document-records")}</Button>}
         </div>
         {!isBalanced(detail.balance) && <Alert variant="destructive"><AlertDescription>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</AlertDescription></Alert>}
@@ -128,10 +129,10 @@ export function AccountingJournal({ profile, period, journals, account, closing,
             <TableCell>{line.account}</TableCell><TableCell>{line.side}</TableCell><TableCell className="text-right tabular-nums">{line.amount} {detail.currency}</TableCell>
             <TableCell>{line.sourceTableName && /^[1-9]\d*$/.test(line.sourceRecordId)
               ? <Button variant="link" className="h-auto px-0" disabled={!permitsTable(auth.permissions, profile, line.sourceTableName, "read")} onClick={() => onOpenRecords(detail.id, readableSources, { table: line.sourceTableName, id: line.sourceRecordId })}>{t("accounting-open-source", { table: line.sourceTableName, id: line.sourceRecordId })}</Button>
-              : <span className="text-sm text-muted-foreground">{t("accounting-generated-entry")}</span>}</TableCell>
+              : <span className={uiText.help}>{t("accounting-generated-entry")}</span>}</TableCell>
           </TableRow>)}
         </TableBody></Table></div>
-        {readableSources.length === 0 && <p className="text-sm text-muted-foreground">{t("accounting-no-readable-source")}</p>}
+        {readableSources.length === 0 && <p className={uiText.help}>{t("accounting-no-readable-source")}</p>}
       </>}
     </section>}
   </div>;

@@ -37,6 +37,7 @@ import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved";
 import { applicationErrorEvent, type ApplicationError } from "@/lib/errorDialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { uiText } from "@/lib/uiText";
 
 const pageLoaders = {
   TablesPage: () => import("@/pages/TablesPage"),
@@ -110,7 +111,7 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
           <Button variant="link" size="sm" className="h-auto p-0" onClick={() => nav(fallback)}>
             {t("app-go-home")}
           </Button>
-          <span className="text-sm text-muted-foreground">·</span>
+          <span className={uiText.help}>·</span>
           <Button
             variant="link"
             size="sm"

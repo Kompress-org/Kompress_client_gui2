@@ -23,6 +23,7 @@ import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { showErrorDialog } from "@/lib/errorDialog";
 import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionSourceTable } from "@/lib/linkProjections";
+import { uiText } from "@/lib/uiText";
 
 const TYPE_DISPLAY_ORDER = [
   "text",
@@ -420,7 +421,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       </div>
       {blueprintSource && <div className="space-y-3">
         <Button variant="outline" disabled={busy} onClick={returnToBlueprint}>{tr("blueprint-return")}</Button>
-        <p className="text-sm text-muted-foreground">{tr("blueprint-create-scope")}</p>
+        <p className={uiText.help}>{tr("blueprint-create-scope")}</p>
       </div>}
       {blueprintError && <Alert variant="destructive"><AlertDescription>{blueprintError}</AlertDescription></Alert>}
       <Card>
@@ -796,13 +797,13 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <CardTitle className="text-base">{tr("msg-columns-2")}{columns.length})</CardTitle>
             {columns.length > 0 && (
-              <p className="text-xs text-muted-foreground">{tr("builder-columns-order-hint")}</p>
+              <p className={uiText.hint}>{tr("builder-columns-order-hint")}</p>
             )}
           </div>
         </CardHeader>
         <CardContent className="space-y-2 px-3">
           {columns.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{tr("gui-add-at-least-one-column")}</p>
+            <p className={uiText.help}>{tr("gui-add-at-least-one-column")}</p>
           ) : columns.map((col, idx) => {
             const automaticallyIndexed = isAutomaticallyIndexedFieldType(col.field_type);
             const indexable = !col.compound && !automaticallyIndexed;
@@ -827,7 +828,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                         {tr("td-indexed-automatically-tag")}
                       </Badge>
                     ) : (
-                      <span className="text-sm text-muted-foreground">—</span>
+                      <span className={uiText.help}>—</span>
                     )}
                   </div>
                   <div className="flex min-w-0 w-full flex-1 flex-wrap gap-2">
@@ -948,7 +949,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         <Card className="gap-3 py-4">
           <CardHeader className="gap-1 px-4">
             <CardTitle className="text-base">{tr("builder-rename-generated")}</CardTitle>
-            <p className="text-xs text-muted-foreground">{tr("builder-rename-generated-hint2")}</p>
+            <p className={uiText.hint}>{tr("builder-rename-generated-hint2")}</p>
           </CardHeader>
           <CardContent className="grid gap-3 px-4 sm:grid-cols-2 xl:grid-cols-3">
             {generatedAliasRows.map(({ source, fieldType }) => (

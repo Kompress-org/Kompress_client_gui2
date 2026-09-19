@@ -18,6 +18,7 @@ import {
   type InvoiceTemplateMappingDraft,
   type TemplateColumnDraft,
 } from "@/lib/invoiceTemplateMapping";
+import { uiText } from "@/lib/uiText";
 
 type Props = {
   profileName: string;
@@ -190,8 +191,8 @@ export function InvoiceTemplateMappingEditor(props: Props) {
         <CardDescription>{tr("invoice-mapping-description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <p className="text-sm text-muted-foreground">{tr("invoice-mapping-drag-help")}</p>
-        <p className="text-sm text-muted-foreground">{tr("invoice-mapping-empty-help")}</p>
+        <p className={uiText.help}>{tr("invoice-mapping-drag-help")}</p>
+        <p className={uiText.help}>{tr("invoice-mapping-empty-help")}</p>
         <div className="flex flex-wrap gap-2" aria-live="polite">
           <Badge variant="secondary">{tr("invoice-mapping-mapped-count", { count: mappedCount })}</Badge>
           <Badge variant="outline">{tr("invoice-mapping-new-count", { count: localCount })}</Badge>
@@ -352,7 +353,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                 </div>
 
                 <div className="space-y-2">
-                  <p className="text-sm text-muted-foreground">{tr("invoice-mapping-local-columns-help")}</p>
+                  <p className={uiText.help}>{tr("invoice-mapping-local-columns-help")}</p>
                   {table.columns.filter((column) => !sourceColumnIds.has(column.id)).map((column) => {
                     const type = baseType(column.fieldType);
                     const typeGroup = Object.entries(props.columnTypeGroups).find(([, members]) => members.includes(type))?.[0];
@@ -538,7 +539,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
           <Button type="button" disabled={props.busy} onClick={submit}>
             {props.busy ? tr("msg-working") : props.submitLabel}
           </Button>
-          <p className="text-xs text-muted-foreground">{tr("invoice-mapping-submit-note")}</p>
+          <p className={uiText.hint}>{tr("invoice-mapping-submit-note")}</p>
         </div>
       </CardContent>
     </Card>

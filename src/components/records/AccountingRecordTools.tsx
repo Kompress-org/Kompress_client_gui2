@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { uiText } from "@/lib/uiText";
 
 type Action = { kind: "generate" } | { kind: "close-journal" } | { kind: "reopen-journal" } | { kind: "remove-assignment"; account: string };
 const emptyOpening: OpeningBalanceResponse = { mappings: [], unmapped_source_balances: [], unmapped_source_denomination_balances: [] };
@@ -146,7 +147,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       <div className="flex flex-wrap gap-2"><Button variant="ghost" size="sm" disabled={disabled || loading || journalLoading} onClick={() => setRefresh((value) => value + 1)}>{t("common-refresh")}</Button><Button variant="outline" size="sm" onClick={() => onReturn(accountingLocation(context?.returnProfile ?? profile, periodId || context?.periodId || "", context?.view ?? "journal", context?.account, context?.closing, context?.kind === "journal" ? context.journalId : ""))}>{t("accounting-back")}</Button></div>
     </div>
     {period && <ProfileAccountingPeriod period={period} approved={approval?.approved} />}
-    {role?.accountingDateColumn && <p className="text-xs text-muted-foreground">{t("accounting-posting-date-field", { field: role.accountingDateColumn })}</p>}
+    {role?.accountingDateColumn && <p className={uiText.hint}>{t("accounting-posting-date-field", { field: role.accountingDateColumn })}</p>}
     {periodState?.kind === "missing" && <p className="text-sm">{t("accounting-setup-permission")}</p>}
     {periodState?.kind === "conflict" && <Alert variant="destructive"><AlertDescription>{t("accounting-period-conflict")}</AlertDescription></Alert>}
     {notice && <p role="status" className="text-sm">{notice}</p>}
@@ -167,24 +168,24 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
         {loading ? <p role="status" className="text-sm">{t("accounting-loading")}</p> : <>
           {previous && <p className="text-sm">{t("accounting-source-period")}: {periodLabel(previous)}</p>}
           {role?.kind === "transfer" ? <>
-            <p className="text-sm text-muted-foreground">{t("accounting-record-transfer-help")}</p>
+            <p className={uiText.help}>{t("accounting-record-transfer-help")}</p>
             {blockCopy && period?.previous_period_id !== "0" && <p className="text-sm">{t(blockCopy)}</p>}
             {period && (!period.previous_period_id || period.previous_period_id === "0") && <p className="text-sm">{t("accounting-first-opening-help")}</p>}
             {previous?.status === PERIOD_OPEN && rowCount > 0 && <Alert><AlertDescription>{t("accounting-opening-source-reopened")}</AlertDescription></Alert>}
             {period && <Button variant="outline" disabled={disabled || period.status !== PERIOD_OPEN || approval?.approved !== false || !permitsTable(auth.permissions, profile, table, "insert")} onClick={onNewOpening}>{t("accounting-add-opening-record")}</Button>}
             {!role.targetPeriodColumn && <p className="text-sm text-destructive">{t("accounting-transfer-metadata-missing")}</p>}
             {period?.previous_period_id && period.previous_period_id !== "0" && <Button disabled={disabled || !!error || !!generationBlock || approval?.approved !== false || !role.targetPeriodColumn} onClick={() => setAction({ kind: "generate" })}>{t("accounting-prepare-opening")}</Button>}
-            {rowIds.length > 0 && <div className="flex flex-wrap items-center gap-2"><Label>{t("accounting-transfer-records")}</Label><Select value="" onValueChange={(id) => void onReload(id)} disabled={disabled}><SelectTrigger className="w-52"><SelectValue placeholder={t("accounting-select-transfer-record")} /></SelectTrigger><SelectContent>{rowIds.map((id) => <SelectItem key={id} value={id}>{t("accounting-record-number", { id })}</SelectItem>)}</SelectContent></Select><span className="text-xs text-muted-foreground">{t("accounting-preview-limit", { shown: rowIds.length, total: rowCount })}</span></div>}
+            {rowIds.length > 0 && <div className="flex flex-wrap items-center gap-2"><Label>{t("accounting-transfer-records")}</Label><Select value="" onValueChange={(id) => void onReload(id)} disabled={disabled}><SelectTrigger className="w-52"><SelectValue placeholder={t("accounting-select-transfer-record")} /></SelectTrigger><SelectContent>{rowIds.map((id) => <SelectItem key={id} value={id}>{t("accounting-record-number", { id })}</SelectItem>)}</SelectContent></Select><span className={uiText.hint}>{t("accounting-preview-limit", { shown: rowIds.length, total: rowCount })}</span></div>}
           </> : <>
-            <p className="text-sm text-muted-foreground">{t("accounting-record-assignments-help")}</p>
+            <p className={uiText.help}>{t("accounting-record-assignments-help")}</p>
             {opening.mappings.map((mapping) => <div key={mapping.target_account} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"><span>{mapping.source_profile_name} / {mapping.source_account} → {mapping.target_account} · {mapping.opening_balance} {mapping.currency}</span>{canEditAssignments && <Button variant="ghost" size="sm" disabled={disabled || !!error} onClick={() => setAction({ kind: "remove-assignment", account: mapping.target_account })}>{t("common-remove")}</Button>}</div>)}
             {canEditAssignments ? <div className="flex flex-wrap items-end gap-3"><div className="grid gap-1"><Label>{t("accounting-source-account")}</Label><AccountPathInput profile={previous!.profile_name} value={sourceAccount} onChange={setSourceAccount} /></div><div className="grid gap-1"><Label>{t("accounting-target-account")}</Label><AccountPathInput profile={profile} value={targetAccount} onChange={setTargetAccount} /></div><Button disabled={disabled || !!error || !sourceAccount.trim() || !targetAccount.trim()} onClick={() => void assign()}>{t("common-save")}</Button></div>
-              : <p className="text-sm text-muted-foreground">{t(!period ? "accounting-select-period" : !previous ? "accounting-transfer-no-predecessor" : !canManage ? "accounting-manage-permission" : "accounting-transfer-target-closed")}</p>}
+              : <p className={uiText.help}>{t(!period ? "accounting-select-period" : !previous ? "accounting-transfer-no-predecessor" : !canManage ? "accounting-manage-permission" : "accounting-transfer-target-closed")}</p>}
           </>}
         </>}
       </div>
     </details>}
-    {disabled && <p className="text-xs text-muted-foreground">{t("accounting-record-finish-edit")}</p>}
+    {disabled && <p className={uiText.hint}>{t("accounting-record-finish-edit")}</p>}
     <Dialog open={action !== null} onOpenChange={(open) => { if (!open && !disabled) setAction(null); }}><DialogContent><DialogHeader><DialogTitle>{t(action?.kind === "generate" ? "accounting-generate-confirm-title" : action?.kind === "remove-assignment" ? "accounting-unmap-confirm-title" : action?.kind === "reopen-journal" ? "accounting-reopen-journal" : "accounting-close-journal")}</DialogTitle><DialogDescription>{action?.kind === "generate" ? t("accounting-generate-confirm", { table }) : action?.kind === "remove-assignment" ? t("accounting-unmap-confirm", { account: action.account }) : t("accounting-journal-operation-help")}</DialogDescription></DialogHeader>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<DialogFooter><Button variant="outline" disabled={disabled} onClick={() => setAction(null)}>{t("common-cancel")}</Button><Button disabled={disabled || loading} onClick={() => void perform()}>{t("accounting-confirm-action")}</Button></DialogFooter></DialogContent></Dialog>
   </section>;
 }

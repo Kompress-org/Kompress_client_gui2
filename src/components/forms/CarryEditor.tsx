@@ -15,6 +15,7 @@ import { carryDestinations, carryRulesFingerprint, carrySourceFields, carrySourc
 import { cloneCarryForm, loadCarryForm, rememberedCarryForm } from "@/lib/forms/carryForm";
 import { describeFieldBehaviour, type FieldBehaviour } from "@/lib/forms/behaviour";
 import { registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { uiText } from "@/lib/uiText";
 
 const RULES: FieldBehaviour[] = ["copy", "+1", "sticky", "today", "clear", "unset"];
 const RULE_KEYS: Record<FieldBehaviour, string> = { copy: "carry-rule-copy", "+1": "carry-rule-increment", sticky: "carry-rule-sticky", today: "carry-rule-today", clear: "carry-rule-clear", unset: "carry-rule-remove" };
@@ -271,7 +272,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
           </div>
         </div>
       </div>
-      <p className="text-sm text-muted-foreground">{tr("carry-instructions")}</p>
+      <p className={uiText.help}>{tr("carry-instructions")}</p>
       {(error || preview.error) && <Alert variant="destructive"><AlertDescription>{error || preview.error}</AlertDescription></Alert>}
       {(loading || (source && !target && !error)) ? <Skeleton className="h-64 w-full" /> : !source || !targetPreview ? (
         <Button variant="outline" onClick={() => {

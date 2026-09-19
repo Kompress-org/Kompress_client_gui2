@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { useWorkspace } from "@/stores/app";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
 import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit";
+import { uiText } from "@/lib/uiText";
 
 export function LinkPicker({
   open,
@@ -219,7 +220,7 @@ export function LinkPicker({
           {hasMore && (
             <Button variant="outline" size="sm" onClick={() => search(true)}>{tr("gui-load-more")}</Button>
           )}
-          <p className="text-xs text-muted-foreground">{tr("gui-select-enter-choose-esc-close")}</p>
+          <p className={uiText.hint}>{tr("gui-select-enter-choose-esc-close")}</p>
         </div>
       </DialogContent>
     </Dialog>

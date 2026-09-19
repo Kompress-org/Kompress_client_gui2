@@ -40,6 +40,7 @@ import { initialPhysicalEntries, physicalRoot, physicalReplacement, type Physica
 import { expandedRemovalIds } from "@/lib/columnRemoval";
 import { parseBlueprintDraft, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
 import { useLocation, useNavigate } from "react-router-dom";
+import { uiText } from "@/lib/uiText";
 
 type DetailColumn = {
   column_id: string;
@@ -1722,7 +1723,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr(profileSettings ? "nav-profile-settings" : "nav-design")}</h1>
         {profileSettings ? (
-          <p className="text-sm text-muted-foreground">{tr("profile-settings-description")}</p>
+          <p className={uiText.help}>{tr("profile-settings-description")}</p>
         ) : table ? (
           <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
             <span>{tr("msg-designing")}</span>
@@ -1738,7 +1739,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             )}
           </p>
         ) : (
-          <p className="text-sm text-muted-foreground">{tr("design-documents-without-table")}</p>
+          <p className={uiText.help}>{tr("design-documents-without-table")}</p>
         )}
       </div>
       <Card>
@@ -1872,7 +1873,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   onSaved={() => setOk(tr("msg-saved"))}
                   onCancel={() => setOk("")}
                 />
-              ) : <p className="text-sm text-muted-foreground">{tr("design-select-table-for-section")}</p>}
+              ) : <p className={uiText.help}>{tr("design-select-table-for-section")}</p>}
             </CardContent>
           </Card>
         </TabsContent>
@@ -2061,10 +2062,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     );
                   })}
                   {columns.length === 0 && (
-                    <p className="text-sm text-muted-foreground">{tr("gui-no-columns")}</p>
+                    <p className={uiText.help}>{tr("gui-no-columns")}</p>
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-                    <span className="text-sm text-muted-foreground">
+                    <span className={uiText.help}>
                       {tr("design-removal-selection", { count: columns.filter((column) => column.selected_for_removal).length })}
                     </span>
                     <Button
@@ -2203,7 +2204,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     </div>
                   ))}
                   {staged.length === 0 && (
-                    <p className="text-sm text-muted-foreground">{tr("design-no-pending-columns")}</p>
+                    <p className={uiText.help}>{tr("design-no-pending-columns")}</p>
                   )}
                   {hasData && (
                     <p className="text-xs text-warning-text">
@@ -2234,7 +2235,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             </Card>
           ) : (
             <>
-              {canPresentColumns && <p className="text-xs text-muted-foreground">{tr("gui-presentation-draft-hint")}</p>}
+              {canPresentColumns && <p className={uiText.hint}>{tr("gui-presentation-draft-hint")}</p>}
               {(canPresentColumns || canSetFormVisibility || canAliasOptions) && presentationColumns.map((col, idx) => (
                 <div
                   key={col.column_id}
@@ -2302,7 +2303,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     <div className="w-full space-y-2 border-t pt-3">
                       <div>
                         <p className="text-sm font-medium">{tr("option-value-aliases")}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className={uiText.hint}>
                           {tr("option-value-aliases-description")}
                         </p>
                       </div>
@@ -2501,14 +2502,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <Upload className="h-4 w-4" />
                   {tr(blueprintImporting ? "blueprint-importing-all" : blueprintPlan?.target === blueprintTarget.trim() && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) ? "blueprint-apply-reviewed" : "blueprint-review-import")}
                 </Button>
-                <p className="text-sm text-muted-foreground">{tr("blueprint-import-all-hint")}</p>
+                <p className={uiText.help}>{tr("blueprint-import-all-hint")}</p>
               </div>}
               {blueprintSource && blueprintPlan && !blueprintImportSuccess && blueprintPlan.target === blueprintTarget.trim()
                 && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) && (
                 <div className="space-y-2 rounded-md border p-3">
                   {blueprintPlan.actions.map((item, index) => <div key={index}>
                     <p className="font-medium">{item.action}: {item.resource}</p>
-                    <p className="text-sm text-muted-foreground">{item.detail}</p>
+                    <p className={uiText.help}>{item.detail}</p>
                   </div>)}
                 </div>
               )}
@@ -2686,7 +2687,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                <span className="text-sm text-muted-foreground">
+                <span className={uiText.help}>
                   {tr("copy-selection-summary", { count: copySelectedTables.length })}
                 </span>
                 <Button
@@ -2826,7 +2827,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     {tr("gui-refresh")}
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">{tr("invoice-use-published-description")}</p>
+                <p className={uiText.hint}>{tr("invoice-use-published-description")}</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Select
                     value={selectedCatalogueTemplateName}
@@ -2914,7 +2915,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <section className="space-y-3 rounded-lg border p-4">
                 <div>
                   <h3 className="font-semibold">{tr("invoice-import-step-heading")}</h3>
-                  <p className="text-xs text-muted-foreground">{tr("invoice-import-step-description")}</p>
+                  <p className={uiText.hint}>{tr("invoice-import-step-description")}</p>
                 </div>
                 <Button type="button" onClick={pickInvoiceTemplate} disabled={busy}>
                   {tr("invoice-import-typst-file")}
@@ -2931,7 +2932,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       <Badge>
                         {tr("invoice-import-read-success", { count: String(importedTemplateFields.length) })}
                       </Badge>
-                      <span className="text-xs text-muted-foreground">
+                      <span className={uiText.hint}>
                         {tr("invoice-detected-fields-description")}
                       </span>
                     </div>
@@ -2947,7 +2948,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <section className="space-y-3 rounded-lg border p-4">
                 <div>
                   <h3 className="font-semibold">{tr("invoice-details-step-heading")}</h3>
-                  <p className="text-xs text-muted-foreground">{tr("invoice-details-step-description")}</p>
+                  <p className={uiText.hint}>{tr("invoice-details-step-description")}</p>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
@@ -2978,11 +2979,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <section className="space-y-3 rounded-lg border p-4">
                 <div>
                   <h3 className="font-semibold">{tr("invoice-preview-step-heading")}</h3>
-                  <p className="text-xs text-muted-foreground">{tr("invoice-preview-step-description")}</p>
+                  <p className={uiText.hint}>{tr("invoice-preview-step-description")}</p>
                 </div>
                 <div>
                   <Label htmlFor="invoice-template-sample">{tr("invoice-template-sample-data")}</Label>
-                  <p className="text-xs text-muted-foreground">
+                  <p className={uiText.hint}>
                     {tr("invoice-template-sample-data-description")}
                   </p>
                 </div>
@@ -3006,7 +3007,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     {busy ? tr("print-invoice-rendering-pdf") : tr("invoice-template-preview-pdf")}
                   </Button>
                   {templatePreviewCompiler && (
-                    <span className="text-xs text-muted-foreground">{templatePreviewCompiler}</span>
+                    <span className={uiText.hint}>{templatePreviewCompiler}</span>
                   )}
                 </div>
                 {(!templateSource || !templateName.trim() || !templateTable.trim()) && (
@@ -3086,7 +3087,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         <TabsContent value="history" className="space-y-3">
           <Button variant="outline" size="sm" onClick={loadHistory}>{tr("gui-reload")}</Button>
           {history.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{tr("gui-no-renames-recorded")}</p>
+            <p className={uiText.help}>{tr("gui-no-renames-recorded")}</p>
           ) : (
             <div className="space-y-2">
               {history.map((e: any, i: number) => (

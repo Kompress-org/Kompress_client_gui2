@@ -19,6 +19,7 @@ import { DEFAULT_SETTINGS, settingsDraftFromResponse, type SettingsDraft } from 
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { setLanguage, translate as tr, translateError, useTranslation } from "@/i18n";
 import { showErrorDialog } from "@/lib/errorDialog";
+import { uiText } from "@/lib/uiText";
 
 const unsavedToastId = "settings-unsaved";
 const themeToastId = "settings-theme-preview";
@@ -429,7 +430,7 @@ export default function SettingsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold tracking-tight">{t("settings-title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("settings-description")}</p>
+          <p className={uiText.help}>{t("settings-description")}</p>
           <p className={`mt-1 text-xs ${isDirty ? "font-medium text-warning-text" : "text-muted-foreground"}`}>
             {!loaded ? (settingsLoadError ? t("settings-unavailable") : t("settings-loading")) : isDirty ? t("settings-unsaved") : t("settings-saved")}
           </p>
@@ -532,7 +533,7 @@ export default function SettingsPage() {
                 ))}
               </div>
               {filteredCurated.length === 0 && (
-                <p className="text-sm text-muted-foreground">
+                <p className={uiText.help}>
                   {tr("msg-no-featured-themes-match")}
                   {themeSearch}
                   ”.
@@ -542,7 +543,7 @@ export default function SettingsPage() {
                 <Button variant="ghost" size="sm" onClick={() => setShowAllThemes((current) => !current)}>
                   {showAllThemes ? tr("msg-hide-all-themes") : tr("dynamic-show-all-themes-length", { length: extraThemes.length })}
                 </Button>
-                <span className="text-xs text-muted-foreground">
+                <span className={uiText.hint}>
                   {tr("gui-additional-themes-from-your-local-theme-directory")}
                 </span>
               </div>
@@ -580,7 +581,7 @@ export default function SettingsPage() {
                 />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--primary)" }} />
                 <div className="h-10 flex-1 rounded" style={{ background: "var(--muted)" }} />
-                <span className="text-xs text-muted-foreground">{tr("gui-live-preview")}</span>
+                <span className={uiText.hint}>{tr("gui-live-preview")}</span>
               </div>
             </CardContent>
           </Card>
@@ -638,7 +639,7 @@ export default function SettingsPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
                 <div className="min-w-0">
                   <div className="text-sm font-medium">{tr("gui-gpu-renderer")}</div>
-                  <div className="text-xs text-muted-foreground">{tr("gui-takes-effect-after-restart")}</div>
+                  <div className={uiText.hint}>{tr("gui-takes-effect-after-restart")}</div>
                 </div>
                 <Switch checked={draft.gpu} onCheckedChange={(gpu) => updateDraft({ gpu })} />
               </div>
@@ -699,7 +700,7 @@ export default function SettingsPage() {
                         <SelectItem value="position">{tr("gui-position-contiguous-visible-rows")}</SelectItem>
                       </SelectContent>
                     </Select>
-                    <p className="text-xs text-muted-foreground">
+                    <p className={uiText.hint}>
                       {tr("gui-effective-mode")}
                       <span className="font-medium text-foreground">
                         {recordNavigationModeLabel(recordEffectiveMode)}
@@ -708,7 +709,7 @@ export default function SettingsPage() {
                     </p>
                   </>
                 ) : (
-                  <p className="text-sm text-muted-foreground">
+                  <p className={uiText.help}>
                     {tr("gui-select-a-table-first-then-return-here-to-set-its-overri")}
                   </p>
                 )}

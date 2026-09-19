@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
+import { uiText } from "@/lib/uiText";
 
 export default function ValidationPage() {
   const ws = useWorkspace();
@@ -397,7 +398,7 @@ export default function ValidationPage() {
                 onChange={(e) => setSetRules(e.target.value)}
                 placeholder={tr("gui-reusable-rule-names-comma-separated-and-ordered")}
               />
-              <p className="text-xs text-muted-foreground">{tr("msg-available")}{rules.join(", ") || "—"}</p>
+              <p className={uiText.hint}>{tr("msg-available")}{rules.join(", ") || "—"}</p>
               <div className="flex justify-end">
                 <Button disabled={busy || !setName.trim() || !setRules.trim()} onClick={saveSet}>
                   {busy ? tr("msg-saving") : tr("msg-save-set")}
@@ -469,7 +470,7 @@ function ValidationFields(props: any) {
           className="min-w-0 flex-1 basis-28 sm:max-w-36"
         />
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className={uiText.hint}>
         {tr("gui-position-rules-0-3-alphabetic-4-5-one-of-6-regex-0-9")}
       </p>
       <Textarea

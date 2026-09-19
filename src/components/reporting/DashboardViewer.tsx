@@ -21,6 +21,7 @@ import { useReportResults } from "./useReportResults";
 import { ExecutionPurpose, ReadMode, type Asset, type Cell, type DashboardFilter, type Panel, type PanelPreference, type ParameterBinding, type PersonalView } from "@/lib/reporting/contracts";
 import { actionFilters, lookupChoices, mergeFilters, resultCsv, scalarText } from "@/lib/reporting/runtime";
 import { bindingText, inheritedPeriod, periodKeys, readRange, resolvedFilters, restoreView, sameFilters, selectionValid, type ViewerSelection } from "@/lib/reporting/viewer";
+import { uiText } from "@/lib/uiText";
 
 type Props = { asset: Asset; refresh: number; preview?: boolean; initialFilters?: ParameterBinding[]; initialSelection?: ViewerSelection; onSelectionChange?: (selection: ViewerSelection) => void; onRefresh: () => void; onOpen: (asset: Asset, filters: ParameterBinding[]) => void };
 
@@ -219,7 +220,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
 
   return <div className="space-y-5">
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-    {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
+    {notice && <p role="status" className={uiText.help}>{notice}</p>}
     {drillHistory.length > 0 && <Button variant="outline" disabled={busy || pending} onClick={() => { const previous = drillHistory[drillHistory.length - 1]; setSelection(previous); setDrillHistory((history) => history.slice(0, -1)); }}><ArrowLeft className="mr-2 size-4" />{t("reports-back-selection")}</Button>}
     <Card className="py-4"><CardContent className="px-4"><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); apply(); }}>
       <div className="flex flex-wrap items-end gap-4">

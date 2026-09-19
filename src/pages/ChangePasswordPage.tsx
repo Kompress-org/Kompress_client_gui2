@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { uiText } from "@/lib/uiText";
 
 export default function ChangePasswordPage() {
   const [current, setCurrent] = useState("");
@@ -29,7 +30,7 @@ export default function ChangePasswordPage() {
     <div className="max-w-lg space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("password-title")}</h1>
-        <p className="text-sm text-muted-foreground">{tr("gui-update-your-account-password")}</p>
+        <p className={uiText.help}>{tr("gui-update-your-account-password")}</p>
       </div>
       {error && (
         <Alert variant="destructive">

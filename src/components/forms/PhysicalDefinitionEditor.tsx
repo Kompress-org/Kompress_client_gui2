@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PhysicalEntry } from "@/lib/physicalDefinition";
+import { uiText } from "@/lib/uiText";
 
 type Props = {
   rows: PhysicalEntry[];
@@ -35,7 +36,7 @@ export function PhysicalDefinitionEditor({ rows, original, disabled, dirty, drag
         <CardDescription>{tr("physical-order-hint")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-xs text-muted-foreground">{tr("physical-companions-hint")}</p>
+        <p className={uiText.hint}>{tr("physical-companions-hint")}</p>
         {rows.map((row, index) => (
           <div key={row.key} data-reorder-column={row.key}
             className={`relative flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 ${draggedKey === row.key ? "opacity-50" : ""}`}>
@@ -50,7 +51,7 @@ export function PhysicalDefinitionEditor({ rows, original, disabled, dirty, drag
             </Button>
             <span className="w-6 text-xs text-muted-foreground">{index + 1}</span>
             <span className="min-w-0 flex-1 break-words font-medium">{row.column.name}</span>
-            <span className="text-xs text-muted-foreground">{row.column.linked_value
+            <span className={uiText.hint}>{row.column.linked_value
               ? `${row.column.linked_value.link_column} → ${row.column.linked_value.source_column}`
               : row.column.field_type}</span>
             {row.kind === "new" && <Badge variant="secondary"><Plus className="mr-1 h-3 w-3" />{tr("physical-new-column")}</Badge>}
@@ -69,7 +70,7 @@ export function PhysicalDefinitionEditor({ rows, original, disabled, dirty, drag
             </Button>
           </div>
         ))}
-        {rows.length === 0 && <p className="text-sm text-muted-foreground">{tr("physical-no-columns")}</p>}
+        {rows.length === 0 && <p className={uiText.help}>{tr("physical-no-columns")}</p>}
         {removed.length > 0 && <div className="space-y-2 rounded-md border border-destructive/40 p-3">
           <p className="text-sm font-medium">{tr("physical-removal-title")}</p>
           {removed.map((entry) => <div key={entry.key} className="flex items-center justify-between gap-2 text-sm">
@@ -79,7 +80,7 @@ export function PhysicalDefinitionEditor({ rows, original, disabled, dirty, drag
             </Button>
           </div>)}
         </div>}
-        <p className="text-xs text-muted-foreground">{tr("physical-dependency-hint")}</p>
+        <p className={uiText.hint}>{tr("physical-dependency-hint")}</p>
         <div className="flex justify-end gap-2 border-t pt-3">
           <Button variant="outline" disabled={disabled || !dirty} onClick={onReset}>{tr("td-order-reset")}</Button>
           <Button disabled={disabled || !dirty} onClick={onSave}><Save className="mr-2 h-4 w-4" />{tr("physical-save")}</Button>

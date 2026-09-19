@@ -24,6 +24,7 @@ import { DashboardEditor } from "./DashboardEditor";
 import { DatasetPreview } from "./DatasetPreview";
 import { DashboardViewer } from "./DashboardViewer";
 import { ChoiceField, ChoiceOption, EditorSection, TextField } from "./EditorFields";
+import { uiText } from "@/lib/uiText";
 
 type SourceDraft = { section: SourceSection; text: string; error: string };
 export function ReportDesigner({ profile, initialAssetId = "", initialDefinition, canPublish = false, onPublished }: { profile: string; initialAssetId?: string; initialDefinition?: Definition; canPublish?: boolean; onPublished?: (id: string) => void }) {
@@ -193,7 +194,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         </>}
       </DropdownMenuContent></DropdownMenu>}
     </div>
-    {definition && !canSave && <p className="text-sm text-muted-foreground">{t("reports-copy-help")}</p>}
+    {definition && !canSave && <p className={uiText.help}>{t("reports-copy-help")}</p>}
     {!definition && <p className="rounded-lg border border-dashed p-8 text-sm text-muted-foreground">{t("reports-author-empty")}</p>}
     {asset && definition && <>
       {history && <section className="space-y-2 rounded-lg border p-4"><h3 className="font-medium">{t("reports-history")}</h3>{versions.length === 0 && <p className="text-sm">{t("reports-no-versions")}</p>}{versions.map((version) => <div key={version.version} className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -218,7 +219,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">
         <TabsContent key={tab} value={tab}><Card className="py-4"><CardContent className="px-4"><fieldset disabled={busy || archived} className="min-w-0 space-y-4 disabled:opacity-70">
-          <div className="space-y-1"><h2 className="font-semibold">{t(`reports-step-${tab}`)}</h2><p className="text-sm text-muted-foreground">{t(`reports-editor-${tab}-help`)}</p></div>
+          <div className="space-y-1"><h2 className="font-semibold">{t(`reports-step-${tab}`)}</h2><p className={uiText.help}>{t(`reports-editor-${tab}-help`)}</p></div>
           {tab === EditorTab.Sql && <>
             {selectedDataset && <DatasetEditor key={query?.key ?? asset.summary.id} profile={profile} dataset={selectedDataset} onChange={updateDataset} onRun={runDataset} running={busy} error={queryErrors[query?.key ?? asset.summary.id]} />}
             {dashboard && <EditorSection className="space-y-3" title={<>{t("reports-advanced-queries")}</>}>
@@ -238,12 +239,12 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
           {dashboard && tab === EditorTab.Controls && <DashboardEditor section={EditorTab.Controls} profile={profile} dashboard={dashboard} datasets={querySnapshots(dashboard.queries)} dashboards={assets.filter((a) => a.kind === AssetKind.Dashboard && a.published_version > 0 && !a.archived)} onChange={(Dashboard) => change({ schema_version: 1, content: { Dashboard } })} />}
           {tab === EditorTab.Save && <>
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{t("reports-report-settings")}</h2><span className="text-sm text-muted-foreground" role="status">{t(archived ? "reports-archived" : !asset.summary.id ? "reports-temporary" : asset.summary.published_version === 0 ? "reports-status-unpublished" : "reports-status-published", { version: asset.summary.published_version })}{publishedFingerprint !== null && fingerprint !== publishedFingerprint ? ` · ${t("reports-status-changes")}` : ""}{dirty ? ` · ${t("reports-unsaved")}` : ""}</span></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{t("reports-report-settings")}</h2><span className={uiText.help} role="status">{t(archived ? "reports-archived" : !asset.summary.id ? "reports-temporary" : asset.summary.published_version === 0 ? "reports-status-unpublished" : "reports-status-published", { version: asset.summary.published_version })}{publishedFingerprint !== null && fingerprint !== publishedFingerprint ? ` · ${t("reports-status-changes")}` : ""}{dirty ? ` · ${t("reports-unsaved")}` : ""}</span></div>
         <fieldset disabled={busy || archived || source !== null} className="space-y-3">
           <TextField label={t("reports-name")} value={dashboard?.title ?? ("Dataset" in definition.content ? definition.content.Dataset.title : "")} onChange={(title) => change(dashboard ? { ...definition, content: { Dashboard: { ...dashboard, title, panels: dashboard.panels.map((panel) => panel.title === dashboard.title ? { ...panel, title } : panel) } } } : "Dataset" in definition.content ? { ...definition, content: { Dataset: { ...definition.content.Dataset, title } } } : definition)} />
           <TextField label={t("reports-description")} value={dashboard?.description ?? ("Dataset" in definition.content ? definition.content.Dataset.description : "")} onChange={(description) => change(dashboard ? { ...definition, content: { Dashboard: { ...dashboard, description } } } : "Dataset" in definition.content ? { ...definition, content: { Dataset: { ...definition.content.Dataset, description } } } : definition)} />
         </fieldset>
-        <p className="text-xs text-muted-foreground">{t("reports-draft-help")}</p>
+        <p className={uiText.hint}>{t("reports-draft-help")}</p>
       </div>
 
           </>}
@@ -251,11 +252,11 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         {tab !== EditorTab.Save && <Button className="w-full" variant="outline" disabled={busy} onClick={() => setTab(editorTabs[editorTabs.indexOf(tab) + 1] ?? EditorTab.Save)}>{t("reports-next-step", { step: t(`reports-step-${editorTabs[editorTabs.indexOf(tab) + 1] ?? EditorTab.Save}`) })}</Button>}
         </div>
         <section className="min-w-0 space-y-4 xl:sticky xl:top-4" aria-label={t("reports-preview")}>
-          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">{t("reports-preview")}</h2><p className="text-xs text-muted-foreground">{t("reports-live-preview-help")}</p></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">{t("reports-preview")}</h2><p className={uiText.hint}>{t("reports-live-preview-help")}</p></div>
             <Button variant="outline" disabled={busy || archived} onClick={() => void perform(async () => { const result = previewCurrent(); if (result) { setPreview(result); setPreviewRefresh((value) => value + 1); } })}>{t("reports-preview-filters")}</Button>
           </div>
           {preview ? <>
-            <p className="text-xs text-muted-foreground">{t("reports-preview-help")}</p>
+            <p className={uiText.hint}>{t("reports-preview-help")}</p>
             {"Dataset" in preview.definition.content ? <DatasetPreview key={`${preview.summary.id}:${preview.summary.draft_revision}:${previewRefresh}`} asset={preview} onFiltersChange={rememberPreviewFilters} />
               : <DashboardViewer key={`${preview.summary.id}:${preview.summary.draft_revision}`} asset={preview} refresh={previewRefresh} preview onSelectionChange={rememberPreviewSelection} onRefresh={() => setPreviewRefresh((value) => value + 1)} onOpen={() => setNotice(t("reports-preview-navigation"))} />}
           </> : (tab === EditorTab.Sql || !dashboard
@@ -272,7 +273,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         </Tabs>
       <div className="sticky bottom-0 z-20 space-y-2 rounded-lg border bg-background p-3 shadow-sm">
         {error && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
-        {notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}
+        {notice && <p className={uiText.help} role="status">{notice}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-auto text-sm" role="status">{t(!asset.summary.id ? "reports-temporary" : dirty ? "reports-unsaved" : asset.summary.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.summary.published_version })}</span>
           <Button variant="outline" disabled={busy || source !== null} onClick={exportDefinition}>{t("reports-export-definition")}</Button>
@@ -294,7 +295,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
             const next = await api.publishReport(reference, asset.summary.draft_revision);
             if (alive.current) { adopt(next); setNotice(t("reports-published")); await reload(); if (dashboard) onPublished?.(next.summary.id); }
           })}>{t("reports-publish")}</Button>}
-          <span className="text-xs text-muted-foreground">{t(busy ? "reports-author-working" : source ? "reports-author-apply-before-save" : "reports-storage-help")}</span>
+          <span className={uiText.hint}>{t(busy ? "reports-author-working" : source ? "reports-author-apply-before-save" : "reports-storage-help")}</span>
         </div>
       </div>
     </>}

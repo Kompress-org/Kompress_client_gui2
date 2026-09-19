@@ -18,6 +18,7 @@ import {
   type PermissionAction,
   type PermissionSubject,
 } from "@/lib/forms/permissionExplain";
+import { uiText } from "@/lib/uiText";
 
 const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as const;
 const GRANT_ACTIONS = [...ACTIONS, "deny_read"] as const;
@@ -402,7 +403,7 @@ export default function PermissionsPage() {
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("nav-permissions")}</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className={uiText.help}>
           {tr("gui-roles-users-and-grants-server-is-authoritative-for-ever")}
         </p>
       </div>
@@ -731,7 +732,7 @@ export default function PermissionsPage() {
                 </p>
               )}
               {grantsParent && (
-                <p className="text-xs text-muted-foreground">
+                <p className={uiText.hint}>
                   {tr("msg-inherits-every-grant-of")}
                   {grantsParent}
                   .

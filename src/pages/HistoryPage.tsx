@@ -21,6 +21,7 @@ import { archivedTargetFromHit, archivedVersionFromHit } from "@/lib/forms/histo
 import { historyPreviewValue, normalizeHistoryPreview, type HistoryPreviewPayload } from "@/lib/forms/historyPreview";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { uiText } from "@/lib/uiText";
 
 type PreviewState =
   | { status: "idle" }
@@ -93,7 +94,7 @@ export default function HistoryPage() {
             <History className="h-6 w-6 text-primary" />
             {tr("nav-history")}
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className={uiText.help}>
             {tr("gui-archived-row-search-and-exact-archived-version-opening-")}
           </p>
         </div>
@@ -101,7 +102,7 @@ export default function HistoryPage() {
           <CardContent className="py-10 text-center space-y-2">
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
             <p className="text-sm font-medium">{tr("gui-no-table-selected")}</p>
-            <p className="text-xs text-muted-foreground">
+            <p className={uiText.hint}>
               {tr("gui-choose-a-workspace-on-home-then-open-a-table-on-tables-")}
             </p>
             <Button
@@ -212,7 +213,7 @@ export default function HistoryPage() {
             <div className="py-10 text-center space-y-2">
               <SearchX className="mx-auto h-8 w-8 text-muted-foreground" />
               <p className="text-sm font-medium">{tr("gui-no-archived-rows")}</p>
-              <p className="text-xs text-muted-foreground">
+              <p className={uiText.hint}>
                 {q.trim() ? tr("msg-no-archived-rows-match-this-query") : tr("msg-archive-a-record-on-the-record-page-to-see-it-here-then")}
               </p>
             </div>
@@ -286,25 +287,25 @@ export default function HistoryPage() {
           <Separator />
           <div className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-md border bg-muted/40 p-3 text-sm sm:grid-cols-2 md:grid-cols-3">
             <div>
-              <p className="text-xs text-muted-foreground">{tr("analytics-profile")}</p>
+              <p className={uiText.hint}>{tr("analytics-profile")}</p>
               <p className="font-medium break-all">{previewMeta?.profile_name ?? "—"}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">{tr("td-col-table")}</p>
+              <p className={uiText.hint}>{tr("td-col-table")}</p>
               <p className="font-medium break-all">{previewMeta?.table_name ?? "—"}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">{tr("gui-row-id")}</p>
+              <p className={uiText.hint}>{tr("gui-row-id")}</p>
               <p className="font-mono font-medium break-all">{previewTarget?.id ?? "—"}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">{tr("gui-version")}</p>
+              <p className={uiText.hint}>{tr("gui-version")}</p>
               <p className="font-mono font-medium">
                 {previewTarget?.version !== undefined ? tr("dynamic-v-version", { version: previewTarget.version }) : "—"}
               </p>
             </div>
             <div className="sm:col-span-2">
-              <p className="text-xs text-muted-foreground">{tr("gui-archived-at")}</p>
+              <p className={uiText.hint}>{tr("gui-archived-at")}</p>
               <p className="font-medium break-words">{formatTemporal(previewMeta?.archived_at || "—")}</p>
             </div>
           </div>

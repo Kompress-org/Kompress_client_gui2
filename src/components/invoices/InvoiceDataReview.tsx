@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { translate as tr } from "@/i18n";
+import { uiText } from "@/lib/uiText";
 
 const MAX_VISIBLE_ITEMS = 50;
 
@@ -26,7 +27,7 @@ function ReviewValue({ value, depth }: { value: unknown; depth: number }) {
           </div>
         ))}
         {value.length > MAX_VISIBLE_ITEMS && (
-          <p className="text-xs text-muted-foreground">
+          <p className={uiText.hint}>
             {tr("invoice-review-more-items", { count: String(value.length - MAX_VISIBLE_ITEMS) })}
           </p>
         )}
@@ -35,7 +36,7 @@ function ReviewValue({ value, depth }: { value: unknown; depth: number }) {
   }
   if (value && typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>);
-    if (entries.length === 0) return <span className="text-sm text-muted-foreground">{tr("invoice-review-empty")}</span>;
+    if (entries.length === 0) return <span className={uiText.help}>{tr("invoice-review-empty")}</span>;
     return (
       <dl className="grid min-w-0 gap-x-4 gap-y-2 sm:grid-cols-[minmax(8rem,0.35fr)_minmax(0,1fr)]">
         {entries.map(([name, item]) => (

@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { uiText } from "@/lib/uiText";
 
 type Batch = { batch_id: string; status: ImportBatchStatus; window: string; endpoint: string; started_at: string; finished_at: string; took: string; verified_through: string; observations: string; error: string };
 type CurrencyRow = { currency: string; default_source: string; sources: string };
@@ -230,7 +231,7 @@ export default function RatesPage() {
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{tr("admin-exchange-rates")}</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className={uiText.help}>
           {tr("gui-provider-health-profile-currency-configuration-and-conv")}
         </p>
       </div>
@@ -250,25 +251,25 @@ export default function RatesPage() {
             />
           </div>
           <CardDescription>{explanation}</CardDescription>
-          <p className="text-xs text-muted-foreground">
+          <p className={uiText.hint}>
             {verifiedThrough && verifiedThrough !== "—"
               ? tr("dynamic-rates-verified-through-verifiedthrough-daysbehind-day-s", { verifiedThrough: formatTemporal(verifiedThrough), daysBehind: daysBehind })
               : tr("msg-provider-status-has-not-been-loaded-yet")}
           </p>
-          <p className="text-xs text-muted-foreground">{importLine}</p>
+          <p className={uiText.hint}>{importLine}</p>
           {lastSuccess && (
-            <p className="text-xs text-muted-foreground">{tr("msg-last-success")}{lastSuccess}</p>
+            <p className={uiText.hint}>{tr("msg-last-success")}{lastSuccess}</p>
           )}
           {covered && (
-            <p className="text-xs text-muted-foreground">{tr("msg-covered-currencies")}{covered}</p>
+            <p className={uiText.hint}>{tr("msg-covered-currencies")}{covered}</p>
           )}
           {postableThrough && (
-            <p className="text-xs text-muted-foreground">{postableThrough}</p>
+            <p className={uiText.hint}>{postableThrough}</p>
           )}
         </CardHeader>
         <CardContent className="space-y-3">
           {batches.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{tr("gui-no-batches-loaded-click-refresh")}</p>
+            <p className={uiText.help}>{tr("gui-no-batches-loaded-click-refresh")}</p>
           ) : (
             <div className="space-y-2">
               {batches.map((b) => (
@@ -289,7 +290,7 @@ export default function RatesPage() {
                     </span>
                     <span className="text-muted-foreground">{b.observations}</span>
                   </div>
-                  <div className="text-xs text-muted-foreground">
+                  <div className={uiText.hint}>
                     {b.window}
                     {" "}
                     {tr("msg-verified")}
@@ -340,7 +341,7 @@ export default function RatesPage() {
         </CardHeader>
         <CardContent>
           {currencyRows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
+            <p className={uiText.help}>
               {tr("gui-no-foreign-currencies-configured-for-this-profile")}
             </p>
           ) : (

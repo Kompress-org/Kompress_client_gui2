@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChevronDown, Database, DatabaseBackup, FileArchive, HeartPulse, ServerCog, Upload, Workflow } from "lucide-react";
+import { uiText } from "@/lib/uiText";
 
 type Health = {
   endpoint: string;
@@ -352,7 +353,7 @@ export default function ServerPage() {
           <ServerCog className="h-6 w-6 text-primary" />
           {tr("nav-server")}
         </h1>
-        <p className="text-sm text-muted-foreground">{tr("server-page-description")}</p>
+        <p className={uiText.help}>{tr("server-page-description")}</p>
       </div>
 
       {error && (
@@ -455,11 +456,11 @@ export default function ServerPage() {
                 <div className="space-y-3 rounded-md border p-3">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <div className="text-xs text-muted-foreground">{tr("server-search-waiting")}</div>
+                      <div className={uiText.hint}>{tr("server-search-waiting")}</div>
                       <div className="text-lg font-semibold">{health?.search_pending_jobs ?? "—"}</div>
                     </div>
                     <div>
-                      <div className="text-xs text-muted-foreground">{tr("server-search-retrying")}</div>
+                      <div className={uiText.hint}>{tr("server-search-retrying")}</div>
                       <div className="text-lg font-semibold">{health?.search_retrying_jobs ?? "—"}</div>
                     </div>
                   </div>
@@ -488,7 +489,7 @@ export default function ServerPage() {
                         ))}
                       </div>
                     ) : (
-                      <div className="text-xs text-muted-foreground">{tr("server-search-no-errors")}</div>
+                      <div className={uiText.hint}>{tr("server-search-no-errors")}</div>
                     )}
                   </div>
                 </div>
@@ -550,7 +551,7 @@ export default function ServerPage() {
                           <Badge variant="secondary">Komp</Badge>
                         )}
                       </div>
-                      <div className="text-xs text-muted-foreground">
+                      <div className={uiText.hint}>
                         {formatBytes(database.size_bytes)}
                         {" · "}
                         {database.status}
@@ -592,7 +593,7 @@ export default function ServerPage() {
                   >
                     <div className="min-w-0 flex-1">
                       <div className="font-medium">{database.database_name}</div>
-                      <div className="text-xs text-muted-foreground">
+                      <div className={uiText.hint}>
                         {tr("server-migration-counts", { applied: database.applied_migrations, pending: database.pending_migrations })}
                         {" · "}
                         {database.status}
@@ -682,7 +683,7 @@ export default function ServerPage() {
                       <ReadyBadge ready={health ? dumpStorageReady : undefined} />
                     </div>
                     <code className="block break-all text-xs">{health?.dump_directory || "—"}</code>
-                    <div className="text-xs text-muted-foreground">
+                    <div className={uiText.hint}>
                       {health ? tr(dumpStorageReady ? "server-dump-storage-ready-help" : "server-dump-storage-not-ready-help") : tr("msg-loading")}
                     </div>
                   </div>
@@ -696,7 +697,7 @@ export default function ServerPage() {
                       {" · "}
                       {health?.database_user || "—"}
                     </div>
-                    <div className="text-xs text-muted-foreground">
+                    <div className={uiText.hint}>
                       {health
                         ? tr(
                           databaseManagementReady
@@ -738,7 +739,7 @@ export default function ServerPage() {
                             <AccessBadge allowed={health?.dump_directory_writable} />
                           </span>
                         </div>
-                        <div className="text-xs text-muted-foreground">
+                        <div className={uiText.hint}>
                           {tr("server-permissions")}
                           {": "}
                           {health?.dump_directory_permissions || "—"}
@@ -754,7 +755,7 @@ export default function ServerPage() {
                           {health?.postgres_data_directory ? (
                             <code className="break-all text-xs">{health.postgres_data_directory}</code>
                           ) : (
-                            <div className="text-xs text-muted-foreground">
+                            <div className={uiText.hint}>
                               {tr("server-postgres-location-restricted")}
                             </div>
                           )}
@@ -795,7 +796,7 @@ export default function ServerPage() {
                             <AccessBadge allowed={health?.database_user_can_create_database} />
                           </span>
                         </div>
-                        <div className="text-xs text-muted-foreground">
+                        <div className={uiText.hint}>
                           {tr("server-postgres-location-help")}
                         </div>
                       </div>

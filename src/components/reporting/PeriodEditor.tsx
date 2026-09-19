@@ -1,6 +1,7 @@
 import { useTranslation } from "@/i18n";
 import { DataType, PeriodBoundary, type DashboardDefinition, type ReportPeriod } from "@/lib/reporting/contracts";
 import { ChoiceOption, ChoiceField, EnumField, TextField } from "./EditorFields";
+import { uiText } from "@/lib/uiText";
 
 const PeriodMode = { None: 0, DateRange: 1, Accounting: 2, AsOf: 3 } as const;
 
@@ -11,7 +12,7 @@ export function PeriodEditor({ dashboard, onChange }: { dashboard: DashboardDefi
   const mode = !selection ? PeriodMode.None : "DateRange" in selection ? PeriodMode.DateRange : "AsOfFilter" in selection ? PeriodMode.AsOf : PeriodMode.Accounting;
   const options = (type: DataType) => <><ChoiceOption value="">{t("reports-choose-value")}</ChoiceOption>{dashboard.filters.filter(({ parameter }) => parameter.data_type === type && !parameter.multiple && !parameter.choices.length && !parameter.lookup).map(({ parameter }) => <ChoiceOption key={parameter.key} value={parameter.key}>{parameter.label}</ChoiceOption>)}</>;
   return <section className="space-y-3 rounded-lg border p-4">
-    <p className="text-sm text-muted-foreground">{t("reports-period-help")}</p>
+    <p className={uiText.help}>{t("reports-period-help")}</p>
     <EnumField label={t("reports-period")} value={mode} values={PeriodMode} group="periodmode" onChange={(mode) => {
       if (mode === PeriodMode.None) { onChange(null); return; }
       onChange({ date_basis: period?.date_basis ?? "", selection: mode === PeriodMode.DateRange ? { DateRange: { start_filter: "", end_filter: "", end_boundary: PeriodBoundary.Inclusive } }

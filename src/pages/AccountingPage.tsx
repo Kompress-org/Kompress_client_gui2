@@ -27,6 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertTriangle, CheckCircle2, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
+import { uiText } from "@/lib/uiText";
 
 type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reopen"; period: AccountingPeriod } | { kind: "approve" };
 type ReportMode = "trial" | "book" | "denomination";
@@ -257,7 +258,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div><h1 className="text-2xl font-semibold tracking-tight">{t("accounting-title")}</h1><p className="text-sm text-muted-foreground">{t("accounting-workspace-help")}</p></div>
+      <div><h1 className="text-2xl font-semibold tracking-tight">{t("accounting-title")}</h1><p className={uiText.help}>{t("accounting-workspace-help")}</p></div>
       <div className="flex items-end gap-2"><div className="grid gap-1"><Label htmlFor="accounting-profile">{t("accounting-profile")}</Label><Select value={profile} onValueChange={onProfile} disabled={busy}><SelectTrigger id="accounting-profile" className="w-60"><SelectValue /></SelectTrigger><SelectContent>{readableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent></Select></div><Button variant="outline" size="icon" disabled={loading || busy} aria-label={t("common-refresh")} onClick={() => setRevision((value) => value + 1)}><RefreshCw className="h-4 w-4" /></Button></div>
     </div>
     {error && <Alert variant="destructive"><AlertTriangle className="h-4 w-4" /><AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription></Alert>}
@@ -272,10 +273,10 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
           <TabsTrigger value="balances">{t("accounting-balances")}</TabsTrigger><TabsTrigger value="journal">{t("accounting-journal-title")}</TabsTrigger><TabsTrigger value="opening">{t("accounting-opening-balances")}</TabsTrigger><TabsTrigger value="periods">{t("accounting-periods-closing")}</TabsTrigger>
         </TabsList>
         <TabsContent value="balances" className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accounting-balances")}</h2><p className="text-sm text-muted-foreground">{t("accounting-balances-help")}</p></div>{catalog && <Button variant="outline" onClick={() => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "balances" })}>{t("accounting-open-catalog-records")}</Button>}</div>
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accounting-balances")}</h2><p className={uiText.help}>{t("accounting-balances-help")}</p></div>{catalog && <Button variant="outline" onClick={() => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "balances" })}>{t("accounting-open-catalog-records")}</Button>}</div>
           {selectedPeriod ? <>
             <div className="flex flex-wrap items-end gap-3"><div className="grid gap-1"><Label htmlFor="accounting-report">{t("accounting-report-view")}</Label><Select value={reportMode} onValueChange={(value) => { if (value === "trial" || value === "book" || value === "denomination") setReportMode(value); }}><SelectTrigger id="accounting-report" className="w-64"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="trial">{t("accounting-trial-balance")}</SelectItem><SelectItem value="book">{t("accounting-book-balances")}</SelectItem><SelectItem value="denomination">{t("accounting-denomination-balances")}</SelectItem></SelectContent></Select></div><div className="grid gap-1"><Label htmlFor="accounting-account-search">{t("accounting-find-account")}</Label><Input id="accounting-account-search" value={accountQuery} onChange={(event) => setAccountQuery(event.target.value)} /></div></div>
-            <p className="text-sm text-muted-foreground">{t(selectedPeriod.status === PERIOD_CLOSED ? "accounting-snapshot-final" : "accounting-snapshot-preview")}</p>
+            <p className={uiText.help}>{t(selectedPeriod.status === PERIOD_CLOSED ? "accounting-snapshot-final" : "accounting-snapshot-preview")}</p>
             {reportLoading ? <p role="status">{t("accounting-loading")}</p> : reportMode === "trial" ? <><ModuleNotice state={modules} module={FINANCIAL_REPORTS_MODULE} />{data.trialError ? <Alert variant="destructive"><AlertDescription>{data.trialError}</AlertDescription></Alert> : !reportModuleBlocked && <TrialTable report={filteredTrial} locale={language} t={t} onAccount={(account) => view("journal", account)} />}</>
               : data.balancesError ? <Alert variant="destructive"><AlertDescription>{data.balancesError}</AlertDescription></Alert> : reportMode === "book" ? <BookBalanceTable rows={data.book.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} /> : <DenominationTable rows={data.denominations.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} />}
           </> : <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
@@ -291,21 +292,21 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
           </>}
         </TabsContent>
         <TabsContent value="periods" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accounting-periods-closing")}</h2><p className="text-sm text-muted-foreground">{t("accounting-period-management-help")}</p></div>{canManage && !approval.approved && (!selectedPeriod || (selectedPeriod.status === PERIOD_OPEN && journals.length === 0)) && <Button variant="outline" disabled={busy} onClick={() => void openConfigure()}>{t(selectedPeriod ? "accounting-edit-profile-dates" : "accounting-create-period")}</Button>}</div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accounting-periods-closing")}</h2><p className={uiText.help}>{t("accounting-period-management-help")}</p></div>{canManage && !approval.approved && (!selectedPeriod || (selectedPeriod.status === PERIOD_OPEN && journals.length === 0)) && <Button variant="outline" disabled={busy} onClick={() => void openConfigure()}>{t(selectedPeriod ? "accounting-edit-profile-dates" : "accounting-create-period")}</Button>}</div>
           {!selectedPeriod && <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
-          {selectedPeriod && <p className="text-sm text-muted-foreground">{t("accounting-dates-protection")}</p>}
+          {selectedPeriod && <p className={uiText.help}>{t("accounting-dates-protection")}</p>}
           {selectedPeriod && <Card><CardHeader><CardTitle>{selectedPeriod.profile_name}</CardTitle><CardDescription>{t("accounting-close-workflow-help")}</CardDescription></CardHeader><CardContent className="space-y-4">
             {reportLoading ? <p role="status">{t("accounting-loading")}</p> : <>
               {data.previous && <p className="text-sm">{t("accounting-previous")}: {periodLabel(data.previous)} · {t(data.previous.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>}
               {data.previousError && <Alert variant="destructive"><AlertDescription>{data.previousError}</AlertDescription></Alert>}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><p className="text-sm">{blockers.length > 0 ? t("accounting-open-blockers", { count: blockers.length }) : t("accounting-no-open-journals")}</p><Button variant="outline" onClick={() => view("journal", "", true)}>{t("accounting-view-journals")}</Button></div>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><p className="text-sm">{t("accounting-review-opening-help")}</p><Button variant="outline" onClick={() => view("opening")}>{t("accounting-opening-balances")}</Button><p className="w-full whitespace-pre-wrap text-sm text-destructive">{data.balancesError || data.openingError}</p></div>
-              {selectedPeriod.status === PERIOD_OPEN ? <div className="space-y-2"><p className="text-sm text-muted-foreground">{t("accounting-close-step-confirm-help")}</p>{closeReason && <p className="whitespace-pre-wrap text-sm">{closeReason}</p>}{canManage && <Button disabled={busy || !!error || !!closeReason} onClick={() => setConfirmAction({ kind: "close", period: selectedPeriod })}>{t("accounting-review-close")}</Button>}</div>
-                : <div className="space-y-2"><p className="text-sm">{t("accounting-period-closed")}</p>{canManage && <Button variant="outline" disabled={busy || !canReopenPeriod(periods, selectedPeriod, approval.approved)} onClick={() => setConfirmAction({ kind: "reopen", period: selectedPeriod })}>{t("accounting-reopen")}</Button>}{!canReopenPeriod(periods, selectedPeriod, approval.approved) && <p className="text-sm text-muted-foreground">{t(approval.approved ? "accounting-approved" : "accounting-reopen-latest-first")}</p>}</div>}
-              {!canManage && <p className="text-sm text-muted-foreground">{t("accounting-manage-permission")}</p>}
+              {selectedPeriod.status === PERIOD_OPEN ? <div className="space-y-2"><p className={uiText.help}>{t("accounting-close-step-confirm-help")}</p>{closeReason && <p className="whitespace-pre-wrap text-sm">{closeReason}</p>}{canManage && <Button disabled={busy || !!error || !!closeReason} onClick={() => setConfirmAction({ kind: "close", period: selectedPeriod })}>{t("accounting-review-close")}</Button>}</div>
+                : <div className="space-y-2"><p className="text-sm">{t("accounting-period-closed")}</p>{canManage && <Button variant="outline" disabled={busy || !canReopenPeriod(periods, selectedPeriod, approval.approved)} onClick={() => setConfirmAction({ kind: "reopen", period: selectedPeriod })}>{t("accounting-reopen")}</Button>}{!canReopenPeriod(periods, selectedPeriod, approval.approved) && <p className={uiText.help}>{t(approval.approved ? "accounting-approved" : "accounting-reopen-latest-first")}</p>}</div>}
+              {!canManage && <p className={uiText.help}>{t("accounting-manage-permission")}</p>}
             </>}
           </CardContent></Card>}
-          <Card><CardHeader><CardTitle>{t("accounting-approval")}</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm">{approval.approved ? t("accounting-approved-detail", { user: approval.approved_by_user_id || "—", date: formatDateTime(approval.approved_at, language) }) : t("accounting-approval-help")}</p>{!approval.approved && !allPeriodsClosed && <p className="text-sm text-muted-foreground">{t("accounting-approve-disabled")}</p>}{canManage && !approval.approved && <Button variant="outline" disabled={busy || !allPeriodsClosed || !!error} onClick={() => setConfirmAction({ kind: "approve" })}>{t("accounting-approve")}</Button>}</CardContent></Card>
+          <Card><CardHeader><CardTitle>{t("accounting-approval")}</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm">{approval.approved ? t("accounting-approved-detail", { user: approval.approved_by_user_id || "—", date: formatDateTime(approval.approved_at, language) }) : t("accounting-approval-help")}</p>{!approval.approved && !allPeriodsClosed && <p className={uiText.help}>{t("accounting-approve-disabled")}</p>}{canManage && !approval.approved && <Button variant="outline" disabled={busy || !allPeriodsClosed || !!error} onClick={() => setConfirmAction({ kind: "approve" })}>{t("accounting-approve")}</Button>}</CardContent></Card>
         </TabsContent>
       </Tabs>
     </>}
@@ -333,7 +334,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                   <SelectItem value={String(PERIOD_PARTIAL)}>{t("accounting-type-partial")}</SelectItem>
                 </SelectContent>
               </Select>
-              {Number(periodType) === PERIOD_YEAR && <p className="text-xs text-muted-foreground">{t("accounting-year-length-help")}</p>}
+              {Number(periodType) === PERIOD_YEAR && <p className={uiText.hint}>{t("accounting-year-length-help")}</p>}
             </div>
             <div className="grid gap-2">
               <Label>{t("accounting-previous")}</Label>
@@ -358,7 +359,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">{t("accounting-predecessor-help")}</p>
+              <p className={uiText.hint}>{t("accounting-predecessor-help")}</p>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="accounting-period-start">{t("accounting-start")}</Label>
@@ -368,11 +369,11 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                 value={periodStart}
                 onChange={(event) => setPeriodStart(event.target.value)}
               />
-              <p className="text-xs text-muted-foreground">
+              <p className={uiText.hint}>
                 {t(Number(periodType) === PERIOD_PARTIAL ? "accounting-partial-start-help" : "accounting-start-help")}
               </p>
             </div>
-            {Number(periodType) !== PERIOD_PARTIAL && <div className="grid gap-2"><Label htmlFor="accounting-derived-end">{t("accounting-end")}</Label><Input id="accounting-derived-end" type="date" value={periodEndPreview ?? ""} readOnly /><p className="text-xs text-muted-foreground">{t("accounting-derived-end-help")}</p></div>}
+            {Number(periodType) !== PERIOD_PARTIAL && <div className="grid gap-2"><Label htmlFor="accounting-derived-end">{t("accounting-end")}</Label><Input id="accounting-derived-end" type="date" value={periodEndPreview ?? ""} readOnly /><p className={uiText.hint}>{t("accounting-derived-end-help")}</p></div>}
             {Number(periodType) === PERIOD_PARTIAL && (
               <div className="grid gap-2">
                 <Label htmlFor="accounting-period-end">{t("accounting-end")}</Label>
@@ -454,7 +455,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
 }
 
 function NoPeriod({ canManage, onConfigure, t }: { canManage: boolean; onConfigure: () => void; t: (key: string) => string }) {
-  return <div className="space-y-3 rounded-lg border border-dashed p-6"><p className="font-medium">{t("accounting-get-started")}</p><p className="text-sm text-muted-foreground">{t("accounting-setup-help")}</p>{canManage ? <Button onClick={onConfigure}>{t("accounting-create-period")}</Button> : <p className="text-sm">{t("accounting-setup-permission")}</p>}</div>;
+  return <div className="space-y-3 rounded-lg border border-dashed p-6"><p className="font-medium">{t("accounting-get-started")}</p><p className={uiText.help}>{t("accounting-setup-help")}</p>{canManage ? <Button onClick={onConfigure}>{t("accounting-create-period")}</Button> : <p className="text-sm">{t("accounting-setup-permission")}</p>}</div>;
 }
 function nextDate(value: string): string {
   const date = new Date(`${value}T00:00:00Z`);

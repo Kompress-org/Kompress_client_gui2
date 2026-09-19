@@ -56,6 +56,7 @@ import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEnc
 import { PERIOD_OPEN } from "@/lib/accounting";
 import { accountingTables, postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
 import { tableCapabilities } from "@/lib/authz";
+import { uiText } from "@/lib/uiText";
 
 const RecordGridView = lazy(() => import("@/components/records/grid/RecordGridView").then((module) => ({ default: module.RecordGridView })));
 
@@ -1578,7 +1579,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     if (!form.id || targetPeriodId !== (accountingPeriod?.id ?? buffer.accountingContext.periodId)) return <div className="space-y-3">
       <h1 className="text-xl font-semibold">{table}</h1>
       {accountingTools}
-      <p className="text-sm text-muted-foreground">{tr("accounting-select-matching-transfer")}</p>
+      <p className={uiText.help}>{tr("accounting-select-matching-transfer")}</p>
     </div>;
   }
 
@@ -1873,7 +1874,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
               {tr("record-link-accept")}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">{tr("record-link-snapshot-hint")}</p>
+          <p className={uiText.hint}>{tr("record-link-snapshot-hint")}</p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
@@ -2622,7 +2623,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                         </div>
                       )}
                       {field.classification === "server-refreshed" && (
-                        <p className="text-xs text-muted-foreground">
+                        <p className={uiText.hint}>
                           {tr("gui-this-value-is-server-owned-and-will-be-refreshed-automa")}
                         </p>
                       )}

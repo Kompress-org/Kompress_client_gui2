@@ -21,6 +21,7 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/lib/invoiceIdentity";
 import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
+import { uiText } from "@/lib/uiText";
 
 type InvoiceSource = { table_name: string; record_id: string };
 type HydrationSummary = { collections: number; linkedRecords: number; sourceRecords: number; warnings: string[] };
@@ -411,7 +412,7 @@ export default function PrintPage() {
             <Printer className="h-6 w-6 text-primary" />
             {tr("print-invoice-title")}
           </h1>
-          <p className="text-sm text-muted-foreground">{tr("print-invoice-subtitle")}</p>
+          <p className={uiText.help}>{tr("print-invoice-subtitle")}</p>
         </div>
         {profile && table && (
           <Badge variant="secondary" className="ml-auto">{profile} / {table}</Badge>
@@ -553,7 +554,7 @@ export default function PrintPage() {
                   {loadingRecord ? tr("msg-loading") : tr("print-invoice-load-record")}
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">{tr("print-invoice-current-record-hint")}</p>
+              <p className={uiText.hint}>{tr("print-invoice-current-record-hint")}</p>
             </div>
             {hydrationSummary && (
               <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
@@ -598,7 +599,7 @@ export default function PrintPage() {
               <FileCheck2 className="mr-2 h-4 w-4" />
               {generating ? tr("print-invoice-generating") : tr("print-invoice-generate")}
             </Button>
-            <p className="text-xs text-muted-foreground">{tr("print-invoice-generate-description")}</p>
+            <p className={uiText.hint}>{tr("print-invoice-generate-description")}</p>
           </CardContent>
         </Card>
 

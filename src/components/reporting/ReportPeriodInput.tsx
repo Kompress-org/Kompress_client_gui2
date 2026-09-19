@@ -10,6 +10,7 @@ import { PERIOD_CLOSED, type AccountingPeriod } from "@/lib/accounting";
 import { DataType, PeriodBoundary, type ParameterBinding, type ReportPeriod } from "@/lib/reporting/contracts";
 import { inputScalar } from "@/lib/reporting/runtime";
 import { bindingText, CalendarUnit, calendarRange, offsetDate, rangeBindings, rangeUnit, readRange, shiftRange } from "@/lib/reporting/viewer";
+import { uiText } from "@/lib/uiText";
 
 type Props = { period: ReportPeriod; filters: ParameterBinding[]; periods: AccountingPeriod[]; loading: boolean; error: string; disabled: boolean; onChange: (bindings: ParameterBinding[]) => void; onValidityChange: (valid: boolean) => void };
 
@@ -45,7 +46,7 @@ export function ReportPeriodInput({ period, filters, periods, loading, error, di
         {ordered.map((period) => <ChoiceOption key={period.id} value={period.id}>{dateLabel(period.period_start)} – {dateLabel(period.period_end)} · {t(period.status === PERIOD_CLOSED ? "reports-period-closed" : "reports-period-open")}</ChoiceOption>)}
       </ChoiceField>
       {arrow(1, index >= 0 && index < ordered.length - 1, () => bind(selection.AccountingPeriodFilter, DataType.Integer, ordered[index + 1].id))}
-    </div>{error && <p className="text-sm text-destructive" role="alert">{error}</p>}{!loading && !error && !ordered.length && <p className="text-sm text-muted-foreground">{t("reports-no-periods")}</p>}</div>;
+    </div>{error && <p className="text-sm text-destructive" role="alert">{error}</p>}{!loading && !error && !ordered.length && <p className={uiText.help}>{t("reports-no-periods")}</p>}</div>;
   }
   if ("AsOfFilter" in selection) return <label className="space-y-1.5 text-sm font-medium"><span>{t("reports-as-of")}</span><Input type="date" value={bindingText(filters, selection.AsOfFilter)} disabled={disabled} onChange={(event) => bind(selection.AsOfFilter, DataType.Date, event.target.value)} />{inputError && <span role="alert" className="text-destructive">{inputError}</span>}</label>;
   const config = selection.DateRange;

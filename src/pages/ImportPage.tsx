@@ -20,6 +20,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { uiText } from "@/lib/uiText";
 
 type Scope = { name: string; label: string; tables: string[] };
 type MappingState = Record<string, number | null>;
@@ -309,7 +310,7 @@ export default function ImportPage() {
           <FileInput className="h-6 w-6 text-primary" />
           {tr("import-title")}
         </h1>
-        <p className="text-sm text-muted-foreground">{tr("import-lead")}</p>
+        <p className={uiText.help}>{tr("import-lead")}</p>
       </div>
       {error && (
         <Alert variant="destructive">
@@ -475,7 +476,7 @@ export default function ImportPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">{tr("import-date-format-hint")}</p>
+              <p className={uiText.hint}>{tr("import-date-format-hint")}</p>
             </div>
             <details className="space-y-2 md:col-span-2">
               <summary className="cursor-pointer text-sm font-medium">{tr("import-csv-data")}</summary>
@@ -487,7 +488,7 @@ export default function ImportPage() {
                   onChange={(event) => changeCsvData(event.target.value)}
                   className="font-mono text-xs"
                 />
-                <p className="text-xs text-muted-foreground">{tr("import-csv-format-hint")}</p>
+                <p className={uiText.hint}>{tr("import-csv-format-hint")}</p>
               </div>
             </details>
           </div>
@@ -504,8 +505,8 @@ export default function ImportPage() {
             <section className="space-y-4 border-t pt-5">
               <div>
                 <h2 className="text-lg font-semibold">{tr("import-mapping-heading", { table })}</h2>
-                <p className="text-sm text-muted-foreground">{tr("import-mapping-hint")}</p>
-                <p className="text-sm text-muted-foreground">{tr("import-default-value-hint")}</p>
+                <p className={uiText.help}>{tr("import-mapping-hint")}</p>
+                <p className={uiText.help}>{tr("import-default-value-hint")}</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Badge variant="secondary">{configuredColumns} {tr("import-summary-mapped-short")}</Badge>
@@ -514,7 +515,7 @@ export default function ImportPage() {
                   {" "}
                   {tr("import-summary-attention-short")}
                 </Badge>
-                <span className="text-sm text-muted-foreground">
+                <span className={uiText.help}>
                   {tr("import-mapping-rows", { rows: inspection.sourceRows })}
                 </span>
               </div>
@@ -541,7 +542,7 @@ export default function ImportPage() {
                 <section className={mappingStyles.panel}>
                   <div className="flex h-10 items-center justify-between gap-2">
                     <h3 className="font-semibold">{tr("import-csv-columns")}</h3>
-                    <span className="text-xs text-muted-foreground">
+                    <span className={uiText.hint}>
                       {selectedSources.size}
                       {" / "}
                       {sources.length}
@@ -803,7 +804,7 @@ export default function ImportPage() {
                 </Table>
               </div>
               {preview.hiddenRows > 0 && (
-                <p className="text-xs text-muted-foreground">
+                <p className={uiText.hint}>
                   {tr("import-preview-more-rows", { rows: preview.hiddenRows })}
                 </p>
               )}

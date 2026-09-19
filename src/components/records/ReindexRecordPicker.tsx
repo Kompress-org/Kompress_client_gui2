@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2 } from "lucide-react";
+import { uiText } from "@/lib/uiText";
 
 type RecordRow = { id: string; data: Record<string, unknown> };
 const PAGE_SIZE = 20;
@@ -108,7 +109,7 @@ export function ReindexRecordPicker({ open, onOpenChange, profile, table, select
       </div>
       <div className="flex items-center justify-between gap-2">
         <Button variant="outline" disabled={busy || page === 0} onClick={() => setPage((current) => current - 1)}>{tr("admin-reindex-previous-page")}</Button>
-        <span className="text-sm text-muted-foreground">{tr("admin-reindex-page", { page: page + 1, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) })}</span>
+        <span className={uiText.help}>{tr("admin-reindex-page", { page: page + 1, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) })}</span>
         <Button variant="outline" disabled={busy || (page + 1) * PAGE_SIZE >= total} onClick={() => setPage((current) => current + 1)}>{tr("admin-reindex-next-page")}</Button>
       </div>
       <DialogFooter>

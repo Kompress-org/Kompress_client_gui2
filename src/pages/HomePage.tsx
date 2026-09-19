@@ -14,6 +14,7 @@ import { exactResponseMatchesTarget } from "@/lib/forms/recentRecords";
 import type { ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { Database, RefreshCw, Table2, ArrowRight, Layers, History } from "lucide-react";
+import { uiText } from "@/lib/uiText";
 
 function recentKey(target: ExactRecordTarget): string {
   return `${target.profile}\0${target.table}\0${target.id}\0${target.version ?? "current"}`;
@@ -109,7 +110,7 @@ export default function HomePage() {
           <Layers className="h-6 w-6 text-primary" />
           {tr("nav-home")}
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className={uiText.help}>
           {tr("gui-choose-a-workspace-to-browse-its-tables-profiles-are-is")}
         </p>
       </div>
@@ -187,7 +188,7 @@ export default function HomePage() {
                   </SelectContent>
                 </Select>
                 {ws.selectedProfile && (
-                  <p className="text-xs text-muted-foreground">
+                  <p className={uiText.hint}>
                     {tr("gui-selected")}
                     <span className="font-medium text-foreground">
                       {ws.selectedProfile === sharedProfile ? tr("admin-global-label") : ws.selectedProfile}

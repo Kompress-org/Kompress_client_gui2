@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { uiText } from "@/lib/uiText";
 
 export function RateSelectionFields({ value, onChange, disabled = false }: {
   value: RateSelectionDraft; onChange: (value: RateSelectionDraft) => void; disabled?: boolean;
@@ -67,7 +68,7 @@ export function RateSelectionFields({ value, onChange, disabled = false }: {
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-reason`}>{tr("conversion-reason")}</Label>
         <Textarea id={`${id}-reason`} disabled={disabled} value={value.reason} onChange={(event) => onChange({ ...value, reason: event.target.value })} maxLength={1000} />
-        <p className="text-xs text-muted-foreground">{tr("conversion-reason-hint")}</p>
+        <p className={uiText.hint}>{tr("conversion-reason-hint")}</p>
       </div>
     </>}
   </div>;

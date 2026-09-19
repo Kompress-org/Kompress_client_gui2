@@ -10,6 +10,7 @@ import { Aggregate, Comparison, guidedSql, readGuidedQuery, type GuidedQuery } f
 import { tableQuery } from "@/lib/reporting/queryColumns";
 import { ParameterEditor } from "./ParameterEditor";
 import { EditorSection, ChoiceOption, ChoiceField, EnumField, TextField } from "./EditorFields";
+import { uiText } from "@/lib/uiText";
 
 type CatalogColumn = { name: string; field_type: string; currency?: string };
 type CatalogTable = { name: string; columns: CatalogColumn[] };
@@ -47,11 +48,11 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
         onChange(next); onRun(next);
       }}><ChoiceOption value="">{t("reports-choose-source")}</ChoiceOption>{catalog.map((table) => <ChoiceOption key={table.name} value={table.name}>{table.name}</ChoiceOption>)}</ChoiceField>
       {catalogError && <p role="alert" className="text-sm text-destructive">{catalogError}</p>}
-      <p className="text-xs text-muted-foreground">{t("reports-table-source-help")}</p>
+      <p className={uiText.hint}>{t("reports-table-source-help")}</p>
     </div>}
     {guided && table && <EditorSection defaultOpen title={t("reports-columns-totals")} className="rounded-lg border p-3">
-      <p className="text-xs text-muted-foreground">{t("reports-columns-totals-help")}</p>
-      <p className="text-xs text-muted-foreground">{t("reports-defined-values-help")}</p>
+      <p className={uiText.hint}>{t("reports-columns-totals-help")}</p>
+      <p className={uiText.hint}>{t("reports-defined-values-help")}</p>
       {!guided.groups.length && !guided.totals.length && <ChoiceField multiple label={t("reports-result-columns")} value={guided.columns} onChange={(columns) => changeGuided({ columns })}>
         {table.columns.map((column) => <ChoiceOption key={column.name} value={column.name}>{columnLabel(column)}</ChoiceOption>)}
       </ChoiceField>}
@@ -85,16 +86,16 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
         <Button variant="outline" size="sm" disabled={!table.columns.length} onClick={() => changeGuided({ filters: [...guided.filters, { column: table.columns[0].name, comparison: Comparison.Equal, value: "" }] })}>{t("reports-add-filter")}</Button>
       </EditorSection>
     </EditorSection>}
-    {!guided && dataset.sql !== "SELECT CAST(0 AS DECIMAL(28, 2)) AS value" && <p className="text-sm text-muted-foreground">{t("reports-custom-sql-help")}</p>}
+    {!guided && dataset.sql !== "SELECT CAST(0 AS DECIMAL(28, 2)) AS value" && <p className={uiText.help}>{t("reports-custom-sql-help")}</p>}
     <EditorSection defaultOpen={!onRun || !selectedTable && dataset.sql !== "SELECT CAST(0 AS DECIMAL(28, 2)) AS value"} className="space-y-3" title={<>{t("reports-write-sql")}</>}>
     <div className="space-y-3">
       <div className="space-y-2"><label className="text-sm font-medium" htmlFor="report-dataset-sql">SQL</label>
         <Textarea id="report-dataset-sql" ref={sql} className="min-h-40 font-mono text-sm" aria-invalid={!!error} value={dataset.sql} onChange={(event) => update({ sql: event.target.value })} spellCheck={false} />
-        <p className="text-xs text-muted-foreground">{t("reports-sql-help")}</p>
+        <p className={uiText.hint}>{t("reports-sql-help")}</p>
         <label className="flex items-center gap-3 text-sm">{t("reports-row-limit")}<Input className="w-28" type="number" min={1} max={10000} value={dataset.max_rows} onChange={(event) => update({ max_rows: Number(event.target.value) })} /></label>
       </div>
       <EditorSection defaultOpen className="space-y-2 self-start rounded-lg border p-3" title={<>{t("reports-catalog")}</>}>
-        <p className="text-xs text-muted-foreground">{t("reports-defined-values-help")}</p>
+        <p className={uiText.hint}>{t("reports-defined-values-help")}</p>
         <Input aria-label={t("reports-search-fields")} placeholder={t("reports-search-fields")} value={search} onChange={(event) => setSearch(event.target.value)} />
         {catalogError && <p className="text-xs text-destructive">{catalogError}</p>}
         <div className="max-h-72 space-y-2 overflow-auto">{catalog.filter((table) => `${table.name} ${table.columns.map((column) => column.name).join(" ")}`.toLowerCase().includes(search.toLowerCase())).map((table) => <EditorSection key={table.name} title={<>{table.name}</>}><Button variant="ghost" size="sm" onClick={() => insert(table.name)}>{t("reports-insert-table")}</Button>
@@ -117,7 +118,7 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
       </div>)}
       <Button variant="outline" disabled={dataset.parameters.length >= 32} onClick={() => update({ parameters: [...dataset.parameters, newParameter(nextKey("parameter", dataset.parameters.map((parameter) => parameter.key)))] })}>{t("reports-add-parameter")}</Button>
     </section>
-    <section className="space-y-3"><h3 className="font-medium">{t("reports-result-columns")}</h3><p className="text-sm text-muted-foreground">{t("reports-columns-help")}</p>
+    <section className="space-y-3"><h3 className="font-medium">{t("reports-result-columns")}</h3><p className={uiText.help}>{t("reports-columns-help")}</p>
       {dataset.columns.map((column, index) => {
         const change = (patch: Partial<typeof column>) => update({ columns: replaceAt(dataset.columns, index, { ...column, ...patch }) });
         return <div key={index} className="space-y-3 rounded-lg border p-4">

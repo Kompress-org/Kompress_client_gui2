@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { uiText } from "@/lib/uiText";
 
 type Filters = {
   referenceId: string;
@@ -145,7 +146,7 @@ export default function ErrorsPage() {
           <CircleAlert className="h-6 w-6 text-primary" />
           {t("errors-title")}
         </h1>
-        <p className="text-sm text-muted-foreground">{t("errors-description")}</p>
+        <p className={uiText.help}>{t("errors-description")}</p>
       </div>
 
       <Card>
@@ -353,7 +354,7 @@ export default function ErrorsPage() {
             >
               {t("errors-previous")}
             </Button>
-            <span className="text-sm text-muted-foreground">{t("errors-page", { page: page + 1 })}</span>
+            <span className={uiText.help}>{t("errors-page", { page: page + 1 })}</span>
             <Button
               variant="outline"
               disabled={loading || last >= totalCount}

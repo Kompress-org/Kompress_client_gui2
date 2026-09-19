@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { completeSteelReference } from "@/lib/forms/steelReferences";
 import { connectSchemeLsp } from "@/lib/forms/schemeLspTransport";
 import type { SteelColumn, SteelEditorContext } from "@/lib/forms/steelEditor";
+import { uiText } from "@/lib/uiText";
 
 export type SteelEditorProps = {
   value: string;
@@ -206,7 +207,7 @@ export function SteelEditor(props: SteelEditorProps) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="text-sm font-medium" htmlFor={editorId}>{tr("msg-steel-source")}</label>
         <div className="flex items-center gap-3">
-          <span className="text-xs text-muted-foreground">{tr("msg-complete-with")} <kbd className="rounded border bg-muted px-1 font-mono">{tr("msg-ctrl-space")}</kbd></span>
+          <span className={uiText.hint}>{tr("msg-complete-with")} <kbd className="rounded border bg-muted px-1 font-mono">{tr("msg-ctrl-space")}</kbd></span>
           <Button type="button" variant="ghost" size="sm" aria-pressed={expanded} aria-controls={editorId} onClick={() => setExpanded((current) => !current)}>
             {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             {tr(expanded ? "steel-editor-collapse" : "steel-editor-expand")}

@@ -2,6 +2,7 @@ import { useTranslation } from "@/i18n";
 import { PERIOD_OPEN, PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "@/lib/accounting";
 import { accountingRangeLabel } from "@/lib/accountingWorkspace";
 import { Badge } from "@/components/ui/badge";
+import { uiText } from "@/lib/uiText";
 
 export function ProfileAccountingPeriod({ period, approved = false }: { period: AccountingPeriod; approved?: boolean }) {
   const { t, language } = useTranslation();
@@ -15,6 +16,6 @@ export function ProfileAccountingPeriod({ period, approved = false }: { period: 
       {typeKey && <Badge variant="secondary">{t(typeKey)}</Badge>}
       <Badge variant="outline">{t(approved ? "accounting-approved" : period.status === PERIOD_OPEN ? "accounting-open-for-posting" : "accounting-closed-for-posting")}</Badge>
     </div>
-    <p className="text-xs text-muted-foreground">{t(approved ? "accounting-approved-period-help" : period.status === PERIOD_OPEN ? "accounting-profile-dates-help" : "accounting-closed-period-help")}</p>
+    <p className={uiText.hint}>{t(approved ? "accounting-approved-period-help" : period.status === PERIOD_OPEN ? "accounting-profile-dates-help" : "accounting-closed-period-help")}</p>
   </div>;
 }

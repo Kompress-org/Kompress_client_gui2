@@ -19,6 +19,7 @@ import { directRecordNumber, recordIdFromResponse } from "@/lib/forms/openExactR
 import { assessSearchHit, responseMatchesSearchHit } from "@/lib/forms/searchHit";
 import { nextPickerIndex } from "@/lib/forms/pickerNavigation";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { uiText } from "@/lib/uiText";
 
 const PAGE_SIZE = 50;
 
@@ -193,7 +194,7 @@ export default function SearchPage() {
           <Search className="h-6 w-6 text-primary" />
           {tr("nav-search")}
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className={uiText.help}>
           {tr("gui-global-search-across-the-workspace-same-tantivy-index-a")}
           <code className="text-xs">{tr("gui-column")}</code>
           {", "}
@@ -342,7 +343,7 @@ export default function SearchPage() {
               <p className="text-sm font-medium">
                 {q.trim() ? tr("msg-no-results") : tr("msg-no-results-yet")}
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className={uiText.hint}>
                 {q.trim() ? tr("msg-try-a-broader-query-or-switch-tables") : tr("msg-enter-a-query-above-and-press-search-use-column-value-f")}
               </p>
             </div>

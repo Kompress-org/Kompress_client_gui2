@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Code2, FileCode, Plus, RefreshCw, SearchX } from "lucide-react";
+import { uiText } from "@/lib/uiText";
 
 type EditorColumn = SteelColumn;
 
@@ -288,7 +289,7 @@ export default function LogicPage() {
           <FileCode className="h-6 w-6 text-primary" />
           {tr("nav-table-logic")}
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className={uiText.help}>
           {tr("gui-create-or-replace-computed-column-steel-scripts-with-ed")}
         </p>
       </div>
@@ -362,12 +363,12 @@ export default function LogicPage() {
             </Alert>
           )}
           {scriptsBusy ? (
-            <p className="text-sm text-muted-foreground" role="status">{tr("gui-loading-scripts")}</p>
+            <p className={uiText.help} role="status">{tr("gui-loading-scripts")}</p>
           ) : empty ? (
             <div className="space-y-2 rounded-lg border border-dashed bg-muted/20 p-6 text-center">
               <SearchX className="mx-auto h-6 w-6 text-muted-foreground" />
               <p className="text-sm font-medium">{tr("gui-no-scripts-for-this-table")}</p>
-              <p className="text-xs text-muted-foreground">
+              <p className={uiText.hint}>
                 {tr("gui-add-one-below-a-script-targets-a-column-and-is-evaluate")}
               </p>
             </div>
@@ -381,7 +382,7 @@ export default function LogicPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline" className="font-mono text-xs">{item.targetColumn}</Badge>
                     {item.targetColumnType && (
-                      <span className="text-xs text-muted-foreground">{item.targetColumnType}</span>
+                      <span className={uiText.hint}>{item.targetColumnType}</span>
                     )}
                     {item.description && (
                       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
@@ -419,7 +420,7 @@ export default function LogicPage() {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-xs text-muted-foreground">{tr("gui-no-stored-dependencies")}</p>
+                    <p className={uiText.hint}>{tr("gui-no-stored-dependencies")}</p>
                   )}
                   <div className="max-w-full overflow-x-auto rounded border bg-muted/30">
                     <pre className="min-w-max p-2 font-mono text-xs whitespace-pre">{item.script}</pre>
@@ -474,7 +475,7 @@ export default function LogicPage() {
                       <SelectItem key={column.name} value={column.name}>
                         <span className="font-mono">{column.name}</span>
                         {column.type ? (
-                          <span className="text-xs text-muted-foreground">{column.type}</span>
+                          <span className={uiText.hint}>{column.type}</span>
                         ) : null}
                       </SelectItem>
                     ))}
@@ -494,7 +495,7 @@ export default function LogicPage() {
                 />
               )}
               {columnsBusy && (
-                <p className="text-xs text-muted-foreground" role="status">
+                <p className={uiText.hint} role="status">
                   {tr("gui-loading-table-columns-and-types")}
                 </p>
               )}
@@ -502,7 +503,7 @@ export default function LogicPage() {
                 <p className="text-xs text-warning-text" role="status">{columnsError}</p>
               )}
               {existingTarget && !editingScriptId && (
-                <p className="text-xs text-muted-foreground">
+                <p className={uiText.hint}>
                   {tr("gui-saving-will-replace-the-existing-script-for")}
                   <code>{targetColumn}</code>
                   .
@@ -524,7 +525,7 @@ export default function LogicPage() {
                 disabled={busy}
               />
               <p className="text-xs text-muted-foreground font-mono">@column · @table.column · @sum(table.column via anchor) · @add(table.column @quantity)</p>
-              <p className="text-xs text-muted-foreground">
+              <p className={uiText.hint}>
                 {tr("gui-local-diagnostics-catch-editor-level-mistakes-and-can-b")}
               </p>
               {localIssue && script.trim() && (

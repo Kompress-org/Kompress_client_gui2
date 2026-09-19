@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { useAuth, useConnection } from "@/stores/app";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { uiText } from "@/lib/uiText";
 
 export function moduleLabel(id: string): string {
   if (id === ACCOUNTING_MODULE) return tr("modules-accounting");
@@ -134,8 +135,8 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
             </Alert>
           ))}
         </div>
-        {configuration.available_modules.length === 0 && <p className="text-sm text-muted-foreground">{tr("modules-none-available")}</p>}
-        <p className="text-sm text-muted-foreground">{tr("modules-save-hint")}</p>
+        {configuration.available_modules.length === 0 && <p className={uiText.help}>{tr("modules-none-available")}</p>}
+        <p className={uiText.help}>{tr("modules-save-hint")}</p>
         <div className="flex gap-2">
           <Button disabled={!dirty || saving || modules.loading || !!modules.error} onClick={() => void save()}>{tr(saving ? "msg-working" : "modules-save")}</Button>
           <Button variant="outline" disabled={saving || modules.loading} onClick={() => { if (!confirmDiscardUnsavedChanges(dirty)) return; setError(""); setSaved(false); modules.refresh(); }}>{tr("msg-refresh")}</Button>
@@ -143,7 +144,7 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
       </>}
       {!configuration && modules.error && <Button variant="outline" onClick={modules.refresh}>{tr("msg-refresh")}</Button>}
       <div className="min-h-14" aria-live="polite">
-        {modules.loading && <p className="text-sm text-muted-foreground">{tr("msg-loading")}</p>}
+        {modules.loading && <p className={uiText.help}>{tr("msg-loading")}</p>}
         {(error || modules.error) && <Alert variant="destructive"><AlertDescription className="whitespace-pre-wrap">{error || modules.error}</AlertDescription></Alert>}
         {saved && !modules.loading && !error && !modules.error && <Alert><AlertDescription>{tr("modules-saved")}</AlertDescription></Alert>}
       </div>

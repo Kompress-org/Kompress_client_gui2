@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileOutput, Download, Eye, ShieldCheck } from "lucide-react";
+import { uiText } from "@/lib/uiText";
 
 export default function ExportPage() {
   const ws = useWorkspace();
@@ -79,7 +80,7 @@ export default function ExportPage() {
           <FileOutput className="h-6 w-6 text-primary" />
           {tr("export-title")}
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className={uiText.help}>
           {tr("gui-preview-and-safely-export-the-table-to-a-csv-file-non-o")}
         </p>
       </div>
@@ -134,7 +135,7 @@ export default function ExportPage() {
                 placeholder={tr("gui-e-g-invoices-or-a-b")}
                 className="font-mono text-xs"
               />
-              <p className="text-xs text-muted-foreground">
+              <p className={uiText.hint}>
                 {tr("gui-comma-separated-for-multi-table-export-table-header-row")}
               </p>
             </div>
@@ -280,7 +281,7 @@ export default function ExportPage() {
                 {tr("nav-export")}
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className={uiText.hint}>
               {tr("gui-portable-filename-only-no-path-separators-server-stream")}
             </p>
           </div>

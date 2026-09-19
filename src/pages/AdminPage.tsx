@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ShieldCheck, Database, Table2, Layers, Settings2, Users, ArrowRight, Globe, Wrench, Loader2, RefreshCw } from "lucide-react";
+import { uiText } from "@/lib/uiText";
 
 // Port of `web/src/pages/admin/admin/state.rs` + `ui.rs` + `table_definition` overview
 // plus `web/src/pages/permissions/common` nav gates. Shows the admin console that
@@ -379,12 +380,12 @@ export default function AdminPage() {
                     <div className="space-y-2">
                       <Label htmlFor="new-profile-name">{tr("label-profile-name")}</Label>
                       <Input id="new-profile-name" value={profileName} onChange={(event) => setProfileName(event.target.value)} required pattern="[a-z][a-z0-9_]*" maxLength={63} disabled={creating} autoFocus />
-                      <p className="text-xs text-muted-foreground">{tr("profile-create-name-hint")}</p>
+                      <p className={uiText.hint}>{tr("profile-create-name-hint")}</p>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="new-profile-currency">{tr("builder-accounting-currency")}</Label>
                       <Input id="new-profile-currency" value={profileCurrency} onChange={(event) => setProfileCurrency(event.target.value.toUpperCase())} pattern="[A-Z]{3}" maxLength={3} placeholder="EUR" disabled={creating} />
-                      <p className="text-xs text-muted-foreground">{tr("profile-create-currency-hint")}</p>
+                      <p className={uiText.hint}>{tr("profile-create-currency-hint")}</p>
                     </div>
                     {createError && <Alert variant="destructive"><AlertDescription className="break-words whitespace-pre-wrap">{createError}</AlertDescription></Alert>}
                     <DialogFooter>
@@ -730,7 +731,7 @@ export default function AdminPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-3 rounded-md border p-4">
                   <Button variant="outline" disabled={reindexBusy !== null || !reindexTable} onClick={() => setRecordPickerOpen(true)}>{tr("admin-reindex-pick-records")}</Button>
-                  <span className="text-sm text-muted-foreground">{tr("admin-reindex-selection-count", { count: Object.keys(recordChoices).length })}</span>
+                  <span className={uiText.help}>{tr("admin-reindex-selection-count", { count: Object.keys(recordChoices).length })}</span>
                   <Button disabled={reindexBusy !== null || Object.keys(recordChoices).length === 0} onClick={() => void runReindex("rows")}>
                     {tr("admin-reindex-refresh-selected", { count: Object.keys(recordChoices).length })}
                   </Button>
@@ -761,7 +762,7 @@ export default function AdminPage() {
                     {tr("admin-reindex-whole-profile")}
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">{tr("admin-reindex-maintenance-note")}</p>
+                <p className={uiText.hint}>{tr("admin-reindex-maintenance-note")}</p>
               </>
             )}
           </CardContent>

@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { buildReportChart, chartRowIndex, defaultChartTheme, panelRows, type ChartTheme } from "@/lib/reporting/charts";
 import { DataType, PanelKind, cellText, type Cell, type DatasetDefinition, type Panel, type QueryResult } from "@/lib/reporting/contracts";
 import { formatNumericCell } from "@/lib/reporting/numbers";
+import { uiText } from "@/lib/uiText";
 
 export type PanelDataState = { status: "loading" } | { status: "error"; error: string } | { status: "ready"; result: QueryResult };
 type Props = {
@@ -149,11 +150,11 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
       </>}
       {result && !error && !table && panel.kind === PanelKind.Kpi && kpi && <div className="flex min-h-28 flex-col justify-center gap-2">
         <div className="break-words text-4xl font-semibold tracking-tight tabular-nums" title={formatted(result.rows[0], panel.y_fields[0], true)}>{kpi}</div>
-        <span className="text-xs text-muted-foreground">{dataset.columns.find((column) => column.key === panel.y_fields[0])?.label}</span>
+        <span className={uiText.hint}>{dataset.columns.find((column) => column.key === panel.y_fields[0])?.label}</span>
         {onAction && panel.actions.length > 0 && <div className="flex flex-wrap gap-2">{panel.actions.map((action, index) => <Button key={index} variant="outline" size="sm" onClick={() => onAction(index, result.rows[0])}>{action.label}</Button>)}</div>}
       </div>}
       {result && !table && panel.kind !== PanelKind.Kpi && <div ref={chartRef} role="img" aria-label={panel.title} style={{ height: Math.max(160, panel.height - 120), display: error ? "none" : undefined }} />}
-      {onAction && !table && panel.kind !== PanelKind.Kpi && panel.actions.length > 0 && !activeRow && result && !error && <p className="text-xs text-muted-foreground">{t("reports-chart-details-help")}</p>}
+      {onAction && !table && panel.kind !== PanelKind.Kpi && panel.actions.length > 0 && !activeRow && result && !error && <p className={uiText.hint}>{t("reports-chart-details-help")}</p>}
       {onAction && !table && panel.kind !== PanelKind.Kpi && activeRow && panel.actions.length > 0 && <div className="flex flex-wrap items-center gap-2 border-t pt-3" aria-label={t("reports-details")}>
         {panel.x_field && <span className="text-sm">{formatted(activeRow, panel.x_field)}</span>}
         {panel.actions.map((action, index) => <Button key={index} size="sm" variant="outline" onClick={() => onAction(index, activeRow)}>{action.label}</Button>)}

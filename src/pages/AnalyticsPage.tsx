@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Copy, Check, ChevronDown, Database, Search, Sparkles } from "lucide-react";
+import { uiText } from "@/lib/uiText";
 
 // ── mirrors web/src/pages/analytics/loader.rs helpers ───────────────────────
 function quoteIdentifier(identifier: string): string {
@@ -396,7 +397,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
                   </Button>
                 </CollapsibleTrigger>
                 <CollapsibleContent className="border-t p-3 space-y-2">
-                  <p className="text-xs text-muted-foreground">
+                  <p className={uiText.hint}>
                     {tr("gui-same-text-as-the-web-catalog-s-llm-context-block-profil")}
                   </p>
                   <Textarea
@@ -565,7 +566,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
             </Table>
           </div>
           {rows.length > 500 && (
-            <p className="text-xs text-muted-foreground">
+            <p className={uiText.hint}>
               {tr("msg-showing-first-500-of")}
               {rows.length}
               {" "}

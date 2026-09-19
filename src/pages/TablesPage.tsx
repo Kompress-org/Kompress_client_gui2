@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Table2, Database, SearchX, RefreshCw, Eye, ExternalLink, Settings2 } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
+import { uiText } from "@/lib/uiText";
 
 const SHOW_SYSTEM_KEY = "ui:tablesShowSystem";
 
@@ -227,7 +228,7 @@ export default function TablesPage() {
           <CardContent className="py-10 text-center space-y-2">
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
             <p className="text-sm font-medium">{tr("gui-no-workspace-selected")}</p>
-            <p className="text-xs text-muted-foreground">
+            <p className={uiText.hint}>
               {tr("gui-choose-a-profile-on-home-or-create-one-in-design")}
             </p>
             <Button
@@ -297,7 +298,7 @@ export default function TablesPage() {
                 {q ? (
                   <>
                     <p className="text-sm font-medium">{tr("gui-no-tables-match")}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className={uiText.hint}>
                       {tr("dynamic-no-table-name-contains-q", { q: q })}
                     </p>
                     <Button variant="ghost" size="sm" onClick={() => setQ("")}>{tr("gui-clear-filter")}</Button>
@@ -312,7 +313,7 @@ export default function TablesPage() {
                 ) : (
                   <>
                     <p className="text-sm font-medium">{tr("gui-no-tables-match")}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className={uiText.hint}>
                       {tr("msg-this-profile-has-no-tables-yet")}
                     </p>
                     <Button
