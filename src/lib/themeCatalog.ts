@@ -15,14 +15,14 @@ type ThemeDefinition = Omit<ThemeMeta, "label" | "blurb"> & {
 // Featured set inspired by T3-style “pick a vibe, not a list of 100”.
 // These are the ones helix users actually pick; everything else stays searchable under “All themes”.
 const CURATED_THEME_DEFINITIONS: readonly ThemeDefinition[] = [
-  { id: "ayu_dark", labelKey: "dynamic-ayu-dark", group: "dark", blurbKey: "ui-default-cool-blue-dark" },
-  { id: "ayu_light", labelKey: "dynamic-ayu-light", group: "light", blurbKey: "ui-clean-light" },
+  { id: "modus_vivendi_deuteranopia", labelKey: "theme-modus-vivendi-deuteranopia", group: "dark", blurbKey: "theme-default-red-green-dark" },
+  { id: "modus_operandi_deuteranopia", labelKey: "theme-modus-operandi-deuteranopia", group: "light", blurbKey: "theme-red-green-light" },
+  { id: "modus_vivendi_tritanopia", labelKey: "theme-modus-vivendi-tritanopia", group: "dark", blurbKey: "theme-blue-yellow-dark" },
+  { id: "modus_operandi_tritanopia", labelKey: "theme-modus-operandi-tritanopia", group: "light", blurbKey: "theme-blue-yellow-light" },
+  { id: "acme", labelKey: "theme-acme", group: "light", blurbKey: "theme-acme-description" },
+  { id: "catppuccin_frappe", labelKey: "theme-catppuccin-frappe", group: "dark", blurbKey: "theme-catppuccin-frappe-description" },
   { id: "catppuccin_mocha", labelKey: "dynamic-catppuccin-mocha", group: "dark", blurbKey: "ui-warm-dark-pastel-accents" },
   { id: "catppuccin_latte", labelKey: "dynamic-catppuccin-latte", group: "light", blurbKey: "ui-warm-light-same-palette" },
-  { id: "tokyonight_night", labelKey: "dynamic-tokyo-night", group: "dark", blurbKey: "ui-neon-blues-on-deep-navy" },
-  { id: "gruvbox_dark", labelKey: "dynamic-gruvbox-dark", group: "dark", blurbKey: "ui-warm-amber-on-brown" },
-  { id: "gruvbox_light", labelKey: "dynamic-gruvbox-light", group: "light", blurbKey: "ui-warm-light-same-amber" },
-  { id: "nord", labelKey: "dynamic-nord", group: "dark", blurbKey: "ui-muted-arctic-blues" },
 ];
 
 export function getCuratedThemes(): ThemeMeta[] {

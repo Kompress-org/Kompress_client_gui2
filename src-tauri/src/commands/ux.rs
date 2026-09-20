@@ -40,9 +40,9 @@ pub fn theme_names(app: &tauri::AppHandle) -> Vec<String> {
     }
   }
   if names.is_empty() {
-    names.insert("ayu_dark".into());
-    names.insert("ayu_light".into());
-    names.insert("catppuccin_frappe".into());
+    names.insert("modus_vivendi_deuteranopia".into());
+    names.insert("modus_operandi_deuteranopia".into());
+    names.insert("acme".into());
   }
   names.into_iter().collect()
 }

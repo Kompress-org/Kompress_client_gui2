@@ -46,7 +46,7 @@ export type SettingsPatch = Partial<{
 }>;
 
 export const DEFAULT_SETTINGS: SettingsDraft = {
-  theme: "catppuccin_frappe",
+  theme: "modus_vivendi_deuteranopia",
   language: "en",
   fontFamily: "",
   fontSize: 14,

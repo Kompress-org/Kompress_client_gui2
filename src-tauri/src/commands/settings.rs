@@ -5,7 +5,7 @@ use toml_edit::{DocumentMut, Item};
 use komp_app::transport::DEFAULT_GRPC_ENDPOINT;
 
 const DEFAULT_CONFIG: &str = include_str!("../../../../client/default_config.toml");
-const DEFAULT_THEME: &str = "catppuccin_frappe";
+const DEFAULT_THEME: &str = "modus_vivendi_deuteranopia";
 const DEFAULT_LANGUAGE: &str = "en";
 const DEFAULT_FONT_SIZE: i64 = 14;
 const DEFAULT_GPU_RENDERER: bool = true;
@@ -195,7 +195,10 @@ fn settings_from_document(doc: &DocumentMut, source: &'static str) -> Result<Set
 }
 
 fn default_document() -> Result<DocumentMut, String> {
-  DEFAULT_CONFIG.parse().map_err(|error| format!("Failed to parse bundled default config.toml: {error}"))
+  let mut doc: DocumentMut = DEFAULT_CONFIG.parse()
+    .map_err(|error| format!("Failed to parse bundled default config.toml: {error}"))?;
+  doc["colors"]["theme"] = toml_edit::value(DEFAULT_THEME);
+  Ok(doc)
 }
 
 #[tauri::command]
@@ -422,6 +425,16 @@ mod tests {
       let doc: DocumentMut = format!("[i18n]\ndate_order = {value}\n").parse().unwrap();
       assert!(settings_from_document(&doc, "config").unwrap_err().contains("i18n.date_order"));
     }
+  }
+
+  #[test]
+  fn bundled_defaults_use_accessible_gui_theme() {
+    let doc = super::default_document().unwrap();
+    let settings = settings_from_document(&doc, "defaults").unwrap();
+    assert_eq!(settings.colors.theme, "modus_vivendi_deuteranopia");
+
+    let saved: DocumentMut = "[colors]\ntheme = \"acme\"\n".parse().unwrap();
+    assert_eq!(settings_from_document(&saved, "config").unwrap().colors.theme, "acme");
   }
 
   #[test]

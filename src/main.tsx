@@ -3,11 +3,12 @@ import ReactDOM from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App";
 import "./index.css";
-import { applyCachedTheme, applyTheme, paletteDefaults } from "./lib/theme";
+import { applyCachedTheme } from "./lib/theme";
+import { DEFAULT_SETTINGS } from "./lib/settings/config";
 import { Toaster } from "@/components/ui/sonner";
 import { initializeLanguage } from "@/i18n";
 
-applyTheme(paletteDefaults);
+applyCachedTheme(DEFAULT_SETTINGS.theme);
 
 // instant theme from localStorage before any Tauri invoke (avoids FOUC + get_settings latency)
 try {
