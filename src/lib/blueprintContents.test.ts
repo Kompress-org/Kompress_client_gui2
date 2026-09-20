@@ -42,6 +42,18 @@ test("invoice mappings retain all fields and resolve local target and source ali
   assert.equal(binding.column, "1");
 });
 
+test("expanded invoice details only include selected mappings and resolve shared source columns", () => {
+  const shared = table("customers", true, "Shared customer");
+  const local = table("customers", false, "Local customer");
+  const invoices = table("invoices", false, "Customer");
+  const selected = { template_name: "Invoice", table: "invoices", column: "1", source_table: "customers", source_column: "1", source_global: true };
+  const other = { template_name: "Other", table: "customers", column: "1" };
+  const input = { tables: [shared, local, invoices], profile: { documents_typst: { invoice_bindings: [selected, other] } } };
+  assert.deepEqual(blueprintContents(input, [invoices], [selected]).bindings, [{ ...selected, column: "Customer", source_column: "Shared customer" }]);
+  assert.deepEqual(blueprintContents(input, [invoices], []).bindings, []);
+  assert.equal(blueprintContents(input).bindings.length, 2);
+});
+
 test("families preserve scope and unresolved references stay visible", () => {
   const child = { ...table("lines", true, "Line"), root_table: "invoice" };
   assert.deepEqual(blueprintContents({ tables: [child] }).families, [{ from: "global.lines", to: "global.invoice" }]);

@@ -7,6 +7,7 @@ import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { CarryEditor } from "@/components/forms/CarryEditor";
 import { BlueprintContents } from "@/components/forms/BlueprintContents";
+import { BlueprintImportPlan } from "@/components/forms/BlueprintImportPlan";
 import { ModuleSettings } from "@/components/modules/ModuleSettings";
 import { moduleAllowsFieldType, moduleScope } from "@/lib/modules";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
@@ -197,7 +198,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [blueprintImportSuccess, setBlueprintImportSuccess] = useState(false);
   const [blueprintImportSuccessOpen, setBlueprintImportSuccessOpen] = useState(false);
   const [blueprintImporting, setBlueprintImporting] = useState(false);
-  const [blueprintPlan, setBlueprintPlan] = useState<{ target: string; json: string; hash: string; actions: Array<{ action: string; resource: string; detail: string }> } | null>(null);
+  const [blueprintPlan, setBlueprintPlan] = useState<{ target: string; json: string; hash: string; canImport: boolean; actions: Array<{ action: string; resource: string; detail: string }> } | null>(null);
   const [templateSetupSuccess, setTemplateSetupSuccess] = useState<{ name: string; table: string } | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [templateTable, setTemplateTable] = useState("");
@@ -1462,17 +1463,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           || table.global !== blueprintSource.blueprint.tables[Number(index)]?.global));
       if (renamed) throw new Error(tr("blueprint-import-renamed", { table: renamed[1].name }));
       const payload = { target_profile_name: target, blueprint_json: JSON.stringify(blueprintSource.blueprint) };
-      const reviewed = blueprintPlan?.target === target && blueprintPlan.json === payload.blueprint_json;
+      const reviewed = blueprintPlan?.canImport && blueprintPlan.target === target && blueprintPlan.json === payload.blueprint_json;
       if (!blueprintPlan || !reviewed) {
         setBlueprintPlan(null);
         const plan = await api.planProfileBlueprintImport(payload);
-        if (!plan.can_import) {
-          setBlueprintImportError((plan.actions ?? [])
-            .filter((item: any) => item.action === "conflict")
-            .map((item: any) => `${item.resource}: ${item.detail}`).join("\n") || tr("blueprint-conflicts"));
-          return;
-        }
-        setBlueprintPlan({ target, json: payload.blueprint_json, hash: plan.plan_sha256, actions: plan.actions ?? [] });
+        const actions = plan.actions ?? [];
+        setBlueprintPlan({ target, json: payload.blueprint_json, hash: plan.plan_sha256,
+          canImport: !!plan.can_import && !actions.some((item: any) => item.action === "conflict"), actions });
         return;
       }
       const response = await api.importProfileBlueprint({ ...payload, expected_plan_sha256: blueprintPlan.hash });
@@ -2538,7 +2535,9 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   />
                 </div>
               </div>
-              {blueprintSource && <BlueprintContents
+              {blueprintSource && <details className="rounded-md border p-3">
+                <summary className="cursor-pointer font-medium">{tr("blueprint-plan-contents")}</summary>
+                <div className="mt-3"><BlueprintContents
                 source={blueprintSource}
                 target={blueprintTarget}
                 catalog={blueprintCatalog?.target === blueprintTarget ? blueprintCatalog.tables : undefined}
@@ -2552,24 +2551,21 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   } });
                   })();
                 }}
-              />}
+              /></div>
+              </details>}
+              {blueprintSource && blueprintPlan && !blueprintImportSuccess && blueprintPlan.target === blueprintTarget.trim()
+                && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) && (
+                <BlueprintImportPlan actions={blueprintPlan.actions} blueprint={blueprintSource.blueprint}
+                  target={blueprintPlan.target} canImport={blueprintPlan.canImport} />
+              )}
               {blueprintSource && <div className="space-y-2">
                 <Button disabled={busy || blueprintCatalogLoading || !blueprintTarget.trim() || blueprintImportSuccess}
                   onClick={() => void importAllBlueprint()}>
                   <Upload />
-                  {tr(blueprintImporting ? "blueprint-importing-all" : blueprintPlan?.target === blueprintTarget.trim() && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) ? "blueprint-apply-reviewed" : "blueprint-review-import")}
+                  {tr(blueprintImporting ? "blueprint-importing-all" : blueprintPlan?.canImport && blueprintPlan.target === blueprintTarget.trim() && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) ? "blueprint-apply-reviewed" : "blueprint-review-import")}
                 </Button>
-                <p className={uiText.help}>{tr("blueprint-import-all-hint")}</p>
+                {!blueprintImportSuccess && <p className={uiText.help}>{tr("blueprint-plan-review-hint")}</p>}
               </div>}
-              {blueprintSource && blueprintPlan && !blueprintImportSuccess && blueprintPlan.target === blueprintTarget.trim()
-                && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) && (
-                <div className="space-y-2 rounded-md border p-3">
-                  {blueprintPlan.actions.map((item, index) => <div key={index}>
-                    <p className="font-medium">{item.action}: {item.resource}</p>
-                    <p className={uiText.help}>{item.detail}</p>
-                  </div>)}
-                </div>
-              )}
               {blueprintImportError && (
                 <ErrorAlert descriptionClassName="whitespace-pre-wrap">{blueprintImportError}</ErrorAlert>
               )}

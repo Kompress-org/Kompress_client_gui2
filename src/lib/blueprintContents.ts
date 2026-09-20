@@ -4,7 +4,7 @@ export function blueprintColumnLabel(table: any, physicalName: string): string {
   return table?.columns?.find((column: any) => column.physical_name === physicalName)?.display_name ?? physicalName;
 }
 
-export function blueprintContents(blueprint: any, selectedTables?: any[]) {
+export function blueprintContents(blueprint: any, selectedTables?: any[], selectedBindings?: any[]) {
   const documents = blueprintDocuments(blueprint);
   const allTables: any[] = blueprint.tables ?? [];
   const tables = selectedTables ?? allTables;
@@ -33,11 +33,11 @@ export function blueprintContents(blueprint: any, selectedTables?: any[]) {
     families: tables.filter((table) => table.root_table).map((table) => ({
       from: tableLabel(table), to: `${table.global ? "global." : ""}${table.root_table}`,
     })),
-    bindings: (documents.invoice_bindings ?? []).map((binding: any) => ({
+    bindings: (selectedBindings ?? documents.invoice_bindings ?? []).map((binding: any) => ({
       ...binding,
       column: blueprintColumnLabel(findTable(binding.table, false), binding.column),
       source_column: binding.source_table && binding.source_column
-        ? blueprintColumnLabel(findTable(binding.source_table, false), binding.source_column) : binding.source_column,
+        ? blueprintColumnLabel(findTable(binding.source_table, binding.source_global === true), binding.source_column) : binding.source_column,
     })),
   };
 }
