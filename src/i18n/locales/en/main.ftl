@@ -3914,3 +3914,7 @@ blueprint-plan-no-rows = This imports structure and configuration. Existing tabl
 blueprint-plan-technical = Technical operation log ({ $count })
 blueprint-plan-contents = Inspect blueprint contents
 blueprint-plan-review-hint = Review makes no changes. Apply the reviewed import when you are ready.
+blueprint-validation-limits = Length limits
+blueprint-validation-defaults = Columns without additional validation rules: { $count }
+blueprint-validation-all-settings = All validation settings
+blueprint-validation-not-configured = Not configured

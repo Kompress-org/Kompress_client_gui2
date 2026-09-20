@@ -3932,3 +3932,7 @@ blueprint-plan-no-rows = Importuje se struktura a konfigurace. Existující řá
 blueprint-plan-technical = Technický seznam operací ({ $count })
 blueprint-plan-contents = Prohlédnout obsah plánu
 blueprint-plan-review-hint = Kontrola neprovádí žádné změny. Až budete připraveni, potvrďte zkontrolovaný import.
+blueprint-validation-limits = Omezení délky
+blueprint-validation-defaults = Sloupce bez dalších validačních pravidel: { $count }
+blueprint-validation-all-settings = Všechna nastavení validace
+blueprint-validation-not-configured = Nenastaveno

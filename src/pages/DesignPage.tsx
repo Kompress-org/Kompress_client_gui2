@@ -2535,9 +2535,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   />
                 </div>
               </div>
-              {blueprintSource && <details className="rounded-md border p-3">
-                <summary className="cursor-pointer font-medium">{tr("blueprint-plan-contents")}</summary>
-                <div className="mt-3"><BlueprintContents
+              {blueprintSource && <BlueprintContents
                 source={blueprintSource}
                 target={blueprintTarget}
                 catalog={blueprintCatalog?.target === blueprintTarget ? blueprintCatalog.tables : undefined}
@@ -2551,8 +2549,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   } });
                   })();
                 }}
-              /></div>
-              </details>}
+              />}
               {blueprintSource && blueprintPlan && !blueprintImportSuccess && blueprintPlan.target === blueprintTarget.trim()
                 && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) && (
                 <BlueprintImportPlan actions={blueprintPlan.actions} blueprint={blueprintSource.blueprint}

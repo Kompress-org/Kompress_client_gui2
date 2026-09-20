@@ -4,10 +4,13 @@ import { Badge } from "@/components/ui/badge";
 import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { blueprintColumnLabel, blueprintContents, blueprintContentRows, type BlueprintContentKind, type BlueprintContentRow } from "@/lib/blueprintContents";
+import { blueprintColumnLabel, blueprintContents, blueprintContentRows, blueprintValidationRules, type BlueprintContentKind, type BlueprintContentRow } from "@/lib/blueprintContents";
 import { blueprintTableStatus, type BlueprintCreatedTable, type BlueprintSource } from "@/lib/blueprintDraft";
 
 const LABELS: Record<string, string> = {
+  limits: "blueprint-validation-limits", values: "validation-allowed-values", external_validation_enabled: "validation-external",
+  mask: "validation-display-mask", input_char: "validation-mask-input-char", template_char: "validation-mask-template-char",
+  pattern: "validation-pattern-description",
   modules: "modules-title", renderer_version: "blueprint-detail-compiler",
   description: "td-col-description", is_active: "server-active", accounting_currency: "builder-accounting-currency",
   enabled_rate_sources: "blueprint-detail-rate-sources", foreign_currency_sources: "blueprint-detail-currency-sources",
@@ -27,7 +30,7 @@ const LABELS: Record<string, string> = {
   compiler_version: "blueprint-detail-compiler", field_path: "blueprint-detail-field", table: "validation-table",
   column: "validation-column", source_table: "blueprint-detail-source-table", source_column: "builder-from-source-column",
   accounting_role: "blueprint-detail-accounting-role", min: "validation-minimum", max: "validation-maximum",
-  warn_at: "validation-warn-at", count_mode: "validation-count-mode", allowed_values: "validation-allowed-values",
+  warn_at: "validation-warning-threshold", count_mode: "validation-count-mode", allowed_values: "validation-allowed-values",
   allow_empty: "validation-allow-empty", case_insensitive: "validation-case-insensitive", external: "validation-external",
 };
 
@@ -124,6 +127,41 @@ function ProfileDefinition({ blueprint }: { blueprint: any }) {
   </div>;
 }
 
+function ValidationDetails({ validations }: { validations: ReturnType<typeof blueprintContents>["validations"] }) {
+  const entries = validations.map((entry) => ({ ...entry, rules: blueprintValidationRules(entry.definition.config) }));
+  const active = entries.filter((entry) => entry.definition.locked || Object.keys(entry.rules).length > 0);
+  const defaults = entries.filter((entry) => !entry.definition.locked && Object.keys(entry.rules).length === 0);
+  const renderEntry = ({ column, definition, rules }: typeof entries[number], index: number) => {
+      const limits = rules.limits as Record<string, unknown> | undefined;
+      const mode = limits?.count_mode;
+      const modes: Record<number, string> = { 1: "validation-count-chars", 2: "validation-count-bytes", 3: "validation-count-display-width" };
+      const display = { ...rules, ...(limits ? { limits: { ...limits,
+        ...(typeof mode === "number" && modes[mode] ? { count_mode: tr(modes[mode]) } : {}),
+      } } : {}) };
+      return <details key={index} className="rounded-md border p-3">
+        <summary className="cursor-pointer font-medium">{column}{definition.locked && <Badge className="ml-2" variant="outline">{tr("validation-lock")}</Badge>}</summary>
+        <div className="mt-3 space-y-3">
+          {Object.keys(display).length > 0 && <Values value={display} />}
+          <p>{tr("validation-lock")}: {tr(definition.locked ? "common-yes" : "common-no")}</p>
+          <details open={Object.keys(display).length === 0}>
+            <summary className="cursor-pointer">{tr("blueprint-validation-all-settings")}</summary>
+            <div className="mt-3"><Values value={Object.fromEntries(Object.entries(definition.config ?? {})
+              .filter(([key]) => key !== "data_key" && key !== "locked")
+              .map(([key, value]) => [key, value == null ? tr("blueprint-validation-not-configured") : value]))} /></div>
+          </details>
+          <TechnicalDetails value={definition} />
+        </div>
+      </details>;
+  };
+  return <div className="space-y-3">
+    {active.map(renderEntry)}
+    {defaults.length > 0 && <details className="rounded-md border p-3">
+      <summary className="cursor-pointer font-medium">{tr("blueprint-validation-defaults", { count: defaults.length })}</summary>
+      <div className="mt-3 space-y-3">{defaults.map(renderEntry)}</div>
+    </details>}
+  </div>;
+}
+
 function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: BlueprintContentRow; category: BlueprintContentKind }) {
   const contents = useMemo(() => blueprintContents(blueprint, row.table ? [row.table] : [], row.bindings), [blueprint, row]);
   const [showJson, setShowJson] = useState(false);
@@ -148,11 +186,7 @@ function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: B
       </div>)}
     </Section>}
     {category === "validations" && <Section title="nav-validations" count={contents.validations.length} separate>
-      {contents.validations.map(({ table, column, definition }, index) => <div key={index} className="space-y-2 border-t pt-3">
-        <h4 className="break-words font-medium">{table} · {column}</h4>
-        <p>{tr("validation-lock")}: {tr(definition.locked ? "common-yes" : "common-no")}</p>
-        <Values value={definition.config} />
-      </div>)}
+      <ValidationDetails validations={contents.validations} />
     </Section>}
     {category === "relationships" && <Section title="blueprint-detail-relationships" count={contents.links.length + contents.projections.length + contents.families.length}>
       {contents.links.map((link, index) => <p key={`link-${index}`} className="break-words"><Badge variant="secondary">{tr("blueprint-detail-link")}</Badge> {link.from} → {link.to}</p>)}

@@ -3930,3 +3930,7 @@ blueprint-plan-no-rows = Importuje sa štruktúra a konfigurácia. Existujúce r
 blueprint-plan-technical = Technický zoznam operácií ({ $count })
 blueprint-plan-contents = Prezrieť obsah plánu
 blueprint-plan-review-hint = Kontrola nevykonáva žiadne zmeny. Keď budete pripravení, potvrďte skontrolovaný import.
+blueprint-validation-limits = Obmedzenia dĺžky
+blueprint-validation-defaults = Stĺpce bez ďalších validačných pravidiel: { $count }
+blueprint-validation-all-settings = Všetky nastavenia validácie
+blueprint-validation-not-configured = Nenastavené

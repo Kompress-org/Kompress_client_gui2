@@ -1,5 +1,27 @@
 import { blueprintDocuments } from "./blueprintDraft.ts";
 
+export function blueprintValidationRules(config: any): Record<string, unknown> {
+  if (!config || typeof config !== "object" || Array.isArray(config)) return {};
+  const rules: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(config)) {
+    if (key === "data_key" || key === "locked" || value == null || value === "") continue;
+    if ((key === "required" || key === "external_validation_enabled") && value === false) continue;
+    if (Array.isArray(value) && !value.length) continue;
+    if (key === "limits") {
+      const limits = value as Record<string, unknown>;
+      const active = Object.fromEntries(Object.entries(limits).filter(([name, item]) => item != null
+        && (name === "min" || name === "max" ? item !== 0 : name !== "count_mode")));
+      if (Object.keys(active).length) rules.limits = { ...active, ...(limits.count_mode != null ? { count_mode: limits.count_mode } : {}) };
+    } else if (key === "allowed_values") {
+      const allowed = value as { values?: unknown[] };
+      if (allowed.values?.length) rules.allowed_values = value;
+    } else {
+      rules[key] = value;
+    }
+  }
+  return rules;
+}
+
 export function blueprintColumnLabel(table: any, physicalName: string): string {
   return table?.columns?.find((column: any) => column.physical_name === physicalName)?.display_name ?? physicalName;
 }

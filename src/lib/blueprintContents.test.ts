@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blueprintColumnLabel, blueprintContents, blueprintContentRows } from "./blueprintContents.ts";
+import { blueprintColumnLabel, blueprintContents, blueprintContentRows, blueprintValidationRules } from "./blueprintContents.ts";
+
+test("validation review hides empty defaults while preserving meaningful limits and rules", () => {
+  assert.deepEqual(blueprintValidationRules({ data_key: "1", required: false, locked: false, limits: null,
+    allowed_values: null, external_validation_enabled: false, mask: null, pattern: null }), {});
+  assert.deepEqual(blueprintValidationRules({ limits: { min: 0, max: 0, count_mode: 1 }, allowed_values: { values: [] } }), {});
+  const config = { required: true, limits: { min: 0, max: 20, warn_at: 0, count_mode: 2 },
+    allowed_values: { values: ["A"], allow_empty: false, case_insensitive: true }, custom_rule: false };
+  const original = structuredClone(config);
+  assert.deepEqual(blueprintValidationRules(config), { ...config, limits: { max: 20, warn_at: 0, count_mode: 2 } });
+  assert.deepEqual(config, original);
+});
 
 const table = (name: string, global: boolean, displayName: string) => ({
   name, global, columns: [{ physical_name: "1", display_name: displayName }],
