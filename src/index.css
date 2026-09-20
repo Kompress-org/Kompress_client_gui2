@@ -469,11 +469,6 @@ html {
   outline-offset: -1px;
 }
 
-[data-blueprint-contents] [data-slot="table-row"]:hover:not(:focus-within),
-[data-blueprint-contents] [data-slot="button"][data-variant="ghost"]:not(:disabled):hover:not(:focus-visible) {
-  outline: none;
-}
-
 :where([role="option"][aria-selected="true"], [data-slot="command-item"][data-selected="true"], [data-slot="toggle"][data-state="on"]) {
   background: var(--primary-surface);
   color: var(--foreground);

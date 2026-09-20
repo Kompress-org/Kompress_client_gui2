@@ -242,7 +242,7 @@ export function BlueprintContents({ source, target, catalog, busy, onOpenTable }
   const [expanded, setExpanded] = useState<{ row: string; category: BlueprintContentKind } | null>(null);
   useEffect(() => { setExpanded(null); }, [source.blueprint]);
   const hasActions = rows.some((row) => row.tableIndex !== undefined && !blueprintTableStatus(source, row.tableIndex, target, catalog).existing);
-  return <div data-blueprint-contents className="space-y-4">
+  return <div className="space-y-4">
     <div className="space-y-2 rounded-md border p-4">
       <p className="font-medium">{tr("blueprint-detail-source-profile", { profile: String(source.blueprint.source_profile ?? "") })}</p>
       <div className="flex flex-wrap gap-2">

@@ -21,7 +21,7 @@ import { DashboardViewer } from "@/components/reporting/DashboardViewer";
 import { ReportDesigner } from "@/components/reporting/ReportDesigner";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { AssetKind, ReadMode, type Asset, type AssetSummary, type ParameterBinding, type Definition } from "@/lib/reporting/contracts";
-import { completeDefinition, definitionText, newReport, parseDefinition } from "@/lib/reporting/authoring";
+import { completeDefinition, definitionText, parseDefinition } from "@/lib/reporting/authoring";
 import { reportSelections, type ViewerSelection } from "@/lib/reporting/viewer";
 import AnalyticsPage from "./AnalyticsPage";
 import { uiText } from "@/lib/uiText";
@@ -72,7 +72,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const tool: WorkspaceTool | null = requestedTool === "design" || requestedTool === "import" || requestedTool === "sql" ? requestedTool : null;
   const session = useMemo(() => reportSelections(scope), [scope]);
   const [assets, setAssets] = useState<AssetSummary[]>([]);
-  const [temporary, setTemporary] = useState<{ key: number; definition: Definition } | null>(null);
+  const [temporary, setTemporary] = useState<{ key: number; definition?: Definition } | null>(null);
   const [canManage, setCanManage] = useState(false);
   const [selected, setSelected] = useState<Asset | null>(null);
   const [search, setSearch] = useState("");
@@ -155,7 +155,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const leaveDesigner = async () => tool !== "design" || await confirmDiscardUnsavedChanges(!!document.querySelector("[data-report-designer='true'][data-dirty='true']"));
   const create = async () => {
     if (operation.current || !profile || !await leaveDesigner()) return;
-    setTemporary({ key: Date.now(), definition: newReport(t("reports-new-report")) });
+    setTemporary({ key: Date.now() });
     setParams({ tool: "design" });
   };
   const importDefinition = async () => {

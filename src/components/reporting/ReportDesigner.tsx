@@ -4,7 +4,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
-import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { TabsContent } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,12 +28,13 @@ import { DashboardViewer } from "./DashboardViewer";
 import { ChoiceField, ChoiceOption, EditorSection, TextField } from "./EditorFields";
 import { uiText } from "@/lib/uiText";
 
-type SourceDraft = { section: SourceSection; text: string; error: string };
+type SourceDraft = { section: SourceSection; text: string; initialText: string; error: string };
 export function ReportDesigner({ profile, initialAssetId = "", initialDefinition, canPublish = false, onPublished }: { profile: string; initialAssetId?: string; initialDefinition?: Definition; canPublish?: boolean; onPublished?: (id: string) => void }) {
   const { t } = useTranslation();
   const [assets, setAssets] = useState<AssetSummary[]>([]);
   const [asset, setAsset] = useState<Asset | null>(() => initialAssetId ? null : temporaryAsset(profile, initialDefinition ?? newReport(t("reports-new-report"))));
   const [definition, setDefinition] = useState<Definition | null>(() => initialAssetId ? null : structuredClone(initialDefinition ?? newReport(t("reports-new-report"))));
+  const [unsavedCopy, setUnsavedCopy] = useState(!!initialDefinition);
   const [tab, setTab] = useState<EditorTab>(EditorTab.Sql);
   const [queryKey, setQueryKey] = useState("");
   const [queryName, setQueryName] = useState("");
@@ -55,7 +56,8 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   const alive = useRef(true);
   const working = useRef(false);
   const fingerprint = JSON.stringify(definition);
-  const dirty = source !== null || !!definition && (!asset?.summary.id || fingerprint !== JSON.stringify(asset.definition));
+  const sourceDirty = source !== null && source.text !== source.initialText;
+  const dirty = sourceDirty || unsavedCopy || !!definition && fingerprint !== JSON.stringify(asset?.definition);
   const canSave = !asset?.summary.id || asset.summary.can_edit;
   const dashboard = definition && "Dashboard" in definition.content ? definition.content.Dashboard : null;
   const query = dashboard?.queries.find((q) => q.key === queryKey) ?? dashboard?.queries[0];
@@ -68,7 +70,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   useEffect(() => { setQueryName(query?.key ?? ""); }, [query?.key]);
   useEffect(() => registerUnsavedDiscardHandler(() => {
     if (asset) setDefinition(structuredClone(asset.definition));
-    setSource(null); setPreview(null);
+    setUnsavedCopy(false); setSource(null); setPreview(null);
   }), [asset]);
   const reload = useCallback(async () => {
     const response = await api.listReportAssets(profile, true);
@@ -87,7 +89,8 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
     try { await operation(); } catch (error) { if (alive.current) setError(translateError(error)); }
     finally { working.current = false; if (alive.current) setBusy(false); }
   };
-  const adopt = (next: Asset) => {
+  const adopt = (next: Asset, unsaved = false) => {
+    setUnsavedCopy(unsaved);
     const complete = completeDefinition(next.definition, next.datasets, false);
     next = { ...next, definition: complete };
     const epoch = ++selectionEpoch.current;
@@ -100,9 +103,9 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   };
   const saveCurrent = async (): Promise<Asset | null> => {
     if (!asset || !definition || source || !canSave) return null;
-    const next = dirty ? await api.saveReportDraft(reference, asset.summary.draft_revision, definition) : asset;
+    const next = dirty || !asset.summary.id ? await api.saveReportDraft(reference, asset.summary.draft_revision, definition) : asset;
     if (!alive.current) return null;
-    setAsset(next); setDefinition(structuredClone(next.definition));
+    setUnsavedCopy(false); setAsset(next); setDefinition(structuredClone(next.definition));
     if (dirty) setPreview(null);
     await reload();
     return alive.current ? next : null;
@@ -165,7 +168,8 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   };
   const beginSource = (section: SourceSection) => {
     if (!definition) return;
-    setSource({ section, text: definitionText(section === SourceSection.Charts ? dashboard?.panels : definition), error: "" });
+    const text = definitionText(section === SourceSection.Charts ? dashboard?.panels : definition);
+    setSource({ section, text, initialText: text, error: "" });
   };
   return <div className="space-y-5" data-report-designer="true" data-dirty={dirty ? "true" : undefined}>
     <div className="flex flex-wrap items-end gap-2">
@@ -185,7 +189,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
             const copy = structuredClone(definition); const content = "Dashboard" in copy.content ? copy.content.Dashboard : copy.content.Dataset;
             content.title = t("reports-copy-name", { name: content.title });
             if (!await confirmDiscardUnsavedChanges(dirty)) return;
-            adopt(temporaryAsset(profile, copy));
+            adopt(temporaryAsset(profile, copy), true);
           })}>{t("reports-duplicate")}</DropdownMenuItem>
           <DropdownMenuItem disabled={busy || !asset?.summary.id || !canSave} onSelect={() => void perform(async () => { const result = await api.listReportVersions(reference); if (alive.current) { setVersions(result.versions); setHistory(!history); } })}>{t("reports-history")}</DropdownMenuItem>
           <DropdownMenuItem disabled={busy || !asset?.summary.id} onSelect={() => select(asset!.summary.id)}>{t("reports-reload-draft")}</DropdownMenuItem>
@@ -209,7 +213,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
       </div>)}</section>}
       {source && <Dialog open onOpenChange={async (open) => {
         if (!open) {
-          if (busy || !await confirmDiscardUnsavedChanges(true)) return;
+          if (busy || !await confirmUnsavedChanges(sourceDirty)) return;
           setSource(null);
         }
       }}>
@@ -218,7 +222,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         <DialogDescription>{t("reports-source-help")}</DialogDescription></DialogHeader>
         <Textarea disabled={busy} aria-label={t("reports-edit-definition")} aria-invalid={!!source.error} aria-describedby={source.error ? "report-source-error" : undefined} className="min-h-[28rem] font-mono text-sm" spellCheck={false} value={source.text} onChange={(event) => setSource({ ...source, text: event.target.value, error: "" })} />
         {source.error && <p id="report-source-error" role="alert" className="text-sm text-destructive">{source.error}</p>}
-        <div className="flex gap-2"><Button disabled={busy} onClick={applySource}>{t("reports-apply-definition")}</Button><Button variant="outline" disabled={busy} onClick={async () => { if (await confirmDiscardUnsavedChanges(true)) setSource(null); }}>{t("reports-discard-source")}</Button></div>
+        <div className="flex gap-2"><Button disabled={busy} onClick={applySource}>{t("reports-apply-definition")}</Button><Button variant="outline" disabled={busy} onClick={async () => { if (await confirmUnsavedChanges(sourceDirty)) setSource(null); }}>{t("reports-discard-source")}</Button></div>
         </DialogContent>
       </Dialog>}
         <SectionSwitcher
