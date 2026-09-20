@@ -200,3 +200,13 @@ test("blueprints require the report-aware version and preserve report definition
   assert.throws(() => parseBlueprintDraft(JSON.stringify({ ...input, version: 2 })));
   assert.throws(() => parseBlueprintDraft(JSON.stringify({ ...input, reports: undefined })));
 });
+
+test("older blueprint versions report the version mismatch before validating their contents", () => {
+  for (const version of [1, 2]) {
+    assert.throws(() => parseBlueprintDraft(JSON.stringify({ format: "komp-ac-profile-blueprint", version })), {
+      message: "blueprint-unsupported-version",
+      cause: { version, supported: 3 },
+    });
+  }
+  assert.throws(() => parseBlueprintDraft(JSON.stringify({ format: "other", version: 2 })), /blueprint-invalid-draft/);
+});

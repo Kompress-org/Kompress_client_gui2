@@ -3067,6 +3067,7 @@ accounting-fx-account-help = For a foreign-currency account, add its decision in
 
 blueprint-review-description = Review the file and import everything now, or open individual tables in Create table to adjust and create them.
 blueprint-invalid-draft = This file is not a supported profile blueprint.
+blueprint-unsupported-version = This profile blueprint uses version { $version }; version { $supported } is required. Export the profile again using the current application.
 blueprint-create-scope = This fills the existing Create table form. Scripts, custom validations, invoice settings and table-family relationships require separate setup.
 blueprint-create-dependencies = Required tables (create these first if missing): { $tables }
 blueprint-created-table = Created: { $table }

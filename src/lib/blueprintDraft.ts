@@ -37,6 +37,9 @@ export function blueprintDocuments(blueprint: any) {
 
 export function parseBlueprintDraft(json: string): any {
   const draft = JSON.parse(json);
+  if (draft?.format === "komp-ac-profile-blueprint" && draft.version !== 3) {
+    throw new Error("blueprint-unsupported-version", { cause: { version: draft.version, supported: 3 } });
+  }
   const documents = blueprintDocuments(draft ?? {});
   if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 3
     || !draft.profile || !Array.isArray(draft.tables)
