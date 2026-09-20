@@ -37,8 +37,13 @@ export function blueprintDocuments(blueprint: any) {
 
 export function parseBlueprintDraft(json: string): any {
   const draft = JSON.parse(json);
-  if (draft?.format === "komp-ac-profile-blueprint" && draft.version !== 3) {
+  if (draft?.format === "komp-ac-profile-blueprint" && ![1, 2, 3].includes(draft.version)) {
     throw new Error("blueprint-unsupported-version", { cause: { version: draft.version, supported: 3 } });
+  }
+  if (draft?.format === "komp-ac-profile-blueprint" && [1, 2].includes(draft.version)) {
+    if (draft.version === 1) migrateVersionOne(draft);
+    if (!("reports" in draft)) draft.reports = [];
+    draft.version = 3;
   }
   const documents = blueprintDocuments(draft ?? {});
   if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 3
@@ -69,6 +74,39 @@ export function parseBlueprintDraft(json: string): any {
     throw new Error("blueprint-invalid-draft");
   }
   return draft;
+}
+
+function migrateVersionOne(draft: any) {
+  const invalid = (detail: string): never => { throw new Error("blueprint-migration-conflict", { cause: detail }); };
+  if (!draft.profile || typeof draft.profile !== "object" || Array.isArray(draft.profile)) invalid("profile");
+  const documentFields = ["templates", "enabled_templates", "invoice_bindings"];
+  if (documentFields.some((key) => key in draft)) {
+    if ("documents_typst" in draft.profile) invalid("profile.documents_typst / templates");
+    for (const key of documentFields) if (!Array.isArray(draft[key])) invalid(key);
+    const templates = draft.templates.map((template: any) => {
+      if (!template || typeof template !== "object" || Array.isArray(template)) return invalid("templates");
+      const migrated = { ...template };
+      if ("compiler_version" in migrated) {
+        if ("renderer_version" in migrated && migrated.renderer_version !== migrated.compiler_version) invalid("templates.compiler_version / renderer_version");
+        migrated.renderer_version = migrated.compiler_version;
+        delete migrated.compiler_version;
+      }
+      return migrated;
+    });
+    const invoice_bindings = draft.invoice_bindings.map((binding: any) => {
+      if (!binding || typeof binding !== "object" || Array.isArray(binding)) return invalid("invoice_bindings");
+      return "source_global" in binding ? binding : { ...binding, source_global: false };
+    });
+    draft.profile.documents_typst = { templates, enabled_templates: draft.enabled_templates, invoice_bindings };
+    for (const key of documentFields) delete draft[key];
+  }
+  if (!("modules" in draft)) {
+    draft.modules = [];
+    if ("accounting_currency" in draft.profile) draft.modules.push("accounting");
+    if (["enabled_rate_sources", "foreign_currency_sources", "foreign_currency_defaults"].some((key) => key in draft.profile)) draft.modules.push("exchange_rates");
+    for (const module of ["documents_typst", "documents_text"]) if (module in draft.profile) draft.modules.push(module);
+  }
+  if (!("module_tables" in draft)) draft.module_tables = [];
 }
 
 export function blueprintTableDependencies(table: any, available: BlueprintCreatedTable[] = []): string[] {

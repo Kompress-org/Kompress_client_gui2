@@ -124,7 +124,7 @@ test("parsing rejects unsupported versions, malformed references and inconsisten
   assert.deepEqual(parseBlueprintDraft(JSON.stringify(valid)), valid);
   const inconsistent = structuredClone(valid);
   inconsistent.tables[0].columns_json[0].name = "Other";
-  for (const value of [null, {}, { ...valid, version: 1 }, inconsistent, { ...valid, tables: [null] }, blueprint([table("notes", [], { links: [null] })])]) {
+  for (const value of [null, {}, { ...valid, version: 4 }, inconsistent, { ...valid, tables: [null] }, blueprint([table("notes", [], { links: [null] })])]) {
     assert.throws(() => parseBlueprintDraft(JSON.stringify(value)));
   }
 });
@@ -181,32 +181,75 @@ test("malformed additional blueprint contents are rejected before preview", () =
 
 
 test("version two preserves module settings and nested document contracts", () => {
-  const input = { ...blueprint([]), modules: ["documents_text"],
+  const input = { ...blueprint([]), version: 2, modules: ["documents_text"],
     module_tables: [{ module: "documents_text", table: "enabled_document_templates", columns: [], row_display_override: null, validations: [], scripts: [] }],
     profile: { documents_text: { templates: [], enabled_templates: [], invoice_bindings: [] } },
   };
-  assert.deepEqual(parseBlueprintDraft(JSON.stringify(input)), input);
+  assert.deepEqual(parseBlueprintDraft(JSON.stringify(input)), { ...input, version: 3 });
   const missing = { ...input } as any;
   delete missing.module_tables;
   assert.throws(() => parseBlueprintDraft(JSON.stringify(missing)), /blueprint-invalid-draft/);
 });
 
 
-test("blueprints require the report-aware version and preserve report definitions", () => {
+test("current blueprints require reports and legacy migrations preserve supplied reports", () => {
   const draft = blueprint([]);
   const report = { id: "report-id", definition: { schema_version: 1, content: { Dataset: { title: "Sales", sql: "SELECT 1" } } } };
   const input = { ...draft, reports: [report] };
   assert.deepEqual(parseBlueprintDraft(JSON.stringify(input)).reports, [report]);
-  assert.throws(() => parseBlueprintDraft(JSON.stringify({ ...input, version: 2 })));
+  assert.deepEqual(parseBlueprintDraft(JSON.stringify({ ...input, version: 2 })), input);
   assert.throws(() => parseBlueprintDraft(JSON.stringify({ ...input, reports: undefined })));
 });
 
-test("older blueprint versions report the version mismatch before validating their contents", () => {
-  for (const version of [1, 2]) {
+test("unknown blueprint versions report the version mismatch before validating their contents", () => {
+  for (const version of [0, 4, "2"]) {
     assert.throws(() => parseBlueprintDraft(JSON.stringify({ format: "komp-ac-profile-blueprint", version })), {
       message: "blueprint-unsupported-version",
       cause: { version, supported: 3 },
     });
   }
   assert.throws(() => parseBlueprintDraft(JSON.stringify({ format: "other", version: 2 })), /blueprint-invalid-draft/);
+});
+
+test("version two adds only missing reports and keeps all original contents", () => {
+  const current = blueprint([table("notes", [column("1", "Note")], { scripts: [{ target_column: "1", script: "(+ 1 2)" }] })]);
+  const { reports, ...legacy } = { ...current, version: 2 };
+  assert.deepEqual(parseBlueprintDraft(JSON.stringify(legacy)), current);
+  assert.equal("reports" in legacy, false);
+  assert.throws(() => parseBlueprintDraft(JSON.stringify({ ...legacy, reports: null })), /blueprint-invalid-draft/);
+});
+
+test("version one moves legacy Typst documents without losing source, bindings or settings", () => {
+  const template = { name: "Invoice", input_table_name: "invoices", source_code: "Invoice source", source_sha256: "checksum", compiler_version: "0.13.1" };
+  const enabled = { template_name: "Invoice", root_table: "invoices", input_table_name: "invoices" };
+  const binding = { template_name: "Invoice", field_path: "amount", table: "invoices", column: "1" };
+  const legacy = {
+    format: "komp-ac-profile-blueprint", version: 1,
+    profile: { accounting_currency: "EUR", enabled_rate_sources: ["ecb"], foreign_currency_sources: [], foreign_currency_defaults: [] },
+    tables: [table("invoices", [column("1", "Amount", "MONEY")])],
+    templates: [template], enabled_templates: [enabled], invoice_bindings: [binding],
+  };
+  const migrated = parseBlueprintDraft(JSON.stringify(legacy));
+  const { compiler_version, ...unchanged } = template;
+  assert.deepEqual(migrated, {
+    format: legacy.format, version: 3, tables: legacy.tables,
+    profile: { ...legacy.profile, documents_typst: {
+      templates: [{ ...unchanged, renderer_version: compiler_version }],
+      enabled_templates: [enabled], invoice_bindings: [{ ...binding, source_global: false }],
+    } },
+    modules: ["accounting", "exchange_rates", "documents_typst"], module_tables: [], reports: [],
+  });
+  assert.deepEqual(parseBlueprintDraft(JSON.stringify(migrated)), migrated);
+  assert.equal(legacy.version, 1);
+  assert.equal(legacy.templates[0].compiler_version, "0.13.1");
+  assert.throws(() => parseBlueprintDraft(JSON.stringify({ ...legacy, profile: { ...legacy.profile, documents_typst: {} } })), /blueprint-migration-conflict/);
+  assert.throws(() => parseBlueprintDraft(JSON.stringify({ ...legacy, templates: [{ ...template, renderer_version: "different" }] })), /blueprint-migration-conflict/);
+});
+
+test("version one with module contracts preserves explicit module selection and rejects malformed fields", () => {
+  const { module_tables, reports, ...legacy } = { ...blueprint([]), version: 1 };
+  assert.deepEqual(parseBlueprintDraft(JSON.stringify(legacy)), blueprint([]));
+  for (const invalid of [{ ...legacy, modules: null }, { ...legacy, module_tables: null }, { ...legacy, reports: null }]) {
+    assert.throws(() => parseBlueprintDraft(JSON.stringify(invalid)), /blueprint-invalid-draft/);
+  }
 });

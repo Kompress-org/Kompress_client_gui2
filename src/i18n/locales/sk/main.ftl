@@ -3083,7 +3083,8 @@ accounting-fx-account-help = Pre účet v cudzej mene pridajte nastavenie do cur
 
 blueprint-review-description = Skontrolujte súbor a importujte všetko teraz alebo otvorte jednotlivé tabuľky vo formulári Vytvoriť tabuľku, upravte ich a vytvorte.
 blueprint-invalid-draft = Tento súbor nie je podporovaný plán profilu.
-blueprint-unsupported-version = Tento plán profilu používa verziu { $version }; vyžaduje sa verzia { $supported }. Exportujte profil znova pomocou aktuálnej aplikácie.
+blueprint-unsupported-version = Tento plán profilu používa verziu { $version }. Táto aplikácia podporuje verzie 1 až { $supported }. Uchovajte pôvodný súbor a použite aplikáciu, ktorá podporuje jeho formát.
+blueprint-migration-conflict = Tento plán vyžaduje pomoc s prevodom: { $detail }. Pôvodný súbor nebol zmenený. Pred importom vyriešte toto pole.
 blueprint-create-scope = Vyplní sa existujúci formulár Vytvoriť tabuľku. Skripty, vlastné validácie, nastavenia faktúr a vzťahy rodín tabuliek vyžadujú samostatné nastavenie.
 blueprint-create-dependencies = Požadované tabuľky (ak chýbajú, vytvorte ich najprv): { $tables }
 blueprint-created-table = Vytvorené: { $table }

@@ -1512,6 +1512,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       await api.logBlueprintImportStage("failed");
       setBlueprintImportError(error instanceof Error && error.message === "blueprint-unsupported-version"
         ? tr("blueprint-unsupported-version", { version: String((error.cause as { version: unknown }).version ?? "?"), supported: 3 })
+        : error instanceof Error && error.message === "blueprint-migration-conflict" ? tr("blueprint-migration-conflict", { detail: String(error.cause) })
         : error instanceof Error && error.message === "blueprint-invalid-draft" ? tr("blueprint-invalid-draft") : blueprintErrorMessage(error));
     } finally {
       setBusy(false);

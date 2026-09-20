@@ -3,6 +3,11 @@
 - Do not run checks, type-checkers, linters, or builds in this repository.
 - Run a test only when it is genuinely necessary for the requested change; think twice before running it and prefer the narrowest relevant test.
 
+## Blueprint compatibility
+
+- Preserve existing profile blueprints across format changes. Follow [docs/blueprint-compatibility.md](docs/blueprint-compatibility.md); a new format version must not by itself invalidate older blueprints.
+- Migrate unambiguous legacy fields without losing contents or rewriting source files. When migration is ambiguous, identify the specific issue and provide a transition path instead of silently dropping data.
+
 ## Temporal data
 
 - Follow [docs/temporal-data.md](docs/temporal-data.md) when adding or changing temporal fields.
