@@ -726,7 +726,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             )}
           </div>
           {pendingType === "from" && (
-            <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
+            <div className="rounded-lg border border-primary/30 bg-primary-surface px-4 py-3">
               <p className="text-sm font-medium">{tr("builder-from-summary")}</p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {pendingProjectionSummary}

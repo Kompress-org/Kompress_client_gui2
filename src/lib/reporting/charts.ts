@@ -84,12 +84,12 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
   const option: EChartsOption = {
     color: colors, backgroundColor: "transparent", animationDuration: 250,
     textStyle: { color: theme.text, fontFamily: "inherit" },
-    aria: { enabled: true },
+    aria: { enabled: true, decal: { show: true } },
     tooltip: { trigger: "item", renderMode: "richText", confine: true, formatter: tooltip, backgroundColor: theme.background, textStyle: { color: theme.text }, borderColor: theme.grid },
     legend: { show: panel.show_legend, type: "scroll", bottom: 0, textStyle: { color: theme.muted } },
     grid: { top: 24, left: 16, right: 24, bottom: panel.show_legend ? 60 : 32, containLabel: true },
   };
-  const labels = { show: panel.show_labels };
+  const labels = { show: panel.show_labels, color: theme.text, backgroundColor: theme.background, padding: 2 };
   const categories = [...new Set(rows.map((row) => panel.x_field ? category(row, panel.x_field) : ""))];
   const axis = { type: "value" as const, min: panel.axis_min ?? undefined, max: panel.axis_max ?? undefined,
     axisLabel: { color: theme.muted }, splitLine: { lineStyle: { color: theme.grid } } };
@@ -131,7 +131,9 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
           const shared = { name: [group, label(field)].filter(Boolean).join(" · "), data, label: labels, stack: panel.stacked ? "report" : undefined };
           series.push(panel.kind === PanelKind.Bar
             ? { ...shared, type: "bar", barMaxWidth: 48 }
-            : { ...shared, type: "line", showSymbol: rows.length < 80, connectNulls: false, areaStyle: panel.kind === PanelKind.Area ? { opacity: 0.18 } : undefined });
+            : { ...shared, type: "line", symbol: ["circle", "rect", "triangle", "diamond"][series.length % 4],
+                lineStyle: { type: (["solid", "dashed", "dotted"] as const)[series.length % 3] },
+                showSymbol: rows.length < 80, connectNulls: false, areaStyle: panel.kind === PanelKind.Area ? { opacity: 0.18 } : undefined });
         }
       }
       break;
@@ -145,7 +147,7 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
       option.xAxis = { ...axis, name: label(panel.x_field), min: undefined, max: undefined };
       option.yAxis = { ...axis, name: label(measure) };
       for (const field of panel.y_fields) {
-        series.push({ type: "scatter", name: label(field), label: labels,
+        series.push({ type: "scatter", name: label(field), label: labels, symbol: ["circle", "rect", "triangle", "diamond"][series.length % 4],
           data: rows.map((row) => ({ ...point(row, [number(row, panel.x_field), number(row, field)]),
             symbolSize: panel.size_field ? Math.max(4, Math.min(48, Math.sqrt(Math.max(0, number(row, panel.size_field) ?? 0)) * 4)) : 9 })) });
       }

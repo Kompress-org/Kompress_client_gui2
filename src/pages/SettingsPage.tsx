@@ -12,7 +12,7 @@ import { TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
-import { applyResolvedTheme, applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
+import { loadTheme } from "@/lib/theme";
 import { applyTypography } from "@/lib/typography";
 import { getCuratedThemes } from "@/lib/themeCatalog";
 import { ThemePreviewCard } from "@/components/ThemePreviewCard";
@@ -51,17 +51,8 @@ function sameSettings(left: SettingsDraft, right: SettingsDraft) {
     && left.endpoint === right.endpoint;
 }
 
-let themeRequest = 0;
-
 function applyThemeId(theme: string) {
-  const request = ++themeRequest;
-  api.resolveTheme(theme).then((resolved) => {
-    if (request === themeRequest) applyResolvedTheme(resolved);
-  }).catch(() => {
-    if (request !== themeRequest) return;
-    applyTheme(themeFor(theme));
-    document.documentElement.classList.toggle("dark", isDarkTheme(theme));
-  });
+  void loadTheme(theme, api.resolveTheme);
 }
 
 function readSessionDraft(fallback: SettingsDraft): SettingsDraft {
@@ -298,7 +289,7 @@ export default function SettingsPage() {
       },
       cancel: { label: tr("msg-dismiss"), onClick: () => {} },
       classNames: {
-        cancelButton: "bg-warning text-warning-foreground hover:bg-warning/90",
+        cancelButton: "bg-warning text-warning-foreground hover:bg-warning hover:underline",
       },
     });
   }, []);

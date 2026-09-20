@@ -25,8 +25,11 @@ type Props = {
 
 function themeFor(element: HTMLElement): ChartTheme {
   const style = getComputedStyle(element);
+  const colors = Array.from({ length: 6 }, (_, index) => style.getPropertyValue(`--chart-${index + 1}`).trim()
+    .replace(/hsl\((\S+) (\S+) (\S+)\)/, "hsl($1, $2, $3)"));
   return {
     ...defaultChartTheme,
+    colors: colors.every(Boolean) ? colors : defaultChartTheme.colors,
     text: style.color,
     background: style.backgroundColor,
     muted: style.color,

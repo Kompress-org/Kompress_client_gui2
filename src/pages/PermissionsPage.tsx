@@ -79,7 +79,7 @@ function permissionSubjectFromValue(value: string): PermissionSubject | null {
 function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
   const bg = !cell.allowed ? "bg-muted text-muted-foreground opacity-60"
     : cell.direct ? "bg-primary text-primary-foreground"
-    : cell.inherited ? "bg-primary/15 text-primary border border-primary"
+    : cell.inherited ? "bg-primary-surface text-primary border border-primary"
     : "bg-card border";
   return (
     <Toggle
@@ -833,9 +833,9 @@ export default function PermissionsPage() {
               <div
                 aria-live="polite"
                 className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm ${
-                  permissionExplanation.state === "direct" ? "border-success/40 bg-success/10"
-                    : permissionExplanation.state === "inherited" ? "border-primary/40 bg-primary/10"
-                    : permissionExplanation.state === "denied" ? "border-destructive/40 bg-destructive/10"
+                  permissionExplanation.state === "direct" ? "border-success/40 bg-success-surface"
+                    : permissionExplanation.state === "inherited" ? "border-primary/40 bg-primary-surface"
+                    : permissionExplanation.state === "denied" ? "border-destructive/40 bg-destructive-surface"
                     : "bg-muted/50 text-muted-foreground"
                 }`}
               >

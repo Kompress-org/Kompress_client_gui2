@@ -102,10 +102,10 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
       }}
       className={({ isActive }) =>
         cn(
-          "flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-md px-3 text-sm font-medium transition-colors",
+          "flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring",
           isActive
-            ? "bg-primary text-primary-foreground"
-            : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+            ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold shadow-[inset_3px_0_0_currentColor]"
+            : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
           disabled && "pointer-events-none opacity-40",
           collapsed && "justify-center px-2",
         )
@@ -131,7 +131,7 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
           variant="ghost"
           size="icon-xs"
           disabled={disabled}
-          className="h-8 w-8 text-sidebar-foreground/50 opacity-0 hover:bg-sidebar-accent hover:text-sidebar-foreground group-hover:opacity-100 focus-visible:opacity-100"
+          className="h-8 w-8 text-sidebar-muted-foreground opacity-0 hover:bg-sidebar-accent hover:text-sidebar-foreground group-hover:opacity-100 focus-visible:opacity-100"
           aria-label={t("nav-item-settings", { item: label })}
           title={t("nav-item-settings", { item: label })}
           onClick={async () => {
@@ -190,7 +190,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
   return (
     <aside
       className={cn(
-        "flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-r bg-sidebar text-sidebar-foreground",
+        "flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground",
         variant === "desktop"
           ? "hidden w-[var(--sidebar-expanded-width)] max-w-[50vw] md:flex"
           : "w-full max-w-none"
@@ -230,7 +230,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
               variant="ghost"
               size="sm"
               onClick={toggleMoreOpen}
-              className="h-7 w-full justify-start px-3 py-0 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+              className="h-7 w-full justify-start px-3 py-0 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
             >
               <Ellipsis />
               {" "}
@@ -248,7 +248,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           {visibleAccountant.length > 0 && (
             <>
               <Separator className="my-1 bg-sidebar-border" />
-              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
+              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted-foreground">
                 {t("nav-data-reports")}
               </div>
               <nav className="space-y-0.5">
@@ -260,7 +260,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           {visibleAdmin.length > 0 && (
             <>
               <Separator className="my-1 bg-sidebar-border" />
-              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
+              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted-foreground">
                 {t("nav-management")}
               </div>
               <nav className="space-y-0.5">

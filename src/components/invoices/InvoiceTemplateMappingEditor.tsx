@@ -315,7 +315,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                       event.dataTransfer.setData("application/x-komp-ac-invoice-column", JSON.stringify(source));
                     }}
                     onDragEnd={() => setDraggedSource(null)}
-                    className={`${mappingStyles.sourceRow} ${selected ? "border-primary bg-primary/10" : used ? "border-success/60 bg-success/5" : "hover:bg-muted"}`}
+                    className={`${mappingStyles.sourceRow} ${selected ? "border-primary bg-primary-surface" : used ? "border-success/60 bg-success-surface" : "hover:bg-muted"}`}
                   >
                     <code className="min-w-0 flex-1 truncate text-xs" title={column.name}>{column.name}</code>
                     <small className="max-w-[35%] truncate text-muted-foreground">{column.fieldType}</small>

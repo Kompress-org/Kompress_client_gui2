@@ -633,14 +633,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       {error && (<ErrorAlert>{error}</ErrorAlert>
       )}
       {(!canInsert || !canUpdate) && (
-        <div className="border-b bg-warning/10 px-3 py-2 text-xs text-warning-text">
+        <div className="border-b bg-warning-surface px-3 py-2 text-xs text-warning-text">
           {[!canInsert ? tr("record-permission-insert-required") : "", !canUpdate ? tr("record-permission-update-required") : ""].filter(Boolean).join(
             " "
           )}
         </div>
       )}
       {selectedError && (
-        <div className="border-b bg-warning/10 px-3 py-2 text-xs text-warning-text">
+        <div className="border-b bg-warning-surface px-3 py-2 text-xs text-warning-text">
           {tr("record-grid-row-error", { row: selectedRow?.__id || tr("record-state-new"), message: selectedError })}
         </div>
       )}

@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { api } from "@/api/tauri";
-import { applyResolvedTheme, applyTheme, themeFor } from "@/lib/theme";
+import { loadTheme } from "@/lib/theme";
 import { themeFromSettings } from "@/lib/settings/config";
 import { configureKeybindings } from "@/lib/keybindings";
 
@@ -16,9 +16,7 @@ export function useBootstrap() {
     api.getSettings().then((s) => {
       configureDateOrder(s.i18n.date_order);
       const theme = themeFromSettings(s);
-      applyTheme(themeFor(theme));
-      document.documentElement.classList.toggle("dark", theme.toLowerCase().includes("dark") || theme.toLowerCase().includes("mocha") || theme.toLowerCase().includes("night"));
-      api.resolveTheme(theme).then(applyResolvedTheme).catch(() => {});
+      void loadTheme(theme, api.resolveTheme);
       configureKeybindings(s.keybindings);
     }).catch(() => {});
 

@@ -1657,7 +1657,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       )}
                     </div>
                     {newType === "from" && (
-                      <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
+                      <div className="rounded-lg border border-primary/30 bg-primary-surface px-4 py-3">
                         <p className="text-sm font-medium">{tr("builder-from-summary")}</p>
                         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                           {newProjectionSummary}
@@ -3215,7 +3215,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         )}
       >
         {copySuccess?.warnings && (
-            <Alert className="border-warning/50 bg-warning/5">
+            <Alert className="border-warning/50 bg-warning-surface">
               <ShieldAlert className="h-4 w-4 text-warning-text" />
               <AlertDescription>
                 <span className="mb-1 block font-medium text-foreground">

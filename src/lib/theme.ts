@@ -1,8 +1,9 @@
+import { accessiblePalette, paletteIsDark } from "./themeContrast.ts";
+
 export type ThemeVars = Record<string, string>;
 
 export function isDarkTheme(id: string): boolean {
-  const n = id.toLowerCase();
-  return n.includes("dark") || n.includes("mocha") || n.includes("night") || n.includes("tokyo") || n.includes("nord") || n.includes("everforest") || n.includes("kanagawa") || n.includes("gruvbox_dark");
+  return paletteIsDark(themeFor(id));
 }
 
 // Port of `gui/theme.slint:6 Palette` + `ThemeManager` projection.
@@ -27,19 +28,40 @@ export const paletteDefaults: ThemeVars = {
 
 export function applyTheme(vars: ThemeVars) {
   const root = document.documentElement;
-  for (const key of ["--success", "--warning", "--destructive"]) {
-    if (!(key in vars)) root.style.removeProperty(key);
-  }
-  for (const name of ["keyword", "string", "number", "constant", "function", "variable", "type", "comment", "operator"]) {
-    const key = `--syntax-${name}`;
-    if (!(key in vars)) root.style.removeProperty(key);
-  }
-  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, `hsl(${v})`);
+  const palette = accessiblePalette(vars);
+  for (const [k, v] of Object.entries(palette)) root.style.setProperty(k, `hsl(${v})`);
+  const dark = paletteIsDark(palette);
+  root.classList.toggle("dark", dark);
+  root.style.colorScheme = dark ? "dark" : "light";
 }
 
-export function applyResolvedTheme(theme: { variables: ThemeVars; dark: boolean }) {
+export function applyResolvedTheme(theme: { name?: string; variables: ThemeVars; dark: boolean }) {
   applyTheme(theme.variables);
-  document.documentElement.classList.toggle("dark", theme.dark);
+  if (theme.name) {
+    try { localStorage.setItem("app:resolved-theme", JSON.stringify(theme)); } catch {}
+  }
+}
+
+export function applyCachedTheme(name: string) {
+  try {
+    const cached = JSON.parse(localStorage.getItem("app:resolved-theme") ?? "null");
+    if (cached?.name === name && cached.variables) {
+      applyResolvedTheme(cached);
+      return;
+    }
+  } catch {}
+  applyTheme(themeFor(name));
+}
+
+let themeRequest = 0;
+
+export async function loadTheme(name: string, resolve: (name: string) => Promise<{ name: string; variables: ThemeVars; dark: boolean }>) {
+  const request = ++themeRequest;
+  applyCachedTheme(name);
+  try {
+    const resolved = await resolve(name);
+    if (request === themeRequest) applyResolvedTheme(resolved);
+  } catch {}
 }
 
 // Map common theme names (ayu, catppuccin, gruvbox, etc.) to CSS var overrides.
@@ -47,6 +69,15 @@ export function applyResolvedTheme(theme: { variables: ThemeVars; dark: boolean 
 // shell never flashes before the Tauri `get_settings` response arrives.
 export function themeFor(name: string): ThemeVars {
   const n = name.toLowerCase();
+  if (n.startsWith("modus_")) {
+    const dark = n.includes("vivendi");
+    return {
+      "--background": dark ? "0 0% 0%" : "0 0% 100%",
+      "--foreground": dark ? "0 0% 100%" : "0 0% 0%",
+      "--muted": dark ? "0 0% 12%" : "0 0% 94%",
+      "--primary": dark ? "210 100% 75%" : "220 100% 35%",
+    };
+  }
   // Keep helix/ayu-style names giving distinct yet readable palettes.
   // Fallback is still light; every branch also sets sidebar so shell never mismatches.
   if (n.includes("tokyo") || n.includes("night")) {

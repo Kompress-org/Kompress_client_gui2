@@ -152,6 +152,8 @@ h1 > svg {
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-surface: var(--primary-surface);
+  --color-primary-surface-foreground: var(--primary-surface-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -167,6 +169,7 @@ h1 > svg {
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
@@ -175,11 +178,15 @@ h1 > svg {
   --color-sidebar-ring: var(--sidebar-ring);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-success-surface: var(--success-surface);
+  --color-success-surface-foreground: var(--success-surface-foreground);
   --color-overlay: var(--overlay);
   --color-warning-text: var(--warning-text);
   --color-success-text: var(--success-text);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-warning-surface: var(--warning-surface);
+  --color-warning-surface-foreground: var(--warning-surface-foreground);
 }
 
 @layer base {
@@ -256,7 +263,7 @@ html {
 
 .record-grid-cell-dirty {
   box-shadow: inset 3px 0 0 var(--warning);
-  background: color-mix(in srgb, var(--warning) 7%, transparent);
+  background: var(--warning-surface);
 }
 
 .record-grid-cell-invalid,
@@ -265,7 +272,7 @@ html {
 }
 
 .record-grid-row-opened .ag-cell {
-  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  background: var(--primary-surface);
 }
 
 .record-grid-row-opened .ag-cell:first-child {
@@ -345,7 +352,7 @@ html {
 }
 
 .record-field-row[data-active="true"] .record-field-value {
-  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  background: var(--primary-surface);
   box-shadow: inset 3px 0 0 var(--primary);
 }
 
@@ -365,7 +372,7 @@ html {
 }
 
 .record-field-value input[data-slot="input"]::placeholder {
-  color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+  color: var(--muted-foreground);
   font-weight: 400;
   opacity: 1;
 }
@@ -437,4 +444,18 @@ html {
 
 .refresh-icon-spin {
   animation: refresh-icon-half-turn 400ms linear infinite;
+}
+
+::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+:where(aside) {
+  --ring: var(--sidebar-ring);
 }

@@ -11,7 +11,7 @@ import { AdminBreadcrumbs } from "@/components/layout/AdminBreadcrumbs";
 import { CommandPalette } from "@/components/CommandPalette";
 import { api, authRecoveryEvent, type AuthRecoveryDetail, type AuthSession } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
-import { applyResolvedTheme, applyTheme, isDarkTheme, themeFor } from "@/lib/theme";
+import { loadTheme } from "@/lib/theme";
 import { applyTypography, typographyFromSettings } from "@/lib/typography";
 import { themeFromSettings } from "@/lib/settings/config";
 import { configureKeybindings } from "@/lib/keybindings";
@@ -102,7 +102,7 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
   if (!check(auth.permissions)) {
     return (
       <div className="space-y-4">
-        <div className="rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm">
+        <div className="rounded-lg border border-warning/30 bg-warning-surface p-4 text-sm">
           <div className="font-semibold">{t("app-access-denied")}</div>
           <div className="text-muted-foreground">{t("app-access-denied-help")}</div>
           <div className="pt-2 text-xs font-mono text-muted-foreground">
@@ -209,9 +209,7 @@ export default function App() {
       configureDateOrder(s.i18n.date_order);
       const theme = themeFromSettings(s);
       try { localStorage.setItem("app:theme", theme); } catch {}
-      applyTheme(themeFor(theme));
-      document.documentElement.classList.toggle("dark", isDarkTheme(theme));
-      api.resolveTheme(theme).then(applyResolvedTheme).catch(() => {});
+      void loadTheme(theme, api.resolveTheme);
       configureKeybindings(s.keybindings);
       applyTypography(typographyFromSettings(s));
       setLanguage(s?.i18n?.language);

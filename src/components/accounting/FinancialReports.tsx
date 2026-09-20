@@ -242,7 +242,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     </ErrorAlert>}
     {(previewLoading || operation) && <LoadingStatus className="py-6" label={t(saving ? "financial-saving" : "financial-loading")} />}
 
-    {screen === "saved" && saved && <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-4">
+    {screen === "saved" && saved && <div className="space-y-2 rounded-lg border border-primary/30 bg-primary-surface p-4">
       <div className="flex flex-wrap items-center gap-2"><Badge>{t("financial-saved-title")} #{saved.id}</Badge><span className="text-sm">{t("financial-saved-by", { date: formatTemporal(saved.created_at), user: saved.created_by_user_id })}</span></div>
       <p className={uiText.help}>{t(saved.period_state === SavedPeriodState.Same ? "financial-saved-unchanged" : saved.period_state === SavedPeriodState.Changed ? "financial-saved-changed" : "financial-saved-removed")}</p>
       <p className={uiText.help}>{t(saved.report.source.basis === ReportBasis.BeforeClosing ? "financial-before-closing" : "financial-posted-only")}</p>

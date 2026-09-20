@@ -34,7 +34,7 @@ export function FeedbackAlert({
   return (
     <Alert
       variant={tone === "error" ? "destructive" : "default"}
-      className={cn(tone === "warning" && "border-warning/50 bg-warning/5", className)}
+      className={cn(tone === "warning" && "border-warning/50 bg-warning-surface", className)}
       inline={inline}
     >
       {icon && <Icon aria-hidden />}

@@ -1,5 +1,6 @@
 import { translate as tr } from "@/i18n";
 import { themeFor } from "./theme";
+import { accessiblePalette } from "./themeContrast";
 
 export type ThemeMeta = {
   id: string;
@@ -16,7 +17,7 @@ type ThemeDefinition = Omit<ThemeMeta, "label" | "blurb"> & {
 };
 
 function swatchesFor(id: string) {
-  const v = themeFor(id);
+  const v = accessiblePalette(themeFor(id));
   return {
     bg: v["--background"] ?? "0 0% 100%",
     fg: v["--foreground"] ?? "222 47% 11%",
@@ -57,6 +58,6 @@ export function themeGroup(id: string): "light" | "dark" {
   const hit = CURATED_THEME_DEFINITIONS.find((theme) => theme.id === id);
   if (hit) return hit.group;
   const n = id.toLowerCase();
-  if (n.includes("light") || n.includes("latte") || n.includes("day")) return "light";
+  if (n.includes("light") || n.includes("latte") || n.includes("day") || n.includes("operandi")) return "light";
   return "dark";
 }

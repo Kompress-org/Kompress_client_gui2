@@ -17,10 +17,10 @@ function bufferLabel(buffer: RecordBuffer): string {
 }
 
 function tabClass(active: boolean, status: RecordTabStatus): string {
-  if (status === "error") return "border-destructive/30 bg-destructive/10 text-destructive";
-  if (status === "dirty") return "border-warning/30 bg-warning/15 text-warning-text";
+  if (status === "error") return "border-destructive/30 bg-destructive-surface text-destructive";
+  if (status === "dirty") return "border-warning/30 bg-warning-surface text-warning-text";
   return active
-    ? "border-primary/30 bg-primary/10 text-foreground"
+    ? "border-primary/30 bg-primary-surface text-foreground"
     : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground";
 }
 

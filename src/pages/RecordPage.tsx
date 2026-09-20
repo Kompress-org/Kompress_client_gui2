@@ -1852,7 +1852,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       )}
 
       {!viewingArchived && (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) && (
-        <Alert className="border-warning/30 bg-warning/10">
+        <Alert className="border-warning/30 bg-warning-surface">
           <AlertDescription className="text-xs">
             {form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required")}
           </AlertDescription>
@@ -1862,7 +1862,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       {newerLinkedValues(form).map((link) => (
         <section
           key={link.linkColumn}
-          className="rounded-lg border border-warning/30 bg-warning/5 p-3 space-y-2"
+          className="rounded-lg border border-warning/30 bg-warning-surface p-3 space-y-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>
@@ -2040,7 +2040,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       )}
 
       {conflictReady && !viewingArchived && (
-        <Alert className="flex flex-wrap items-center justify-between gap-2 border-warning/30 bg-warning/10 py-2">
+        <Alert className="flex flex-wrap items-center justify-between gap-2 border-warning/30 bg-warning-surface py-2">
           <div className="text-xs">
             <AlertTitle className="text-xs">{tr("gui-draft-rebased")}</AlertTitle>
             <AlertDescription className="text-xs text-warning-text">
@@ -2103,7 +2103,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         </Alert>
       )}
       {confirmArchive && !viewingArchived && (
-        <Alert className="flex flex-wrap items-center justify-between gap-2 border-warning/30 bg-warning/10 py-2">
+        <Alert className="flex flex-wrap items-center justify-between gap-2 border-warning/30 bg-warning-surface py-2">
           <div className="text-xs">
             <AlertTitle className="text-xs">{tr("msg-archive-version")}{recordId}?</AlertTitle>
             <AlertDescription className="text-xs text-warning-text">
@@ -2644,7 +2644,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       </Dialog>
 
       {viewingArchived && (
-        <Alert className="border-warning/30 bg-warning/10">
+        <Alert className="border-warning/30 bg-warning-surface">
           <AlertDescription className="text-xs">{tr("gui-archived-version-read-only")}</AlertDescription>
         </Alert>
       )}

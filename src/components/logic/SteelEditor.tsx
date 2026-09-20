@@ -52,15 +52,15 @@ const theme = EditorView.theme({
   ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--muted) 40%, transparent)" },
   "&.cm-focused": { outline: "none" },
   ".cm-panels": { backgroundColor: "var(--muted)", color: "var(--foreground)" },
-  ".cm-searchMatch": { backgroundColor: "color-mix(in srgb, var(--primary) 20%, transparent)", outline: "1px solid var(--primary)" },
-  ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "color-mix(in srgb, var(--primary) 35%, transparent)" },
+  ".cm-searchMatch": { backgroundColor: "var(--accent)", outline: "1px solid var(--primary)" },
+  ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--accent)" },
   "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)", outline: "1px solid var(--ring)" },
   "&.cm-focused .cm-nonmatchingBracket": { color: "var(--destructive-surface-foreground)" },
-  ".cm-content ::selection": { backgroundColor: "color-mix(in srgb, var(--primary) 25%, transparent)" },
+  ".cm-content ::selection": { backgroundColor: "var(--accent)" },
   ".cm-cursor": { borderLeftColor: "var(--foreground)" },
   ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)" },
   ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)" },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "color-mix(in srgb, var(--primary) 25%, transparent)" },
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--accent)" },
 });
 
 export function SteelEditor(props: SteelEditorProps) {
