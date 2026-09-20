@@ -124,7 +124,7 @@ const lightGridTheme = themeQuartz.withParams({
   headerTextColor: "var(--foreground)",
   oddRowBackgroundColor: "var(--card)",
   rowBorder: { color: "var(--border)" },
-  selectedRowBackgroundColor: "var(--accent)",
+  selectedRowBackgroundColor: "var(--primary-surface)",
   wrapperBorderRadius: 0,
 });
 
@@ -142,7 +142,7 @@ const darkGridTheme = themeQuartz.withParams({
   headerTextColor: "var(--foreground)",
   oddRowBackgroundColor: "var(--card)",
   rowBorder: { color: "var(--border)" },
-  selectedRowBackgroundColor: "var(--accent)",
+  selectedRowBackgroundColor: "var(--primary-surface)",
   wrapperBorderRadius: 0,
 });
 

@@ -118,7 +118,7 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
               </button>
               <button
                 type="button"
-                className="mx-1 rounded-sm p-1 opacity-40 group-hover:opacity-70 focus-visible:opacity-100 focus-visible:outline-current hover:opacity-100 disabled:cursor-wait [@media(pointer:coarse)]:opacity-70"
+                className="mx-1 rounded-sm p-1 opacity-100 hover:outline hover:outline-1 hover:outline-current focus-visible:outline-current disabled:cursor-wait disabled:opacity-50"
                 disabled={!recordTabCanClose(buffer)}
                 aria-label={tr("record-buffer-close", { record: bufferLabel(buffer) })}
                 onClick={() => closeBuffer(buffer)}

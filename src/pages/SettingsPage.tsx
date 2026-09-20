@@ -517,7 +517,6 @@ export default function SettingsPage() {
                     id={theme.id}
                     label={theme.label}
                     blurb={theme.blurb}
-                    swatches={theme.swatches}
                     selected={saved.theme === theme.id}
                     active={draft.theme === theme.id}
                     onSelect={() => previewTheme(theme.id)}

@@ -1,4 +1,7 @@
 import { translate as tr } from "@/i18n";
+import { useEffect, useState } from "react";
+import { api } from "@/api/tauri";
+import { themeSwatches, type ThemeSwatches } from "@/lib/theme";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -10,7 +13,6 @@ export function ThemePreviewCard({
   selected,
   active,
   onSelect,
-  swatches,
 }: {
   id: string;
   label: string;
@@ -18,8 +20,21 @@ export function ThemePreviewCard({
   selected: boolean;
   active: boolean;
   onSelect: () => void;
-  swatches: { bg: string; fg: string; primary: string; muted: string };
 }) {
+  const [preview, setPreview] = useState<
+    { id: string; status: "loading" | "error" } | { id: string; status: "ready"; swatches: ThemeSwatches }
+  >({ id, status: "loading" });
+  useEffect(() => {
+    let cancelled = false;
+    setPreview({ id, status: "loading" });
+    api.resolveTheme(id).then((theme) => {
+      if (!cancelled) setPreview({ id, status: "ready", swatches: themeSwatches(theme.variables) });
+    }).catch(() => {
+      if (!cancelled) setPreview({ id, status: "error" });
+    });
+    return () => { cancelled = true; };
+  }, [id]);
+  const swatches = preview.id === id && preview.status === "ready" ? preview.swatches : null;
   return (
     <Button
       type="button"
@@ -46,7 +61,7 @@ export function ThemePreviewCard({
         )}
         {active && <Check className="text-primary shrink-0" />}
       </div>
-      <div className="flex gap-1">
+      {swatches ? <div className="flex gap-1">
         <span
           className="h-6 flex-1 rounded"
           style={{ background: `hsl(${swatches.bg})`, border: "1px solid var(--border)" }}
@@ -58,7 +73,9 @@ export function ThemePreviewCard({
           style={{ background: `hsl(${swatches.fg})` }}
           title={tr("gui-foreground")}
         />
-      </div>
+      </div> : <span className="flex h-6 items-center text-xs text-muted-foreground" role="status">
+        {tr(preview.id === id && preview.status === "error" ? "theme-preview-unavailable" : "common-loading")}
+      </span>}
       <span className="min-w-0 whitespace-normal break-words text-xs text-muted-foreground">{blurb}</span>
       <span className="min-w-0 whitespace-normal break-all text-[0.625rem] font-mono text-muted-foreground">
         {id}

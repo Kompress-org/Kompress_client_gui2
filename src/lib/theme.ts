@@ -1,6 +1,12 @@
 import { accessiblePalette, paletteIsDark } from "./themeContrast.ts";
 
 export type ThemeVars = Record<string, string>;
+export type ThemeSwatches = { bg: string; fg: string; primary: string; muted: string };
+
+export function themeSwatches(variables: ThemeVars): ThemeSwatches {
+  const palette = accessiblePalette(variables);
+  return { bg: palette["--background"], fg: palette["--foreground"], primary: palette["--primary"], muted: palette["--muted"] };
+}
 
 export function isDarkTheme(id: string): boolean {
   return paletteIsDark(themeFor(id));

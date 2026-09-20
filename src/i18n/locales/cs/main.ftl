@@ -22,6 +22,7 @@ permission-object-unavailable = Tento objekt nelze zkontrolovat ani k němu udě
 command-palette-title = Paleta příkazů
 command-palette-description = Vyhledejte příkaz, který chcete spustit…
 theme-preview = Náhled motivu { $theme }
+theme-preview-unavailable = Náhled motivu není dostupný
 theme-keep-preview = Ponechat tento motiv?
 theme-keep-preview-description = Používáte náhled motivu { $theme }. Uložte ho, aby se použil i při dalším otevření aplikace.
 theme-keep-preview-action = Ponechat motiv

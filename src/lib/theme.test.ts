@@ -1,12 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { accessiblePalette, contrastRatio, paletteIsDark } from "./themeContrast.ts";
-import { applyTheme, isDarkTheme, loadTheme, themeFor } from "./theme.ts";
+import { applyTheme, isDarkTheme, loadTheme, themeFor, themeSwatches } from "./theme.ts";
 
 function assertPair(palette: Record<string, string>, foreground: string, background: string, minimum = 4.5) {
   const contrast = contrastRatio(palette[foreground], palette[background]);
   assert.ok(contrast >= minimum - 0.0001, `${foreground} on ${background}: ${contrast} < ${minimum}`);
 }
+
+test("state markers remain visible when normal, hover and selected surfaces coincide", () => {
+  for (const lightness of [0, 25, 50, 75, 100]) {
+    const surface = `0 0% ${lightness}%`;
+    const palette = accessiblePalette({ "--background": surface, "--card": surface, "--popover": surface, "--muted": surface, "--primary": surface });
+    for (const background of ["--background", "--card", "--popover", "--accent", "--primary-surface"]) {
+      assertPair(palette, "--primary", background, 3);
+      assertPair(palette, "--border", background, 3);
+      assertPair(palette, "--ring", background, 3);
+    }
+    assertPair(palette, "--primary-foreground", "--primary");
+  }
+});
+
+test("resolved preview swatches use supplied theme colors rather than name-based defaults", () => {
+  const variables = { "--background": "300 10% 5%", "--foreground": "60 10% 95%", "--primary": "45 95% 80%", "--muted": "300 10% 10%" };
+  const swatches = themeSwatches(variables);
+  assert.equal(contrastRatio(swatches.bg, variables["--background"]), 1);
+  assert.equal(contrastRatio(swatches.primary, variables["--primary"]), 1);
+  assert.notDeepEqual(swatches, themeSwatches(themeFor("ayu_dark")));
+  assert.ok(contrastRatio(swatches.fg, swatches.bg) >= 7);
+  assert.ok(contrastRatio(swatches.primary, swatches.muted) >= 4.5);
+});
 
 test("contrast calculation matches reference black, white and middle gray pairs", () => {
   assert.equal(contrastRatio("0 0% 0%", "0 0% 100%"), 21);

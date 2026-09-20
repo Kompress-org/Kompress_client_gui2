@@ -171,8 +171,12 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
       option.xAxis = categoryAxis;
       option.yAxis = { ...categoryAxis, data: groups };
       option.legend = { show: false };
-      option.visualMap = { min, max: max === min ? min + 1 : max, calculable: true, orient: "horizontal", bottom: 0, textStyle: { color: theme.muted } };
-      series.push({ type: "heatmap", data, label: labels });
+      option.visualMap = { min, max: max === min ? min + 1 : max, calculable: true, orient: "horizontal", bottom: 0,
+        textStyle: { color: theme.text }, inRange: { color: [theme.background, theme.text] },
+        outOfRange: { color: theme.background }, borderColor: theme.grid,
+        handleStyle: { color: theme.background, borderColor: theme.text, borderWidth: 2 },
+        indicatorStyle: { color: theme.text, borderColor: theme.background } };
+      series.push({ type: "heatmap", data, label: labels, itemStyle: { borderColor: theme.grid, borderWidth: 1 } });
       break;
     }
     case PanelKind.Treemap:
@@ -187,7 +191,13 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
     case PanelKind.Gauge:
       if (rows.length > 1 || result.truncated) throw new Error("A gauge needs a complete dataset with one row");
       series.push({ type: "gauge", min: panel.axis_min ?? 0, max: panel.axis_max ?? 100,
-        progress: { show: true }, detail: { show: false }, title: { show: false },
+        axisLine: { lineStyle: { color: [[1, theme.grid]], width: 6 } },
+        axisTick: { distance: 8, lineStyle: { color: theme.text } },
+        splitLine: { distance: 8, lineStyle: { color: theme.text } },
+        axisLabel: { color: theme.text, distance: 22 },
+        pointer: { itemStyle: { color: colors[0], borderColor: theme.background, borderWidth: 1 } },
+        anchor: { show: true, itemStyle: { color: theme.background, borderColor: theme.text, borderWidth: 2 } },
+        progress: { show: true, width: 12, itemStyle: { color: colors[0] } }, detail: { show: false }, title: { show: false },
         data: rows.flatMap((row) => {
           const value = number(row, measure);
           return value === null ? [] : [point(row, value, label(measure))];

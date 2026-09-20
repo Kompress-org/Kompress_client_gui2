@@ -24,7 +24,7 @@ export function ChoiceField({ label, value, onChange, children, multiple = false
   return <div className={`min-w-0 space-y-1.5 ${className}`}>
     <Label htmlFor={id} className={hideLabel ? "sr-only" : undefined}>{label}{required && <span aria-hidden="true"> *</span>}</Label>
     {multiple ? <MultipleChoice.Provider value={{ values, onChange }}><DropdownMenu>
-      <DropdownMenuTrigger asChild><Button id={id} type="button" variant="outline" disabled={disabled} className="w-full justify-between font-normal">{values.length ? t("reports-selected-count", { count: values.length }) : emptyLabel ?? t("reports-choose-value")}<ChevronDown className="opacity-50" /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><Button id={id} type="button" variant="outline" disabled={disabled} className="w-full justify-between font-normal">{values.length ? t("reports-selected-count", { count: values.length }) : emptyLabel ?? t("reports-choose-value")}<ChevronDown className="text-muted-foreground" /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-(--radix-dropdown-menu-trigger-width)">{children}</DropdownMenuContent>
     </DropdownMenu></MultipleChoice.Provider> : <Select value={choiceValue(values[0] ?? "")} disabled={disabled} required={required} onValueChange={(value) => onChange([value ? JSON.parse(value) as string : ""])}>
       <SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger>

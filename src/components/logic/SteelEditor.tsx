@@ -53,14 +53,15 @@ const theme = EditorView.theme({
   "&.cm-focused": { outline: "none" },
   ".cm-panels": { backgroundColor: "var(--muted)", color: "var(--foreground)" },
   ".cm-searchMatch": { backgroundColor: "var(--accent)", outline: "1px solid var(--primary)" },
-  ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--accent)" },
+  ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--primary)", color: "var(--primary-foreground)", outline: "2px solid var(--primary)", fontWeight: "700" },
+  ".cm-searchMatch.cm-searchMatch-selected *": { color: "inherit !important" },
   "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)", outline: "1px solid var(--ring)" },
   "&.cm-focused .cm-nonmatchingBracket": { color: "var(--destructive-surface-foreground)" },
-  ".cm-content ::selection": { backgroundColor: "var(--accent)" },
+  ".cm-content ::selection": { backgroundColor: "var(--primary)", color: "var(--primary-foreground)" },
   ".cm-cursor": { borderLeftColor: "var(--foreground)" },
   ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)" },
-  ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)" },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--accent)" },
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--primary-surface)", color: "var(--foreground)", boxShadow: "inset 3px 0 0 var(--primary)", fontWeight: "600" },
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--accent)", outline: "1px solid var(--primary)" },
 });
 
 export function SteelEditor(props: SteelEditorProps) {

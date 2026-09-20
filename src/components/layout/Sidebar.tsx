@@ -131,7 +131,7 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
           variant="ghost"
           size="icon-xs"
           disabled={disabled}
-          className="h-8 w-8 text-sidebar-muted-foreground opacity-0 hover:bg-sidebar-accent hover:text-sidebar-foreground group-hover:opacity-100 focus-visible:opacity-100"
+          className="h-8 w-8 text-sidebar-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
           aria-label={t("nav-item-settings", { item: label })}
           title={t("nav-item-settings", { item: label })}
           onClick={async () => {
@@ -292,9 +292,9 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
                 <>
                   <div className="min-w-0 text-left">
                     <div className="truncate text-sm font-medium leading-none">{auth.username}</div>
-                    <div className="truncate text-xs opacity-60">{auth.role}</div>
+                    <div className="truncate text-xs text-sidebar-muted-foreground">{auth.role}</div>
                   </div>
-                  <ChevronDown className="ml-auto opacity-60" />
+                  <ChevronDown className="ml-auto text-sidebar-muted-foreground" />
                 </>
               )}
             </Button>

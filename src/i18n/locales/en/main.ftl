@@ -22,6 +22,7 @@ permission-object-unavailable = This object is not available to inspect or grant
 command-palette-title = Command Palette
 command-palette-description = Search for a command to run…
 theme-preview = Preview { $theme }
+theme-preview-unavailable = Theme preview unavailable
 theme-keep-preview = Keep this theme?
 theme-keep-preview-description = You are using { $theme } as a preview. Save it to keep it next time you open the app.
 theme-keep-preview-action = Keep theme
