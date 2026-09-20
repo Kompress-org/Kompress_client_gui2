@@ -3918,3 +3918,11 @@ blueprint-validation-limits = Length limits
 blueprint-validation-defaults = Columns without additional validation rules: { $count }
 blueprint-validation-all-settings = All validation settings
 blueprint-validation-not-configured = Not configured
+
+date-picker-open = Choose date for { $field }
+date-picker-previous = Previous month
+date-picker-next = Next month
+date-picker-month = Month
+date-picker-year = Year
+date-picker-today = Today
+date-picker-months = January,February,March,April,May,June,July,August,September,October,November,December

@@ -3934,3 +3934,11 @@ blueprint-validation-limits = Obmedzenia dĺžky
 blueprint-validation-defaults = Stĺpce bez ďalších validačných pravidiel: { $count }
 blueprint-validation-all-settings = Všetky nastavenia validácie
 blueprint-validation-not-configured = Nenastavené
+
+date-picker-open = Vybrať dátum pre { $field }
+date-picker-previous = Predchádzajúci mesiac
+date-picker-next = Nasledujúci mesiac
+date-picker-month = Mesiac
+date-picker-year = Rok
+date-picker-today = Dnes
+date-picker-months = Január,Február,Marec,Apríl,Máj,Jún,Júl,August,September,Október,November,December

@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -400,11 +401,12 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
             </div>
             <div className="grid gap-2">
               <Label htmlFor="accounting-period-start">{t("accounting-start")}</Label>
-              <Input
+              <DatePicker
                 id="accounting-period-start"
-                type="date"
+                label={t("accounting-start")}
+                disabled={busy}
                 value={periodStart}
-                onChange={(event) => setPeriodStart(event.target.value)}
+                onValueChange={setPeriodStart}
               />
               <p className={uiText.hint}>
                 {t(Number(periodType) === PERIOD_PARTIAL ? "accounting-partial-start-help" : "accounting-start-help")}
@@ -414,12 +416,13 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
             {Number(periodType) === PERIOD_PARTIAL && (
               <div className="grid gap-2">
                 <Label htmlFor="accounting-period-end">{t("accounting-end")}</Label>
-                <Input
+                <DatePicker
                   id="accounting-period-end"
-                  type="date"
+                  label={t("accounting-end")}
+                  disabled={busy}
                   value={periodEnd}
                   min={periodStart}
-                  onChange={(event) => setPeriodEnd(event.target.value)}
+                  onValueChange={setPeriodEnd}
                 />
               </div>
             )}
