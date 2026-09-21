@@ -232,7 +232,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     {screen === "current" && !period && <FeedbackAlert><p>{t("accounting-no-periods")}</p><Button variant="link" className="h-auto p-0" onClick={onPeriods}>{t("accounting-periods-closing")}</Button></FeedbackAlert>}
     {screen === "current" && available && period && !valid && <FeedbackAlert>{t(closingAccessMissing && basis === ReportBasis.BeforeClosing ? "financial-closing-access" : "financial-complete-closing")}</FeedbackAlert>}
 
-    {(previewError || actionError) && <ErrorAlert inline>
+    {(previewError || actionError) && <ErrorAlert>
       <p className="font-medium">{t(previewError ? "financial-calculation-failed" : saving || screen === "current" ? "financial-save-failed" : "financial-open-failed")}</p>
       <p>{previewError || actionError}</p>
       {(previewError || screen === "saved") && <RefreshButton label={t("common-retry")} loading={previewLoading || !!operation} disabled={!available} onRefresh={refresh} />}
@@ -250,7 +250,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     </div>}
 
     {report && available && <>
-      {reconciliationIssues.length > 0 && <FeedbackAlert tone="error" inline><p className="font-medium">{t("financial-unbalanced")}</p>{reconciliationIssues.map((issue, index) => <p key={index}>{t(issueLabels[issue.kind])}</p>)}{screen === "current" && <Button variant="outline" disabled={saving} onClick={onJournals}>{t("accounting-view-journals")}</Button>}</FeedbackAlert>}
+      {reconciliationIssues.length > 0 && <FeedbackAlert tone="error"><p className="font-medium">{t("financial-unbalanced")}</p>{reconciliationIssues.map((issue, index) => <p key={index}>{t(issueLabels[issue.kind])}</p>)}{screen === "current" && <Button variant="outline" disabled={saving} onClick={onJournals}>{t("accounting-view-journals")}</Button>}</FeedbackAlert>}
       {accountWarnings.length > 0 && <FeedbackAlert tone="warning">{t("financial-account-warnings", { count: accountWarnings.length })}</FeedbackAlert>}
       {!reportHasActivity(report) && <FeedbackAlert><p>{t("financial-empty-scope")}</p>{screen === "current" && basis === ReportBasis.Posted && openJournals.length > 0 && <Button variant="outline" disabled={saving} onClick={() => changeBasis(ReportBasis.IncludeOpen)}>{t("financial-include-open")}</Button>}</FeedbackAlert>}
       <FinancialReportTables report={report} view={reportView} onViewChange={setReportView} query={query} onQueryChange={setQuery} />
@@ -277,7 +277,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     {screen === "history" && <Card>
       <CardHeader><CardDescription>{t("financial-history-help")}</CardDescription></CardHeader>
       <CardContent className="space-y-3">
-        {historyError && <ErrorAlert inline>{historyError}<RefreshButton label={t("common-retry")} loading={historyBusy} disabled={!available} onRefresh={() => loadHistory("0")} /></ErrorAlert>}
+        {historyError && <ErrorAlert>{historyError}<RefreshButton label={t("common-retry")} loading={historyBusy} disabled={!available} onRefresh={() => loadHistory("0")} /></ErrorAlert>}
         {history.length > 0 && <Table><TableHeader><TableRow><TableHead>{t("financial-period")}</TableHead><TableHead>{t("financial-created")}</TableHead><TableHead>{t("financial-author")}</TableHead><TableHead><span className="sr-only">{t("financial-open-saved")}</span></TableHead></TableRow></TableHeader><TableBody>{history.map((item) => <TableRow key={item.id}>
           <TableCell>{formatTemporal(item.period_start)} – {formatTemporal(item.period_end)}</TableCell><TableCell>{formatTemporal(item.created_at)}</TableCell><TableCell className="max-w-40 truncate" title={item.created_by_user_id}>{item.created_by_user_id}</TableCell><TableCell><Button variant="outline" size="sm" disabled={!!operation || !available} onClick={() => void openSaved(item.id)}>{t("financial-open-saved")} #{item.id}</Button></TableCell>
         </TableRow>)}</TableBody></Table>}

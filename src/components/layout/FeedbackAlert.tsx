@@ -11,7 +11,6 @@ type FeedbackAlertProps = {
   className?: string;
   descriptionClassName?: string;
   icon?: boolean;
-  inline?: boolean;
 };
 
 const feedbackIcons = {
@@ -27,7 +26,6 @@ export function FeedbackAlert({
   className,
   descriptionClassName,
   icon = true,
-  inline = false,
 }: FeedbackAlertProps) {
   const Icon = feedbackIcons[tone];
 
@@ -35,10 +33,9 @@ export function FeedbackAlert({
     <Alert
       variant={tone === "error" ? "destructive" : "default"}
       className={cn(tone === "warning" && "border-warning/50 bg-warning-surface text-warning-surface-foreground", className)}
-      inline={inline}
     >
       {icon && <Icon aria-hidden />}
-      <AlertDescription className={cn("whitespace-pre-wrap", descriptionClassName)}>
+      <AlertDescription className={cn("min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]", tone === "warning" && "text-warning-surface-foreground", descriptionClassName)}>
         {children}
       </AlertDescription>
     </Alert>
