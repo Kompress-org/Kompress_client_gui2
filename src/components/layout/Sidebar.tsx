@@ -3,10 +3,11 @@ import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { initials } from "@/lib/utils";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { api } from "@/api/tauri";
+import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
-  SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuAction, SidebarMenuButton,
+  SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton,
   SidebarMenuItem, SidebarSeparator, SidebarTrigger, useSidebar,
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -90,13 +91,13 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
   const settingsTo = item.settingsTo;
 
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem className="flex items-center gap-0.5">
       <SidebarMenuButton
         asChild
         isActive={isActive}
         tooltip={label}
         aria-disabled={disabled || undefined}
-        className="h-8 gap-2.5 rounded-md px-2"
+        className="h-8 min-w-0 flex-1 gap-2.5 rounded-md px-2"
       >
         <NavLink
           to={item.to}
@@ -114,7 +115,10 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
         </NavLink>
       </SidebarMenuButton>
       {settingsTo && (
-        <SidebarMenuAction
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           disabled={disabled}
           aria-label={t("nav-item-settings", { item: label })}
           title={t("nav-item-settings", { item: label })}
@@ -126,9 +130,54 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
           }}
         >
           <Settings />
-        </SidebarMenuAction>
+        </Button>
       )}
     </SidebarMenuItem>
+  );
+}
+
+function NavSection({ label, storageKey, items, onNavigate }: {
+  label: string;
+  storageKey: string;
+  items: NavItem[];
+  onNavigate: () => void;
+}) {
+  const [open, setOpen] = useState(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved === null || saved === "true";
+    } catch {
+      return true;
+    }
+  });
+
+  if (items.length === 0) return null;
+
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        try { localStorage.setItem(storageKey, String(next)); } catch {}
+      }}
+      className="group/collapsible shrink-0"
+    >
+      <SidebarGroup className="shrink-0 py-1.5">
+        <SidebarGroupLabel asChild className="h-7 px-2">
+          <CollapsibleTrigger className="hover:text-sidebar-foreground">
+            {label}
+            <ChevronDown className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-180" />
+          </CollapsibleTrigger>
+        </SidebarGroupLabel>
+        <CollapsibleContent>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {items.map((item) => <NavRow key={item.to} item={item} onNavigate={onNavigate} />)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </CollapsibleContent>
+      </SidebarGroup>
+    </Collapsible>
   );
 }
 
@@ -139,21 +188,7 @@ export function Sidebar() {
   const ws = useWorkspace();
   const nav = useNavigate();
   const location = useLocation();
-  const [moreOpen, setMoreOpenRaw] = useState(() => {
-    try {
-      const raw = localStorage.getItem("ui:sidebarMoreOpen");
-      return raw === null ? true : raw === "true";
-    } catch {
-      return true;
-    }
-  });
   const { t } = useTranslation();
-  const setMoreOpen = (next: boolean) => {
-    setMoreOpenRaw(next);
-    try {
-      localStorage.setItem("ui:sidebarMoreOpen", String(next));
-    } catch {}
-  };
 
   const visibleTools = useMemo(() => tools, []);
   const visibleAccountant = useMemo(
@@ -186,43 +221,9 @@ export function Sidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarSeparator />
-        <Collapsible open={moreOpen} onOpenChange={setMoreOpen} className="group/collapsible shrink-0">
-          <SidebarGroup className="shrink-0 py-1.5">
-            <SidebarGroupLabel asChild className="h-7 px-2">
-              <CollapsibleTrigger className="hover:text-sidebar-foreground">
-                {t("nav-workspace")}
-                <ChevronDown className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-180" />
-              </CollapsibleTrigger>
-            </SidebarGroupLabel>
-            <CollapsibleContent>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {visibleTools.map((item) => <NavRow key={item.to} item={item} onNavigate={onClose} />)}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </CollapsibleContent>
-          </SidebarGroup>
-        </Collapsible>
-        {visibleAccountant.length > 0 && (
-          <SidebarGroup className="shrink-0 py-1.5">
-            <SidebarGroupLabel className="h-7 px-2">{t("nav-data-reports")}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {visibleAccountant.map((item) => <NavRow key={item.to} item={item} onNavigate={onClose} />)}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-        {visibleAdmin.length > 0 && (
-          <SidebarGroup className="shrink-0 py-1.5">
-            <SidebarGroupLabel className="h-7 px-2">{t("nav-management")}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {visibleAdmin.map((item) => <NavRow key={item.to} item={item} onNavigate={onClose} />)}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
+        <NavSection label={t("nav-workspace")} storageKey="ui:sidebarMoreOpen" items={visibleTools} onNavigate={onClose} />
+        <NavSection label={t("nav-data-reports")} storageKey="ui:sidebarDataOpen" items={visibleAccountant} onNavigate={onClose} />
+        <NavSection label={t("nav-management")} storageKey="ui:sidebarManagementOpen" items={visibleAdmin} onNavigate={onClose} />
       </SidebarContent>
       <SidebarFooter className="min-w-0 shrink-0 border-t border-sidebar-border p-2">
         <SidebarMenu>
