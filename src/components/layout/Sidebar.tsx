@@ -1,4 +1,3 @@
-import { translate as tr } from "@/i18n";
 import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { initials } from "@/lib/utils";
 import { useAuth, useWorkspace } from "@/stores/app";
@@ -7,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
-  SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton,
+  SidebarGroupLabel, SidebarMenu, SidebarMenuButton,
   SidebarMenuItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -162,8 +161,8 @@ function NavSection({ label, storageKey, items, onNavigate }: {
       }}
       className="group/collapsible shrink-0"
     >
-      <SidebarGroup>
-        <SidebarGroupLabel asChild>
+      <SidebarGroup className="py-1">
+        <SidebarGroupLabel asChild className="h-7">
           <CollapsibleTrigger>
             {label}
             <ChevronDown className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-180" />
@@ -171,7 +170,7 @@ function NavSection({ label, storageKey, items, onNavigate }: {
         </SidebarGroupLabel>
         <CollapsibleContent>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-0.5">
               {items.map((item) => <NavRow key={item.to} item={item} onNavigate={onNavigate} />)}
             </SidebarMenu>
           </SidebarGroupContent>
@@ -202,32 +201,10 @@ export function Sidebar() {
 
   return (
     <SidebarRoot variant="sidebar">
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild>
-              <NavLink
-                to="/home"
-                onClick={async (event) => {
-                  event.preventDefault();
-                  if (location.pathname !== "/home" && !await confirmDiscardUnsavedChanges()) return;
-                  nav("/home");
-                  onClose();
-                }}
-              >
-                <div aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                  {tr("gui-k-2")}
-                </div>
-                <span className="truncate font-medium">{tr("gui-komp-ac")}</span>
-              </NavLink>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
-      <SidebarContent className="overflow-x-hidden">
-        <SidebarGroup>
+      <SidebarContent className="gap-1 overflow-x-hidden py-1">
+        <SidebarGroup className="shrink-0 py-1">
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-0.5">
               {primary.map((item) => <NavRow key={item.to} item={item} onNavigate={onClose} />)}
             </SidebarMenu>
           </SidebarGroupContent>
