@@ -1,5 +1,5 @@
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -243,6 +243,8 @@ export function WorkspacePicker({
   const [q, setQ] = useState("");
   const [results, setResults] = useState<any[]>([]);
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
   const resultsId = useId();
   const resultsScrollerRef = useRef<HTMLDivElement>(null);
@@ -259,18 +261,32 @@ export function WorkspacePicker({
     const requestId = ++requestSequence.current;
     validationSequence.current += 1;
     setHighlightedIndex(null);
-    if (!open || (!targetTable && !q.trim())) { setResults([]); return; }
+    setResults([]);
+    setSearchError("");
+    setSearching(false);
+    if (!open || (!targetTable && !q.trim())) return;
+    if (!profile) {
+      setSearchError(tr("msg-choose-a-workspace-first-home-workspace"));
+      return;
+    }
+    setSearching(true);
     const id = setTimeout(async () => {
-      if (!profile) return;
       try {
         const res: any = await api.search(profile, targetTable ?? null, q, 60, 0);
         if (requestId !== requestSequence.current) return;
         const hits: any[] = res.hits ?? [];
         setHighlightedIndex(null);
         setResults(hits.map((hit, index) => ({ ...hit, key: `${requestId}:${index}`, profile_name: profile, assessment: assessSearchHit(hit), validation: "idle" })));
-      } catch {}
+      } catch (error) {
+        if (requestId === requestSequence.current) setSearchError(translateError(error));
+      } finally {
+        if (requestId === requestSequence.current) setSearching(false);
+      }
     }, 300);
-    return () => clearTimeout(id);
+    return () => {
+      clearTimeout(id);
+      requestSequence.current += 1;
+    };
   }, [q, open, profile, targetTable, refreshNonce]);
 
   useEffect(() => {
@@ -391,7 +407,9 @@ export function WorkspacePicker({
                 {results.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={3} className="text-center text-muted-foreground">
-                      {tr("gui-no-results")}
+                      {searchError ? <span role="alert" className="text-destructive">{searchError}</span> : (
+                        <span role="status">{tr(searching ? "gui-searching" : "gui-no-results")}</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 )}
