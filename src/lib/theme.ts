@@ -8,7 +8,7 @@ export function themeSwatches(variables: ThemeVars): ThemeSwatches {
   return { bg: palette["--background"], fg: palette["--foreground"], primary: palette["--primary"], muted: palette["--muted"] };
 }
 
-const mappingVersion = 1;
+const mappingVersion = 2;
 let appliedProperties = new Set<string>();
 
 export function applyTheme(vars: ThemeVars) {

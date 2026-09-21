@@ -6,6 +6,7 @@ Theme files are the color source. The Rust adapter resolves inheritance and maps
 - Popup/menu, status-line, selection, and diagnostic foreground/background values stay paired. A partial style inherits the foreground of its original content context. `reversed` swaps the completed pair, including modifier-only styles.
 - Navigation selection uses the editor selection pair on the content context, not status-line text. This avoids combining unrelated sidebar and selection colors.
 - Muted content surfaces use the card background. Secondary controls may use cursor-line/selection colors, but must use `secondary-foreground` with them. Syntax comment colors are not general UI label colors.
+- GUI borders and input outlines prefer `ui.virtual.whitespace` (including its inherited `ui.virtual` style), then `ui.window`, then the cursor-line/selection surface. Editor window separators can be too dark to distinguish GUI controls.
 - Primary fills and primary text are separate roles. Links/icons use `primary-text`; filled controls use `primary` plus `primary-foreground`.
 - Diagnostic fills use an explicit diagnostic background when supplied. A foreground-only diagnostic uses that color for the fill and its original background for text. Diagnostic panels retain the original surface pair.
 - Named/indexed terminal colors require the adapter's RGB interpretation because they do not specify RGB values in the theme file.

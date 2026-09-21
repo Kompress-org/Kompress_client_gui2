@@ -178,7 +178,7 @@ fn project_theme(theme: &Theme) -> ResolvedTheme {
   let muted_foreground = foreground(theme, &["ui.text.inactive"])
     .or(base_foreground);
   let (accent, accent_foreground) = gui_pair(gui_style(theme, &["ui.menu.selected", "ui.selection"]), popover_background, popover_foreground);
-  let border = foreground(theme, &["ui.window", "ui.virtual.whitespace"]).or(muted);
+  let border = foreground(theme, &["ui.virtual.whitespace", "ui.window"]).or(muted);
   let (sidebar_background, sidebar_foreground) = gui_pair(gui_style(theme, &["ui.statusline"]), base_background, base_foreground);
   let mut variables = BTreeMap::new();
   insert(&mut variables, "--background", base_background);
@@ -279,6 +279,21 @@ pub fn resolve_theme(app: tauri::AppHandle, name: String) -> Result<ResolvedThem
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn gui_borders_prefer_virtual_guides_to_editor_window_lines() {
+    let theme = ux_config::theme::parse_theme("borders", r##"
+      "ui.background" = { bg = "#1e1e2e" }
+      "ui.text" = "#cdd6f4"
+      "ui.virtual" = "#6c7086"
+      "ui.window" = "#11111b"
+    "##).unwrap();
+    let palette = project_theme(&theme).variables;
+    let expected = hsl(ThemeColor::Rgb(108, 112, 134));
+    for key in ["--border", "--input", "--sidebar-border"] {
+      assert_eq!(palette.get(key), expected.as_ref(), "{key}");
+    }
+  }
 
   #[test]
   fn bundled_themes_supply_distinct_gui_pairs_using_only_their_colors() {

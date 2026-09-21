@@ -107,7 +107,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-5xl space-y-6">
       <PageHeader
         icon={<Layers className="h-6 w-6 text-primary-text" />}
         title={tr("nav-home")}
@@ -168,9 +168,9 @@ export default function HomePage() {
           ) : (
             <>
               <div className="space-y-2 max-w-sm">
-                <Label>{tr("analytics-profile")}</Label>
+                <Label htmlFor="home-profile">{tr("analytics-profile")}</Label>
                 <Select value={ws.selectedProfile} onValueChange={(v) => ws.setSelectedProfile(v)}>
-                  <SelectTrigger className="w-full min-w-0">
+                  <SelectTrigger id="home-profile" className="w-full min-w-0">
                     <SelectValue placeholder={tr("gui-choose-a-workspace")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -183,7 +183,7 @@ export default function HomePage() {
                 </Select>
                 {ws.selectedProfile && (
                   <p className={uiText.hint}>
-                    {tr("gui-selected")}
+                    {tr("gui-selected")} {" "}
                     <span className="font-medium text-foreground">
                       {ws.selectedProfile === sharedProfile ? tr("admin-global-label") : ws.selectedProfile}
                     </span>
@@ -209,7 +209,7 @@ export default function HomePage() {
 
       {!loading && ws.recentRecords.length > 0 && (
         <Card>
-          <CardHeader className="pb-3">
+          <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <History className="h-4 w-4 text-primary-text" />
               {tr("gui-continue-working")}
@@ -272,13 +272,13 @@ export default function HomePage() {
       )}
 
       {!empty && !loading && ws.selectedProfile && (
-        <Card className="bg-muted">
-          <CardContent className="flex flex-wrap items-center gap-2 py-3 text-sm">
+        <Card className="py-3">
+          <CardContent className="flex flex-wrap items-center gap-2 text-sm">
             <Table2 className="h-4 w-4 text-muted-foreground" />
             <span className="min-w-0 break-words">
-              {tr("gui-next-browse")}
+              {tr("gui-next-browse")} {" "}
               <span className="font-medium">{ws.selectedProfile}</span>
-              {tr("gui-on-tables-then-open-a-record")}
+              {" "}{tr("gui-on-tables-then-open-a-record")}
             </span>
             <Button
               size="sm"

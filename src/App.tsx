@@ -347,9 +347,9 @@ export default function App() {
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <Collapsible open={!topBarHidden} onOpenChange={(open) => setTopBarHidden(!open)} className="relative shrink-0 bg-background">
             <CollapsibleContent forceMount className="data-[state=closed]:hidden">
-              <div className="mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-3 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6">
+              <div className="mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-2 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6">
                 <SidebarTrigger className="-ml-1 shrink-0" />
-                <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
+                <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
                 <div className="min-w-0 flex-1 overflow-hidden">
                   <AdminBreadcrumbs />
                 </div>
@@ -378,9 +378,9 @@ export default function App() {
           >
             <div className={`mx-auto w-full min-w-0 max-w-none px-4 py-6 sm:px-6 lg:px-8 ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
               {topBarHidden && (
-                <div className="mb-4 flex min-w-0 shrink-0 items-center gap-3 pr-10">
+                <div className="mb-4 flex min-w-0 shrink-0 items-center gap-2 pr-10">
                   <SidebarTrigger className="-ml-1 shrink-0" />
-                  <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
+                  <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
                   <div className="min-w-0 flex-1 overflow-hidden">
                     <AdminBreadcrumbs />
                   </div>
