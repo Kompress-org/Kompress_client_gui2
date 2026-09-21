@@ -2,26 +2,33 @@ import { resolve } from "node:path";
 import type { Options } from "@wdio/types";
 import { webKitWebDriverService } from "./services/webkit.ts";
 
-const appBinaryPath = resolve(import.meta.dirname, "src-tauri/target/debug/client-gui2");
+const configDir = import.meta.dirname;
+const appBinaryPath = resolve(configDir, "../src-tauri/target/debug/client-gui2");
 
 export const config: Options.Testrunner = {
   runner: "local",
-  specs: ["./e2e/specs/**/*.spec.ts"],
+  specs: [resolve(configDir, "specs/**/*.spec.ts")],
   maxInstances: 1,
+  protocol: "http",
+  hostname: "127.0.0.1",
+  path: "/",
+  baseUrl: "tauri://localhost",
   capabilities: [{
-    browserName: "MiniBrowser",
+    browserName: "tauri",
     acceptInsecureCerts: true,
+    "wdio:enforceWebDriverClassic": true,
     "webkitgtk:browserOptions": {
-      binaryLocation: appBinaryPath,
+      binary: appBinaryPath,
       args: [],
     },
   }],
-  services: [webKitWebDriverService],
+  services: [[webKitWebDriverService]],
   framework: "mocha",
   mochaOpts: {
     ui: "bdd",
     timeout: 30000,
   },
+  outputDir: "/tmp/komp-ac-e2e-logs",
   reporters: ["spec"],
   logLevel: "warn",
   bail: 0,

@@ -48,6 +48,21 @@ Shell: `components/layout/Sidebar` – collapsed rail, More grouping, admin gate
 
 No `cargo check/build/test` runs in this repo by request.
 
+## End-to-end tests
+
+`yarn test:e2e` drives the real Tauri WebKit view in an isolated Xvfb display.
+Each spec gets its own WebKitWebDriver process and temporary XDG state directory
+and launches `src-tauri/target/debug/client-gui2`, so saved authentication cannot
+leak between specs or affect the signed-in desktop profile. The suite does not
+rebuild the app; prepare a binary containing the changes you want to test before
+running it. Specs live in `e2e/specs`; failure diagnostics are written under
+`/tmp/komp-ac-e2e-logs`. Set `GRPC_ENDPOINT` before running the suite to point
+authenticated workflows at a disposable backend.
+Unauthenticated tests always run. The backend-backed sign-in test is skipped
+unless all of `KOMP_E2E_GRPC_ENDPOINT`, `KOMP_E2E_USERNAME`, and
+`KOMP_E2E_PASSWORD` are supplied; `GRPC_ENDPOINT` must also point at that same
+disposable backend.
+
 ## Date display and input
 
 For temporal fields, use the shared `Input` and `lib/temporal.ts` so
