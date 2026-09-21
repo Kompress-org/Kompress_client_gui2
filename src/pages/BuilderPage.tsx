@@ -414,23 +414,23 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const pendingGroupPlaceholder = pendingType === "gtin" ? tr("td-choose-gtin-length") : pendingType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
 
   return (
-    <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden pb-6" data-dirty={!!blueprintSource && (columns.length > 0 || !!tableName)}>
+    <div className="mx-auto min-w-0 w-full max-w-5xl space-y-8 pb-8" data-dirty={!!blueprintSource && (columns.length > 0 || !!tableName)}>
       <PageHeader
         title={tr("builder-create-table")}
-        description={tr("gui-port-of-the-slint-builder-shared-global-new-profile-and")}
+        description={tr("builder-create-description")}
       />
       {blueprintSource && <div className="space-y-3">
         <Button variant="outline" disabled={busy} onClick={returnToBlueprint}>{tr("blueprint-return")}</Button>
         <p className={uiText.help}>{tr("blueprint-create-scope")}</p>
       </div>}
       {blueprintError && <ErrorAlert>{blueprintError}</ErrorAlert>}
-      <Card>
-        <CardHeader className="pb-5">
+      <Card className="gap-4 rounded-none border-0 border-t bg-transparent pt-6 pb-0 shadow-none">
+        <CardHeader className="gap-1 px-0">
           <CardTitle>{tr("builder-table-details")}</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
+        <CardContent className="space-y-4 px-0">
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
+            <Label className="flex cursor-pointer items-center gap-2 text-sm font-normal">
               <Checkbox
                 checked={global}
                 onCheckedChange={(v) => {
@@ -441,7 +441,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               />
               {tr("gui-shared-globally")}
             </Label>
-            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
+            <Label className="flex cursor-pointer items-center gap-2 text-sm font-normal">
               <Checkbox
                 checked={newProfile}
                 onCheckedChange={(v) => {
@@ -453,12 +453,12 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               {tr("gui-create-a-new-profile")}
             </Label>
           </div>
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             {!global && !newProfile && (
               <div className="space-y-2">
                 <Label>{tr("analytics-profile")}</Label>
                 <Select value={profile} onValueChange={setProfile}>
-                  <SelectTrigger className="h-10 w-full">
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder={tr("analytics-profile")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -477,7 +477,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   value={newProfileName}
                   onChange={(e) => setNewProfileName(e.target.value)}
                   placeholder={tr("td-new-profile-name")}
-                  className="h-10"
                 />
               </div>
             )}
@@ -488,14 +487,13 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 value={tableName}
                 onChange={(e) => setTableName(e.target.value)}
                 placeholder={tr("label-table-name")}
-                className="h-10"
               />
             </div>
           </div>
           {(global || !newProfile || !accountingEnabled) && <div className="space-y-2">
             <Label>{tr("builder-table-currency")}</Label>
             <Select value={tableCurrency || "inherit"} onValueChange={(value) => setTableCurrency(value === "inherit" ? "" : value)}>
-              <SelectTrigger className="h-10 w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="inherit">{tr("builder-inherit-profile-currency")}</SelectItem>
                 {currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}
@@ -513,7 +511,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     setForeignCurrencies((current) => current.filter((candidate) => candidate !== currency));
                   }}
                 >
-                  <SelectTrigger className="h-10 w-full">
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder={tr("builder-accounting-currency")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -526,7 +524,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               {ratesEnabled && <div className="space-y-2">
                 <Label>{tr("gui-rate-source")}</Label>
                 <Select value={rateSource} onValueChange={setRateSource}>
-                  <SelectTrigger className="h-10 w-full">
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder={tr("gui-rate-source")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -542,7 +540,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   value=""
                   onValueChange={(currency) => setForeignCurrencies((current) => current.includes(currency) ? current : [...current, currency])}
                 >
-                  <SelectTrigger className="h-10 w-full">
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder={tr("td-currency")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -574,12 +572,12 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="pb-5">
+      <Card className="gap-4 rounded-none border-0 border-t bg-transparent pt-6 pb-0 shadow-none">
+        <CardHeader className="gap-1 px-0">
           <CardTitle>{tr("gui-stage-a-column")}</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+        <CardContent className="space-y-4 px-0">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="builder-column-name">{tr("gui-column-name")}</Label>
               <Input
@@ -587,7 +585,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 value={pendingName}
                 onChange={(e) => setPendingName(e.target.value)}
                 placeholder={tr("gui-column-name")}
-                className="h-10"
                 disabled={pendingMeta.compound}
               />
             </div>
@@ -608,7 +605,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   setPendingRounded(false);
                 }}
               >
-                <SelectTrigger className="h-10 w-full">
+                <SelectTrigger className="w-full">
                   <SelectValue placeholder={tr("td-choose-type")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -630,7 +627,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     setPendingIndexed(false);
                   }}
                 >
-                  <SelectTrigger className="h-10 w-full">
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder={pendingGroupPlaceholder} />
                   </SelectTrigger>
                   <SelectContent>
@@ -647,7 +644,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               <div className="space-y-2">
                 <Label>{tr("import-target-tables")}</Label>
                 <Select value={pendingLinkTarget} onValueChange={setPendingLinkTarget}>
-                  <SelectTrigger className="h-10 w-full">
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder={tr("import-target-tables")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -669,7 +666,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   }}
                   disabled={stagedLinkColumns.length === 0}
                 >
-                  <SelectTrigger className="h-10 w-full">
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder={tr("builder-from-choose-link")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -692,7 +689,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   onValueChange={setPendingFromSource}
                   disabled={!pendingFromLink || pendingFromSourceColumns.length === 0}
                 >
-                  <SelectTrigger className="h-10 w-full">
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder={tr("builder-from-choose-source")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -712,7 +709,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               <div className="space-y-2">
                 <Label>{tr("td-currency")}</Label>
                 <Select value={pendingCurrency || "inherit"} onValueChange={(value) => setPendingCurrency(value === "inherit" ? "" : value)}>
-                  <SelectTrigger className="h-10 w-full">
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder={tr("td-currency")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -733,8 +730,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               </p>
             </div>
           )}
-          <div className="flex flex-col gap-5 rounded-lg border bg-muted p-4 xl:flex-row xl:items-center">
-            <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-end">
+            <div className="flex flex-1 flex-wrap gap-x-5 gap-y-2">
               {pendingAutomaticallyIndexed
                 ? (
                 <div className="flex min-h-8 items-center">
@@ -784,7 +781,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             <Button
               disabled={!canStageColumn}
               onClick={stageColumn}
-              className="w-full px-6 xl:w-auto"
+              className="w-full shrink-0 sm:w-auto"
             >
               {tr("gui-add-to-draft")}
             </Button>
@@ -792,7 +789,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         </CardContent>
       </Card>
 
-      <Card className="gap-2 py-3">
+      <Card className="gap-3 rounded-lg py-4 shadow-none">
         <CardHeader className="gap-1 px-4">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <CardTitle className="text-base">{tr("msg-columns-2")}{columns.length})</CardTitle>
@@ -946,7 +943,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       </Card>
 
       {generatedAliasRows.length > 0 && (
-        <Card className="gap-3 py-4">
+        <Card className="gap-3 rounded-lg py-4 shadow-none">
           <CardHeader className="gap-1 px-4">
             <CardTitle className="text-base">{tr("builder-rename-generated")}</CardTitle>
             <p className={uiText.hint}>{tr("builder-rename-generated-hint2")}</p>
@@ -974,16 +971,16 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         </Card>
       )}
 
-      <Card>
-        <CardHeader className="pb-5">
+      <Card className="gap-4 rounded-none border-0 border-t bg-transparent pt-6 pb-0 shadow-none">
+        <CardHeader className="gap-1 px-0">
           <CardTitle>{tr("builder-row-display")}</CardTitle>
           <p className="text-sm leading-relaxed text-muted-foreground">
             {tr("builder-row-display-hint").replace(/<\/?code>/g, "")}
           </p>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-0">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
+            <Label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm">
               <Checkbox
                 checked={rowDisplayColumns.length === 0}
                 onCheckedChange={() => toggleRowDisplay("id")}
@@ -995,7 +992,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               return (
                 <Label
                   key={name}
-                  className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm"
+                  className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm"
                 >
                   <Checkbox checked={position !== -1} onCheckedChange={() => toggleRowDisplay(name)} />
                   <code className="min-w-0 flex-1 truncate font-mono font-semibold" title={name}>{name}</code>

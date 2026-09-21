@@ -1506,6 +1506,7 @@ builder-preview-current-time = aktuální čas
 builder-preview-account-option = not null, → účty, zapisováno jako { $field }
 builder-option-indexed = indexovaný
 builder-create-table = Vytvořit tabulku
+builder-create-description = Definujte tabulku, přidejte sloupce a vyberte způsob zobrazení záznamů.
 builder-table-created-title = Tabulka vytvořena
 builder-table-created-message = Tabulka „{ $table }“ byla úspěšně vytvořena.
 builder-status-generated-keep = Generované sloupce si ponechávají své názvy.

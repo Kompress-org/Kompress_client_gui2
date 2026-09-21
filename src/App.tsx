@@ -1,11 +1,10 @@
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type CSSProperties } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { AdminBreadcrumbs } from "@/components/layout/AdminBreadcrumbs";
@@ -339,6 +338,7 @@ export default function App() {
         onOpenChange={(open) => {
           if (open !== !useUi.getState().sidebarCollapsed) useUi.getState().toggleSidebar();
         }}
+        style={{ "--sidebar-width": "15rem" } as CSSProperties}
         className="h-dvh min-h-0 max-w-full overflow-hidden bg-background"
       >
         <Sidebar />
@@ -347,7 +347,7 @@ export default function App() {
             <Button
               variant="outline"
               size="icon-sm"
-              className="absolute left-2 top-1.5 z-20 hidden md:inline-flex"
+              className="absolute left-3 top-3 z-20 hidden md:inline-flex"
               aria-label={t("nav-expand-sidebar")}
               title={t("nav-expand-sidebar")}
               onClick={() => ui.toggleSidebar()}
@@ -356,21 +356,17 @@ export default function App() {
             </Button>
           )}
           {topBarHidden && (
-            <SidebarTrigger className="absolute left-2 top-1.5 z-20 md:hidden" />
+            <SidebarTrigger className="absolute left-3 top-3 z-20 md:hidden" />
           )}
-          <div className={`relative shrink-0 bg-card ${topBarHidden ? "h-0" : "h-11 border-b"}`}>
-            <div id="app-top-bar" className={`mx-auto ${topBarHidden ? "hidden" : "flex"} h-full w-full min-w-0 max-w-none items-center gap-2 px-3 sm:gap-3 sm:px-5 ${ui.sidebarCollapsed ? "md:pl-12" : ""}`}>
+          <div className={`relative shrink-0 bg-background ${topBarHidden ? "h-0" : "h-14 border-b"}`}>
+            <div id="app-top-bar" className={`mx-auto ${topBarHidden ? "hidden" : "flex"} h-full w-full min-w-0 max-w-none items-center gap-3 px-4 sm:px-6 ${ui.sidebarCollapsed ? "md:pl-14" : ""}`}>
               <SidebarTrigger className="md:hidden" />
-              <SidebarSearch />
-              {auth.username && (
-                <div className="ml-auto hidden min-w-0 max-w-[45%] items-center gap-2 overflow-hidden text-xs sm:flex">
-                  <span className="truncate font-medium text-foreground">{auth.username}</span>
-                  <span className="truncate text-muted-foreground">{auth.role}</span>
-                  <Badge variant="secondary" className="shrink-0 font-normal">
-                    {t("app-grants", { count: auth.permissions.length })}
-                  </Badge>
-                </div>
-              )}
+              <div className="hidden min-w-0 flex-1 md:block">
+                <AdminBreadcrumbs />
+              </div>
+              <div className="ml-auto min-w-0">
+                <SidebarSearch />
+              </div>
             </div>
             <Button
               variant="outline"
@@ -386,12 +382,14 @@ export default function App() {
             </Button>
           </div>
           <main
-            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted ${topBarHidden ? `pl-9 ${ui.sidebarCollapsed ? "" : "md:pl-0"}` : ""} ${loc.pathname === "/admin"
+            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-background ${topBarHidden ? `pl-9 ${ui.sidebarCollapsed ? "" : "md:pl-0"}` : ""} ${loc.pathname === "/admin"
               ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden"
               : "overflow-y-auto"}`}
           >
-            <div className={`mx-auto w-full min-w-0 max-w-none px-3 py-[8px] ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
-              <AdminBreadcrumbs />
+            <div className={`mx-auto w-full min-w-0 max-w-none px-4 py-6 sm:px-6 lg:px-8 ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
+              <div className={topBarHidden ? "mb-4 empty:hidden" : "mb-4 empty:hidden md:hidden"}>
+                <AdminBreadcrumbs />
+              </div>
               <Suspense fallback={<LoadingStatus className="p-6" label={t("app-loading")} />}>
               <Routes>
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />

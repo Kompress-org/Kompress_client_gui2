@@ -1493,6 +1493,7 @@ builder-preview-current-time = current time
 builder-preview-account-option = not null, → accounts, written as { $field }
 builder-option-indexed = indexed
 builder-create-table = Create table
+builder-create-description = Define the table, add its columns, and choose how records are displayed.
 builder-table-created-title = Table created
 builder-table-created-message = Table '{ $table }' was created successfully.
 builder-status-generated-keep = The generated columns keep their own names.

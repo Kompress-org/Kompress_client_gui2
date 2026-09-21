@@ -167,8 +167,8 @@ export function Sidebar() {
 
   return (
     <SidebarRoot variant="sidebar">
-      <SidebarHeader className="shrink-0 p-2">
-        <div className="flex min-h-9 items-center gap-2.5 px-1">
+      <SidebarHeader className="h-14 shrink-0 justify-center px-3 py-0">
+        <div className="flex min-w-0 items-center gap-2.5">
           <div aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground">
             {tr("gui-k-2")}
           </div>

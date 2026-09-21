@@ -70,7 +70,7 @@ export function AdminBreadcrumbs() {
   ];
 
   return (
-    <Breadcrumb className="mb-2 min-w-0">
+    <Breadcrumb className="min-w-0">
       <BreadcrumbList>
         {items.map((item, index) => (
           <Fragment key={item.path}>
