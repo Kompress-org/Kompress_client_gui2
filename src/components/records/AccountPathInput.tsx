@@ -1,3 +1,4 @@
+import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
@@ -19,6 +20,7 @@ export function AccountPathInput({
   placeholder?: string;
   autoFocus?: boolean;
 }) {
+  const [listId, setListId] = useState<string>();
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -26,6 +28,12 @@ export function AccountPathInput({
   const [suggestions, setSuggestions] = useState<AccountSuggestion[]>([]);
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const requestSequence = useRef(0);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [activeOptionId, setActiveOptionId] = useState<string>();
+  useEffect(() => {
+    setListId(menuRef.current?.querySelector<HTMLElement>("[cmdk-list]")?.id);
+    setActiveOptionId(highlighted === null ? undefined : menuRef.current?.querySelector<HTMLElement>(`[cmdk-item][data-value="${highlighted}"]`)?.id);
+  }, [highlighted, suggestions, focused, dismissed]);
 
   useEffect(() => {
     if (!focused || dismissed || !profile) return;
@@ -97,45 +105,39 @@ export function AccountPathInput({
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={open}
-          aria-controls="account-path-suggestions"
-          aria-activedescendant={highlighted === null ? undefined : `account-path-suggestion-${highlighted}`}
+          aria-controls={listId}
+          aria-activedescendant={activeOptionId}
         />
       </PopoverAnchor>
       <PopoverContent
-        id="account-path-suggestions"
-        role="listbox"
         align="start"
         sideOffset={4}
         className="w-[var(--radix-popover-trigger-width)] min-w-80 p-1"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
-        <div className="max-h-64 overflow-y-auto">
+        <Command ref={menuRef} shouldFilter={false} value={highlighted === null ? "" : String(highlighted)}>
+          <CommandList className="max-h-64">
           {suggestions.map((suggestion, index) => (
-            <button
+            <CommandItem
               key={`${suggestion.id}:${suggestion.path}`}
-              id={`account-path-suggestion-${index}`}
-              type="button"
-              role="option"
-              aria-selected={highlighted === index}
-              data-state={highlighted === index ? "selected" : undefined}
-              className="flex w-full items-center gap-3 rounded-sm px-2 py-2 text-left text-sm hover:bg-accent data-[state=selected]:bg-accent"
+              value={String(index)}
+              onSelect={() => choose(suggestion)}
+              className="gap-3"
               onMouseEnter={() => setHighlighted(index)}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                choose(suggestion);
-              }}
+              onMouseDown={(event) => event.preventDefault()}
             >
               <span className="min-w-0 flex-1 truncate font-medium">{suggestion.path}</span>
               {suggestion.currency && <span className="shrink-0 text-xs text-muted-foreground">{suggestion.currency}</span>}
-            </button>
+            </CommandItem>
           ))}
           {suggestions.length === 0 && (
             <div className={`px-3 py-4 text-center text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>
               {busy ? tr("msg-searching") : error || tr("msg-no-results-2")}
             </div>
           )}
-        </div>
+          </CommandList>
+        </Command>
       </PopoverContent>
     </Popover>
   );

@@ -4,9 +4,10 @@ import { CircleAlert, LoaderCircle, Table2, X } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
 import { confirmUnsavedChanges, discardRecordBuffer } from "@/lib/unsaved";
-import { recordTabCanClose, recordTabStatus, type RecordTabStatus } from "@/lib/forms/recordTabStatus";
+import { recordTabCanClose, recordTabStatus } from "@/lib/forms/recordTabStatus";
 import { useWorkspace, type RecordBuffer } from "@/stores/app";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type RecordTabsProps = {
   renderEditor: (buffer: RecordBuffer, isActive: boolean) => ReactNode;
@@ -14,14 +15,6 @@ type RecordTabsProps = {
 
 function bufferLabel(buffer: RecordBuffer): string {
   return buffer.table;
-}
-
-function tabClass(active: boolean, status: RecordTabStatus): string {
-  if (status === "error") return "border-destructive/30 bg-destructive-surface text-destructive-surface-foreground";
-  if (status === "dirty") return "border-warning/30 bg-warning-surface text-warning-surface-foreground";
-  return active
-    ? "border-primary/30 bg-primary-surface text-primary-surface-foreground"
-    : "border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground";
 }
 
 export function RecordTabs({ renderEditor }: RecordTabsProps) {
@@ -77,14 +70,10 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
   }
 
   return (
-    <div className="min-w-0">
-      <div
-        className="sticky top-0 z-30 mb-2 flex h-9 min-w-0 items-stretch gap-1 overflow-x-auto bg-background"
-        role="tablist"
-        aria-label={tr("record-buffers-label")}
-      >
+    <Tabs value={ws.activeRecordBufferKey} onValueChange={ws.activateRecordBuffer} className="min-w-0">
+      <div className="sticky top-0 z-30 min-w-0 overflow-x-auto bg-background">
+        <TabsList aria-label={tr("record-buffers-label")}>
         {ws.recordBuffers.map((buffer) => {
-          const active = buffer.key === ws.activeRecordBufferKey;
           const status = recordTabStatus(buffer);
           const title = buffer.saveError
             ? `${buffer.profile}/${buffer.table}${buffer.id ? ` #${buffer.id}` : ""} · ${tr("record-buffer-save-failed")}: ${buffer.saveError}`
@@ -93,48 +82,47 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
             <div
               key={buffer.key}
               data-status={status}
-              className={`group flex max-w-80 shrink-0 items-center rounded-t-md border-x border-t text-sm ${tabClass(active, status)}`}
+              className="flex max-w-80 shrink-0 items-center gap-1"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={active}
+              <TabsTrigger
+                value={buffer.key}
                 title={title}
-                className="flex h-full min-w-0 items-center gap-2 pl-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current"
-                onClick={() => ws.activateRecordBuffer(buffer.key)}
+                className="min-w-0"
               >
                 <span className="flex w-4 shrink-0 items-center justify-center">
                   {status === "saving" ? (
                     <LoaderCircle className="h-3 w-3 animate-spin" aria-label={tr("record-buffer-saving")} />
                   ) : status === "error" ? (
-                    <CircleAlert className="h-3 w-3" aria-label={tr("record-buffer-save-failed")} />
+                    <CircleAlert className="h-3 w-3 text-destructive" aria-label={tr("record-buffer-save-failed")} />
                   ) : status === "dirty" ? (
-                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-label={tr("record-buffer-unsaved")} />
+                    <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-label={tr("record-buffer-unsaved")} />
                   ) : (
                     <Table2 className="h-4 w-4" aria-hidden="true" />
                   )}
                 </span>
                 <span className="truncate font-medium">{bufferLabel(buffer)}</span>
-              </button>
-              <button
+              </TabsTrigger>
+              <Button
                 type="button"
-                className="mx-1 rounded-sm p-1 opacity-100 hover:outline hover:outline-1 hover:outline-current focus-visible:outline-current disabled:cursor-wait disabled:opacity-50"
+                variant="ghost"
+                size="icon-xs"
                 disabled={!recordTabCanClose(buffer)}
                 aria-label={tr("record-buffer-close", { record: bufferLabel(buffer) })}
                 onClick={() => closeBuffer(buffer)}
               >
                 <X className="h-3 w-3" />
-              </button>
+              </Button>
             </div>
           );
         })}
+        </TabsList>
       </div>
       {ws.recordBuffers.map((buffer) => {
         const active = buffer.key === ws.activeRecordBufferKey;
         return (
-          <div key={buffer.key} role="tabpanel" hidden={!active}>{renderEditor(buffer, active)}</div>
+          <TabsContent key={buffer.key} value={buffer.key} forceMount hidden={!active} className="data-[state=inactive]:hidden">{renderEditor(buffer, active)}</TabsContent>
         );
       })}
-    </div>
+    </Tabs>
   );
 }

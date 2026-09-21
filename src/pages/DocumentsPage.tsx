@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { formatTemporal } from "@/lib/temporal";
 import { type DocumentDataChangeKind, documentDataChangeKindLabel, parseDocumentDataChangeKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
@@ -520,12 +521,12 @@ export default function DocumentsPage() {
               </div>
             )}
             {invoiceReviewData && (
-              <details open className="space-y-2">
-                <summary className="cursor-pointer text-sm font-medium">
+              <Disclosure defaultOpen className="space-y-2">
+                <DisclosureTrigger className="cursor-pointer text-sm font-medium">
                   {tr("invoice-readable-review")}
-                </summary>
+                </DisclosureTrigger><DisclosureContent>
                 <InvoiceDataReview data={invoiceReviewData} />
-              </details>
+              </DisclosureContent></Disclosure>
             )}
             {opening ? <Skeleton className="h-[420px] w-full" /> : (
               <div className="space-y-1.5">

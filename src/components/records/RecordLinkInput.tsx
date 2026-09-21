@@ -1,5 +1,6 @@
+import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { linkSuggestionsFromResponse, type LinkSuggestion } from "@/lib/forms/linkSuggestions";
@@ -29,7 +30,7 @@ export function RecordLinkInput({
   autoFocus?: boolean;
 }) {
   const recordFormatting = useRecordFormatting(profile);
-  const listId = useId();
+  const [listId, setListId] = useState<string>();
   const [query, setQuery] = useState(selectedDisplay);
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -39,6 +40,12 @@ export function RecordLinkInput({
   const [suggestions, setSuggestions] = useState<LinkSuggestion[]>([]);
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const requestSequence = useRef(0);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [activeOptionId, setActiveOptionId] = useState<string>();
+  useEffect(() => {
+    setListId(menuRef.current?.querySelector<HTMLElement>("[cmdk-list]")?.id);
+    setActiveOptionId(highlighted === null ? undefined : menuRef.current?.querySelector<HTMLElement>(`[cmdk-item][data-value="${highlighted}"]`)?.id);
+  }, [highlighted, suggestions, focused, dismissed]);
 
   useEffect(() => {
     if (!focused) setQuery(selectedDisplay);
@@ -122,19 +129,18 @@ export function RecordLinkInput({
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={listId}
-          aria-activedescendant={highlighted === null ? undefined : `${listId}-option-${highlighted}`}
+          aria-activedescendant={activeOptionId}
         />
       </PopoverAnchor>
       <PopoverContent
-        id={listId}
-        role="listbox"
         align="start"
         sideOffset={4}
         className="w-auto min-w-[var(--radix-popover-trigger-width)] max-w-[min(48rem,calc(100vw-2rem))] overflow-hidden p-0"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
-        <div className="max-h-72 overflow-auto">
+        <Command ref={menuRef} shouldFilter={false} value={highlighted === null ? "" : String(highlighted)}>
+          <CommandList className="max-h-72 overflow-auto">
           {columns.length > 0 && suggestions.length > 0 && (
             <div
               className="sticky top-0 grid border-b bg-muted text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
@@ -146,20 +152,14 @@ export function RecordLinkInput({
             </div>
           )}
           {suggestions.map((suggestion, index) => (
-            <button
+            <CommandItem
               key={suggestion.id}
-              id={`${listId}-option-${index}`}
-              type="button"
-              role="option"
-              aria-selected={highlighted === index}
-              data-state={highlighted === index ? "selected" : undefined}
-              className="grid w-full border-b text-left text-sm last:border-b-0 hover:bg-accent data-[state=selected]:bg-accent"
+              value={String(index)}
+              onSelect={() => choose(suggestion)}
+              className="grid w-full"
               style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(9rem, 1fr))` }}
               onMouseEnter={() => setHighlighted(index)}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                choose(suggestion);
-              }}
+              onMouseDown={(event) => event.preventDefault()}
             >
               {(suggestion.values.length > 0 ? suggestion.values : [suggestion.display]).map((value, valueIndex) => (
                 <span
@@ -170,14 +170,15 @@ export function RecordLinkInput({
                   {recordFormatting.field(targetTable, columns[valueIndex], value) || "—"}
                 </span>
               ))}
-            </button>
+            </CommandItem>
           ))}
           {suggestions.length === 0 && (
             <div className={`px-3 py-5 text-center text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>
               {busy ? tr("msg-searching") : error || tr("msg-no-results-2")}
             </div>
           )}
-        </div>
+          </CommandList>
+        </Command>
       </PopoverContent>
     </Popover>
   );

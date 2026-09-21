@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { formatTemporal, formatLocalDateTime } from "@/lib/temporal";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -470,10 +471,10 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                   </> : <p>{t("accounting-fx-no-adjustment")}</p>}
                 </div>;
               })}
-              {revaluationPreview && revaluationRows.some((row) => row.rate_evidence) && <details>
-                <summary className="cursor-pointer font-medium">{t("conversion-provider-evidence")}</summary>
+              {revaluationPreview && revaluationRows.some((row) => row.rate_evidence) && <Disclosure>
+                <DisclosureTrigger className="cursor-pointer font-medium">{t("conversion-provider-evidence")}</DisclosureTrigger><DisclosureContent>
                 <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words text-xs">{revaluationPreview}</pre>
-              </details>}
+              </DisclosureContent></Disclosure>}
               <RefreshButton label={t("accounting-fx-refresh")} loading={previewLoading || busy} onRefresh={() => setPreviewAttempt((attempt) => attempt + 1)} />
             </div>
           )}

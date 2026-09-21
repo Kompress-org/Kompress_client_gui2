@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -622,12 +623,12 @@ export default function PrintPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             {invoiceReviewData && (
-              <details open className="space-y-2">
-                <summary className="cursor-pointer text-sm font-medium">
+              <Disclosure defaultOpen className="space-y-2">
+                <DisclosureTrigger className="cursor-pointer text-sm font-medium">
                   {tr("invoice-readable-review")}
-                </summary>
+                </DisclosureTrigger><DisclosureContent>
                 <InvoiceDataReview data={invoiceReviewData} />
-              </details>
+              </DisclosureContent></Disclosure>
             )}
             <Label htmlFor="invoice-json-editor">{tr("invoice-exact-json")}</Label>
             <Textarea

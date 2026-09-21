@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, History, Plus, Save, Trash2 } from "lucide-react";
 import { api } from "@/api/tauri";
@@ -208,8 +209,8 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
         <p id="report-scope-help" className={uiText.help}>{t(basis === ReportBasis.BeforeClosing ? "financial-reconstruction-scope" : provisional ? "financial-provisional-help" : "financial-closed-help")}</p>
         {basis === ReportBasis.Posted && openJournals.length > 0 && <p className="text-sm font-medium">{t("financial-open-excluded", { count: openJournals.length })}</p>}
       </div>
-      <details className="rounded-lg border px-4 py-3">
-        <summary className="cursor-pointer text-sm font-medium">{t("financial-options")}</summary>
+      <Disclosure className="rounded-lg border px-4 py-3">
+        <DisclosureTrigger className="cursor-pointer text-sm font-medium">{t("financial-options")}</DisclosureTrigger><DisclosureContent>
         <fieldset disabled={saving || !available} className="mt-3 space-y-3 disabled:opacity-60">
           <div className="flex items-center gap-2"><Switch id="report-before-closing" checked={basis === ReportBasis.BeforeClosing} disabled={saving || !available} onCheckedChange={(checked) => changeBasis(checked ? ReportBasis.BeforeClosing : regularBasis.current)} /><Label htmlFor="report-before-closing">{t("financial-before-closing")}</Label></div>
           <p className={uiText.help}>{t("financial-before-help")}</p>
@@ -226,7 +227,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
             <Button variant="outline" disabled={!closedJournals.length} onClick={() => setSelections((rows) => [...rows, { key: ++selectionId.current, journal_id: "", kind: ClosingKind.Income, closing_account: "" }])}><Plus aria-hidden className="size-4" />{t("financial-add-journal")}</Button>
           </div>}
         </fieldset>
-      </details>
+      </DisclosureContent></Disclosure>
     </>}
     {screen === "current" && !period && <FeedbackAlert><p>{t("accounting-no-periods")}</p><Button variant="link" className="h-auto p-0" onClick={onPeriods}>{t("accounting-periods-closing")}</Button></FeedbackAlert>}
     {screen === "current" && available && period && !valid && <FeedbackAlert>{t(closingAccessMissing && basis === ReportBasis.BeforeClosing ? "financial-closing-access" : "financial-complete-closing")}</FeedbackAlert>}
@@ -235,10 +236,10 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
       <p className="font-medium">{t(previewError ? "financial-calculation-failed" : saving || screen === "current" ? "financial-save-failed" : "financial-open-failed")}</p>
       <p>{previewError || actionError}</p>
       {(previewError || screen === "saved") && <RefreshButton label={t("common-retry")} loading={previewLoading || !!operation} disabled={!available} onRefresh={refresh} />}
-      <details className="mt-2"><summary className="cursor-pointer">{t("financial-help")}</summary><div className="mt-2 space-y-2">
+      <Disclosure className="mt-2"><DisclosureTrigger className="cursor-pointer">{t("financial-help")}</DisclosureTrigger><DisclosureContent><div className="mt-2 space-y-2">
         <p>{t("financial-class-help")}</p>
         <div className="flex flex-wrap gap-2">{onCatalogue && <Button variant="outline" onClick={onCatalogue}>{t("accounting-open-catalog-records")}</Button>}<Button variant="outline" onClick={onTrial}>{t("financial-trial-only")}</Button>{modules.canInspect && <Button variant="outline" onClick={onSettings}>{t("modules-open-settings")}</Button>}</div>
-      </div></details>
+      </div></DisclosureContent></Disclosure>
     </ErrorAlert>}
     {(previewLoading || operation) && <LoadingStatus className="py-6" label={t(saving ? "financial-saving" : "financial-loading")} />}
 
@@ -253,8 +254,8 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
       {accountWarnings.length > 0 && <FeedbackAlert tone="warning">{t("financial-account-warnings", { count: accountWarnings.length })}</FeedbackAlert>}
       {!reportHasActivity(report) && <FeedbackAlert><p>{t("financial-empty-scope")}</p>{screen === "current" && basis === ReportBasis.Posted && openJournals.length > 0 && <Button variant="outline" disabled={saving} onClick={() => changeBasis(ReportBasis.IncludeOpen)}>{t("financial-include-open")}</Button>}</FeedbackAlert>}
       <FinancialReportTables report={report} view={reportView} onViewChange={setReportView} query={query} onQueryChange={setQuery} />
-      <details className="rounded-lg border p-4 text-sm">
-        <summary className="cursor-pointer font-medium">{t("financial-issue-details")}</summary>
+      <Disclosure className="rounded-lg border p-4 text-sm">
+        <DisclosureTrigger className="cursor-pointer font-medium">{t("financial-issue-details")}</DisclosureTrigger><DisclosureContent>
         <div className="mt-3 space-y-3">
           <p>{t(reportView === "balance" ? "financial-balance-help" : reportView === "profit" ? "financial-profit-help" : "financial-trial-help")}</p>
           {reportView === "balance" && <p>{t("financial-untransferred-help")}</p>}
@@ -266,7 +267,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
           {report.issues.filter((issue) => issue.kind !== ReportIssue.OpenPeriod).map((issue, index) => <div key={index} className="space-y-1 border-t pt-2"><p className="font-medium">{issue.account && <>{issue.account}: </>}{t(issueLabels[issue.kind])}</p><p className={uiText.help}>{issue.message}</p></div>)}
           <p className={uiText.help}>{t("financial-save-help")}</p>
         </div>
-      </details>
+      </DisclosureContent></Disclosure>
       {screen === "current" && <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
         <p id="report-save-help" className={uiText.help}>{t(saveBlock ? hasOpenPeriods || saveBlock === "open" ? "financial-save-open" : saveBlock === "drafts" ? "financial-save-drafts" : "financial-save-issues" : "financial-save-ready")}</p>
         <div className="flex flex-wrap gap-2">{(hasOpenPeriods || saveBlock === "open") && <Button variant="ghost" disabled={saving} onClick={onPeriods}>{t("accounting-periods-closing")}</Button>}<Button disabled={saving || previewLoading || !valid || !!saveBlock} aria-describedby="report-save-help" onClick={() => void saveSnapshot()}><Save aria-hidden className="size-4" />{t("financial-save")}</Button></div>

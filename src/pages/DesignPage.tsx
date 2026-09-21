@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { formatTemporal } from "@/lib/temporal";
 import { normalizeDeleteConfirmation } from "@/lib/deleteConfirmation";
 import { CatalogFeature, supportsCatalogFeature, ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
@@ -1677,10 +1678,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </span>
                       </span>
                     </Label>
-                    <details className="rounded-md border px-3 py-2">
-                      <summary className="cursor-pointer text-sm font-medium">
+                    <Disclosure className="rounded-md border px-3 py-2">
+                      <DisclosureTrigger className="cursor-pointer text-sm font-medium">
                         {tr("design-advanced-column-options")}
-                      </summary>
+                      </DisclosureTrigger><DisclosureContent>
                       <div className="mt-3 flex flex-wrap gap-4 border-t pt-3">
                         {newAutomaticallyIndexed ? (
                           <Badge variant="secondary" className="font-normal text-muted-foreground">
@@ -1720,7 +1721,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           </Label>
                         )}
                       </div>
-                    </details>
+                    </DisclosureContent></Disclosure>
                     <Button type="submit" disabled={!canAddColumn}>
                       <Plus />
                       {tr("design-add-column-to-list")}
@@ -2924,14 +2925,14 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </div>
                 )}
                 {selectedCatalogueTemplate && (
-                  <details className="rounded-md border bg-background p-2 text-xs">
-                    <summary className="cursor-pointer font-medium">
+                  <Disclosure className="rounded-md border bg-background p-2 text-xs">
+                    <DisclosureTrigger className="cursor-pointer font-medium">
                       {tr("invoice-current-published-source", { version: String(selectedCatalogueTemplate.version) })}
-                    </summary>
+                    </DisclosureTrigger><DisclosureContent>
                     <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words">
                       <code>{selectedCatalogueTemplate.sourceCode}</code>
                     </pre>
-                  </details>
+                  </DisclosureContent></Disclosure>
                 )}
                 {templateCatalogueError && (
                   <p className="text-xs text-destructive">{templateCatalogueError}</p>
@@ -3083,15 +3084,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </div>
               </section>
 
-              <details className="rounded-lg border bg-muted p-3 text-xs">
-                <summary className="cursor-pointer font-medium">{tr("invoice-contract-format-help")}</summary>
+              <Disclosure className="rounded-lg border bg-muted p-3 text-xs">
+                <DisclosureTrigger className="cursor-pointer font-medium">{tr("invoice-contract-format-help")}</DisclosureTrigger><DisclosureContent>
                 <p className="mt-2 text-muted-foreground">{tr("invoice-contract-format-description")}</p>
                 <pre className="mt-2 overflow-x-auto rounded-lg border bg-background p-3">
                   <code>
                     #let komp_ac_fields = (&#10;  &quot;invoice.number&quot;,&#10;  &quot;items[].description&quot;,&#10;)&#10;&#10;#let komp_ac_render(data) = [&#10;  = Invoice #data.number&#10;]
                   </code>
                 </pre>
-              </details>
+              </DisclosureContent></Disclosure>
             </CardContent>
           </Card>
           {templateMapping && (

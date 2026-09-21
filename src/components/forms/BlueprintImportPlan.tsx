@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { useMemo } from "react";
 import { translate as tr } from "@/i18n";
 import { blueprintImportSummary, type BlueprintImportAction } from "@/lib/blueprintImportPlan";
@@ -13,10 +14,10 @@ function moduleName(id: string) {
 
 function TableChanges({ title, names }: { title: string; names: string[] }) {
   if (!names.length) return null;
-  return <details className="rounded-md border p-3">
-    <summary className="cursor-pointer font-medium">{tr(title, { count: names.length })}</summary>
+  return <Disclosure className="rounded-md border p-3">
+    <DisclosureTrigger className="cursor-pointer font-medium">{tr(title, { count: names.length })}</DisclosureTrigger><DisclosureContent>
     <ul className="mt-3 max-h-60 space-y-1 overflow-auto text-sm">{names.map((name) => <li key={name} className="break-words">{name}</li>)}</ul>
-  </details>;
+  </DisclosureContent></Disclosure>;
 }
 
 export function BlueprintImportPlan({ actions, blueprint, target, canImport }: {
@@ -48,8 +49,8 @@ export function BlueprintImportPlan({ actions, blueprint, target, canImport }: {
       <h4 className="text-sm font-medium">{tr("blueprint-plan-enable-modules")}</h4>
       <div className="flex flex-wrap gap-2">{summary.modules.map((module) => <Badge key={module} variant="secondary">{moduleName(module)}</Badge>)}</div>
     </div>}
-    {!!summary.configuration.length && <details className="rounded-md border p-3">
-      <summary className="cursor-pointer font-medium">{tr("blueprint-plan-settings")}</summary>
+    {!!summary.configuration.length && <Disclosure className="rounded-md border p-3">
+      <DisclosureTrigger className="cursor-pointer font-medium">{tr("blueprint-plan-settings")}</DisclosureTrigger><DisclosureContent>
       <div className="mt-3 space-y-3 text-sm">
         <p className="text-muted-foreground">{tr("blueprint-plan-settings-hint")}</p>
         {blueprint.profile?.accounting_currency && <p>{tr("builder-accounting-currency")}: {blueprint.profile.accounting_currency}</p>}
@@ -58,16 +59,16 @@ export function BlueprintImportPlan({ actions, blueprint, target, canImport }: {
         {Array.from(moduleTables, ([module, count]) => <p key={module}>{tr("blueprint-plan-module-settings", { module: moduleName(module), count })}</p>)}
         {!!blueprint.reports?.length && <p>{tr("blueprint-plan-report-drafts", { count: blueprint.reports.length })}</p>}
       </div>
-    </details>}
+    </DisclosureContent></Disclosure>}
     <p className="text-sm text-muted-foreground">{tr("blueprint-plan-no-rows")}</p>
-    <details className="text-sm">
-      <summary className="cursor-pointer text-muted-foreground">{tr("blueprint-plan-technical", { count: actions.length })}</summary>
+    <Disclosure className="text-sm">
+      <DisclosureTrigger className="cursor-pointer text-muted-foreground">{tr("blueprint-plan-technical", { count: actions.length })}</DisclosureTrigger><DisclosureContent>
       <div className="mt-3 max-h-80 space-y-3 overflow-auto rounded-md bg-muted p-3">
         {actions.map((item, index) => <div key={index}>
           <p className="break-words font-medium">{item.action}: {item.resource}</p>
           <p className="whitespace-pre-wrap break-words text-muted-foreground">{item.detail}</p>
         </div>)}
       </div>
-    </details>
+    </DisclosureContent></Disclosure>
   </section>;
 }

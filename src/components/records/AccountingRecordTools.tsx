@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -170,8 +171,8 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
           {permissionsPermit(auth.permissions, `journal:${profile}`, "update") && <Button variant="outline" size="sm" disabled={disabled || (!journal.closed && !isBalanced(journal.balance))} onClick={() => setAction({ kind: journal.closed ? "reopen-journal" : "close-journal" })}>{t(journal.closed ? "accounting-reopen-journal" : "accounting-close-journal")}</Button>}
         </div>
       </div>}
-      {hasPeriodTools && <details>
-        <summary className="cursor-pointer text-xs font-medium">{t(role?.kind === "transfer" ? "accounting-prepare-opening" : "accounting-mappings")}</summary>
+      {hasPeriodTools && <Disclosure>
+        <DisclosureTrigger className="cursor-pointer text-xs font-medium">{t(role?.kind === "transfer" ? "accounting-prepare-opening" : "accounting-mappings")}</DisclosureTrigger><DisclosureContent>
         <div className="mt-2 space-y-2">
 
           {loading ? <LoadingStatus label={t("accounting-loading")} /> : <>
@@ -193,7 +194,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
             </>}
           </>}
         </div>
-      </details>}
+      </DisclosureContent></Disclosure>}
       {disabled && <p className={uiText.hint}>{t("accounting-record-finish-edit")}</p>}
     </div>
     <ConfirmDialog

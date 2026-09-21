@@ -1,3 +1,4 @@
+import { SelectionRow } from "@/components/layout/SelectionRow";
 import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
@@ -418,10 +419,11 @@ export default function AdminPage() {
               <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
                 <div className="divide-y">
                   {profiles.map((p) => (
-                    <button
+                    <SelectionRow
+                      selected={selectedProfile === p.scope}
                       key={p.scope}
                       onClick={() => nav(`/admin?profile=${encodeURIComponent(p.scope)}`)}
-                      className={`flex min-w-0 w-full flex-wrap items-center gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedProfile === p.scope ? "bg-accent" : ""}`}
+                      className="min-w-0 flex-wrap items-center"
                     >
                       {p.global ? <Globe className="h-4 w-4 text-primary-text shrink-0" /> : <Database className="h-4 w-4 text-muted-foreground shrink-0" />}
                       <span className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary-text" : ""}`}>
@@ -437,7 +439,7 @@ export default function AdminPage() {
                         {" "}
                         {tr("msg-tables")}
                       </span>
-                    </button>
+                    </SelectionRow>
                   ))}
                   {profiles.length === 0 && (
                     <Placeholder className="p-6">
@@ -482,10 +484,11 @@ export default function AdminPage() {
                 <ScrollArea className="min-h-[240px] flex-1 rounded-md border lg:min-h-0">
                   <div className="divide-y">
                     {tables.map((t) => (
-                      <button
+                      <SelectionRow
+                        selected={selectedTable === t.name}
                         key={t.name}
                         onClick={() => nav(`/admin?profile=${encodeURIComponent(selectedProfile)}&table=${encodeURIComponent(t.name)}`)}
-                        className={`flex min-w-0 w-full flex-wrap items-start gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedTable === t.name ? "bg-accent" : ""}`}
+                        className="min-w-0 flex-wrap items-start"
                       >
                         <div className="flex-1 min-w-0">
                           <div className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary-text" : ""}`}>
@@ -512,7 +515,7 @@ export default function AdminPage() {
                             {t.rowDisplayColumns.length ? tr("dynamic-display-value1", { value1: t.rowDisplayColumns.join(", ") }) : ""}
                           </div>
                         </div>
-                      </button>
+                      </SelectionRow>
                     ))}
                     {tables.length === 0 && (
                       <Placeholder className="p-6">

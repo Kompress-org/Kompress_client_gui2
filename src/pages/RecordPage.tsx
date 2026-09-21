@@ -1,3 +1,4 @@
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, temporalInputType, formatTemporal } from "@/lib/temporal";
 import { translate as tr, translateError } from "@/i18n";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -1878,26 +1879,24 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             </Button>
           </div>
           <p className={uiText.hint}>{tr("record-link-snapshot-hint")}</p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr>
-                  <th className="p-1">{tr("td-column-name")}</th>
-                  <th className="p-1">{tr("record-link-saved")}</th>
-                  <th className="p-1">{tr("record-link-latest")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {link.values.map((value) => (
-                  <tr key={value.column}>
-                    <th className="p-1 font-normal">{value.column}</th>
-                    <td className="p-1 whitespace-pre-wrap">{value.saved || "—"}</td>
-                    <td className="p-1 whitespace-pre-wrap">{value.latest || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tr("td-column-name")}</TableHead>
+                <TableHead>{tr("record-link-saved")}</TableHead>
+                <TableHead>{tr("record-link-latest")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {link.values.map((value) => (
+                <TableRow key={value.column}>
+                  <TableHead scope="row">{value.column}</TableHead>
+                  <TableCell className="whitespace-pre-wrap">{value.saved || "—"}</TableCell>
+                  <TableCell className="whitespace-pre-wrap">{value.latest || "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </section>
       ))}
 

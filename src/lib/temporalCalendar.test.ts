@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shiftCalendarDay } from "./temporalCalendar.ts";
+import { calendarDate, calendarValue, shiftCalendarDay } from "./temporalCalendar.ts";
+
+test("calendar selections round-trip canonical dates including early years and DST boundaries", () => {
+  for (const value of ["0001-01-01", "0099-12-31", "2024-02-29", "2026-03-29", "2026-10-25", "9999-12-31"]) {
+    const date = calendarDate(value);
+    assert.equal(date.getUTCHours(), 0);
+    assert.equal(calendarValue(date), value);
+  }
+});
 
 test("calendar navigation crosses leap days, months and years using canonical dates", () => {
   assert.equal(shiftCalendarDay("2024-02-28", 1), "2024-02-29");

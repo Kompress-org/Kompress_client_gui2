@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { translate as tr } from "@/i18n";
 import { Badge } from "@/components/ui/badge";
@@ -64,10 +65,10 @@ function Source({ text }: { text: string }) {
 
 function TechnicalDetails({ value }: { value: unknown }) {
   const [open, setOpen] = useState(false);
-  return <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-sm text-muted-foreground">{tr("blueprint-detail-technical")}</summary>
+  return <Disclosure open={open} onOpenChange={setOpen}>
+    <DisclosureTrigger className="cursor-pointer text-sm text-muted-foreground">{tr("blueprint-detail-technical")}</DisclosureTrigger><DisclosureContent>
     {open && <div className="mt-3"><Source text={JSON.stringify(value, null, 2) ?? ""} /></div>}
-  </details>;
+  </DisclosureContent></Disclosure>;
 }
 
 function TableDefinition({ table }: { table: any }) {
@@ -138,27 +139,27 @@ function ValidationDetails({ validations }: { validations: ReturnType<typeof blu
       const display = { ...rules, ...(limits ? { limits: { ...limits,
         ...(typeof mode === "number" && modes[mode] ? { count_mode: tr(modes[mode]) } : {}),
       } } : {}) };
-      return <details key={index} className="rounded-md border p-3">
-        <summary className="cursor-pointer font-medium">{column}{definition.locked && <Badge className="ml-2" variant="outline">{tr("validation-lock")}</Badge>}</summary>
+      return <Disclosure key={index} className="rounded-md border p-3">
+        <DisclosureTrigger className="cursor-pointer font-medium">{column}{definition.locked && <Badge className="ml-2" variant="outline">{tr("validation-lock")}</Badge>}</DisclosureTrigger><DisclosureContent>
         <div className="mt-3 space-y-3">
           {Object.keys(display).length > 0 && <Values value={display} />}
           <p>{tr("validation-lock")}: {tr(definition.locked ? "common-yes" : "common-no")}</p>
-          <details open={Object.keys(display).length === 0}>
-            <summary className="cursor-pointer">{tr("blueprint-validation-all-settings")}</summary>
+          <Disclosure defaultOpen={Object.keys(display).length === 0}>
+            <DisclosureTrigger className="cursor-pointer">{tr("blueprint-validation-all-settings")}</DisclosureTrigger><DisclosureContent>
             <div className="mt-3"><Values value={Object.fromEntries(Object.entries(definition.config ?? {})
               .filter(([key]) => key !== "data_key" && key !== "locked")
               .map(([key, value]) => [key, value == null ? tr("blueprint-validation-not-configured") : value]))} /></div>
-          </details>
+          </DisclosureContent></Disclosure>
           <TechnicalDetails value={definition} />
         </div>
-      </details>;
+      </DisclosureContent></Disclosure>;
   };
   return <div className="space-y-3">
     {active.map(renderEntry)}
-    {defaults.length > 0 && <details className="rounded-md border p-3">
-      <summary className="cursor-pointer font-medium">{tr("blueprint-validation-defaults", { count: defaults.length })}</summary>
+    {defaults.length > 0 && <Disclosure className="rounded-md border p-3">
+      <DisclosureTrigger className="cursor-pointer font-medium">{tr("blueprint-validation-defaults", { count: defaults.length })}</DisclosureTrigger><DisclosureContent>
       <div className="mt-3 space-y-3">{defaults.map(renderEntry)}</div>
-    </details>}
+    </DisclosureContent></Disclosure>}
   </div>;
 }
 
@@ -182,7 +183,7 @@ function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: B
       {contents.scripts.map(({ table, column, definition }, index) => <div key={index} className="space-y-2 border-t pt-3">
         <h4 className="break-words font-medium">{table} · {column} <span className="font-normal text-muted-foreground">{String(definition.target_column_type ?? "")}</span></h4>
         {definition.description && <p className="whitespace-pre-wrap">{String(definition.description)}</p>}
-        <details><summary className="cursor-pointer">{tr("blueprint-detail-script-source")}</summary><Source text={definition.script} /></details>
+        <Disclosure><DisclosureTrigger className="cursor-pointer">{tr("blueprint-detail-script-source")}</DisclosureTrigger><DisclosureContent><Source text={definition.script} /></DisclosureContent></Disclosure>
       </div>)}
     </Section>}
     {category === "validations" && <Section title="nav-validations" count={contents.validations.length} separate>
@@ -201,7 +202,7 @@ function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: B
         <h4 className="break-words font-medium">{template.name}</h4>
         <Values value={{ input_table_name: template.input_table_name }} />
         <TechnicalDetails value={{ renderer_version: template.renderer_version, source_sha256: template.source_sha256 }} />
-        <details><summary className="cursor-pointer">{tr("blueprint-detail-template-source")}</summary><Source text={template.source_code} /></details>
+        <Disclosure><DisclosureTrigger className="cursor-pointer">{tr("blueprint-detail-template-source")}</DisclosureTrigger><DisclosureContent><Source text={template.source_code} /></DisclosureContent></Disclosure>
       </div>)}
     </Section>}
     {category === "templates" && <Section title="blueprint-detail-enabled-templates" count={row.enabled.length} separate>
@@ -215,10 +216,10 @@ function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: B
         ...(binding.accounting_role ? { accounting_role: binding.accounting_role } : {}),
       }} /></div>)}
     </Section>}
-    {category === "definition" && row.kind === "profile" && <details className="text-sm" onToggle={(event) => setShowJson(event.currentTarget.open)}>
-      <summary className="cursor-pointer font-medium">{tr("blueprint-detail-full-json")}</summary>
+    {category === "definition" && row.kind === "profile" && <Disclosure className="text-sm" open={showJson} onOpenChange={setShowJson}>
+      <DisclosureTrigger className="cursor-pointer font-medium">{tr("blueprint-detail-full-json")}</DisclosureTrigger><DisclosureContent>
       {showJson && <div className="mt-3"><Source text={JSON.stringify(blueprint, null, 2)} /></div>}
-    </details>}
+    </DisclosureContent></Disclosure>}
   </div>;
 }
 

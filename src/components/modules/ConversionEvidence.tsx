@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { translate as tr } from "@/i18n";
 import { moduleLabel } from "./ModuleSettings";
 
@@ -5,9 +6,9 @@ export function ConversionEvidence({ moduleId, evidenceJson }: { moduleId: strin
   if (!moduleId && !evidenceJson) return null;
   return <div className="space-y-2 text-xs">
     {moduleId && <p>{tr("conversion-module", { module: moduleLabel(moduleId) })}</p>}
-    {evidenceJson && <details>
-      <summary className="cursor-pointer font-medium">{tr("conversion-provider-evidence")}</summary>
+    {evidenceJson && <Disclosure>
+      <DisclosureTrigger className="cursor-pointer font-medium">{tr("conversion-provider-evidence")}</DisclosureTrigger><DisclosureContent>
       <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3">{evidenceJson}</pre>
-    </details>}
+    </DisclosureContent></Disclosure>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { mappingStyles } from "@/lib/mappingStyles";
 import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -469,8 +470,8 @@ export default function ImportPage() {
               </Select>
               <p className={uiText.hint}>{tr("import-date-format-hint")}</p>
             </div>
-            <details className="space-y-2 md:col-span-2">
-              <summary className="cursor-pointer text-sm font-medium">{tr("import-csv-data")}</summary>
+            <Disclosure className="space-y-2 md:col-span-2">
+              <DisclosureTrigger className="cursor-pointer text-sm font-medium">{tr("import-csv-data")}</DisclosureTrigger><DisclosureContent>
               <div className="mt-2 space-y-2">
                 <Textarea
                   id="csv-data"
@@ -481,7 +482,7 @@ export default function ImportPage() {
                 />
                 <p className={uiText.hint}>{tr("import-csv-format-hint")}</p>
               </div>
-            </details>
+            </DisclosureContent></Disclosure>
           </div>
           <div className="flex justify-between gap-2">
             <Button variant="ghost" onClick={() => navigate("/")}>{tr("common-cancel")}</Button>
@@ -794,13 +795,13 @@ export default function ImportPage() {
                   {tr("import-preview-more-rows", { rows: preview.hiddenRows })}
                 </p>
               )}
-              <details className="rounded-lg border p-3">
-                <summary className="cursor-pointer font-medium">{tr("import-prepared-csv")}</summary>
+              <Disclosure className="rounded-lg border p-3">
+                <DisclosureTrigger className="cursor-pointer font-medium">{tr("import-prepared-csv")}</DisclosureTrigger><DisclosureContent>
                 <p className="mt-2 text-xs text-muted-foreground">{tr("import-prepared-csv-hint")}</p>
                 <pre className="mt-2 max-h-[300px] overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs">
                   {preview.csv}
                 </pre>
-              </details>
+              </DisclosureContent></Disclosure>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="secondary" onClick={() => void downloadPrepared()}>
                   <Download />

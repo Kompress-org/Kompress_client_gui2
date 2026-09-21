@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ArrowUp, ArrowDown, CheckCircle2 } from "lucide-react";
+import { ArrowUp, ArrowDown, CheckCircle2, X } from "lucide-react";
 import { toast } from "sonner";
 import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
@@ -554,14 +554,15 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     {foreignCurrencies.map((currency) => (
                       <Badge key={currency} variant="secondary" className="gap-1 font-normal">
                         {currency}
-                        <button
+                        <Button
                           type="button"
-                          className="text-muted-foreground hover:text-foreground"
+                          variant="ghost"
+                          size="icon-xs"
                           aria-label={`${tr("common-remove")} ${currency}`}
                           onClick={() => setForeignCurrencies((current) => current.filter((candidate) => candidate !== currency))}
                         >
-                          ×
-                        </button>
+                          <X />
+                        </Button>
                       </Badge>
                     ))}
                   </div>

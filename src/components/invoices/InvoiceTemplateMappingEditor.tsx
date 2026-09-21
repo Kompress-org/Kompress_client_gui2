@@ -1,3 +1,4 @@
+import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { X } from "lucide-react";
 import { mappingStyles } from "@/lib/mappingStyles";
 import { useState } from "react";
@@ -231,16 +232,18 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                           }}
                           className={`${mappingStyles.destinationRow} ${mapped || binding.accountingRole ? "border-primary/50" : ""}`}
                         >
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="sm"
                             disabled={props.busy || !selectedSource || selectedSource.table === table.tableName}
                             onClick={() => selectedSource && selectFieldSource(binding.fieldPath, selectedSource.table, selectedSource.column)}
-                            className="min-w-0 text-left"
+                            className="min-w-0 justify-start text-left"
                             title={binding.fieldPath}
                             aria-label={`${tr("invoice-mapping-assign-source")}: ${binding.fieldPath}`}
                           >
                             <code className="block min-w-0 truncate text-xs">{binding.fieldPath}</code>
-                          </button>
+                          </Button>
                           <div className="flex min-w-0 items-center gap-2">
                             <Select
                               value={mapped ? `source:${selectedOption}` : binding.accountingRole ? `accounting:${binding.accountingRole}` : ""}
@@ -326,8 +329,8 @@ export function InvoiceTemplateMappingEditor(props: Props) {
           </section>
         </div>
 
-        <details className="space-y-3 rounded-lg border p-3">
-          <summary className="cursor-pointer text-sm font-semibold">{tr("invoice-mapping-new-tables")}</summary>
+        <Disclosure className="space-y-3 rounded-lg border p-3">
+          <DisclosureTrigger className="cursor-pointer text-sm font-semibold">{tr("invoice-mapping-new-tables")}</DisclosureTrigger><DisclosureContent>
           {draft.tables.map((table) => {
             const parentTable = table.parentScope === null ? null : draft.tables.find((candidate) => candidate.scope === table.parentScope);
             const rowDisplayColumns = table.rowDisplayColumns.split(",").map((value) => value.trim()).filter(Boolean);
@@ -534,7 +537,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
               </div>
             );
           })}
-        </details>
+        </DisclosureContent></Disclosure>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" disabled={props.busy} onClick={submit}>
             {props.busy ? tr("msg-working") : props.submitLabel}

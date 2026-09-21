@@ -109,7 +109,7 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
         <Input aria-label={t("reports-search-fields")} placeholder={t("reports-search-fields")} value={search} onChange={(event) => setSearch(event.target.value)} />
         {catalogError && <p className="text-xs text-destructive">{catalogError}</p>}
         <div className="max-h-72 space-y-2 overflow-auto">{catalog.filter((table) => `${table.name} ${table.columns.map((column) => column.name).join(" ")}`.toLowerCase().includes(search.toLowerCase())).map((table) => <EditorSection key={table.name} title={<>{table.name}</>}><Button variant="ghost" size="sm" onClick={() => insert(table.name)}>{t("reports-insert-table")}</Button>
-          {table.columns.map((column) => <button key={column.name} type="button" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-muted" onClick={() => insert(column.name)}>{column.name} <span className="text-muted-foreground">{[column.field_type, column.currency].filter(Boolean).join(" · ")}</span></button>)}
+          {table.columns.map((column) => <Button key={column.name} type="button" variant="ghost" size="sm" className="h-auto w-full justify-start whitespace-normal text-left" onClick={() => insert(column.name)}>{column.name} <span className="text-muted-foreground">{[column.field_type, column.currency].filter(Boolean).join(" · ")}</span></Button>)}
         </EditorSection>)}</div>
       </EditorSection>
     </div>
