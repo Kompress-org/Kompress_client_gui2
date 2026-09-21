@@ -7,6 +7,7 @@ import { applyCachedTheme } from "./lib/theme";
 import { DEFAULT_SETTINGS } from "./lib/settings/config";
 import { Toaster } from "@/components/ui/sonner";
 import { initializeLanguage } from "@/i18n";
+import { showStartupError } from "./lib/startupError";
 
 applyCachedTheme(DEFAULT_SETTINGS.theme);
 
@@ -18,7 +19,7 @@ try {
 
 try { initializeLanguage(localStorage.getItem("app:language")); } catch { initializeLanguage("en"); }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+ReactDOM.createRoot(document.getElementById("root")!, { onUncaughtError: showStartupError }).render(
   <React.StrictMode>
     <HashRouter>
       <App />

@@ -1,3 +1,4 @@
+import { useDialogContent } from "@/hooks/use-dialog-content";
 import type { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { translate as tr } from "@/i18n";
@@ -31,6 +32,7 @@ export function ConfirmDialog({
   disabled = false,
   onConfirm,
 }: ConfirmDialogProps) {
+  const content = useDialogContent(open, { title, description, children, confirmLabel, cancelLabel, destructive, busy, disabled });
   const changeOpen = (nextOpen: boolean) => {
     if (!nextOpen && busy) return;
     onOpenChange(nextOpen);
@@ -40,22 +42,22 @@ export function ConfirmDialog({
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
+          <DialogTitle>{content.title}</DialogTitle>
+          {content.description && <DialogDescription>{content.description}</DialogDescription>}
         </DialogHeader>
-        {children}
+        {content.children}
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
-            {cancelLabel}
+          <Button type="button" variant="outline" disabled={content.busy} onClick={() => onOpenChange(false)}>
+            {content.cancelLabel}
           </Button>
           <Button
             type="button"
-            variant={destructive ? "destructive" : "default"}
-            disabled={busy || disabled}
+            variant={content.destructive ? "destructive" : "default"}
+            disabled={content.busy || content.disabled}
             onClick={onConfirm}
           >
-            {busy && <Loader2 className="animate-spin" />}
-            {confirmLabel}
+            {content.busy && <Loader2 className="animate-spin" />}
+            {content.confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

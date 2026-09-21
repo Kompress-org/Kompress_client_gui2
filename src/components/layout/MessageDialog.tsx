@@ -1,3 +1,4 @@
+import { useDialogContent } from "@/hooks/use-dialog-content";
 import type { ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,7 @@ export function MessageDialog({
   titleClassName,
   descriptionClassName,
 }: MessageDialogProps) {
+  const content = useDialogContent(open, { title, description, children, footer, showCloseButton, className, titleClassName, descriptionClassName });
   const changeOpen = (nextOpen: boolean) => {
     if (!nextOpen && busy) return;
     onOpenChange(nextOpen);
@@ -36,16 +38,16 @@ export function MessageDialog({
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent className={className}>
+      <DialogContent className={content.className}>
         <DialogHeader>
-          <DialogTitle className={titleClassName}>{title}</DialogTitle>
-          {description && (
-            <DialogDescription className={descriptionClassName}>{description}</DialogDescription>
+          <DialogTitle className={content.titleClassName}>{content.title}</DialogTitle>
+          {content.description && (
+            <DialogDescription className={content.descriptionClassName}>{content.description}</DialogDescription>
           )}
         </DialogHeader>
-        {children}
-        {(footer || showCloseButton) && (
-          <DialogFooter showCloseButton={showCloseButton}>{footer}</DialogFooter>
+        {content.children}
+        {(content.footer || content.showCloseButton) && (
+          <DialogFooter showCloseButton={content.showCloseButton}>{content.footer}</DialogFooter>
         )}
       </DialogContent>
     </Dialog>
