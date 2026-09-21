@@ -3,11 +3,12 @@ import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { initials } from "@/lib/utils";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { api } from "@/api/tauri";
+import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
   SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton,
-  SidebarMenuItem, SidebarMenuAction, useSidebar,
+  SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -90,12 +91,13 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
   const settingsTo = item.settingsTo;
 
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem className="flex items-center gap-0.5">
       <SidebarMenuButton
         asChild
         isActive={isActive}
         tooltip={label}
         aria-disabled={disabled || undefined}
+        className="min-w-0 flex-1"
       >
         <NavLink
           to={item.to}
@@ -113,7 +115,10 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
         </NavLink>
       </SidebarMenuButton>
       {settingsTo && (
-        <SidebarMenuAction
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           disabled={disabled}
           aria-label={t("nav-item-settings", { item: label })}
           title={t("nav-item-settings", { item: label })}
@@ -125,7 +130,7 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
           }}
         >
           <Settings />
-        </SidebarMenuAction>
+        </Button>
       )}
     </SidebarMenuItem>
   );
