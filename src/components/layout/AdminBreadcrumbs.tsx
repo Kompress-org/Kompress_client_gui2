@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "@/i18n";
 import { useWorkspace } from "@/stores/app";
@@ -60,66 +60,37 @@ export function AdminBreadcrumbs() {
     navigate(path);
   }
 
-  const linkClass = "rounded px-1.5 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
-  const currentClass = "rounded bg-accent px-1.5 py-1 font-medium text-foreground";
   const profilePath = `/admin?profile=${encodeURIComponent(profile)}`;
   const tablePath = `${profilePath}&table=${encodeURIComponent(ws.selectedTable)}`;
+  const items: { label: string; path: string; active: boolean; className?: string; title?: string }[] = [
+    { label: t("nav-admin"), path: "/admin", active: activeAdmin },
+    ...(tool ? [{ label: t(tool.labelKey), path: toolPath, active: !!currentTool }] : []),
+    ...(showProfileContext ? [{ label: profile, path: profilePath, active: activeProfile, className: "max-w-48 truncate", title: profile }] : []),
+    ...(showTableContext ? [{ label: ws.selectedTable, path: tablePath, active: activeTable, className: "max-w-56 truncate", title: ws.selectedTable }] : []),
+  ];
 
   return (
-    <nav aria-label="Breadcrumb" className="mb-2 min-w-0 text-xs">
-      <ol className="flex min-w-0 flex-wrap items-center gap-1">
-        <li>
-          <button
-            type="button"
-            aria-current={activeAdmin ? "page" : undefined}
-            className={activeAdmin ? currentClass : linkClass}
-            onClick={() => go("/admin")}
-          >
-            {t("nav-admin")}
-          </button>
-        </li>
-        {tool && (
-          <li className="flex min-w-0 items-center gap-1">
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <button
-              type="button"
-              aria-current={currentTool ? "page" : undefined}
-              className={currentTool ? currentClass : linkClass}
-              onClick={() => go(toolPath)}
-            >
-              {t(tool.labelKey)}
-            </button>
-          </li>
-        )}
-        {showProfileContext && (
-          <li className="flex min-w-0 items-center gap-1">
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <button
-              type="button"
-              aria-current={activeProfile ? "page" : undefined}
-              className={`${activeProfile ? currentClass : linkClass} max-w-48 truncate`}
-              title={profile}
-              onClick={() => go(profilePath)}
-            >
-              {profile}
-            </button>
-          </li>
-        )}
-        {showTableContext && (
-          <li className="flex min-w-0 items-center gap-1">
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <button
-              type="button"
-              aria-current={activeTable ? "page" : undefined}
-              className={`${activeTable ? currentClass : linkClass} max-w-56 truncate`}
-              title={ws.selectedTable}
-              onClick={() => go(tablePath)}
-            >
-              {ws.selectedTable}
-            </button>
-          </li>
-        )}
-      </ol>
-    </nav>
+    <Breadcrumb className="mb-2 min-w-0">
+      <BreadcrumbList>
+        {items.map((item, index) => (
+          <Fragment key={item.path}>
+            {index > 0 && <BreadcrumbSeparator />}
+            <BreadcrumbItem className="min-w-0">
+              {item.active ? (
+                <BreadcrumbPage className={item.className} title={item.title}>
+                  {item.label}
+                </BreadcrumbPage>
+              ) : (
+                <BreadcrumbLink asChild>
+                  <button type="button" className={item.className} title={item.title} onClick={() => go(item.path)}>
+                    {item.label}
+                  </button>
+                </BreadcrumbLink>
+              )}
+            </BreadcrumbItem>
+          </Fragment>
+        ))}
+      </BreadcrumbList>
+    </Breadcrumb>
   );
 }
