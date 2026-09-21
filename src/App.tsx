@@ -32,7 +32,7 @@ import {
 import LoginPage from "@/pages/LoginPage";
 import RegisterPage from "@/pages/RegisterPage";
 import HomePage from "@/pages/HomePage";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, PanelLeftOpen } from "lucide-react";
 import { toast } from "sonner";
 import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved";
@@ -343,12 +343,24 @@ export default function App() {
       >
         <Sidebar />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {ui.sidebarCollapsed && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              className="absolute left-2 top-1.5 z-20 hidden md:inline-flex"
+              aria-label={t("nav-expand-sidebar")}
+              title={t("nav-expand-sidebar")}
+              onClick={() => ui.toggleSidebar()}
+            >
+              <PanelLeftOpen />
+            </Button>
+          )}
           {topBarHidden && (
-            <SidebarTrigger className="absolute left-2 top-1.5 z-20" />
+            <SidebarTrigger className="absolute left-2 top-1.5 z-20 md:hidden" />
           )}
           <div className={`relative shrink-0 bg-card ${topBarHidden ? "h-0" : "h-11 border-b"}`}>
-            <div id="app-top-bar" className={`mx-auto ${topBarHidden ? "hidden" : "flex"} h-full w-full min-w-0 max-w-none items-center gap-2 px-3 sm:gap-3 sm:px-5`}>
-              <SidebarTrigger />
+            <div id="app-top-bar" className={`mx-auto ${topBarHidden ? "hidden" : "flex"} h-full w-full min-w-0 max-w-none items-center gap-2 px-3 sm:gap-3 sm:px-5 ${ui.sidebarCollapsed ? "md:pl-12" : ""}`}>
+              <SidebarTrigger className="md:hidden" />
               <SidebarSearch />
               {auth.username && (
                 <div className="ml-auto hidden min-w-0 max-w-[45%] items-center gap-2 overflow-hidden text-xs sm:flex">
@@ -374,7 +386,7 @@ export default function App() {
             </Button>
           </div>
           <main
-            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted ${topBarHidden ? "pl-9" : ""} ${loc.pathname === "/admin"
+            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted ${topBarHidden ? `pl-9 ${ui.sidebarCollapsed ? "" : "md:pl-0"}` : ""} ${loc.pathname === "/admin"
               ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden"
               : "overflow-y-auto"}`}
           >
