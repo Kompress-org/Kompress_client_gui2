@@ -1,5 +1,5 @@
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
-import { useSyncExternalStore, type CSSProperties } from "react";
+import { useSyncExternalStore } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -340,13 +340,12 @@ export default function App() {
         onOpenChange={(open) => {
           if (open !== !useUi.getState().sidebarCollapsed) useUi.getState().toggleSidebar();
         }}
-        style={{ "--sidebar-width": "15rem" } as CSSProperties}
         className="h-dvh min-h-0 max-w-full overflow-hidden bg-background"
       >
         <Sidebar />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <div className={`relative shrink-0 bg-background ${topBarHidden ? "h-0" : "h-14 border-b"}`}>
-            <div id="app-top-bar" className={`mx-auto ${topBarHidden ? "hidden" : "flex"} h-full w-full min-w-0 max-w-none items-center gap-3 px-4 sm:px-6`}>
+            <div id="app-top-bar" className={`mx-auto ${topBarHidden ? "hidden" : "flex"} h-full w-full min-w-0 max-w-none items-center gap-3 py-0 pr-14 pl-4 sm:pr-16 sm:pl-6`}>
               <SidebarTrigger className="-ml-1 shrink-0" />
               <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
               <div className="min-w-0 flex-1 overflow-hidden">
@@ -358,16 +357,16 @@ export default function App() {
               </div>
             </div>
             <Button
-              variant="outline"
-              size="icon"
-              className="absolute right-2 top-full z-40 h-5 w-12 rounded-t-none bg-card shadow-sm"
+              variant="ghost"
+              size="icon-sm"
+              className={`absolute right-3 z-40 sm:right-4 ${topBarHidden ? "top-6" : "top-1/2 -translate-y-1/2"}`}
               aria-label={t(topBarHidden ? "nav-show-top-bar" : "nav-hide-top-bar")}
               title={t(topBarHidden ? "nav-show-top-bar" : "nav-hide-top-bar")}
               aria-expanded={!topBarHidden}
               aria-controls="app-top-bar"
               onClick={() => setTopBarHidden((hidden) => !hidden)}
             >
-              {topBarHidden ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+              {topBarHidden ? <ChevronDown /> : <ChevronUp />}
             </Button>
           </div>
           <main
@@ -377,7 +376,7 @@ export default function App() {
           >
             <div className={`mx-auto w-full min-w-0 max-w-none px-4 py-6 sm:px-6 lg:px-8 ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
               {topBarHidden && (
-                <div className="mb-4 flex min-w-0 shrink-0 items-center gap-3">
+                <div className="mb-4 flex min-w-0 shrink-0 items-center gap-3 pr-10">
                   <SidebarTrigger className="-ml-1 shrink-0" />
                   <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
                   <div className="min-w-0 flex-1 overflow-hidden">

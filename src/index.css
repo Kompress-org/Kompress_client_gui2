@@ -194,7 +194,11 @@ h1 > svg {
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    --tw-shadow-color: color-mix(in srgb, var(--overlay) 20%, transparent);
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 
   html,
@@ -461,11 +465,6 @@ html {
 ::selection {
   background: var(--primary);
   color: var(--primary-foreground);
-}
-
-:where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 :where(aside) {
