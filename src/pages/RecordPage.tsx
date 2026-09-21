@@ -2156,7 +2156,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           ) : (
             <div data-has-ledger={tableHasLedger || undefined} className="record-form-layout grid">
               <section className="min-w-0">
-                <div className="border-b bg-muted/20 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                <div className="border-b bg-card px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-card-foreground">
                   {tr("record-inspector-heading")}
                 </div>
                 <div>
@@ -2172,7 +2172,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                           if (editing) beginFieldEdit(f);
                         }}
                         onDoubleClick={() => beginFieldEdit(f)}
-                        className={`record-field-row group grid cursor-pointer grid-cols-1 text-left hover:bg-muted/30 ${f.modified ? "border-l-2 border-l-amber-500" : "border-l-2 border-l-transparent"}`}
+                        className={`record-field-row group grid cursor-pointer grid-cols-1 text-left ${f.modified ? "border-l-2 border-l-warning" : "border-l-2 border-l-transparent"}`}
                       >
                         <div className="record-field-label flex min-w-0 items-center gap-2 px-3 py-2.5">
                           <div className="min-w-0 flex-1">
@@ -2221,7 +2221,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                         <div className="record-field-value min-w-0 space-y-1.5 px-3 sm:px-4">
                           {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && revaluationChoices[f.def.dataType] ? (
                             <select
-                              className="w-full rounded border bg-background p-2"
+                              className="w-full rounded border bg-background text-foreground p-2"
                               aria-label={f.def.originalDisplayName}
                               value={f.value}
                               onChange={(event) => updateField(f.def.dataKey, event.target.value)}

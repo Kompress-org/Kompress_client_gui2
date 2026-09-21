@@ -325,7 +325,7 @@ html {
 }
 
 .record-field-label {
-  color: var(--muted-foreground);
+  color: var(--card-foreground);
 }
 
 .record-field-label,
@@ -339,11 +339,17 @@ html {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  background: color-mix(in srgb, var(--muted) 55%, var(--card));
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.record-field-row[data-active="true"] {
+  --muted-foreground: var(--accent-foreground);
 }
 
 .record-field-row[data-active="true"] .record-field-label {
   background: var(--accent);
+  color: var(--accent-foreground);
 }
 
 .record-field-text,
