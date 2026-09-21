@@ -100,7 +100,7 @@ function AlertDescription({
     <div
       data-slot="alert-description"
       className={cn(
-        "col-start-2 grid min-w-0 max-w-full justify-items-start gap-1 [overflow-wrap:anywhere] text-sm text-muted-foreground [&_p]:leading-relaxed",
+        "col-start-2 grid min-w-0 max-w-full justify-items-start gap-1 [overflow-wrap:anywhere] text-sm text-current [&_p]:leading-relaxed",
         className
       )}
       {...props}

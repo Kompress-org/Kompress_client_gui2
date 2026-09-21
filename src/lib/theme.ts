@@ -1,16 +1,16 @@
-import { accessiblePalette, paletteIsDark } from "./themeContrast.ts";
+import { themePalette, paletteIsDark } from "./themeContrast.ts";
 
 export type ThemeVars = Record<string, string>;
 export type ThemeSwatches = { bg: string; fg: string; primary: string; muted: string };
 
 export function themeSwatches(variables: ThemeVars): ThemeSwatches {
-  const palette = accessiblePalette(variables);
+  const palette = themePalette(variables);
   return { bg: palette["--background"], fg: palette["--foreground"], primary: palette["--primary"], muted: palette["--muted"] };
 }
 
 export function applyTheme(vars: ThemeVars) {
   const root = document.documentElement;
-  const palette = accessiblePalette(vars);
+  const palette = themePalette(vars);
   for (const [k, v] of Object.entries(palette)) root.style.setProperty(k, `hsl(${v})`);
   const dark = paletteIsDark(palette);
   root.classList.toggle("dark", dark);

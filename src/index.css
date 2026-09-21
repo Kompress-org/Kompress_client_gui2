@@ -264,6 +264,7 @@ html {
 .record-grid-cell-dirty {
   box-shadow: inset 3px 0 0 var(--warning);
   background: var(--warning-surface);
+  color: var(--warning-surface-foreground);
 }
 
 .record-grid-cell-invalid,
@@ -273,6 +274,7 @@ html {
 
 .record-grid-row-opened .ag-cell {
   background: var(--primary-surface);
+  color: var(--primary-surface-foreground);
 }
 
 .record-grid-row-opened .ag-cell:first-child {
@@ -352,7 +354,9 @@ html {
 }
 
 .record-field-row[data-active="true"] .record-field-value {
+  --record-data-foreground: var(--primary-surface-foreground);
   background: var(--primary-surface);
+  color: var(--primary-surface-foreground);
   box-shadow: inset 3px 0 0 var(--primary);
 }
 
@@ -471,7 +475,7 @@ html {
 
 :where([role="option"][aria-selected="true"], [data-slot="command-item"][data-selected="true"], [data-slot="toggle"][data-state="on"]) {
   background: var(--primary-surface);
-  color: var(--foreground);
+  color: var(--primary-surface-foreground);
   box-shadow: inset 3px 0 0 var(--primary);
   font-weight: 600;
 }
@@ -484,6 +488,7 @@ html {
 :where([data-slot="table-row"])[data-state="selected"],
 :where([data-slot="table-row"])[aria-selected="true"] {
   background: var(--primary-surface);
+  color: var(--primary-surface-foreground);
   font-weight: 600;
 }
 

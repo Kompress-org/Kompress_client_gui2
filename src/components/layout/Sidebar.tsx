@@ -105,7 +105,7 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
           "flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring",
           isActive
             ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold shadow-[inset_3px_0_0_currentColor]"
-            : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+            : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
           disabled && "pointer-events-none opacity-40",
           collapsed && "justify-center px-2",
         )
@@ -131,7 +131,7 @@ function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boo
           variant="ghost"
           size="icon-xs"
           disabled={disabled}
-          className="h-8 w-8 text-sidebar-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          className="h-8 w-8 text-sidebar-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           aria-label={t("nav-item-settings", { item: label })}
           title={t("nav-item-settings", { item: label })}
           onClick={async () => {
@@ -210,7 +210,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
           size="icon"
           aria-label={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")}
           title={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")}
-          className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground", !collapsed && "ml-auto")}
+          className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground", !collapsed && "ml-auto")}
           onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}
         >
           {variant === "drawer" ? <X />: collapsed ?<PanelLeftOpen /> : <PanelLeftClose />}
@@ -230,7 +230,7 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
               variant="ghost"
               size="sm"
               onClick={toggleMoreOpen}
-              className="h-7 w-full justify-start px-3 py-0 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+              className="h-7 w-full justify-start px-3 py-0 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             >
               <Ellipsis />
               {" "}
@@ -279,12 +279,12 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
               aria-label={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined}
               title={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined}
               className={cn(
-                "h-auto w-full gap-2 py-1.5 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                "h-auto w-full gap-2 py-1.5 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                 collapsed ? "justify-center px-0" : "justify-start px-2"
               )}
             >
               <Avatar className="size-7">
-                <AvatarFallback className="bg-sidebar-accent text-xs text-sidebar-foreground">
+                <AvatarFallback className="bg-sidebar-accent text-xs text-sidebar-accent-foreground">
                   {initials(auth.username)}
                 </AvatarFallback>
               </Avatar>

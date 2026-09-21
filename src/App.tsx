@@ -102,7 +102,7 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
   if (!check(auth.permissions)) {
     return (
       <div className="space-y-4">
-        <div className="rounded-lg border border-warning/30 bg-warning-surface p-4 text-sm">
+        <div className="rounded-lg border border-warning/30 bg-warning-surface text-warning-surface-foreground p-4 text-sm">
           <div className="font-semibold">{t("app-access-denied")}</div>
           <div className="text-muted-foreground">{t("app-access-denied-help")}</div>
           <div className="pt-2 text-xs font-mono text-muted-foreground">

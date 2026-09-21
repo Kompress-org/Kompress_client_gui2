@@ -2,7 +2,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use tauri::Manager;
-use ux_config::theme::{Theme, ThemeColor, ThemeInheritanceError};
+use ux_config::theme::{Theme, ThemeColor, ThemeInheritanceError, ThemeModifier, ThemeStyle};
 
 #[derive(Debug, Serialize)]
 pub struct ResolvedTheme {
@@ -138,7 +138,7 @@ fn hsl(color: ThemeColor) -> Option<String> {
     60.0 * (((red - green) / delta) + 4.0)
   };
   let hue = if hue < 0.0 { hue + 360.0 } else { hue };
-  Some(format!("{hue:.0} {:.0}% {:.0}%", saturation * 100.0, lightness * 100.0))
+  Some(format!("{hue} {}% {}%", saturation * 100.0, lightness * 100.0))
 }
 
 fn foreground(theme: &Theme, scopes: &[&str]) -> Option<ThemeColor> {
@@ -153,33 +153,61 @@ fn insert(variables: &mut BTreeMap<String, String>, name: &str, color: Option<Th
   if let Some(value) = color.and_then(hsl) { variables.insert(name.to_string(), value); }
 }
 
+fn gui_style(theme: &Theme, scopes: &[&str]) -> ThemeStyle {
+  scopes.iter().filter_map(|scope| theme.try_get(scope)).find(|style| {
+    style.foreground.and_then(rgb).is_some() || style.background.and_then(rgb).is_some()
+      || style.modifiers.contains(&ThemeModifier::Reversed)
+  }).unwrap_or_default()
+}
+
+fn gui_pair(style: ThemeStyle, base_background: Option<ThemeColor>, base_foreground: Option<ThemeColor>) -> (Option<ThemeColor>, Option<ThemeColor>) {
+  let background = style.background.filter(|color| rgb(*color).is_some()).or(base_background);
+  let foreground = style.foreground.filter(|color| rgb(*color).is_some()).or(base_foreground);
+  if style.modifiers.contains(&ThemeModifier::Reversed) { (foreground, background) } else { (background, foreground) }
+}
+
 fn project_theme(theme: &Theme) -> ResolvedTheme {
-  let base_background = background(theme, &["ui.background"]);
-  let base_foreground = foreground(theme, &["ui.text"]);
-  let card_background = background(theme, &["ui.popup", "ui.menu"]).or(base_background);
-  let card_foreground = foreground(theme, &["ui.popup", "ui.menu"]).or(base_foreground);
-  let primary = background(theme, &["ui.statusline.normal", "ui.cursor.primary"])
-    .or_else(|| foreground(theme, &["info", "ui.cursor.match"]));
-  let primary_foreground = foreground(theme, &["ui.statusline.normal", "ui.cursor.primary"])
-    .or(base_background);
-  let muted = background(theme, &["ui.cursorline", "ui.selection"]).or(card_background);
+  let base_background = ["ui.background", "ui.help", "ui.popup", "ui.statusline", "ui.menu", "ui.window"]
+    .iter().find_map(|scope| background(theme, &[*scope]).filter(|color| rgb(*color).is_some()));
+  let base_foreground = ["ui.text", "ui.help", "ui.statusline", "ui.menu", "ui.linenr"]
+    .iter().find_map(|scope| foreground(theme, &[*scope]).filter(|color| rgb(*color).is_some()));
+  let (card_background, card_foreground) = gui_pair(gui_style(theme, &["ui.popup", "ui.menu"]), base_background, base_foreground);
+  let (popover_background, popover_foreground) = gui_pair(gui_style(theme, &["ui.menu", "ui.popup"]), base_background, base_foreground);
+  let (primary, primary_foreground) = gui_pair(gui_style(theme, &["ui.statusline.normal", "ui.cursor.primary", "ui.menu.selected"]), base_background, base_foreground);
+  let (muted, secondary_foreground) = gui_pair(gui_style(theme, &["ui.cursorline", "ui.selection"]), base_background, base_foreground);
   let muted_foreground = foreground(theme, &["ui.text.inactive", "ui.virtual", "comment"])
     .or(base_foreground);
+  let (accent, accent_foreground) = gui_pair(gui_style(theme, &["ui.menu.selected", "ui.selection"]), popover_background, popover_foreground);
   let border = foreground(theme, &["ui.window", "ui.virtual.whitespace"]).or(muted);
-  let sidebar_background = background(theme, &["ui.statusline"]).or(base_background);
-  let sidebar_foreground = foreground(theme, &["ui.statusline"]).or(base_foreground);
+  let (sidebar_background, sidebar_foreground) = gui_pair(gui_style(theme, &["ui.statusline"]), base_background, base_foreground);
   let mut variables = BTreeMap::new();
   insert(&mut variables, "--background", base_background);
   insert(&mut variables, "--foreground", base_foreground);
   insert(&mut variables, "--card", card_background);
   insert(&mut variables, "--card-foreground", card_foreground);
-  insert(&mut variables, "--popover", card_background);
-  insert(&mut variables, "--popover-foreground", card_foreground);
+  insert(&mut variables, "--popover", popover_background);
+  insert(&mut variables, "--popover-foreground", popover_foreground);
   insert(&mut variables, "--primary", primary);
   insert(&mut variables, "--primary-foreground", primary_foreground);
-  insert(&mut variables, "--success", foreground(theme, &["hint", "string"]).or(primary).or(base_foreground));
-  insert(&mut variables, "--warning", foreground(theme, &["warning", "diagnostic.warning"]).or(primary).or(base_foreground));
-  insert(&mut variables, "--destructive", foreground(theme, &["error", "diagnostic.error"]).or(primary).or(base_foreground));
+  for (name, scopes) in [
+    ("success", &["diff.plus", "hint", "string"][..]),
+    ("warning", &["diagnostic.warning", "warning"][..]),
+    ("destructive", &["diagnostic.error", "error"][..]),
+  ] {
+    let style = gui_style(theme, scopes);
+    let has_background = style.background.and_then(rgb).is_some() || style.modifiers.contains(&ThemeModifier::Reversed);
+    let (surface, text) = gui_pair(style, base_background, base_foreground);
+    let (fill, on_fill) = if has_background { (surface, text) } else { (text, surface) };
+    insert(&mut variables, &format!("--{name}"), fill);
+    insert(&mut variables, &format!("--{name}-foreground"), on_fill);
+    insert(&mut variables, &format!("--{name}-text"), fill);
+    insert(&mut variables, &format!("--{name}-surface"), surface);
+    insert(&mut variables, &format!("--{name}-surface-foreground"), text);
+  }
+  insert(&mut variables, "--accent", accent);
+  insert(&mut variables, "--accent-foreground", accent_foreground);
+  insert(&mut variables, "--secondary", muted);
+  insert(&mut variables, "--secondary-foreground", secondary_foreground);
   insert(&mut variables, "--muted", muted);
   insert(&mut variables, "--muted-foreground", muted_foreground);
   insert(&mut variables, "--border", border);
@@ -187,6 +215,11 @@ fn project_theme(theme: &Theme) -> ResolvedTheme {
   insert(&mut variables, "--ring", primary);
   insert(&mut variables, "--sidebar", sidebar_background);
   insert(&mut variables, "--sidebar-foreground", sidebar_foreground);
+  let (sidebar_selection, sidebar_selection_foreground) = gui_pair(gui_style(theme, &["ui.selection", "ui.menu.selected"]), sidebar_background, sidebar_foreground);
+  insert(&mut variables, "--sidebar-primary", sidebar_selection);
+  insert(&mut variables, "--sidebar-primary-foreground", sidebar_selection_foreground);
+  insert(&mut variables, "--sidebar-accent", sidebar_selection);
+  insert(&mut variables, "--sidebar-accent-foreground", sidebar_selection_foreground);
   for (name, scopes) in [
     ("keyword", &["keyword"][..]),
     ("string", &["string"][..]),
@@ -222,4 +255,88 @@ pub fn validate_theme(app: &tauri::AppHandle, name: &str) -> Result<(), String> 
 pub fn resolve_theme(app: tauri::AppHandle, name: String) -> Result<ResolvedTheme, String> {
   let theme = parsed_theme(&app, &name)?;
   Ok(project_theme(&theme))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn acme_diagnostics_and_selections_keep_their_pairs() {
+    let value = include_str!("../../../../client/runtime/themes/acme.toml").parse().unwrap();
+    let theme = ux_config::theme::parse_theme_value("acme", &value).unwrap();
+    let palette = project_theme(&theme).variables;
+    for (key, color) in [
+      ("--destructive", ThemeColor::Rgb(160, 52, 47)),
+      ("--destructive-foreground", ThemeColor::Rgb(255, 255, 255)),
+      ("--destructive-surface", ThemeColor::Rgb(160, 52, 47)),
+      ("--destructive-surface-foreground", ThemeColor::Rgb(255, 255, 255)),
+      ("--warning", ThemeColor::Rgb(240, 173, 78)),
+      ("--warning-foreground", ThemeColor::Rgb(0, 0, 0)),
+      ("--accent", ThemeColor::Rgb(238, 238, 158)),
+      ("--accent-foreground", ThemeColor::Rgb(0, 0, 0)),
+      ("--sidebar-primary", ThemeColor::Rgb(238, 238, 158)),
+      ("--sidebar-primary-foreground", ThemeColor::Rgb(0, 0, 0)),
+      ("--sidebar-accent", ThemeColor::Rgb(238, 238, 158)),
+      ("--sidebar-accent-foreground", ThemeColor::Rgb(0, 0, 0)),
+      ("--primary", ThemeColor::Rgb(174, 238, 238)),
+      ("--primary-foreground", ThemeColor::Rgb(0, 0, 0)),
+    ] {
+      assert_eq!(palette.get(key), hsl(color).as_ref(), "{key}");
+    }
+  }
+
+  #[test]
+  fn terminal_theme_resolves_missing_base_colors_and_reversed_selection() {
+    let theme = ux_config::theme::parse_theme("base16_terminal", include_str!("../../../../client/runtime/themes/base16_terminal.toml")).unwrap();
+    let palette = project_theme(&theme).variables;
+    assert_eq!(palette.get("--background"), hsl(ThemeColor::Black).as_ref());
+    assert_eq!(palette.get("--foreground"), hsl(ThemeColor::White).as_ref());
+    assert_eq!(palette.get("--card-foreground"), palette.get("--foreground"));
+    assert_ne!(palette.get("--card"), palette.get("--card-foreground"));
+    assert_eq!(palette.get("--accent"), palette.get("--popover-foreground"));
+    assert_eq!(palette.get("--accent-foreground"), palette.get("--popover"));
+    assert_ne!(palette.get("--sidebar-primary"), palette.get("--sidebar-primary-foreground"));
+  }
+
+  #[test]
+  fn explicit_terminal_defaults_do_not_hide_usable_ui_colors() {
+    let theme = ux_config::theme::parse_theme("terminal", r##"
+      "ui.background" = { bg = "default" }
+      "ui.text" = "default"
+      "ui.help" = { bg = "#112233", fg = "#ddeeff" }
+      "ui.menu.selected" = { modifiers = ["reversed"] }
+    "##).unwrap();
+    let palette = project_theme(&theme).variables;
+    assert_eq!(palette.get("--background"), hsl(ThemeColor::Rgb(17, 34, 51)).as_ref());
+    assert_eq!(palette.get("--foreground"), hsl(ThemeColor::Rgb(221, 238, 255)).as_ref());
+    assert_eq!(palette.get("--accent"), palette.get("--foreground"));
+    assert_eq!(palette.get("--accent-foreground"), palette.get("--background"));
+  }
+
+  #[test]
+  fn reversed_pairs_swap_only_the_supplied_colors() {
+    let background = Some(ThemeColor::Rgb(255, 255, 234));
+    let foreground = Some(ThemeColor::Rgb(0, 0, 0));
+    let style = ThemeStyle { modifiers: vec![ThemeModifier::Reversed], ..ThemeStyle::default() };
+    assert_eq!(gui_pair(style, background, foreground), (foreground, background));
+  }
+
+  #[test]
+  fn partial_styles_do_not_borrow_unrelated_foregrounds() {
+    let value = r##"
+      "ui.background" = { bg = "#ffffff" }
+      "ui.text" = "#000000"
+      "ui.statusline.normal" = { bg = "#cccccc" }
+      "ui.cursor.primary" = { bg = "#ff0000", fg = "#00ff00" }
+      "diagnostic.warning" = { modifiers = ["underlined"] }
+      "warning" = "#aa5500"
+    "##.parse().unwrap();
+    let theme = ux_config::theme::parse_theme_value("partial", &value).unwrap();
+    let palette = project_theme(&theme).variables;
+    assert_eq!(palette.get("--primary-foreground"), hsl(ThemeColor::Rgb(0, 0, 0)).as_ref());
+    assert_eq!(palette.get("--warning"), hsl(ThemeColor::Rgb(170, 85, 0)).as_ref());
+    assert_eq!(palette.get("--warning-foreground"), hsl(ThemeColor::Rgb(255, 255, 255)).as_ref());
+    assert_eq!(palette.get("--warning-surface-foreground"), palette.get("--warning"));
+  }
 }

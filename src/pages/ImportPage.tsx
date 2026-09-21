@@ -548,8 +548,8 @@ export default function ImportPage() {
                           onClick={(event) => chooseSource(source.position, event)}
                           onDragStart={(event) => beginSourceDrag(source.position, event)}
                           className={`${mappingStyles.sourceRow} ${selected
-                            ? "border-primary bg-primary-surface"
-                            : target ? "border-success/60 bg-success-surface" : "hover:bg-muted"}`}
+                            ? "border-primary bg-primary-surface text-primary-surface-foreground"
+                            : target ? "border-success/60 bg-success-surface text-success-surface-foreground" : "hover:bg-muted"}`}
                         >
                           {selected && (
                             <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9px] font-semibold text-primary-foreground">

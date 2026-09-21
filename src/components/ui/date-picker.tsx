@@ -68,7 +68,7 @@ export function DatePicker({ id, label, value, onValueChange, min, max, disabled
         <div className="mb-3 flex items-center gap-2">
           <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0"
             aria-label={t("date-picker-previous")} disabled={month <= lower.slice(0, 7)} onClick={() => changeMonth(-1)}><ChevronLeft /></Button>
-          <select aria-label={t("date-picker-month")} className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-1 text-sm"
+          <select aria-label={t("date-picker-month")} className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background text-foreground px-1 text-sm"
             value={Number(cursor.slice(5, 7))} onChange={(event) => setCursor(clamp(`${cursor.slice(0, 4)}-${event.target.value.padStart(2, "0")}-01`))}>
             {months.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
           </select>
