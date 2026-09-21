@@ -8,6 +8,7 @@ import { LinkPicker, WorkspacePicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
@@ -2220,16 +2221,26 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
                         <div className="record-field-value min-w-0 space-y-1.5 px-3 sm:px-4">
                           {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && revaluationChoices[f.def.dataType] ? (
-                            <select
-                              className="w-full rounded border bg-background text-foreground p-2"
-                              aria-label={f.def.originalDisplayName}
-                              value={f.value}
-                              onChange={(event) => updateField(f.def.dataKey, event.target.value)}
-                              autoFocus
-                              data-record-field-editor
+                            <Select
+                              value={`choice:${f.value}`}
+                              onValueChange={(value) => updateField(f.def.dataKey, value.slice("choice:".length))}
                             >
-                              {revaluationChoices[f.def.dataType].map((choice) => <option key={choice.value} value={choice.value}>{tr(choice.labelKey)}</option>)}
-                            </select>
+                              <SelectTrigger
+                                className="w-full min-w-0"
+                                aria-label={f.def.originalDisplayName}
+                                autoFocus
+                                data-record-field-editor
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent position="popper" onKeyDown={(event) => event.stopPropagation()}>
+                                {revaluationChoices[f.def.dataType].map((choice) => (
+                                  <SelectItem key={choice.value} value={`choice:${choice.value}`}>
+                                    {tr(choice.labelKey)}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                           ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isAccountPath ? (
                             <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
                               <AccountPathInput
