@@ -183,7 +183,7 @@ function NavSection({ label, storageKey, items, onNavigate }: {
 
 export function Sidebar() {
   const auth = useAuth();
-  const { setOpenMobile } = useSidebar();
+  const { setOpenMobile, isMobile } = useSidebar();
   const onClose = () => setOpenMobile(false);
   const ws = useWorkspace();
   const nav = useNavigate();
@@ -244,10 +244,21 @@ export function Sidebar() {
                   <ChevronsUpDown className="ml-auto text-sidebar-foreground/60" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg">
-                <DropdownMenuLabel>{t("nav-signed-in-as", { username: auth.username })}</DropdownMenuLabel>
-                <DropdownMenuSeparator />
+              <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="end" sideOffset={4} className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg border-sidebar-border bg-sidebar text-sidebar-foreground shadow-none">
+                <DropdownMenuLabel className="p-0 font-normal">
+                  <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
+                    <Avatar className="size-8 shrink-0 rounded-lg">
+                      <AvatarFallback className="rounded-lg bg-sidebar-accent text-xs font-medium text-sidebar-accent-foreground">{initials(auth.username)}</AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1 leading-tight">
+                      <div className="truncate font-medium">{auth.username}</div>
+                      <div className="truncate text-xs text-sidebar-foreground/60">{auth.role}</div>
+                    </div>
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator className="bg-sidebar-border" />
                 <DropdownMenuItem
+                  className="focus:bg-sidebar-accent focus:text-sidebar-accent-foreground"
                   onClick={async () => {
                     if (location.pathname !== "/settings" && await confirmDiscardUnsavedChanges()) {
                       nav("/settings");
@@ -258,8 +269,9 @@ export function Sidebar() {
                   <Settings />
                   {t("nav-settings")}
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
+                <DropdownMenuSeparator className="bg-sidebar-border" />
                 <DropdownMenuItem
+                  className="focus:bg-sidebar-accent focus:text-sidebar-accent-foreground"
                   onClick={async () => {
                     if (!await confirmDiscardUnsavedChanges()) return;
                     await api.logout();

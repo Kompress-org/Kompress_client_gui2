@@ -345,9 +345,6 @@ export default function App() {
       >
         <Sidebar />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          {topBarHidden && (
-            <SidebarTrigger className="absolute left-3 top-3 z-20" />
-          )}
           <div className={`relative shrink-0 bg-background ${topBarHidden ? "h-0" : "h-14 border-b"}`}>
             <div id="app-top-bar" className={`mx-auto ${topBarHidden ? "hidden" : "flex"} h-full w-full min-w-0 max-w-none items-center gap-3 px-4 sm:px-6`}>
               <SidebarTrigger className="-ml-1 shrink-0" />
@@ -374,14 +371,20 @@ export default function App() {
             </Button>
           </div>
           <main
-            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-background ${topBarHidden ? "pl-9" : ""} ${loc.pathname === "/admin"
+            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-background ${loc.pathname === "/admin"
               ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden"
               : "overflow-y-auto"}`}
           >
             <div className={`mx-auto w-full min-w-0 max-w-none px-4 py-6 sm:px-6 lg:px-8 ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
-              <div className={topBarHidden ? "mb-4 empty:hidden" : "hidden"}>
-                <AdminBreadcrumbs />
-              </div>
+              {topBarHidden && (
+                <div className="mb-4 flex min-w-0 shrink-0 items-center gap-3">
+                  <SidebarTrigger className="-ml-1 shrink-0" />
+                  <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
+                  <div className="min-w-0 flex-1 overflow-hidden">
+                    <AdminBreadcrumbs />
+                  </div>
+                </div>
+              )}
               <Suspense fallback={<LoadingStatus className="p-6" label={t("app-loading")} />}>
               <Routes>
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
