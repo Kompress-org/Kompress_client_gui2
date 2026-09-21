@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Separator } from "@/components/ui/separator";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
@@ -33,7 +34,7 @@ import {
 import LoginPage from "@/pages/LoginPage";
 import RegisterPage from "@/pages/RegisterPage";
 import HomePage from "@/pages/HomePage";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved";
@@ -344,31 +345,32 @@ export default function App() {
       >
         <Sidebar />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <div className={`relative shrink-0 bg-background ${topBarHidden ? "h-0" : "h-14 border-b"}`}>
-            <div id="app-top-bar" className={`mx-auto ${topBarHidden ? "hidden" : "flex"} h-full w-full min-w-0 max-w-none items-center gap-3 py-0 pr-14 pl-4 sm:pr-16 sm:pl-6`}>
-              <SidebarTrigger className="-ml-1 shrink-0" />
-              <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
-              <div className="min-w-0 flex-1 overflow-hidden">
-                <AdminBreadcrumbs />
+          <Collapsible open={!topBarHidden} onOpenChange={(open) => setTopBarHidden(!open)} className="relative shrink-0 bg-background">
+            <CollapsibleContent forceMount className="data-[state=closed]:hidden">
+              <div className="mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-3 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6">
+                <SidebarTrigger className="-ml-1 shrink-0" />
+                <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
+                <div className="min-w-0 flex-1 overflow-hidden">
+                  <AdminBreadcrumbs />
+                </div>
+                <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+                  <ProfileSelector />
+                  <SidebarSearch />
+                </div>
               </div>
-              <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-                <ProfileSelector />
-                <SidebarSearch />
-              </div>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={`absolute right-3 z-40 sm:right-4 ${topBarHidden ? "top-6" : "top-1/2 -translate-y-1/2"}`}
-              aria-label={t(topBarHidden ? "nav-show-top-bar" : "nav-hide-top-bar")}
-              title={t(topBarHidden ? "nav-show-top-bar" : "nav-hide-top-bar")}
-              aria-expanded={!topBarHidden}
-              aria-controls="app-top-bar"
-              onClick={() => setTopBarHidden((hidden) => !hidden)}
-            >
-              {topBarHidden ? <ChevronDown /> : <ChevronUp />}
-            </Button>
-          </div>
+            </CollapsibleContent>
+            <CollapsibleTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="group absolute right-3 top-3 z-40 transition-colors motion-reduce:transition-none data-[state=closed]:top-6 sm:right-4"
+                aria-label={t(topBarHidden ? "nav-show-top-bar" : "nav-hide-top-bar")}
+                title={t(topBarHidden ? "nav-show-top-bar" : "nav-hide-top-bar")}
+              >
+                <ChevronDown className="transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+              </Button>
+            </CollapsibleTrigger>
+          </Collapsible>
           <main
             className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-background ${loc.pathname === "/admin"
               ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden"
