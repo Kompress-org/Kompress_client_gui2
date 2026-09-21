@@ -474,26 +474,6 @@ html {
   --border: var(--sidebar-border);
 }
 
-:where([data-slot="table-row"]):hover:not(:focus-within),
-:where([role="option"], [data-slot="toggle"]):not([data-disabled]):not(:disabled):hover:not(:focus-visible),
-:where([data-slot="button"][data-variant="ghost"], [data-slot="button"][data-variant="outline"], [data-slot="button"][data-variant="secondary"]):not(:disabled):hover:not(:focus-visible),
-:where([data-slot="select-item"], [data-slot^="dropdown-menu-"])[data-highlighted]:not(:focus-visible) {
-  outline: 1px solid var(--border);
-  outline-offset: -1px;
-}
-
-:where([role="option"][aria-selected="true"], [data-slot="command-item"][data-selected="true"], [data-slot="toggle"][data-state="on"]) {
-  background: var(--primary-surface);
-  color: var(--primary-surface-foreground);
-  box-shadow: inset 3px 0 0 var(--primary);
-  font-weight: 600;
-}
-
-:where([data-slot="select-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"])[data-state="checked"] {
-  box-shadow: inset 3px 0 0 var(--primary);
-  font-weight: 600;
-}
-
 :where([data-slot="table-row"])[data-state="selected"],
 :where([data-slot="table-row"])[aria-selected="true"] {
   background: var(--primary-surface);
