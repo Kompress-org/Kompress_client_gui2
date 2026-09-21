@@ -16,7 +16,7 @@ import {
 import {
   House, Table2, Database, Search, FileInput, FileOutput, Files, History, Printer,
   ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined, ServerCog, CircleAlert,
-  Settings, LogOut, ChevronDown, LayoutDashboard, BookOpenCheck,
+  Settings, LogOut, ChevronDown, ChevronsUpDown, LayoutDashboard, BookOpenCheck,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import {
@@ -91,7 +91,13 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void })
 
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={isActive} tooltip={label} aria-disabled={disabled || undefined}>
+      <SidebarMenuButton
+        asChild
+        isActive={isActive}
+        tooltip={label}
+        aria-disabled={disabled || undefined}
+        className="h-8 gap-2.5 rounded-md px-2"
+      >
         <NavLink
           to={item.to}
           tabIndex={disabled ? -1 : undefined}
@@ -160,15 +166,19 @@ export function Sidebar() {
   );
 
   return (
-    <SidebarRoot>
-      <SidebarHeader>
-        <div className="flex items-center gap-2 px-2">
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{tr("gui-komp-ac")}</span>
-          <SidebarTrigger />
+    <SidebarRoot variant="sidebar">
+      <SidebarHeader className="shrink-0 p-2">
+        <div className="flex min-h-9 items-center gap-2.5 px-1">
+          <div aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground">
+            {tr("gui-k-2")}
+          </div>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">{tr("gui-komp-ac")}</span>
+          <SidebarTrigger className="text-sidebar-foreground/60 hover:text-sidebar-foreground" />
         </div>
       </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
+      <SidebarSeparator />
+      <SidebarContent className="min-w-0 gap-0 overflow-x-hidden overscroll-contain px-1 py-1 [scrollbar-width:thin]">
+        <SidebarGroup className="shrink-0 py-1.5">
           <SidebarGroupContent>
             <SidebarMenu>
               {primary.map((item) => <NavRow key={item.to} item={item} onNavigate={onClose} />)}
@@ -176,10 +186,10 @@ export function Sidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarSeparator />
-        <Collapsible open={moreOpen} onOpenChange={setMoreOpen} className="group/collapsible">
-          <SidebarGroup>
-            <SidebarGroupLabel asChild>
-              <CollapsibleTrigger>
+        <Collapsible open={moreOpen} onOpenChange={setMoreOpen} className="group/collapsible shrink-0">
+          <SidebarGroup className="shrink-0 py-1.5">
+            <SidebarGroupLabel asChild className="h-7 px-2">
+              <CollapsibleTrigger className="hover:text-sidebar-foreground">
                 {t("nav-workspace")}
                 <ChevronDown className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-180" />
               </CollapsibleTrigger>
@@ -194,8 +204,8 @@ export function Sidebar() {
           </SidebarGroup>
         </Collapsible>
         {visibleAccountant.length > 0 && (
-          <SidebarGroup>
-            <SidebarGroupLabel>{t("nav-data-reports")}</SidebarGroupLabel>
+          <SidebarGroup className="shrink-0 py-1.5">
+            <SidebarGroupLabel className="h-7 px-2">{t("nav-data-reports")}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {visibleAccountant.map((item) => <NavRow key={item.to} item={item} onNavigate={onClose} />)}
@@ -204,8 +214,8 @@ export function Sidebar() {
           </SidebarGroup>
         )}
         {visibleAdmin.length > 0 && (
-          <SidebarGroup>
-            <SidebarGroupLabel>{t("nav-management")}</SidebarGroupLabel>
+          <SidebarGroup className="shrink-0 py-1.5">
+            <SidebarGroupLabel className="h-7 px-2">{t("nav-management")}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {visibleAdmin.map((item) => <NavRow key={item.to} item={item} onNavigate={onClose} />)}
@@ -214,23 +224,27 @@ export function Sidebar() {
           </SidebarGroup>
         )}
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="min-w-0 shrink-0 border-t border-sidebar-border p-2">
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg" aria-label={t("nav-account-menu", { username: auth.username })}>
-                  <Avatar className="size-8">
-                    <AvatarFallback>{initials(auth.username)}</AvatarFallback>
+                <SidebarMenuButton
+                  size="lg"
+                  className="gap-2.5 rounded-md data-[state=open]:bg-sidebar-accent"
+                  aria-label={t("nav-account-menu", { username: auth.username })}
+                >
+                  <Avatar className="size-8 shrink-0 rounded-md">
+                    <AvatarFallback className="rounded-md bg-sidebar-accent text-xs font-medium text-sidebar-accent-foreground">{initials(auth.username)}</AvatarFallback>
                   </Avatar>
-                  <div className="min-w-0 flex-1 text-left">
+                  <div className="min-w-0 flex-1 text-left leading-tight">
                     <div className="truncate text-sm font-medium">{auth.username}</div>
-                    <div className="truncate text-xs">{auth.role}</div>
+                    <div className="truncate text-xs text-sidebar-foreground/60">{auth.role}</div>
                   </div>
-                  <ChevronDown className="ml-auto" />
+                  <ChevronsUpDown className="ml-auto text-sidebar-foreground/60" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="end" className="w-56">
+              <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg">
                 <DropdownMenuLabel>{t("nav-signed-in-as", { username: auth.username })}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
