@@ -20,6 +20,21 @@ const ADMIN_TOOLS: Record<string, { labelKey: string; tableScoped: boolean }> = 
   "/server": { labelKey: "nav-server", tableScoped: false },
 };
 
+const PAGE_LABELS: Record<string, string> = {
+  "/home": "nav-home",
+  "/tables": "nav-tables",
+  "/record": "nav-record",
+  "/settings": "nav-settings",
+  "/search": "nav-search",
+  "/import": "nav-import",
+  "/export": "nav-export",
+  "/documents": "nav-documents",
+  "/history": "nav-history",
+  "/print": "nav-print",
+  "/analytics": "nav-analytics",
+  "/accounting": "nav-accounting",
+};
+
 function rememberedTool() {
   try {
     const path = sessionStorage.getItem(LAST_ADMIN_TOOL_KEY) ?? "";
@@ -43,7 +58,19 @@ export function AdminBreadcrumbs() {
     try { sessionStorage.setItem(LAST_ADMIN_TOOL_KEY, location.pathname); } catch {}
   }, [currentTool, location.pathname]);
 
-  if (location.pathname !== "/admin" && !currentTool) return null;
+  if (location.pathname !== "/admin" && !currentTool) {
+    const labelKey = PAGE_LABELS[location.pathname];
+    if (!labelKey) return null;
+    return (
+      <Breadcrumb className="min-w-0">
+        <BreadcrumbList className="flex-nowrap">
+          <BreadcrumbItem className="min-w-0">
+            <BreadcrumbPage className="truncate">{t(labelKey)}</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
+    );
+  }
 
   const toolPath = currentTool ? location.pathname : lastToolPath;
   const tool = ADMIN_TOOLS[toolPath];
@@ -71,18 +98,18 @@ export function AdminBreadcrumbs() {
 
   return (
     <Breadcrumb className="min-w-0">
-      <BreadcrumbList>
+      <BreadcrumbList className="flex-nowrap overflow-hidden">
         {items.map((item, index) => (
           <Fragment key={item.path}>
-            {index > 0 && <BreadcrumbSeparator />}
+            {index > 0 && <BreadcrumbSeparator className="shrink-0" />}
             <BreadcrumbItem className="min-w-0">
               {item.active ? (
-                <BreadcrumbPage className={item.className} title={item.title}>
+                <BreadcrumbPage className={item.className ?? "truncate"} title={item.title}>
                   {item.label}
                 </BreadcrumbPage>
               ) : (
                 <BreadcrumbLink asChild>
-                  <button type="button" className={item.className} title={item.title} onClick={() => go(item.path)}>
+                  <button type="button" className={item.className ?? "truncate"} title={item.title} onClick={() => go(item.path)}>
                     {item.label}
                   </button>
                 </BreadcrumbLink>

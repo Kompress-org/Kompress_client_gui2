@@ -8,7 +8,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import {
   Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
   SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton,
-  SidebarMenuItem, SidebarSeparator, SidebarTrigger, useSidebar,
+  SidebarMenuItem, SidebarSeparator, useSidebar,
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -208,7 +208,6 @@ export function Sidebar() {
             {tr("gui-k-2")}
           </div>
           <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">{tr("gui-komp-ac")}</span>
-          <SidebarTrigger className="text-sidebar-foreground/60 hover:text-sidebar-foreground" />
         </div>
       </SidebarHeader>
       <SidebarSeparator />
