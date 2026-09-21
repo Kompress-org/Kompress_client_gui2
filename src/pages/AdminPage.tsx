@@ -341,7 +341,7 @@ export default function AdminPage() {
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <PageHeader
-        icon={<Settings2 className="h-6 w-6 text-primary" />}
+        icon={<Settings2 className="h-6 w-6 text-primary-text" />}
         title={tr("nav-admin")}
         descriptionClassName="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground"
         description={
@@ -423,8 +423,8 @@ export default function AdminPage() {
                       onClick={() => nav(`/admin?profile=${encodeURIComponent(p.scope)}`)}
                       className={`flex min-w-0 w-full flex-wrap items-center gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedProfile === p.scope ? "bg-accent" : ""}`}
                     >
-                      {p.global ? <Globe className="h-4 w-4 text-primary shrink-0" /> : <Database className="h-4 w-4 text-muted-foreground shrink-0" />}
-                      <span className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary" : ""}`}>
+                      {p.global ? <Globe className="h-4 w-4 text-primary-text shrink-0" /> : <Database className="h-4 w-4 text-muted-foreground shrink-0" />}
+                      <span className={`min-w-0 break-words text-sm font-medium ${selectedProfile === p.scope ? "text-primary-text" : ""}`}>
                         {p.label}
                       </span>
                       {p.global && (
@@ -488,7 +488,7 @@ export default function AdminPage() {
                         className={`flex min-w-0 w-full flex-wrap items-start gap-2 px-2 py-2.5 text-left hover:bg-accent ${selectedTable === t.name ? "bg-accent" : ""}`}
                       >
                         <div className="flex-1 min-w-0">
-                          <div className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary" : ""}`}>
+                          <div className={`flex min-w-0 flex-wrap items-center gap-1 break-words text-sm font-medium ${selectedTable === t.name ? "text-primary-text" : ""}`}>
                             {t.name}
                             {" "}
                             {t.global ? (
@@ -635,7 +635,7 @@ export default function AdminPage() {
                         <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                           {tr("gui-system-columns")}
                         </div>
-                        <div className="max-h-[120px] divide-y overflow-auto rounded-md border bg-muted/20">
+                        <div className="max-h-[120px] divide-y overflow-auto rounded-md border bg-muted">
                           {systemColumns.map((c) => (
                             <div
                               key={c.name}

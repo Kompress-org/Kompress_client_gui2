@@ -1590,7 +1590,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   if (viewMode === "grid") {
     return (
       <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
-        <div className="sticky top-10 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
+        <div className="sticky top-10 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 shadow-sm backdrop-blur">
           <Button
             type="button"
             variant="ghost"
@@ -1611,7 +1611,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             </span>
           )}
           <div
-            className="inline-flex rounded-md border bg-muted/40 p-0.5"
+            className="inline-flex rounded-md border bg-muted p-0.5"
             aria-label={tr("record-view-label")}
           >
             <Button
@@ -1689,7 +1689,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
       {accountingTools}
       {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="outline" onClick={() => leaveRecord(-1)}><ArrowLeft />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
-      <div className={`sticky top-10 z-20 mx-auto rounded-lg border bg-card/95 px-3 py-1.5 shadow-sm backdrop-blur ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
+      <div className={`sticky top-10 z-20 mx-auto rounded-lg border bg-card px-3 py-1.5 shadow-sm backdrop-blur ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
         <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto">
           <Button
             type="button"
@@ -1929,7 +1929,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       ))}
 
       {toolsOpen && (
-        <div className={`mx-auto rounded-lg border bg-muted/30 p-2 flex flex-wrap gap-1.5 ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
+        <div className={`mx-auto rounded-lg border bg-muted p-2 flex flex-wrap gap-1.5 ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
           <div
             className="inline-flex shrink-0 rounded-md border bg-background p-0.5"
             aria-label={tr("record-view-label")}
@@ -2354,7 +2354,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                   className="record-ledger-panel flex min-h-0 flex-col border-t bg-card"
                   aria-label={tr("gui-ledger-2")}
                 >
-                  <div className="flex min-h-9 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2">
+                  <div className="flex min-h-9 flex-wrap items-center gap-2 border-b bg-muted px-4 py-2">
                     <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                       {tr("gui-ledger-2")}
                     </h2>
@@ -2433,7 +2433,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                         )}
 
                         <div className="border-y">
-                          <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] gap-3 border-b bg-muted/20 px-2 py-1.5 font-medium text-muted-foreground">
+                          <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] gap-3 border-b bg-muted px-2 py-1.5 font-medium text-muted-foreground">
                             <span>{tr("record-ledger-account")}</span>
                             <span className="text-right">{tr("gui-debit")}</span>
                             <span className="text-right">{tr("gui-credit")}</span>
@@ -2495,7 +2495,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                   </div>
 
                   {journalPreview && ledgerMatchesCurrent && !journalLoading && !journalError && (
-                    <div className="border-t bg-muted/20 px-6 py-2.5 text-xs tabular-nums">
+                    <div className="border-t bg-muted px-6 py-2.5 text-xs tabular-nums">
                       <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3">
                         <div className="font-semibold">{tr("record-ledger-total")}</div>
                         <div className="whitespace-nowrap text-right font-semibold">
@@ -2584,7 +2584,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                         </Badge>
                       </div>
                       <div className="grid gap-2 sm:grid-cols-2">
-                        <div className="min-w-0 rounded bg-muted/40 p-2">
+                        <div className="min-w-0 rounded bg-muted p-2">
                           <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                             {tr("gui-your-draft")}
                           </div>
@@ -2592,7 +2592,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                             {field.mineValue || "—"}
                           </div>
                         </div>
-                        <div className="min-w-0 rounded bg-muted/40 p-2">
+                        <div className="min-w-0 rounded bg-muted p-2">
                           <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                             {tr("gui-current-server")}
                           </div>

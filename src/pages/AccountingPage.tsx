@@ -286,7 +286,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {notice && <FeedbackAlert tone="success" icon={false} descriptionClassName="flex items-center justify-between gap-2">{notice}<Button variant="ghost" size="xs" onClick={() => setNotice("")}>{t("common-dismiss")}</Button></FeedbackAlert>}
     {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <LoadingStatus className="p-8" label={t("accounting-loading")} /> : !profileLoaded ? <RefreshButton label={t("common-refresh")} loading={loading} onRefresh={() => setRevision((value) => value + 1)} /> : periodState.kind === "conflict" ? <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert> : <>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted p-4">
         {selectedPeriod ? <ProfileAccountingPeriod period={selectedPeriod} approved={approval.approved} /> : <span className="font-medium">{t("accounting-no-periods")}</span>}
         {posting && <Button variant="outline" onClick={() => openRecords(posting.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: activeTab })}>{t("accounting-open-postings-records")}</Button>}
       </div>
@@ -426,7 +426,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
                 />
               </div>
             )}
-            {periodEndPreview && <div className="rounded-md border bg-muted/20 p-3 text-sm" aria-live="polite"><p className="font-medium">{profile}</p><p>{accountingRangeLabel(periodStart, periodEndPreview, language)}</p></div>}
+            {periodEndPreview && <div className="rounded-md border bg-muted p-3 text-sm" aria-live="polite"><p className="font-medium">{profile}</p><p>{accountingRangeLabel(periodStart, periodEndPreview, language)}</p></div>}
           </div>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setConfigureOpen(false)}>
@@ -534,7 +534,7 @@ function TrialTable({ report, locale, t, onAccount }: { onAccount: (account: str
           {report.rows.map((row) => (
             <TableRow
               key={`${row.account}:${row.currency}`}
-              className={row.is_summary ? "bg-muted/40 font-semibold" : undefined}
+              className={row.is_summary ? "bg-muted font-semibold" : undefined}
             >
               <TableCell
                 className="whitespace-nowrap"

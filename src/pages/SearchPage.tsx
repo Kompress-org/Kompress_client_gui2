@@ -191,7 +191,7 @@ export default function SearchPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        icon={<Search className="h-6 w-6 text-primary" />}
+        icon={<Search className="h-6 w-6 text-primary-text" />}
         title={tr("nav-search")}
         description={
           <>

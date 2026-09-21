@@ -62,7 +62,7 @@ export function BlueprintImportPlan({ actions, blueprint, target, canImport }: {
     <p className="text-sm text-muted-foreground">{tr("blueprint-plan-no-rows")}</p>
     <details className="text-sm">
       <summary className="cursor-pointer text-muted-foreground">{tr("blueprint-plan-technical", { count: actions.length })}</summary>
-      <div className="mt-3 max-h-80 space-y-3 overflow-auto rounded-md bg-muted/30 p-3">
+      <div className="mt-3 max-h-80 space-y-3 overflow-auto rounded-md bg-muted p-3">
         {actions.map((item, index) => <div key={index}>
           <p className="break-words font-medium">{item.action}: {item.resource}</p>
           <p className="whitespace-pre-wrap break-words text-muted-foreground">{item.detail}</p>

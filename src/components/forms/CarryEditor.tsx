@@ -330,7 +330,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
                   }}>
                     <span className="w-32 shrink-0 truncate font-medium" title={`${field.displayName}${!writable ? ` · ${tr("carry-locked")}` : ""}`}>{field.displayName}{!writable && ` · ${tr("carry-locked")}`}</span>
                     <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={mapping ? `${describeFieldBehaviour(mapping.rule)} · ${ruleExample(mapping.rule)}` : tr("carry-example-unset")}>{formatFieldValue(targetPreview.values[index] ?? "", field.dataType) || (mapping ? ruleExample(mapping.rule) : tr("carry-example-unset"))}</span>
-                    {mapping?.source && <span className="max-w-48 truncate text-xs text-primary" title={`${mapping.source} → ${field.dataKey}`}>{mapping.source} → {field.dataKey}</span>}
+                    {mapping?.source && <span className="max-w-48 truncate text-xs text-primary-text" title={`${mapping.source} → ${field.dataKey}`}>{mapping.source} → {field.dataKey}</span>}
                   </button>
                   {mapping && (
                     <div className="flex shrink-0 items-center gap-2">

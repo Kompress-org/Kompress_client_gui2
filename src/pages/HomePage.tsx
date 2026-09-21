@@ -109,7 +109,7 @@ export default function HomePage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        icon={<Layers className="h-6 w-6 text-primary" />}
+        icon={<Layers className="h-6 w-6 text-primary-text" />}
         title={tr("nav-home")}
         description={tr("gui-choose-a-workspace-to-browse-its-tables-profiles-are-is")}
       />
@@ -122,7 +122,7 @@ export default function HomePage() {
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle className="flex items-center gap-2">
-              <Database className="h-5 w-5 text-primary" />
+              <Database className="h-5 w-5 text-primary-text" />
               {tr("admin-eyebrow-workspace")}
             </CardTitle>
             {!loading && profileOptions.length > 0 && (
@@ -144,7 +144,7 @@ export default function HomePage() {
               </div>
             </div>
           ) : empty ? (
-            <div className="rounded-lg border border-dashed bg-muted/20 p-4 text-center space-y-3 sm:p-8">
+            <div className="rounded-lg border border-dashed bg-muted p-4 text-center space-y-3 sm:p-8">
               <Table2 className="mx-auto h-10 w-10 text-muted-foreground" />
               <div>
                 <p className="text-sm font-semibold">{tr("gui-no-workspaces-available-yet")}</p>
@@ -211,7 +211,7 @@ export default function HomePage() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <History className="h-4 w-4 text-primary" />
+              <History className="h-4 w-4 text-primary-text" />
               {tr("gui-continue-working")}
             </CardTitle>
             <CardDescription>{tr("gui-recently-opened-exact-records-on-this-device")}</CardDescription>
@@ -272,7 +272,7 @@ export default function HomePage() {
       )}
 
       {!empty && !loading && ws.selectedProfile && (
-        <Card className="bg-muted/20">
+        <Card className="bg-muted">
           <CardContent className="flex flex-wrap items-center gap-2 py-3 text-sm">
             <Table2 className="h-4 w-4 text-muted-foreground" />
             <span className="min-w-0 break-words">

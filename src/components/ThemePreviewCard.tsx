@@ -59,7 +59,7 @@ export function ThemePreviewCard({
             {tr("gui-preview")}
           </span>
         )}
-        {active && <Check className="text-primary shrink-0" />}
+        {active && <Check className="text-primary-text shrink-0" />}
       </div>
       {swatches ? <div className="flex gap-1">
         <span

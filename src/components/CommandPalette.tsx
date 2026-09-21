@@ -127,7 +127,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
         variant="outline"
         size="sm"
         onClick={() => setOpen(true)}
-        className="h-8 min-w-0 max-w-full shrink justify-center bg-muted/30 px-2 text-xs text-muted-foreground md:w-72 md:justify-start md:px-3"
+        className="h-8 min-w-0 max-w-full shrink justify-center bg-muted px-2 text-xs text-muted-foreground md:w-72 md:justify-start md:px-3"
         aria-label={tr("gui-open-command-palette")}
       >
         <Search />

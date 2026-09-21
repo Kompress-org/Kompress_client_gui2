@@ -92,7 +92,7 @@ export default function HistoryPage() {
       <div className="space-y-4">
         <PageHeader
           className="min-w-0"
-          icon={<History className="h-6 w-6 text-primary" />}
+          icon={<History className="h-6 w-6 text-primary-text" />}
           title={tr("nav-history")}
           description={tr("gui-archived-row-search-and-exact-archived-version-opening-")}
         />
@@ -124,7 +124,7 @@ export default function HistoryPage() {
       <div className="flex flex-wrap items-end gap-3">
         <PageHeader
           className="min-w-0"
-          icon={<History className="h-6 w-6 text-primary" />}
+          icon={<History className="h-6 w-6 text-primary-text" />}
           title={tr("nav-history")}
           descriptionClassName="break-words text-sm text-muted-foreground"
           description={tr("history-page-description", { scope: `${profile}/${table}` })}
@@ -280,7 +280,7 @@ export default function HistoryPage() {
             </DialogDescription>
           </DialogHeader>
           <Separator />
-          <div className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-md border bg-muted/40 p-3 text-sm sm:grid-cols-2 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-md border bg-muted p-3 text-sm sm:grid-cols-2 md:grid-cols-3">
             <div>
               <p className={uiText.hint}>{tr("analytics-profile")}</p>
               <p className="font-medium break-all">{previewMeta?.profile_name ?? "—"}</p>
@@ -344,7 +344,7 @@ export default function HistoryPage() {
                     <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                       {tr("gui-system-fields")}
                     </p>
-                    <div className="rounded-md border bg-muted/30">
+                    <div className="rounded-md border bg-muted">
                       {previewState.payload.systemFields.map((field, index) => (
                         <div
                           key={field.name}

@@ -77,7 +77,7 @@ export default function ExportPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        icon={<FileOutput className="h-6 w-6 text-primary" />}
+        icon={<FileOutput className="h-6 w-6 text-primary-text" />}
         title={tr("export-title")}
         description={tr("gui-preview-and-safely-export-the-table-to-a-csv-file-non-o")}
       />
@@ -155,7 +155,7 @@ export default function ExportPage() {
           {hasPreview && (
             <div className="space-y-2">
               {previewTableHeaders.length > 0 && (
-                <div className="break-all rounded-md border bg-muted/20 px-3 py-2 font-mono text-xs">
+                <div className="break-all rounded-md border bg-muted px-3 py-2 font-mono text-xs">
                   <span className="text-muted-foreground">{tr("gui-table-header")}</span>
                   {" "}
                   {previewTableHeaders.join(" , ")}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync, readdirSync } from "node:fs";
 import { themePalette, paletteIsDark } from "./themeContrast.ts";
 import { applyCachedTheme, applyTheme, loadTheme, themeSwatches } from "./theme.ts";
 
@@ -25,8 +26,9 @@ test("missing GUI tokens reuse supplied colors without inventing defaults", () =
   const source = { "--background": "60 100% 96%", "--foreground": "0 0% 0%" };
   for (const value of Object.values(themePalette(source))) assert.ok(Object.values(source).includes(value));
   assert.throws(() => themePalette({}), /does not provide any colors/);
+  assert.throws(() => themePalette({ "--primary": "0 0% 0%" }), /background and foreground/);
   assert.equal(paletteIsDark(source), false);
-  assert.equal(paletteIsDark({ "--background": "220 30% 10%" }), true);
+  assert.equal(paletteIsDark({ "--background": "220 30% 10%", "--foreground": "0 0% 100%" }), true);
 });
 
 test("paired text colors survive surface and sidebar aliases", () => {
@@ -80,20 +82,57 @@ test("partial terminal palettes resolve text separately from the background", ()
   for (const value of Object.values(palette)) assert.ok(Object.values(source).includes(value));
 });
 
+test("malformed colors cannot reach CSS", () => {
+  for (const color of ["NaN 0% 0%", "0 101% 50%", "red", "0 0% -1%", "var(--unknown)"]) {
+    assert.throws(() => themePalette({ "--background": color, "--foreground": "0 0% 0%" }), /Invalid theme color/);
+  }
+});
+
+test("shared controls bind text to their own surface and selection", () => {
+  const read = (name: string) => readFileSync(new URL(`../components/ui/${name}.tsx`, import.meta.url), "utf8");
+  assert.match(read("button"), /bg-background text-foreground/);
+  assert.match(read("button"), /link: "text-primary-text /);
+  assert.match(read("dialog"), /bg-background text-foreground/);
+  assert.match(read("table"), /hover:bg-accent hover:text-accent-foreground/);
+  assert.match(read("tabs"), /data-\[state=active\]:bg-accent.*data-\[state=active\]:text-accent-foreground/);
+  const css = readFileSync(new URL("../index.css", import.meta.url), "utf8");
+  for (const role of ["primary", "success", "warning", "destructive"]) {
+    assert.ok(css.includes(`--muted-foreground: var(--${role}-surface-foreground)`), `${role} surface must scope secondary text`);
+  }
+  for (const line of css.split("\n")) {
+    if (line.includes("color-mix(")) assert.match(line, /(?:box-shadow|--tw-shadow-color):/, line);
+  }
+});
+
+test("theme surfaces cannot blend colors through opacity utilities", () => {
+  const root = new URL("../", import.meta.url);
+  const inspect = (directory: URL) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const url = new URL(entry.name + (entry.isDirectory() ? "/" : ""), directory);
+      if (entry.isDirectory()) inspect(url);
+      else if (entry.name.endsWith(".tsx")) {
+        const source = readFileSync(url, "utf8");
+        assert.doesNotMatch(source, /\bbg-(?:background|card|popover|muted|secondary|accent|primary|success|warning|destructive)(?:-surface)?\/\d+/, url.pathname);
+      }
+    }
+  };
+  inspect(root);
+});
+
 test("switching themes replaces every token and ignores stale asynchronous resolutions", async () => {
   const properties = new Map<string, string>();
   let dark = false;
   const root = {
-    style: { setProperty: (name: string, value: string) => properties.set(name, value), colorScheme: "" },
+    style: { setProperty: (name: string, value: string) => properties.set(name, value), removeProperty: (name: string) => properties.delete(name), colorScheme: "" },
     classList: { toggle: (_name: string, value: boolean) => { dark = value; } },
   };
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
   Object.defineProperty(globalThis, "document", { configurable: true, value: { documentElement: root } });
   try {
-    applyTheme({ "--background": "222 47% 11%", "--syntax-keyword": "300 100% 70%" });
+    applyTheme({ "--background": "222 47% 11%", "--foreground": "0 0% 100%", "--syntax-keyword": "300 100% 70%", "--custom-theme-color": "10 50% 50%" });
     assert.equal(dark, true);
-    applyTheme({ "--background": "0 0% 100%" });
-    const expected = themePalette({ "--background": "0 0% 100%" });
+    applyTheme({ "--background": "0 0% 100%", "--foreground": "0 0% 0%" });
+    const expected = themePalette({ "--background": "0 0% 100%", "--foreground": "0 0% 0%" });
     assert.equal(properties.size, Object.keys(expected).length);
     for (const [name, value] of Object.entries(expected)) assert.equal(properties.get(name), `hsl(${value})`);
     assert.equal(dark, false);
@@ -104,7 +143,7 @@ test("switching themes replaces every token and ignores stale asynchronous resol
     const beforeAcme = new Map(properties);
     const acme = loadTheme("acme", () => new Promise((resolve) => { finishAcme = resolve; }));
     assert.deepEqual(properties, beforeAcme);
-    finishAcme({ name: "acme", variables: { "--background": "60 100% 96%", "--sidebar": "180 65% 81%" }, dark: false });
+    finishAcme({ name: "acme", variables: { "--background": "60 100% 96%", "--foreground": "0 0% 0%", "--sidebar": "180 65% 81%" }, dark: false });
     await acme;
     assert.equal(properties.get("--background"), "hsl(60 100% 96%)");
     assert.equal(properties.get("--sidebar"), "hsl(180 65% 81%)");
@@ -114,7 +153,7 @@ test("switching themes replaces every token and ignores stale asynchronous resol
     console.error = (...args: unknown[]) => { errors.push(args); };
     try {
       const error = new Error("Theme file unavailable");
-      await loadTheme("missing", async () => { throw error; });
+      assert.deepEqual(await loadTheme("missing", async () => { throw error; }), { status: "failed", error });
       assert.deepEqual(properties, loadedAcme);
       assert.deepEqual(errors, [['Failed to load theme "missing"', error]]);
     } finally {
@@ -122,9 +161,9 @@ test("switching themes replaces every token and ignores stale asynchronous resol
     }
     let finishFirst!: (value: { name: string; variables: Record<string, string>; dark: boolean }) => void;
     const first = loadTheme("ayu_dark", () => new Promise((resolve) => { finishFirst = resolve; }));
-    await loadTheme("ayu_light", async () => ({ name: "ayu_light", variables: { "--background": "0 0% 100%" }, dark: false }));
+    await loadTheme("ayu_light", async () => ({ name: "ayu_light", variables: { "--background": "0 0% 100%", "--foreground": "0 0% 0%" }, dark: false }));
     const latest = new Map(properties);
-    finishFirst({ name: "ayu_dark", variables: { "--background": "222 47% 11%" }, dark: true });
+    finishFirst({ name: "ayu_dark", variables: { "--background": "222 47% 11%", "--foreground": "0 0% 100%" }, dark: true });
     await first;
     assert.deepEqual(properties, latest);
     assert.equal(root.style.colorScheme, "light");

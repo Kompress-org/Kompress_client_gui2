@@ -43,7 +43,7 @@ export function OpeningBalanceReview({ period, previous, opening, balances, tran
   const generated = transfers.some((transfer) => transfer.count > 0);
   return <div className="space-y-4">
     <div><h2 className="text-lg font-semibold">{t("accounting-opening-balances")}</h2><p className={uiText.help}>{t("accounting-opening-review-help")}</p></div>
-    {hasPrevious ? <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 p-3 text-sm"><span>{previous ? periodLabel(previous) : t("accounting-source-unavailable")}</span><span aria-hidden="true">→</span><span>{periodLabel(period)}</span></div>
+    {hasPrevious ? <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted p-3 text-sm"><span>{previous ? periodLabel(previous) : t("accounting-source-unavailable")}</span><span aria-hidden="true">→</span><span>{periodLabel(period)}</span></div>
       : <FeedbackAlert tone="info">{t("accounting-root-no-opening")}</FeedbackAlert>}
     {previous?.status === PERIOD_OPEN && <FeedbackAlert tone="info">{t(generated ? "accounting-opening-source-reopened" : "accounting-opening-provisional-help")}</FeedbackAlert>}
     {balances.length > 0 && <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead className="text-right">{t("accounting-opening")}</TableHead></TableRow></TableHeader><TableBody>

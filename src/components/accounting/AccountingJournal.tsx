@@ -102,7 +102,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
         </div>
         {!isBalanced(detail.balance) && <ErrorAlert>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</ErrorAlert>}
         <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
-          {detail.lines.map((line) => <TableRow key={line.id} className={account && accountContains(account, line.account) ? "bg-muted/50" : undefined}>
+          {detail.lines.map((line) => <TableRow key={line.id} className={account && accountContains(account, line.account) ? "bg-muted" : undefined}>
             <TableCell>{line.account}</TableCell><TableCell>{line.side}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>
             <TableCell>{line.sourceTableName && /^[1-9]\d*$/.test(line.sourceRecordId)
               ? <Button variant="link" className="h-auto px-0" disabled={!permitsTable(auth.permissions, profile, line.sourceTableName, "read")} onClick={() => onOpenRecords(detail.id, readableSources, { table: line.sourceTableName, id: line.sourceRecordId })}>{t("accounting-open-source", { table: line.sourceTableName, id: line.sourceRecordId })}</Button>

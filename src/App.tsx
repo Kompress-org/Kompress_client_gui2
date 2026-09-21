@@ -448,7 +448,7 @@ export default function App() {
             </Button>
           </div>
           <main
-            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted/30 ${topBarHidden && ui.sidebarCollapsed ? "md:pl-9" : ""} ${loc.pathname === "/admin"
+            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted ${topBarHidden && ui.sidebarCollapsed ? "md:pl-9" : ""} ${loc.pathname === "/admin"
               ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden"
               : "overflow-y-auto"}`}
           >

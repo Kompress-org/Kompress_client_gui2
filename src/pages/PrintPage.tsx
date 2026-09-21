@@ -410,7 +410,7 @@ export default function PrintPage() {
     >
       <div className="flex flex-wrap items-end gap-3">
         <PageHeader
-          icon={<Printer className="h-6 w-6 text-primary" />}
+          icon={<Printer className="h-6 w-6 text-primary-text" />}
           title={tr("print-invoice-title")}
           description={tr("print-invoice-subtitle")}
         />
@@ -554,7 +554,7 @@ export default function PrintPage() {
               <p className={uiText.hint}>{tr("print-invoice-current-record-hint")}</p>
             </div>
             {hydrationSummary && (
-              <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+              <div className="space-y-2 rounded-lg border bg-muted p-3">
                 <div className="flex flex-wrap gap-1.5">
                   <Badge variant="secondary">
                     {tr("print-invoice-collection-count", { count: String(hydrationSummary.collections) })}
@@ -664,7 +664,7 @@ export default function PrintPage() {
               <p className="text-xs text-warning-text">{compilerMismatch}</p>
             )}
             {pdfUrl && (
-              <div className="overflow-hidden rounded-lg border bg-muted/20">
+              <div className="overflow-hidden rounded-lg border bg-muted">
                 <object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full">
                   <p className="p-4 text-sm text-muted-foreground">
                     {tr("print-invoice-preview-unavailable")}

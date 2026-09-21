@@ -78,7 +78,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="h-dvh min-w-0 overflow-y-auto bg-muted/30">
+    <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
       <div className="mx-auto flex min-h-full w-full max-w-[1120px] items-center p-[10px]">
         <Card className="my-auto w-full min-w-0 gap-[16px] py-[16px]">
           <CardHeader className="min-w-0 gap-[4px] px-[24px]">
@@ -88,7 +88,7 @@ export default function LoginPage() {
           </CardHeader>
           <CardContent className={`min-w-0 px-[24px] ${conn.status !== "ready" ? "grid gap-[20px] lg:grid-cols-2 lg:items-start" : "mx-auto w-full max-w-[620px]"}`}>
             {conn.status !== "ready" && (
-              <div className="min-w-0 space-y-[12px] rounded-lg border bg-muted/40 p-[16px]">
+              <div className="min-w-0 space-y-[12px] rounded-lg border bg-muted p-[16px]">
                 <div className="space-y-[4px]">
                   <div className="break-words text-sm font-semibold leading-normal">{t("login-backend")}</div>
                   <div className="break-words text-sm leading-normal text-muted-foreground">

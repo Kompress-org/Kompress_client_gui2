@@ -143,7 +143,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
     if (openAccountingRecords(profile, source.table, nextContext, source.id)) navigate("/record?view=form");
   }
   if (!context && !role && !journalId) return null;
-  return <section className="flex h-28 flex-col gap-2 rounded-lg border bg-muted/20 p-2">
+  return <section className="flex h-28 flex-col gap-2 rounded-lg border bg-muted p-2">
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-sm font-medium">{t("accounting-title")}</span>

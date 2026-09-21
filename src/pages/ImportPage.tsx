@@ -307,7 +307,7 @@ export default function ImportPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        icon={<FileInput className="h-6 w-6 text-primary" />}
+        icon={<FileInput className="h-6 w-6 text-primary-text" />}
         title={tr("import-title")}
         description={tr("import-lead")}
       />

@@ -288,7 +288,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="space-y-2">
         <Label htmlFor="delete-report-confirmation">{t("reports-delete-confirm", { report: deleteName })}</Label>
-          <code className="block break-all rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">{deleteName}</code>
+          <code className="block break-all rounded-md border bg-muted px-3 py-2 text-sm font-semibold select-all">{deleteName}</code>
         <Input id="delete-report-confirmation" value={deleteConfirmation} disabled={working} onChange={(event) => setDeleteConfirmation(event.target.value)} placeholder={deleteName} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} />
       </div>
     </ConfirmDialog>

@@ -375,7 +375,7 @@ export default function ServerPage() {
   return (
     <div className="min-w-0 space-y-4">
       <PageHeader
-        icon={<ServerCog className="h-6 w-6 text-primary" />}
+        icon={<ServerCog className="h-6 w-6 text-primary-text" />}
         title={tr("nav-server")}
         description={tr("server-page-description")}
       />
@@ -861,7 +861,7 @@ export default function ServerPage() {
                   </Button>
                 )
                 : (
-                  <div className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
+                  <div className="space-y-1 rounded-md border bg-muted p-3 text-sm text-muted-foreground">
                     <p>{tr("server-remote-dump-instructions")}</p>
                     <code className="block break-all text-xs text-foreground">
                       {health.dump_directory || "PG_DUMP_DIR"}

@@ -191,7 +191,7 @@ export default function TablesPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <PageHeader
-          icon={<Table2 className="h-6 w-6 text-primary" />}
+          icon={<Table2 className="h-6 w-6 text-primary-text" />}
           title={tr("admin-tables-heading")}
           descriptionClassName="flex flex-wrap items-baseline gap-x-1 text-sm text-muted-foreground"
           description={
@@ -339,7 +339,7 @@ export default function TablesPage() {
                     return (
                       <div
                         key={`${profile}.${name}`}
-                        className={`rounded-md border p-3 ${isSelected ? "bg-muted/60" : ""}`}
+                        className={`rounded-md border p-3 ${isSelected ? "bg-muted" : ""}`}
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2 font-medium">
@@ -402,7 +402,7 @@ export default function TablesPage() {
                         const isGlobal = !!t.global;
                         const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
                         return (
-                          <TableRow key={`${profile}.${name}`} className={isSelected ? "bg-muted/60" : ""}>
+                          <TableRow key={`${profile}.${name}`} className={isSelected ? "bg-muted" : ""}>
                             <TableCell className="break-all font-medium whitespace-normal">
                               <span className="flex flex-wrap items-center gap-2 break-all">
                                 <span className="break-all">{name}</span>

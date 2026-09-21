@@ -343,7 +343,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
                           key={col.name}
                           type="button"
                           onClick={() => insertAtCursor(col.insertText)}
-                          className="h-auto max-w-full whitespace-normal break-words bg-muted/30 px-2 py-1 text-left font-mono"
+                          className="h-auto max-w-full whitespace-normal break-words bg-muted px-2 py-1 text-left font-mono"
                           title={tr("analytics-column-insert-title", { details: col.details, value: col.insertText })}
                         >
                           <span className="min-w-0 break-all font-semibold">{col.name}</span>
@@ -380,7 +380,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
               );
             })}
             {llmContext && (
-              <Collapsible className="rounded-lg border bg-muted/20">
+              <Collapsible className="rounded-lg border bg-muted">
                 <CollapsibleTrigger asChild>
                   <Button
                     type="button"

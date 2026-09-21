@@ -146,7 +146,7 @@ export default function ErrorsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        icon={<CircleAlert className="h-6 w-6 text-primary" />}
+        icon={<CircleAlert className="h-6 w-6 text-primary-text" />}
         title={t("errors-title")}
         description={t("errors-description")}
       />
@@ -308,7 +308,7 @@ export default function ErrorsPage() {
                       </TableRow>
                       {open && (
                         <TableRow>
-                          <TableCell colSpan={5} className="whitespace-normal bg-muted/30 p-4">
+                          <TableCell colSpan={5} className="whitespace-normal bg-muted p-4">
                             <div className="mb-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
                               <div>
                                 <span className="font-medium text-foreground">{t("errors-user-id")}:</span>

@@ -167,7 +167,7 @@ fn gui_pair(style: ThemeStyle, base_background: Option<ThemeColor>, base_foregro
 }
 
 fn project_theme(theme: &Theme) -> ResolvedTheme {
-  let base_background = ["ui.background", "ui.help", "ui.popup", "ui.statusline", "ui.menu", "ui.window"]
+  let base_background = ["ui.background", "ui.help", "ui.popup", "ui.statusline", "ui.menu", "ui.window", "ui.statusline.normal", "ui.cursor.primary"]
     .iter().find_map(|scope| background(theme, &[*scope]).filter(|color| rgb(*color).is_some()));
   let base_foreground = ["ui.text", "ui.help", "ui.statusline", "ui.menu", "ui.linenr"]
     .iter().find_map(|scope| foreground(theme, &[*scope]).filter(|color| rgb(*color).is_some()));
@@ -175,7 +175,7 @@ fn project_theme(theme: &Theme) -> ResolvedTheme {
   let (popover_background, popover_foreground) = gui_pair(gui_style(theme, &["ui.menu", "ui.popup"]), base_background, base_foreground);
   let (primary, primary_foreground) = gui_pair(gui_style(theme, &["ui.statusline.normal", "ui.cursor.primary", "ui.menu.selected"]), base_background, base_foreground);
   let (muted, secondary_foreground) = gui_pair(gui_style(theme, &["ui.cursorline", "ui.selection"]), base_background, base_foreground);
-  let muted_foreground = foreground(theme, &["ui.text.inactive", "ui.virtual", "comment"])
+  let muted_foreground = foreground(theme, &["ui.text.inactive"])
     .or(base_foreground);
   let (accent, accent_foreground) = gui_pair(gui_style(theme, &["ui.menu.selected", "ui.selection"]), popover_background, popover_foreground);
   let border = foreground(theme, &["ui.window", "ui.virtual.whitespace"]).or(muted);
@@ -189,6 +189,7 @@ fn project_theme(theme: &Theme) -> ResolvedTheme {
   insert(&mut variables, "--popover-foreground", popover_foreground);
   insert(&mut variables, "--primary", primary);
   insert(&mut variables, "--primary-foreground", primary_foreground);
+  insert(&mut variables, "--primary-text", foreground(theme, &["ui.text.focus", "ui.text"]).or(base_foreground));
   for (name, scopes) in [
     ("success", &["diff.plus", "hint", "string"][..]),
     ("warning", &["diagnostic.warning", "warning"][..]),
@@ -208,14 +209,14 @@ fn project_theme(theme: &Theme) -> ResolvedTheme {
   insert(&mut variables, "--accent-foreground", accent_foreground);
   insert(&mut variables, "--secondary", muted);
   insert(&mut variables, "--secondary-foreground", secondary_foreground);
-  insert(&mut variables, "--muted", muted);
+  insert(&mut variables, "--muted", card_background);
   insert(&mut variables, "--muted-foreground", muted_foreground);
   insert(&mut variables, "--border", border);
   insert(&mut variables, "--input", border);
   insert(&mut variables, "--ring", primary);
   insert(&mut variables, "--sidebar", sidebar_background);
   insert(&mut variables, "--sidebar-foreground", sidebar_foreground);
-  let (sidebar_selection, sidebar_selection_foreground) = gui_pair(gui_style(theme, &["ui.selection", "ui.menu.selected"]), sidebar_background, sidebar_foreground);
+  let (sidebar_selection, sidebar_selection_foreground) = gui_pair(gui_style(theme, &["ui.selection.primary", "ui.selection", "ui.menu.selected"]), base_background, base_foreground);
   insert(&mut variables, "--sidebar-primary", sidebar_selection);
   insert(&mut variables, "--sidebar-primary-foreground", sidebar_selection_foreground);
   insert(&mut variables, "--sidebar-accent", sidebar_selection);
@@ -247,19 +248,85 @@ fn parsed_theme(app: &tauri::AppHandle, name: &str) -> Result<Theme, String> {
   ux_config::theme::parse_theme_value(name, &merged).map_err(crate::commands::command_error)
 }
 
+fn checked_theme(theme: &Theme) -> Result<ResolvedTheme, String> {
+  let resolved = project_theme(theme);
+  for (background, foreground) in [
+    ("--background", "--foreground"), ("--card", "--card-foreground"),
+    ("--popover", "--popover-foreground"), ("--primary", "--primary-foreground"),
+    ("--secondary", "--secondary-foreground"), ("--accent", "--accent-foreground"),
+    ("--sidebar", "--sidebar-foreground"), ("--sidebar-primary", "--sidebar-primary-foreground"),
+    ("--success", "--success-foreground"), ("--warning", "--warning-foreground"),
+    ("--destructive", "--destructive-foreground"),
+  ] {
+    match (resolved.variables.get(background), resolved.variables.get(foreground)) {
+      (Some(bg), Some(fg)) if bg != fg => {},
+      _ => return Err(format!("Theme '{}' does not provide distinct colors for {foreground} on {background}", theme.name())),
+    }
+  }
+  Ok(resolved)
+}
+
 pub fn validate_theme(app: &tauri::AppHandle, name: &str) -> Result<(), String> {
-  parsed_theme(app, name).map(|_| ())
+  checked_theme(&parsed_theme(app, name)?).map(|_| ())
 }
 
 #[tauri::command]
 pub fn resolve_theme(app: tauri::AppHandle, name: String) -> Result<ResolvedTheme, String> {
   let theme = parsed_theme(&app, &name)?;
-  Ok(project_theme(&theme))
+  checked_theme(&theme)
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn bundled_themes_supply_distinct_gui_pairs_using_only_their_colors() {
+    let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../client/runtime/themes");
+    let mut count = 0;
+    for entry in std::fs::read_dir(&directory).unwrap() {
+      let path = entry.unwrap().path();
+      if path.extension().and_then(|value| value.to_str()) != Some("toml") { continue; }
+      let name = path.file_stem().unwrap().to_str().unwrap();
+      let value: toml::Value = std::fs::read_to_string(&path).unwrap().parse().unwrap();
+      let merged = ux_config::theme::resolve_inheritance(name, &value, |parent| -> Result<toml::Value, String> {
+        std::fs::read_to_string(directory.join(format!("{parent}.toml")))
+          .map_err(|error| error.to_string())?.parse().map_err(|error: toml::de::Error| error.to_string())
+      }).unwrap();
+      let theme = ux_config::theme::parse_theme_value(name, &merged).unwrap();
+      let palette = checked_theme(&theme).unwrap().variables;
+      let supplied: BTreeSet<String> = theme.styles().values()
+        .flat_map(|style| [style.foreground, style.background, style.underline_color])
+        .flatten().filter_map(hsl).collect();
+      for (key, value) in &palette {
+        assert!(supplied.contains(value), "{name}: {key} invented {value}");
+      }
+      for (background, foreground) in [
+        ("--background", "--foreground"), ("--card", "--card-foreground"),
+        ("--popover", "--popover-foreground"), ("--primary", "--primary-foreground"),
+        ("--secondary", "--secondary-foreground"), ("--accent", "--accent-foreground"),
+        ("--sidebar", "--sidebar-foreground"), ("--sidebar-primary", "--sidebar-primary-foreground"),
+        ("--success", "--success-foreground"), ("--warning", "--warning-foreground"),
+        ("--destructive", "--destructive-foreground"),
+      ] {
+        let bg = palette.get(background).unwrap_or_else(|| panic!("{name}: missing {background}"));
+        let fg = palette.get(foreground).unwrap_or_else(|| panic!("{name}: missing {foreground}"));
+        assert_ne!(bg, fg, "{name}: {foreground} disappears on {background}");
+      }
+      count += 1;
+    }
+    assert!(count >= 218, "Expected the bundled theme corpus, found {count}");
+  }
+
+  #[test]
+  fn incomplete_or_invisible_custom_themes_are_rejected_before_application() {
+    for source in [r##""ui.text" = "#ffffff""##,
+      r##""ui.background" = { bg = "#ffffff" }
+           "ui.text" = "#ffffff""##] {
+      let theme = ux_config::theme::parse_theme("incomplete", source).unwrap();
+      assert!(checked_theme(&theme).is_err());
+    }
+  }
 
   #[test]
   fn acme_diagnostics_and_selections_keep_their_pairs() {

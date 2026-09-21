@@ -18,14 +18,20 @@ function luminance(color: Color): number {
 }
 
 export function themePalette(source: Palette): Palette {
+  for (const [key, value] of Object.entries(source)) {
+    const match = /^(-?\d+(?:\.\d+)?) (\d+(?:\.\d+)?)% (\d+(?:\.\d+)?)%$/.exec(value);
+    if (!match || !match.slice(1).every((part) => Number.isFinite(Number(part)))
+      || Number(match[2]) > 100 + 1e-9 || Number(match[3]) > 100 + 1e-9) throw new Error(`Invalid theme color: ${key}`);
+  }
   const palette = { ...source };
-  const supplied = Object.values(source)[0];
-  if (!supplied) throw new Error("Theme does not provide any colors");
+  if (!Object.keys(source).length) throw new Error("Theme does not provide any colors");
   const alias = (key: string, ...candidates: string[]) => {
-    palette[key] ??= candidates.map((candidate) => palette[candidate]).find((value) => value !== undefined) ?? supplied;
+    const value = palette[key] ?? candidates.map((candidate) => palette[candidate]).find((value) => value !== undefined);
+    if (value !== undefined) palette[key] = value;
   };
   alias("--background", "--card", "--sidebar", "--popover");
-  alias("--foreground", "--card-foreground", "--sidebar-foreground", "--popover-foreground", "--muted-foreground", "--background");
+  alias("--foreground", "--card-foreground", "--sidebar-foreground", "--popover-foreground", "--muted-foreground");
+  if (!palette["--background"] || !palette["--foreground"]) throw new Error("Theme must supply a GUI background and foreground");
   alias("--card", "--background");
   alias("--card-foreground", "--foreground");
   alias("--popover", "--card");
@@ -34,6 +40,7 @@ export function themePalette(source: Palette): Palette {
   alias("--muted-foreground", "--foreground");
   alias("--primary", "--foreground");
   alias("--primary-foreground", "--background");
+  alias("--primary-text", "--foreground");
   alias("--secondary", "--muted");
   alias("--secondary-foreground", "--foreground");
   alias("--accent", "--muted");

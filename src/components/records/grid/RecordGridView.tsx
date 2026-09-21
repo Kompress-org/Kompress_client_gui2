@@ -121,8 +121,8 @@ const lightGridTheme = themeQuartz.withParams({
   foregroundColor: "var(--foreground)",
   headerBackgroundColor: "var(--muted)",
   headerFontSize: 12,
-  headerTextColor: "var(--foreground)",
-  oddRowBackgroundColor: "var(--card)",
+  headerTextColor: "var(--secondary-foreground)",
+  oddRowBackgroundColor: "var(--background)",
   rowBorder: { color: "var(--border)" },
   selectedRowBackgroundColor: "var(--primary-surface)",
   wrapperBorderRadius: 0,
@@ -139,8 +139,8 @@ const darkGridTheme = themeQuartz.withParams({
   foregroundColor: "var(--foreground)",
   headerBackgroundColor: "var(--muted)",
   headerFontSize: 12,
-  headerTextColor: "var(--foreground)",
-  oddRowBackgroundColor: "var(--card)",
+  headerTextColor: "var(--secondary-foreground)",
+  oddRowBackgroundColor: "var(--background)",
   rowBorder: { color: "var(--border)" },
   selectedRowBackgroundColor: "var(--primary-surface)",
   wrapperBorderRadius: 0,
@@ -678,7 +678,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         />
       </div>
 
-      <footer className="flex min-h-11 flex-wrap items-center gap-2 border-t bg-muted/20 px-3 py-2 text-xs">
+      <footer className="flex min-h-11 flex-wrap items-center gap-2 border-t bg-muted px-3 py-2 text-xs">
         <span className="text-muted-foreground">
           {loadedLabel}
           {totalCount > GRID_LIMIT ? ` · ${tr("record-grid-first-limit", { limit: GRID_LIMIT.toLocaleString() })}` : ""}

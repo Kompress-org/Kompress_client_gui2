@@ -54,5 +54,5 @@ function ReviewValue({ value, depth }: { value: unknown; depth: number }) {
 }
 
 export function InvoiceDataReview({ data }: { data: Record<string, unknown> }) {
-  return <div className="min-w-0 rounded-lg border bg-muted/20 p-3"><ReviewValue value={data} depth={0} /></div>;
+  return <div className="min-w-0 rounded-lg border bg-muted p-3"><ReviewValue value={data} depth={0} /></div>;
 }

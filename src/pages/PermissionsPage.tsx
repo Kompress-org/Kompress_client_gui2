@@ -836,7 +836,7 @@ export default function PermissionsPage() {
                   permissionExplanation.state === "direct" ? "border-success/40 bg-success-surface text-success-surface-foreground"
                     : permissionExplanation.state === "inherited" ? "border-primary/40 bg-primary-surface text-primary-surface-foreground"
                     : permissionExplanation.state === "denied" ? "border-destructive/40 bg-destructive-surface text-destructive-surface-foreground"
-                    : "bg-muted/50 text-muted-foreground"
+                    : "bg-muted text-muted-foreground"
                 }`}
               >
                 <Badge variant={permissionExplanation.state === "denied" ? "destructive" : permissionExplanation.state === "unavailable" ? "secondary" : "default"}>

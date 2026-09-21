@@ -52,7 +52,10 @@ function sameSettings(left: SettingsDraft, right: SettingsDraft) {
 }
 
 function applyThemeId(theme: string) {
-  void loadTheme(theme, api.resolveTheme);
+  return loadTheme(theme, api.resolveTheme).then((result) => {
+    if (result.status === "failed") showErrorDialog(translateError(result.error));
+    return result;
+  });
 }
 
 function readSessionDraft(fallback: SettingsDraft): SettingsDraft {
@@ -345,9 +348,9 @@ export default function SettingsPage() {
     setDraft((current) => ({ ...current, ...patch }));
   }
 
-  function previewTheme(theme: string) {
-    updateDraft({ theme });
-    applyThemeId(theme);
+  async function previewTheme(theme: string) {
+    const result = await applyThemeId(theme);
+    if (result.status === "applied") updateDraft({ theme });
   }
 
   async function persistSettings(candidate: SettingsDraft = draft) {
@@ -565,7 +568,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/20 p-3">
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted p-3">
                 <div
                   className="h-10 flex-1 rounded"
                   style={{ background: "var(--background)", border: "1px solid var(--border)" }}

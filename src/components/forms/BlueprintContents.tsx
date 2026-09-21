@@ -59,7 +59,7 @@ function Section({ title, count, separate = false, children }: { title: string; 
 }
 
 function Source({ text }: { text: string }) {
-  return <pre className="max-h-96 overflow-auto rounded-md bg-muted/30 p-3 text-xs"><code>{text}</code></pre>;
+  return <pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 text-xs"><code>{text}</code></pre>;
 }
 
 function TechnicalDetails({ value }: { value: unknown }) {
@@ -284,7 +284,7 @@ export function BlueprintContents({ source, target, catalog, busy, onOpenTable }
             </TableCell>}
           </TableRow>
           {selected && <TableRow id={detailId}>
-            <TableCell colSpan={categories.length + 1 + (hasActions ? 1 : 0)} className="whitespace-normal bg-muted/20 p-4">
+            <TableCell colSpan={categories.length + 1 + (hasActions ? 1 : 0)} className="whitespace-normal bg-muted p-4">
               {selected === "relationships" && !!status?.dependencies.length && <p className="mb-3 text-sm text-muted-foreground">{tr("blueprint-create-dependencies", { tables: status.dependencies.join(", ") })}</p>}
               <ExpandedContents blueprint={source.blueprint} row={row} category={selected} />
             </TableCell>

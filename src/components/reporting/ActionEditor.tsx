@@ -27,7 +27,7 @@ export function ActionEditor({ profile, action, columns, dashboard, dashboards, 
     if ("Filter" in target) onChange({ ...action, target: { Filter: { bindings: next } } });
     if ("Dashboard" in target) onChange({ ...action, target: { Dashboard: { ...target.Dashboard, bindings: next } } });
   };
-  return <div className="space-y-3 rounded-md bg-muted/40 p-3">
+  return <div className="space-y-3 rounded-md bg-muted p-3">
     <div className="grid gap-3 md:grid-cols-2"><TextField label={t("reports-action-label")} value={action.label} onChange={(label) => onChange({ ...action, label })} />
       <ChoiceField label={t("reports-action-kind")} value={kind} onChange={([kind]) => {
         if (kind === "Filter") onChange({ ...action, target: { Filter: { bindings: [] } } });

@@ -362,7 +362,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                     return (
                       <div
                         key={column.id}
-                        className="grid gap-2 rounded-md bg-muted/30 p-2 md:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(7rem,0.8fr)_auto]"
+                        className="grid gap-2 rounded-md bg-muted p-2 md:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(7rem,0.8fr)_auto]"
                       >
                         <Input
                           value={column.name}
@@ -502,7 +502,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                     {tr("builder-row-display-hint").replace(/<\/?code>/g, "")}
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+                    <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
                       <Checkbox
                         checked={rowDisplayColumns.length === 0}
                         onCheckedChange={() => toggleRowDisplay(table.scope, "id")}
@@ -514,7 +514,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                       return (
                         <Label
                           key={name}
-                          className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                          className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm"
                         >
                           <Checkbox
                             checked={position !== -1}

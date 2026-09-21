@@ -286,7 +286,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
             const cached = data[panel.dataset_id];
             return dataset && cached?.key === dataKey(dataset)
               ? <ReportPanelView key={panel.id} panel={panel} dataset={dataset} selectionKey={dataKey(dataset)} state={{ status: "ready", result: cached.result }} />
-              : <div key={panel.id} className="flex min-h-80 flex-col items-center justify-center gap-3 rounded-xl border border-dashed bg-muted/20 p-8 text-center"><p className="font-medium">{panel.title}</p><p className="max-w-sm text-sm text-muted-foreground">{t(busy ? "reports-loading-data" : "reports-preview-empty")}</p><Button variant="outline" disabled={busy} onClick={() => { setQueryKey(panel.dataset_id); setTab(EditorTab.Sql); }}>{t("reports-step-sql")}</Button></div>;
+              : <div key={panel.id} className="flex min-h-80 flex-col items-center justify-center gap-3 rounded-xl border border-dashed bg-muted p-8 text-center"><p className="font-medium">{panel.title}</p><p className="max-w-sm text-sm text-muted-foreground">{t(busy ? "reports-loading-data" : "reports-preview-empty")}</p><Button variant="outline" disabled={busy} onClick={() => { setQueryKey(panel.dataset_id); setTab(EditorTab.Sql); }}>{t("reports-step-sql")}</Button></div>;
           })}
         </section>
         </div>

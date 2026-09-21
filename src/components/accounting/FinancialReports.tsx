@@ -193,7 +193,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     {missingAccess && <FeedbackAlert tone="warning"><p>{t("financial-access-help")}</p>{modules.canInspect && <Button variant="link" className="h-auto p-0" onClick={onSettings}>{t("modules-open-settings")}</Button>}</FeedbackAlert>}
 
     {screen === "current" && period && <>
-      <div className="space-y-2 rounded-lg border bg-muted/20 p-4">
+      <div className="space-y-2 rounded-lg border bg-muted p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2" role="status">
             <Badge variant="outline">{t(provisional ? "financial-provisional" : "financial-closed-period")}</Badge>

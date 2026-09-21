@@ -430,7 +430,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
               <Checkbox
                 checked={global}
                 onCheckedChange={(v) => {
@@ -441,7 +441,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               />
               {tr("gui-shared-globally")}
             </Label>
-            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+            <Label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
               <Checkbox
                 checked={newProfile}
                 onCheckedChange={(v) => {
@@ -733,7 +733,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               </p>
             </div>
           )}
-          <div className="flex flex-col gap-5 rounded-lg border bg-muted/20 p-4 xl:flex-row xl:items-center">
+          <div className="flex flex-col gap-5 rounded-lg border bg-muted p-4 xl:flex-row xl:items-center">
             <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {pendingAutomaticallyIndexed
                 ? (
@@ -809,7 +809,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             const indexable = !col.compound && !automaticallyIndexed;
             const generatedColumns = generatedColumnsFor(col);
             return (
-              <div key={idx} className="overflow-hidden rounded-md border bg-muted/30">
+              <div key={idx} className="overflow-hidden rounded-md border bg-muted">
                 <div className="flex flex-col items-start gap-2 p-2 sm:flex-row sm:items-center">
                   <span className="min-w-0 w-full break-words text-sm font-semibold sm:w-[200px]">
                     {col.name}
@@ -884,7 +884,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 {generatedColumns.map((generated) => (
                   <div
                     key={generated.source_name ?? generated.name}
-                    className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8"
+                    className="flex flex-col gap-1.5 border-t bg-muted px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8"
                   >
                     <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">
                       {"↳ "}
@@ -923,7 +923,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   </div>
                 ))}
                 {String(col.field_type).toLowerCase() === "accounting" && (
-                  <div className="flex flex-col gap-1.5 border-t bg-muted/20 px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8">
+                  <div className="flex flex-col gap-1.5 border-t bg-muted px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8">
                     <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">
                       ↳ account_id
                       {generatedAliases.account?.trim() && (
@@ -983,7 +983,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+            <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
               <Checkbox
                 checked={rowDisplayColumns.length === 0}
                 onCheckedChange={() => toggleRowDisplay("id")}
@@ -995,7 +995,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               return (
                 <Label
                   key={name}
-                  className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                  className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm"
                 >
                   <Checkbox checked={position !== -1} onCheckedChange={() => toggleRowDisplay(name)} />
                   <code className="min-w-0 flex-1 truncate font-mono font-semibold" title={name}>{name}</code>

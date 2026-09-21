@@ -1932,7 +1932,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <Card hidden={!canReplaceDefinition}>
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-base">
-                    <Wrench className="h-4 w-4 text-primary" />
+                    <Wrench className="h-4 w-4 text-primary-text" />
                     {tr("design-rename-table-title")}
                   </CardTitle>
                   <CardDescription>
@@ -2003,7 +2003,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       return (
                         <Label
                           key={column.column_id}
-                          className="flex min-h-12 items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                          className="flex min-h-12 items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm"
                         >
                           <Checkbox
                             checked={automatic || stagedTableIndexes.includes(column.name)}
@@ -2420,7 +2420,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm">
+                    <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
                       <Checkbox
                         checked={stagedRowDisplayColumns.length === 0}
                         disabled={busy || !canSetRowDisplay}
@@ -2433,7 +2433,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       return (
                         <Label
                           key={column.column_id}
-                          className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
+                          className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm"
                         >
                           <Checkbox
                             checked={position !== -1}
@@ -2482,7 +2482,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           <Card>
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Download className="h-4 w-4 text-primary" />
+                <Download className="h-4 w-4 text-primary-text" />
                 {tr("blueprint-export-title")}
               </CardTitle>
               <CardDescription>{tr("blueprint-export-description")}</CardDescription>
@@ -2502,7 +2502,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           <Card>
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Upload className="h-4 w-4 text-primary" />
+                <Upload className="h-4 w-4 text-primary-text" />
                 {tr("blueprint-import-title")}
               </CardTitle>
               <CardDescription>{tr("blueprint-review-description")}</CardDescription>
@@ -2575,7 +2575,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           <Card>
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Copy className="h-4 w-4 text-primary" />
+                <Copy className="h-4 w-4 text-primary-text" />
                 {tr("profile-duplicate-title")}
               </CardTitle>
               <CardDescription>{tr("copy-tables-description")}</CardDescription>
@@ -2584,7 +2584,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label>{tr("copy-source-profile")}</Label>
-                  <div className="flex h-10 items-center rounded-md border bg-muted/30 px-3 text-sm font-medium">
+                  <div className="flex h-10 items-center rounded-md border bg-muted px-3 text-sm font-medium">
                     {profile}
                   </div>
                 </div>
@@ -2666,7 +2666,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       return (
                         <Label
                           key={candidate}
-                          className="flex min-h-10 cursor-pointer items-start gap-3 rounded-md border bg-muted/20 px-3 py-2 text-sm"
+                          className="flex min-h-10 cursor-pointer items-start gap-3 rounded-md border bg-muted px-3 py-2 text-sm"
                         >
                           <Checkbox
                             className="mt-0.5"
@@ -2753,7 +2753,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <Label htmlFor="delete-table-confirmation">
                     {tr("dynamic-type-table-to-confirm-deletion", { table: normalizedDeleteTarget })}
                   </Label>
-                  <code className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">
+                  <code className="block rounded-md border bg-muted px-3 py-2 text-sm font-semibold select-all">
                     {normalizedDeleteTarget}
                   </code>
                 </div>
@@ -2796,7 +2796,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <Label htmlFor="delete-profile-confirmation">
                     {tr("dynamic-type-profile-to-confirm-deletion", { profile: normalizedDeleteProfileTarget })}
                   </Label>
-                  <code className="block rounded-md border bg-muted/30 px-3 py-2 text-sm font-semibold select-all">
+                  <code className="block rounded-md border bg-muted px-3 py-2 text-sm font-semibold select-all">
                     {normalizedDeleteProfileTarget}
                   </code>
                 </div>
@@ -2853,7 +2853,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               </div>
             </CardHeader>
             <CardContent className="space-y-5">
-              <section className="space-y-3 rounded-lg border bg-muted/20 p-4">
+              <section className="space-y-3 rounded-lg border bg-muted p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-semibold">{tr("invoice-use-published-heading")}</h3>
                   <Badge variant="secondary">{templateCatalogue.length}</Badge>
@@ -2959,7 +2959,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </div>
                 )}
                 {importedTemplateFields.length > 0 && (
-                  <div className="space-y-2 rounded-md bg-muted/40 p-3">
+                  <div className="space-y-2 rounded-md bg-muted p-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge>
                         {tr("invoice-import-read-success", { count: String(importedTemplateFields.length) })}
@@ -3048,7 +3048,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </p>
                 )}
                 {templatePreviewUrl && (
-                  <div className="overflow-hidden rounded-lg border bg-muted/20">
+                  <div className="overflow-hidden rounded-lg border bg-muted">
                     <object
                       data={templatePreviewUrl}
                       type="application/pdf"
@@ -3083,7 +3083,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 </div>
               </section>
 
-              <details className="rounded-lg border bg-muted/20 p-3 text-xs">
+              <details className="rounded-lg border bg-muted p-3 text-xs">
                 <summary className="cursor-pointer font-medium">{tr("invoice-contract-format-help")}</summary>
                 <p className="mt-2 text-muted-foreground">{tr("invoice-contract-format-description")}</p>
                 <pre className="mt-2 overflow-x-auto rounded-lg border bg-background p-3">
@@ -3128,7 +3128,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <span className="min-w-0 w-full break-words font-semibold sm:w-[140px]">
                     {e.table_name ?? e.tableName}
                   </span>
-                  <span className="min-w-0 basis-full break-words text-primary sm:flex-1">
+                  <span className="min-w-0 basis-full break-words text-primary-text sm:flex-1">
                     {e.old_alias}
                     {" → "}
                     {e.new_alias}

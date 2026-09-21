@@ -49,7 +49,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="h-dvh min-w-0 overflow-y-auto bg-muted/30">
+    <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
       <div className="mx-auto flex min-h-full w-full max-w-[1120px] items-center p-[10px]">
         <Card className="my-auto w-full min-w-0 gap-[16px] py-[16px]">
           <CardHeader className="min-w-0 gap-[4px] px-[24px]">

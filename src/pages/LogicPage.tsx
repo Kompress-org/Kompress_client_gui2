@@ -286,7 +286,7 @@ export default function LogicPage() {
         }}
       />
       <PageHeader
-        icon={<FileCode className="h-6 w-6 text-primary" />}
+        icon={<FileCode className="h-6 w-6 text-primary-text" />}
         title={tr("nav-table-logic")}
         description={tr("gui-create-or-replace-computed-column-steel-scripts-with-ed")}
       />
@@ -354,7 +354,7 @@ export default function LogicPage() {
           {scriptsBusy ? (
             <LoadingStatus label={tr("gui-loading-scripts")} />
           ) : empty ? (
-            <div className="space-y-2 rounded-lg border border-dashed bg-muted/20 p-6 text-center">
+            <div className="space-y-2 rounded-lg border border-dashed bg-muted p-6 text-center">
               <SearchX className="mx-auto h-6 w-6 text-muted-foreground" />
               <p className="text-sm font-medium">{tr("gui-no-scripts-for-this-table")}</p>
               <p className={uiText.hint}>
@@ -411,7 +411,7 @@ export default function LogicPage() {
                   ) : (
                     <p className={uiText.hint}>{tr("gui-no-stored-dependencies")}</p>
                   )}
-                  <div className="max-w-full overflow-x-auto rounded border bg-muted/30">
+                  <div className="max-w-full overflow-x-auto rounded border bg-muted">
                     <pre className="min-w-max p-2 font-mono text-xs whitespace-pre">{item.script}</pre>
                   </div>
                 </div>

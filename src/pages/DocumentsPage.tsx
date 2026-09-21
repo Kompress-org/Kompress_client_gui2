@@ -285,7 +285,7 @@ export default function DocumentsPage() {
     >
       <div className="flex flex-wrap items-end gap-3">
         <PageHeader
-          icon={<Files className="h-6 w-6 text-primary" />}
+          icon={<Files className="h-6 w-6 text-primary-text" />}
           title={tr("nav-documents")}
           description={tr("documents-page-description", { scope: scope === "table" && table ? `${profile}/${table}` : profile })}
         />
@@ -487,7 +487,7 @@ export default function DocumentsPage() {
           </CardHeader>
           <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
             {selectedDocument && (
-              <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-xs">
+              <div className="space-y-2 rounded-lg border bg-muted p-3 text-xs">
                 <div className="flex flex-wrap gap-1.5">
                   <Badge variant="secondary">
                     {tr("documents-template-version", { version: String(selectedDocument.template_version_id ?? selectedDocument.templateVersionId ?? "?") })}
@@ -581,7 +581,7 @@ export default function DocumentsPage() {
               <p className="text-xs text-warning-text">{compilerMismatch}</p>
             )}
             {pdfUrl && (
-              <div className="overflow-hidden rounded-lg border bg-muted/20">
+              <div className="overflow-hidden rounded-lg border bg-muted">
                 <object data={pdfUrl} type="application/pdf" className="h-[clamp(28rem,60vh,50rem)] w-full">
                   <p className="p-4 text-sm text-muted-foreground">
                     {tr("print-invoice-preview-unavailable")}

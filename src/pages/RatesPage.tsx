@@ -330,7 +330,7 @@ export default function RatesPage() {
           {accountingCurrency && (
             <CardDescription>
               {tr("gui-accounting-currency")}
-              <span className="font-semibold text-primary">{accountingCurrency}</span>
+              <span className="font-semibold text-primary-text">{accountingCurrency}</span>
             </CardDescription>
           )}
         </CardHeader>
@@ -352,7 +352,7 @@ export default function RatesPage() {
                 {currencyRows.map((r) => (
                   <TableRow key={r.currency}>
                     <TableCell className="break-words font-semibold">{r.currency}</TableCell>
-                    <TableCell className="break-all whitespace-normal text-primary">
+                    <TableCell className="break-all whitespace-normal text-primary-text">
                       {r.default_source}
                     </TableCell>
                     <TableCell className="break-all whitespace-normal text-xs text-muted-foreground">
