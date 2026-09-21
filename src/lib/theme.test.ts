@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { accessiblePalette, contrastRatio, paletteIsDark } from "./themeContrast.ts";
-import { applyTheme, isDarkTheme, loadTheme, themeFor, themeSwatches } from "./theme.ts";
+import { applyCachedTheme, applyTheme, loadTheme, themeSwatches } from "./theme.ts";
 
 function assertPair(palette: Record<string, string>, foreground: string, background: string, minimum = 4.5) {
   const contrast = contrastRatio(palette[foreground], palette[background]);
@@ -26,7 +26,6 @@ test("resolved preview swatches use supplied theme colors rather than name-based
   const swatches = themeSwatches(variables);
   assert.equal(contrastRatio(swatches.bg, variables["--background"]), 1);
   assert.equal(contrastRatio(swatches.primary, variables["--primary"]), 1);
-  assert.notDeepEqual(swatches, themeSwatches(themeFor("ayu_dark")));
   assert.ok(contrastRatio(swatches.fg, swatches.bg) >= 7);
   assert.ok(contrastRatio(swatches.primary, swatches.muted) >= 4.5);
 });
@@ -50,10 +49,9 @@ test("sidebar repairs pale blue on gray independently of the main surface", () =
   assertPair(palette, "--sidebar-ring", "--sidebar-accent", 3);
 });
 
-test("fallback themes have readable text, controls, status and syntax pairs", () => {
-  for (const name of ["ayu_light", "ayu_dark", "catppuccin_latte", "catppuccin_frappe", "tokyonight_night",
-    "gruvbox_light", "gruvbox_dark", "nord", "modus_operandi_deuteranopia", "modus_vivendi_deuteranopia"]) {
-    const palette = accessiblePalette(themeFor(name));
+test("light and dark palettes have readable text, controls, status and syntax pairs", () => {
+  for (const background of ["0 0% 100%", "222 47% 11%", "60 100% 96%", "240 21% 12%"]) {
+    const palette = accessiblePalette({ "--background": background });
     for (const surface of ["--background", "--card", "--popover", "--muted", "--primary-surface", "--success-surface", "--warning-surface", "--destructive-surface"]) {
       for (const text of ["--foreground", "--muted-foreground", "--primary", "--success", "--warning", "--destructive", "--syntax-comment"]) {
         assertPair(palette, text, surface);
@@ -91,10 +89,7 @@ test("readable imported hues are preserved", () => {
 });
 
 test("mode follows background instead of incomplete theme-name heuristics", () => {
-  assert.equal(isDarkTheme("catppuccin_frappe"), true);
-  assert.equal(isDarkTheme("catppuccin_latte"), false);
-  assert.equal(isDarkTheme("modus_vivendi_deuteranopia"), true);
-  assert.equal(isDarkTheme("modus_operandi_deuteranopia"), false);
+  assert.equal(paletteIsDark(accessiblePalette({ "--background": "60 100% 96%" })), false);
   assert.equal(paletteIsDark(accessiblePalette({ "--background": "220 30% 10%" })), true);
 });
 
@@ -108,7 +103,7 @@ test("switching themes replaces every token and ignores stale asynchronous resol
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
   Object.defineProperty(globalThis, "document", { configurable: true, value: { documentElement: root } });
   try {
-    applyTheme({ ...themeFor("ayu_dark"), "--syntax-keyword": "300 100% 70%" });
+    applyTheme({ "--background": "222 47% 11%", "--syntax-keyword": "300 100% 70%" });
     assert.equal(dark, true);
     applyTheme({ "--background": "0 0% 100%" });
     const expected = accessiblePalette({ "--background": "0 0% 100%" });
@@ -116,11 +111,33 @@ test("switching themes replaces every token and ignores stale asynchronous resol
     for (const [name, value] of Object.entries(expected)) assert.equal(properties.get(name), `hsl(${value})`);
     assert.equal(dark, false);
     assert.equal(root.style.colorScheme, "light");
+    applyCachedTheme("acme");
+    assert.deepEqual(properties, new Map(Object.entries(expected).map(([name, value]) => [name, `hsl(${value})`])));
+    let finishAcme!: (value: { name: string; variables: Record<string, string>; dark: boolean }) => void;
+    const beforeAcme = new Map(properties);
+    const acme = loadTheme("acme", () => new Promise((resolve) => { finishAcme = resolve; }));
+    assert.deepEqual(properties, beforeAcme);
+    finishAcme({ name: "acme", variables: { "--background": "60 100% 96%", "--sidebar": "180 65% 81%" }, dark: false });
+    await acme;
+    assert.equal(properties.get("--background"), "hsl(60.0000 100.0000% 96.0000%)");
+    assert.equal(properties.get("--sidebar"), "hsl(180.0000 65.0000% 81.0000%)");
+    const loadedAcme = new Map(properties);
+    const errors: unknown[][] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => { errors.push(args); };
+    try {
+      const error = new Error("Theme file unavailable");
+      await loadTheme("missing", async () => { throw error; });
+      assert.deepEqual(properties, loadedAcme);
+      assert.deepEqual(errors, [['Failed to load theme "missing"', error]]);
+    } finally {
+      console.error = originalError;
+    }
     let finishFirst!: (value: { name: string; variables: Record<string, string>; dark: boolean }) => void;
     const first = loadTheme("ayu_dark", () => new Promise((resolve) => { finishFirst = resolve; }));
-    await loadTheme("ayu_light", async () => ({ name: "ayu_light", variables: themeFor("ayu_light"), dark: false }));
+    await loadTheme("ayu_light", async () => ({ name: "ayu_light", variables: { "--background": "0 0% 100%" }, dark: false }));
     const latest = new Map(properties);
-    finishFirst({ name: "ayu_dark", variables: themeFor("ayu_dark"), dark: true });
+    finishFirst({ name: "ayu_dark", variables: { "--background": "222 47% 11%" }, dark: true });
     await first;
     assert.deepEqual(properties, latest);
     assert.equal(root.style.colorScheme, "light");
