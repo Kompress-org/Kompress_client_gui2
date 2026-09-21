@@ -472,15 +472,6 @@ html {
   --border: var(--sidebar-border);
 }
 
-:where([data-slot="table-row"])[data-state="selected"],
-:where([data-slot="table-row"])[aria-selected="true"] {
-  background: var(--primary-surface);
-  color: var(--primary-surface-foreground);
-  font-weight: 600;
-}
-
-:where([data-slot="table-row"])[data-state="selected"] > :first-child,
-:where([data-slot="table-row"])[aria-selected="true"] > :first-child,
 .ag-row-selected .ag-cell:first-child {
   box-shadow: inset 3px 0 0 var(--primary);
 }
