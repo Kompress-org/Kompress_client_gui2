@@ -1,12 +1,14 @@
 import { translate as tr } from "@/i18n";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { cn, initials } from "@/lib/utils";
-import { useAuth, useUi, useWorkspace } from "@/stores/app";
+import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
+import { initials } from "@/lib/utils";
+import { useAuth, useWorkspace } from "@/stores/app";
 import { api } from "@/api/tauri";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
+  SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuAction, SidebarMenuButton,
+  SidebarMenuItem, SidebarSeparator, SidebarTrigger, useSidebar,
+} from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -14,7 +16,7 @@ import {
 import {
   House, Table2, Database, Search, FileInput, FileOutput, Files, History, Printer,
   ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined, ServerCog, CircleAlert,
-  Ellipsis, ChevronsDown, ChevronsUp, PanelLeftClose, PanelLeftOpen, Settings, LogOut, ChevronDown, LayoutDashboard, X, BookOpenCheck,
+  Settings, LogOut, ChevronDown, LayoutDashboard, BookOpenCheck,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import {
@@ -76,82 +78,58 @@ const admin: NavItem[] = [
   { to: "/server", labelKey: "nav-server", icon: ServerCog },
 ];
 
-function NavRow({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?: () => void }) {
+function NavRow({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
   const ws = useWorkspace();
   const nav = useNavigate();
   const location = useLocation();
+  const isActive = !!useMatch({ path: item.to, end: false });
   const disabled = !!item.needTable && !ws.selectedTable;
   const Icon = item.icon;
   const { t } = useTranslation();
   const label = t(item.labelKey);
-  const link = (
-    <NavLink
-      to={item.to}
-      onClick={async (e) => {
-        if (disabled) {
-          e.preventDefault();
-          return;
-        }
-        e.preventDefault();
-        if ((item.to !== "/record" || location.pathname !== "/record") && !await confirmDiscardUnsavedChanges()) {
-          e.preventDefault();
-          return;
-        }
-        nav(item.to);
-        onNavigate?.();
-      }}
-      className={({ isActive }) =>
-        cn(
-          "flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring",
-          isActive
-            ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold shadow-[inset_3px_0_0_currentColor]"
-            : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-          disabled && "pointer-events-none opacity-40",
-          collapsed && "justify-center px-2",
-        )
-      }
-    >
-      <Icon className="h-4 w-4 shrink-0" />
-      {!collapsed && <span className="truncate">{label}</span>}
-    </NavLink>
-  );
-  const linkWithTooltip = (
-    <Tooltip>
-      <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
-    </Tooltip>
-  );
-  if (!collapsed) {
-    const settingsTo = item.settingsTo;
-    if (!settingsTo) return link;
-    return (
-      <div className="group flex items-center gap-0.5">
-        <div className="min-w-0 flex-1">{link}</div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
+  const settingsTo = item.settingsTo;
+
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={isActive} tooltip={label} aria-disabled={disabled || undefined}>
+        <NavLink
+          to={item.to}
+          tabIndex={disabled ? -1 : undefined}
+          onClick={async (event) => {
+            event.preventDefault();
+            if (disabled) return;
+            if ((item.to !== "/record" || location.pathname !== "/record") && !await confirmDiscardUnsavedChanges()) return;
+            nav(item.to);
+            onNavigate();
+          }}
+        >
+          <Icon />
+          <span>{label}</span>
+        </NavLink>
+      </SidebarMenuButton>
+      {settingsTo && (
+        <SidebarMenuAction
           disabled={disabled}
-          className="h-8 w-8 text-sidebar-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           aria-label={t("nav-item-settings", { item: label })}
           title={t("nav-item-settings", { item: label })}
           onClick={async () => {
             if (await confirmDiscardUnsavedChanges()) {
               nav(settingsTo);
-              onNavigate?.();
+              onNavigate();
             }
           }}
         >
           <Settings />
-        </Button>
-      </div>
-    );
-  }
-  return linkWithTooltip;
+        </SidebarMenuAction>
+      )}
+    </SidebarMenuItem>
+  );
 }
 
-export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" | "drawer"; onClose?: () => void }) {
+export function Sidebar() {
   const auth = useAuth();
-  const ui = useUi();
+  const { setOpenMobile } = useSidebar();
+  const onClose = () => setOpenMobile(false);
   const ws = useWorkspace();
   const nav = useNavigate();
   const location = useLocation();
@@ -164,15 +142,11 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
     }
   });
   const { t } = useTranslation();
-  const collapsed = variant === "desktop" && ui.sidebarCollapsed;
-  const toggleMoreOpen = () => {
-    setMoreOpenRaw((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("ui:sidebarMoreOpen", String(next));
-      } catch {}
-      return next;
-    });
+  const setMoreOpen = (next: boolean) => {
+    setMoreOpenRaw(next);
+    try {
+      localStorage.setItem("ui:sidebarMoreOpen", String(next));
+    } catch {}
   };
 
   const visibleTools = useMemo(() => tools, []);
@@ -185,154 +159,113 @@ export function Sidebar({ variant = "desktop", onClose }: { variant?: "desktop" 
     [auth.permissions],
   );
 
-  if (variant === "desktop" && collapsed) return null;
-
   return (
-    <aside
-      className={cn(
-        "flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground",
-        variant === "desktop"
-          ? "hidden w-[var(--sidebar-expanded-width)] max-w-[50vw] md:flex"
-          : "w-full max-w-none"
-      )}
-    >
-      <div className={cn("flex h-11 shrink-0 items-center border-b border-sidebar-border", collapsed ? "justify-center" : "gap-2 px-3")}>
-        {!collapsed && (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary font-bold text-sidebar-primary-foreground">
-            {tr("gui-k-2")}
-          </div>
-        )}
-        {!collapsed && (
-          <span className="min-w-0 truncate text-sm font-semibold tracking-tight">{tr("gui-komp-ac")}</span>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")}
-          title={variant === "drawer" ? t("nav-close") : collapsed ? t("nav-expand-sidebar") : t("nav-collapse-sidebar")}
-          className={cn("h-7 w-7 shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground", !collapsed && "ml-auto")}
-          onClick={variant === "drawer" ? onClose : () => ui.toggleSidebar()}
-        >
-          {variant === "drawer" ? <X />: collapsed ?<PanelLeftOpen /> : <PanelLeftClose />}
-        </Button>
-      </div>
-
-      <ScrollArea className="min-h-0 min-w-0 flex-1 overflow-x-hidden">
-        <div className="min-w-0 space-y-2 overflow-x-hidden p-2">
-          <nav className="space-y-0.5">
-            {primary.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
-          </nav>
-
-          <Separator className="my-1 bg-sidebar-border" />
-
-          <div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={toggleMoreOpen}
-              className="h-7 w-full justify-start px-3 py-0 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            >
-              <Ellipsis />
-              {" "}
-              {t("nav-workspace")}
-              {" "}
-              {moreOpen ? <ChevronsUp className="ml-auto" /> : <ChevronsDown className="ml-auto" />}
-            </Button>
-            {moreOpen && (
-              <nav className="mt-0.5 space-y-0.5">
-                {visibleTools.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
-              </nav>
-            )}
-          </div>
-
-          {visibleAccountant.length > 0 && (
-            <>
-              <Separator className="my-1 bg-sidebar-border" />
-              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted-foreground">
-                {t("nav-data-reports")}
-              </div>
-              <nav className="space-y-0.5">
-                {visibleAccountant.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
-              </nav>
-            </>
-          )}
-
-          {visibleAdmin.length > 0 && (
-            <>
-              <Separator className="my-1 bg-sidebar-border" />
-              <div className="flex h-6 items-center px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted-foreground">
-                {t("nav-management")}
-              </div>
-              <nav className="space-y-0.5">
-                {visibleAdmin.map((i) => <NavRow key={i.to} item={i} collapsed={false} onNavigate={onClose} />)}
-              </nav>
-            </>
-          )}
+    <SidebarRoot>
+      <SidebarHeader>
+        <div className="flex items-center gap-2 px-2">
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{tr("gui-komp-ac")}</span>
+          <SidebarTrigger />
         </div>
-      </ScrollArea>
-
-      <div className="shrink-0 border-t border-sidebar-border p-1.5">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              aria-label={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined}
-              title={collapsed ? t("nav-account-menu", { username: auth.username }) : undefined}
-              className={cn(
-                "h-auto w-full gap-2 py-1.5 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                collapsed ? "justify-center px-0" : "justify-start px-2"
-              )}
-            >
-              <Avatar className="size-7">
-                <AvatarFallback className="bg-sidebar-accent text-xs text-sidebar-accent-foreground">
-                  {initials(auth.username)}
-                </AvatarFallback>
-              </Avatar>
-              {!collapsed && (
-                <>
-                  <div className="min-w-0 text-left">
-                    <div className="truncate text-sm font-medium leading-none">{auth.username}</div>
-                    <div className="truncate text-xs text-sidebar-muted-foreground">{auth.role}</div>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {primary.map((item) => <NavRow key={item.to} item={item} onNavigate={onClose} />)}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarSeparator />
+        <Collapsible open={moreOpen} onOpenChange={setMoreOpen} className="group/collapsible">
+          <SidebarGroup>
+            <SidebarGroupLabel asChild>
+              <CollapsibleTrigger>
+                {t("nav-workspace")}
+                <ChevronDown className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-180" />
+              </CollapsibleTrigger>
+            </SidebarGroupLabel>
+            <CollapsibleContent>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {visibleTools.map((item) => <NavRow key={item.to} item={item} onNavigate={onClose} />)}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </CollapsibleContent>
+          </SidebarGroup>
+        </Collapsible>
+        {visibleAccountant.length > 0 && (
+          <SidebarGroup>
+            <SidebarGroupLabel>{t("nav-data-reports")}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {visibleAccountant.map((item) => <NavRow key={item.to} item={item} onNavigate={onClose} />)}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+        {visibleAdmin.length > 0 && (
+          <SidebarGroup>
+            <SidebarGroupLabel>{t("nav-management")}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {visibleAdmin.map((item) => <NavRow key={item.to} item={item} onNavigate={onClose} />)}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <SidebarMenuButton size="lg" aria-label={t("nav-account-menu", { username: auth.username })}>
+                  <Avatar className="size-8">
+                    <AvatarFallback>{initials(auth.username)}</AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0 flex-1 text-left">
+                    <div className="truncate text-sm font-medium">{auth.username}</div>
+                    <div className="truncate text-xs">{auth.role}</div>
                   </div>
-                  <ChevronDown className="ml-auto text-sidebar-muted-foreground" />
-                </>
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="end" className="w-56">
-            <DropdownMenuLabel>{t("nav-signed-in-as", { username: auth.username })}</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={async () => {
-                if (location.pathname !== "/settings" && await confirmDiscardUnsavedChanges()) {
-                  nav("/settings");
-                  onClose?.();
-                }
-              }}
-            >
-              <Settings />
-              {t("nav-settings")}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={async () => {
-                if (!await confirmDiscardUnsavedChanges()) return;
-                await api.logout();
-                auth.clear();
-                ws.clearRecordBuffers();
-                ws.setSelectedProfile("");
-                ws.setSelectedTable("", "");
-                ws.setTables([]);
-                nav("/login");
-                onClose?.();
-              }}
-            >
-              <LogOut />
-              {t("nav-sign-out")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </aside>
+                  <ChevronDown className="ml-auto" />
+                </SidebarMenuButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="end" className="w-56">
+                <DropdownMenuLabel>{t("nav-signed-in-as", { username: auth.username })}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={async () => {
+                    if (location.pathname !== "/settings" && await confirmDiscardUnsavedChanges()) {
+                      nav("/settings");
+                      onClose();
+                    }
+                  }}
+                >
+                  <Settings />
+                  {t("nav-settings")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={async () => {
+                    if (!await confirmDiscardUnsavedChanges()) return;
+                    await api.logout();
+                    auth.clear();
+                    ws.clearRecordBuffers();
+                    ws.setSelectedProfile("");
+                    ws.setSelectedTable("", "");
+                    ws.setTables([]);
+                    nav("/login");
+                    onClose();
+                  }}
+                >
+                  <LogOut />
+                  {t("nav-sign-out")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </SidebarRoot>
   );
 }

@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { AdminBreadcrumbs } from "@/components/layout/AdminBreadcrumbs";
 import { CommandPalette } from "@/components/CommandPalette";
 import { api, authRecoveryEvent, type AuthRecoveryDetail, type AuthSession } from "@/api/tauri";
@@ -31,7 +32,7 @@ import {
 import LoginPage from "@/pages/LoginPage";
 import RegisterPage from "@/pages/RegisterPage";
 import HomePage from "@/pages/HomePage";
-import { ChevronDown, ChevronUp, Menu, PanelLeftOpen } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";
 import { setLanguage, useTranslation } from "@/i18n";
 import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved";
@@ -133,6 +134,17 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
 // Exchange-rates is its own capability; analytics is read on data:*; import/export
 // are separate transfer grants, not implied by read.
 
+function SidebarSearch() {
+  const { openMobile, setOpenMobile, isMobile } = useSidebar();
+  const location = useLocation();
+
+  useEffect(() => {
+    setOpenMobile(false);
+  }, [location.pathname, location.search, isMobile, setOpenMobile]);
+
+  return <CommandPalette shortcutDisabled={openMobile} />;
+}
+
 export default function App() {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
@@ -141,12 +153,9 @@ export default function App() {
   const nav = useNavigate();
   const loc = useLocation();
   const [ready, setReady] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [topBarHidden, setTopBarHidden] = useState(false);
   const [applicationError, setApplicationError] = useState<ApplicationError | null>(null);
   const { t } = useTranslation();
-  const mobileMenuButton = useRef<HTMLButtonElement>(null);
-  const mobileDrawer = useRef<HTMLDivElement>(null);
   const authRecoveryInFlight = useRef(false);
 
   useEffect(() => {
@@ -292,53 +301,6 @@ export default function App() {
     return () => window.removeEventListener(applicationErrorEvent, showApplicationError);
   }, []);
 
-  useEffect(() => {
-    setMobileNavOpen(false);
-  }, [loc.pathname, loc.search]);
-
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 768px)");
-    const closeAtDesktop = (event: MediaQueryListEvent) => {
-      if (event.matches) setMobileNavOpen(false);
-    };
-    media.addEventListener("change", closeAtDesktop);
-    return () => media.removeEventListener("change", closeAtDesktop);
-  }, []);
-
-  useEffect(() => {
-    if (!mobileNavOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMobileNavOpen(false);
-        return;
-      }
-      if (event.key === "Tab") {
-        const focusable = Array.from(
-          mobileDrawer.current?.querySelectorAll<HTMLElement>(
-            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-          ) ?? [],
-        );
-        if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    requestAnimationFrame(() => mobileDrawer.current?.querySelector<HTMLElement>("button")?.focus());
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      mobileMenuButton.current?.focus();
-    };
-  }, [mobileNavOpen]);
-
   if (!ready) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">{t("app-loading")}</div>;
 
   const isAuthRoute = loc.pathname === "/login" || loc.pathname === "/register";
@@ -372,58 +334,22 @@ export default function App() {
         descriptionClassName="max-h-[min(60vh,32rem)] overflow-y-auto whitespace-pre-wrap break-words text-foreground"
         footer={<Button type="button" onClick={() => setApplicationError(null)}>{t("common-dismiss")}</Button>}
       />
-      <div className="flex h-dvh w-full max-w-full overflow-hidden bg-background">
+      <SidebarProvider
+        open={!ui.sidebarCollapsed}
+        onOpenChange={(open) => {
+          if (open !== !useUi.getState().sidebarCollapsed) useUi.getState().toggleSidebar();
+        }}
+        className="h-dvh min-h-0 max-w-full overflow-hidden bg-background"
+      >
         <Sidebar />
-        {mobileNavOpen && (
-          <div
-            className="fixed inset-0 z-50 md:hidden"
-            role="dialog"
-            aria-modal="true"
-            aria-label={t("nav-open")}
-          >
-            <button
-              className="absolute inset-0 bg-overlay/50"
-              aria-label={t("nav-close")}
-              onClick={() => setMobileNavOpen(false)}
-            />
-            <div
-              ref={mobileDrawer}
-              className="relative h-full w-[min(var(--sidebar-expanded-width),calc(100vw-2rem))] shadow-xl"
-            >
-              <Sidebar variant="drawer" onClose={() => setMobileNavOpen(false)} />
-            </div>
-          </div>
-        )}
-        <div
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-          inert={mobileNavOpen || undefined}
-        >
-          {ui.sidebarCollapsed && (
-            <Button
-              variant="outline"
-              size="icon"
-              className="fixed left-2 top-1.5 z-50 hidden h-8 w-8 bg-background shadow-sm md:inline-flex"
-              aria-label={t("nav-expand-sidebar")}
-              title={t("nav-expand-sidebar")}
-              onClick={() => ui.toggleSidebar()}
-            >
-              <PanelLeftOpen className="h-4 w-4" />
-            </Button>
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {topBarHidden && (
+            <SidebarTrigger className="absolute left-2 top-1.5 z-20" />
           )}
           <div className={`relative shrink-0 bg-card ${topBarHidden ? "h-0" : "h-11 border-b"}`}>
-            <div id="app-top-bar" className={`mx-auto ${topBarHidden ? "hidden" : "flex"} h-full w-full min-w-0 max-w-none items-center gap-2 px-3 sm:gap-3 sm:px-5 ${ui.sidebarCollapsed ? "md:mx-0 md:pl-12" : ""}`}>
-              <Button
-                ref={mobileMenuButton}
-                variant="outline"
-                size="icon"
-                className="h-8 w-8 shrink-0 md:hidden"
-                aria-label={t("nav-open")}
-                aria-expanded={mobileNavOpen}
-                onClick={() => setMobileNavOpen(true)}
-              >
-                <Menu className="h-4 w-4" />
-              </Button>
-              <CommandPalette shortcutDisabled={mobileNavOpen} />
+            <div id="app-top-bar" className={`mx-auto ${topBarHidden ? "hidden" : "flex"} h-full w-full min-w-0 max-w-none items-center gap-2 px-3 sm:gap-3 sm:px-5`}>
+              <SidebarTrigger />
+              <SidebarSearch />
               {auth.username && (
                 <div className="ml-auto hidden min-w-0 max-w-[45%] items-center gap-2 overflow-hidden text-xs sm:flex">
                   <span className="truncate font-medium text-foreground">{auth.username}</span>
@@ -448,7 +374,7 @@ export default function App() {
             </Button>
           </div>
           <main
-            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted ${topBarHidden && ui.sidebarCollapsed ? "md:pl-9" : ""} ${loc.pathname === "/admin"
+            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-muted ${topBarHidden ? "pl-9" : ""} ${loc.pathname === "/admin"
               ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden"
               : "overflow-y-auto"}`}
           >
@@ -485,7 +411,7 @@ export default function App() {
             </div>
           </main>
         </div>
-      </div>
+      </SidebarProvider>
       </TooltipProvider>
     </ConfirmDialogProvider>
   );
