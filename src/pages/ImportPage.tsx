@@ -329,7 +329,7 @@ export default function ImportPage() {
                 <p className="font-medium">{tr("import-failed-row-data")}</p>
                 <dl className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)]">
                   {progress.failedData.map((field) => (
-                    <div key={field.column} className="grid min-w-0 grid-cols-subgrid col-span-full">
+                    <div key={field.column} className="grid min-w-0 grid-cols-subgrid sm:col-span-2">
                       <dt className="font-mono text-xs">{field.column}</dt>
                       <dd className="break-all font-mono text-xs">
                         {field.value || tr("invoice-review-empty")}

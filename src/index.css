@@ -567,3 +567,13 @@ html {
     min-width: min(100%, 24rem);
   }
 }
+
+.record-fields-panel {
+  container: record-fields / inline-size;
+}
+
+@container record-fields (max-width: 30rem) {
+  .record-field-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

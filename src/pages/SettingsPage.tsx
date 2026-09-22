@@ -491,7 +491,7 @@ export default function SettingsPage() {
                   placeholder={tr("gui-search-themes")}
                   value={themeSearch}
                   onChange={(event) => setThemeSearch(event.target.value)}
-                  className="w-full min-w-0 sm:max-w-xs"
+                  className="layout-search"
                 />
                 <span className="min-w-0 break-words text-xs text-muted-foreground">
                   {tr("msg-showing")}
@@ -513,7 +513,7 @@ export default function SettingsPage() {
                     .
                   </FeedbackAlert>
               )}
-              <div className="layout-cards grid gap-3">
+              <div className="flex flex-wrap gap-3 overflow-x-auto p-1">
                 {filteredCurated.map((theme) => (
                   <ThemePreviewCard
                     key={theme.id}
@@ -546,7 +546,7 @@ export default function SettingsPage() {
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {tr("gui-all-themes")}
                   </div>
-                  <div className="layout-cards grid max-h-[320px] gap-2 overflow-auto p-1">
+                  <div className="flex max-h-[20rem] flex-wrap gap-2 overflow-auto p-1">
                     {filteredExtra.map((id) => (
                       <Button
                         type="button"
@@ -554,14 +554,14 @@ export default function SettingsPage() {
                         size="xs"
                         key={id}
                         onClick={() => previewTheme(id)}
-                        className={`h-auto justify-start truncate px-2 py-1.5 font-mono ${saved.theme === id ? "border-primary" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-primary" : ""}`}
+                        className={`h-auto min-w-max flex-[1_1_16rem] justify-start px-2 py-1.5 font-mono ${saved.theme === id ? "border-primary" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-primary" : ""}`}
                         title={tr("theme-preview", { theme: id })}
                       >
                         {id}
                       </Button>
                     ))}
                     {filteredExtra.length === 0 && (
-                      <span className="col-span-full text-xs text-muted-foreground">
+                      <span className="w-full text-xs text-muted-foreground">
                         {tr("gui-no-themes-match")}
                       </span>
                     )}

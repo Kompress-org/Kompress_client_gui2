@@ -2298,7 +2298,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               {(canPresentColumns || canSetFormVisibility || canAliasOptions) && presentationColumns.map((col, idx) => (
                 <div
                   key={col.column_id}
-                  className={`relative flex flex-col items-start gap-2 rounded-lg border p-2 md:flex-row md:flex-wrap md:items-center ${draggedColumn === col.column_id ? "opacity-50" : ""}`}
+                  className={`relative flex flex-wrap items-start gap-2 rounded-lg border p-2 md:items-center ${draggedColumn === col.column_id ? "opacity-50" : ""}`}
                   data-reorder-column={col.column_id}
                 >
                   {columnDropTarget?.id === col.column_id && draggedColumn !== col.column_id && (

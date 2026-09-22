@@ -41,21 +41,21 @@ export function ThemePreviewCard({
       variant="outline"
       onClick={onSelect}
       className={cn(
-        "h-auto min-w-0 items-stretch whitespace-normal rounded-lg p-3 text-left flex flex-col gap-2 hover:border-primary/50 bg-card",
+        "h-auto min-w-min flex-[1_1_22rem] items-stretch whitespace-normal rounded-lg p-3 text-left flex flex-col gap-2 hover:border-primary/50 bg-card",
         selected && "border-primary ring-1 ring-primary",
         active && "bg-accent"
       )}
       title={tr("theme-preview", { theme: label })}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="min-w-0 flex-1 whitespace-normal break-words text-sm font-semibold">{label}</span>
+      <div className="flex items-center gap-2">
+        <span className="flex-1 whitespace-nowrap text-sm font-semibold">{label}</span>
         {selected && (
-          <span className="text-xs font-medium px-1.5 py-0.5 rounded bg-primary text-primary-foreground">
+          <span className="shrink-0 whitespace-nowrap text-xs font-medium px-1.5 py-0.5 rounded bg-primary text-primary-foreground">
             {tr("gui-saved")}
           </span>
         )}
         {active && !selected && (
-          <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+          <span className="shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
             {tr("gui-preview")}
           </span>
         )}
@@ -73,11 +73,11 @@ export function ThemePreviewCard({
           style={{ background: `hsl(${swatches.fg})` }}
           title={tr("gui-foreground")}
         />
-      </div> : <span className="flex h-6 items-center text-xs text-muted-foreground" role="status">
+      </div> : <span className="flex min-h-6 items-center text-xs text-muted-foreground" role="status">
         {tr(preview.id === id && preview.status === "error" ? "theme-preview-unavailable" : "common-loading")}
       </span>}
       <span className="min-w-0 whitespace-normal break-words text-xs text-muted-foreground">{blurb}</span>
-      <span className="min-w-0 whitespace-normal break-all text-xs font-mono text-muted-foreground">
+      <span className="whitespace-nowrap text-xs font-mono text-muted-foreground">
         {id}
       </span>
     </Button>
