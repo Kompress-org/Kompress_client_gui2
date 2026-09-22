@@ -408,7 +408,7 @@ export default function ServerPage() {
                 {health ? `${health.endpoint} · ${tr("server-version")} ${health.server_version}` : tr("msg-loading")}
               </CardDescription>
             </CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <CardContent className="layout-cards grid gap-3">
               <div className="rounded-md border p-3">
                 <div className="mb-2 text-sm font-medium">{tr("server-database")}</div>
                 <HealthBadge healthy={health?.database_healthy} />
@@ -457,7 +457,7 @@ export default function ServerPage() {
             {searchDetailsOpen && (
               <CardContent className="pt-0">
                 <div className="space-y-3 rounded-md border p-3">
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="layout-fields grid gap-3">
                     <div>
                       <div className={uiText.hint}>{tr("server-search-waiting")}</div>
                       <div className="text-lg font-semibold">{health?.search_pending_jobs ?? "—"}</div>
@@ -535,7 +535,7 @@ export default function ServerPage() {
                 {databases.map((database) => (
                   <div
                     key={database.database_name}
-                    className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center"
+                    className="flex flex-wrap gap-3 rounded-md border p-3 sm:items-center"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -575,7 +575,7 @@ export default function ServerPage() {
                 {databases.filter((database) => database.database_name !== "postgres").map((database) => (
                   <div
                     key={database.database_name}
-                    className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center"
+                    className="flex flex-wrap gap-3 rounded-md border p-3 sm:items-center"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="font-medium">{database.database_name}</div>
@@ -662,7 +662,7 @@ export default function ServerPage() {
                 <CardDescription>{tr("server-storage-description")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div className="grid gap-3 lg:grid-cols-2">
+                <div className="layout-fields grid gap-3">
                   <div className="space-y-2 rounded-md border p-3">
                     <div className="flex items-center justify-between gap-3">
                       <div className="text-sm font-medium">{tr("server-dump-storage-ready")}</div>
@@ -702,7 +702,7 @@ export default function ServerPage() {
                     </Button>
                   </CollapsibleTrigger>
                   <CollapsibleContent className="pt-2">
-                    <div className="grid gap-3 lg:grid-cols-2">
+                    <div className="layout-fields grid gap-3">
                       <div className="space-y-3 rounded-md border p-3">
                         <div>
                           <div className="text-sm font-medium">{tr("server-dump-directory")}</div>
@@ -746,7 +746,7 @@ export default function ServerPage() {
                             </div>
                           )}
                         </div>
-                        <div className="grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                        <div className="layout-fields grid gap-1 text-xs text-muted-foreground">
                           <span>
                             {tr("server-database-user")}
                             {": "}

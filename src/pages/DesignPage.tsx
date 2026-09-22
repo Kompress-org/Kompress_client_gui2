@@ -1528,7 +1528,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     event.preventDefault();
                     stageColumn();
                   }}>
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="layout-cards grid gap-3">
                       <div className="space-y-1.5">
                         <Label htmlFor="new-column-name">{tr("td-column-name")}</Label>
                         <Input
@@ -1763,7 +1763,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           <CardTitle>{tr(profileSettings ? "design-profile" : "design-table-selection-heading")}</CardTitle>
           <CardDescription>{tr(profileSettings ? "profile-settings-description" : "design-table-selection-description")}</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2">
+        <CardContent className="layout-fields grid gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="design-profile">{tr("design-profile")}</Label>
             <Select
@@ -1998,7 +1998,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <CardDescription>{tr("gui-table-indexes-hint")}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="layout-cards grid gap-3">
                     {columns.filter((column) => !column.system).map((column) => {
                       const automatic = isAutomaticallyIndexedColumn(column);
                       return (
@@ -2076,7 +2076,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     return (
                       <div
                         key={col.column_id}
-                        className="flex flex-col items-start gap-3 rounded-lg border p-2 md:flex-row md:items-center"
+                        className="flex flex-wrap items-start gap-3 rounded-lg border p-2 md:items-center"
                       >
                         <span className="min-w-0 w-full break-words font-semibold text-sm md:w-[200px]">
                           {col.name}
@@ -2153,7 +2153,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     return (
                       <div
                         key={column.column_id}
-                        className="flex flex-col items-start gap-3 rounded-lg border p-3 sm:flex-row sm:items-center"
+                        className="flex flex-wrap items-start gap-3 rounded-lg border p-3 sm:items-center"
                       >
                         <Label className="flex min-w-0 flex-1 items-center gap-3 text-sm">
                           <Checkbox
@@ -2366,7 +2366,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           {tr("option-value-aliases-description")}
                         </p>
                       </div>
-                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className="layout-cards grid gap-2">
                         {col.option_value_aliases.map((option) => (
                           <div key={option.value} className="flex min-w-0 items-center gap-2">
                             <code
@@ -2420,7 +2420,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="layout-cards grid gap-3">
                     <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
                       <Checkbox
                         checked={stagedRowDisplayColumns.length === 0}
@@ -2509,7 +2509,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <CardDescription>{tr("blueprint-review-description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+              <div className="layout-fields grid gap-3 sm:items-end">
                 <div className="space-y-1.5">
                   <Label>{tr("blueprint-file")}</Label>
                   <Button
@@ -2582,7 +2582,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               <CardDescription>{tr("copy-tables-description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="layout-fields grid gap-4">
                 <div className="space-y-1.5">
                   <Label>{tr("copy-source-profile")}</Label>
                   <div className="flex h-10 items-center rounded-md border bg-muted px-3 text-sm font-medium">
@@ -2659,7 +2659,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </Button>
                 </div>
                 {copyAvailableTables.length > 0 ? (
-                  <div className="grid max-h-56 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="layout-cards grid max-h-56 gap-1.5 overflow-y-auto rounded-md border p-2">
                     {copyAvailableTables.map((candidate) => {
                       const checked = copySelectedTables.includes(candidate);
                       const conflict = copyTargetTables.includes(candidate);
@@ -2831,7 +2831,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         <TabsContent value="documents" className="space-y-4">
           <Card>
             <CardHeader>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+              <div className="flex flex-wrap gap-3 sm:items-start">
                 <div className="min-w-0 flex-1">
                   <CardTitle>{tr("gui-table-from-invoice-template")}</CardTitle>
                   <CardDescription>
@@ -2861,7 +2861,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <RefreshButton className="ml-auto" label={tr("gui-refresh")} loading={templateCatalogueLoading} disabled={!profile} onRefresh={loadInvoiceCatalogue} />
                 </div>
                 <p className={uiText.hint}>{tr("invoice-use-published-description")}</p>
-                <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="flex flex-wrap gap-2">
                   <Select
                     value={selectedCatalogueTemplateName}
                     onValueChange={(name) => {
@@ -2983,7 +2983,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <h3 className="font-semibold">{tr("invoice-details-step-heading")}</h3>
                   <p className={uiText.hint}>{tr("invoice-details-step-description")}</p>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="layout-fields grid gap-3">
                   <div className="space-y-1">
                     <Label htmlFor="invoice-template-name">{tr("invoice-template-name-placeholder")}</Label>
                     <Input
@@ -3124,7 +3124,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               {history.map((e: any, i: number) => (
                 <div
                   key={i}
-                  className="flex flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:flex-wrap"
+                  className="flex flex-wrap gap-3 rounded-lg border p-3 text-sm sm:flex-wrap"
                 >
                   <span className="min-w-0 w-full break-words font-semibold sm:w-[140px]">
                     {e.table_name ?? e.tableName}

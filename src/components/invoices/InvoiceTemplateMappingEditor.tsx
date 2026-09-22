@@ -199,7 +199,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
           <Badge variant="outline">{tr("invoice-mapping-new-count", { count: localCount })}</Badge>
           <Badge variant="outline">{tr("invoice-mapping-unresolved-count", { count: draft.bindings.length - mappedCount - localCount })}</Badge>
         </div>
-        <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="layout-panels grid min-w-0 gap-3">
           <section className={mappingStyles.panel}>
             <h3 className="flex h-10 items-center font-semibold">{tr("invoice-mapping-template-field")}</h3>
             <div className="space-y-1">
@@ -365,7 +365,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                     return (
                       <div
                         key={column.id}
-                        className="grid gap-2 rounded-md bg-muted p-2 md:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(7rem,0.8fr)_auto]"
+                        className="layout-cards grid gap-2 rounded-md bg-muted p-2"
                       >
                         <Input
                           value={column.name}
@@ -504,7 +504,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                   <p className="text-sm leading-relaxed text-muted-foreground">
                     {tr("builder-row-display-hint").replace(/<\/?code>/g, "")}
                   </p>
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="layout-cards grid gap-3">
                     <Label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
                       <Checkbox
                         checked={rowDisplayColumns.length === 0}

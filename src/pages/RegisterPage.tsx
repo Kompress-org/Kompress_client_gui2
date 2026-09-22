@@ -62,7 +62,7 @@ export default function RegisterPage() {
               <ErrorAlert descriptionClassName="break-words">{error}</ErrorAlert>
             )}
 
-            <form onSubmit={onRegister} className="grid grid-cols-1 gap-x-[20px] gap-y-[12px] md:grid-cols-2">
+            <form onSubmit={onRegister} className="layout-fields grid gap-x-[20px] gap-y-[12px]">
               <div className="min-w-0 space-y-[4px]">
                 <Label
                   htmlFor="register-username"
@@ -168,7 +168,7 @@ export default function RegisterPage() {
               </div>
               <Button
                 type="submit"
-                className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center md:col-span-2"
+                className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center col-span-full"
                 disabled={auth.busy}
               >
                 {auth.busy ? t("register-creating") : t("register-button")}
@@ -176,7 +176,7 @@ export default function RegisterPage() {
             </form>
 
             <Separator />
-            <div className="flex min-w-0 flex-col gap-[8px] md:flex-row md:items-center md:justify-between">
+            <div className="flex min-w-0 flex-wrap gap-[8px] md:items-center md:justify-between">
               <p className="break-words text-sm leading-normal text-muted-foreground">
                 {t("register-have-account")}
               </p>

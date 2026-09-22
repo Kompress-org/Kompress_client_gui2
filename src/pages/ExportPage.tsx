@@ -100,7 +100,7 @@ export default function ExportPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="layout-fields grid gap-2">
             <div className="space-y-1">
               <Label>{tr("analytics-profile")}</Label>
               <Select value={profileName} onValueChange={setProfileName}>
@@ -248,7 +248,7 @@ export default function ExportPage() {
         <CardContent className="space-y-3">
           <div className="space-y-1">
             <Label>{tr("gui-directory")}</Label>
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-wrap gap-2">
               <Input
                 value={directory}
                 onChange={(e) => setDirectory(e.target.value)}
@@ -262,7 +262,7 @@ export default function ExportPage() {
           </div>
           <div className="space-y-1">
             <Label>{tr("gui-filename")}</Label>
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-wrap gap-2">
               <Input
                 value={filename}
                 onChange={(e) => setFilename(e.target.value)}

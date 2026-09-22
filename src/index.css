@@ -412,7 +412,7 @@ html {
   }
 }
 
-@container (min-width: 840px) {
+@container (min-width: 52.5rem) {
   .record-form-layout[data-has-ledger="true"] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
@@ -531,4 +531,39 @@ html {
 
 [data-slot="input"] {
   min-height: calc(1lh + 0.5rem);
+}
+
+@layer components {
+  .layout-fields,
+  .layout-cards,
+  .layout-panels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--layout-min)), 1fr));
+  }
+
+  .layout-fields {
+    --layout-min: 20rem;
+  }
+
+  .layout-cards {
+    --layout-min: 16rem;
+  }
+
+  .layout-panels {
+    --layout-min: 28rem;
+  }
+
+  :is(.layout-fields, .layout-cards, .layout-panels) > * {
+    min-width: 0;
+  }
+
+  .layout-search {
+    flex: 1 1 18rem;
+    min-width: min(100%, 18rem);
+  }
+
+  .layout-report-panel {
+    flex: 1 1 calc(100% * var(--report-span) / 12 - 1rem);
+    min-width: min(100%, 24rem);
+  }
 }

@@ -223,7 +223,7 @@ export default function SearchPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            <div className="relative min-w-0 basis-full sm:min-w-[240px] sm:flex-1">
+            <div className="layout-search relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 value={q}
@@ -261,7 +261,7 @@ export default function SearchPage() {
                 setHighlightedIndex(null);
               }}
             >
-              <SelectTrigger className="w-full min-w-0 sm:w-[200px]">
+              <SelectTrigger className="w-auto">
                 <SelectValue placeholder={tr("grants-label-all-tables")} />
               </SelectTrigger>
               <SelectContent>
@@ -271,7 +271,7 @@ export default function SearchPage() {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={handleSearch} disabled={loading || !q.trim()} className="w-full sm:w-auto">
+            <Button onClick={handleSearch} disabled={loading || !q.trim()} className="w-auto">
               {loading ? tr("msg-searching") : tr("msg-search")}
             </Button>
           </div>

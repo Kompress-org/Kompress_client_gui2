@@ -18,7 +18,7 @@ export function PeriodEditor({ dashboard, onChange }: { dashboard: DashboardDefi
       onChange({ date_basis: period?.date_basis ?? "", selection: mode === PeriodMode.DateRange ? { DateRange: { start_filter: "", end_filter: "", end_boundary: PeriodBoundary.Inclusive } }
         : mode === PeriodMode.AsOf ? { AsOfFilter: "" } : { AccountingPeriodFilter: "" } });
     }} />
-    {period && selection && <div className="grid gap-3 md:grid-cols-2">
+    {period && selection && <div className="layout-fields grid gap-3">
       <TextField label={t("reports-date-basis")} value={period.date_basis} onChange={(date_basis) => onChange({ ...period, date_basis })} />
       {"DateRange" in selection ? <>
         <ChoiceField label={t("reports-period-start-filter")} value={selection.DateRange.start_filter} onChange={([start_filter]) => onChange({ ...period, selection: { DateRange: { ...selection.DateRange, start_filter } } })}>{options(DataType.Date)}</ChoiceField>

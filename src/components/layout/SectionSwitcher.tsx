@@ -40,7 +40,7 @@ export function SectionSwitcher<T extends string>({
     <Tabs value={value} onValueChange={switchTo} className={className}>
       <TabsList
         aria-label={label}
-        className={cn("flex w-full flex-wrap justify-start sm:w-fit", listClassName)}
+        className={cn("flex w-full min-w-0 flex-nowrap justify-start overflow-x-auto", listClassName)}
       >
         {sections.map((section) => {
           if (section.hidden) return null;

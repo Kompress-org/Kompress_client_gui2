@@ -251,7 +251,7 @@ export default function TablesPage() {
 
       {!emptyProfiles && (
         <Card>
-          <CardHeader className="flex flex-col items-stretch gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardHeader className="flex flex-wrap items-stretch gap-2 space-y-0 sm:items-center sm:justify-between">
             <div className="min-w-0">
               <CardTitle className="text-base">{tr("gui-catalog")}</CardTitle>
               <CardDescription>
@@ -262,7 +262,7 @@ export default function TablesPage() {
                   : ""}
               </CardDescription>
             </div>
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <div className="flex shrink-0 items-center gap-2">
                 <Switch checked={showSystem} onCheckedChange={updateShowSystem} />
                 <span
@@ -272,7 +272,7 @@ export default function TablesPage() {
                   {tr("gui-show-system-tables")}
                 </span>
               </div>
-              <div className="relative w-full max-w-none sm:max-w-xs">
+              <div className="layout-search relative">
                 <SearchX className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden" />
                 <Input
                   placeholder={tr("gui-filter-tables")}
@@ -357,7 +357,7 @@ export default function TablesPage() {
                           <p className="mt-1 text-xs tabular-nums">{tr("tables-row-count")}: {renderRowCount(profile, name)}</p>
                         </div>
                         <div
-                          className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-3"
+                          className="layout-cards mt-3 grid gap-1.5"
                           aria-label={tr("table-actions-for", { table: name })}
                         >
                           <Button

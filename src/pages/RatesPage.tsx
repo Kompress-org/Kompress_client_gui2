@@ -311,7 +311,7 @@ export default function RatesPage() {
 
       <Card>
         <CardHeader>
-          <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+          <div className="flex flex-wrap items-start gap-2 sm:items-center">
             <CardTitle>{tr("gui-profile-currencies")}</CardTitle>
             <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
               <Select value={profile} onValueChange={setProfile}>

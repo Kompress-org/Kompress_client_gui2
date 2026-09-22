@@ -288,7 +288,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
           })();
         }}>{tr("common-retry")}</Button>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="layout-fields grid gap-3">
           <section className="min-w-0 rounded-md border" aria-labelledby="carry-source-heading" onKeyDown={navigateFields}>
             <div className="space-y-2 border-b p-3">
               <h3 id="carry-source-heading" className="font-medium">{tr("carry-source")} · {source.tableName}</h3>

@@ -53,7 +53,7 @@ function ProfileConversionPreview({ profile }: { profile: string }) {
   return <Card>
     <CardHeader><CardTitle>{tr("conversion-preview")}</CardTitle><CardDescription>{tr("conversion-preview-hint")}</CardDescription></CardHeader>
     <CardContent className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="layout-cards grid gap-3">
         <div className="space-y-1.5"><Label htmlFor="conversion-amount">{tr("conversion-original-amount")}</Label>
           <Input id="conversion-amount" value={amount} inputMode="decimal" onChange={(event) => { changed(); setAmount(event.target.value); }} /></div>
         <div className="space-y-1.5"><Label htmlFor="conversion-currency">{tr("td-currency")}</Label>

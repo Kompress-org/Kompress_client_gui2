@@ -2593,7 +2593,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                           {conflictClassificationLabel(field.classification)}
                         </Badge>
                       </div>
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="layout-fields grid gap-2">
                         <div className="min-w-0 rounded bg-muted p-2">
                           <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                             {tr("gui-your-draft")}

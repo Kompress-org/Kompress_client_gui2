@@ -273,7 +273,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+      <div className="flex flex-wrap gap-2 sm:flex-wrap">
         <Button variant="outline" onClick={loadCatalog} disabled={catalogBusy}>
           {catalogBusy ? tr("msg-loading") : tr("msg-load-catalog")}
         </Button>
@@ -455,7 +455,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
             placeholder={tr("gui-select")}
             className="h-40 min-h-0 max-w-full resize-y overflow-auto whitespace-pre font-mono text-xs"
           />
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <div className="flex flex-wrap gap-2 sm:flex-wrap">
             <div className="space-y-1">
               <Label>{tr("analytics-max-rows")}</Label>
               <Input value={maxRows} onChange={(e) => setMaxRows(e.target.value)} className="w-32" />

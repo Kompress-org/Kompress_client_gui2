@@ -47,17 +47,17 @@ export function FinancialReportTables({ report, view, onViewChange, query, onQue
   return <SectionSwitcher value={view} onSwitch={onViewChange} label={t("financial-choose-report")}
     sections={[{ value: "balance", label: t("financial-balance") }, { value: "trial", label: t("financial-trial") }, { value: "profit", label: t("financial-profit") }]}>
     <TabsContent value="balance" className="space-y-4 pt-2">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{summary("financial-assets", balance.assets)}{summary("financial-liabilities", balance.equity_and_liabilities)}{summary("financial-untransferred", balance.untransferred_result)}{summary("financial-difference", balance.difference, !isZeroReportAmount(balance.difference))}</div>
+      <div className="layout-cards grid gap-3">{summary("financial-assets", balance.assets)}{summary("financial-liabilities", balance.equity_and_liabilities)}{summary("financial-untransferred", balance.untransferred_result)}{summary("financial-difference", balance.difference, !isZeroReportAmount(balance.difference))}</div>
       {filter}
       {statementTable}
     </TabsContent>
     <TabsContent value="profit" className="space-y-4 pt-2">
-      <div className="grid gap-3 sm:grid-cols-3">{summary("financial-revenue", profit.revenue)}{summary("financial-expenses", profit.expenses)}{summary("financial-result", profit.result)}</div>
+      <div className="layout-cards grid gap-3">{summary("financial-revenue", profit.revenue)}{summary("financial-expenses", profit.expenses)}{summary("financial-result", profit.result)}</div>
       {filter}
       {statementTable}
     </TabsContent>
     <TabsContent value="trial" className="space-y-4 pt-2">
-      <div className="grid gap-3 sm:grid-cols-3">{movementSummary("accounting-opening", trial.totals.opening_debit, trial.totals.opening_credit)}{movementSummary("financial-period-movements", trial.totals.period_debit, trial.totals.period_credit)}{movementSummary("accounting-closing", trial.totals.closing_debit, trial.totals.closing_credit)}</div>
+      <div className="layout-cards grid gap-3">{movementSummary("accounting-opening", trial.totals.opening_debit, trial.totals.opening_credit)}{movementSummary("financial-period-movements", trial.totals.period_debit, trial.totals.period_credit)}{movementSummary("accounting-closing", trial.totals.closing_debit, trial.totals.closing_credit)}</div>
       {filter}
       <div className="rounded-md border"><Table>
         <TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead>{trialLabels.map((label) => <TableHead key={label} className="text-right">{t(label)}</TableHead>)}</TableRow></TableHeader>

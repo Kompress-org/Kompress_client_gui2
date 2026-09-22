@@ -25,7 +25,7 @@ export function RateSelectionFields({ value, onChange, disabled = false }: {
       </Select>
     </div>
     {value.mode === "explicit" && <>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="layout-fields grid gap-3">
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-source`}>{tr("conversion-source")}</Label>
           <Select value={String(value.source)} disabled={disabled} onValueChange={(raw) => {

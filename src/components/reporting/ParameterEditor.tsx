@@ -15,7 +15,7 @@ export function ParameterEditor({ parameter: p, onChange, datasets }: Props) {
       [DataType.Date]: FilterControl.Date, [DataType.Timestamp]: FilterControl.Timestamp, [DataType.Boolean]: FilterControl.Checkbox }[p.data_type]);
   }));
   return <div className="space-y-3">
-    <div className="grid gap-3 md:grid-cols-4">
+    <div className="layout-cards grid gap-3">
       <TextField label={t("reports-key")} value={p.key} onChange={(key) => update({ key })} />
       <TextField label={t("reports-label")} value={p.label} onChange={(label) => update({ label })} />
       <EnumField label={t("reports-data-type")} value={p.data_type} values={DataType} group="datatype" onChange={(data_type) => update({ data_type, control: ({ [DataType.Text]: FilterControl.Text, [DataType.Integer]: FilterControl.Number, [DataType.Decimal]: FilterControl.Number, [DataType.Date]: FilterControl.Date, [DataType.Timestamp]: FilterControl.Timestamp, [DataType.Boolean]: FilterControl.Checkbox })[data_type], multiple: false, choices: [], default_values: [], default_kind: DefaultKind.Literal, lookup: null })} />
@@ -35,7 +35,7 @@ export function ParameterEditor({ parameter: p, onChange, datasets }: Props) {
       {datasets && <ChoiceField label={t("reports-choice-source")} value={p.lookup?.dataset_id ?? ""} onChange={([id]) => update({ choices: [], lookup: id ? { dataset_id: id, value_field: "", label_field: "" } : null })}>
         <ChoiceOption value="">{t("reports-static-choices")}</ChoiceOption>{datasets.map((dataset) => <ChoiceOption key={dataset.dataset_id} value={dataset.dataset_id}>{dataset.definition.title}</ChoiceOption>)}
       </ChoiceField>}
-      {p.lookup ? <div className="grid gap-3 md:grid-cols-2">{(["value_field", "label_field"] as const).map((field) => <ChoiceField key={field} label={t(`reports-${field}`)} value={p.lookup![field]} onChange={([value]) => update({ lookup: { ...p.lookup!, [field]: value } })}>
+      {p.lookup ? <div className="layout-fields grid gap-3">{(["value_field", "label_field"] as const).map((field) => <ChoiceField key={field} label={t(`reports-${field}`)} value={p.lookup![field]} onChange={([value]) => update({ lookup: { ...p.lookup!, [field]: value } })}>
         <ChoiceOption value="">{t("reports-choose-value")}</ChoiceOption>{datasets?.find((dataset) => dataset.dataset_id === p.lookup?.dataset_id)?.definition.columns.filter((column) => field === "label_field" || column.data_type === p.data_type).map((column) => <ChoiceOption key={column.key} value={column.key}>{column.label}</ChoiceOption>)}
       </ChoiceField>)}</div> : <>
         {p.choices.map((choice, index) => <div key={index} className="flex flex-wrap items-end gap-2">

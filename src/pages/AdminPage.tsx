@@ -381,7 +381,7 @@ export default function AdminPage() {
       {loading ? (
         <Skeleton className="min-h-[320px] w-full flex-1 lg:min-h-0" />
       ) : (
-        <Card className="grid min-h-[480px] grid-cols-1 gap-0 overflow-hidden py-0 lg:grid-cols-[0.8fr_1fr_1.2fr]">
+        <Card className="grid min-h-[480px] layout-fields gap-0 overflow-hidden py-0">
           {/* Profiles */}
           <section className="flex min-h-0 min-w-0 flex-col gap-4 py-4">
             <CardHeader className="px-4 pb-2">
@@ -665,7 +665,7 @@ export default function AdminPage() {
 
               <Separator />
 
-              <div className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-3">
+              <div className="layout-cards grid gap-1.5 text-xs">
                 <Button
                   size="sm"
                   variant="outline"

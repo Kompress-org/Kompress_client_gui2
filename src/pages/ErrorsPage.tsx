@@ -190,7 +190,7 @@ export default function ErrorsPage() {
         </CardHeader>
         <CardContent>
           <form className="space-y-4" onSubmit={applyFilters}>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="layout-cards grid gap-3">
               <Label className="flex-col items-stretch gap-1.5">
                 {t("errors-reference-id")}
                 <Input
@@ -309,7 +309,7 @@ export default function ErrorsPage() {
                       {open && (
                         <TableRow>
                           <TableCell colSpan={5} className="whitespace-normal bg-muted p-4">
-                            <div className="mb-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                            <div className="layout-fields mb-2 grid gap-1 text-xs text-muted-foreground">
                               <div>
                                 <span className="font-medium text-foreground">{t("errors-user-id")}:</span>
                                 {" "}

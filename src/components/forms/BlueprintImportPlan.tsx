@@ -41,7 +41,7 @@ export function BlueprintImportPlan({ actions, blueprint, target, canImport }: {
         <p className="whitespace-pre-wrap break-words">{item.detail}</p>
       </div>)}
     </div>}
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="layout-fields grid gap-3">
       <TableChanges title="blueprint-plan-create-tables" names={summary.created} />
       <TableChanges title="blueprint-plan-reuse-tables" names={summary.reused} />
     </div>

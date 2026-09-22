@@ -445,14 +445,14 @@ export default function PrintPage() {
         </Alert>
       )}
 
-      <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(20rem,0.8fr)_minmax(0,1.2fr)]">
+      <div className="grid min-w-0 layout-panels gap-4">
         <Card>
           <CardHeader>
             <CardTitle>{tr("print-invoice-source-heading")}</CardTitle>
             <CardDescription>{tr("print-invoice-source-description")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="layout-fields grid gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="invoice-profile">{tr("print-invoice-profile")}</Label>
                 <Select

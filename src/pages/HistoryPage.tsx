@@ -280,7 +280,7 @@ export default function HistoryPage() {
             </DialogDescription>
           </DialogHeader>
           <Separator />
-          <div className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-md border bg-muted p-3 text-sm sm:grid-cols-2 md:grid-cols-3">
+          <div className="layout-cards grid gap-x-6 gap-y-2 rounded-md border bg-muted p-3 text-sm">
             <div>
               <p className={uiText.hint}>{tr("analytics-profile")}</p>
               <p className="font-medium break-all">{previewMeta?.profile_name ?? "—"}</p>
@@ -299,7 +299,7 @@ export default function HistoryPage() {
                 {previewTarget?.version !== undefined ? tr("dynamic-v-version", { version: previewTarget.version }) : "—"}
               </p>
             </div>
-            <div className="sm:col-span-2">
+            <div className="col-span-full">
               <p className={uiText.hint}>{tr("gui-archived-at")}</p>
               <p className="font-medium break-words">{formatTemporal(previewMeta?.archived_at || "—")}</p>
             </div>

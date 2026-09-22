@@ -329,7 +329,7 @@ export default function ImportPage() {
                 <p className="font-medium">{tr("import-failed-row-data")}</p>
                 <dl className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)]">
                   {progress.failedData.map((field) => (
-                    <div key={field.column} className="grid min-w-0 grid-cols-subgrid sm:col-span-2">
+                    <div key={field.column} className="grid min-w-0 grid-cols-subgrid col-span-full">
                       <dt className="font-mono text-xs">{field.column}</dt>
                       <dd className="break-all font-mono text-xs">
                         {field.value || tr("invoice-review-empty")}
@@ -352,7 +352,7 @@ export default function ImportPage() {
               {tr("import-progress-rows", { inserted: progress.stagedRows, total: progress.totalRows })}
             </p>
             <Progress value={progress.percent} aria-label={tr("import-progress-label")} />
-            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+            <dl className="layout-cards grid gap-3 text-sm">
               <div>
                 <dt className="text-muted-foreground">{tr("import-progress-elapsed")}</dt>
                 <dd>{duration(progress.elapsedSeconds)}</dd>
@@ -383,7 +383,7 @@ export default function ImportPage() {
                 {tr("import-progress-rows", { inserted: progress.stagedRows, total: progress.totalRows })}
               </p>
               <Progress value={progress.percent} aria-label={tr("import-progress-label")} />
-              <dl className="grid gap-3 text-sm sm:grid-cols-3">
+              <dl className="layout-cards grid gap-3 text-sm">
                 <div>
                   <dt className="text-muted-foreground">{tr("import-progress-elapsed")}</dt>
                   <dd>{duration(progress.elapsedSeconds)}</dd>
@@ -410,7 +410,7 @@ export default function ImportPage() {
           )}
         </CardHeader>
         <CardContent className="space-y-6">
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="layout-fields grid gap-4">
             <div className="space-y-2">
               <Label>{tr("import-scope")}</Label>
               <Select value={profile} onValueChange={changeProfile} disabled={busy}>
@@ -441,7 +441,7 @@ export default function ImportPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2 md:col-span-2">
+            <div className="space-y-2 col-span-full">
               <Label>{tr("import-csv-file")}</Label>
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="button" variant="outline" onClick={() => void pickFile()} disabled={busy}>
@@ -470,7 +470,7 @@ export default function ImportPage() {
               </Select>
               <p className={uiText.hint}>{tr("import-date-format-hint")}</p>
             </div>
-            <Disclosure className="space-y-2 md:col-span-2">
+            <Disclosure className="space-y-2 col-span-full">
               <DisclosureTrigger className="cursor-pointer text-sm font-medium">{tr("import-csv-data")}</DisclosureTrigger><DisclosureContent>
               <div className="mt-2 space-y-2">
                 <Textarea
@@ -527,7 +527,7 @@ export default function ImportPage() {
                   {tr("import-clear-selection")}
                 </Button>
               </div>
-              <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+              <div className="layout-panels grid min-w-0 gap-3">
                 <section className={mappingStyles.panel}>
                   <div className="flex h-10 items-center justify-between gap-2">
                     <h3 className="font-semibold">{tr("import-csv-columns")}</h3>
@@ -739,7 +739,7 @@ export default function ImportPage() {
           {preview && (
             <section className="space-y-5 border-t pt-5">
               <h2 className="text-lg font-semibold">{tr("import-preview-heading", { table })}</h2>
-              <dl className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+              <dl className="layout-cards grid gap-3 text-sm">
                 <div>
                   <dt className="text-muted-foreground">{tr("import-summary-rows")}</dt>
                   <dd className="font-semibold">{preview.sourceRows}</dd>

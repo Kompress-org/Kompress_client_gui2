@@ -424,7 +424,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-4" data-dirty={loaded && !sameSettings({ ...draft, theme: saved.theme }, saved) ? "true" : undefined}>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+      <div className="flex flex-wrap gap-3 sm:items-start">
         <div className="min-w-0 flex-1">
           <PageHeader
             title={t("settings-title")}
@@ -513,7 +513,7 @@ export default function SettingsPage() {
                     .
                   </FeedbackAlert>
               )}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+              <div className="layout-cards grid gap-3">
                 {filteredCurated.map((theme) => (
                   <ThemePreviewCard
                     key={theme.id}
@@ -546,7 +546,7 @@ export default function SettingsPage() {
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {tr("gui-all-themes")}
                   </div>
-                  <div className="grid max-h-[320px] grid-cols-2 gap-2 overflow-auto p-1 md:grid-cols-4">
+                  <div className="layout-cards grid max-h-[320px] gap-2 overflow-auto p-1">
                     {filteredExtra.map((id) => (
                       <Button
                         type="button"

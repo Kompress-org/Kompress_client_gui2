@@ -236,7 +236,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
             disabled: busy,
           }))}
         >
-        <div className="grid items-start gap-6 xl:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
+        <div className="layout-panels grid items-start gap-6">
         <div className="min-w-0 space-y-4">
         <TabsContent key={tab} value={tab}><Card className="py-4"><CardContent className="px-4"><fieldset disabled={busy || archived} className="min-w-0 space-y-4 disabled:opacity-70">
           <div className="space-y-1"><h2 className="font-semibold">{t(`reports-step-${tab}`)}</h2><p className={uiText.help}>{t(`reports-editor-${tab}-help`)}</p></div>

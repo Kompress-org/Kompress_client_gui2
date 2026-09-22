@@ -285,13 +285,13 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
     </EditorSection>}
     {periodError && <RefreshButton label={t("reports-refresh")} loading={periodLoading || busy} onRefresh={onRefresh} />}
     {runnable && panelIds.length === 0 && <div className="rounded-lg border border-dashed p-8 text-center"><p className="mb-3 text-muted-foreground">{t("reports-panels-hidden")}</p><Button variant="outline" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button></div>}
-    {!runnable ? <Placeholder bordered>{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : "reports-complete-filters")}</Placeholder> : <div className="grid grid-cols-12 gap-4">
+    {!runnable ? <Placeholder bordered>{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : "reports-complete-filters")}</Placeholder> : <div className="flex flex-wrap gap-4">
       {ordered.map((panel) => {
         const settings = preference(panel);
         if (settings.hidden) return null;
         const dataset = asset.datasets.find((snapshot) => snapshot.dataset_id === panel.dataset_id)?.definition;
         const state = results[panel.dataset_id];
-        return <div key={panel.id} className="col-span-12 min-w-0 md:[grid-column:span_var(--report-span)]" style={{ "--report-span": settings.width } as CSSProperties}>
+        return <div key={panel.id} className="layout-report-panel" style={{ "--report-span": settings.width } as CSSProperties}>
           {dataset ? <ReportPanelView panel={{ ...panel, ...settings, description: [panel.description, periodFields.size > 0 && ![...periodFields].every((key) => dashboard.filters.find((filter) => filter.parameter.key === key)?.targets.some((target) => target.dataset_id === panel.dataset_id)) ? t("reports-panel-period-independent") : ""].filter(Boolean).join(" ") }} dataset={dataset} selectionKey={JSON.stringify(filters)}
             state={state?.status === "ready" ? state : state?.status === "error" ? { status: "error", error: translateError(state.error) } : { status: "loading" }}
             onAction={!busy && !pending ? (index, row) => act(panel, index, row) : undefined}

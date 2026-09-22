@@ -566,7 +566,7 @@ export default function PermissionsPage() {
                         <div className="break-words text-xs text-muted-foreground">{u.email}</div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+                        <div className="flex min-w-0 flex-wrap gap-2 sm:items-center">
                           <Select
                             value={userRoleDrafts[u.username] ?? u.role}
                             onValueChange={(role) => setUserRoleDrafts((drafts) => ({ ...drafts, [u.username]: role }))}
@@ -682,7 +682,7 @@ export default function PermissionsPage() {
         <TabsContent value="grants" className="space-y-4">
           <Card>
             <CardContent className="pt-4 space-y-3">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+              <div className="flex flex-wrap gap-2 sm:items-start">
                 <Select value={selectedGrantsRole} onValueChange={(v) => void loadGrants(v)} disabled={busy}>
                   <SelectTrigger className="w-full sm:w-[220px]">
                     <SelectValue placeholder={tr("roles-th-role")} />
@@ -743,7 +743,7 @@ export default function PermissionsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="layout-cards grid gap-2">
                 <div className="min-w-0 space-y-1">
                   <label htmlFor="permission-subject" className="text-xs font-medium text-muted-foreground">
                     {tr("gui-subject")}
@@ -868,7 +868,7 @@ export default function PermissionsPage() {
           {grantsLoadState === "ready" && groups.map((group) => (
             <Card key={group.title}>
               <CardHeader className="pb-2">
-                <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+                <div className="flex flex-wrap items-start gap-2 sm:items-center">
                   <CardTitle className="text-base">{grantGroupTitle(group)}</CardTitle>
                   {group.global && (
                     <Badge variant="secondary">{tr("gui-everything")}</Badge>

@@ -453,7 +453,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               {tr("gui-create-a-new-profile")}
             </Label>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="layout-fields grid gap-4">
             {!global && !newProfile && (
               <div className="space-y-2">
                 <Label>{tr("analytics-profile")}</Label>
@@ -501,7 +501,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             </Select>
           </div>}
           {!global && newProfile && (accountingEnabled || ratesEnabled) && (
-            <div className="grid gap-5 border-t pt-6 md:grid-cols-2 xl:grid-cols-3">
+            <div className="layout-cards grid gap-5 border-t pt-6">
               {accountingEnabled && <div className="space-y-2">
                 <Label>{tr("builder-accounting-currency")}</Label>
                 <Select
@@ -534,7 +534,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   </SelectContent>
                 </Select>
               </div>}
-              {ratesEnabled && <div className="space-y-2 md:col-span-2 xl:col-span-1">
+              {ratesEnabled && <div className="space-y-2 col-span-full">
                 <Label>{tr("gui-initial-foreign-currencies")}</Label>
                 <Select
                   value=""
@@ -578,7 +578,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           <CardTitle>{tr("gui-stage-a-column")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 px-0">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="layout-fields grid gap-4">
             <div className="space-y-2">
               <Label htmlFor="builder-column-name">{tr("gui-column-name")}</Label>
               <Input
@@ -731,7 +731,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
               </p>
             </div>
           )}
-          <div className="flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-end">
+          <div className="flex flex-wrap gap-4 border-t pt-4 sm:items-end">
             <div className="flex flex-1 flex-wrap gap-x-5 gap-y-2">
               {pendingAutomaticallyIndexed
                 ? (
@@ -808,7 +808,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             const generatedColumns = generatedColumnsFor(col);
             return (
               <div key={idx} className="overflow-hidden rounded-md border bg-muted">
-                <div className="flex flex-col items-start gap-2 p-2 sm:flex-row sm:items-center">
+                <div className="flex flex-wrap items-start gap-2 p-2 sm:items-center">
                   <span className="min-w-0 w-full break-words text-sm font-semibold sm:w-[200px]">
                     {col.name}
                   </span>
@@ -882,7 +882,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 {generatedColumns.map((generated) => (
                   <div
                     key={generated.source_name ?? generated.name}
-                    className="flex flex-col gap-1.5 border-t bg-muted px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8"
+                    className="flex flex-wrap gap-1.5 border-t bg-muted px-3 py-2 text-sm sm:items-center sm:pl-8"
                   >
                     <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">
                       {"↳ "}
@@ -921,7 +921,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                   </div>
                 ))}
                 {String(col.field_type).toLowerCase() === "accounting" && (
-                  <div className="flex flex-col gap-1.5 border-t bg-muted px-3 py-2 text-sm sm:flex-row sm:items-center sm:pl-8">
+                  <div className="flex flex-wrap gap-1.5 border-t bg-muted px-3 py-2 text-sm sm:items-center sm:pl-8">
                     <span className="min-w-0 w-full break-words font-mono sm:w-[190px]">
                       ↳ account_id
                       {generatedAliases.account?.trim() && (
@@ -949,7 +949,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             <CardTitle className="text-base">{tr("builder-rename-generated")}</CardTitle>
             <p className={uiText.hint}>{tr("builder-rename-generated-hint2")}</p>
           </CardHeader>
-          <CardContent className="grid gap-3 px-4 sm:grid-cols-2 xl:grid-cols-3">
+          <CardContent className="layout-cards grid gap-3 px-4">
             {generatedAliasRows.map(({ source, fieldType }) => (
               <div key={source} className="space-y-1.5">
                 <Label
@@ -980,7 +980,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           </p>
         </CardHeader>
         <CardContent className="px-0">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="layout-cards grid gap-3">
             <Label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm">
               <Checkbox
                 checked={rowDisplayColumns.length === 0}

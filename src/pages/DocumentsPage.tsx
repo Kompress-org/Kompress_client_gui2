@@ -313,7 +313,7 @@ export default function DocumentsPage() {
         </div>
       </div>
       <Card>
-        <CardContent className="grid gap-3 pt-6 sm:grid-cols-2">
+        <CardContent className="layout-fields grid gap-3 pt-6">
           <div className="space-y-1.5">
             <Label htmlFor="documents-profile">{tr("documents-profile")}</Label>
             <Select value={profile} onValueChange={selectProfile} disabled={availableProfiles.length === 0}>
@@ -352,7 +352,7 @@ export default function DocumentsPage() {
       {success && (
         <FeedbackAlert tone="success" descriptionClassName="whitespace-pre-wrap">{success}</FeedbackAlert>
       )}
-      <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
+      <div className="grid min-w-0 layout-panels gap-4">
         <Card className="flex min-w-0 flex-col">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
