@@ -1,6 +1,7 @@
 import { Toolbar } from "@/components/layout/Toolbar";
 import { formatTemporal } from "@/lib/temporal";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -27,10 +28,11 @@ import { uiText } from "@/lib/uiText";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 
-type Props = { asset: Asset; refresh: number; preview?: boolean; initialFilters?: ParameterBinding[]; initialSelection?: ViewerSelection; onSelectionChange?: (selection: ViewerSelection) => void; onRefresh: () => void; onOpen: (asset: Asset, filters: ParameterBinding[]) => void };
+type Props = { asset: Asset; refresh: number; refreshing?: boolean; refreshContainer?: HTMLElement | null; preview?: boolean; initialFilters?: ParameterBinding[]; initialSelection?: ViewerSelection; onSelectionChange?: (selection: ViewerSelection) => void; onRefresh: () => void; onOpen: (asset: Asset, filters: ParameterBinding[]) => void };
 
-export function DashboardViewer({ asset, refresh, preview = false, initialFilters = [], initialSelection, onSelectionChange, onRefresh, onOpen }: Props) {
+export function DashboardViewer({ asset, refresh, refreshing = false, refreshContainer, preview = false, initialFilters = [], initialSelection, onSelectionChange, onRefresh, onOpen }: Props) {
   const { t, language } = useTranslation();
+  const filterFormId = useId();
   const timezone = useAuth((state) => state.timezone);
   const navigate = useNavigate();
   const location = useLocation();
@@ -221,25 +223,33 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
   const currencies = [...new Set(asset.datasets.filter((dataset) => panelIds.includes(dataset.dataset_id)).flatMap((dataset) => dataset.definition.columns.map((column) => column.currency).filter(Boolean)))];
   const states = [...new Set(panelIds)].map((id) => results[id]);
   const completedAt = states.length && states.every((state) => state?.status === "ready") ? Math.max(...states.map((state) => state?.status === "ready" ? state.completedAt : 0)) : 0;
+  const refreshButton = <RefreshButton type="submit" form={filterFormId} label={t("reports-refresh")}
+    loading={refreshing || busy || periodLoading || (runnable && states.some((state) => !state || state.status === "loading"))}
+    disabled={!periodError && (Object.values(invalidFilters).some(Boolean) || !periodValid || !selectionValid(dashboard, draft) || !knownPeriod(draft))}
+    onRefresh={periodError ? onRefresh : apply} />;
 
   return <div className="space-y-5">
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {notice && <p role="status" className={uiText.help}>{notice}</p>}
     {drillHistory.length > 0 && <Button variant="outline" disabled={busy || pending} onClick={() => { const previous = drillHistory[drillHistory.length - 1]; setSelection(previous); setDrillHistory((history) => history.slice(0, -1)); }}><ArrowLeft />{t("reports-back-selection")}</Button>}
-    <Card className="py-4"><CardContent className="px-4"><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); apply(); }}>
+    {refreshContainer && createPortal(refreshButton, refreshContainer)}
+    <form id={filterFormId} className="space-y-5" onSubmit={(event) => { event.preventDefault(); apply(); }}>
+    {(dashboard.period || dashboard.filters.length > 0 || pending) && <Card className="py-4"><CardContent className="space-y-4 px-4">
       <Toolbar>
         {dashboard.period && <ReportPeriodInput key={`period:${filterGeneration}`} period={dashboard.period} filters={draft} periods={periods} loading={periodLoading} error={periodError} disabled={busy}
           onChange={(bindings) => update({ draft: mergeFilters(draft, bindings) })} onValidityChange={setPeriodValid} />}
         {primary.map(renderFilter)}
         {secondary.length > 0 && <Button type="button" variant="outline" aria-expanded={moreFilters} aria-controls="report-more-filters" onClick={() => setMoreFilters(!moreFilters)}><SlidersHorizontal />{t("reports-more-filters", { count: activeSecondary })}</Button>}
-        <Button type="submit" disabled={busy || Object.values(invalidFilters).some(Boolean) || !periodValid || !selectionValid(dashboard, draft) || !knownPeriod(draft)}>{t("reports-update-results")}</Button>
         {dashboard.filters.length > 0 && <Button type="button" variant="ghost" disabled={busy} onClick={resetFilters}>{t("reports-reset-filters")}</Button>}
       </Toolbar>
       <Toolbar id="report-more-filters" className={moreFilters ? "border-t pt-4" : "hidden"}>{secondary.map(renderFilter)}</Toolbar>
       {pending && <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-400">{t("reports-unapplied")}</p>}
-    </form></CardContent></Card>
+    </CardContent></Card>}
     <div className="space-y-2 text-sm" aria-live="polite">
-      <p className="text-muted-foreground">{[t("reports-displayed-results"), periodLabel, dashboard.period?.date_basis, ...currencies, completedAt ? t("reports-updated-at", { time: new Intl.DateTimeFormat(language, { timeStyle: "short", timeZone: timezone || "UTC" }).format(completedAt) }) : runnable && states.some((state) => !state || state.status === "loading") ? t("reports-loading-data") : ""].filter(Boolean).join(" · ")}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-[min(100%,18rem)] flex-1 text-muted-foreground">{[t("reports-displayed-results"), periodLabel, dashboard.period?.date_basis, ...currencies, completedAt ? t("reports-updated-at", { time: new Intl.DateTimeFormat(language, { timeStyle: "short", timeZone: timezone || "UTC" }).format(completedAt) }) : runnable && states.some((state) => !state || state.status === "loading") ? t("reports-loading-data") : ""].filter(Boolean).join(" · ")}</p>
+        {preview && refreshButton}
+      </div>
       <div className="flex flex-wrap gap-2">{ordinary.map(({ parameter }) => {
         const values = filters.find((binding) => binding.key === parameter.key)?.values ?? [];
         if (!values.length) return null;
@@ -250,6 +260,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
         return <Badge key={parameter.key} variant="outline" className="max-w-full gap-2 whitespace-normal px-3 py-1"><span className="break-words">{parameter.label}: {label}</span>{!parameter.required && <Button type="button" variant="ghost" size="icon" className="size-5" disabled={busy} aria-label={t("reports-remove-filter-value", { filter: parameter.label })} onClick={() => update({ draft: mergeFilters(draft, [{ key: parameter.key, values: [] }]) })}><X /></Button>}</Badge>;
       })}</div>
     </div>
+    </form>
     {!preview && <EditorSection className="rounded-lg border px-4 py-3" title={<span className="flex items-center gap-2"><MoreHorizontal className="size-4" />{t("reports-more")}</span>}>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <ChoiceField className="w-56 max-w-full" label={t("reports-personal-views")} hideLabel value={selectedView} onChange={([value]) => selectView(value)} disabled={busy}>
@@ -284,7 +295,6 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
         </div>; })}
       </div>}
     </EditorSection>}
-    {periodError && <RefreshButton label={t("reports-refresh")} loading={periodLoading || busy} onRefresh={onRefresh} />}
     {runnable && panelIds.length === 0 && <div className="rounded-lg border border-dashed p-8 text-center"><p className="mb-3 text-muted-foreground">{t("reports-panels-hidden")}</p><Button variant="outline" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button></div>}
     {!runnable ? <Placeholder bordered>{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : "reports-complete-filters")}</Placeholder> : <div className="flex flex-wrap gap-4">
       {ordered.map((panel) => {

@@ -92,6 +92,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const [refresh, setRefresh] = useState(0);
   const [dataRefresh, setDataRefresh] = useState(0);
   const [libraryRefresh, setLibraryRefresh] = useState(0);
+  const [reportRefreshContainer, setReportRefreshContainer] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!profile) return;
     let current = true;
@@ -198,6 +199,9 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
           : <Button disabled={!profile || working} onClick={() => void create()}>{t("reports-new-report")}</Button>)}
         {!reportId && !tool && <Button variant="outline" disabled={!profile || working} onClick={() => changeSection("import")}>{t("reports-nav-import")}</Button>}
         {!reportId && !tool && <RefreshButton label={t("reports-refresh")} loading={libraryLoading || working} disabled={!profile} onRefresh={() => setLibraryRefresh((value) => value + 1)} />}
+        {reportId && !tool && <div ref={setReportRefreshContainer}>
+          {!current && <RefreshButton label={t("reports-refresh")} loading={loading || working} disabled={!profile} onRefresh={refreshReport} />}
+        </div>}
       </div>
     </div>
     <SectionSwitcher
@@ -228,8 +232,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     <TabsContent value="sql"><AnalyticsPage profile={profile} /></TabsContent>
     <TabsContent value="view" className="space-y-4">
       {loading && <LoadingStatus label={t("reports-loading-data")} />}
-      {current && <DashboardViewer key={`${reportId}:${location.key}`} asset={current} refresh={dataRefresh} initialSelection={session.get(`${reportId}@${location.key}`) ?? session.get(reportId)} onSelectionChange={remember} onRefresh={refreshReport} onOpen={open} />}
-      {!current && error && <RefreshButton label={t("reports-refresh")} loading={loading} onRefresh={refreshReport} />}
+      {current && <DashboardViewer key={`${reportId}:${location.key}`} asset={current} refresh={dataRefresh} refreshing={loading} refreshContainer={reportRefreshContainer} initialSelection={session.get(`${reportId}@${location.key}`) ?? session.get(reportId)} onSelectionChange={remember} onRefresh={refreshReport} onOpen={open} />}
     </TabsContent>
     <TabsContent value="library" className="space-y-4">
       <div className="relative max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" /><Input className="pl-9" aria-label={t("reports-search")} placeholder={t("reports-search")} value={search} onChange={(event) => setSearch(event.target.value)} /></div>

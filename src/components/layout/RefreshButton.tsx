@@ -7,10 +7,12 @@ type RefreshButtonProps = {
   loading: boolean;
   disabled?: boolean;
   className?: string;
+  type?: "button" | "submit";
+  form?: string;
   onRefresh: () => void | Promise<unknown>;
 };
 
-export function RefreshButton({ label, loading, disabled = false, className, onRefresh }: RefreshButtonProps) {
+export function RefreshButton({ label, loading, disabled = false, className, type = "button", form, onRefresh }: RefreshButtonProps) {
   const [pending, setPending] = useState(false);
   const [spinning, setSpinning] = useState(false);
   const busyRef = useRef(false);
@@ -23,12 +25,14 @@ export function RefreshButton({ label, loading, disabled = false, className, onR
 
   return (
     <Button
-      type="button"
+      type={type}
+      form={form}
       variant="outline"
       aria-busy={busy || spinning}
       disabled={disabled || busy || spinning}
       className={className}
-      onClick={async () => {
+      onClick={async (event) => {
+        if (type === "submit") event.preventDefault();
         if (busy || spinning) return;
         setPending(true);
         setSpinning(true);
