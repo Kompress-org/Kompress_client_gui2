@@ -24,7 +24,7 @@ export function ParameterEditor({ parameter: p, onChange, datasets }: Props) {
     <ToggleField label={t("reports-required")} value={p.required} onChange={(required) => update({ required })} />
     {p.data_type === DataType.Date && !p.multiple && <EnumField label={t("reports-default-kind")} value={p.default_kind} values={DefaultKind} group="default" onChange={(default_kind) => update({ default_kind, default_values: [] })} />}
     {p.default_kind === DefaultKind.Literal && <div className="space-y-2">
-      {p.default_values.map((value, index) => <div key={index} className="flex items-end gap-2">
+      {p.default_values.map((value, index) => <div key={index} className="flex flex-wrap items-end gap-2">
         {p.data_type === DataType.Boolean ? <ChoiceField label={t("reports-default-value")} value={scalarText(value)} onChange={([text]) => update({ default_values: replaceAt(p.default_values, index, scalarDraft(p.data_type, text)) })}><ChoiceOption value="false">{t("reports-no")}</ChoiceOption><ChoiceOption value="true">{t("reports-yes")}</ChoiceOption></ChoiceField>
           : <TextField type={p.data_type === DataType.Date ? "date" : p.data_type === DataType.Timestamp ? "datetime-local" : undefined} label={t("reports-default-value")} value={scalarText(value)} onChange={(text) => update({ default_values: replaceAt(p.default_values, index, scalarDraft(p.data_type, text)) })} />}
         <Button type="button" variant="ghost" onClick={() => update({ default_values: p.default_values.filter((_, current) => current !== index) })}>{t("reports-remove")}</Button>

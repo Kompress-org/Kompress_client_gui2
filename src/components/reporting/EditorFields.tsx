@@ -14,14 +14,14 @@ const choiceValue = (value: string | number) => JSON.stringify(String(value));
 
 export function TextField({ label, value, onChange, placeholder, type }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; type?: "date" | "datetime-local" }) {
   const id = useId();
-  return <div className="space-y-1.5"><Label htmlFor={id}>{label}</Label><Input id={id} type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /></div>;
+  return <div className="min-w-0 space-y-1.5"><Label htmlFor={id}>{label}</Label><Input id={id} type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /></div>;
 }
 export function ChoiceField({ label, value, onChange, children, multiple = false, disabled = false, required = false, hideLabel = false, id: suppliedId, className = "", emptyLabel }: { label: string; value: string | string[]; onChange: (value: string[]) => void; children: ReactNode; multiple?: boolean; disabled?: boolean; required?: boolean; hideLabel?: boolean; id?: string; className?: string; emptyLabel?: string }) {
   const generatedId = useId();
   const id = suppliedId ?? generatedId;
   const { t } = useTranslation();
   const values = Array.isArray(value) ? value : [value];
-  return <div className={`min-w-0 space-y-1.5 ${className}`}>
+  return <div className={`min-w-0 max-w-full space-y-1.5 ${className}`}>
     <Label htmlFor={id} className={hideLabel ? "sr-only" : undefined}>{label}{required && <span aria-hidden="true"> *</span>}</Label>
     {multiple ? <MultipleChoice.Provider value={{ values, onChange }}><DropdownMenu>
       <DropdownMenuTrigger asChild><Button id={id} type="button" variant="outline" disabled={disabled} className="w-full justify-between font-normal">{values.length ? t("reports-selected-count", { count: values.length }) : emptyLabel ?? t("reports-choose-value")}<ChevronDown className="text-muted-foreground" /></Button></DropdownMenuTrigger>

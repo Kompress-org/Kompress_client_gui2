@@ -3943,3 +3943,5 @@ date-picker-month = Mesiac
 date-picker-year = Rok
 date-picker-today = Dnes
 date-picker-months = Január,Február,Marec,Apríl,Máj,Jún,Júl,August,September,Október,November,December
+
+reports-graph-fullscreen = Otvoriť graf na celú obrazovku

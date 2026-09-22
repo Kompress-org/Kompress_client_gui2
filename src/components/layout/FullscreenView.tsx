@@ -1,0 +1,38 @@
+import { useId, type ReactNode, type RefObject } from "react";
+import { X } from "lucide-react";
+import { useTranslation } from "@/i18n";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+  returnFocusRef: RefObject<HTMLButtonElement | null>;
+};
+
+export function FullscreenView({ open, onOpenChange, title, description, actions, children, returnFocusRef }: Props) {
+  const { t } = useTranslation();
+  const descriptionId = useId();
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent showCloseButton={false}
+      className="flex h-dvh max-h-dvh w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:max-w-none data-[state=open]:animate-none data-[state=closed]:animate-none"
+      aria-describedby={description ? descriptionId : undefined}
+      onCloseAutoFocus={(event) => { event.preventDefault(); returnFocusRef.current?.focus(); }}>
+      <header className="flex max-h-[35dvh] shrink-0 flex-wrap items-start gap-3 overflow-auto border-b px-4 py-3">
+        <div className="min-w-[min(100%,12rem)] flex-1 space-y-1 break-words">
+          <DialogTitle className="leading-snug">{title}</DialogTitle>
+          {description && <DialogDescription id={descriptionId}>{description}</DialogDescription>}
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {actions}
+          <DialogClose asChild><Button size="icon" variant="ghost" aria-label={t("import-progress-done-close")} title={t("import-progress-done-close")}><X /></Button></DialogClose>
+        </div>
+      </header>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto p-4">{children}</div>
+    </DialogContent>
+  </Dialog>;
+}

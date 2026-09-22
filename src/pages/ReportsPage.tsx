@@ -222,7 +222,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     {!profile ? <p className="text-muted-foreground">{t("reports-choose-profile")}</p> : <>
     <TabsContent value="design"><ReportDesigner key={params.get("edit") ?? temporary?.key ?? "new"} profile={profile} initialAssetId={params.get("edit") ?? ""} initialDefinition={temporary?.definition} canPublish={canManage} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /></TabsContent>
     <TabsContent value="import"><Card className="max-w-2xl">
-      <CardHeader><CardTitle className="flex items-center gap-2"><FileInput className="size-5" />{t("reports-import-heading")}</CardTitle><CardDescription>{t("reports-import-help")}</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="flex flex-wrap items-center gap-2"><FileInput className="size-5" />{t("reports-import-heading")}</CardTitle><CardDescription>{t("reports-import-help")}</CardDescription></CardHeader>
       <CardContent className="space-y-4"><Button disabled={working} onClick={() => void importDefinition()}><FileInput />{t(working ? "reports-author-working" : "reports-import-choose-file")}</Button><p className={uiText.help}>{t("reports-import-next")}</p></CardContent>
     </Card></TabsContent>
     <TabsContent value="sql"><AnalyticsPage profile={profile} /></TabsContent>
@@ -232,7 +232,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
       {!current && error && <RefreshButton label={t("reports-refresh")} loading={loading} onRefresh={refreshReport} />}
     </TabsContent>
     <TabsContent value="library" className="space-y-4">
-      <div className="relative max-w-md"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" /><Input className="pl-9" aria-label={t("reports-search")} placeholder={t("reports-search")} value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+      <div className="relative max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" /><Input className="pl-9" aria-label={t("reports-search")} placeholder={t("reports-search")} value={search} onChange={(event) => setSearch(event.target.value)} /></div>
       {libraryLoading && <LoadingStatus label={t("reports-loading-data")} />}
       <SectionSwitcher
         value={libraryView}
@@ -249,8 +249,8 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
             {!libraryLoading && !reports.length && <Placeholder bordered>{t(search ? "reports-no-search-results" : view === "archived" ? "reports-no-archived" : "reports-no-active")}</Placeholder>}
             {reports.map((asset) => <Card key={asset.id} className="gap-0 py-4">
               <CardContent className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1"><h2 className="font-medium break-words">{asset.title}</h2><p className={uiText.help}>{t(asset.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.published_version })}</p>{asset.description && <p className="line-clamp-2 text-sm text-muted-foreground">{asset.description}</p>}</div>
-                <div className="flex items-center gap-2">
+                <div className="min-w-[min(100%,16rem)] flex-1"><h2 className="font-medium break-words">{asset.title}</h2><p className={uiText.help}>{t(asset.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.published_version })}</p>{asset.description && <p className="line-clamp-2 text-sm text-muted-foreground">{asset.description}</p>}</div>
+                <div className="flex flex-wrap items-center gap-2">
                   {!asset.archived && asset.published_version > 0 && <Button variant="outline" disabled={working} onClick={() => setParams({ report: asset.id })}>{t("reports-open-dashboard")}</Button>}
                   {asset.can_edit && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" disabled={working} aria-label={t("reports-row-actions", { report: asset.title })}><MoreHorizontal /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
                     {!asset.archived && <DropdownMenuItem onSelect={() => { setTemporary(null); setParams({ tool: "design", edit: asset.id }); }}>{t("reports-edit-report")}</DropdownMenuItem>}

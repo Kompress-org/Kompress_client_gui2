@@ -3945,3 +3945,5 @@ date-picker-month = Měsíc
 date-picker-year = Rok
 date-picker-today = Dnes
 date-picker-months = Leden,Únor,Březen,Duben,Květen,Červen,Červenec,Srpen,Září,Říjen,Listopad,Prosinec
+
+reports-graph-fullscreen = Otevřít graf na celou obrazovku

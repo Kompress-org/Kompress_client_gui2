@@ -76,7 +76,7 @@ export function DashboardEditor({ section, profile, dashboard: d, datasets, dash
         </EditorSection>;
       })}
       <EditorSection className="space-y-3 border-t pt-3" title={<>{t("reports-advanced-panels")}</>}>
-      <label className="flex items-center gap-3 text-sm">{t("reports-refresh-seconds")}<Input className="w-28" type="number" min={0} max={86400} value={d.refresh_seconds} onChange={(event) => update({ refresh_seconds: Number(event.target.value) })} /></label>
+      <label className="flex flex-wrap items-center gap-3 text-sm">{t("reports-refresh-seconds")}<Input className="w-28" type="number" min={0} max={86400} value={d.refresh_seconds} onChange={(event) => update({ refresh_seconds: Number(event.target.value) })} /></label>
       <Button variant="outline" disabled={!datasets.length || d.panels.length >= 32} onClick={() => update({ panels: [...d.panels, newPanel(datasets[0].dataset_id, t("reports-new-panel"))] })}>{t("reports-add-panel")}</Button>
       </EditorSection>
     </section>

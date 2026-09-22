@@ -252,11 +252,11 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
     </div>
     {!preview && <EditorSection className="rounded-lg border px-4 py-3" title={<span className="flex items-center gap-2"><MoreHorizontal className="size-4" />{t("reports-more")}</span>}>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <ChoiceField className="w-56" label={t("reports-personal-views")} hideLabel value={selectedView} onChange={([value]) => selectView(value)} disabled={busy}>
+        <ChoiceField className="w-56 max-w-full" label={t("reports-personal-views")} hideLabel value={selectedView} onChange={([value]) => selectView(value)} disabled={busy}>
           <ChoiceOption value="">{t("reports-default-view")}</ChoiceOption>{views.map((view) => <ChoiceOption key={view.id} value={view.id}>{view.title}</ChoiceOption>)}
         </ChoiceField>
         <>
-          <Input className="w-56" aria-label={t("reports-view-name")} placeholder={t("reports-view-name")} value={viewTitle} onChange={(event) => update({ viewTitle: event.target.value })} />
+          <Input className="w-56 max-w-full" aria-label={t("reports-view-name")} placeholder={t("reports-view-name")} value={viewTitle} onChange={(event) => update({ viewTitle: event.target.value })} />
           <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable} onClick={() => saveView()}>{t("reports-save-view")}</Button>
           {selectedView && <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable} onClick={() => saveView(true)}>{t("reports-save-new-view")}</Button>}
           {selectedView && <Button variant="ghost" disabled={busy} onClick={() => void perform(async () => {
@@ -275,7 +275,7 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
         <Button variant="ghost" size="sm" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button>
         {ordered.map((panel, index) => { const settings = preference(panel); return <div key={panel.id} className="flex flex-wrap items-center gap-3">
           <ToggleField label={panel.title} value={!settings.hidden} onChange={(visible) => updatePreference(panel, { hidden: !visible })} />
-          <ChoiceField className="w-40" value={String(settings.width)} label={t("reports-panel-width")} hideLabel onChange={([width]) => updatePreference(panel, { width: Number(width) })}>
+          <ChoiceField className="w-40 max-w-full" value={String(settings.width)} label={t("reports-panel-width")} hideLabel onChange={([width]) => updatePreference(panel, { width: Number(width) })}>
             {![4, 6, 12].includes(settings.width) && <ChoiceOption value={settings.width}>{t("reports-layout-current")}</ChoiceOption>}
             <ChoiceOption value={4}>{t("reports-layout-small")}</ChoiceOption><ChoiceOption value={6}>{t("reports-layout-medium")}</ChoiceOption><ChoiceOption value={12}>{t("reports-layout-wide")}</ChoiceOption>
           </ChoiceField>

@@ -4,6 +4,7 @@ import { DataType, NullPolicy, Orientation, PanelKind, SortOrder, cellText, type
 import { chartNumber, compareExactDecimals, formatNumericCell } from "./numbers.ts";
 
 export type ChartRow = { sourceIndex: number; cells: Cell[] };
+export type ChartViewport = { width: number; height: number; measureText: (text: string) => number };
 export type ChartTheme = { fontSize: number; fontFamily: string; text: string; muted: string; grid: string; background: string; colors: string[] };
 export const defaultChartTheme: ChartTheme = {
   fontSize: 16, fontFamily: "sans-serif",
@@ -38,7 +39,7 @@ export function chartRowIndex(data: unknown): number | null {
   return typeof data.reportRow === "number" && Number.isSafeInteger(data.reportRow) && data.reportRow >= 0 ? data.reportRow : null;
 }
 
-export function buildReportChart(panel: Panel, dataset: DatasetDefinition, result: QueryResult, locale: string, theme = defaultChartTheme): EChartsOption | null {
+export function buildReportChart(panel: Panel, dataset: DatasetDefinition, result: QueryResult, locale: string, theme = defaultChartTheme, viewport?: ChartViewport): EChartsOption | null {
   if (panel.kind === PanelKind.Table || panel.kind === PanelKind.Kpi) return null;
   const rows = panelRows(panel, dataset, result);
   const indices = new Map(result.columns.map((column, index) => [column.name, index]));
@@ -82,20 +83,68 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
       });
     }).join("\n");
   };
-  const option: EChartsOption = {
-    color: colors, backgroundColor: "transparent", animationDuration: 250,
-    textStyle: { color: theme.text, fontFamily: theme.fontFamily, fontSize: theme.fontSize },
-    aria: { enabled: true, decal: { show: true } },
-    tooltip: { trigger: "item", renderMode: "richText", confine: true, formatter: tooltip, backgroundColor: theme.background, textStyle: { color: theme.text, fontFamily: theme.fontFamily, fontSize: theme.fontSize }, borderColor: theme.grid },
-    legend: { show: panel.show_legend, type: "scroll", bottom: 0, textStyle: { color: theme.muted, fontSize: theme.fontSize } },
-    grid: { top: 24, left: 16, right: 24, bottom: panel.show_legend ? 60 : 32, containLabel: true },
+  const font = theme.fontSize;
+  const fontScale = font / defaultChartTheme.fontSize;
+  const width = viewport?.width ?? 640;
+  const height = viewport?.height ?? 400;
+  const textWidth = viewport?.measureText ?? ((text: string) => text.length * font * 0.6);
+  const fitLabel = (text: string, budget: number) => {
+    if (textWidth(text) <= budget) return text;
+    const characters = Array.from(text);
+    let low = 0, high = characters.length;
+    while (low < high) {
+      const length = Math.ceil((low + high) / 2);
+      if (textWidth(`${characters.slice(0, length).join("")}…`) <= budget) low = length;
+      else high = length - 1;
+    }
+    return `${characters.slice(0, low).join("")}…`;
   };
-  const labels = { show: panel.show_labels, fontSize: theme.fontSize, color: theme.text, backgroundColor: theme.background, padding: 2 };
+  const padding = font;
+  const hasLegend = panel.show_legend && panel.kind !== PanelKind.Heatmap && panel.kind !== PanelKind.Treemap && panel.kind !== PanelKind.Gauge && panel.kind !== PanelKind.Waterfall;
+  const legendSpace = hasLegend ? font * 3 : 0;
+  const scaleSpace = panel.kind === PanelKind.Heatmap ? font * 4 : 0;
+  const plotBottom = padding + legendSpace + scaleSpace;
+  const plotHeight = Math.max(font * 3, height - plotBottom - padding);
+  const sideLabelWidth = Math.max(font * 2, Math.min(font * 14, width * 0.24));
+  const option: EChartsOption = {
+    color: colors, backgroundColor: "transparent", animationDuration: 250, animationDurationUpdate: 0,
+    textStyle: { color: theme.text, fontFamily: theme.fontFamily, fontSize: font },
+    aria: { enabled: true, decal: { show: true } },
+    tooltip: { trigger: "item", renderMode: "richText", confine: true, formatter: tooltip, backgroundColor: theme.background, textStyle: { color: theme.text, fontFamily: theme.fontFamily, fontSize: font }, borderColor: theme.grid },
+    legend: { show: hasLegend, type: "scroll", left: padding, right: padding, bottom: padding / 2,
+      itemWidth: font * 1.5, itemHeight: font, itemGap: font, pageIconSize: font,
+      pageTextStyle: { color: theme.muted, fontSize: font },
+      tooltip: { show: true },
+      formatter: (name: string) => fitLabel(name, Math.max(font * 3, Math.min(font * 20, width * 0.4))),
+      textStyle: { color: theme.muted, fontSize: font } },
+    grid: { top: padding, left: padding, right: padding, bottom: plotBottom, containLabel: true },
+  };
+  const labels = { show: panel.show_labels, fontSize: font, color: theme.text, backgroundColor: theme.background, padding: 2 * fontScale,
+    width: Math.min(font * 10, width * 0.25), overflow: "truncate" as const };
   const categories = [...new Set(rows.map((row) => panel.x_field ? category(row, panel.x_field) : ""))];
+  const numericLabelWidth = Math.max(font * 3, Math.min(font * 12, width * 0.22));
+  const numericFormat = new Intl.NumberFormat(locale, { maximumSignificantDigits: 15 });
+  const scientificFormat = new Intl.NumberFormat(locale, { notation: "scientific", maximumSignificantDigits: 4 });
+  const compactFormat = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 2 });
   const axis = { type: "value" as const, min: panel.axis_min ?? undefined, max: panel.axis_max ?? undefined,
-    axisLabel: { color: theme.muted, fontSize: theme.fontSize }, splitLine: { lineStyle: { color: theme.grid } } };
-  const categoryAxis = { type: "category" as const, data: categories, axisLabel: { color: theme.muted, fontSize: theme.fontSize }, axisTick: { alignWithLabel: true }, axisLine: { lineStyle: { color: theme.grid } } };
+    splitNumber: Math.max(2, Math.min(8, Math.floor((horizontal ? width : plotHeight) / (font * 5)))),
+    axisLabel: { color: theme.muted, fontSize: font, margin: font * 0.6, hideOverlap: true,
+      formatter: (value: number) => {
+        const formatted = numericFormat.format(value);
+        if (textWidth(formatted) <= numericLabelWidth) return formatted;
+        return Math.abs(value) > 0 && Math.abs(value) < 0.001 ? scientificFormat.format(value) : compactFormat.format(value);
+      } },
+    splitLine: { lineStyle: { color: theme.grid } } };
+  const categoryAxisFor = (values: string[], vertical: boolean) => {
+    const longest = values.reduce((longest, value) => Math.max(longest, textWidth(value)), 0);
+    const labelWidth = vertical ? sideLabelWidth : Math.max(font * 3, Math.min(font * 12, width * 0.25, longest));
+    return { type: "category" as const, data: values, triggerEvent: true, tooltip: { show: true },
+      axisLabel: { color: theme.muted, fontSize: font, margin: font * 0.6, hideOverlap: true,
+        width: labelWidth, overflow: "truncate" as const },
+      axisTick: { alignWithLabel: true }, axisLine: { lineStyle: { color: theme.grid } } };
+  };
   const cartesian = () => {
+    const categoryAxis = categoryAxisFor(categories, horizontal);
     option.xAxis = horizontal ? axis : categoryAxis;
     option.yAxis = horizontal ? categoryAxis : axis;
     option.dataZoom = [{ type: "inside", ...(horizontal ? { yAxisIndex: 0 } : { xAxisIndex: 0 }), filterMode: "none" }];
@@ -129,9 +178,9 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
             const row = byCategory.get(key);
             return row ? point(row, number(row, field)) : { value: null };
           });
-          const shared = { name: [group, label(field)].filter(Boolean).join(" · "), data, label: labels, stack: panel.stacked ? "report" : undefined };
+          const shared = { name: [group, label(field)].filter(Boolean).join(" · "), data, label: labels, labelLayout: { hideOverlap: true }, stack: panel.stacked ? "report" : undefined };
           series.push(panel.kind === PanelKind.Bar
-            ? { ...shared, type: "bar", barMaxWidth: 48 }
+            ? { ...shared, type: "bar", barMaxWidth: 48 * fontScale }
             : { ...shared, type: "line", symbol: ["circle", "rect", "triangle", "diamond"][series.length % 4],
                 lineStyle: { type: (["solid", "dashed", "dotted"] as const)[series.length % 3] },
                 showSymbol: rows.length < 80, connectNulls: false, areaStyle: panel.kind === PanelKind.Area ? { opacity: 0.18 } : undefined });
@@ -141,14 +190,19 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
     }
     case PanelKind.Pie:
     case PanelKind.Donut:
-      series.push({ type: "pie", radius: panel.kind === PanelKind.Donut ? ["42%", "68%"] : [0, "68%"],
-        label: labels, data: shapeData() });
+      series.push({ type: "pie", top: padding, bottom: plotBottom, left: padding, right: padding,
+        radius: panel.kind === PanelKind.Donut ? ["38%", "62%"] : [0, "62%"],
+        avoidLabelOverlap: true, labelLayout: { hideOverlap: true },
+        label: { ...labels, width: sideLabelWidth, overflow: "truncate", alignTo: "edge", edgeDistance: padding },
+        labelLine: { length: font, length2: font * 0.75 }, data: shapeData() });
       break;
     case PanelKind.Scatter: {
-      option.xAxis = { ...axis, name: label(panel.x_field), min: undefined, max: undefined };
-      option.yAxis = { ...axis, name: label(measure) };
+      option.grid = { top: font * 2.5, left: padding, right: padding, bottom: plotBottom + font * 2.5, containLabel: true };
+      option.xAxis = { ...axis, name: label(panel.x_field), nameLocation: "middle", nameGap: font * 2.5,
+        nameTextStyle: { fontSize: font, width: width * 0.6, overflow: "truncate" }, min: undefined, max: undefined };
+      option.yAxis = { ...axis, name: label(measure), nameGap: font, nameTextStyle: { fontSize: font, width: width * 0.4, overflow: "truncate" } };
       for (const field of panel.y_fields) {
-        series.push({ type: "scatter", name: label(field), label: labels, symbol: ["circle", "rect", "triangle", "diamond"][series.length % 4],
+        series.push({ type: "scatter", name: label(field), label: labels, labelLayout: { hideOverlap: true }, symbol: ["circle", "rect", "triangle", "diamond"][series.length % 4],
           data: rows.map((row) => ({ ...point(row, [number(row, panel.x_field), number(row, field)]),
             symbolSize: panel.size_field ? Math.max(4, Math.min(48, Math.sqrt(Math.max(0, number(row, panel.size_field) ?? 0)) * 4)) : 9 })) });
       }
@@ -169,36 +223,40 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
       const values = rows.map((row) => number(row, measure)).filter((value): value is number => value !== null);
       const min = values.length ? Math.min(...values) : 0;
       const max = values.length ? Math.max(...values) : 1;
-      option.xAxis = categoryAxis;
-      option.yAxis = { ...categoryAxis, data: groups };
+      option.xAxis = categoryAxisFor(categories, false);
+      option.yAxis = categoryAxisFor(groups, true);
       option.legend = { show: false };
-      option.visualMap = { min, max: max === min ? min + 1 : max, calculable: true, orient: "horizontal", bottom: 0,
+      option.visualMap = { min, max: max === min ? min + 1 : max, calculable: true, orient: "horizontal", left: "center", bottom: padding / 2, itemHeight: Math.max(font * 3, Math.min(font * 12, width * 0.4)), itemWidth: font,
         textStyle: { color: theme.text, fontFamily: theme.fontFamily, fontSize: theme.fontSize }, inRange: { color: [theme.background, theme.text] },
         outOfRange: { color: theme.background }, borderColor: theme.grid,
         handleStyle: { color: theme.background, borderColor: theme.text, borderWidth: 2 },
         indicatorStyle: { color: theme.text, borderColor: theme.background } };
-      series.push({ type: "heatmap", data, label: labels, itemStyle: { borderColor: theme.grid, borderWidth: 1 } });
+      series.push({ type: "heatmap", data, label: labels, labelLayout: { hideOverlap: true }, itemStyle: { borderColor: theme.grid, borderWidth: 1 } });
       break;
     }
     case PanelKind.Treemap:
       option.legend = { show: false };
-      series.push({ type: "treemap", roam: false, nodeClick: false, breadcrumb: { show: false }, label: labels,
+      series.push({ type: "treemap", roam: false, nodeClick: false, breadcrumb: { show: false }, top: padding, bottom: padding, left: padding, right: padding,
+        label: { ...labels, overflow: "truncate" }, labelLayout: { hideOverlap: true },
         data: shapeData() });
       break;
     case PanelKind.Funnel:
-      series.push({ type: "funnel", sort: "none", gap: 3, label: labels,
+      series.push({ type: "funnel", sort: "none", gap: 3 * fontScale, top: padding, bottom: plotBottom,
+        left: padding, right: panel.show_labels ? sideLabelWidth + font * 2 : padding,
+        label: { ...labels, width: sideLabelWidth, overflow: "truncate" }, labelLayout: { hideOverlap: true },
         data: shapeData() });
       break;
     case PanelKind.Gauge:
       if (rows.length > 1 || result.truncated) throw new Error("A gauge needs a complete dataset with one row");
-      series.push({ type: "gauge", min: panel.axis_min ?? 0, max: panel.axis_max ?? 100,
-        axisLine: { lineStyle: { color: [[1, theme.grid]], width: 6 } },
-        axisTick: { distance: 8, lineStyle: { color: theme.text } },
-        splitLine: { distance: 8, lineStyle: { color: theme.text } },
-        axisLabel: { color: theme.text, fontSize: theme.fontSize, distance: 22 },
+      series.push({ type: "gauge", radius: Math.max(font * 2, Math.min(width, plotHeight) / 2 - font * 3), center: ["50%", "50%"],
+        splitNumber: Math.max(2, Math.min(10, Math.floor(Math.min(width, plotHeight) / (font * 4)))), min: panel.axis_min ?? 0, max: panel.axis_max ?? 100,
+        axisLine: { lineStyle: { color: [[1, theme.grid]], width: 6 * fontScale } },
+        axisTick: { distance: 8 * fontScale, lineStyle: { color: theme.text } },
+        splitLine: { distance: 8 * fontScale, lineStyle: { color: theme.text } },
+        axisLabel: { color: theme.text, fontSize: theme.fontSize, distance: 22 * fontScale },
         pointer: { itemStyle: { color: colors[0], borderColor: theme.background, borderWidth: 1 } },
         anchor: { show: true, itemStyle: { color: theme.background, borderColor: theme.text, borderWidth: 2 } },
-        progress: { show: true, width: 12, itemStyle: { color: colors[0] } }, detail: { show: false }, title: { show: false },
+        progress: { show: true, width: 12 * fontScale, itemStyle: { color: colors[0] } }, detail: { show: false }, title: { show: false },
         data: rows.flatMap((row) => {
           const value = number(row, measure);
           return value === null ? [] : [point(row, value, label(measure))];
@@ -219,7 +277,7 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
       });
       if (categories.length !== rows.length) throw new Error("Waterfall categories must be unique");
       series.push({ type: "bar", stack: "waterfall", stackStrategy: "all", silent: true, itemStyle: { color: "transparent" }, emphasis: { itemStyle: { color: "transparent" } }, data: bases });
-      series.push({ type: "bar", name: label(measure), stack: "waterfall", stackStrategy: "all", data: bars, label: { show: false }, barMaxWidth: 48 });
+      series.push({ type: "bar", name: label(measure), stack: "waterfall", stackStrategy: "all", data: bars, label: { show: false }, barMaxWidth: 48 * fontScale });
       option.legend = { show: false };
       break;
     }

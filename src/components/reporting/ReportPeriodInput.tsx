@@ -38,7 +38,7 @@ export function ReportPeriodInput({ period, filters, periods, loading, error, di
     const ordered = [...periods].sort((a, b) => a.period_start.localeCompare(b.period_start) || a.period_end.localeCompare(b.period_end));
     const selected = bindingText(filters, selection.AccountingPeriodFilter);
     const index = ordered.findIndex((period) => period.id === selected);
-    return <div className="space-y-1.5"><Label htmlFor="report-accounting-period">{t("reports-period")}</Label><div className="flex items-center gap-2">
+    return <div className="min-w-0 space-y-1.5"><Label htmlFor="report-accounting-period">{t("reports-period")}</Label><div className="flex flex-wrap items-center gap-2">
       {arrow(-1, index > 0, () => bind(selection.AccountingPeriodFilter, DataType.Integer, ordered[index - 1].id))}
       <ChoiceField id="report-accounting-period" label={t("reports-period")} hideLabel disabled={disabled || loading || !!error} value={selected} onChange={([value]) => bind(selection.AccountingPeriodFilter, DataType.Integer, value)}>
         <ChoiceOption value="">{t(loading ? "reports-loading-data" : "reports-choose-period")}</ChoiceOption>
@@ -65,7 +65,7 @@ export function ReportPeriodInput({ period, filters, periods, loading, error, di
     onValidityChange(valid);
     if (valid && unit !== CalendarUnit.Custom) choose(`${value}-${range?.start.slice(5, 7) ?? "01"}-01`, unit);
   };
-  return <fieldset disabled={disabled} className="space-y-1.5"><legend className="mb-1.5 text-sm font-medium">{t("reports-period")}</legend>
+  return <fieldset disabled={disabled} className="min-w-0 space-y-1.5"><legend className="mb-1.5 text-sm font-medium">{t("reports-period")}</legend>
     <div className="flex flex-wrap items-center gap-2">
       {arrow(-1, !!previous, () => previous && attempt(() => onChange(previous)))}
       <ChoiceField label={t("reports-period-size")} hideLabel value={String(unit)} disabled={disabled} onChange={([value]) => {

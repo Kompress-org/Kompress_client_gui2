@@ -102,7 +102,7 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
       <div className="space-y-2"><label className="text-sm font-medium" htmlFor="report-dataset-sql">SQL</label>
         <Textarea id="report-dataset-sql" ref={sql} className="min-h-40 font-mono text-sm" aria-invalid={!!error} value={dataset.sql} onChange={(event) => update({ sql: event.target.value })} spellCheck={false} />
         <p className={uiText.hint}>{t("reports-sql-help")}</p>
-        <label className="flex items-center gap-3 text-sm">{t("reports-row-limit")}<Input className="w-28" type="number" min={1} max={10000} value={dataset.max_rows} onChange={(event) => update({ max_rows: Number(event.target.value) })} /></label>
+        <label className="flex flex-wrap items-center gap-3 text-sm">{t("reports-row-limit")}<Input className="w-28" type="number" min={1} max={10000} value={dataset.max_rows} onChange={(event) => update({ max_rows: Number(event.target.value) })} /></label>
       </div>
       <EditorSection defaultOpen className="space-y-2 self-start rounded-lg border p-3" title={<>{t("reports-catalog")}</>}>
         <p className={uiText.hint}>{t("reports-defined-values-help")}</p>
@@ -138,7 +138,7 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
             <EnumField label={t("reports-data-type")} value={column.data_type} values={DataType} group="datatype" onChange={(data_type) => change({ data_type, number_format: NumberFormat.Number, currency: "", currency_field: "", fraction_digits: null })} />
             {(column.data_type === DataType.Integer || column.data_type === DataType.Decimal) && <EnumField label={t("reports-number-format")} value={column.number_format} values={NumberFormat} group="format" onChange={(number_format) => change({ number_format, currency: number_format === NumberFormat.Currency ? "EUR" : "", currency_field: "" })} />}
           </div>
-          {(column.data_type === DataType.Integer || column.data_type === DataType.Decimal) && <label className="flex items-center gap-3 text-sm">{t("reports-fraction-digits")}<Input className="w-24" type="number" min={0} max={28} placeholder={t("reports-auto")} value={column.fraction_digits ?? ""} onChange={(event) => change({ fraction_digits: event.target.value === "" ? null : Number(event.target.value) })} /></label>}
+          {(column.data_type === DataType.Integer || column.data_type === DataType.Decimal) && <label className="flex flex-wrap items-center gap-3 text-sm">{t("reports-fraction-digits")}<Input className="w-24" type="number" min={0} max={28} placeholder={t("reports-auto")} value={column.fraction_digits ?? ""} onChange={(event) => change({ fraction_digits: event.target.value === "" ? null : Number(event.target.value) })} /></label>}
           {column.number_format === NumberFormat.Currency && <div className="layout-fields grid gap-3">
             <TextField label={t("reports-currency-code")} value={column.currency} onChange={(currency) => change({ currency: currency.toUpperCase(), currency_field: "" })} />
             <ChoiceField label={t("reports-currency-field")} value={column.currency_field} onChange={([currency_field]) => change({ currency_field, currency: "" })}><ChoiceOption value="">{t("reports-choose-value")}</ChoiceOption>{dataset.columns.filter((candidate) => candidate.data_type === DataType.Text).map((candidate) => <ChoiceOption key={candidate.key} value={candidate.key}>{candidate.label}</ChoiceOption>)}</ChoiceField>

@@ -3927,3 +3927,5 @@ date-picker-month = Month
 date-picker-year = Year
 date-picker-today = Today
 date-picker-months = January,February,March,April,May,June,July,August,September,October,November,December
+
+reports-graph-fullscreen = Open graph full screen

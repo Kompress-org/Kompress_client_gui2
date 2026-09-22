@@ -222,7 +222,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         <DialogDescription>{t("reports-source-help")}</DialogDescription></DialogHeader>
         <Textarea disabled={busy} aria-label={t("reports-edit-definition")} aria-invalid={!!source.error} aria-describedby={source.error ? "report-source-error" : undefined} className="min-h-[28rem] font-mono text-sm" spellCheck={false} value={source.text} onChange={(event) => setSource({ ...source, text: event.target.value, error: "" })} />
         {source.error && <p id="report-source-error" role="alert" className="text-sm text-destructive">{source.error}</p>}
-        <div className="flex gap-2"><Button disabled={busy} onClick={applySource}>{t("reports-apply-definition")}</Button><Button variant="outline" disabled={busy} onClick={async () => { if (await confirmUnsavedChanges(sourceDirty)) setSource(null); }}>{t("reports-discard-source")}</Button></div>
+        <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={applySource}>{t("reports-apply-definition")}</Button><Button variant="outline" disabled={busy} onClick={async () => { if (await confirmUnsavedChanges(sourceDirty)) setSource(null); }}>{t("reports-discard-source")}</Button></div>
         </DialogContent>
       </Dialog>}
         <SectionSwitcher
