@@ -118,9 +118,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
         <span className={uiText.hint}>{dataset.columns.find((column) => column.key === panel.y_fields[0])?.label}</span>
         {onAction && panel.actions.length > 0 && <div className="flex flex-wrap gap-2">{panel.actions.map((action, index) => <Button key={index} variant="outline" size="sm" onClick={() => onAction(index, result.rows[0])}>{action.label}</Button>)}</div>}
       </div>}
-      {result && !table && panel.kind !== PanelKind.Kpi && <div style={{ height: `${Math.max(160, panel.height - 120) / 16}rem` }}>
-        <ReportChart panel={panel} dataset={dataset} result={result} className="h-full" onSelectRow={setSelectedRow} onError={setChartError} />
-      </div>}
+      {result && !table && panel.kind !== PanelKind.Kpi && <ReportChart panel={panel} dataset={dataset} result={result} embedded onSelectRow={setSelectedRow} onError={setChartError} />}
       {onAction && !table && panel.kind !== PanelKind.Kpi && panel.actions.length > 0 && !activeRow && result && !error && <p className={uiText.hint}>{t("reports-chart-details-help")}</p>}
       {onAction && !table && panel.kind !== PanelKind.Kpi && activeRow && panel.actions.length > 0 && <div className="flex flex-wrap items-center gap-2 border-t pt-3" aria-label={t("reports-details")}>
         {panel.x_field && <span className="text-sm">{formatted(activeRow, panel.x_field)}</span>}

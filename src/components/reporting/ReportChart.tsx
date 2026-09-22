@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { translateError, useTranslation } from "@/i18n";
-import { buildReportChart, chartRowIndex, defaultChartTheme, type ChartTheme } from "@/lib/reporting/charts";
+import { buildReportChart, chartRowIndex, defaultChartTheme, reportChartMinimumSize, type ChartTheme } from "@/lib/reporting/charts";
 import type { DatasetDefinition, Panel, QueryResult } from "@/lib/reporting/contracts";
 import { cn } from "@/lib/utils";
 
@@ -10,13 +10,15 @@ type Props = {
   dataset: DatasetDefinition;
   result: QueryResult;
   className?: string;
+  embedded?: boolean;
   onSelectRow: (index: number) => void;
   onError: (error: string) => void;
 };
 
-export function ReportChart({ panel, dataset, result, className, onSelectRow, onError }: Props) {
+export function ReportChart({ panel, dataset, result, className, embedded = false, onSelectRow, onError }: Props) {
   const { language } = useTranslation();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
+  const frameRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const paletteRef = useRef<HTMLSpanElement>(null);
   const callbacks = useRef({ onSelectRow, onError });
@@ -24,16 +26,17 @@ export function ReportChart({ panel, dataset, result, className, onSelectRow, on
   const panelKey = JSON.stringify(panel);
 
   useEffect(() => {
+    const host = frameRef.current;
     const container = containerRef.current;
     const palette = paletteRef.current;
-    if (!container || !palette) return;
+    if (!host || !container || !palette) return;
     let disposed = false;
     let instance: import("echarts").ECharts | undefined;
     let frame = 0;
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d");
     const render = () => {
-      if (!instance || disposed || !container.clientWidth || !container.clientHeight) return;
+      if (!instance || disposed || !host.clientWidth) return;
       try {
         const style = getComputedStyle(container);
         const paletteStyle = getComputedStyle(palette);
@@ -47,9 +50,15 @@ export function ReportChart({ panel, dataset, result, className, onSelectRow, on
           background: style.backgroundColor,
         };
         if (context) context.font = `${theme.fontSize}px ${theme.fontFamily}`;
+        const measureText = (text: string) => context?.measureText(text).width ?? text.length * theme.fontSize * 0.6;
+        if (embedded) {
+          const minimum = reportChartMinimumSize(panel, dataset, result, theme.fontSize, measureText);
+          container.style.width = `${Math.max(host.clientWidth, minimum.width)}px`;
+          container.style.height = `${Math.max(minimum.height, (panel.height - 120) * theme.fontSize / 16)}px`;
+        }
         const option = buildReportChart(panel, dataset, result, language, theme, {
           width: container.clientWidth, height: container.clientHeight,
-          measureText: (text) => context?.measureText(text).width ?? text.length * theme.fontSize * 0.6,
+          measureText, embedded,
         });
         instance.resize();
         if (option) instance.setOption(option, { lazyUpdate: true });
@@ -61,7 +70,7 @@ export function ReportChart({ panel, dataset, result, className, onSelectRow, on
       frame = requestAnimationFrame(render);
     };
     const resize = new ResizeObserver(schedule);
-    resize.observe(container);
+    resize.observe(host);
     const themeObserver = new MutationObserver(schedule);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
     document.fonts.addEventListener("loadingdone", schedule);
@@ -83,10 +92,10 @@ export function ReportChart({ panel, dataset, result, className, onSelectRow, on
       document.fonts.removeEventListener("loadingdone", schedule);
       instance?.dispose();
     };
-  }, [panelKey, dataset, result, language, dateOrder]);
+  }, [panelKey, dataset, result, language, dateOrder, embedded]);
 
-  return <div className={cn("relative min-h-0 min-w-0", className)}>
+  return <div ref={frameRef} data-report-chart="" tabIndex={embedded ? 0 : undefined} role={embedded ? "region" : undefined} aria-label={embedded ? panel.title : undefined} className={cn("relative min-h-0 min-w-0", embedded && "overflow-auto focus-visible:outline-2 focus-visible:outline-ring", className)}>
     <span ref={paletteRef} className="pointer-events-none invisible absolute border-border text-muted-foreground" aria-hidden="true" />
-    <div ref={containerRef} className="absolute inset-0 bg-card text-card-foreground" role="img" aria-label={panel.title} />
+    <div ref={containerRef} className={cn("bg-card text-card-foreground", embedded ? "relative min-h-80" : "absolute inset-0")} role="img" aria-label={panel.title} />
   </div>;
 }

@@ -611,6 +611,10 @@ html {
     min-width: min-content;
   }
 
+  .layout-report-panel:has([data-report-chart]) {
+    min-width: min(100%, 32rem);
+  }
+
   .layout-report-panel {
     flex: 1 1 calc(100% * var(--report-span) / 12 - 1rem);
     min-width: min(100%, 24rem);
