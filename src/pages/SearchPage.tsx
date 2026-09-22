@@ -1,3 +1,4 @@
+import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
@@ -222,8 +223,8 @@ export default function SearchPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            <div className="layout-search relative">
+          <Toolbar>
+            <ToolbarField grow className="relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 value={q}
@@ -253,7 +254,7 @@ export default function SearchPage() {
                     }
                   )}
               </p>
-            </div>
+            </ToolbarField>
             <Select
               value={tableFilter}
               onValueChange={(value) => {
@@ -274,7 +275,7 @@ export default function SearchPage() {
             <Button onClick={handleSearch} disabled={loading || !q.trim()} className="w-auto">
               {loading ? tr("msg-searching") : tr("msg-search")}
             </Button>
-          </div>
+          </Toolbar>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="max-w-full break-all">
               {tr("grants-profile-prefix")}

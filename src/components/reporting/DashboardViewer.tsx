@@ -1,3 +1,4 @@
+import { Toolbar } from "@/components/layout/Toolbar";
 import { formatTemporal } from "@/lib/temporal";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -226,15 +227,15 @@ export function DashboardViewer({ asset, refresh, preview = false, initialFilter
     {notice && <p role="status" className={uiText.help}>{notice}</p>}
     {drillHistory.length > 0 && <Button variant="outline" disabled={busy || pending} onClick={() => { const previous = drillHistory[drillHistory.length - 1]; setSelection(previous); setDrillHistory((history) => history.slice(0, -1)); }}><ArrowLeft />{t("reports-back-selection")}</Button>}
     <Card className="py-4"><CardContent className="px-4"><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); apply(); }}>
-      <div className="flex flex-wrap items-end gap-4">
+      <Toolbar>
         {dashboard.period && <ReportPeriodInput key={`period:${filterGeneration}`} period={dashboard.period} filters={draft} periods={periods} loading={periodLoading} error={periodError} disabled={busy}
           onChange={(bindings) => update({ draft: mergeFilters(draft, bindings) })} onValidityChange={setPeriodValid} />}
         {primary.map(renderFilter)}
         {secondary.length > 0 && <Button type="button" variant="outline" aria-expanded={moreFilters} aria-controls="report-more-filters" onClick={() => setMoreFilters(!moreFilters)}><SlidersHorizontal />{t("reports-more-filters", { count: activeSecondary })}</Button>}
         <Button type="submit" disabled={busy || Object.values(invalidFilters).some(Boolean) || !periodValid || !selectionValid(dashboard, draft) || !knownPeriod(draft)}>{t("reports-update-results")}</Button>
         {dashboard.filters.length > 0 && <Button type="button" variant="ghost" disabled={busy} onClick={resetFilters}>{t("reports-reset-filters")}</Button>}
-      </div>
-      <div id="report-more-filters" className={moreFilters ? "flex flex-wrap items-end gap-4 border-t pt-4" : "hidden"}>{secondary.map(renderFilter)}</div>
+      </Toolbar>
+      <Toolbar id="report-more-filters" className={moreFilters ? "border-t pt-4" : "hidden"}>{secondary.map(renderFilter)}</Toolbar>
       {pending && <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-400">{t("reports-unapplied")}</p>}
     </form></CardContent></Card>
     <div className="space-y-2 text-sm" aria-live="polite">

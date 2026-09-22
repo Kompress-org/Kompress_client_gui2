@@ -1,3 +1,4 @@
+import { ToolbarField } from "@/components/layout/Toolbar";
 import { useEffect, useId, useState } from "react";
 import { useTranslation, translateError } from "@/i18n";
 import { Input } from "@/components/ui/input";
@@ -33,7 +34,7 @@ export function ReportFilterInput({ parameter, values, choices = parameter.choic
   const select = parameter.control === FilterControl.Select || parameter.control === FilterControl.Multiselect;
   const selected = values.map((value) => JSON.stringify(value));
   const visible = choices.filter((choice) => choice.label.toLocaleLowerCase(language).includes(search.toLocaleLowerCase(language)) || selected.includes(JSON.stringify(choice.value)));
-  return <div className="min-w-44 space-y-1.5">
+  return <ToolbarField>
     {!select && parameter.control !== FilterControl.Checkbox && <Label htmlFor={id}>{parameter.label}{parameter.required && <span aria-hidden="true"> *</span>}</Label>}
     {select && choices.length > 8 && <Input aria-label={t("reports-search-choices", { filter: parameter.label })} placeholder={t("reports-search-choices", { filter: parameter.label })} value={search} onChange={(event) => setSearch(event.target.value)} disabled={disabled || loading} />}
     {select ? <ChoiceField id={id} label={parameter.label} value={parameter.multiple ? selected : selected[0] ?? ""} multiple={parameter.multiple} emptyLabel={t(loading ? "reports-loading-data" : parameter.required ? "reports-choose-value" : "reports-all-values")} disabled={disabled || loading || !!error} required={parameter.required} onChange={(keys) => onChange(keys.flatMap((key) => {
@@ -51,5 +52,5 @@ export function ReportFilterInput({ parameter, values, choices = parameter.choic
       placeholder={parameter.control === FilterControl.Timestamp ? "2026-09-16T12:00:00+02:00" : undefined}
       onChange={(event) => commit(event.target.value)} />}
     {(inputError || error) && <p id={`${id}-error`} className="text-xs text-destructive" role="alert">{inputError || error}</p>}
-  </div>;
+  </ToolbarField>;
 }

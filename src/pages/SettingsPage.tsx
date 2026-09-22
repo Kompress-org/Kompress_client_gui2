@@ -1,3 +1,4 @@
+import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -486,13 +487,14 @@ export default function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  placeholder={tr("gui-search-themes")}
-                  value={themeSearch}
-                  onChange={(event) => setThemeSearch(event.target.value)}
-                  className="layout-search"
-                />
+              <Toolbar className="items-center">
+                <ToolbarField grow>
+                  <Input
+                    placeholder={tr("gui-search-themes")}
+                    value={themeSearch}
+                    onChange={(event) => setThemeSearch(event.target.value)}
+                  />
+                </ToolbarField>
                 <span className="min-w-0 break-words text-xs text-muted-foreground">
                   {tr("msg-showing")}
                   {filteredCurated.length}
@@ -503,7 +505,7 @@ export default function SettingsPage() {
                   {tr("msg-saved-2")}
                   <span className="break-all font-medium text-foreground">{saved.theme}</span>
                 </span>
-              </div>
+              </Toolbar>
               {themeChanged && (
                 <FeedbackAlert tone="info">
                     {tr("gui-previewing")}

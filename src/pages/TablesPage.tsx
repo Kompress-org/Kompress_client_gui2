@@ -1,3 +1,4 @@
+import { Toolbar, ToolbarField, ToolbarGroup } from "@/components/layout/Toolbar";
 import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
@@ -262,8 +263,8 @@ export default function TablesPage() {
                   : ""}
               </CardDescription>
             </div>
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <div className="flex shrink-0 items-center gap-2">
+            <Toolbar className="flex-1 items-center">
+              <ToolbarGroup>
                 <Switch checked={showSystem} onCheckedChange={updateShowSystem} />
                 <span
                   className="cursor-pointer select-none whitespace-nowrap text-sm text-muted-foreground"
@@ -271,8 +272,8 @@ export default function TablesPage() {
                 >
                   {tr("gui-show-system-tables")}
                 </span>
-              </div>
-              <div className="layout-search relative">
+              </ToolbarGroup>
+              <ToolbarField grow className="relative">
                 <SearchX className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none hidden" />
                 <Input
                   placeholder={tr("gui-filter-tables")}
@@ -280,8 +281,8 @@ export default function TablesPage() {
                   onChange={(e) => setQ(e.target.value)}
                   className="w-full min-w-0"
                 />
-              </div>
-            </div>
+              </ToolbarField>
+            </Toolbar>
           </CardHeader>
           <CardContent>
             {loading ? (
