@@ -429,9 +429,9 @@ export default function PermissionsPage() {
         }}
         label={tr("nav-permissions")}
         sections={[
-          { value: "roles", label: tr("perm-tab-roles"), hidden: !canManageRoles, className: "whitespace-normal" },
-          { value: "users", label: tr("users-heading"), hidden: !canManageUsers, className: "whitespace-normal" },
-          { value: "grants", label: tr("gui-grants"), hidden: !canManageRoles, className: "whitespace-normal" },
+          { value: "roles", label: tr("perm-tab-roles"), hidden: !canManageRoles },
+          { value: "users", label: tr("users-heading"), hidden: !canManageUsers },
+          { value: "grants", label: tr("gui-grants"), hidden: !canManageRoles },
         ]}
       >
 

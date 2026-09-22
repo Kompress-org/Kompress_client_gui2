@@ -41,7 +41,7 @@ export function ThemePreviewCard({
       variant="outline"
       onClick={onSelect}
       className={cn(
-        "h-auto min-w-min flex-[1_1_22rem] items-stretch whitespace-normal rounded-lg p-3 text-left flex flex-col gap-2 hover:border-primary/50 bg-card",
+        "h-auto items-stretch whitespace-normal rounded-lg p-3 text-left flex flex-col gap-2 hover:border-primary/50 bg-card",
         selected && "border-primary ring-1 ring-primary",
         active && "bg-accent"
       )}

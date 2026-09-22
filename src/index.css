@@ -557,6 +557,26 @@ html {
     min-width: 0;
   }
 
+  .layout-options,
+  .layout-previews {
+    display: flex;
+    flex-wrap: wrap;
+    overflow: auto;
+  }
+
+  .layout-options {
+    --layout-min: 16rem;
+  }
+
+  .layout-previews {
+    --layout-min: 22rem;
+  }
+
+  :is(.layout-options, .layout-previews) > * {
+    flex: 1 1 var(--layout-min);
+    min-width: min-content;
+  }
+
   .layout-search {
     flex: 1 1 18rem;
     min-width: min(100%, 18rem);

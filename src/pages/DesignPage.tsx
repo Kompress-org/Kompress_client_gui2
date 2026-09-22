@@ -1833,7 +1833,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             icon: <Columns3 />,
             hidden: profileSettings || !hasColumnSettings,
             disabled: !canManageTables,
-            className: "whitespace-normal",
           },
           {
             value: "physical",
@@ -1841,7 +1840,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             icon: <Columns3 />,
             hidden: profileSettings || !(canReplaceDefinition || canAddColumns),
             disabled: !canManageTables,
-            className: "whitespace-nowrap",
           },
           {
             value: "presentation",
@@ -1849,7 +1847,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             icon: <Wrench />,
             hidden: profileSettings || !hasPresentationSettings,
             disabled: !canManageTables,
-            className: "whitespace-normal",
           },
           {
             value: "data-entry",
@@ -1868,7 +1865,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             icon: <History />,
             hidden: profileSettings,
             disabled: !profileSettings && !canManageTables,
-            className: "whitespace-normal",
           },
           {
             value: "modules",
@@ -1885,7 +1881,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             label: tr("nav-documents"),
             icon: <FileText />,
             hidden: !profileSettings,
-            className: "whitespace-normal",
           },
           {
             value: "danger",
@@ -1893,7 +1888,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             icon: <Trash2 />,
             hidden: !profileSettings && !canDeleteTable,
             disabled: !profileSettings && !canManageTables,
-            className: "whitespace-nowrap px-2.5 text-destructive data-[state=active]:text-primary-foreground",
+            className: "px-2.5 text-destructive data-[state=active]:text-primary-foreground",
           },
         ]}
       >

@@ -513,7 +513,7 @@ export default function SettingsPage() {
                     .
                   </FeedbackAlert>
               )}
-              <div className="flex flex-wrap gap-3 overflow-x-auto p-1">
+              <div className="layout-previews gap-3 p-1">
                 {filteredCurated.map((theme) => (
                   <ThemePreviewCard
                     key={theme.id}
@@ -546,7 +546,7 @@ export default function SettingsPage() {
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {tr("gui-all-themes")}
                   </div>
-                  <div className="flex max-h-[20rem] flex-wrap gap-2 overflow-auto p-1">
+                  <div className="layout-options max-h-[20rem] gap-2 p-1">
                     {filteredExtra.map((id) => (
                       <Button
                         type="button"
@@ -554,7 +554,7 @@ export default function SettingsPage() {
                         size="xs"
                         key={id}
                         onClick={() => previewTheme(id)}
-                        className={`h-auto min-w-max flex-[1_1_16rem] justify-start px-2 py-1.5 font-mono ${saved.theme === id ? "border-primary" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-primary" : ""}`}
+                        className={`h-auto justify-start px-2 py-1.5 font-mono ${saved.theme === id ? "border-primary" : ""} ${draft.theme === id ? "bg-accent ring-1 ring-primary" : ""}`}
                         title={tr("theme-preview", { theme: id })}
                       >
                         {id}

@@ -37,10 +37,10 @@ export function SectionSwitcher<T extends string>({
   };
 
   return (
-    <Tabs value={value} onValueChange={switchTo} className={className}>
+    <Tabs value={value} onValueChange={switchTo} className={cn("min-w-0", className)}>
       <TabsList
         aria-label={label}
-        className={cn("flex w-full min-w-0 flex-nowrap justify-start overflow-x-auto", listClassName)}
+        className={cn("flex w-fit min-w-0 max-w-full flex-wrap justify-start gap-1 group-data-[orientation=horizontal]/tabs:h-auto group-data-[orientation=horizontal]/tabs:min-h-9", listClassName)}
       >
         {sections.map((section) => {
           if (section.hidden) return null;
@@ -50,7 +50,7 @@ export function SectionSwitcher<T extends string>({
               key={section.value}
               value={section.value}
               disabled={section.disabled}
-              className={section.className}
+              className={cn("h-auto min-h-7 whitespace-nowrap", section.className)}
             >
               {section.icon}
               {section.label}

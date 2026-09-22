@@ -226,9 +226,9 @@ export default function ValidationPage() {
         onSwitch={setTab}
         label={tr("nav-validations")}
         sections={[
-          { value: "field", label: tr("gui-field-validation"), className: "min-w-0 flex-1 whitespace-normal sm:flex-none" },
-          { value: "rule", label: tr("gui-reusable-rule"), className: "min-w-0 flex-1 whitespace-normal sm:flex-none" },
-          { value: "set", label: tr("gui-validation-set"), className: "min-w-0 flex-1 whitespace-normal sm:flex-none" },
+          { value: "field", label: tr("gui-field-validation") },
+          { value: "rule", label: tr("gui-reusable-rule") },
+          { value: "set", label: tr("gui-validation-set") },
         ]}
       >
 
