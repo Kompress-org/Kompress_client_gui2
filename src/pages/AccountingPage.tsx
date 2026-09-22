@@ -73,17 +73,14 @@ export default function AccountingPage() {
   const auth = useAuth();
   const ws = useWorkspace();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const readableProfiles = useMemo(() => ws.profiles.filter((candidate) => canReadJournal(auth.permissions, candidate)), [auth.permissions, ws.profiles]);
-  const profile = [params.get("profile"), ws.selectedProfile, ws.selectedProfileForTable, readableProfiles[0]].find((candidate): candidate is string => !!candidate && readableProfiles.includes(candidate)) ?? "";
+  const requestedProfile = params.get("profile") || ws.selectedProfile;
+  const profile = readableProfiles.includes(requestedProfile) ? requestedProfile : "";
   if (!profile) return <Alert><LockKeyhole className="h-4 w-4" /><AlertTitle>{t("accounting-no-access-title")}</AlertTitle><AlertDescription>{t("accounting-no-access-description")}</AlertDescription></Alert>;
-  return <AccountingWorkspace key={profile} profile={profile} readableProfiles={readableProfiles} onProfile={(next) => {
-    ws.setSelectedProfile(next);
-    navigate(accountingLocation(next, "", accountingView(params.get("view")) === "reports" ? "reports" : "balances"));
-  }} />;
+  return <AccountingWorkspace key={profile} profile={profile} readableProfiles={readableProfiles} />;
 }
 
-function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile: string; readableProfiles: string[]; onProfile: (profile: string) => void }) {
+function AccountingWorkspace({ profile, readableProfiles }: { profile: string; readableProfiles: string[] }) {
   const { t, language } = useTranslation();
   const auth = useAuth();
   const ws = useWorkspace();
@@ -283,7 +280,7 @@ function AccountingWorkspace({ profile, readableProfiles, onProfile }: { profile
         title={t("accounting-title")}
         description={t("accounting-workspace-help")}
       />
-      <Toolbar><ToolbarField><Label htmlFor="accounting-profile">{t("accounting-profile")}</Label><Select value={profile} onValueChange={onProfile} disabled={busy}><SelectTrigger id="accounting-profile"><SelectValue /></SelectTrigger><SelectContent>{readableProfiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent></Select></ToolbarField><RefreshButton label={t("common-refresh")} loading={loading || busy} onRefresh={() => setRevision((value) => value + 1)} /></Toolbar>
+      <RefreshButton label={t("common-refresh")} loading={loading || busy} onRefresh={() => setRevision((value) => value + 1)} />
     </div>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {notice && <FeedbackAlert tone="success" icon={false} descriptionClassName="flex items-center justify-between gap-2">{notice}<Button variant="ghost" size="xs" onClick={() => setNotice("")}>{t("common-dismiss")}</Button></FeedbackAlert>}

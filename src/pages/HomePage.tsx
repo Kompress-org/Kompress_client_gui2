@@ -5,8 +5,6 @@ import { api } from "@/api/tauri";
 import { useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
@@ -167,29 +165,6 @@ export default function HomePage() {
             </div>
           ) : (
             <>
-              <div className="space-y-2 max-w-sm">
-                <Label htmlFor="home-profile">{tr("analytics-profile")}</Label>
-                <Select value={ws.selectedProfile} onValueChange={(v) => ws.setSelectedProfile(v)}>
-                  <SelectTrigger id="home-profile" className="w-full min-w-0">
-                    <SelectValue placeholder={tr("gui-choose-a-workspace")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {profileOptions.map((p) => (
-                      <SelectItem key={p} value={p}>
-                        {p === sharedProfile ? tr("admin-global-label") : p}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {ws.selectedProfile && (
-                  <p className={uiText.hint}>
-                    {tr("gui-selected")} {" "}
-                    <span className="font-medium text-foreground">
-                      {ws.selectedProfile === sharedProfile ? tr("admin-global-label") : ws.selectedProfile}
-                    </span>
-                  </p>
-                )}
-              </div>
               <div className="flex flex-wrap gap-2">
                 <Button
                   disabled={!ws.selectedProfile}

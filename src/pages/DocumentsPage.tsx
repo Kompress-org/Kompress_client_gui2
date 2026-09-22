@@ -16,7 +16,6 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { Files, FileText, Download, Eye, SearchX, ChevronLeft, ChevronRight, FileDown, Save, ExternalLink } from "lucide-react";
@@ -40,11 +39,8 @@ export default function DocumentsPage() {
   const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedDocumentId = searchParams.get("document") ?? "";
-  const workspaceProfile = ws.selectedProfileForTable || ws.selectedProfile;
-  const workspaceTable = ws.selectedTable;
-  const [profile, setProfile] = useState(workspaceProfile);
-  const [table, setTable] = useState(workspaceTable);
-  const [availableTables, setAvailableTables] = useState<string[]>([]);
+  const profile = ws.selectedProfileForTable || ws.selectedProfile;
+  const table = ws.selectedTable;
   const [scope, setScope] = useState<"table" | "profile">(table ? "table" : "profile");
   const [docs, setDocs] = useState<DocumentSnapshot[]>([]);
   const [filter, setFilter] = useState("");
@@ -64,11 +60,6 @@ export default function DocumentsPage() {
   const [compilerVersion, setCompilerVersion] = useState("");
   const [compilerMismatch, setCompilerMismatch] = useState("");
   const loadRequest = useRef(0);
-  const catalogRequest = useRef(0);
-  const availableProfiles = useMemo(
-    () => Array.from(new Set([profile, workspaceProfile, ...ws.profiles].filter(Boolean))).sort(),
-    [profile, workspaceProfile, ws.profiles],
-  );
   const invoiceReviewData = useMemo(() => {
     try {
       const data = JSON.parse(content);
@@ -110,62 +101,15 @@ export default function DocumentsPage() {
   }
 
   useEffect(() => {
-    if (ws.profiles.length === 0) {
-      void api.listProfiles().then((profiles) => ws.setProfiles(profiles)).catch(() => undefined);
-    }
-    // The workspace selection supplies defaults; Documents owns its explicit filters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (!profile && availableProfiles[0]) setProfile(availableProfiles[0]);
-  }, [availableProfiles, profile]);
-
-  useEffect(() => {
-    const request = ++catalogRequest.current;
     clearDocumentSelection();
-    if (!profile) { setAvailableTables([]); setTable(""); setDocs([]); return; }
-    void api.getTableCatalog(profile).then((catalog: any) => {
-      if (request !== catalogRequest.current) return;
-      const tableNames = Array.from(new Set<string>((catalog?.tables ?? []).map((candidate: any) => String(candidate.name ?? "")).filter(Boolean))).sort();
-      const nextTable = tableNames.includes(table)
-        ? table
-        : profile === workspaceProfile && tableNames.includes(workspaceTable) ? workspaceTable : tableNames[0] ?? "";
-      const nextScope = nextTable ? "table" : "profile";
-      setAvailableTables(tableNames);
-      setTable(nextTable);
-      setScope(nextScope);
-      void load(nextScope, profile, nextTable);
-    }).catch((cause: any) => {
-      if (request !== catalogRequest.current) return;
-      setAvailableTables([]);
-      setTable("");
-      setScope("profile");
-      setBusy(false);
-      setError(translateError(cause));
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile]);
-
-  async function selectProfile(value: string) {
-    if (value === profile || !await confirmDiscardUnsavedChanges(content !== savedContent)) return;
-    loadRequest.current += 1;
-    setProfile(value);
-    setTable("");
-    setAvailableTables([]);
-    setScope("profile");
     setDocs([]);
     setBusy(false);
-    clearDocumentSelection();
-  }
-
-  async function selectTable(value: string) {
-    if (value === table || !await confirmDiscardUnsavedChanges(content !== savedContent)) return;
-    setTable(value);
-    setScope("table");
-    clearDocumentSelection();
-    void load("table", profile, value);
-  }
+    setError("");
+    const nextScope = table ? "table" : "profile";
+    setScope(nextScope);
+    if (profile) void load(nextScope, profile, table);
+    return () => { loadRequest.current += 1; };
+  }, [profile, table]);
 
   useEffect(() => {
     if (!profile || !requestedDocumentId) return;
@@ -312,40 +256,6 @@ export default function DocumentsPage() {
           <RefreshButton label={tr("gui-refresh")} loading={busy} onRefresh={load} />
         </div>
       </div>
-      <Card>
-        <CardContent className="layout-fields grid gap-3 pt-6">
-          <div className="space-y-1.5">
-            <Label htmlFor="documents-profile">{tr("documents-profile")}</Label>
-            <Select value={profile} onValueChange={selectProfile} disabled={availableProfiles.length === 0}>
-              <SelectTrigger id="documents-profile">
-                <SelectValue placeholder={tr("documents-profile-placeholder")} />
-              </SelectTrigger>
-              <SelectContent>
-                {availableProfiles.map((candidate) => (
-                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="documents-table">{tr("documents-table")}</Label>
-            <Select
-              value={table}
-              onValueChange={selectTable}
-              disabled={!profile || availableTables.length === 0}
-            >
-              <SelectTrigger id="documents-table">
-                <SelectValue placeholder={tr("documents-table-placeholder")} />
-              </SelectTrigger>
-              <SelectContent>
-                {availableTables.map((candidate) => (
-                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}

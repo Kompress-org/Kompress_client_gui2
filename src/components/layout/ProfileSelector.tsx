@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from "react-router-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/tauri";
@@ -8,6 +9,8 @@ import { useWorkspace } from "@/stores/app";
 
 export function ProfileSelector() {
   const { t } = useTranslation();
+  const location = useLocation();
+  const navigate = useNavigate();
   const profiles = useWorkspace((state) => state.profiles);
   const selectedProfile = useWorkspace((state) => state.selectedProfile);
   const [sharedProfile, setSharedProfile] = useState("");
@@ -42,7 +45,11 @@ export function ProfileSelector() {
       onOpenChange={(open) => { if (open) void loadProfiles(); }}
       onValueChange={async (profile) => {
         if (profile === selectedProfile || !await confirmDiscardUnsavedChanges()) return;
-        useWorkspace.getState().setSelectedProfile(profile);
+        const workspace = useWorkspace.getState();
+        workspace.setSelectedProfile(profile);
+        workspace.setSelectedTable("", "");
+        if (location.pathname === "/accounting") navigate("/accounting");
+        if (location.pathname === "/analytics") navigate("/analytics");
       }}
     >
       <SelectTrigger

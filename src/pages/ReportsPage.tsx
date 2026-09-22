@@ -6,7 +6,6 @@ import { ArrowLeft, BarChart3, Eye, FileInput, MoreHorizontal, Pencil, Search, S
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { useTranslation, translateError } from "@/i18n";
-import { ChoiceField, ChoiceOption } from "@/components/reporting/EditorFields";
 import { TabsContent } from "@/components/ui/tabs";
 import { open as openFile, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
@@ -63,7 +62,6 @@ export default function ReportsPage() {
 
 function ReportWorkspace({ profile, scope }: { profile: string; scope: string }) {
   const { t } = useTranslation();
-  const profiles = useWorkspace((state) => state.profiles);
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -193,9 +191,6 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
         description={current?.summary.description ?? t("reports-navigation-intro")}
       />
       <div className="flex flex-wrap items-end gap-2">
-        <ChoiceField className="w-full sm:w-60" label={t("reports-profile")} value={profile} disabled={working} onChange={async ([value]) => { if (await leaveDesigner()) { setParams({}); useWorkspace.getState().setSelectedProfile(value); } }}>
-          <ChoiceOption value="">{t("reports-choose-profile")}</ChoiceOption>{profiles.map((profile) => <ChoiceOption key={profile} value={profile}>{profile}</ChoiceOption>)}
-        </ChoiceField>
         {reportId && parent && typeof parent.title === "string" && <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft />{t("reports-back-report", { report: parent.title })}</Button>}
         {reportId && <Button variant="ghost" onClick={async () => { if (await leaveDesigner()) { setParams({}); setLibraryRefresh((value) => value + 1); } }}>{t("reports-back-library")}</Button>}
         {!tool && (current

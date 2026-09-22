@@ -23,7 +23,7 @@ export default function ValidationPage() {
   const [tables, setTables] = useState<string[]>([]);
   const [rules, setRuleOptions] = useState<string[]>([]);
   const [sets, setSets] = useState<string[]>([]);
-  const [selectedTable, setSelectedTable] = useState(ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "");
+  const selectedTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
   const [dataKey, setDataKey] = useState("");
   const [applySetName, setApplySetName] = useState("");
   const [ruleName, setRuleName] = useState("");
@@ -52,13 +52,6 @@ export default function ValidationPage() {
 
   useEffect(() => { loadBuilder(); }, []);
 
-  useEffect(() => {
-    if (ws.selectedTable) {
-      const cur = `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}`;
-      if (cur.includes(".") && tables.includes(cur) && cur !== selectedTable) setSelectedTable(cur);
-    }
-  }, [ws.selectedTable, ws.selectedProfileForTable, ws.selectedProfile, tables, selectedTable]);
-
   async function loadBuilder() {
     setBusy(true);
     try {
@@ -83,7 +76,6 @@ export default function ValidationPage() {
       }
       tableList.sort();
       setTables(Array.from(new Set(tableList)));
-      setSelectedTable((current) => tableList.includes(current) ? current : tableList[0] || "");
       setRuleOptions(ruleNames);
       setSets(setNames);
     } catch (e: any) { setError(translateError(e)); } finally { setBusy(false); }
@@ -236,16 +228,6 @@ export default function ValidationPage() {
           <Card>
             <CardContent className="pt-4 space-y-3">
               <div className="flex flex-wrap gap-2">
-                <Select value={selectedTable} onValueChange={setSelectedTable}>
-                  <SelectTrigger className="w-full min-w-0 flex-1 sm:min-w-60">
-                    <SelectValue placeholder={tr("gui-profile-table")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {tables.map((t) => (
-                      <SelectItem key={t} value={t}>{t}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
                 <Input
                   value={dataKey}
                   onChange={(e) => setDataKey(e.target.value)}

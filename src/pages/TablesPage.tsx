@@ -13,9 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { Table2, Database, SearchX, Eye, ExternalLink, Settings2 } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
@@ -185,7 +183,6 @@ export default function TablesPage() {
   });
 
   const emptyProfiles = !ws.selectedProfile;
-  const profileOptions = [...new Set([sharedProfile, ...ws.profiles].filter(Boolean))];
   const selectedProfileLabel = ws.selectedProfile === sharedProfile ? tr("admin-global-label") : ws.selectedProfile || "—";
 
   return (
@@ -206,21 +203,6 @@ export default function TablesPage() {
           }
         />
         <div className="ml-0 flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
-          <div className="w-full sm:w-48">
-            <Label className="sr-only">{tr("analytics-profile")}</Label>
-            <Select value={ws.selectedProfile} onValueChange={(v) => ws.setSelectedProfile(v)}>
-              <SelectTrigger className="w-full min-w-0">
-                <SelectValue placeholder={tr("gui-choose-profile")} />
-              </SelectTrigger>
-              <SelectContent>
-                {profileOptions.map((p) => (
-                  <SelectItem key={p} value={p}>
-                    {p === sharedProfile ? tr("admin-global-label") : p}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
           <RefreshButton label={tr("gui-refresh")} loading={loading} disabled={emptyProfiles} onRefresh={load} />
         </div>
       </div>
@@ -231,7 +213,7 @@ export default function TablesPage() {
             <Database className="mx-auto h-8 w-8 text-muted-foreground" />
             <p className="text-sm font-medium">{tr("gui-no-workspace-selected")}</p>
             <p className={uiText.hint}>
-              {tr("gui-choose-a-profile-on-home-or-create-one-in-design")}
+              {tr("gui-choose-profile")}
             </p>
             <Button
               size="sm"

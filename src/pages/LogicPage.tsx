@@ -77,11 +77,7 @@ export default function LogicPage() {
   const auth = useAuth();
   const scope = JSON.stringify([auth.serverId, auth.username]);
   const saved = useLogicDrafts((state) => state.scopes[scope]);
-  const selectedTable = saved?.selectedTable ?? (ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "");
-  const setSelectedTable = (value: SetStateAction<string>) => {
-    const current = useLogicDrafts.getState().scopes[scope]?.selectedTable ?? selectedTable;
-    useLogicDrafts.getState().selectTable(scope, typeof value === "function" ? value(current) : value);
-  };
+  const selectedTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
   const { targetColumn, script, description, editingScriptId } = saved?.drafts[selectedTable] ?? logicDraft(scope, selectedTable);
   function setField<K extends keyof LogicDraft>(key: K, value: SetStateAction<LogicDraft[K]>) {
     useLogicDrafts.getState().updateDraft(scope, selectedTable, (draft) => ({
@@ -159,8 +155,6 @@ export default function LogicPage() {
       }
       const sorted = Array.from(new Set(list)).sort();
       setTables(sorted);
-      const workspaceTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
-      setSelectedTable((current) => sorted.includes(current) ? current : (workspaceTable && sorted.includes(workspaceTable) ? workspaceTable : sorted[0] || ""));
     }).catch(() => {});
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -301,33 +295,7 @@ export default function LogicPage() {
         </Alert>
       )}
 
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <CardTitle className="text-base">{tr("gui-select-table")}</CardTitle>
-            <RefreshButton
-              className="ml-auto"
-              label={tr("gui-refresh-table")}
-              loading={scriptsBusy || columnsBusy || busy}
-              onRefresh={() => Promise.all([loadMetadata(selectedTable), loadScripts(selectedTable)])}
-            />
-          </div>
-          <CardDescription>{tr("gui-table-logic-is-per-table-pick-a-non-system-table")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Label htmlFor="logic-table" className="sr-only">{tr("td-col-table")}</Label>
-          <Select value={selectedTable} onValueChange={setSelectedTable} disabled={busy}>
-            <SelectTrigger id="logic-table" className="w-full">
-              <SelectValue placeholder={tr("gui-profile-table")} />
-            </SelectTrigger>
-            <SelectContent>
-              {tables.map((table) => (
-                <SelectItem key={table} value={table}>{table}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </CardContent>
-      </Card>
+      <RefreshButton label={tr("gui-refresh-table")} loading={scriptsBusy || columnsBusy || busy} onRefresh={() => Promise.all([loadMetadata(selectedTable), loadScripts(selectedTable)])} />
 
       <Card>
         <CardHeader>

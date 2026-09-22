@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api/tauri";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,7 +12,7 @@ type TableOption = { value: string; name: string; profile: string };
 
 export function TableSelector() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const location = useLocation();
   const profile = useWorkspace((state) => state.selectedProfile);
   const selectedTable = useWorkspace((state) => state.selectedTable);
   const selectedProfile = useWorkspace((state) => state.selectedProfileForTable);
@@ -62,9 +62,8 @@ export function TableSelector() {
       if (!await confirmDiscardUnsavedChanges() || useWorkspace.getState().selectedProfile !== profile) return;
       const workspace = useWorkspace.getState();
       workspace.setSelectedTable(table?.name ?? "", table?.profile ?? "");
-      if (table) {
+      if (table && location.pathname === "/record") {
         workspace.openRecordBuffer(table.profile, table.name);
-        navigate("/record");
       }
     }}
   >

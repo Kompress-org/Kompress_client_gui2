@@ -146,7 +146,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
   const [columns, setColumns] = useState<DetailColumn[]>([]);
-  const [availableTables, setAvailableTables] = useState<string[]>([]);
   const [columnTypes, setColumnTypes] = useState<string[]>([]);
   const [columnTypeMeta, setColumnTypeMeta] = useState<Record<string, any>>({});
   const [columnTypeGroups, setColumnTypeGroups] = useState<Record<string, string[]>>({});
@@ -376,32 +375,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   );
   const isInvoiceTemplateEnabled = (name: string) => enabledTemplateNames.has(name.trim().toLocaleLowerCase());
 
-  function selectDocumentProfile(nextProfile: string) {
-    if (nextProfile === profile) return;
-    setError("");
-    setOk("");
-    ws.setSelectedProfile(nextProfile);
-    ws.setSelectedTable("", "");
-  }
-
-  async function selectDesignProfile(nextProfile: string) {
-    if (nextProfile === profile || !await confirmDiscardUnsavedChanges(tab === "data-entry" || tab === "modules" || tab === "profile" ? undefined : designSelectionDirty)) return;
-    setError("");
-    setOk("");
-    setAvailableTables([]);
-    setCopyAvailableTables([]);
-    setCopyDependencies({});
-    ws.setSelectedProfile(nextProfile);
-    ws.setSelectedTable("", "");
-  }
-
-  async function selectDesignTable(nextTable: string) {
-    if (nextTable === table || !await confirmDiscardUnsavedChanges(tab === "data-entry" ? undefined : designSelectionDirty)) return;
-    setError("");
-    setOk("");
-    ws.setSelectedTable(nextTable, profile);
-  }
-
   function clearTemplatePreview() {
     setTemplatePreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
     setTemplatePreviewCompiler("");
@@ -568,7 +541,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     const request = ++loadRequest.current;
     setFeatureTable(null);
     if (!profile) {
-      setAvailableTables([]);
       setExistingProjectionLinks([]);
       setProjectionSourceTables([]);
       setCopyAvailableTables([]);
@@ -613,7 +585,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setColumnTypeMeta(typeMeta);
       setColumnTypeGroups(typeGroups);
       setCurrencyCodes((types.currency_codes ?? types.currencyCodes ?? []).map(String));
-      setAvailableTables(Array.from(new Set<string>((details.tables ?? []).map((candidate: any) => String(candidate.name)))).sort());
       const copyableTables = Array.from(new Set<string>((details.tables ?? [])
         .filter((candidate: any) => parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) === ManagedTableKind.Dynamic && !candidate.global && (candidate.profile_name ?? candidate.profileName ?? profile) === profile)
         .map((candidate: any) => String(candidate.name)))).sort();
@@ -1732,7 +1703,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   );
 
   return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden" data-dirty={physicalDirty ? "true" : undefined}>
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden" data-dirty={designSelectionDirty ? "true" : undefined}>
       <PageHeader
         title={tr(profileSettings ? "nav-profile-settings" : "nav-design")}
         descriptionClassName={profileSettings || !table ? uiText.help : "flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground"}
@@ -1758,50 +1729,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           )
         }
       />
-      <Card>
-        <CardHeader>
-          <CardTitle>{tr(profileSettings ? "design-profile" : "design-table-selection-heading")}</CardTitle>
-          <CardDescription>{tr(profileSettings ? "profile-settings-description" : "design-table-selection-description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="layout-fields grid gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="design-profile">{tr("design-profile")}</Label>
-            <Select
-              value={profile}
-              onValueChange={selectDesignProfile}
-              disabled={busy || availableProfiles.length === 0}
-            >
-              <SelectTrigger id="design-profile">
-                <SelectValue placeholder={tr("gui-choose-profile")} />
-              </SelectTrigger>
-              <SelectContent>
-                {availableProfiles.map((candidate) => (
-                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {!profileSettings && (
-          <div className="space-y-1.5">
-            <Label htmlFor="design-table">{tr("design-table")}</Label>
-            <Select
-              value={table}
-              onValueChange={selectDesignTable}
-              disabled={busy || !profile || availableTables.length === 0}
-            >
-              <SelectTrigger id="design-table">
-                <SelectValue placeholder={tr("design-table-placeholder")} />
-              </SelectTrigger>
-              <SelectContent>
-                {availableTables.map((candidate) => (
-                  <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          )}
-        </CardContent>
-      </Card>
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
@@ -2832,19 +2759,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   <CardDescription>
                     {tr("gui-generates-a-table-family-from-a-typst-invoice-template-")}
                   </CardDescription>
-                </div>
-                <div className="w-full space-y-1 sm:w-56">
-                  <Label>{tr("analytics-profile")}</Label>
-                  <Select value={profile} onValueChange={selectDocumentProfile} disabled={busy}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder={tr("gui-choose-profile")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Array.from(new Set([profile, ...ws.profiles].filter(Boolean))).map((candidate) => (
-                        <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
                 </div>
               </div>
             </CardHeader>

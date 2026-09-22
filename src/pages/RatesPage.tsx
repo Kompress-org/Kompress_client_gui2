@@ -77,7 +77,7 @@ function observationsLabel(inserted?: number | null, total?: number | null): str
 
 export default function RatesPage() {
   const ws = useWorkspace();
-  const [profile, setProfile] = useState(ws.selectedProfile || ws.selectedProfileForTable || "");
+  const profile = ws.selectedProfile;
   const auth = useAuth();
   const modules = useModuleConfiguration(moduleScope(profile));
   const moduleBlocked = moduleUnavailable(modules, EXCHANGE_RATES_MODULE);
@@ -219,14 +219,9 @@ export default function RatesPage() {
     setBusy(false);
     if (profile && !moduleBlocked) void load();
   }, [profile, moduleBlocked, modules.revision]);
-  useEffect(() => { if (ws.selectedProfile && !profile) setProfile(ws.selectedProfile); }, [ws.selectedProfile]);
 
   if (moduleBlocked) return <div className="space-y-4">
     <PageHeader title={tr("admin-exchange-rates")} />
-    <Select value={profile} onValueChange={setProfile}>
-      <SelectTrigger className="w-full sm:w-56"><SelectValue placeholder={tr("analytics-profile")} /></SelectTrigger>
-      <SelectContent>{ws.profiles.map((candidate) => <SelectItem key={candidate} value={candidate}>{candidate}</SelectItem>)}</SelectContent>
-    </Select>
     <ModuleNotice state={modules} module={EXCHANGE_RATES_MODULE} />
   </div>;
 
@@ -314,16 +309,6 @@ export default function RatesPage() {
           <div className="flex flex-wrap items-start gap-2 sm:items-center">
             <CardTitle>{tr("gui-profile-currencies")}</CardTitle>
             <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
-              <Select value={profile} onValueChange={setProfile}>
-                <SelectTrigger className="w-full sm:w-[200px]">
-                  <SelectValue placeholder={tr("analytics-profile")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {ws.profiles.map((p) => (
-                    <SelectItem key={p} value={p}>{p}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
               <RefreshButton label={tr("msg-refresh")} loading={busy} onRefresh={load} />
             </div>
           </div>
