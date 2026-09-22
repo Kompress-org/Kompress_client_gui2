@@ -492,7 +492,10 @@ export default function SettingsPage() {
                   <Input
                     placeholder={tr("gui-search-themes")}
                     value={themeSearch}
-                    onChange={(event) => setThemeSearch(event.target.value)}
+                    onChange={(event) => {
+                      setThemeSearch(event.target.value);
+                      if (event.target.value.trim()) setShowAllThemes(true);
+                    }}
                   />
                 </ToolbarField>
                 <span className="min-w-0 break-words text-xs text-muted-foreground">
