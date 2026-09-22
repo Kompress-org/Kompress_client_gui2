@@ -97,6 +97,7 @@
               echo "yarn tauri build --bundles appimage"
             '';
           } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            "CARGO_TARGET_${pkgs.lib.toUpper (builtins.replaceStrings [ "-" ] [ "_" ] pkgs.stdenv.hostPlatform.rust.rustcTarget)}_LINKER" = "${pkgs.llvmPackages.clang}/bin/clang";
             LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath tauriLibraries;
           });
         }
