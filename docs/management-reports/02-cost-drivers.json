@@ -322,14 +322,6 @@
           "description": "Largest 15 net expense accounts. Negative amounts are retained; top lists are not a whole-company total.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false,
           "orientation": "Horizontal"
@@ -346,14 +338,6 @@
           "description": "Top 10 expense accounts over the selected period. Investigate one-off postings and seasonal effects.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false,
           "series_field": "account"
@@ -370,14 +354,6 @@
           "description": "Expense postings carrying a Firma link. Not purchase orders, cash paid, or a complete supplier-spend ledger.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false,
           "orientation": "Horizontal"
@@ -394,14 +370,6 @@
           "description": "Top 15 centres, including unassigned costs. Allocation quality should be reviewed before setting targets.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false,
           "orientation": "Horizontal"
@@ -418,14 +386,6 @@
           "description": "Absolute change in EUR. The first month is blank; missing months are skipped, so this is not always a one-month comparison.",
           "width": 12,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false
         },
@@ -439,14 +399,6 @@
           "description": "Review pricing, recurring contracts, posting corrections and allocation with the responsible manager.",
           "width": 12,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false,
           "table_fields": [
@@ -465,14 +417,6 @@
           "description": "Start supplier discussions only after reconciling the underlying invoices and partner attribution.",
           "width": 12,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false,
           "table_fields": [

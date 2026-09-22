@@ -185,14 +185,6 @@
           "description": "Sum of Hodnota for positive-stock cards with a nonnegative recorded value. Missing values remain excluded.",
           "width": 4,
           "height": 200,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false
         },
@@ -208,14 +200,6 @@
           "description": "Count of cards with a positive quantity, not units across different products.",
           "width": 4,
           "height": 200,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false
         },
@@ -231,14 +215,6 @@
           "description": "Reconcile movement timing and quantities before replenishment decisions.",
           "width": 4,
           "height": 200,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false
         },
@@ -254,14 +230,6 @@
           "description": "Top 8 suppliers plus Other: all valued positive stock is included. Supplier IDs keep names distinct.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": true
         },
@@ -277,14 +245,6 @@
           "description": "Top 20 warehouses. Current card quantities; not historical stock balances.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false,
           "orientation": "Horizontal"
@@ -301,14 +261,6 @@
           "description": "Top 20 cards only. Review minimum order quantities and replenishment policies; this does not prove excess stock.",
           "width": 12,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": true
         },
@@ -322,14 +274,6 @@
           "description": "Quantities use each card’s own unit. Stock value comes directly from Hodnota; purchase price is shown only as context.",
           "width": 12,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false,
           "table_fields": [
@@ -351,14 +295,6 @@
           "description": "Resolve missing or invalid Hodnota values and quantities before interpreting supplier shares. Current card values do not represent a historical balance.",
           "width": 12,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false,
           "table_fields": [

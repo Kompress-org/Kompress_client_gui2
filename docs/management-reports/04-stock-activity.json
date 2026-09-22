@@ -206,14 +206,6 @@
           "description": "Recency is measured from the latest movement date in this profile, not today. Current stock value is not a historical balance.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false,
           "orientation": "Horizontal"
@@ -230,14 +222,6 @@
           "description": "No movement history is shown separately: it does not prove dead stock.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false,
           "orientation": "Horizontal"
@@ -256,14 +240,6 @@
           "description": "Counts of records by quantity sign. Sign conventions are not assumed to mean purchases or sales.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false,
           "stacked": true
@@ -280,14 +256,6 @@
           "description": "Top 10 linked warehouses by movement-row count. This is a workload proxy, not units moved or labour hours.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false,
           "series_field": "warehouse"
@@ -302,14 +270,6 @@
           "description": "Top 30 positive-stock cards outside the recent group, ordered by recorded value. Confirm history completeness, demand and expiry before action.",
           "width": 12,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false,
           "table_fields": [
@@ -332,14 +292,6 @@
           "description": "All recorded movement dates. An old latest date indicates an old dataset, not inactivity since that date.",
           "width": 12,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false,
           "table_fields": [
@@ -358,14 +310,6 @@
           "description": "Missing links and dates reduce recency and workload coverage. Fix these before comparing operational performance.",
           "width": 12,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false,
           "table_fields": [

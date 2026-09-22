@@ -349,14 +349,6 @@
           "description": "Class V: credit minus debit. Includes all V accounts, not only sales.",
           "width": 4,
           "height": 200,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false
         },
@@ -372,14 +364,6 @@
           "description": "Class N: debit minus credit. Corrections remain signed.",
           "width": 4,
           "height": 200,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false
         },
@@ -395,14 +379,6 @@
           "description": "Revenue minus expenses. Not EBITDA, cash flow, or a statutory statement.",
           "width": 4,
           "height": 200,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false
         },
@@ -419,14 +395,6 @@
           "description": "Compare each month. Missing months have no postings; they are not filled with estimated values.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false
         },
@@ -442,14 +410,6 @@
           "description": "Running total within the chosen date range; starts at zero before its first posting.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false
         },
@@ -465,14 +425,6 @@
           "description": "Lowest 20 net results. Shared costs and incomplete centre allocation can distort comparisons.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false,
           "orientation": "Horizontal"
@@ -489,14 +441,6 @@
           "description": "Check missing classifications first. No imported data means these counts are zero and financial KPIs are blank.",
           "width": 6,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": true,
           "show_labels": false,
           "orientation": "Horizontal"
@@ -511,14 +455,6 @@
           "description": "Use this table to reconcile chart totals to dated source postings before a CEO presentation.",
           "width": 12,
           "height": 400,
-          "colors": [
-            "#2563eb",
-            "#0d9488",
-            "#f59e0b",
-            "#e11d48",
-            "#7c3aed",
-            "#0891b2"
-          ],
           "show_legend": false,
           "show_labels": false,
           "table_fields": [
