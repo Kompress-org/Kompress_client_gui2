@@ -180,7 +180,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     if (tool === "design" && value !== "design") setTemporary(null);
     if (value === "library") { setParams({}); setLibraryRefresh((value) => value + 1); }
     else if (value === "view" && reportId) setParams({ report: reportId });
-    else if (value === "design" || value === "import" || value === "sql") setParams(value === "design" && current ? { tool: value, edit: current.summary.id } : { tool: value });
+    else if (value === "design" || value === "import" || value === "sql") setParams(value === "design" && current ? { tool: value, edit: current.summary.id, report: current.summary.id } : { tool: value });
     setError("");
   };
   const parent = location.state?.reportParent;
@@ -195,7 +195,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
         {reportId && parent && typeof parent.title === "string" && <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft />{t("reports-back-report", { report: parent.title })}</Button>}
         {reportId && <Button variant="ghost" onClick={async () => { if (await leaveDesigner()) { setParams({}); setLibraryRefresh((value) => value + 1); } }}>{t("reports-back-library")}</Button>}
         {!tool && (current
-          ? <Button variant="outline" onClick={() => setParams({ tool: "design", edit: current.summary.id })}>{t("reports-edit-report")}</Button>
+          ? <Button variant="outline" onClick={() => setParams({ tool: "design", edit: current.summary.id, report: current.summary.id })}>{t("reports-edit-report")}</Button>
           : <Button disabled={!profile || working} onClick={() => void create()}>{t("reports-new-report")}</Button>)}
         {!reportId && !tool && <Button variant="outline" disabled={!profile || working} onClick={() => changeSection("import")}>{t("reports-nav-import")}</Button>}
         {!reportId && !tool && <RefreshButton label={t("reports-refresh")} loading={libraryLoading || working} disabled={!profile} onRefresh={() => setLibraryRefresh((value) => value + 1)} />}
@@ -224,7 +224,9 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
       {section !== "view" && <p className="max-w-3xl text-sm text-muted-foreground">{t(`reports-nav-${section}-help`)}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {!profile ? <p className="text-muted-foreground">{t("reports-choose-profile")}</p> : <>
-    <TabsContent value="design"><ReportDesigner key={params.get("edit") ?? temporary?.key ?? "new"} profile={profile} initialAssetId={params.get("edit") ?? ""} initialDefinition={temporary?.definition} canPublish={canManage} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /></TabsContent>
+    <TabsContent value="design"><ReportDesigner key={params.get("edit") ?? temporary?.key ?? "new"} profile={profile} initialAssetId={params.get("edit") ?? ""} initialDefinition={temporary?.definition} canPublish={canManage} onCancel={() => {
+      setTemporary(null); setParams(reportId ? { report: reportId } : {}); setLibraryRefresh((value) => value + 1); setError("");
+    }} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /></TabsContent>
     <TabsContent value="import"><Card className="max-w-2xl">
       <CardHeader><CardTitle className="flex flex-wrap items-center gap-2"><FileInput className="size-5" />{t("reports-import-heading")}</CardTitle><CardDescription>{t("reports-import-help")}</CardDescription></CardHeader>
       <CardContent className="space-y-4"><Button disabled={working} onClick={() => void importDefinition()}><FileInput />{t(working ? "reports-author-working" : "reports-import-choose-file")}</Button><p className={uiText.help}>{t("reports-import-next")}</p></CardContent>

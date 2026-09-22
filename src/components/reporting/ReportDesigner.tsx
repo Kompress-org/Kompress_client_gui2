@@ -1,5 +1,6 @@
 import { formatTemporal } from "@/lib/temporal";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/api/tauri";
@@ -29,7 +30,7 @@ import { ChoiceField, ChoiceOption, EditorSection, TextField } from "./EditorFie
 import { uiText } from "@/lib/uiText";
 
 type SourceDraft = { section: SourceSection; text: string; initialText: string; error: string };
-export function ReportDesigner({ profile, initialAssetId = "", initialDefinition, canPublish = false, onPublished }: { profile: string; initialAssetId?: string; initialDefinition?: Definition; canPublish?: boolean; onPublished?: (id: string) => void }) {
+export function ReportDesigner({ profile, initialAssetId = "", initialDefinition, canPublish = false, onPublished, onCancel }: { profile: string; initialAssetId?: string; initialDefinition?: Definition; canPublish?: boolean; onPublished?: (id: string) => void; onCancel: () => void }) {
   const { t } = useTranslation();
   const [assets, setAssets] = useState<AssetSummary[]>([]);
   const [asset, setAsset] = useState<Asset | null>(() => initialAssetId ? null : temporaryAsset(profile, initialDefinition ?? newReport(t("reports-new-report"))));
@@ -101,6 +102,9 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
     previewFilters.current = [];
     setAsset(next); setDefinition(complete); setSource(null); setPreview(null); setHistory(false); setVersions([]); setQueryKey(""); setTab(EditorTab.Sql); setData({}); setQueryErrors({});
   };
+  const cancel = () => void perform(async () => {
+    if (await confirmDiscardUnsavedChanges(dirty) && alive.current) onCancel();
+  });
   const saveCurrent = async (): Promise<Asset | null> => {
     if (!asset || !definition || source || !canSave) return null;
     const next = dirty || !asset.summary.id ? await api.saveReportDraft(reference, asset.summary.draft_revision, definition) : asset;
@@ -199,6 +203,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
           })}>{t(archived ? "reports-unarchive" : "reports-archive")}</DropdownMenuItem>
         </>}
       </DropdownMenuContent></DropdownMenu>}
+      <Button variant="outline" disabled={busy} onClick={cancel}><X aria-hidden="true" />{t(dirty ? "common-discard" : "common-cancel")}</Button>
     </div>
     {definition && !canSave && <p className={uiText.help}>{t("reports-copy-help")}</p>}
     {!definition && <p className="rounded-lg border border-dashed p-8 text-sm text-muted-foreground">{t("reports-author-empty")}</p>}
@@ -296,6 +301,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         {notice && <p className={uiText.help} role="status">{notice}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-auto text-sm" role="status">{t(!asset.summary.id ? "reports-temporary" : dirty ? "reports-unsaved" : asset.summary.published_version ? "reports-status-published" : "reports-status-unpublished", { version: asset.summary.published_version })}</span>
+          <Button variant="outline" disabled={busy} onClick={cancel}><X aria-hidden="true" />{t(dirty ? "common-discard" : "common-cancel")}</Button>
           <Button variant="outline" disabled={busy || source !== null} onClick={exportDefinition}>{t("reports-export-definition")}</Button>
           <Button variant="outline" disabled={busy || source !== null || !selectedDataset} onClick={() => void perform(async () => {
             if (!selectedDataset) return;

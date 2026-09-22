@@ -3,17 +3,18 @@ import { formatTemporal } from "@/lib/temporal";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, SlidersHorizontal, X } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { useTranslation, translateError } from "@/i18n";
-import { ChoiceField, ChoiceOption, EditorSection, ToggleField } from "./EditorFields";
+import { ChoiceField, ChoiceOption, ToggleField } from "./EditorFields";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import type { AccountingPeriod } from "@/lib/accounting";
@@ -33,6 +34,7 @@ type Props = { asset: Asset; refresh: number; refreshing?: boolean; refreshConta
 export function DashboardViewer({ asset, refresh, refreshing = false, refreshContainer, preview = false, initialFilters = [], initialSelection, onSelectionChange, onRefresh, onOpen }: Props) {
   const { t, language } = useTranslation();
   const filterFormId = useId();
+  const layoutControlsId = useId();
   const timezone = useAuth((state) => state.timezone);
   const navigate = useNavigate();
   const location = useLocation();
@@ -261,13 +263,16 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
       })}</div>
     </div>
     </form>
-    {!preview && <EditorSection className="rounded-lg border px-4 py-3" title={<span className="flex items-center gap-2"><MoreHorizontal className="size-4" />{t("reports-more")}</span>}>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <ChoiceField className="w-56 max-w-full" label={t("reports-personal-views")} hideLabel value={selectedView} onChange={([value]) => selectView(value)} disabled={busy}>
+    {!preview && <div className="space-y-3">
+      <Toolbar>
+        <Popover>
+          <PopoverTrigger asChild><Button variant="outline">{t("reports-personal-views")}</Button></PopoverTrigger>
+          <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)] space-y-3" aria-label={t("reports-personal-views")}>
+        <ChoiceField label={t("reports-personal-views")} value={selectedView} onChange={([value]) => selectView(value)} disabled={busy}>
           <ChoiceOption value="">{t("reports-default-view")}</ChoiceOption>{views.map((view) => <ChoiceOption key={view.id} value={view.id}>{view.title}</ChoiceOption>)}
         </ChoiceField>
-        <>
-          <Input className="w-56 max-w-full" aria-label={t("reports-view-name")} placeholder={t("reports-view-name")} value={viewTitle} onChange={(event) => update({ viewTitle: event.target.value })} />
+          <Input aria-label={t("reports-view-name")} placeholder={t("reports-view-name")} value={viewTitle} disabled={busy} onChange={(event) => update({ viewTitle: event.target.value })} />
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable} onClick={() => saveView()}>{t("reports-save-view")}</Button>
           {selectedView && <Button variant="outline" disabled={busy || pending || !viewTitle.trim() || !runnable} onClick={() => saveView(true)}>{t("reports-save-new-view")}</Button>}
           {selectedView && <Button variant="ghost" disabled={busy} onClick={() => void perform(async () => {
@@ -277,12 +282,14 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
             if (!alive.current) return;
             setViews((views) => views.filter((item) => item.id !== view.id)); update({ selectedView: "", viewTitle: "" });
           })}>{t("reports-delete-view")}</Button>}
-          <Button variant="outline" onClick={() => setCustomizing(!customizing)} aria-expanded={customizing}>{t("reports-customize")}</Button>
-        </>
-      </div>
-      {pending && <p className="mt-2 text-sm text-muted-foreground">{t("reports-apply-before-save")}</p>}
-      <p className="mt-2 text-sm text-muted-foreground">{t("reports-selection-save-help")}</p>
-      {customizing && <div className="mt-4 space-y-3 border-t pt-4">
+        </div>
+        {pending && <p className="text-sm text-muted-foreground">{t("reports-apply-before-save")}</p>}
+        <p className="text-sm text-muted-foreground">{t("reports-selection-save-help")}</p>
+          </PopoverContent>
+        </Popover>
+        <Button variant="outline" onClick={() => setCustomizing(!customizing)} aria-expanded={customizing} aria-controls={layoutControlsId}><SlidersHorizontal />{t("reports-customize")}</Button>
+      </Toolbar>
+      {customizing && <div id={layoutControlsId} className="space-y-3 rounded-lg border p-4">
         <Button variant="ghost" size="sm" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button>
         {ordered.map((panel, index) => { const settings = preference(panel); return <div key={panel.id} className="flex flex-wrap items-center gap-3">
           <ToggleField label={panel.title} value={!settings.hidden} onChange={(visible) => updatePreference(panel, { hidden: !visible })} />
@@ -294,7 +301,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
           <Button variant="ghost" size="sm" disabled={index === ordered.length - 1} onClick={() => move(index, 1)}>{t("reports-move-down")}</Button>
         </div>; })}
       </div>}
-    </EditorSection>}
+    </div>}
     {runnable && panelIds.length === 0 && <div className="rounded-lg border border-dashed p-8 text-center"><p className="mb-3 text-muted-foreground">{t("reports-panels-hidden")}</p><Button variant="outline" onClick={() => update({ panels: [] })}>{t("reports-reset-layout")}</Button></div>}
     {!runnable ? <Placeholder bordered>{t(accounting && periodLoading ? "reports-loading-data" : needsReview ? "reports-selection-review" : "reports-complete-filters")}</Placeholder> : <div className="flex flex-wrap gap-4">
       {ordered.map((panel) => {
