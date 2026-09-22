@@ -13,16 +13,17 @@ type Props = {
   embedded?: boolean;
   onSelectRow: (index: number) => void;
   onError: (error: string) => void;
+  onMinimumWidthChange?: (width: number) => void;
 };
 
-export function ReportChart({ panel, dataset, result, className, embedded = false, onSelectRow, onError }: Props) {
+export function ReportChart({ panel, dataset, result, className, embedded = false, onSelectRow, onError, onMinimumWidthChange }: Props) {
   const { language } = useTranslation();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const frameRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const paletteRef = useRef<HTMLSpanElement>(null);
-  const callbacks = useRef({ onSelectRow, onError });
-  callbacks.current = { onSelectRow, onError };
+  const callbacks = useRef({ onSelectRow, onError, onMinimumWidthChange });
+  callbacks.current = { onSelectRow, onError, onMinimumWidthChange };
   const panelKey = JSON.stringify(panel);
 
   useEffect(() => {
@@ -51,14 +52,15 @@ export function ReportChart({ panel, dataset, result, className, embedded = fals
         };
         if (context) context.font = `${theme.fontSize}px ${theme.fontFamily}`;
         const measureText = (text: string) => context?.measureText(text).width ?? text.length * theme.fontSize * 0.6;
-        if (embedded) {
-          const minimum = reportChartMinimumSize(panel, dataset, result, theme.fontSize, measureText);
-          container.style.width = `${Math.max(host.clientWidth, minimum.width)}px`;
+        const minimum = embedded ? reportChartMinimumSize(panel, dataset, result, theme.fontSize, measureText, host.clientWidth) : null;
+        if (minimum) {
+          callbacks.current.onMinimumWidthChange?.(minimum.width);
+          container.style.width = `${minimum.chartWidth}px`;
           container.style.height = `${Math.max(minimum.height, (panel.height - 120) * theme.fontSize / 16)}px`;
         }
         const option = buildReportChart(panel, dataset, result, language, theme, {
           width: container.clientWidth, height: container.clientHeight,
-          measureText, embedded,
+          measureText, embedded, stackedLabels: minimum?.stackedLabels, legendHeight: minimum?.legendHeight,
         });
         instance.resize();
         if (option) instance.setOption(option, { lazyUpdate: true });
@@ -91,6 +93,7 @@ export function ReportChart({ panel, dataset, result, className, embedded = fals
       themeObserver.disconnect();
       document.fonts.removeEventListener("loadingdone", schedule);
       instance?.dispose();
+      if (embedded) callbacks.current.onMinimumWidthChange?.(0);
     };
   }, [panelKey, dataset, result, language, dateOrder, embedded]);
 

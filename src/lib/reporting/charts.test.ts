@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildReportChart, chartRowIndex, panelRows, type ChartTheme } from "./charts.ts";
+import { init } from "echarts";
+import { buildReportChart, chartRowIndex, panelRows, reportChartMinimumSize, type ChartTheme } from "./charts.ts";
 import { DataType, NullPolicy, NumberFormat, Orientation, PanelKind, SortOrder, type DatasetDefinition, type Panel, type QueryResult } from "./contracts.ts";
 
 function fixture(kind: Panel["kind"] = PanelKind.Bar) {
@@ -138,4 +139,99 @@ test("a gauge never silently selects the first row of a multirow result", () => 
   result.rows = result.rows.slice(0, 1);
   result.truncated = true;
   assert.throws(() => buildReportChart(panel, dataset, result, "en-US"), /complete dataset/);
+});
+
+
+test("embedded layout reserves both heatmap axes and grows with font size", () => {
+  const { panel, dataset, result } = fixture(PanelKind.Heatmap);
+  panel.series_field = "region";
+  const size = (font: number) => reportChartMinimumSize(panel, dataset, result, font, (text) => text.length * font / 2);
+  const original = size(16);
+  result.rows[0][2] = { kind: "text", value: "A long warehouse name that needs the left axis space" };
+  const wide = size(16);
+  assert.ok(wide.width > original.width);
+  const large = size(32);
+  assert.equal(large.width, wide.width * 2);
+  assert.equal(large.height, wide.height * 2);
+});
+
+test("hidden donut labels do not force scrolling to fit invisible text", () => {
+  const { panel, dataset, result } = fixture(PanelKind.Donut);
+  panel.show_legend = false;
+  panel.show_labels = false;
+  const size = () => reportChartMinimumSize(panel, dataset, result, 16, (text) => text.length * 8);
+  const original = size();
+  result.rows[0][0] = { kind: "text", value: "Supplier with a very long registered company name and identifier" };
+  assert.deepEqual(size(), original);
+  panel.show_labels = true;
+  assert.ok(size().width > original.width);
+});
+
+test("bar sizing counts only the fields that actually appear in its legend", () => {
+  const { panel, dataset, result } = fixture();
+  panel.show_legend = false;
+  const size = () => reportChartMinimumSize(panel, dataset, result, 16, (text) => text.length * 8);
+  const original = size();
+  dataset.columns[2].label = "An unused field with a very long label that must not widen the graph";
+  assert.deepEqual(size(), original);
+  dataset.columns[1].label = "A long visible measure label that must have enough space in the legend";
+  panel.show_legend = true;
+  assert.ok(size().width > original.width);
+});
+
+
+test("embedded charts reserve edge space for complete numeric tick labels", () => {
+  const { panel, dataset, result } = fixture();
+  panel.orientation = Orientation.Horizontal;
+  panel.axis_min = -1000000000000;
+  panel.axis_max = 1000000000000;
+  const theme = contrastThemes[1];
+  const measureText = (text: string) => text.length * theme.fontSize / 2;
+  const option = buildReportChart(panel, dataset, result, "en-US", theme, { width: 1600, height: 900, measureText, embedded: true })!;
+  const grid = option.grid as { left: number; right: number };
+  const required = measureText(new Intl.NumberFormat("en-US").format(panel.axis_min)) / 2;
+  assert.ok(grid.left > required);
+  assert.ok(grid.right > required);
+});
+
+
+test("narrow embedded donuts move complete labels below the plot", () => {
+  const { panel, dataset, result } = fixture(PanelKind.Donut);
+  panel.show_labels = true;
+  const name = "Supplier with a long registered company name and stable identifier";
+  result.rows[0][0] = { kind: "text", value: name };
+  const font = 32;
+  const measureText = (text: string) => text.length * font / 2;
+  const layout = reportChartMinimumSize(panel, dataset, result, font, measureText, 800);
+  assert.equal(layout.stackedLabels, true);
+  assert.equal(layout.chartWidth, 800);
+  assert.ok(layout.height > font * 20);
+  const option = buildReportChart(panel, dataset, result, "en-US", { ...contrastThemes[1], fontSize: font }, {
+    width: layout.chartWidth, height: layout.height, measureText, embedded: true, stackedLabels: layout.stackedLabels, legendHeight: layout.legendHeight,
+  })!;
+  const legend = option.legend as { show: boolean; type: string; orient: string; formatter: (name: string) => string };
+  assert.equal(legend.show, true);
+  assert.equal(legend.type, "plain");
+  assert.equal(legend.orient, "vertical");
+  assert.equal(legend.formatter(name).replaceAll("\n", ""), name);
+  assert.ok(reportChartMinimumSize(panel, dataset, result, font, measureText, 4000).stackedLabels === false);
+});
+
+test("legends render when switching between ordinary and stacked layouts", () => {
+  const { panel, dataset, result } = fixture(PanelKind.Donut);
+  panel.show_labels = true;
+  result.rows[0][0] = { kind: "text", value: "Supplier with a long registered company name and stable identifier" };
+  const theme = contrastThemes[1];
+  const measureText = (text: string) => text.length * theme.fontSize / 2;
+  const chart = init(null, undefined, { renderer: "svg", ssr: true, width: 800, height: 900 });
+  try {
+    for (const width of [4000, 800, 4000]) {
+      const layout = reportChartMinimumSize(panel, dataset, result, theme.fontSize, measureText, width);
+      chart.resize({ width: layout.chartWidth, height: layout.height });
+      chart.setOption(buildReportChart(panel, dataset, result, "en-US", theme, {
+        width: layout.chartWidth, height: layout.height, measureText, embedded: true, stackedLabels: layout.stackedLabels, legendHeight: layout.legendHeight,
+      })!);
+      assert.match(chart.renderToSVGString(), /<svg/);
+    }
+  } finally { chart.dispose(); }
 });

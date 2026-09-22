@@ -1,5 +1,5 @@
 import { formatTemporal } from "@/lib/temporal";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { BarChart3, Download, Maximize2, Table2 } from "lucide-react";
 import { useTranslation, translateError } from "@/i18n";
 import { FullscreenView } from "@/components/layout/FullscreenView";
@@ -32,6 +32,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
   const [chartError, setChartError] = useState("");
   const [fullscreenError, setFullscreenError] = useState("");
   const [page, setPage] = useState(0);
+  const [chartMinimumWidth, setChartMinimumWidth] = useState(0);
   const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
   const result = state.status === "ready" ? state.result : null;
   const panelKey = JSON.stringify(panel);
@@ -78,7 +79,10 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
 
   const graphActions = onExport && <Button size="icon" variant="ghost" onClick={onExport} disabled={!result} title={t("reports-export-data")} aria-label={t("reports-export-data")}><Download /></Button>;
 
-  return <Card className="h-full min-w-0 gap-3 overflow-hidden py-4">
+  return <Card className="layout-report-panel gap-3 overflow-hidden py-4" style={{
+    "--report-span": panel.width,
+    "--report-min-width": chartMinimumWidth ? `calc(${chartMinimumWidth}px + 2rem + 2px)` : undefined,
+  } as CSSProperties}>
     <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 px-4">
       <div className="min-w-[min(100%,12rem)] flex-1 space-y-1 break-words">
         <CardTitle className="text-sm font-semibold">{panel.title}</CardTitle>
@@ -118,7 +122,7 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
         <span className={uiText.hint}>{dataset.columns.find((column) => column.key === panel.y_fields[0])?.label}</span>
         {onAction && panel.actions.length > 0 && <div className="flex flex-wrap gap-2">{panel.actions.map((action, index) => <Button key={index} variant="outline" size="sm" onClick={() => onAction(index, result.rows[0])}>{action.label}</Button>)}</div>}
       </div>}
-      {result && !table && panel.kind !== PanelKind.Kpi && <ReportChart panel={panel} dataset={dataset} result={result} embedded onSelectRow={setSelectedRow} onError={setChartError} />}
+      {result && !table && panel.kind !== PanelKind.Kpi && <ReportChart panel={panel} dataset={dataset} result={result} embedded onSelectRow={setSelectedRow} onError={setChartError} onMinimumWidthChange={setChartMinimumWidth} />}
       {onAction && !table && panel.kind !== PanelKind.Kpi && panel.actions.length > 0 && !activeRow && result && !error && <p className={uiText.hint}>{t("reports-chart-details-help")}</p>}
       {onAction && !table && panel.kind !== PanelKind.Kpi && activeRow && panel.actions.length > 0 && <div className="flex flex-wrap items-center gap-2 border-t pt-3" aria-label={t("reports-details")}>
         {panel.x_field && <span className="text-sm">{formatted(activeRow, panel.x_field)}</span>}

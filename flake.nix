@@ -32,8 +32,12 @@
           };
 
           tauriLibraries = [ pkgs.openssl ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (with pkgs; [
+            alsa-lib
+            at-spi2-core
             cairo
+            cups
             dbus
+            expat
             fontconfig
             gdk-pixbuf
             gsettings-desktop-schemas
@@ -44,7 +48,18 @@
             gtk3
             librsvg
             libsoup_3
+            libgbm
+            libxcb
+            libxcomposite
+            libxdamage
+            libxext
+            libxfixes
+            libxkbcommon
+            libxrandr
+            nspr
+            nss
             pango
+            systemd
             webkitgtk_4_1
             libx11
           ]);
