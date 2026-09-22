@@ -424,11 +424,11 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         <p className={uiText.help}>{tr("blueprint-create-scope")}</p>
       </div>}
       {blueprintError && <ErrorAlert>{blueprintError}</ErrorAlert>}
-      <Card className="gap-4 rounded-none border-0 border-t bg-transparent pt-6 pb-0 shadow-none">
-        <CardHeader className="gap-1 px-0">
+      <Card>
+        <CardHeader>
           <CardTitle>{tr("builder-table-details")}</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4 px-0">
+        <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-x-6 gap-y-3">
             <Label className="flex cursor-pointer items-center gap-2 text-sm font-normal">
               <Checkbox
@@ -573,11 +573,11 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         </CardContent>
       </Card>
 
-      <Card className="gap-4 rounded-none border-0 border-t bg-transparent pt-6 pb-0 shadow-none">
-        <CardHeader className="gap-1 px-0">
+      <Card>
+        <CardHeader>
           <CardTitle>{tr("gui-stage-a-column")}</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4 px-0">
+        <CardContent className="space-y-4">
           <div className="layout-fields grid gap-4">
             <div className="space-y-2">
               <Label htmlFor="builder-column-name">{tr("gui-column-name")}</Label>
@@ -790,8 +790,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         </CardContent>
       </Card>
 
-      <Card className="gap-3 rounded-lg py-4 shadow-none">
-        <CardHeader className="gap-1 px-4">
+      <Card>
+        <CardHeader>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <CardTitle className="text-base">{tr("msg-columns-2")}{columns.length})</CardTitle>
             {columns.length > 0 && (
@@ -799,7 +799,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             )}
           </div>
         </CardHeader>
-        <CardContent className="space-y-2 px-3">
+        <CardContent className="space-y-2">
           {columns.length === 0 ? (
             <p className={uiText.help}>{tr("gui-add-at-least-one-column")}</p>
           ) : columns.map((col, idx) => {
@@ -944,12 +944,12 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       </Card>
 
       {generatedAliasRows.length > 0 && (
-        <Card className="gap-3 rounded-lg py-4 shadow-none">
-          <CardHeader className="gap-1 px-4">
+        <Card>
+          <CardHeader>
             <CardTitle className="text-base">{tr("builder-rename-generated")}</CardTitle>
             <p className={uiText.hint}>{tr("builder-rename-generated-hint2")}</p>
           </CardHeader>
-          <CardContent className="layout-cards grid gap-3 px-4">
+          <CardContent className="layout-cards grid gap-3">
             {generatedAliasRows.map(({ source, fieldType }) => (
               <div key={source} className="space-y-1.5">
                 <Label
@@ -972,14 +972,14 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         </Card>
       )}
 
-      <Card className="gap-4 rounded-none border-0 border-t bg-transparent pt-6 pb-0 shadow-none">
-        <CardHeader className="gap-1 px-0">
+      <Card>
+        <CardHeader>
           <CardTitle>{tr("builder-row-display")}</CardTitle>
           <p className="text-sm leading-relaxed text-muted-foreground">
             {tr("builder-row-display-hint").replace(/<\/?code>/g, "")}
           </p>
         </CardHeader>
-        <CardContent className="px-0">
+        <CardContent>
           <div className="layout-cards grid gap-3">
             <Label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm">
               <Checkbox
