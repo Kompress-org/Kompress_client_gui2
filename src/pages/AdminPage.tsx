@@ -430,7 +430,7 @@ export default function AdminPage() {
                         {p.label}
                       </span>
                       {p.global && (
-                        <Badge variant="secondary" className="text-[10px]">
+                        <Badge variant="secondary" className="text-xs">
                           {tr("admin-shared-by-every-profile")}
                         </Badge>
                       )}
@@ -495,9 +495,9 @@ export default function AdminPage() {
                             {t.name}
                             {" "}
                             {t.global ? (
-                              <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge>
+                              <Badge variant="secondary" className="text-xs">{tr("gui-global")}</Badge>
                             ) : (
-                              <Badge variant="outline" className="text-[10px]">
+                              <Badge variant="outline" className="text-xs">
                                 {tr("grants-profile-prefix")}
                                 {" "}
                                 {t.ownerProfile}
@@ -505,7 +505,7 @@ export default function AdminPage() {
                             )}
                             {" "}
                             {t.tableKind === ManagedTableKind.System && (
-                              <Badge variant="outline" className="text-[10px]">
+                              <Badge variant="outline" className="text-xs">
                                 {tr("column-flag-system")}
                               </Badge>
                             )}
@@ -617,15 +617,15 @@ export default function AdminPage() {
                               <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
                               <span className="flex flex-wrap gap-1">
                                 {c.primaryKey && (
-                                  <Badge variant="secondary" className="text-[10px]">{tr("gui-pk")}</Badge>
+                                  <Badge variant="secondary" className="text-xs">{tr("gui-pk")}</Badge>
                                 )}
                                 {!c.nullable && (
-                                  <Badge variant="outline" className="text-[10px]">
+                                  <Badge variant="outline" className="text-xs">
                                     {tr("column-flag-required")}
                                   </Badge>
                                 )}
                                 {c.quantityLedger && (
-                                  <Badge variant="outline" className="text-[10px]">{tr("gui-ledger")}</Badge>
+                                  <Badge variant="outline" className="text-xs">{tr("gui-ledger")}</Badge>
                                 )}
                               </span>
                             </div>
@@ -646,7 +646,7 @@ export default function AdminPage() {
                             >
                               <span className="min-w-0 flex-1 break-words text-sm font-medium">{c.name}</span>
                               <span className="break-words text-xs text-muted-foreground">{c.dataType}</span>
-                              <Badge variant="secondary" className="text-[10px]">
+                              <Badge variant="secondary" className="text-xs">
                                 {tr("column-flag-system")}
                               </Badge>
                             </div>

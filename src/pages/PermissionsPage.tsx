@@ -88,7 +88,7 @@ function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
       pressed={cell.direct}
       disabled={!cell.allowed || cell.inherited}
       onClick={onToggle}
-      className={`h-7 w-12 whitespace-normal text-[10px] leading-tight ${bg}`}
+      className={`h-auto min-h-8 min-w-12 whitespace-normal px-2 py-1 text-xs ${bg}`}
       title={cell.inherited ? tr("msg-inherited-cannot-toggle-here") : cell.allowed ? tr("msg-click-to-toggle") : tr("msg-not-grantable")}
     >
       {permissionActionLabel(cell.action)}
@@ -905,7 +905,7 @@ export default function PermissionsPage() {
                 <div className="overflow-x-auto">
                   <div className="min-w-[600px] space-y-2">
                     {/* column header row like web/tests: read insert update delete export import */}
-                    <div className="flex gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <div className="flex gap-1 text-xs uppercase tracking-wider text-muted-foreground">
                       <span className="w-[150px] shrink-0" />
                       {GRANT_ACTIONS.map((a) => (
                         <span key={a} className="w-12 text-center">{permissionActionLabel(a)}</span>

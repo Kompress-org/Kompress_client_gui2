@@ -50,12 +50,12 @@ export function ThemePreviewCard({
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 whitespace-normal break-words text-sm font-semibold">{label}</span>
         {selected && (
-          <span className="text-[0.625rem] font-medium px-1.5 py-0.5 rounded bg-primary text-primary-foreground">
+          <span className="text-xs font-medium px-1.5 py-0.5 rounded bg-primary text-primary-foreground">
             {tr("gui-saved")}
           </span>
         )}
         {active && !selected && (
-          <span className="text-[0.625rem] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+          <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
             {tr("gui-preview")}
           </span>
         )}
@@ -77,7 +77,7 @@ export function ThemePreviewCard({
         {tr(preview.id === id && preview.status === "error" ? "theme-preview-unavailable" : "common-loading")}
       </span>}
       <span className="min-w-0 whitespace-normal break-words text-xs text-muted-foreground">{blurb}</span>
-      <span className="min-w-0 whitespace-normal break-all text-[0.625rem] font-mono text-muted-foreground">
+      <span className="min-w-0 whitespace-normal break-all text-xs font-mono text-muted-foreground">
         {id}
       </span>
     </Button>

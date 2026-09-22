@@ -2087,7 +2087,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </span>
                         <span className="flex max-w-full flex-wrap gap-1 md:max-w-[260px]">
                           {flags.map((f) => (
-                            <Badge key={f} variant="secondary" className="text-[10px]">{f}</Badge>
+                            <Badge key={f} variant="secondary" className="text-xs">{f}</Badge>
                           ))}
                           {col.required && (
                             <Badge variant="secondary">{tr("column-flag-required")}</Badge>

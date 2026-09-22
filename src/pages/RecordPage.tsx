@@ -1605,10 +1605,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           </Button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold tracking-tight">{table}</h1>
-            <p className="truncate text-[11px] text-muted-foreground">{profile}</p>
+            <p className="truncate text-xs text-muted-foreground">{profile}</p>
           </div>
           {gridDirty && (
-            <span className="text-[11px] font-medium text-warning-text">
+            <span className="text-xs font-medium text-warning-text">
               {tr("record-unsaved-grid")}
             </span>
           )}
@@ -2156,7 +2156,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           ) : (
             <div data-has-ledger={tableHasLedger || undefined} className="record-form-layout grid">
               <section className="min-w-0">
-                <div className="border-b bg-card px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-card-foreground">
+                <div className="border-b bg-card px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-card-foreground">
                   {tr("record-inspector-heading")}
                 </div>
                 <div>
@@ -2188,7 +2188,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                               )}
                             </div>
                             {f.filterLocked && (
-                              <div className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
+                              <div className="mt-0.5 text-xs leading-tight text-muted-foreground">
                                 {tr("msg-locked")}
                               </div>
                             )}
@@ -2365,7 +2365,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                   aria-label={tr("gui-ledger-2")}
                 >
                   <div className="flex min-h-9 flex-wrap items-center gap-2 border-b bg-muted px-4 py-2">
-                    <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                    <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                       {tr("gui-ledger-2")}
                     </h2>
                     {ledgerFullscreen && (
@@ -2379,12 +2379,12 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                     )}
                     <div className="ml-auto flex items-center gap-1.5">
                       {dirty && journalPreview && (
-                        <Badge variant="outline" className="text-[10px]">{tr("record-ledger-saved")}</Badge>
+                        <Badge variant="outline" className="text-xs">{tr("record-ledger-saved")}</Badge>
                       )}
                       {ledgerBalanced && (
                         <Badge
                           variant="secondary"
-                          className="text-[10px] text-success-text"
+                          className="text-xs text-success-text"
                         >
                           {tr("record-ledger-balanced")}
                         </Badge>
@@ -2437,7 +2437,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                               <span>{journalPreview.currency}</span>
                             )}
                             {journalPreview.closed && (
-                              <Badge variant="outline" className="text-[10px]">{tr("msg-closed")}</Badge>
+                              <Badge variant="outline" className="text-xs">{tr("msg-closed")}</Badge>
                             )}
                           </div>
                         )}
@@ -2457,7 +2457,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                                 <div className={`whitespace-nowrap ${uiTable.numericCell}`}>
                                   <div className="font-medium">{line.amount}</div>
                                   {foreignCurrency && (
-                                    <div className="text-[10px] text-muted-foreground">
+                                    <div className="text-xs text-muted-foreground">
                                       {line.originalAmount || "—"}
                                       {" "}
                                       {line.originalCurrency}
@@ -2476,14 +2476,14 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                                     </div>
                                     {line.description && (
                                       <div
-                                        className="truncate text-[10px] text-muted-foreground"
+                                        className="truncate text-xs text-muted-foreground"
                                         title={line.description}
                                       >
                                         {line.description}
                                       </div>
                                     )}
                                     {/^[1-9]\d*$/.test(line.conversionEvidenceId) && /^[1-9]\d*$/.test(line.conversionTableDefinitionId) && <Button
-                                      variant="link" size="sm" className="h-auto p-0 text-[10px]" disabled={evidenceOpening}
+                                      variant="link" size="sm" className="h-auto p-0 text-xs" disabled={evidenceOpening}
                                       onClick={() => void openConversionEvidence(line.conversionTableDefinitionId, line.conversionEvidenceId)}>
                                       {tr("conversion-open-evidence", { id: line.conversionEvidenceId })}
                                     </Button>}
@@ -2595,7 +2595,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                       </div>
                       <div className="grid gap-2 sm:grid-cols-2">
                         <div className="min-w-0 rounded bg-muted p-2">
-                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                             {tr("gui-your-draft")}
                           </div>
                           <div className="mt-1 break-words whitespace-pre-wrap text-sm">
@@ -2603,7 +2603,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                           </div>
                         </div>
                         <div className="min-w-0 rounded bg-muted p-2">
-                          <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                             {tr("gui-current-server")}
                           </div>
                           <div className="mt-1 break-words whitespace-pre-wrap text-sm">

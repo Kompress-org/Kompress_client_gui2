@@ -4,8 +4,9 @@ import { DataType, NullPolicy, Orientation, PanelKind, SortOrder, cellText, type
 import { chartNumber, compareExactDecimals, formatNumericCell } from "./numbers.ts";
 
 export type ChartRow = { sourceIndex: number; cells: Cell[] };
-export type ChartTheme = { text: string; muted: string; grid: string; background: string; colors: string[] };
+export type ChartTheme = { fontSize: number; fontFamily: string; text: string; muted: string; grid: string; background: string; colors: string[] };
 export const defaultChartTheme: ChartTheme = {
+  fontSize: 16, fontFamily: "sans-serif",
   text: "#172033", muted: "#64748b", grid: "#e2e8f0", background: "#ffffff",
   colors: ["#2563eb", "#0d9488", "#d97706", "#7c3aed", "#e11d48", "#0284c7", "#65a30d", "#c026d3"],
 };
@@ -83,17 +84,17 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
   };
   const option: EChartsOption = {
     color: colors, backgroundColor: "transparent", animationDuration: 250,
-    textStyle: { color: theme.text, fontFamily: "inherit" },
+    textStyle: { color: theme.text, fontFamily: theme.fontFamily, fontSize: theme.fontSize },
     aria: { enabled: true, decal: { show: true } },
-    tooltip: { trigger: "item", renderMode: "richText", confine: true, formatter: tooltip, backgroundColor: theme.background, textStyle: { color: theme.text }, borderColor: theme.grid },
-    legend: { show: panel.show_legend, type: "scroll", bottom: 0, textStyle: { color: theme.muted } },
+    tooltip: { trigger: "item", renderMode: "richText", confine: true, formatter: tooltip, backgroundColor: theme.background, textStyle: { color: theme.text, fontFamily: theme.fontFamily, fontSize: theme.fontSize }, borderColor: theme.grid },
+    legend: { show: panel.show_legend, type: "scroll", bottom: 0, textStyle: { color: theme.muted, fontSize: theme.fontSize } },
     grid: { top: 24, left: 16, right: 24, bottom: panel.show_legend ? 60 : 32, containLabel: true },
   };
-  const labels = { show: panel.show_labels, color: theme.text, backgroundColor: theme.background, padding: 2 };
+  const labels = { show: panel.show_labels, fontSize: theme.fontSize, color: theme.text, backgroundColor: theme.background, padding: 2 };
   const categories = [...new Set(rows.map((row) => panel.x_field ? category(row, panel.x_field) : ""))];
   const axis = { type: "value" as const, min: panel.axis_min ?? undefined, max: panel.axis_max ?? undefined,
-    axisLabel: { color: theme.muted }, splitLine: { lineStyle: { color: theme.grid } } };
-  const categoryAxis = { type: "category" as const, data: categories, axisLabel: { color: theme.muted }, axisTick: { alignWithLabel: true }, axisLine: { lineStyle: { color: theme.grid } } };
+    axisLabel: { color: theme.muted, fontSize: theme.fontSize }, splitLine: { lineStyle: { color: theme.grid } } };
+  const categoryAxis = { type: "category" as const, data: categories, axisLabel: { color: theme.muted, fontSize: theme.fontSize }, axisTick: { alignWithLabel: true }, axisLine: { lineStyle: { color: theme.grid } } };
   const cartesian = () => {
     option.xAxis = horizontal ? axis : categoryAxis;
     option.yAxis = horizontal ? categoryAxis : axis;
@@ -172,7 +173,7 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
       option.yAxis = { ...categoryAxis, data: groups };
       option.legend = { show: false };
       option.visualMap = { min, max: max === min ? min + 1 : max, calculable: true, orient: "horizontal", bottom: 0,
-        textStyle: { color: theme.text }, inRange: { color: [theme.background, theme.text] },
+        textStyle: { color: theme.text, fontFamily: theme.fontFamily, fontSize: theme.fontSize }, inRange: { color: [theme.background, theme.text] },
         outOfRange: { color: theme.background }, borderColor: theme.grid,
         handleStyle: { color: theme.background, borderColor: theme.text, borderWidth: 2 },
         indicatorStyle: { color: theme.text, borderColor: theme.background } };
@@ -194,7 +195,7 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
         axisLine: { lineStyle: { color: [[1, theme.grid]], width: 6 } },
         axisTick: { distance: 8, lineStyle: { color: theme.text } },
         splitLine: { distance: 8, lineStyle: { color: theme.text } },
-        axisLabel: { color: theme.text, distance: 22 },
+        axisLabel: { color: theme.text, fontSize: theme.fontSize, distance: 22 },
         pointer: { itemStyle: { color: colors[0], borderColor: theme.background, borderWidth: 1 } },
         anchor: { show: true, itemStyle: { color: theme.background, borderColor: theme.text, borderWidth: 2 } },
         progress: { show: true, width: 12, itemStyle: { color: colors[0] } }, detail: { show: false }, title: { show: false },

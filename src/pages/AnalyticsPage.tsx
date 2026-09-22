@@ -363,11 +363,11 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
                             <code className="break-all">{link.linkedTable}</code>
                             {" "}
                             {link.required ? (
-                              <Badge variant="secondary" className="ml-1 text-[10px]">
+                              <Badge variant="secondary" className="ml-1 text-xs">
                                 {tr("column-flag-required")}
                               </Badge>
                             ) : (
-                              <Badge variant="outline" className="ml-1 text-[10px]">
+                              <Badge variant="outline" className="ml-1 text-xs">
                                 {tr("gui-optional")}
                               </Badge>
                             )}
@@ -521,7 +521,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
                   </Button>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
-                  <pre className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-[11px]">
+                  <pre className="mt-2 max-h-[200px] overflow-auto rounded bg-muted p-3 font-mono text-xs">
                     {JSON.stringify(chartOption, null, 2)}
                   </pre>
                 </CollapsibleContent>

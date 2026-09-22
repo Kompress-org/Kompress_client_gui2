@@ -139,6 +139,10 @@ h1 > svg {
 }
 
 @theme inline {
+  --text-xs: 1rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5;
   --font-sans: Inter, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", monospace;
   --radius-sm: calc(var(--radius) - 4px);
@@ -209,6 +213,10 @@ h1 > svg {
     overflow: hidden;
   }
 
+  small {
+    font-size: inherit;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     margin: 0;
@@ -219,17 +227,6 @@ h1 > svg {
 html {
   font-size: var(--app-font-scale, 100%);
 }
-}
-
-/* Arbitrary pixel text utilities predate the application font-size setting.
-   Keep their visual proportions at 100%, but express them in rem so every
-   piece of UI text follows the user's selected scale. */
-.text-\[10px\] {
-  font-size: 0.625rem;
-}
-
-.text-\[11px\] {
-  font-size: 0.6875rem;
 }
 
 ::-webkit-scrollbar {
@@ -258,7 +255,7 @@ html {
 .record-grid-id {
   color: var(--muted-foreground);
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -326,7 +323,7 @@ html {
 
 .record-field-row {
   grid-template-columns: clamp(7rem, 30%, 20rem) minmax(0, 1fr);
-  min-height: 36px;
+  min-height: 2.25rem;
   overflow: hidden;
 }
 
@@ -336,7 +333,7 @@ html {
 
 .record-field-label,
 .record-field-value {
-  min-height: 36px;
+  min-height: 2.25rem;
   padding-top: 2px !important;
   padding-bottom: 2px !important;
 }
@@ -399,9 +396,8 @@ html {
 
 .record-field-row input,
 .record-field-row button {
-  height: 32px !important;
-  min-height: 32px !important;
-  max-height: 32px !important;
+  height: auto;
+  min-height: 2rem;
 }
 
 @media (pointer: coarse) {
@@ -412,9 +408,7 @@ html {
 
   .record-field-row input,
   .record-field-row button {
-    height: 40px !important;
-    min-height: 40px !important;
-    max-height: 40px !important;
+    min-height: max(40px, 2.5rem);
   }
 }
 
@@ -521,4 +515,20 @@ html {
 :where([data-slot="toggle"])[data-state="on"] {
   --muted-foreground: var(--accent-foreground);
   --primary-text: var(--accent-foreground);
+}
+
+.toaster[data-sonner-toaster] [data-sonner-toast][data-styled="true"],
+.toaster[data-sonner-toaster] [data-sonner-toast][data-styled="true"] :is([data-title], [data-description], [data-button]) {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.toaster[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
+  height: auto;
+  min-height: 2rem;
+  white-space: nowrap;
+}
+
+[data-slot="input"] {
+  min-height: calc(1lh + 0.5rem);
 }

@@ -223,7 +223,7 @@ export default function ExportPage() {
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <ScrollArea className="mt-2 max-h-[200px] rounded border bg-muted p-2">
-                      <pre className="font-mono text-[11px] whitespace-pre-wrap break-all">
+                      <pre className="font-mono text-xs whitespace-pre-wrap break-all">
                         {lines.join("\n")}
                       </pre>
                     </ScrollArea>

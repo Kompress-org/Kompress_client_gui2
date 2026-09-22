@@ -553,7 +553,7 @@ export default function ImportPage() {
                             : target ? "border-success/60 bg-success-surface text-success-surface-foreground" : "hover:bg-muted"}`}
                         >
                           {selected && (
-                            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9px] font-semibold text-primary-foreground">
+                            <span className="flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
                               {selectedSourceOrder.get(source.position)}
                             </span>
                           )}
@@ -613,12 +613,12 @@ export default function ImportPage() {
                                   {destination.logicalType}
                                 </small>
                                 {destination.required && (
-                                  <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px]">
+                                  <Badge variant="outline" className="shrink-0 px-1 py-0 text-xs">
                                     {tr("import-required-short")}
                                   </Badge>
                                 )}
                                 {destination.verification && (
-                                  <Badge variant="secondary" className="shrink-0 px-1 py-0 text-[9px]">
+                                  <Badge variant="secondary" className="shrink-0 px-1 py-0 text-xs">
                                     {tr("import-from-verify-short")}
                                   </Badge>
                                 )}

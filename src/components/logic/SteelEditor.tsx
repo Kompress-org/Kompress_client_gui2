@@ -45,7 +45,7 @@ const appHighlightStyle = HighlightStyle.define([
 ]);
 
 const theme = EditorView.theme({
-  "&": { backgroundColor: "var(--background)", color: "var(--foreground)", fontSize: "0.875rem" },
+  "&": { backgroundColor: "var(--background)", color: "var(--foreground)", fontSize: "1rem" },
   ".cm-content": { fontFamily: "var(--font-mono, monospace)", padding: "12px 0", caretColor: "var(--foreground)" },
   ".cm-scroller": { overflow: "auto" },
   ".cm-gutters": { backgroundColor: "var(--muted)", color: "var(--muted-foreground)", border: "none" },

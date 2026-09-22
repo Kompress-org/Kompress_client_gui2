@@ -281,7 +281,7 @@ export default function SearchPage() {
               <span className="font-medium text-foreground">{profile || "—"}</span>
             </span>
             {profile && tables.length > 0 && (
-              <Badge variant="secondary" className="text-[10px]">
+              <Badge variant="secondary" className="text-xs">
                 {tables.length}
                 {" "}
                 {tr("msg-table-s")}
@@ -432,7 +432,7 @@ export default function SearchPage() {
                             <div>{recordFormatting.label(r.raw, r.label, r.table_name)}</div>
                             <Badge
                               variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"}
-                              className="mt-1 max-w-full whitespace-normal break-all text-[10px]"
+                              className="mt-1 max-w-full whitespace-normal break-all text-xs"
                             >
                               {r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}
                             </Badge>

@@ -143,7 +143,7 @@ export function RecordLinkInput({
           <CommandList className="max-h-72 overflow-auto">
           {columns.length > 0 && suggestions.length > 0 && (
             <div
-              className="sticky top-0 grid border-b bg-muted text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+              className="sticky top-0 grid border-b bg-muted text-xs font-semibold uppercase tracking-wide text-muted-foreground"
               style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(9rem, 1fr))` }}
             >
               {columns.map((column) => (

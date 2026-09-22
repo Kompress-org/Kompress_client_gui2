@@ -27,8 +27,8 @@ function fixture(kind: Panel["kind"] = PanelKind.Bar) {
 }
 
 const contrastThemes: ChartTheme[] = [
-  { text: "#ffffff", muted: "#cccccc", grid: "#999999", background: "#000000", colors: ["#99ccff"] },
-  { text: "#000000", muted: "#333333", grid: "#666666", background: "#ffffff", colors: ["#003399"] },
+  { fontSize: 16, fontFamily: "sans-serif", text: "#ffffff", muted: "#cccccc", grid: "#999999", background: "#000000", colors: ["#99ccff"] },
+  { fontSize: 24, fontFamily: "serif", text: "#000000", muted: "#333333", grid: "#666666", background: "#ffffff", colors: ["#003399"] },
 ];
 
 test("chart theme controls heatmap luminance ramp, boundaries and legend handles", () => {

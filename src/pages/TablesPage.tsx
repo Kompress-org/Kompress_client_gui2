@@ -345,10 +345,10 @@ export default function TablesPage() {
                           <div className="flex flex-wrap items-center gap-2 font-medium">
                             <span className="break-all">{name}</span>
                             {isGlobal && (
-                              <Badge variant="secondary" className="text-[10px]">{tr("gui-global")}</Badge>
+                              <Badge variant="secondary" className="text-xs">{tr("gui-global")}</Badge>
                             )}
                             {isSystem && (
-                              <Badge variant="outline" className="text-[10px]">
+                              <Badge variant="outline" className="text-xs">
                                 {tr("column-flag-system")}
                               </Badge>
                             )}
@@ -407,12 +407,12 @@ export default function TablesPage() {
                               <span className="flex flex-wrap items-center gap-2 break-all">
                                 <span className="break-all">{name}</span>
                                 {isGlobal && (
-                                  <Badge variant="secondary" className="text-[10px]">
+                                  <Badge variant="secondary" className="text-xs">
                                     {tr("gui-global")}
                                   </Badge>
                                 )}
                                 {isSystem && (
-                                  <Badge variant="outline" className="text-[10px]">
+                                  <Badge variant="outline" className="text-xs">
                                     {tr("column-flag-system")}
                                   </Badge>
                                 )}

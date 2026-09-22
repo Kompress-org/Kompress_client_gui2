@@ -181,7 +181,7 @@ export function LinkPicker({
                       <div>{recordFormatting.label(r.raw, r.label, r.table)}</div>
                       <Badge
                         variant={r.validation === "stale" || r.assessment.kind === "stale" ? "destructive" : "secondary"}
-                        className="mt-1 text-[10px]"
+                        className="mt-1 text-xs"
                       >
                         {r.validation === "stale" ? tr("msg-stale-unavailable") : r.assessment.label}
                       </Badge>
@@ -385,7 +385,7 @@ export function WorkspacePicker({
                       </div>
                       <Badge
                         variant={h.validation === "stale" || h.assessment.kind === "stale" ? "destructive" : "secondary"}
-                        className="mt-1 text-[10px]"
+                        className="mt-1 text-xs"
                       >
                         {h.validation === "stale" ? tr("msg-stale-unavailable") : h.assessment.label}
                       </Badge>

@@ -117,10 +117,10 @@ const lightGridTheme = themeQuartz.withParams({
   browserColorScheme: "light",
   cellHorizontalPadding: 12,
   fontFamily: "var(--app-font-family, Inter, system-ui, sans-serif)",
-  fontSize: "0.8125rem",
+  fontSize: "1rem",
   foregroundColor: "var(--foreground)",
   headerBackgroundColor: "var(--muted)",
-  headerFontSize: 12,
+  headerFontSize: "1rem",
   headerTextColor: "var(--secondary-foreground)",
   oddRowBackgroundColor: "var(--background)",
   rowBorder: { color: "var(--border)" },
@@ -135,10 +135,10 @@ const darkGridTheme = themeQuartz.withParams({
   browserColorScheme: "dark",
   cellHorizontalPadding: 12,
   fontFamily: "var(--app-font-family, Inter, system-ui, sans-serif)",
-  fontSize: "0.8125rem",
+  fontSize: "1rem",
   foregroundColor: "var(--foreground)",
   headerBackgroundColor: "var(--muted)",
-  headerFontSize: 12,
+  headerFontSize: "1rem",
   headerTextColor: "var(--secondary-foreground)",
   oddRowBackgroundColor: "var(--background)",
   rowBorder: { color: "var(--border)" },
@@ -254,6 +254,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     return () => observer.disconnect();
   }, []);
+
+  const gridTheme = useMemo(() => (isDark ? darkGridTheme : lightGridTheme).withParams({
+    rowHeight: density === "compact" ? "2.125rem" : "2.75rem",
+    headerHeight: density === "compact" ? "2.25rem" : "2.625rem",
+  }), [isDark, density]);
 
   const loadRows = useCallback(async (textQuery = query, refreshMetadata = false) => {
     setLoading(true);
@@ -648,13 +653,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       <div className="h-[calc(100dvh-15rem)] min-h-[360px] flex-1">
         <AgGridReact<GridRow>
           ref={gridRef}
-          theme={isDark ? darkGridTheme : lightGridTheme}
+          theme={gridTheme}
           rowData={rows}
           columnDefs={columnDefs}
           defaultColDef={{ resizable: true, suppressHeaderMenuButton: false }}
           getRowId={(params) => params.data.__key}
-          rowHeight={density === "compact" ? 34 : 44}
-          headerHeight={density === "compact" ? 36 : 42}
           animateRows={false}
           undoRedoCellEditing
           singleClickEdit={false}

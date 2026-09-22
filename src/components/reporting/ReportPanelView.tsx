@@ -29,6 +29,8 @@ function themeFor(element: HTMLElement): ChartTheme {
     .replace(/hsl\((\S+) (\S+) (\S+)\)/, "hsl($1, $2, $3)"));
   return {
     ...defaultChartTheme,
+    fontSize: parseFloat(style.fontSize),
+    fontFamily: style.fontFamily,
     colors: colors.every(Boolean) ? colors : defaultChartTheme.colors,
     text: style.color,
     background: style.backgroundColor,

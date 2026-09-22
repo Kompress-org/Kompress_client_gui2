@@ -22,7 +22,7 @@ function ReviewValue({ value, depth }: { value: unknown; depth: number }) {
         <Badge variant="secondary">{tr("invoice-review-items", { count: String(value.length) })}</Badge>
         {value.slice(0, MAX_VISIBLE_ITEMS).map((item, index) => (
           <div key={index} className="rounded-md border bg-background p-2">
-            <div className="mb-1 text-[11px] font-semibold text-muted-foreground">#{index + 1}</div>
+            <div className="mb-1 text-xs font-semibold text-muted-foreground">#{index + 1}</div>
             <ReviewValue value={item} depth={depth + 1} />
           </div>
         ))}
