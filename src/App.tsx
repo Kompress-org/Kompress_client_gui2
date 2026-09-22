@@ -353,7 +353,7 @@ export default function App() {
                 <div className="min-w-0 flex-1 overflow-hidden">
                   <AdminBreadcrumbs />
                 </div>
-                <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+                <div className="ml-auto flex min-w-0 shrink items-center gap-2 sm:gap-3">
                   <ProfileSelector />
                   <SidebarSearch />
                 </div>

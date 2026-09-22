@@ -1,5 +1,5 @@
 import { translate as tr } from "@/i18n";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth, useWorkspace } from "@/stores/app";
 import {
@@ -58,6 +58,26 @@ type CommandPaletteProps = {
 
 export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps) {
   const [open, setOpen] = useState(false);
+  const triggerSlotRef = useRef<HTMLDivElement>(null);
+  const triggerMeasureRef = useRef<HTMLButtonElement>(null);
+  const [compactTrigger, setCompactTrigger] = useState(false);
+  const [triggerWidth, setTriggerWidth] = useState<number>();
+
+  useLayoutEffect(() => {
+    const slot = triggerSlotRef.current;
+    const measureButton = triggerMeasureRef.current;
+    if (!slot || !measureButton) return;
+    const measure = () => {
+      const required = Math.ceil(measureButton.getBoundingClientRect().width);
+      setTriggerWidth(required);
+      setCompactTrigger(slot.getBoundingClientRect().width < required);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(slot);
+    observer.observe(measureButton);
+    measure();
+    return () => observer.disconnect();
+  }, []);
   const location = useLocation();
   const nav = useNavigate();
   const permissions = useAuth((state) => state.permissions);
@@ -123,19 +143,33 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => setOpen(true)}
-        className="min-w-0 max-w-full shrink justify-center font-normal text-muted-foreground md:w-60 md:justify-start"
-        aria-label={tr("gui-open-command-palette")}
-      >
-        <Search />
-        <span className="hidden md:inline">{tr("gui-search-commands")}</span>
-        <kbd className="ml-auto hidden rounded border bg-background px-1.5 py-0.5 font-mono text-xs lg:inline">
-          {tr("gui-k")}
-        </kbd>
-      </Button>
+      <div ref={triggerSlotRef} className="relative flex min-w-8 shrink justify-end" style={{ width: triggerWidth }}>
+        <Button
+          ref={triggerMeasureRef}
+          variant="outline"
+          size="sm"
+          tabIndex={-1}
+          aria-hidden="true"
+          className="invisible pointer-events-none absolute w-max font-normal"
+        >
+          <Search />
+          <span>{tr("gui-search-commands")}</span>
+          <kbd className="rounded border bg-background px-1.5 py-0.5 font-mono text-xs">{tr("gui-k")}</kbd>
+        </Button>
+        <Button
+          variant="outline"
+          size={compactTrigger ? "icon-sm" : "sm"}
+          onClick={() => setOpen(true)}
+          className="font-normal text-muted-foreground"
+          aria-label={tr("gui-open-command-palette")}
+        >
+          <Search />
+          {!compactTrigger && <>
+            <span>{tr("gui-search-commands")}</span>
+            <kbd className="rounded border bg-background px-1.5 py-0.5 font-mono text-xs">{tr("gui-k")}</kbd>
+          </>}
+        </Button>
+      </div>
       <CommandDialog open={open} onOpenChange={setOpen} showCloseButton={false}>
         <CommandInput placeholder={tr("gui-go-to-tables-import-admin")} />
         <CommandList>
