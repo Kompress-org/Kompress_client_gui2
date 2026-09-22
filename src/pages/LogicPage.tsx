@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -264,7 +264,7 @@ export default function LogicPage() {
   const empty = scripts.length === 0 && !scriptsBusy && !scriptsError;
 
   return (
-    <div className="min-w-0 max-w-6xl space-y-4 overflow-x-hidden">
+    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
       <ConfirmDialog
         open={pendingDiscard !== null}
         onOpenChange={(open) => { if (!open) setPendingDiscard(null); }}
@@ -279,23 +279,22 @@ export default function LogicPage() {
           setPendingDiscard(null);
         }}
       />
-      <PageHeader
-        icon={<FileCode className="h-6 w-6 text-primary-text" />}
-        title={tr("nav-table-logic")}
-        description={tr("gui-create-or-replace-computed-column-steel-scripts-with-ed")}
-      />
-      {error && (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
-        </Alert>
-      )}
-      {ok && (
-        <Alert role="status">
-          <AlertDescription className="whitespace-pre-wrap">{ok}</AlertDescription>
-        </Alert>
-      )}
-
-      <RefreshButton label={tr("gui-refresh-table")} loading={scriptsBusy || columnsBusy || busy} onRefresh={() => Promise.all([loadMetadata(selectedTable), loadScripts(selectedTable)])} />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <PageHeader
+          className="min-w-0"
+          icon={<FileCode className="h-6 w-6 text-primary-text" />}
+          title={tr("nav-table-logic")}
+          description={tr("gui-create-or-replace-computed-column-steel-scripts-with-ed")}
+        />
+        <RefreshButton
+          className="shrink-0"
+          label={tr("gui-refresh-table")}
+          loading={scriptsBusy || columnsBusy || busy}
+          onRefresh={() => Promise.all([loadMetadata(selectedTable), loadScripts(selectedTable)])}
+        />
+      </div>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+      {ok && <FeedbackAlert tone="success">{ok}</FeedbackAlert>}
 
       <Card>
         <CardHeader>
@@ -314,11 +313,7 @@ export default function LogicPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {scriptsError && (
-            <Alert variant="destructive" className="mb-3">
-              <AlertDescription className="whitespace-pre-wrap">{scriptsError}</AlertDescription>
-            </Alert>
-          )}
+          {scriptsError && <ErrorAlert className="mb-3">{scriptsError}</ErrorAlert>}
           {scriptsBusy ? (
             <LoadingStatus label={tr("gui-loading-scripts")} />
           ) : empty ? (
