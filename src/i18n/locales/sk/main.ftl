@@ -3944,3 +3944,14 @@ date-picker-today = Dnes
 date-picker-months = Január,Február,Marec,Apríl,Máj,Jún,Júl,August,September,Október,November,December
 
 reports-graph-fullscreen = Otvoriť graf na celú obrazovku
+
+reports-view-period = Zobraziť obdobie
+reports-allow-view-period = Povoliť filtrovanie podľa dátumového rozsahu
+reports-view-period-setup-help = Používatelia môžu tento dotaz dočasne obmedziť na dátumový rozsah a potom ho zrušiť. Vyberte zdrojový stĺpec typu Date, ktorý sa filtruje pred výpočtom súčtov. Pôvodný dotaz a jeho dátumové obmedzenia sa nemenia.
+reports-view-period-date-field = Zdrojové dátumové pole
+reports-view-period-help = Dočasne obmedzí tento prehľad. Oba dátumy sú zahrnuté. Zrušením rozsahu sa obnoví pôvodný rozsah prehľadu.
+reports-apply-view-period = Použiť rozsah
+reports-discard-view-period = Zrušiť rozsah
+reports-original-scope = Pôvodný rozsah prehľadu
+reports-panel-view-period-independent = Tento panel nie je ovplyvnený dočasným obdobím zobrazenia.
+reports-defined-period = Obdobie definované prehľadom

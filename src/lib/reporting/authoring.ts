@@ -75,8 +75,10 @@ function parameter(value: unknown, path: string): Parameter {
     lookup: lookup ? { dataset_id: text(lookup.dataset_id, `${path}.lookup.dataset_id`), value_field: text(lookup.value_field, `${path}.lookup.value_field`), label_field: text(lookup.label_field, `${path}.lookup.label_field`) } : null };
 }
 function dataset(value: unknown, path: string): DatasetDefinition {
-  const d = object(value, path, ["title", "description", "sql", "max_rows", "parameters", "columns"]);
+  const d = object(value, path, ["title", "description", "sql", "max_rows", "parameters", "columns", "view_date"]);
+  const viewDate = d.view_date == null ? null : object(d.view_date, `${path}.view_date`, ["table_name", "column_name"]);
   return { title: text(d.title, `${path}.title`), description: text(d.description, `${path}.description`), sql: text(d.sql, `${path}.sql`),
+    ...(d.view_date !== undefined ? { view_date: viewDate ? { table_name: text(viewDate.table_name, `${path}.view_date.table_name`), column_name: text(viewDate.column_name, `${path}.view_date.column_name`) } : null } : {}),
     max_rows: unsigned(d.max_rows, `${path}.max_rows`, 1000), parameters: list(d.parameters, `${path}.parameters`, parameter),
     columns: list(d.columns, `${path}.columns`, (value, path) => { const c = object(value, path, ["key", "label", "data_type", "number_format", "currency", "currency_field", "fraction_digits"]); const key = text(c.key, `${path}.key`); return {
       key, label: text(c.label, `${path}.label`, key), data_type: enumeration(c.data_type, DataType, `${path}.data_type`, DataType.Text),

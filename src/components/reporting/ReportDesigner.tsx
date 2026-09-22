@@ -15,10 +15,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
-import { AssetKind, ExecutionPurpose, ReadMode, type Asset, type AssetSummary, type Definition, type VersionSummary, type DatasetDefinition, type QueryResult, type ParameterBinding } from "@/lib/reporting/contracts";
+import { AssetKind, ExecutionPurpose, ReadMode, type Asset, type AssetSummary, type Definition, type VersionSummary, type DatasetDefinition, type QueryResult, type ParameterBinding, type ViewPeriod } from "@/lib/reporting/contracts";
 import { newDataset, newPanel, nextKey } from "@/lib/reporting/designer";
 import { completeDefinition, definitionText, EditorTab, newReport, parseDefinition, parsePanels, querySnapshots, queryUsed, renameQuery, temporaryAsset, SourceSection } from "@/lib/reporting/authoring";
 import { resultCsv } from "@/lib/reporting/runtime";
+import { datasetViewPeriod } from "@/lib/reporting/viewPeriod";
 import { inferColumns, restylePreview, queryKey as dataKey } from "@/lib/reporting/queryColumns";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { ReportPanelView } from "./ReportPanelView";
@@ -45,6 +46,8 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
   const [preview, setPreview] = useState<Asset | null>(null);
   const [previewRefresh, setPreviewRefresh] = useState(0);
   const previewFilters = useRef<ParameterBinding[]>([]);
+  const previewPeriod = useRef<ViewPeriod | null>(null);
+  const rememberPreviewPeriod = useCallback((period: ViewPeriod | null) => { previewPeriod.current = period; }, []);
   const rememberPreviewFilters = useCallback((filters: ParameterBinding[]) => { previewFilters.current = filters; }, []);
   const rememberPreviewSelection = useCallback((selection: { filters: ParameterBinding[] }) => { previewFilters.current = selection.filters; }, []);
   const [publishedFingerprint, setPublishedFingerprint] = useState<string | null>(null);
@@ -99,7 +102,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
     if (next.version === 0 && next.summary.published_version > 0) void api.getReportAsset({ profile_name: profile, asset_id: next.summary.id }, ReadMode.Published).then((published) => {
       if (alive.current && selectionEpoch.current === epoch) setPublishedFingerprint(JSON.stringify(published.definition));
     }).catch(() => {});
-    previewFilters.current = [];
+    previewFilters.current = []; previewPeriod.current = null;
     setAsset(next); setDefinition(complete); setSource(null); setPreview(null); setHistory(false); setVersions([]); setQueryKey(""); setTab(EditorTab.Sql); setData({}); setQueryErrors({});
   };
   const cancel = () => void perform(async () => {
@@ -246,7 +249,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
         <TabsContent key={tab} value={tab}><Card className="py-4"><CardContent className="px-4"><fieldset disabled={busy || archived} className="min-w-0 space-y-4 disabled:opacity-70">
           <div className="space-y-1"><h2 className="font-semibold">{t(`reports-step-${tab}`)}</h2><p className={uiText.help}>{t(`reports-editor-${tab}-help`)}</p></div>
           {tab === EditorTab.Sql && <>
-            {selectedDataset && <DatasetEditor key={query?.key ?? asset.summary.id} profile={profile} dataset={selectedDataset} onChange={updateDataset} onRun={runDataset} running={busy} error={queryErrors[query?.key ?? asset.summary.id]} />}
+            {selectedDataset && <DatasetEditor key={query?.key ?? asset.summary.id} profile={profile} dataset={selectedDataset} onChange={updateDataset} onRun={runDataset} running={busy} error={queryErrors[query?.key ?? asset.summary.id]} showViewPeriodSettings={!dashboard} />}
             {dashboard && <EditorSection className="space-y-3" title={<>{t("reports-advanced-queries")}</>}>
               <div className="flex flex-wrap gap-2">
                 <ChoiceField className="w-full" label={t("reports-query")} hideLabel value={query?.key ?? ""} onChange={([value]) => setQueryKey(value)}>{dashboard.queries.map((q) => <ChoiceOption key={q.key} value={q.key}>{q.key} · {q.definition.title}</ChoiceOption>)}</ChoiceField>
@@ -282,8 +285,8 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
           </div>
           {preview ? <>
             <p className={uiText.hint}>{t("reports-preview-help")}</p>
-            {"Dataset" in preview.definition.content ? <DatasetPreview key={`${preview.summary.id}:${preview.summary.draft_revision}:${previewRefresh}`} asset={preview} onFiltersChange={rememberPreviewFilters} />
-              : <DashboardViewer key={`${preview.summary.id}:${preview.summary.draft_revision}`} asset={preview} refresh={previewRefresh} preview onSelectionChange={rememberPreviewSelection} onRefresh={() => setPreviewRefresh((value) => value + 1)} onOpen={() => setNotice(t("reports-preview-navigation"))} />}
+            {"Dataset" in preview.definition.content ? <DatasetPreview key={`${preview.summary.id}:${preview.summary.draft_revision}:${previewRefresh}`} asset={preview} onFiltersChange={rememberPreviewFilters} onViewPeriodChange={rememberPreviewPeriod} />
+              : <DashboardViewer key={`${preview.summary.id}:${preview.summary.draft_revision}`} asset={preview} refresh={previewRefresh} preview onSelectionChange={rememberPreviewSelection} onViewPeriodChange={rememberPreviewPeriod} onRefresh={() => setPreviewRefresh((value) => value + 1)} onOpen={() => setNotice(t("reports-preview-navigation"))} />}
           </> : (tab === EditorTab.Sql || !dashboard
             ? [{ ...newPanel(query?.key ?? asset.summary.id, dashboard?.title ?? asset.summary.title), id: "data-preview" }]
             : dashboard.panels).map((panel) => {
@@ -306,7 +309,7 @@ export function ReportDesigner({ profile, initialAssetId = "", initialDefinition
           <Button variant="outline" disabled={busy || source !== null || !selectedDataset} onClick={() => void perform(async () => {
             if (!selectedDataset) return;
             const result = await api.executeReportDataset({ asset: { profile_name: profile, asset_id: "" }, version: 0, dataset_id: preview && dashboard ? query?.key ?? "" : "", filters: preview ? previewFilters.current : [],
-              purpose: ExecutionPurpose.Export, panel_id: "", action_index: 0, definition: preview?.definition ?? { schema_version: 1, content: { Dataset: selectedDataset } } });
+              purpose: ExecutionPurpose.Export, panel_id: "", action_index: 0, view_period: datasetViewPeriod(selectedDataset, preview ? previewPeriod.current : null), definition: preview?.definition ?? { schema_version: 1, content: { Dataset: selectedDataset } } });
             if (!alive.current) return;
             if (result.truncated) throw new Error(t("reports-export-incomplete"));
             const path = await save({ defaultPath: "report.csv", filters: [{ name: "CSV", extensions: ["csv"] }] });

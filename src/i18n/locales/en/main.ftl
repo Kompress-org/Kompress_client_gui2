@@ -3928,3 +3928,14 @@ date-picker-today = Today
 date-picker-months = January,February,March,April,May,June,July,August,September,October,November,December
 
 reports-graph-fullscreen = Open graph full screen
+
+reports-view-period = View period
+reports-allow-view-period = Allow date-range filtering
+reports-view-period-setup-help = Let viewers temporarily narrow this query to a date range and discard it. Choose the source Date column to filter before totals are calculated. The original query and its date limits remain unchanged.
+reports-view-period-date-field = Source date field
+reports-view-period-help = Temporarily narrow this report. Both dates are included. Discard the range to restore the original scope.
+reports-apply-view-period = Apply range
+reports-discard-view-period = Discard range
+reports-original-scope = Original report scope
+reports-panel-view-period-independent = This panel is not affected by the temporary viewing period.
+reports-defined-period = Report-defined period

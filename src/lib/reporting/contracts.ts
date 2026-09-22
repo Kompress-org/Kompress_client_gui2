@@ -47,6 +47,8 @@ export type DatasetColumn = {
   currency_field: string;
   fraction_digits: number | null;
 };
+export type ReportViewDate = { table_name: string; column_name: string };
+export type ViewPeriod = { start: string; end: string };
 export type DatasetDefinition = {
   title: string;
   description: string;
@@ -54,6 +56,7 @@ export type DatasetDefinition = {
   parameters: Parameter[];
   columns: DatasetColumn[];
   max_rows: number;
+  view_date?: ReportViewDate | null;
 };
 export type FilterTarget = { dataset_id: string; parameter_key: string };
 export type DashboardFilter = { parameter: Parameter; targets: FilterTarget[]; primary: boolean };
@@ -123,7 +126,7 @@ export type Asset = { summary: AssetSummary; definition: Definition; datasets: D
 export type VersionSummary = { version: number; title: string; created_at: string; created_by: string };
 export type PanelPreference = { panel_id: string; width: number; height: number; hidden: boolean };
 export type PersonalView = { id: string; title: string; report_version: number; filters: ParameterBinding[]; panels: PanelPreference[]; revision: number };
-export type ExecuteRequest = { asset: AssetRef; version: number; dataset_id: string; filters: ParameterBinding[]; purpose: ExecutionPurpose; panel_id: string; action_index: number; definition?: Definition };
+export type ExecuteRequest = { asset: AssetRef; version: number; dataset_id: string; filters: ParameterBinding[]; purpose: ExecutionPurpose; panel_id: string; action_index: number; definition?: Definition; view_period?: ViewPeriod | null };
 
 export type Cell = { kind: "null" }
   | { kind: "text" | "integer" | "unsigned" | "bytes"; value: string }

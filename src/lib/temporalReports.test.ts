@@ -3,6 +3,8 @@ import test from "node:test";
 import { configureDateOrder, getDateOrder } from "./temporal.ts";
 import { buildReportChart, panelRows } from "./reporting/charts.ts";
 import { actionFilters, defaultValues, lookupChoices, resultCsv } from "./reporting/runtime.ts";
+import { datasetViewPeriod, validViewPeriod } from "./reporting/viewPeriod.ts";
+import { definitionText, parseDefinition } from "./reporting/authoring.ts";
 import { DataType, DefaultKind, FilterControl, NullPolicy, NumberFormat, Orientation, PanelKind, SortOrder, type DashboardDefinition, type DatasetDefinition, type Panel, type Parameter, type QueryResult } from "./reporting/contracts.ts";
 
 const parameter: Parameter = { key: "date", label: "Date", data_type: DataType.Date, control: FilterControl.Date, required: true, multiple: false,
@@ -18,6 +20,29 @@ const panel: Panel = { id: "dates", title: "Dates", description: "", dataset_id:
   series_field: "", size_field: "", table_fields: [], orientation: Orientation.Vertical, stacked: false, show_legend: false, show_labels: false,
   width: 6, height: 320, colors: [], sort_order: SortOrder.Ascending, sort_field: "date", null_policy: NullPolicy.Gap, axis_min: null, axis_max: null, actions: [] };
 const dashboard: DashboardDefinition = { title: "Dates", description: "", filters: [{ parameter, targets: [], primary: false }], panels: [panel], refresh_seconds: 0, dataset_versions: [], queries: [], period: null };
+
+test("temporary viewing periods use inclusive canonical dates and discard without altering the report", () => {
+  const configured = { ...dataset, view_date: { table_name: "Invoices", column_name: "Issued" } };
+  const before = JSON.stringify(configured);
+  const range = { start: "2024-02-29", end: "2024-02-29" };
+  assert.equal(validViewPeriod(range), true);
+  for (const invalid of [{ start: "2023-02-29", end: "2023-03-01" }, { start: "29-02-2024", end: "2024-03-01" }, { start: "2024-03-02", end: "2024-03-01" }, { start: "", end: "2024-03-01" }]) {
+    assert.equal(validViewPeriod(invalid), false);
+  }
+  assert.deepEqual(datasetViewPeriod(configured, range), range);
+  assert.equal(datasetViewPeriod(dataset, range), null);
+  assert.equal(datasetViewPeriod(configured, null), null);
+  assert.equal(JSON.stringify(configured), before);
+});
+
+test("report import/export preserves viewing-date mappings and existing period definitions", () => {
+  const definition = { schema_version: 1 as const, content: { Dataset: { ...dataset, view_date: { table_name: "Invoices", column_name: "Issued" } } } };
+  assert.deepEqual(parseDefinition(definitionText(definition)), definition);
+  const old = { schema_version: 1 as const, content: { Dataset: dataset } };
+  assert.deepEqual(parseDefinition(definitionText(old)), old);
+  const existingPeriod = { schema_version: 1 as const, content: { Dashboard: { ...dashboard, period: { date_basis: "Invoice date", selection: { AsOfFilter: "date" } } } } };
+  assert.deepEqual(parseDefinition(definitionText(existingPeriod)), existingPeriod);
+});
 
 for (const order of ["day-month-year", "year-month-day"] as const) {
   test(`${order}: chart labels and tooltips follow config; chronology and drill filters stay canonical`, () => {

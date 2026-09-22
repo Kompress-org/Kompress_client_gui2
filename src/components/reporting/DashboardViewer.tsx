@@ -21,17 +21,19 @@ import type { AccountingPeriod } from "@/lib/accounting";
 import { ReportPanelView } from "./ReportPanelView";
 import { ReportFilterInput } from "./ReportFilterInput";
 import { ReportPeriodInput } from "./ReportPeriodInput";
+import { ReportViewPeriod } from "./ReportViewPeriod";
 import { useReportResults } from "./useReportResults";
-import { ExecutionPurpose, ReadMode, type Asset, type Cell, type DashboardFilter, type Panel, type PanelPreference, type ParameterBinding, type PersonalView } from "@/lib/reporting/contracts";
+import { ExecutionPurpose, ReadMode, type Asset, type Cell, type DashboardFilter, type Panel, type PanelPreference, type ParameterBinding, type PersonalView, type ViewPeriod } from "@/lib/reporting/contracts";
+import { datasetViewPeriod } from "@/lib/reporting/viewPeriod";
 import { actionFilters, lookupChoices, mergeFilters, resultCsv, scalarText } from "@/lib/reporting/runtime";
 import { bindingText, inheritedPeriod, periodKeys, readRange, resolvedFilters, restoreView, sameFilters, selectionValid, type ViewerSelection } from "@/lib/reporting/viewer";
 import { uiText } from "@/lib/uiText";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 
-type Props = { asset: Asset; refresh: number; refreshing?: boolean; refreshContainer?: HTMLElement | null; preview?: boolean; initialFilters?: ParameterBinding[]; initialSelection?: ViewerSelection; onSelectionChange?: (selection: ViewerSelection) => void; onRefresh: () => void; onOpen: (asset: Asset, filters: ParameterBinding[]) => void };
+type Props = { asset: Asset; refresh: number; refreshing?: boolean; refreshContainer?: HTMLElement | null; preview?: boolean; initialFilters?: ParameterBinding[]; initialSelection?: ViewerSelection; onSelectionChange?: (selection: ViewerSelection) => void; onViewPeriodChange?: (period: ViewPeriod | null) => void; onRefresh: () => void; onOpen: (asset: Asset, filters: ParameterBinding[]) => void };
 
-export function DashboardViewer({ asset, refresh, refreshing = false, refreshContainer, preview = false, initialFilters = [], initialSelection, onSelectionChange, onRefresh, onOpen }: Props) {
+export function DashboardViewer({ asset, refresh, refreshing = false, refreshContainer, preview = false, initialFilters = [], initialSelection, onSelectionChange, onViewPeriodChange, onRefresh, onOpen }: Props) {
   const { t, language } = useTranslation();
   const filterFormId = useId();
   const layoutControlsId = useId();
@@ -39,6 +41,12 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
   const navigate = useNavigate();
   const location = useLocation();
   const dashboard = "Dashboard" in asset.definition.content ? asset.definition.content.Dashboard : null;
+  const [periodOverride, setPeriodOverride] = useState<{ version: number; value: ViewPeriod | null }>({ version: asset.version, value: null });
+  const canViewPeriod = !!dashboard?.panels.some((panel) => asset.datasets.find((snapshot) => snapshot.dataset_id === panel.dataset_id)?.definition.view_date);
+  const viewPeriod = canViewPeriod && periodOverride.version === asset.version ? periodOverride.value : null;
+  const changeViewPeriod = (value: ViewPeriod | null) => setPeriodOverride({ version: asset.version, value });
+  useEffect(() => { onViewPeriodChange?.(viewPeriod); }, [viewPeriod, onViewPeriodChange]);
+  useEffect(() => () => onViewPeriodChange?.(null), [onViewPeriodChange]);
   const [selection, setSelection] = useState<ViewerSelection>(() => {
     const restored = dashboard ? restoreView(dashboard, { filters: initialSelection?.filters ?? initialFilters, panels: initialSelection?.panels ?? [] }, timezone) : { filters: [], panels: [] };
     return { filters: restored.filters, draft: dashboard && initialSelection?.version === asset.version ? resolvedFilters(dashboard, initialSelection.draft, timezone) : restored.filters,
@@ -78,7 +86,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
   const knownPeriod = (bindings: ParameterBinding[]) => !periodSelection || !("AccountingPeriodFilter" in periodSelection) || periods.some((period) => period.id === bindingText(bindings, periodSelection.AccountingPeriodFilter));
   const runnable = !!dashboard && selectionValid(dashboard, filters) && knownPeriod(filters) && !needsReview && selection.version === asset.version;
   const pending = !sameFilters(draft, filters) || Object.values(invalidFilters).some(Boolean) || !periodValid || needsReview;
-  const results = useReportResults(asset, panelIds, filters, purpose, refresh, action, runnable);
+  const results = useReportResults(asset, panelIds, filters, purpose, refresh, action, runnable, viewPeriod);
   const choices = useReportResults(asset, lookupIds, lookupFilters, purpose, refresh, action);
   const lookupPending = !sameFilters(lookupFilters, draft);
 
@@ -120,6 +128,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
     update({ filters: draft, purpose: normalPurpose, action: clearAction }); setNeedsReview(false); setDrillHistory([]); setError("");
   };
   const resetFilters = () => {
+    changeViewPeriod(null);
     const defaults = resolvedFilters(dashboard, [], timezone);
     update({ filters: defaults, draft: defaults, selectedView: "", viewTitle: "", purpose: normalPurpose, action: clearAction });
     setNeedsReview(false); setDrillHistory([]); setInvalidFilters({}); setPeriodValid(true); setFilterGeneration((value) => value + 1);
@@ -130,10 +139,12 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
     try { await operation(); } catch (error) { if (alive.current) setError(translateError(error)); } finally { if (alive.current) setBusy(false); }
   };
   const exportPanel = (panel: Panel) => void perform(async () => {
-    const result = await api.executeReportDataset({ asset: reference, version: asset.version, dataset_id: panel.dataset_id, filters, purpose: ExecutionPurpose.Export, ...action, definition: preview ? asset.definition : undefined });
+    const viewingRange = datasetViewPeriod(asset.datasets.find((snapshot) => snapshot.dataset_id === panel.dataset_id)?.definition, viewPeriod);
+    const result = await api.executeReportDataset({ asset: reference, version: asset.version, dataset_id: panel.dataset_id, filters, purpose: ExecutionPurpose.Export, ...action, definition: preview ? asset.definition : undefined,
+      view_period: viewingRange });
     if (!alive.current) return;
     if (result.truncated) throw new Error(t("reports-export-incomplete"));
-    const range = dashboard.period && "DateRange" in dashboard.period.selection ? readRange(dashboard.period.selection.DateRange, filters) : null;
+    const range = viewingRange ?? (dashboard.period && "DateRange" in dashboard.period.selection ? readRange(dashboard.period.selection.DateRange, filters) : null);
     const period = range ? `${range.start}_${range.end}` : periodKeys(dashboard.period).map((key) => bindingText(filters, key)).filter(Boolean).join("_");
     const name = `${panel.title}${period ? `_${period}` : ""}`.replace(/[^\p{L}\p{N} _-]/gu, "_");
     const path = await save({ defaultPath: `${name}.csv`, filters: [{ name: "CSV", extensions: ["csv"] }] });
@@ -174,6 +185,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
     setViews((views) => [saved, ...views.filter((view) => view.id !== saved.id)]); update({ selectedView: saved.id }); setNotice(t("reports-view-saved"));
   });
   const selectView = (id: string) => {
+    changeViewPeriod(null);
     const view = views.find((view) => view.id === id);
     if (!view) { resetFilters(); return; }
     const restored = restoreView(dashboard, view, timezone);
@@ -235,6 +247,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
     {notice && <p role="status" className={uiText.help}>{notice}</p>}
     {drillHistory.length > 0 && <Button variant="outline" disabled={busy || pending} onClick={() => { const previous = drillHistory[drillHistory.length - 1]; setSelection(previous); setDrillHistory((history) => history.slice(0, -1)); }}><ArrowLeft />{t("reports-back-selection")}</Button>}
     {refreshContainer && createPortal(refreshButton, refreshContainer)}
+    {canViewPeriod && <ReportViewPeriod value={viewPeriod} disabled={busy || refreshing} onChange={changeViewPeriod} />}
     <form id={filterFormId} className="space-y-5" onSubmit={(event) => { event.preventDefault(); apply(); }}>
     {(dashboard.period || dashboard.filters.length > 0 || pending) && <Card className="py-4"><CardContent className="space-y-4 px-4">
       <Toolbar>
@@ -309,7 +322,7 @@ export function DashboardViewer({ asset, refresh, refreshing = false, refreshCon
         if (settings.hidden) return null;
         const dataset = asset.datasets.find((snapshot) => snapshot.dataset_id === panel.dataset_id)?.definition;
         const state = results[panel.dataset_id];
-        return dataset ? <ReportPanelView key={panel.id} panel={{ ...panel, ...settings, description: [panel.description, periodFields.size > 0 && ![...periodFields].every((key) => dashboard.filters.find((filter) => filter.parameter.key === key)?.targets.some((target) => target.dataset_id === panel.dataset_id)) ? t("reports-panel-period-independent") : ""].filter(Boolean).join(" ") }} dataset={dataset} selectionKey={JSON.stringify(filters)}
+        return dataset ? <ReportPanelView key={panel.id} panel={{ ...panel, ...settings, description: [panel.description, viewPeriod && !dataset.view_date ? t("reports-panel-view-period-independent") : "", periodFields.size > 0 && ![...periodFields].every((key) => dashboard.filters.find((filter) => filter.parameter.key === key)?.targets.some((target) => target.dataset_id === panel.dataset_id)) ? t("reports-panel-period-independent") : ""].filter(Boolean).join(" ") }} dataset={dataset} selectionKey={JSON.stringify([filters, viewPeriod])}
             state={state?.status === "ready" ? state : state?.status === "error" ? { status: "error", error: translateError(state.error) } : { status: "loading" }}
             onAction={!busy && !pending ? (index, row) => act(panel, index, row) : undefined}
             onExport={!busy && !pending ? () => exportPanel(panel) : undefined} />

@@ -7,6 +7,7 @@ import { newPanel, nextKey, replaceAt } from "@/lib/reporting/designer";
 import { ActionEditor } from "./ActionEditor";
 import { ParameterEditor } from "./ParameterEditor";
 import { PeriodEditor } from "./PeriodEditor";
+import { ViewPeriodSettings } from "./ViewPeriodSettings";
 import { EditorSection, ChoiceOption, ChoiceField, EnumField, TextField, ToggleField } from "./EditorFields";
 
 export function DashboardEditor({ section, profile, dashboard: d, datasets, dashboards, onChange }: { section: EditorTab; profile: string; dashboard: DashboardDefinition; datasets: DatasetSnapshot[]; dashboards: AssetSummary[]; onChange: (dashboard: DashboardDefinition) => void }) {
@@ -82,7 +83,14 @@ export function DashboardEditor({ section, profile, dashboard: d, datasets, dash
     </section>
     </>}
     {section === EditorTab.Controls && <>
-    <PeriodEditor dashboard={d} onChange={(period) => update({ period })} />
+    <section className="space-y-3">
+      <h3 className="font-medium">{t("reports-view-period")}</h3>
+      {d.queries.filter((query) => d.panels.some((panel) => panel.dataset_id === query.key)).map((query) => <div key={query.key} className="space-y-2">
+        {d.queries.length > 1 && <h4 className="text-sm font-medium">{query.definition.title || query.key}</h4>}
+        <ViewPeriodSettings profile={profile} dataset={query.definition} onChange={(change) => update({ queries: d.queries.map((item) => item.key === query.key ? { ...item, definition: { ...item.definition, ...change } } : item) })} />
+      </div>)}
+    </section>
+    {d.period && <EditorSection title={t("reports-defined-period")}><PeriodEditor dashboard={d} onChange={(period) => update({ period })} /></EditorSection>}
     <section className="space-y-3"><h3 className="font-medium">{t("reports-dashboard-filters")}</h3>
       {d.filters.map((filter, index) => <div key={index} className="space-y-3 rounded-lg border p-4"><ParameterEditor parameter={filter.parameter} datasets={datasets} onChange={(parameter) => update({ filters: replaceAt(d.filters, index, { ...filter, parameter }) })} />
         <ToggleField label={t("reports-primary-filter")} value={filter.primary} onChange={(primary) => update({ filters: replaceAt(d.filters, index, { ...filter, primary }) })} />

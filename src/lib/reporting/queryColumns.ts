@@ -2,7 +2,7 @@ import { DataType, NumberFormat, type Asset, type Definition, type DatasetColumn
 import { newColumn } from "./designer.ts";
 
 export function queryKey(dataset: DatasetDefinition): string {
-  return JSON.stringify([dataset.sql, dataset.max_rows, dataset.parameters]);
+  return JSON.stringify([dataset.sql, dataset.max_rows, dataset.parameters, dataset.view_date ?? null]);
 }
 
 export function tableQuery(name: string): string {

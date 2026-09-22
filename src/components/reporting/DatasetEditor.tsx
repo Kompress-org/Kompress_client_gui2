@@ -9,6 +9,7 @@ import { newColumn, newParameter, nextKey, replaceAt } from "@/lib/reporting/des
 import { Aggregate, Comparison, guidedSql, readGuidedQuery, type GuidedQuery } from "@/lib/reporting/guidedQuery";
 import { tableQuery } from "@/lib/reporting/queryColumns";
 import { ParameterEditor } from "./ParameterEditor";
+import { ViewPeriodSettings } from "./ViewPeriodSettings";
 import { EditorSection, ChoiceOption, ChoiceField, EnumField, TextField } from "./EditorFields";
 import { uiText } from "@/lib/uiText";
 import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
@@ -16,7 +17,7 @@ import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 type CatalogColumn = { name: string; field_type: string; currency?: string };
 type CatalogTable = { name: string; columns: CatalogColumn[] };
 const columnLabel = (column: CatalogColumn) => [column.name, column.field_type, column.currency].filter(Boolean).join(" · ");
-export function DatasetEditor({ profile, dataset, onChange, onRun, running = false, error = "" }: { profile: string; dataset: DatasetDefinition; onChange: (dataset: DatasetDefinition) => void; onRun?: (dataset: DatasetDefinition) => void; running?: boolean; error?: string }) {
+export function DatasetEditor({ profile, dataset, onChange, onRun, running = false, error = "", showViewPeriodSettings = true }: { profile: string; dataset: DatasetDefinition; onChange: (dataset: DatasetDefinition) => void; onRun?: (dataset: DatasetDefinition) => void; running?: boolean; error?: string; showViewPeriodSettings?: boolean }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
   const [catalog, setCatalog] = useState<CatalogTable[]>([]);
@@ -115,6 +116,7 @@ export function DatasetEditor({ profile, dataset, onChange, onRun, running = fal
     </div>
     </EditorSection>
     {error && <p role="alert" className="whitespace-pre-wrap text-sm text-destructive">{error}</p>}
+    {showViewPeriodSettings && <ViewPeriodSettings profile={profile} dataset={dataset} onChange={update} />}
     {onRun && <Button className="w-full" disabled={running} onClick={() => onRun(dataset)}>{t(running ? "reports-loading-data" : "reports-load-preview")}</Button>}
     <EditorSection className="space-y-4 border-t pt-3" title={<>{t("reports-advanced")}</>}>
     <div className="space-y-4">
