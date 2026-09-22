@@ -616,7 +616,11 @@ export default function SettingsPage() {
                   <SelectTrigger className="w-24">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent
+                    position="popper"
+                    align="start"
+                    className="max-h-[min(16rem,var(--radix-select-content-available-height))]"
+                  >
                     {fontSizeOptions.map((fontSize) => (
                       <SelectItem key={fontSize} value={String(fontSize)}>{fontSize}</SelectItem>
                     ))}
