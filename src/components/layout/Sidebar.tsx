@@ -227,8 +227,8 @@ export function Sidebar() {
                     <AvatarFallback className="rounded-lg">{initials(auth.username)}</AvatarFallback>
                   </Avatar>
                   <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
-                    <div className="truncate text-sm font-medium">{auth.username}</div>
-                    <div className="truncate text-xs">{auth.role}</div>
+                    <span className="truncate font-medium">{auth.username}</span>
+                    <span className="truncate text-xs">{auth.role}</span>
                   </div>
                   <ChevronsUpDown className="ml-auto size-4" />
                 </SidebarMenuButton>
@@ -240,8 +240,8 @@ export function Sidebar() {
                       <AvatarFallback className="rounded-lg">{initials(auth.username)}</AvatarFallback>
                     </Avatar>
                     <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
-                      <div className="truncate font-medium">{auth.username}</div>
-                      <div className="truncate text-xs">{auth.role}</div>
+                      <span className="truncate font-medium">{auth.username}</span>
+                      <span className="truncate text-xs">{auth.role}</span>
                     </div>
                   </div>
                 </DropdownMenuLabel>
