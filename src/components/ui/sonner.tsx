@@ -15,6 +15,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      closeButton
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
@@ -40,6 +41,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--error-text": "var(--popover-foreground)",
           "--error-border": "var(--destructive)",
           "--border-radius": "var(--radius)",
+          "width": "min(30rem, calc(100vw - 64px))",
         } as React.CSSProperties
       }
       {...props}

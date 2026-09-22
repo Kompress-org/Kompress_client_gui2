@@ -61,20 +61,39 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const triggerSlotRef = useRef<HTMLDivElement>(null);
   const triggerMeasureRef = useRef<HTMLButtonElement>(null);
   const [compactTrigger, setCompactTrigger] = useState(false);
-  const [triggerWidth, setTriggerWidth] = useState<number>();
 
   useLayoutEffect(() => {
     const slot = triggerSlotRef.current;
     const measureButton = triggerMeasureRef.current;
     if (!slot || !measureButton) return;
+    const actions = slot.parentElement;
+    const topbar = slot.closest<HTMLElement>('[data-slot="topbar"]');
+    if (!actions || !topbar) return;
     const measure = () => {
       const required = Math.ceil(measureButton.getBoundingClientRect().width);
-      setTriggerWidth(required);
-      setCompactTrigger(slot.getBoundingClientRect().width < required);
+      const barStyle = getComputedStyle(topbar);
+      const actionsStyle = getComputedStyle(actions);
+      const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      let available = topbar.clientWidth - parseFloat(barStyle.paddingLeft) - parseFloat(barStyle.paddingRight)
+        - parseFloat(barStyle.columnGap) * (topbar.children.length - 1);
+      for (const child of Array.from(topbar.children)) {
+        if (child === actions) continue;
+        available -= child.getAttribute("data-slot") === "topbar-breadcrumbs"
+          ? Math.min(8 * rootSize, topbar.clientWidth * 0.2)
+          : child.getBoundingClientRect().width;
+      }
+      available -= parseFloat(actionsStyle.columnGap) * (actions.children.length - 1);
+      for (const child of Array.from(actions.children)) {
+        if (child !== slot) available -= child.getBoundingClientRect().width;
+      }
+      setCompactTrigger(available < required);
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(slot);
+    observer.observe(topbar);
     observer.observe(measureButton);
+    for (const child of Array.from(actions.children)) {
+      if (child !== slot) observer.observe(child);
+    }
     measure();
     return () => observer.disconnect();
   }, []);
@@ -143,7 +162,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
 
   return (
     <>
-      <div ref={triggerSlotRef} className="relative flex min-w-8 shrink justify-end" style={{ width: triggerWidth }}>
+      <div ref={triggerSlotRef} className="relative flex shrink-0">
         <Button
           ref={triggerMeasureRef}
           variant="outline"

@@ -11,6 +11,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { AdminBreadcrumbs } from "@/components/layout/AdminBreadcrumbs";
 import { ProfileSelector } from "@/components/layout/ProfileSelector";
+import { TableSelector } from "@/components/layout/TableSelector";
 import { CommandPalette } from "@/components/CommandPalette";
 import { api, authRecoveryEvent, type AuthRecoveryDetail, type AuthSession } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
@@ -347,14 +348,15 @@ export default function App() {
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <Collapsible open={!topBarHidden} onOpenChange={(open) => setTopBarHidden(!open)} className="relative shrink-0 bg-background">
             <CollapsibleContent forceMount className="data-[state=closed]:hidden">
-              <div className="mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-2 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6">
+              <div data-slot="topbar" className="mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-2 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6">
                 <SidebarTrigger className="-ml-1 shrink-0" />
                 <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
-                <div className="min-w-0 flex-1 overflow-hidden">
+                <div data-slot="topbar-breadcrumbs" className="min-w-0 flex-1 overflow-hidden">
                   <AdminBreadcrumbs />
                 </div>
                 <div className="ml-auto flex min-w-0 shrink items-center gap-2 sm:gap-3">
                   <ProfileSelector />
+                  <TableSelector />
                   <SidebarSearch />
                 </div>
               </div>
