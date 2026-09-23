@@ -2068,7 +2068,6 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       {confirmDelete && !viewingArchived && (
         <Alert
           variant="destructive"
-          inline
           className="flex flex-wrap items-center justify-between gap-2 py-2"
         >
           <div className="text-xs">

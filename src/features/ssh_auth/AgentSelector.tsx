@@ -1,0 +1,40 @@
+import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { translateError } from "@/i18n";
+import { sshAuth, type AgentKey, type AgentOptions } from "./api";
+
+export type KeySelection = { fingerprint: string; agent: AgentOptions };
+export function AgentSelector({ value, onChange, disabled = false, id }: {
+  value: KeySelection; onChange: (value: KeySelection) => void; disabled?: boolean; id: string;
+}) {
+  const [keys, setKeys] = useState<AgentKey[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef(false);
+  async function load() {
+    if (pending.current) return;
+    pending.current = true; setBusy(true); setError("");
+    onChange({ ...value, fingerprint: "" });
+    try {
+      const found = await sshAuth.agentKeys(value.agent);
+      setKeys(found);
+      if (!found.length) setError("No supported keys available. Unlock your agent and load an Ed25519, ECDSA (P-256/P-384/P-521), or RSA key (3072–8192 bits).");
+    } catch (error) { setKeys([]); setError(translateError(error)); }
+    finally { pending.current = false; setBusy(false); }
+  }
+  return <div className="space-y-2">
+    <Label htmlFor={`${id}-socket`}>SSH agent socket or named pipe (optional)</Label>
+    <Input id={`${id}-socket`} value={value.agent.socket ?? ""} disabled={disabled || busy}
+      placeholder="Use system SSH agent" onChange={(e) => { setKeys([]); setError(""); onChange({ fingerprint: "", agent: { socket: e.target.value || null } }); }} />
+    <Button type="button" variant="outline" disabled={disabled || busy} onClick={() => void load()}>{busy ? "Loading keys…" : "Load agent keys"}</Button>
+    <Label htmlFor={`${id}-key`}>SSH key</Label>
+    <select id={`${id}-key`} className="w-full min-w-0 rounded-md border bg-background p-2" value={value.fingerprint} disabled={disabled || busy || !keys.length}
+      onChange={(e) => onChange({ ...value, fingerprint: e.target.value })}>
+      <option value="">Choose a key</option>
+      {keys.map((key) => <option key={key.fingerprint} value={key.fingerprint}>{key.fingerprint}</option>)}
+    </select>
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+  </div>;
+}

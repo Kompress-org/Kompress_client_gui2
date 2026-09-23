@@ -5,7 +5,7 @@ edition = "2024"
 description = "komp_ac desktop – Tauri + shadcn port of client-gui (Slint)"
 license = "GPL-3.0-or-later"
 repository = "https://gitlab.com/filipriec/komp_ac"
-rust-version = "1.85"
+rust-version = "1.89"
 
 [features]
 full-embed = []

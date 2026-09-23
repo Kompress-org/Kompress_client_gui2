@@ -16,7 +16,7 @@ export type AuthSession = { user_id: string; role: string; username: string; per
 export const authRecoveryEvent = "komp-ac:auth-recovery";
 export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed";
 export type AuthRecoveryDetail = { reason: AuthRecoveryReason; session?: AuthSession | null };
-const recoveryExcludedCommands = new Set(["login", "register", "restore_session", "recover_session"]);
+const recoveryExcludedCommands = new Set(["login", "ssh_login", "ssh_register_key", "ssh_remove_key", "register", "restore_session", "recover_session"]);
 let unauthenticatedRecovery: Promise<AuthSession | null> | null = null;
 
 function errorRecord(value: unknown): Record<string, unknown> | null {
@@ -59,8 +59,8 @@ function recoverAfterUnauthenticated(): Promise<AuthSession | null> {
   return recovery;
 }
 
-async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  if (["login", "logout", "register"].includes(command)) advanceGeneration();
+export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if (["login", "ssh_login", "logout", "register"].includes(command)) advanceGeneration();
   const request = beginRequest();
   try {
     const result = await tauriInvoke<T>(command, args);

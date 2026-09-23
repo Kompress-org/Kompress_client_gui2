@@ -1,3 +1,5 @@
+import { AgentSelector, type KeySelection } from "@/features/ssh_auth/AgentSelector";
+import { sshAuth } from "@/features/ssh_auth/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -21,6 +23,7 @@ export default function LoginPage() {
   const auth = useAuth();
   const conn = useConnection();
   const { t } = useTranslation();
+  const [sshSelection, setSshSelection] = useState<KeySelection>({ fingerprint: "", agent: { socket: null } });
   const [username, setUsername] = useState("");
   const [deviceLabel, setDeviceLabel] = useState("Desktop");
   const [remember, setRemember] = useState(false);
@@ -48,7 +51,7 @@ export default function LoginPage() {
     if (endpointError) endpointRef.current?.focus();
   }, [endpointError]);
 
-  async function onLogin(e: React.FormEvent) {
+  async function onLogin(e: React.FormEvent, method: "password" | "ssh" = "password") {
     e.preventDefault();
     if (requestInFlight.current || busy || !connectionReady) return;
     if (!username.trim()) {
@@ -60,7 +63,9 @@ export default function LoginPage() {
     setIdentifierError(false);
     auth.setBusy(true); setError("");
     try {
-      const res = await api.login(username.trim(), password || "", remember, deviceLabel);
+      const res = method === "ssh"
+        ? await sshAuth.login(username.trim(), sshSelection.fingerprint, sshSelection.agent, remember, deviceLabel)
+        : await api.login(username.trim(), password || "", remember, deviceLabel);
       useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
       auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id, res.user_id);
       auth.setPermissions([]);
@@ -249,6 +254,14 @@ export default function LoginPage() {
                   {auth.busy ? t("login-signing-in") : t("login-title")}
                 </Button>
               </form>
+
+              <details className="space-y-3 rounded border p-3">
+                <summary>Sign in with an SSH agent</summary>
+                <p className="text-sm">Choose a key previously registered to your account. Enter your username above.</p>
+                <AgentSelector id="ssh-login" value={sshSelection} onChange={setSshSelection} disabled={busy} />
+                <Button type="button" disabled={busy || !connectionReady || !sshSelection.fingerprint}
+                  onClick={(e) => void onLogin(e, "ssh")}>Sign in with selected key</Button>
+              </details>
 
               <Separator />
               <div className="space-y-2">

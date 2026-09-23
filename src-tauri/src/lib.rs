@@ -1,4 +1,5 @@
 mod connection_management;
+mod ssh_auth;
 use tauri::Manager;
 
 mod auth_client;
@@ -30,6 +31,11 @@ pub fn run() {
       }
     })
     .invoke_handler(tauri::generate_handler![
+      ssh_auth::ssh_agent_keys,
+      ssh_auth::ssh_login,
+      ssh_auth::ssh_register_key,
+      ssh_auth::ssh_registered_keys,
+      ssh_auth::ssh_remove_key,
       connection_management::login,
       connection_management::register,
       connection_management::logout,
