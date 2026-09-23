@@ -224,8 +224,8 @@ pub async fn connection_activity(state: State<'_, AppState>) -> Result<(), Strin
 }
 
 #[tauri::command]
-pub async fn connection_failure(state: State<'_, AppState>) -> Option<String> {
-    state.connections.lock().await.session.as_ref().and_then(|s| s.failure())
+pub async fn connection_failure(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    Ok(state.connections.lock().await.session.as_ref().and_then(|s| s.failure()))
 }
 
 #[tauri::command]

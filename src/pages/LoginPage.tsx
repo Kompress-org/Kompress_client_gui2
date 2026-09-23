@@ -5,6 +5,7 @@ import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -236,7 +237,10 @@ export default function LoginPage() {
                   </div>
                 </div>
                 <label className="block">Device name<Input value={deviceLabel} maxLength={120} onChange={(e) => setDeviceLabel(e.target.value)} disabled={busy} /></label>
-                <label className="flex gap-2"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} disabled={busy} />Remember me on this device</label>
+                <div className="flex items-center gap-2">
+                  <Checkbox id="login-remember" checked={remember} onCheckedChange={(checked) => setRemember(checked === true)} disabled={busy} />
+                  <Label htmlFor="login-remember">Remember me on this device</Label>
+                </div>
                 <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={busy || !connectionReady}>
                   {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                   {auth.busy ? t("login-signing-in") : t("login-title")}
