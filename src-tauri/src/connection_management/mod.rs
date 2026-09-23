@@ -82,7 +82,15 @@ pub async fn remove_connection(state: State<'_, AppState>, id: Uuid) -> Result<(
     if manager.selected == Some(id) { return Err("Choose another connection before removing this one".into()); }
     let store = store().map_err(error)?;
     let saved = store.load().and_then(|r| r.get(id).cloned()).map_err(error)?;
-    if let Some(server) = saved.server_id { komp_app::connection_management::credentials::remove(id, server).map_err(error)?; }
+    if saved.managed { return Err("Connection is managed by your administrator".into()); }
+    let lease = store.lease(id).map_err(error)?;
+    if let Some(server) = saved.server_id {
+        let credential_store = store.clone();
+        tokio::task::spawn_blocking(move || {
+            let _lease = lease;
+            komp_app::connection_management::credentials::forget(&credential_store, id, server)
+        }).await.map_err(|_| "Credential cleanup worker failed".to_string())?.map_err(error)?;
+    }
     store.update(|r| r.remove(id)).map_err(error)
 }
 #[tauri::command]
@@ -158,7 +166,10 @@ pub async fn register(state: State<'_, AppState>, username: String, email: Strin
 #[tauri::command]
 pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthResponse>, String> {
     let mut manager = state.connections.lock().await;
-    if let Some(session) = &manager.session { return Ok(Some(response(session))); }
+    if let Some(session) = &manager.session {
+        session.renew(false).await.map_err(error)?;
+        return Ok(Some(response(session)));
+    }
     let id = manager.selected(&state).map_err(error)?;
     let saved = VerifiedConnection::open(store().map_err(error)?, id).await.map_err(error)?.restore().await.map_err(error)?;
     saved.map(|session| activate(&state, &mut manager, session).map_err(error)).transpose()
