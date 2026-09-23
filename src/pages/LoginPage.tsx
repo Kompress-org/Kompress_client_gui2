@@ -1,6 +1,5 @@
-import { PageLayout, PageViewport } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
@@ -8,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Separator } from "@/components/ui/separator";
 import { useTranslation } from "@/i18n";
+import { Check, CircleAlert, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { RefreshButton } from "@/components/layout/RefreshButton";
 
 export default function LoginPage() {
   const nav = useNavigate();
@@ -21,25 +22,45 @@ export default function LoginPage() {
   const { t } = useTranslation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  const [endpoint, setEndpoint] = useState(conn.endpoint);
+  const [endpointDraft, setEndpointDraft] = useState<string | null>(null);
+  const [identifierError, setIdentifierError] = useState(false);
+  const [endpointError, setEndpointError] = useState("");
+  const identifierRef = useRef<HTMLInputElement>(null);
+  const endpointRef = useRef<HTMLInputElement>(null);
+  const requestInFlight = useRef(false);
+  const endpoint = endpointDraft ?? conn.endpoint;
+  const connectionBusy = conn.busy || conn.status === "connecting";
+  const endpointChanged = endpoint.trim() !== conn.endpoint;
+  const connectionReady = conn.status === "ready" && !endpointChanged && !connectionBusy;
+  const busy = auth.busy || connectionBusy;
   const requestedReturnTo = (location.state as { returnTo?: unknown } | null)?.returnTo;
   const returnTo = typeof requestedReturnTo === "string" && requestedReturnTo.startsWith("/") && !requestedReturnTo.startsWith("//")
     && requestedReturnTo !== "/login" && requestedReturnTo !== "/register"
     ? requestedReturnTo
     : "/home";
 
-  useEffect(() => { api.getEndpoint().then(setEndpoint).catch(() => {}); }, []);
+  useEffect(() => {
+    if (endpointError) endpointRef.current?.focus();
+  }, [endpointError]);
 
   async function onLogin(e: React.FormEvent) {
     e.preventDefault();
-    if (!username.trim()) { setError(t("login-error-identifier-required")); return; }
+    if (requestInFlight.current || busy || !connectionReady) return;
+    if (!username.trim()) {
+      setIdentifierError(true);
+      identifierRef.current?.focus();
+      return;
+    }
+    requestInFlight.current = true;
+    setIdentifierError(false);
     auth.setBusy(true); setError("");
     try {
       const res = await api.login(username.trim(), password || "");
       useWorkspace.getState().resumeRecordBuffers(res.server_id, res.username);
-      auth.setAuthenticated(true);
       auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id);
+      auth.setPermissions([]);
       try {
         const snap: any = await api.getAuthorization();
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
@@ -48,161 +69,192 @@ export default function LoginPage() {
       const names = await api.listProfiles().catch(() => [] as string[]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       try { useWorkspace.getState().setProfiles(names as any); } catch {}
+      auth.setAuthenticated(true);
       nav(returnTo, { replace: true });
     } catch (err: any) {
       setError(translateError(err));
-    } finally { auth.setBusy(false); }
+    } finally { auth.setBusy(false); requestInFlight.current = false; }
   }
 
   async function retryConnection() {
+    if (requestInFlight.current || busy) return;
+    if (!endpoint.trim()) {
+      setEndpointError(t("login-endpoint-required"));
+      endpointRef.current?.focus();
+      return;
+    }
+    requestInFlight.current = true;
     conn.setBusy(true);
+    conn.setStatus("connecting");
+    setEndpointError("");
+    setError("");
     try {
-      await api.setEndpoint(endpoint);
-      await api.testConnection(endpoint);
-      conn.setStatus("ready"); conn.setEndpoint(endpoint);
-      setError("");
-      const session = await api.restoreSession();
-      if (session) {
-        useWorkspace.getState().resumeRecordBuffers(session.server_id, session.username);
-        auth.setAuthenticated(true);
-        auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id);
-        const snapshot: any = await api.getAuthorization();
-        const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
-        auth.setPermissions(permissions);
-        const profiles = await api.listProfiles().catch(() => [] as string[]);
-        useWorkspace.getState().setProfiles(profiles);
-        nav(returnTo, { replace: true });
+      try {
+        const nextEndpoint = await api.setEndpoint(endpoint.trim());
+        conn.setEndpoint(nextEndpoint);
+        setEndpointDraft(null);
+        await api.testConnection(nextEndpoint);
+        conn.setStatus("ready");
+      } catch (err: unknown) {
+        conn.setStatus("error", translateError(err));
+        return;
       }
-    } catch (err: any) {
-      conn.setStatus("error", translateError(err)); setError(translateError(err));
-    } finally { conn.setBusy(false); }
+      try {
+        const session = await api.restoreSession();
+        if (session) {
+          const snapshot: any = await api.getAuthorization();
+          const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
+          const profiles = await api.listProfiles().catch(() => [] as string[]);
+          useWorkspace.getState().resumeRecordBuffers(session.server_id, session.username);
+          auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id);
+          auth.setPermissions(permissions);
+          useWorkspace.getState().setProfiles(profiles);
+          auth.setAuthenticated(true);
+          nav(returnTo, { replace: true });
+        }
+      } catch {
+        setError(t("login-session-failed"));
+      }
+    } finally { conn.setBusy(false); requestInFlight.current = false; }
   }
 
+  const connectionLabel = connectionBusy ? t("login-connecting")
+    : connectionReady ? t("login-connected")
+    : conn.error ? null
+    : endpointChanged ? t("login-connection-changed") : t("login-server-unreachable");
+
   return (
-    <PageViewport standalone>
-      <PageLayout>
-        <Card className="my-auto w-full min-w-0 gap-[16px] py-[16px]">
-          <CardHeader className="min-w-0 gap-[4px] px-[24px]">
+    <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
+      <div className="mx-auto flex min-h-full w-full max-w-4xl items-center p-4 sm:p-6">
+        <Card className="my-auto w-full min-w-0 gap-6 py-6">
+          <CardHeader className="min-w-0 gap-2 px-6">
             <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>
             <CardTitle className="break-words text-2xl leading-tight">{t("login-welcome")}</CardTitle>
             <CardDescription className="break-words">{t("login-description")}</CardDescription>
           </CardHeader>
-          <CardContent className={`min-w-0 px-[24px] ${conn.status !== "ready" ? "layout-panels grid gap-[20px] items-start" : "mx-auto w-full max-w-[620px]"}`}>
-            {conn.status !== "ready" && (
-              <div className="min-w-0 space-y-[12px] rounded-lg border bg-muted p-[16px]">
-                <div className="space-y-[4px]">
-                  <div className="break-words text-sm font-semibold leading-normal">{t("login-backend")}</div>
-                  <div className="break-words text-sm leading-normal text-muted-foreground">
-                    {conn.status === "connecting" ? t("login-connecting-server") : t("login-server-unreachable")}
-                  </div>
-                </div>
-                <div className="flex min-w-0 flex-wrap gap-[8px] sm:items-start">
-                  <Input
-                    aria-label={tr("gui-grpc-endpoint")}
-                    value={endpoint}
-                    onChange={(e) => setEndpoint(e.target.value)}
-                    placeholder={tr("gui-grpc-endpoint")}
-                    disabled={conn.busy}
-                    className="h-auto min-h-[44px] min-w-0 py-[6px]"
-                  />
-                  <Button
-                    onClick={retryConnection}
-                    disabled={conn.busy}
-                    variant="secondary"
-                    className="h-auto min-h-[44px] whitespace-normal py-[6px] text-center"
-                  >
-                    {conn.busy ? t("login-connecting") : t("common-retry")}
-                  </Button>
-                </div>
-                {conn.error && (
-                  <div
-                    role="alert"
-                    className="break-all rounded-md border border-destructive/40 bg-destructive-surface px-3 py-2 text-sm leading-normal text-destructive-surface-foreground"
-                  >
-                    {conn.error}
-                  </div>
-                )}
-                <div className="break-all text-xs leading-normal text-muted-foreground">
-                  {t("login-server", { endpoint: conn.endpoint, status: conn.status })}
-                </div>
+          <CardContent className="grid min-w-0 items-start gap-6 px-6 md:grid-cols-2">
+            <section aria-labelledby="login-connection-heading" className="min-w-0 space-y-4 rounded-lg border bg-muted/50 p-4">
+              <div className="space-y-2">
+                <h2 id="login-connection-heading" className="text-sm font-semibold">{t("login-backend")}</h2>
+                {connectionLabel && <div id="login-connection-status" role="status" aria-live="polite" aria-atomic="true">
+                  <Badge variant="outline" className={`h-auto min-h-7 max-w-full gap-1.5 whitespace-normal ${connectionReady ? "border-success/30 text-success-text" : ""}`}>
+                    {!connectionBusy && (connectionReady ? <Check aria-hidden="true" className="size-3.5 shrink-0" />
+                      : <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />)}
+                    {connectionLabel}
+                  </Badge>
+                </div>}
               </div>
-            )}
+              <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="space-y-3" noValidate>
+                <div className="space-y-2">
+                  <Label htmlFor="login-endpoint">{tr("gui-grpc-endpoint")}</Label>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Input
+                      ref={endpointRef}
+                      id="login-endpoint"
+                      value={endpoint}
+                      onChange={(e) => { setEndpointDraft(e.target.value); setEndpointError(""); }}
+                      placeholder={tr("gui-grpc-endpoint")}
+                      disabled={busy}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      className="min-h-11"
+                      aria-invalid={!!endpointError}
+                      aria-describedby={endpointError ? "login-endpoint-error" : undefined}
+                    />
+                    <RefreshButton
+                      type="submit"
+                      onRefresh={retryConnection}
+                      loading={connectionBusy}
+                      disabled={auth.busy}
+                      label={t("common-refresh")}
+                    />
+                  </div>
+                </div>
+                {endpointError && <p id="login-endpoint-error" role="alert" className="text-sm text-destructive">{endpointError}</p>}
+              </form>
+              {conn.error && <ErrorAlert descriptionClassName="max-h-32 overflow-y-auto break-words leading-normal">{conn.error}</ErrorAlert>}
+            </section>
 
-            <div className="min-w-0 space-y-[14px]">
-              {error && error !== conn.error && (
-                <ErrorAlert descriptionClassName="break-words leading-normal">{error}</ErrorAlert>
-              )}
-
-              <form onSubmit={onLogin} className="space-y-[14px]">
-                <div className="min-w-0 space-y-[4px]">
-                  <Label
-                    htmlFor="login-identifier"
-                    className="h-auto whitespace-normal break-words leading-normal"
-                  >
-                    {t("login-username-or-email")}
-                  </Label>
+            <div className="min-w-0 space-y-4">
+              <form id="login-form" onSubmit={onLogin} aria-busy={auth.busy} className="space-y-4" noValidate>
+                {error && <ErrorAlert descriptionClassName="break-words leading-normal">{error}</ErrorAlert>}
+                <div className="min-w-0 space-y-2">
+                  <Label htmlFor="login-identifier" className="h-auto whitespace-normal break-words leading-normal">{t("login-username-or-email")}</Label>
                   <Input
+                    ref={identifierRef}
                     id="login-identifier"
-                    className="h-auto min-h-[44px] py-[6px]"
+                    name="username"
+                    className="min-h-11"
                     placeholder={tr("gui-you-example-com")}
                     value={username}
-                    onChange={(e) => setUsername(e.target.value)}
+                    onChange={(e) => { setUsername(e.target.value); setIdentifierError(false); setError(""); }}
                     autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    disabled={auth.busy}
+                    aria-invalid={identifierError}
+                    aria-describedby={identifierError ? "login-identifier-error" : undefined}
                     autoFocus
                   />
+                  {identifierError && <p id="login-identifier-error" role="alert" className="text-sm text-destructive">{t("login-error-identifier-required")}</p>}
                 </div>
-                <div className="min-w-0 space-y-[4px]">
-                  <Label
-                    htmlFor="login-password"
-                    className="h-auto whitespace-normal break-words leading-normal"
-                  >
+                <div className="min-w-0 space-y-2">
+                  <Label htmlFor="login-password" className="h-auto whitespace-normal break-words leading-normal">
                     {t("login-password")}
                     {" "}
                     <span className="font-normal text-muted-foreground">{t("login-optional")}</span>
                   </Label>
-                  <Input
-                    id="login-password"
-                    className="h-auto min-h-[44px] py-[6px]"
-                    type="password"
-                    placeholder={t("login-password-placeholder")}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="current-password"
-                  />
+                  <div className="relative">
+                    <Input
+                      id="login-password"
+                      name="password"
+                      className="min-h-11 pr-12"
+                      type={showPassword ? "text" : "password"}
+                      placeholder={t("login-password-placeholder")}
+                      value={password}
+                      onChange={(e) => { setPassword(e.target.value); setError(""); }}
+                      autoComplete="current-password"
+                      disabled={auth.busy}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-0 top-0 h-full w-11 hover:bg-transparent"
+                      aria-label={t(showPassword ? "login-hide-password" : "login-show-password")}
+                      aria-controls="login-password"
+                      aria-pressed={showPassword}
+                      disabled={auth.busy}
+                      onClick={() => setShowPassword((value) => !value)}
+                    >
+                      {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                    </Button>
+                  </div>
                 </div>
-                <Button
-                  type="submit"
-                  className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center"
-                  disabled={auth.busy}
-                >
+                <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={busy || !connectionReady}>
+                  {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                   {auth.busy ? t("login-signing-in") : t("login-title")}
                 </Button>
               </form>
 
               <Separator />
-              <div className="space-y-[8px]">
-                <p className="break-words text-center text-sm leading-normal text-muted-foreground">
-                  {t("login-no-account")}
-                </p>
+              <div className="space-y-2">
+                <p className="break-words text-center text-sm leading-normal text-muted-foreground">{t("login-no-account")}</p>
                 <Button
                   type="button"
-                  className="h-auto min-h-[44px] w-full whitespace-normal py-[6px] text-center"
+                  className="h-auto min-h-11 w-full whitespace-normal py-2 text-center"
                   variant="outline"
-                  disabled={auth.busy}
+                  disabled={busy || !connectionReady}
                   onClick={() => nav("/register")}
                 >
                   {t("login-create-account")}
                 </Button>
               </div>
-              {conn.status === "ready" && (
-                <div className="break-all text-center text-xs leading-normal text-muted-foreground">
-                  {t("login-server", { endpoint: conn.endpoint, status: conn.status })}
-                </div>
-              )}
             </div>
           </CardContent>
         </Card>
-      </PageLayout>
-    </PageViewport>
+      </div>
+    </div>
   );
 }

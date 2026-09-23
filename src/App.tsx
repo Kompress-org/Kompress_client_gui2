@@ -217,7 +217,8 @@ export default function App() {
   };
 
   useEffect(() => {
-    api.getEndpoint().then((e) => conn.setEndpoint(e)).catch(() => {});
+    let cancelled = false;
+    api.getEndpoint().then((e) => { if (!cancelled) conn.setEndpoint(e); }).catch(() => {});
     api.getSettings().then((s) => {
       configureDateOrder(s.i18n.date_order);
       const theme = themeFromSettings(s);
@@ -229,6 +230,7 @@ export default function App() {
     }).catch(() => {});
     api.restoreSession()
       .then((sess) => {
+        if (cancelled) return;
         if (sess) {
           useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.username);
           auth.setAuthenticated(true);
@@ -243,8 +245,14 @@ export default function App() {
           api.listProfiles().then((names) => useWorkspace.getState().setProfiles(names)).catch(() => {});
         }
       })
-      .finally(() => setReady(true));
-    api.testConnection("").then(() => conn.setStatus("ready")).catch((e) => toast.error(translateError(e)));
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setReady(true); });
+    api.testConnection("").then(() => { if (!cancelled) conn.setStatus("ready"); }).catch((e) => {
+      if (cancelled) return;
+      const message = translateError(e);
+      conn.setStatus("error", message);
+      if (useAuth.getState().authenticated) toast.error(message);
+    });
     // Re-hydrate on window focus; the snapshot is authoritative.
     const onFocus = () => {
       api.getAuthorization().then((snap: any) => {
@@ -262,7 +270,7 @@ export default function App() {
       }
     };
     window.addEventListener("beforeunload", handler);
-    return () => { window.removeEventListener("beforeunload", handler); window.removeEventListener("focus", onFocus); };
+    return () => { cancelled = true; window.removeEventListener("beforeunload", handler); window.removeEventListener("focus", onFocus); };
   }, []);
 
   useEffect(() => {

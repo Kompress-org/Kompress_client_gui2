@@ -1,8 +1,8 @@
 # Page layout
 
-All pages use `components/layout/PageLayout.tsx` for their outer layout.
+Authenticated pages use `components/layout/PageLayout.tsx` for their outer layout. Login and registration keep their custom centered layout.
 
-- `PageViewport` owns scrolling and responsive outer padding. `App` supplies it for authenticated routes; login and registration use `standalone` for the viewport height.
+- `PageViewport` owns scrolling and responsive outer padding. `App` supplies it for authenticated routes.
 - `PageLayout` owns full-width sizing and the spacing between page sections. Use it for the page root, including loading, empty, and access-denied branches. It accepts DOM attributes such as `data-dirty`, but no custom classes or styles.
 - `PageHeader` renders the title and description. Put it and page actions in `PageHeaderRow` when actions or status accompany the heading.
 - Keep field widths, grids, cards, tabs, editors, and record toolbars inside the shared frame. These content components can control their own layout without changing page geometry.

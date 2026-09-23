@@ -5,12 +5,13 @@ describe("authentication shell", () => {
     await browser.waitUntil(async () => (await browser.getUrl()).includes("#/login"));
     await $("#login-identifier").waitForDisplayed({ timeout: 15000 });
     await expect($("#login-password")).toBeDisplayed();
-    await expect($("form button[type='submit']")).toBeDisplayed();
+    await expect($("#login-form button[type='submit']")).toBeDisplayed();
   });
 
   it("rejects an empty identifier without sending credentials", async () => {
-    await $("form button[type='submit']").click();
-    await expect($('[role="alert"]')).toBeDisplayed();
+    await $("#login-form button[type='submit']").waitForEnabled({ timeout: 15000 });
+    await $("#login-form button[type='submit']").click();
+    await expect($("#login-identifier-error")).toBeDisplayed();
     expect(await browser.getUrl()).toContain("#/login");
   });
 

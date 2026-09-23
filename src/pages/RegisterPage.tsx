@@ -1,4 +1,3 @@
-import { PageLayout, PageViewport } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -50,8 +49,8 @@ export default function RegisterPage() {
   }
 
   return (
-    <PageViewport standalone>
-      <PageLayout>
+    <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
+      <div className="mx-auto flex min-h-full w-full max-w-[1120px] items-center p-[10px]">
         <Card className="my-auto w-full min-w-0 gap-[16px] py-[16px]">
           <CardHeader className="min-w-0 gap-[4px] px-[24px]">
             <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>
@@ -193,7 +192,7 @@ export default function RegisterPage() {
             </div>
           </CardContent>
         </Card>
-      </PageLayout>
-    </PageViewport>
+      </div>
+    </div>
   );
 }

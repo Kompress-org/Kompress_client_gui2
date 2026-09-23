@@ -1977,6 +1977,10 @@ login-welcome = Vitajte späť
 
 login-description = Prihláste sa do pracovného priestoru komp_ac.
 
+login-show-password = Zobraziť heslo
+
+login-hide-password = Skryť heslo
+
 login-password-placeholder = Vaše heslo (voliteľné)
 
 login-create-account = Vytvoriť účet
@@ -1990,6 +1994,16 @@ login-connecting-server = Pripája sa k serveru…
 login-server-unreachable = Server zatiaľ nie je dostupný.
 
 login-connecting = Pripája sa…
+
+login-connection-changed = Overte pripojenie
+
+login-connected = Pripojené
+
+login-endpoint-required = Zadajte adresu servera.
+
+login-refresh-connection = Obnoviť pripojenie
+
+login-session-failed = Server je dostupný, ale uloženú reláciu sa nepodarilo obnoviť. Prihláste sa znova.
 
 login-server = Server: { $endpoint } · { $status }
 

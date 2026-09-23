@@ -1961,6 +1961,10 @@ login-welcome = Welcome back
 
 login-description = Sign in to your komp_ac workspace.
 
+login-show-password = Show password
+
+login-hide-password = Hide password
+
 login-password-placeholder = Your password (optional)
 
 login-create-account = Create account
@@ -1974,6 +1978,16 @@ login-connecting-server = Connecting to your server…
 login-server-unreachable = The server is not reachable yet.
 
 login-connecting = Connecting…
+
+login-connection-changed = Check connection
+
+login-connected = Connected
+
+login-endpoint-required = Enter a server address.
+
+login-refresh-connection = Refresh connection
+
+login-session-failed = Your server is reachable, but your saved session could not be restored. Please sign in again.
 
 login-server = Server: { $endpoint } · { $status }
 
