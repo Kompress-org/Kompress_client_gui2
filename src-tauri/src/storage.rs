@@ -15,14 +15,6 @@ pub fn ensure_state_dir() -> Result<PathBuf> {
   Ok(dir)
 }
 
-pub fn token_file(server_id: &str) -> Result<PathBuf> {
-  let valid = server_id.len() == 36 && server_id.bytes().enumerate().all(|(index, byte)| {
-    if matches!(index, 8 | 13 | 18 | 23) { byte == b'-' } else { byte.is_ascii_hexdigit() }
-  });
-  anyhow::ensure!(valid, "invalid server identity");
-  Ok(state_dir()?.join("auth").join(format!("{}.json", server_id.to_ascii_lowercase())))
-}
-
 pub fn config_file() -> Result<PathBuf> {
   Ok(shared_config_dir()?.join("config.toml"))
 }

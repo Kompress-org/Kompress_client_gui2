@@ -82,7 +82,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     setLoading(true);
     setError("");
     void (async () => {
-      const current = rememberedCarryForm(auth.serverId, auth.username, profile, table)
+      const current = rememberedCarryForm(auth.serverId, auth.userId, profile, table)
         ?? await loadCarryForm(profile, table, auth.timezone);
       const transfers = await api.getCarryRules(`${current.ownerProfile}/${table}`);
       if (cancelled) return;
@@ -95,7 +95,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     })().catch((cause) => { if (!cancelled) setError(translateError(cause)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; sourceRequest.current += 1; };
-  }, [profile, table, auth.serverId, auth.username, auth.timezone, reload]);
+  }, [profile, table, auth.serverId, auth.userId, auth.timezone, reload]);
 
   useEffect(() => {
     const request = ++targetRequest.current;
@@ -108,13 +108,13 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
     setError("");
     if (destination.kind === "self") { setTarget(cloneCarryForm(source)); return; }
     void (async () => {
-      const next = rememberedCarryForm(auth.serverId, auth.username, profile, destination.table)
+      const next = rememberedCarryForm(auth.serverId, auth.userId, profile, destination.table)
         ?? await loadCarryForm(profile, destination.table, auth.timezone);
       next.carryTransfers = await api.getCarryRules(`${next.ownerProfile}/${next.tableName}`);
       if (targetRequest.current === request) setTarget(next);
     })().catch((cause) => { if (targetRequest.current === request) setError(translateError(cause)); });
     return () => { targetRequest.current += 1; };
-  }, [source, destinationKey, profile, auth.serverId, auth.username, auth.timezone, reload]);
+  }, [source, destinationKey, profile, auth.serverId, auth.userId, auth.timezone, reload]);
 
   useEffect(() => registerUnsavedDiscardHandler(() => setWorking(structuredClone(saved))), [saved]);
   useEffect(() => {

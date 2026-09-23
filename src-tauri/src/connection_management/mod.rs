@@ -1,0 +1,225 @@
+use std::sync::Arc;
+use anyhow::{Context, Result, ensure};
+use komp_app::connection_management::{Connection, Environment, Registry, Startup, Store, ManagedSession, runtime::VerifiedConnection};
+use common::proto::komp_ac::connection_management::{ClientKind, DeviceSession};
+use serde::Serialize;
+use tauri::State;
+use uuid::Uuid;
+use crate::{state::AppState, grpc::GrpcClient};
+
+#[derive(Default)]
+pub struct Manager { initialized: bool, pub selected: Option<Uuid>, pub session: Option<Arc<ManagedSession>> }
+pub fn store() -> Result<Store> { Ok(Store::new(crate::storage::shared_config_dir()?.join("connection_management"))) }
+impl Manager {
+    fn initialize(&mut self, endpoint: &str) -> Result<()> {
+        if self.initialized { return Ok(()); }
+        let store = store()?;
+        if !store.root().join("connections.json").exists() {
+            store.update(|r| {
+                let local = Connection::new("Local server".into(), endpoint, Environment::Unspecified)?;
+                r.default_connection = Some(local.id); r.connections.push(local); Ok(())
+            })?;
+        }
+        self.selected = store.load()?.select_startup()?.map(|c| c.id);
+        self.initialized = true;
+        Ok(())
+    }
+    pub fn selected(&mut self, state: &AppState) -> Result<Uuid> {
+        self.initialize(&state.endpoint.lock().unwrap())?;
+        self.selected.context("Choose a saved connection before signing in")
+    }
+}
+fn error(e: anyhow::Error) -> String { crate::commands::command_error(e) }
+pub async fn clear(state: &AppState, manager: &mut Manager) {
+    if let Some(session) = manager.session.take() { session.close().await; }
+    *state.grpc.lock().unwrap() = None;
+    *state.auth_token.lock().unwrap() = None;
+    *state.auth_server_id.lock().unwrap() = None;
+}
+#[derive(Serialize)]
+pub struct AuthResponse {
+    pub user_id: String, pub role: String, pub username: String, pub permissions_len: usize, pub timezone: String,
+    pub phone_country: String, pub server_id: String,
+}
+fn response(session: &ManagedSession) -> AuthResponse {
+    let view = session.view();
+    AuthResponse { user_id: view.user_id, role: view.role, username: view.username, permissions_len: 0, timezone: view.timezone, phone_country: view.phone_country, server_id: view.server_id }
+}
+fn activate(state: &AppState, manager: &mut Manager, session: Arc<ManagedSession>) -> Result<AuthResponse> {
+    let mut grpc = GrpcClient::from_channel(session.channel.clone())?;
+    grpc.auth_token = Some(session.handle.clone());
+    *state.grpc.lock().unwrap() = Some(grpc);
+    *state.auth_token.lock().unwrap() = Some(session.handle.clone());
+    *state.auth_server_id.lock().unwrap() = Some(session.server.to_string());
+    let result = response(&session);
+    manager.session = Some(session);
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn connections(state: State<'_, AppState>) -> Result<Registry, String> {
+    let mut manager = state.connections.lock().await;
+    manager.initialize(&state.endpoint.lock().unwrap()).map_err(error)?;
+    store().and_then(|s| s.load()).map_err(error)
+}
+#[tauri::command]
+pub async fn save_connection(state: State<'_, AppState>, connection: Connection) -> Result<(), String> {
+    let manager = state.connections.lock().await;
+    store().and_then(|s| s.update(|r| {
+        connection.validate()?;
+        if let Some(existing) = r.connections.iter_mut().find(|c| c.id == connection.id) {
+            ensure!(!existing.managed, "Connection is managed by your administrator");
+            ensure!(existing.server_id == connection.server_id && !connection.managed, "Create a new connection to trust a different server");
+            ensure!(manager.selected != Some(connection.id) || manager.session.is_none() || existing.endpoint == connection.endpoint, "Disconnect before changing the active server address");
+            *existing = connection;
+        } else { ensure!(!connection.managed, "Managed connections must come from administrator configuration"); r.connections.push(connection); }
+        Ok(())
+    })).map_err(error)
+}
+#[tauri::command]
+pub async fn remove_connection(state: State<'_, AppState>, id: Uuid) -> Result<(), String> {
+    let manager = state.connections.lock().await;
+    if manager.selected == Some(id) { return Err("Choose another connection before removing this one".into()); }
+    let store = store().map_err(error)?;
+    let saved = store.load().and_then(|r| r.get(id).cloned()).map_err(error)?;
+    if let Some(server) = saved.server_id { komp_app::connection_management::credentials::remove(id, server).map_err(error)?; }
+    store.update(|r| r.remove(id)).map_err(error)
+}
+#[tauri::command]
+pub async fn connection_startup(state: State<'_, AppState>, default_connection: Option<Uuid>, startup: Startup) -> Result<(), String> {
+    let _manager = state.connections.lock().await;
+    store().and_then(|s| s.update(|r| { r.default_connection = default_connection; r.startup = startup; Ok(()) })).map_err(error)
+}
+#[tauri::command]
+pub async fn select_connection(state: State<'_, AppState>, id: Uuid) -> Result<String, String> {
+    let mut manager = state.connections.lock().await;
+    if state.imports.has_running() { return Err("Wait for the active import to finish before switching connections".into()); }
+    let connection = store().and_then(|s| s.load()).and_then(|r| r.get(id).cloned()).map_err(error)?;
+    clear(&state, &mut manager).await;
+    manager.selected = Some(id); manager.initialized = true;
+    *state.endpoint.lock().unwrap() = connection.endpoint.clone();
+    Ok(connection.endpoint)
+}
+#[tauri::command]
+pub fn export_connections() -> Result<String, String> { store().and_then(|s| s.export()).map_err(error) }
+#[tauri::command]
+pub fn import_connections(document: String) -> Result<(), String> { store().and_then(|s| s.import(&document)).map_err(error) }
+#[tauri::command]
+pub async fn get_endpoint(state: State<'_, AppState>) -> Result<String, String> {
+    let mut manager = state.connections.lock().await;
+    manager.initialize(&state.endpoint.lock().unwrap()).map_err(error)?;
+    let endpoint = match manager.selected { Some(id) => store().and_then(|s| s.load()).and_then(|r| r.get(id).map(|c| c.endpoint.clone())).map_err(error)?, None => String::new() };
+    *state.endpoint.lock().unwrap() = endpoint.clone();
+    Ok(endpoint)
+}
+#[tauri::command]
+pub async fn set_endpoint(state: State<'_, AppState>, endpoint: String) -> Result<String, String> {
+    if state.connections.lock().await.session.is_some() {
+        return Err("Use Connections and devices to switch an authenticated connection".into());
+    }
+    let endpoint = komp_app::connection_management::model::normalize_endpoint(&endpoint).map_err(error)?;
+    let store = store().map_err(error)?;
+    let id = store.update(|r| {
+        if let Some(c) = r.connections.iter().find(|c| c.endpoint == endpoint) { return Ok(c.id); }
+        let c = Connection::new(endpoint.clone(), &endpoint, Environment::Unspecified)?;
+        let id = c.id; r.connections.push(c); Ok(id)
+    }).map_err(error)?;
+    select_connection(state, id).await
+}
+#[tauri::command]
+pub async fn test_connection(state: State<'_, AppState>, endpoint: String) -> Result<String, String> {
+    let mut manager = state.connections.lock().await;
+    let id = manager.selected(&state).map_err(error)?;
+    let saved = store().and_then(|s| s.load()).and_then(|r| r.get(id).cloned()).map_err(error)?;
+    if !endpoint.is_empty() && endpoint != saved.endpoint { return Err("Select the saved connection before testing it".into()); }
+    if manager.session.is_none() { VerifiedConnection::open(store().map_err(error)?, id).await.map_err(error)?; }
+    Ok("ready".into())
+}
+#[tauri::command]
+pub async fn login(state: State<'_, AppState>, username: String, password: String, remember: Option<bool>, device_label: Option<String>) -> Result<AuthResponse, String> {
+    let mut manager = state.connections.lock().await;
+    let id = manager.selected(&state).map_err(error)?;
+    clear(&state, &mut manager).await;
+    let verified = VerifiedConnection::open(store().map_err(error)?, id).await.map_err(error)?;
+    let session = verified.login(username, password, ClientKind::Desktop, device_label.unwrap_or_else(|| "Desktop".into()), env!("CARGO_PKG_VERSION").into(), remember.unwrap_or(false)).await.map_err(error)?;
+    activate(&state, &mut manager, session).map_err(error)
+}
+#[tauri::command]
+pub async fn register(state: State<'_, AppState>, username: String, email: String, password: String, confirmation: String, timezone: String, phone_country: String) -> Result<AuthResponse, String> {
+    {
+        let mut manager = state.connections.lock().await;
+        let id = manager.selected(&state).map_err(error)?;
+        let verified = VerifiedConnection::open(store().map_err(error)?, id).await.map_err(error)?;
+        let mut auth = komp_app::auth::AuthClient::with_channel(verified.channel.clone()).await.map_err(error)?;
+        auth.register(username.clone(), email, Some(password.clone()), Some(confirmation), timezone, phone_country).await.map_err(error)?;
+    }
+    login(state, username, password, Some(false), None).await
+}
+#[tauri::command]
+pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthResponse>, String> {
+    let mut manager = state.connections.lock().await;
+    if let Some(session) = &manager.session { return Ok(Some(response(session))); }
+    let id = manager.selected(&state).map_err(error)?;
+    let saved = VerifiedConnection::open(store().map_err(error)?, id).await.map_err(error)?.restore().await.map_err(error)?;
+    saved.map(|session| activate(&state, &mut manager, session).map_err(error)).transpose()
+}
+#[tauri::command]
+pub async fn recover_session(state: State<'_, AppState>) -> Result<Option<AuthResponse>, String> {
+    let mut manager = state.connections.lock().await;
+    if let Some(session) = &manager.session {
+        if session.renew(true).await.is_ok() { return Ok(Some(response(session))); }
+    }
+    clear(&state, &mut manager).await;
+    Ok(None)
+}
+#[tauri::command]
+pub async fn logout(state: State<'_, AppState>) -> Result<(), String> {
+    let mut manager = state.connections.lock().await;
+    let result = match &manager.session { Some(session) => session.logout().await.map_err(error), None => Ok(()) };
+    clear(&state, &mut manager).await;
+    result
+}
+#[tauri::command]
+pub async fn change_password(state: State<'_, AppState>, current: String, replacement: String, confirmation: String) -> Result<(), String> {
+    let mut manager = state.connections.lock().await;
+    let session = manager.session.as_ref().ok_or("Sign in first")?;
+    let mut auth = komp_app::auth::AuthClient::with_channel(session.channel.clone()).await.map_err(error)?;
+    auth.change_password(&session.handle, current, replacement, confirmation).await.map_err(error)?;
+    let forgotten = session.forget().await.map_err(error);
+    clear(&state, &mut manager).await;
+    forgotten
+}
+#[tauri::command]
+pub async fn device_sessions(state: State<'_, AppState>, user_id: Option<String>) -> Result<Vec<DeviceSession>, String> {
+    let manager = state.connections.lock().await;
+    manager.session.as_ref().ok_or("Sign in first")?.list_sessions(user_id.unwrap_or_default()).await.map_err(error)
+}
+#[tauri::command]
+pub async fn revoke_device_session(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let manager = state.connections.lock().await;
+    manager.session.as_ref().ok_or("Sign in first")?.revoke(id).await.map_err(error)
+}
+#[tauri::command]
+pub async fn revoke_all_device_sessions(state: State<'_, AppState>) -> Result<(), String> {
+    let mut manager = state.connections.lock().await;
+    manager.session.as_ref().ok_or("Sign in first")?.revoke_all().await.map_err(error)?;
+    clear(&state, &mut manager).await; Ok(())
+}
+#[tauri::command]
+pub async fn connection_activity(state: State<'_, AppState>) -> Result<(), String> {
+    let manager = state.connections.lock().await;
+    if let Some(session) = &manager.session { session.touch().await.map_err(error)?; }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn connection_failure(state: State<'_, AppState>) -> Option<String> {
+    state.connections.lock().await.session.as_ref().and_then(|s| s.failure())
+}
+
+#[tauri::command]
+pub async fn active_connection(state: State<'_, AppState>) -> Result<Option<Connection>, String> {
+    let mut manager = state.connections.lock().await;
+    manager.initialize(&state.endpoint.lock().unwrap()).map_err(error)?;
+    manager.selected.map(|id| store().and_then(|s| s.load()).and_then(|r| r.get(id).cloned()).map_err(error)).transpose()
+}

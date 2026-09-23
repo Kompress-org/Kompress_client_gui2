@@ -76,7 +76,7 @@ export default function LogicPage() {
   const ws = useWorkspace();
   const [tables, setTables] = useState<string[]>([]);
   const auth = useAuth();
-  const scope = JSON.stringify([auth.serverId, auth.username]);
+  const scope = JSON.stringify([auth.serverId, auth.userId]);
   const saved = useLogicDrafts((state) => state.scopes[scope]);
   const selectedTable = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}.${ws.selectedTable}` : "";
   const { targetColumn, script, description, editingScriptId } = saved?.drafts[selectedTable] ?? logicDraft(scope, selectedTable);

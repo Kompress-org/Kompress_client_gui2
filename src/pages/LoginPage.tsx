@@ -1,6 +1,6 @@
 import { translate as tr, translateError } from "@/i18n";
 import { useState, useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ export default function LoginPage() {
   const conn = useConnection();
   const { t } = useTranslation();
   const [username, setUsername] = useState("");
+  const [deviceLabel, setDeviceLabel] = useState("Desktop");
+  const [remember, setRemember] = useState(false);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -57,9 +59,9 @@ export default function LoginPage() {
     setIdentifierError(false);
     auth.setBusy(true); setError("");
     try {
-      const res = await api.login(username.trim(), password || "");
-      useWorkspace.getState().resumeRecordBuffers(res.server_id, res.username);
-      auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id);
+      const res = await api.login(username.trim(), password || "", remember, deviceLabel);
+      useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
+      auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id, res.user_id);
       auth.setPermissions([]);
       try {
         const snap: any = await api.getAuthorization();
@@ -105,8 +107,8 @@ export default function LoginPage() {
           const snapshot: any = await api.getAuthorization();
           const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
           const profiles = await api.listProfiles().catch(() => [] as string[]);
-          useWorkspace.getState().resumeRecordBuffers(session.server_id, session.username);
-          auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id);
+          useWorkspace.getState().resumeRecordBuffers(session.server_id, session.user_id);
+          auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id, session.user_id);
           auth.setPermissions(permissions);
           useWorkspace.getState().setProfiles(profiles);
           auth.setAuthenticated(true);
@@ -135,6 +137,7 @@ export default function LoginPage() {
           <CardContent className="grid min-w-0 items-start gap-6 px-6 md:grid-cols-2">
             <section aria-labelledby="login-connection-heading" className="min-w-0 space-y-4 rounded-lg border bg-muted/50 p-4">
               <div className="space-y-2">
+                <Link to="/connections" className="underline">Saved connections and devices</Link>
                 <h2 id="login-connection-heading" className="text-sm font-semibold">{t("login-backend")}</h2>
                 {connectionLabel && <div id="login-connection-status" role="status" aria-live="polite" aria-atomic="true">
                   <Badge variant="outline" className={`h-auto min-h-7 max-w-full gap-1.5 whitespace-normal ${connectionReady ? "border-success/30 text-success-text" : ""}`}>
@@ -232,6 +235,8 @@ export default function LoginPage() {
                     </Button>
                   </div>
                 </div>
+                <label className="block">Device name<Input value={deviceLabel} maxLength={120} onChange={(e) => setDeviceLabel(e.target.value)} disabled={busy} /></label>
+                <label className="flex gap-2"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} disabled={busy} />Remember me on this device</label>
                 <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={busy || !connectionReady}>
                   {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                   {auth.busy ? t("login-signing-in") : t("login-title")}

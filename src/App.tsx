@@ -1,3 +1,6 @@
+import { ActiveConnection } from "@/features/connection_management/ActiveConnection";
+import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
+import { invoke as connectionInvoke } from "@tauri-apps/api/core";
 import { PageLayout, PageViewport } from "@/components/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { useSyncExternalStore } from "react";
@@ -204,11 +207,11 @@ export default function App() {
 
   const applySession = async (session: AuthSession) => {
     const workspace = useWorkspace.getState();
-    workspace.resumeRecordBuffers(session.server_id, session.username);
+    workspace.resumeRecordBuffers(session.server_id, session.user_id);
     workspace.setProfiles([]);
     workspace.setTables([]);
     auth.setAuthenticated(true);
-    auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id);
+    auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id, session.user_id);
     const snapshot: any = await api.getAuthorization();
     const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
     auth.setPermissions(permissions);
@@ -232,9 +235,9 @@ export default function App() {
       .then((sess) => {
         if (cancelled) return;
         if (sess) {
-          useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.username);
+          useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.user_id);
           auth.setAuthenticated(true);
-          auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country, sess.server_id);
+          auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country, sess.server_id, sess.user_id);
           // Hydrate effective permissions (Casbin resolved, inheritance included) so
           // nav + route gates match web's authorization_snapshot, not just role name.
           api.getAuthorization().then((snap: any) => {
@@ -313,6 +316,27 @@ export default function App() {
     return () => window.removeEventListener(applicationErrorEvent, showApplicationError);
   }, []);
 
+  useEffect(() => {
+    let lastActivity = 0;
+    const activity = () => {
+      if (!useAuth.getState().authenticated || Date.now() - lastActivity < 60_000) return;
+      lastActivity = Date.now();
+      void connectionInvoke("connection_activity").catch(() => {});
+    };
+    const health = window.setInterval(() => {
+      if (!useAuth.getState().authenticated) return;
+      void connectionInvoke<string | null>("connection_failure").then((failure) => {
+        if (failure) {
+          toast.error(failure);
+          window.dispatchEvent(new CustomEvent(authRecoveryEvent, { detail: { reason: "unauthenticated", session: null } }));
+        }
+      }).catch(() => {});
+    }, 15_000);
+    window.addEventListener("pointerdown", activity);
+    window.addEventListener("keydown", activity);
+    return () => { window.clearInterval(health); window.removeEventListener("pointerdown", activity); window.removeEventListener("keydown", activity); };
+  }, []);
+
   if (!ready) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">{t("app-loading")}</div>;
 
   const isAuthRoute = loc.pathname === "/login" || loc.pathname === "/register";
@@ -323,6 +347,7 @@ export default function App() {
     return (
       <TooltipProvider>
         <Routes>
+          <Route path="/connections" element={<ConnectionsPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
@@ -355,6 +380,7 @@ export default function App() {
       >
         <Sidebar />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <ActiveConnection />
           <Collapsible open={!topBarHidden} onOpenChange={(open) => setTopBarHidden(!open)} className="relative shrink-0 bg-background">
             <CollapsibleContent forceMount className="data-[state=closed]:hidden">
               <div data-slot="topbar" className="mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-2 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6">
@@ -394,6 +420,7 @@ export default function App() {
               )}
               <Suspense fallback={<PageLayout><LoadingStatus label={t("app-loading")} /></PageLayout>}>
               <Routes>
+                <Route path="/connections" element={<ConnectionsPage />} />
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
                 <Route path="/table-settings/data-entry" element={<Protected><DataEntrySettingsPage /></Protected>} />

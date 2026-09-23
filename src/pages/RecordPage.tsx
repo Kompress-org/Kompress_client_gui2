@@ -181,8 +181,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     return () => window.removeEventListener("carry-rules-saved", update);
   }, []);
   useEffect(() => {
-    if (form && isActive) rememberCarryForm(auth.serverId, auth.username, form);
-  }, [auth.serverId, auth.username, form, isActive]);
+    if (form && isActive) rememberCarryForm(auth.serverId, auth.userId, form);
+  }, [auth.serverId, auth.userId, form, isActive]);
   const [tableScripts, setTableScripts] = useState<FormTableScript[]>([]);
   const tableScriptsRef = useRef<FormTableScript[]>([]);
   tableScriptsRef.current = tableScripts;
@@ -286,11 +286,11 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }
 
   function draftIdentity(target: FormStateShape): DraftSnapshotIdentity {
-    return { serverId: auth.serverId, user: auth.username, profile: target.profileName, table: target.tableName, recordId: target.id || newDraftRecordId };
+    return { serverId: auth.serverId, user: auth.userId, profile: target.profileName, table: target.tableName, recordId: target.id || newDraftRecordId };
   }
 
   function persistDraft(target: FormStateShape): boolean {
-    if (!target.hasUnsavedChanges || !auth.serverId || !auth.username) return false;
+    if (!target.hasUnsavedChanges || !auth.serverId || !auth.userId) return false;
     const keys = snapshotFieldKeys(target);
     return writeDraftSnapshot(localStorage, {
       version: DRAFT_SNAPSHOT_VERSION,
@@ -332,26 +332,26 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   }, [dirty, isActive]);
 
   useEffect(() => {
-    if (!form?.hasUnsavedChanges || !auth.serverId || !auth.username) return;
+    if (!form?.hasUnsavedChanges || !auth.serverId || !auth.userId) return;
     const timer = window.setTimeout(() => {
       const saved = persistDraft(form);
       if (saved) toast.info(tr("ui-draft-saved-locally"));
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [auth.serverId, auth.username, buffer.draftId, form]);
+  }, [auth.serverId, auth.userId, buffer.draftId, form]);
 
   useEffect(() => registerRecordBufferPersistHandler(buffer.key, () => {
     const current = formRef.current;
     if (current) persistDraft(current);
-  }), [auth.serverId, auth.username, buffer.draftId, buffer.key]);
+  }), [auth.serverId, auth.userId, buffer.draftId, buffer.key]);
 
   useEffect(() => registerRecordBufferDiscardHandler(buffer.key, () => {
     const current = formRef.current;
-    if (current?.hasUnsavedChanges && auth.serverId && auth.username) {
+    if (current?.hasUnsavedChanges && auth.serverId && auth.userId) {
       removeDraftSnapshot(localStorage, draftIdentity(current));
       setRecoverableDrafts([]);
     }
-  }), [auth.serverId, auth.username, buffer.draftId, buffer.key]);
+  }), [auth.serverId, auth.userId, buffer.draftId, buffer.key]);
 
   useEffect(() => {
     if (!form) return;
@@ -550,15 +550,15 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
         setEditing(false);
       }
       const keys = snapshotFieldKeys(next);
-      const identities: DraftSnapshotIdentity[] = auth.username && next.id
-        ? [{ serverId: auth.serverId, user: auth.username, profile, table, recordId: next.id }]
+      const identities: DraftSnapshotIdentity[] = auth.userId && next.id
+        ? [{ serverId: auth.serverId, user: auth.userId, profile, table, recordId: next.id }]
         : [];
       const existingDrafts = identities.flatMap((identity) => {
         const draft = readDraftSnapshot(localStorage, identity, keys);
         return draft ? [draft] : [];
       });
-      const newDrafts = auth.username
-        ? listNewRecordDraftSnapshots(localStorage, { serverId: auth.serverId, user: auth.username, profile, table }, keys)
+      const newDrafts = auth.userId
+        ? listNewRecordDraftSnapshots(localStorage, { serverId: auth.serverId, user: auth.userId, profile, table }, keys)
         : [];
       setRecoverableDrafts(requestedVersion ? [] : [...existingDrafts, ...newDrafts]);
       setForm(next);
@@ -987,7 +987,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       setError(isNewRecordDraftId(draft.recordId) ? tr("record-permission-insert-required") : tr("record-permission-update-required"));
       return;
     }
-    if (draft.serverId !== auth.serverId || draft.user !== auth.username || (!isNewRecordDraftId(draft.recordId) && current.id !== draft.recordId)) return;
+    if (draft.serverId !== auth.serverId || draft.user !== auth.userId || (!isNewRecordDraftId(draft.recordId) && current.id !== draft.recordId)) return;
     const next: FormStateShape = {
       ...current, values: [...current.values], baselineValues: [...current.baselineValues],
       stickyValues: { ...draft.stickyValues }, lastRowValues: { ...draft.lastRowValues }, linkDisplayMap: {},

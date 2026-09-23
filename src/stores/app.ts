@@ -30,6 +30,7 @@ export type Permission = { object: string; action: string };
 type AuthState = {
   authenticated: boolean;
   serverId: string;
+  userId: string;
   username: string;
   role: string;
   timezone: string;
@@ -38,7 +39,7 @@ type AuthState = {
   busy: boolean;
   statusMessage: string;
   setAuthenticated: (v: boolean) => void;
-  setUser: (u: string, r: string, timezone?: string, phoneCountry?: string, serverId?: string) => void;
+  setUser: (u: string, r: string, timezone?: string, phoneCountry?: string, serverId?: string, userId?: string) => void;
   setPermissions: (p: Permission[]) => void;
   setBusy: (b: boolean) => void;
   setStatus: (s: string) => void;
@@ -48,6 +49,7 @@ type AuthState = {
 export const useAuth = create<AuthState>((set) => ({
   authenticated: false,
   serverId: "",
+  userId: "",
   username: "",
   role: "",
   timezone: "",
@@ -56,11 +58,11 @@ export const useAuth = create<AuthState>((set) => ({
   busy: false,
   statusMessage: "",
   setAuthenticated: (authenticated) => set({ authenticated }),
-  setUser: (username, role, timezone = "", phoneCountry = "", serverId = "") => set({ username, role, timezone, phoneCountry, serverId }),
+  setUser: (username, role, timezone = "", phoneCountry = "", serverId = "", userId = "") => set({ username, role, timezone, phoneCountry, serverId, userId }),
   setPermissions: (permissions) => set({ permissions }),
   setBusy: (busy) => set({ busy }),
   setStatus: (statusMessage) => set({ statusMessage }),
-  clear: () => set({ authenticated: false, serverId: "", username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),
+  clear: () => set({ authenticated: false, serverId: "", userId: "", username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),
 }));
 
 type WorkspaceState = {
@@ -131,22 +133,24 @@ const WS_TABLE_KEY = "workspace:selectedTable";
 const WS_TABLE_PROFILE_KEY = "workspace:selectedProfileForTable";
 const WS_RECORD_KEY = "workspace:lastRecord";
 const WS_RECENT_RECORDS_KEY = "workspace:recentRecords";
+let workspaceOwner = "signed-out";
+const scopedWorkspaceKey = (key: string) => `${key}:${workspaceOwner}`;
 function wsStored(key: string): string {
   try {
-    return localStorage.getItem(key) ?? "";
+    return localStorage.getItem(scopedWorkspaceKey(key)) ?? "";
   } catch {
     return "";
   }
 }
 function wsPersist(key: string, value: string) {
   try {
-    if (value) localStorage.setItem(key, value);
-    else localStorage.removeItem(key);
+    if (value) localStorage.setItem(scopedWorkspaceKey(key), value);
+    else localStorage.removeItem(scopedWorkspaceKey(key));
   } catch {}
 }
 function wsStoredRecord(): ExactRecordTarget | null {
   try {
-    const raw = localStorage.getItem(WS_RECORD_KEY);
+    const raw = localStorage.getItem(scopedWorkspaceKey(WS_RECORD_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ExactRecordTarget>;
     return exactRecordTarget(String(parsed.profile ?? ""), String(parsed.table ?? ""), parsed.id, parsed.version);
@@ -156,13 +160,13 @@ function wsStoredRecord(): ExactRecordTarget | null {
 }
 function wsPersistRecord(target: ExactRecordTarget | null) {
   try {
-    if (target) localStorage.setItem(WS_RECORD_KEY, JSON.stringify(target));
-    else localStorage.removeItem(WS_RECORD_KEY);
+    if (target) localStorage.setItem(scopedWorkspaceKey(WS_RECORD_KEY), JSON.stringify(target));
+    else localStorage.removeItem(scopedWorkspaceKey(WS_RECORD_KEY));
   } catch {}
 }
 function wsStoredRecentRecords(): ExactRecordTarget[] {
   try {
-    const raw = localStorage.getItem(WS_RECENT_RECORDS_KEY);
+    const raw = localStorage.getItem(scopedWorkspaceKey(WS_RECENT_RECORDS_KEY));
     return raw === null ? [] : parseRecentRecords(raw);
   } catch {
     return [];
@@ -171,7 +175,7 @@ function wsStoredRecentRecords(): ExactRecordTarget[] {
 function wsPersistRecentRecords(targets: ExactRecordTarget[]) {
   try {
     const serialized = JSON.stringify(targets);
-    if (localStorage.getItem(WS_RECENT_RECORDS_KEY) !== serialized) localStorage.setItem(WS_RECENT_RECORDS_KEY, serialized);
+    if (localStorage.getItem(scopedWorkspaceKey(WS_RECENT_RECORDS_KEY)) !== serialized) localStorage.setItem(scopedWorkspaceKey(WS_RECENT_RECORDS_KEY), serialized);
   } catch {}
 }
 
@@ -317,8 +321,12 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   resumeRecordBuffers: (recordBufferServerId, recordBufferUsername) => set((state) => {
     const sameOwner = state.recordBufferServerId === recordBufferServerId
       && state.recordBufferUsername === recordBufferUsername;
-    if (state.recordBuffers.length === 0 || sameOwner) return { recordBufferServerId, recordBufferUsername };
-    return { recordBuffers: [], activeRecordBufferKey: "", recordBufferServerId, recordBufferUsername };
+    if (sameOwner) return { recordBufferServerId, recordBufferUsername };
+    workspaceOwner = JSON.stringify([recordBufferServerId, recordBufferUsername]);
+    return { recordBuffers: [], activeRecordBufferKey: "", recordBufferServerId, recordBufferUsername,
+      profiles: [], tables: [], selectedProfile: wsStored(WS_PROFILE_KEY), selectedTable: wsStored(WS_TABLE_KEY),
+      selectedProfileForTable: wsStored(WS_TABLE_PROFILE_KEY), pendingExactRecord: null,
+      lastRecord: wsStoredRecord(), recentRecords: wsStoredRecentRecords() };
   }),
   consumeExactRecord: (profile, table) => {
     let id: RecordId | null = null;

@@ -66,6 +66,10 @@ struct ImportValidationError {
 }
 
 impl ImportJobs {
+    pub fn has_running(&self) -> bool {
+        self.inner.lock().map(|jobs| jobs.values().any(|job| job.outcome.is_none())).unwrap_or(true)
+    }
+
     fn purge_finished(jobs: &mut HashMap<String, ImportJob>) {
         jobs.retain(|_, job| job.finished.is_none_or(|finished| finished.elapsed() < FINISHED_JOB_RETENTION));
     }

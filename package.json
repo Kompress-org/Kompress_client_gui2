@@ -15,6 +15,7 @@
     "test": "yarn test:temporal",
     "test:temporal": "node --test --experimental-strip-types src/lib/temporal*.test.ts",
     "test:e2e": "wdio run e2e/wdio.conf.ts",
+    "test:connections": "node --test --experimental-strip-types src/features/connection_management/*.test.ts",
     "test:forms": "node --test --experimental-strip-types src/lib/forms/*.test.ts",
     "test:i18n": "node --test --experimental-strip-types src/i18n/catalogue.test.ts",
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",

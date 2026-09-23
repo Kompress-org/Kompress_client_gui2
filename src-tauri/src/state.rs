@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use crate::grpc::GrpcClient;
 
 pub struct AppState {
+  pub connections: tokio::sync::Mutex<crate::connection_management::Manager>,
   pub grpc: Arc<Mutex<Option<GrpcClient>>>,
   pub endpoint: Arc<Mutex<String>>,
   pub auth_token: Arc<Mutex<Option<String>>>,
@@ -17,6 +18,7 @@ impl AppState {
       .or_else(configured_endpoint)
       .unwrap_or_else(|| komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
     Self {
+      connections: tokio::sync::Mutex::new(Default::default()),
       grpc: Arc::new(Mutex::new(None)),
       endpoint: Arc::new(Mutex::new(endpoint)),
       auth_token: Arc::new(Mutex::new(None)),

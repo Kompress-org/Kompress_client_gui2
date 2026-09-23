@@ -1,3 +1,4 @@
+mod connection_management;
 use tauri::Manager;
 
 mod auth_client;
@@ -29,15 +30,28 @@ pub fn run() {
       }
     })
     .invoke_handler(tauri::generate_handler![
-      commands::auth::login,
-      commands::auth::register,
-      commands::auth::logout,
-      commands::auth::change_password,
-      commands::auth::restore_session,
-      commands::auth::recover_session,
-      commands::connection::get_endpoint,
-      commands::connection::set_endpoint,
-      commands::connection::test_connection,
+      connection_management::login,
+      connection_management::register,
+      connection_management::logout,
+      connection_management::change_password,
+      connection_management::restore_session,
+      connection_management::recover_session,
+      connection_management::get_endpoint,
+      connection_management::connections,
+      connection_management::active_connection,
+      connection_management::save_connection,
+      connection_management::remove_connection,
+      connection_management::connection_startup,
+      connection_management::select_connection,
+      connection_management::export_connections,
+      connection_management::import_connections,
+      connection_management::device_sessions,
+      connection_management::revoke_device_session,
+      connection_management::revoke_all_device_sessions,
+      connection_management::connection_activity,
+      connection_management::connection_failure,
+      connection_management::set_endpoint,
+      connection_management::test_connection,
       commands::health::get_server_health,
       commands::diagnostics::list_internal_errors,
       commands::diagnostics::get_internal_error,

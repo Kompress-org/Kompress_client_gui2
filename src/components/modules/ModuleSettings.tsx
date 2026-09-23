@@ -27,7 +27,7 @@ export function moduleLabel(id: string): string {
 export function ModuleSettings({ scope, onSaved, suggestedCurrency }: { scope: ModuleScope; onSaved?: () => void; suggestedCurrency?: string }) {
   const auth = useAuth();
   const endpoint = useConnection((connection) => connection.endpoint);
-  return <ModuleSettingsScope key={JSON.stringify([moduleScopeKey(scope), auth.serverId, auth.username, auth.authenticated, endpoint])} scope={scope} onSaved={onSaved} suggestedCurrency={suggestedCurrency} />;
+  return <ModuleSettingsScope key={JSON.stringify([moduleScopeKey(scope), auth.serverId, auth.userId, auth.authenticated, endpoint])} scope={scope} onSaved={onSaved} suggestedCurrency={suggestedCurrency} />;
 }
 
 function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: ModuleScope; onSaved?: () => void; suggestedCurrency?: string }) {

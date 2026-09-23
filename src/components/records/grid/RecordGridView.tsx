@@ -224,12 +224,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   function persistGridDraft(): void {
     gridRef.current?.api.stopEditing();
-    if (!auth.serverId || !auth.username) return;
+    if (!auth.serverId || !auth.userId) return;
     const dirtyRows = rowsRef.current
       .filter((row) => rowChanged(row, baselineRef.current.get(row.__key)))
       .map((row) => ({ ...row }));
     if (dirtyRows.length === 0) {
-      removeGridDraft(auth.serverId, auth.username, profile, table);
+      removeGridDraft(auth.serverId, auth.userId, profile, table);
       return;
     }
     const baselines = dirtyRows.flatMap((row) => {
@@ -239,14 +239,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const snapshot: GridDraftSnapshot = {
       version: 1,
       serverId: auth.serverId,
-      user: auth.username,
+      user: auth.userId,
       profile,
       table,
       fieldKeys: fieldsRef.current.map((field) => field.dataKey),
       rows: dirtyRows,
       baselines,
     };
-    try { localStorage.setItem(gridDraftKey(auth.serverId, auth.username, profile, table), JSON.stringify(snapshot)); } catch {}
+    try { localStorage.setItem(gridDraftKey(auth.serverId, auth.userId, profile, table), JSON.stringify(snapshot)); } catch {}
   }
 
   useEffect(() => {
@@ -298,7 +298,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       const { fields: nextFields, validations: nextValidations } = metadata;
       const serverRows = (searchResponse?.hits ?? []).map((hit: any) => rowFromHit(hit, nextFields));
       const identity = useAuth.getState();
-      const draft = readGridDraft(identity.serverId, identity.username, profile, table, nextFields.map((field) => field.dataKey));
+      const draft = readGridDraft(identity.serverId, identity.userId, profile, table, nextFields.map((field) => field.dataKey));
       const nextRows = [...serverRows];
       const nextBaselines = new Map(serverRows.map((row) => [row.__key, { ...row }]));
       const restoredDirtyKeys = new Set<string>();
@@ -351,17 +351,17 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setRowErrors(new Map());
     setError("");
     const identity = useAuth.getState();
-    removeGridDraft(identity.serverId, identity.username, profile, table);
+    removeGridDraft(identity.serverId, identity.userId, profile, table);
     onSaveStateChange(false, "");
   }, [onSaveStateChange, profile, table]);
   discardRef.current = discardChanges;
 
   useEffect(() => registerRecordBufferDiscardHandler(bufferKey, () => discardRef.current()), [bufferKey]);
-  useEffect(() => registerRecordBufferPersistHandler(bufferKey, persistGridDraft), [auth.serverId, auth.username, bufferKey, profile, table]);
+  useEffect(() => registerRecordBufferPersistHandler(bufferKey, persistGridDraft), [auth.serverId, auth.userId, bufferKey, profile, table]);
   useEffect(() => {
     const timer = window.setTimeout(persistGridDraft, 500);
     return () => window.clearTimeout(timer);
-  }, [auth.serverId, auth.username, dirtyKeys, rows, profile, table]);
+  }, [auth.serverId, auth.userId, dirtyKeys, rows, profile, table]);
   useEffect(() => onDirtyChange(dirtyKeys.size > 0), [dirtyKeys, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
   useEffect(() => {

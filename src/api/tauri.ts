@@ -1,3 +1,4 @@
+import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration } from "@/features/connection_management/context";
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type * as Reports from "@/lib/reporting/contracts";
 import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/lib/financialReports";
@@ -11,7 +12,7 @@ import type {
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
 } from "@/lib/accounting";
 
-export type AuthSession = { token: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string };
+export type AuthSession = { user_id: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string };
 export const authRecoveryEvent = "komp-ac:auth-recovery";
 export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed";
 export type AuthRecoveryDetail = { reason: AuthRecoveryReason; session?: AuthSession | null };
@@ -40,13 +41,15 @@ function requestAuthRecovery(detail: AuthRecoveryDetail) {
 
 function recoverAfterUnauthenticated(): Promise<AuthSession | null> {
   if (unauthenticatedRecovery) return unauthenticatedRecovery;
+  const generation = currentGeneration();
   const recovery = tauriInvoke<AuthSession | null>("recover_session")
     .then((session) => {
+      if (!isCurrentGeneration(generation)) return null;
       requestAuthRecovery({ reason: "unauthenticated", session });
       return session;
     })
     .catch((error) => {
-      requestAuthRecovery({ reason: "unauthenticated", session: null });
+      if (isCurrentGeneration(generation)) requestAuthRecovery({ reason: "unauthenticated", session: null });
       throw error;
     })
     .finally(() => {
@@ -57,19 +60,20 @@ function recoverAfterUnauthenticated(): Promise<AuthSession | null> {
 }
 
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if (["login", "logout", "register"].includes(command)) advanceGeneration();
+  const request = beginRequest();
   try {
-    return await tauriInvoke<T>(command, args);
+    const result = await tauriInvoke<T>(command, args);
+    request.check();
+    return result;
   } catch (error) {
-    if (!isUnauthenticated(error) || recoveryExcludedCommands.has(command)) throw error;
-    const session = await recoverAfterUnauthenticated().catch(() => null);
-    if (!session) throw error;
-    try {
-      return await tauriInvoke<T>(command, args);
-    } catch (retryError) {
-      if (isUnauthenticated(retryError)) requestAuthRecovery({ reason: "unauthenticated", session: null });
-      throw retryError;
+    request.check();
+    if (isUnauthenticated(error) && !recoveryExcludedCommands.has(command)) {
+      await recoverAfterUnauthenticated().catch(() => null);
     }
-  }
+    // Never replay a command: it may contain writes whose outcome is unknown.
+    throw error;
+  } finally { request.finish(); }
 }
 
 export function notifyEndpointChanged() {
@@ -193,7 +197,7 @@ export const api = {
   copyLocalDumpToServerDirectory: (path: string) => invoke<{ file_name: string; size_bytes: number }>("copy_local_dump_to_server_directory", { path }),
   restoreServerDatabase: (databaseName: string, dumpFileName: string) => invoke<any>("restore_server_database", { databaseName, dumpFileName }),
 
-  login: (username: string, password: string) => invoke<AuthSession>("login", { username, password }),
+  login: (username: string, password: string, remember = false, deviceLabel = "Desktop") => invoke<AuthSession>("login", { username, password, remember, deviceLabel }),
   register: (p: { username: string; email: string; password: string; confirmation: string; timezone: string; phoneCountry: string }) =>
     invoke<AuthSession>("register", {
       username: p.username, email: p.email, password: p.password, confirmation: p.confirmation, timezone: p.timezone, phoneCountry: p.phoneCountry,

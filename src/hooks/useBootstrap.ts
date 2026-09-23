@@ -22,9 +22,9 @@ export function useBootstrap() {
 
     api.restoreSession().then((sess) => {
       if (sess) {
-        useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.username);
+        useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.user_id);
         auth.setAuthenticated(true);
-        auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country, sess.server_id);
+        auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country, sess.server_id, sess.user_id);
       }
     }).catch(() => {});
 
