@@ -16,7 +16,7 @@ export type AuthSession = { user_id: string; role: string; username: string; per
 export const authRecoveryEvent = "komp-ac:auth-recovery";
 export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed";
 export type AuthRecoveryDetail = { reason: AuthRecoveryReason; session?: AuthSession | null };
-const recoveryExcludedCommands = new Set(["login", "passkey_login", "register", "restore_session", "recover_session"]);
+const recoveryExcludedCommands = new Set(["login", "register", "restore_session", "recover_session"]);
 let unauthenticatedRecovery: Promise<AuthSession | null> | null = null;
 
 function errorRecord(value: unknown): Record<string, unknown> | null {
@@ -60,7 +60,7 @@ function recoverAfterUnauthenticated(): Promise<AuthSession | null> {
 }
 
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  if (["login", "passkey_login", "logout", "register"].includes(command)) advanceGeneration();
+  if (["login", "logout", "register"].includes(command)) advanceGeneration();
   const request = beginRequest();
   try {
     const result = await tauriInvoke<T>(command, args);
@@ -180,7 +180,6 @@ export type ImportProgress = {
 const wireRecordId = (id: RecordId) => String(id);
 
 export const api = {
-  passkeyLogin: (username: string, remember = false, deviceLabel = "Desktop") => invoke<AuthSession>("passkey_login", { username, remember, deviceLabel }),
   logBlueprintImportStage: (stage: "opening-picker" | "cancelled" | "reading-file" | "parsing-json" | "rendering-preview" | "preview-rendered" | "failed") =>
     tauriInvoke<void>("log_blueprint_import_stage", { stage }).catch((error) => { console.error("Blueprint diagnostics failed", error); }),
   getEndpoint: () => invoke<string>("get_endpoint"),

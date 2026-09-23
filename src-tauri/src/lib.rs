@@ -1,5 +1,4 @@
 mod connection_management;
-mod passkeys;
 use tauri::Manager;
 
 mod auth_client;
@@ -32,10 +31,6 @@ pub fn run() {
     })
     .invoke_handler(tauri::generate_handler![
       connection_management::login,
-      passkeys::passkey_login,
-      passkeys::passkeys_list,
-      passkeys::passkeys_register,
-      passkeys::passkeys_remove,
       connection_management::register,
       connection_management::logout,
       connection_management::change_password,

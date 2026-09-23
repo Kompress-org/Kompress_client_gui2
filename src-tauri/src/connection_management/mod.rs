@@ -45,7 +45,7 @@ fn response(session: &ManagedSession) -> AuthResponse {
     let view = session.view();
     AuthResponse { user_id: view.user_id, role: view.role, username: view.username, permissions_len: 0, timezone: view.timezone, phone_country: view.phone_country, server_id: view.server_id }
 }
-pub(crate) fn activate(state: &AppState, manager: &mut Manager, session: Arc<ManagedSession>) -> Result<AuthResponse> {
+fn activate(state: &AppState, manager: &mut Manager, session: Arc<ManagedSession>) -> Result<AuthResponse> {
     let mut grpc = GrpcClient::from_channel(session.channel.clone())?;
     grpc.auth_token = Some(session.handle.clone());
     *state.grpc.lock().unwrap() = Some(grpc);
