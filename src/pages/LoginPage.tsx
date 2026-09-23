@@ -26,6 +26,7 @@ export default function LoginPage() {
   const [remember, setRemember] = useState(false);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [passkeyPending, setPasskeyPending] = useState(false);
   const [error, setError] = useState("");
   const [endpointDraft, setEndpointDraft] = useState<string | null>(null);
   const [identifierError, setIdentifierError] = useState(false);
@@ -48,7 +49,7 @@ export default function LoginPage() {
     if (endpointError) endpointRef.current?.focus();
   }, [endpointError]);
 
-  async function onLogin(e: React.FormEvent) {
+  async function onLogin(e: React.FormEvent, passkey = false) {
     e.preventDefault();
     if (requestInFlight.current || busy || !connectionReady) return;
     if (!username.trim()) {
@@ -58,9 +59,12 @@ export default function LoginPage() {
     }
     requestInFlight.current = true;
     setIdentifierError(false);
-    auth.setBusy(true); setError("");
+    auth.setBusy(true); setPasskeyPending(passkey); setError("");
     try {
-      const res = await api.login(username.trim(), password || "", remember, deviceLabel);
+      const res = passkey
+        ? await api.passkeyLogin(username.trim(), remember, deviceLabel)
+        : await api.login(username.trim(), password || "", remember, deviceLabel);
+      setPassword("");
       useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
       auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id, res.user_id);
       auth.setPermissions([]);
@@ -76,7 +80,7 @@ export default function LoginPage() {
       nav(returnTo, { replace: true });
     } catch (err: any) {
       setError(translateError(err));
-    } finally { auth.setBusy(false); requestInFlight.current = false; }
+    } finally { auth.setBusy(false); setPasskeyPending(false); requestInFlight.current = false; }
   }
 
   async function retryConnection() {
@@ -244,6 +248,10 @@ export default function LoginPage() {
                   <Checkbox id="login-remember" checked={remember} onCheckedChange={(checked) => setRemember(checked === true)} disabled={busy} />
                   <Label htmlFor="login-remember">Remember me on this device</Label>
                 </div>
+                <Button type="button" variant="outline" className="w-full" disabled={busy || !connectionReady} onClick={(event) => void onLogin(event, true)}>
+                  Sign in with a passkey
+                </Button>
+                {passkeyPending && <p role="status" className="text-sm text-muted-foreground">Complete the passkey prompt in your browser.</p>}
                 <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={busy || !connectionReady}>
                   {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                   {auth.busy ? t("login-signing-in") : t("login-title")}
