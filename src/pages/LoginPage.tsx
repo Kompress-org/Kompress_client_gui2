@@ -236,7 +236,10 @@ export default function LoginPage() {
                     </Button>
                   </div>
                 </div>
-                <label className="block">Device name<Input value={deviceLabel} maxLength={120} onChange={(e) => setDeviceLabel(e.target.value)} disabled={busy} /></label>
+                <div className="space-y-2">
+                  <Label htmlFor="login-device-name">Device name</Label>
+                  <Input id="login-device-name" value={deviceLabel} maxLength={120} onChange={(e) => setDeviceLabel(e.target.value)} disabled={busy} />
+                </div>
                 <div className="flex items-center gap-2">
                   <Checkbox id="login-remember" checked={remember} onCheckedChange={(checked) => setRemember(checked === true)} disabled={busy} />
                   <Label htmlFor="login-remember">Remember me on this device</Label>
