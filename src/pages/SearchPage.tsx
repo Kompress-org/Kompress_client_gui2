@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { translate as tr, translateError } from "@/i18n";
@@ -190,7 +191,7 @@ export default function SearchPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <PageLayout>
       <PageHeader
         icon={<Search className="h-6 w-6 text-primary-text" />}
         title={tr("nav-search")}
@@ -486,6 +487,6 @@ export default function SearchPage() {
           )}
         </CardContent>
       </Card>
-    </div>
+    </PageLayout>
   );
 }

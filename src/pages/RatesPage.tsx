@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { formatTemporal } from "@/lib/temporal";
 import { ImportBatchStatus, parseImportBatchStatus } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
@@ -220,13 +221,13 @@ export default function RatesPage() {
     if (profile && !moduleBlocked) void load();
   }, [profile, moduleBlocked, modules.revision]);
 
-  if (moduleBlocked) return <div className="space-y-4">
+  if (moduleBlocked) return <PageLayout>
     <PageHeader title={tr("admin-exchange-rates")} />
     <ModuleNotice state={modules} module={EXCHANGE_RATES_MODULE} />
-  </div>;
+  </PageLayout>;
 
   return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
+    <PageLayout>
       <PageHeader
         title={tr("admin-exchange-rates")}
         description={tr("gui-provider-health-profile-currency-configuration-and-conv")}
@@ -517,6 +518,6 @@ export default function RatesPage() {
           </div>
         </CardContent>
       </Card>
-    </div>
+    </PageLayout>
   );
 }

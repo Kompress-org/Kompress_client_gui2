@@ -1,3 +1,4 @@
+import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -424,8 +425,8 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-4" data-dirty={loaded && !sameSettings({ ...draft, theme: saved.theme }, saved) ? "true" : undefined}>
-      <div className="flex flex-wrap gap-3 sm:items-start">
+    <PageLayout data-dirty={loaded && !sameSettings({ ...draft, theme: saved.theme }, saved) ? "true" : undefined}>
+      <PageHeaderRow>
         <div className="min-w-0 flex-1">
           <PageHeader
             title={t("settings-title")}
@@ -452,7 +453,7 @@ export default function SettingsPage() {
             {saving ? t("common-saving") : t("settings-save-changes")}
           </Button>
         </div>
-      </div>
+      </PageHeaderRow>
 
       {settingsLoadError && (
         <ErrorAlert descriptionClassName="break-words">
@@ -846,6 +847,6 @@ export default function SettingsPage() {
           </Card>
         </TabsContent>
       </SectionSwitcher>
-    </div>
+    </PageLayout>
   );
 }

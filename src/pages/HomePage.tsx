@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -105,7 +106,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6">
+    <PageLayout>
       <PageHeader
         icon={<Layers className="h-6 w-6 text-primary-text" />}
         title={tr("nav-home")}
@@ -269,6 +270,6 @@ export default function HomePage() {
           </CardContent>
         </Card>
       )}
-    </div>
+    </PageLayout>
   );
 }

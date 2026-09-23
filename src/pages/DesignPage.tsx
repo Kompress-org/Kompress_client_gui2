@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { formatTemporal } from "@/lib/temporal";
 import { normalizeDeleteConfirmation } from "@/lib/deleteConfirmation";
@@ -1703,7 +1704,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   );
 
   return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden" data-dirty={designSelectionDirty ? "true" : undefined}>
+    <PageLayout data-dirty={designSelectionDirty ? "true" : undefined}>
       <PageHeader
         title={tr(profileSettings ? "nav-profile-settings" : "nav-design")}
         descriptionClassName={profileSettings || !table ? uiText.help : "flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground"}
@@ -3147,7 +3148,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         description={deletedProfileSuccess ? tr("dynamic-profile-profile-deleted", { profile: deletedProfileSuccess }) : ""}
       >
       </MessageDialog>
-    </div>
+    </PageLayout>
   );
 
   async function loadHistory() {

@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
 import { api } from "@/api/tauri";
@@ -28,7 +29,7 @@ export default function ChangePasswordPage() {
   }
 
   return (
-    <div className="max-w-lg space-y-4">
+    <PageLayout>
       <PageHeader
         title={tr("password-title")}
         description={tr("gui-update-your-account-password")}
@@ -60,6 +61,6 @@ export default function ChangePasswordPage() {
           </form>
         </CardContent>
       </Card>
-    </div>
+    </PageLayout>
   );
 }

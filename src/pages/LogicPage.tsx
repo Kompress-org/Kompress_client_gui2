@@ -1,3 +1,4 @@
+import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { CatalogFeature, supportsCatalogFeature, aggregateOperationLabel, ledgerEffectOperationLabel } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
@@ -264,7 +265,7 @@ export default function LogicPage() {
   const empty = scripts.length === 0 && !scriptsBusy && !scriptsError;
 
   return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
+    <PageLayout>
       <ConfirmDialog
         open={pendingDiscard !== null}
         onOpenChange={(open) => { if (!open) setPendingDiscard(null); }}
@@ -279,7 +280,7 @@ export default function LogicPage() {
           setPendingDiscard(null);
         }}
       />
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <PageHeaderRow>
         <PageHeader
           className="min-w-0"
           icon={<FileCode className="h-6 w-6 text-primary-text" />}
@@ -292,7 +293,7 @@ export default function LogicPage() {
           loading={scriptsBusy || columnsBusy || busy}
           onRefresh={() => Promise.all([loadMetadata(selectedTable), loadScripts(selectedTable)])}
         />
-      </div>
+      </PageHeaderRow>
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {ok && <FeedbackAlert tone="success">{ok}</FeedbackAlert>}
 
@@ -513,6 +514,6 @@ export default function LogicPage() {
           </form>
         </CardContent>
       </Card>
-    </div>
+    </PageLayout>
   );
 }

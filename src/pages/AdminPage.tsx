@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { SelectionRow } from "@/components/layout/SelectionRow";
 import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
@@ -323,7 +324,7 @@ export default function AdminPage() {
 
   if (!isAdmin) {
     return (
-      <div className="space-y-4">
+      <PageLayout>
         <FeedbackAlert tone="info" icon={false} descriptionClassName="flex gap-2">
             <ShieldCheck className="h-4 w-4 shrink-0" />
             {tr("gui-admin-console-is-available-to-admin-and-superadmin-role")}
@@ -335,12 +336,12 @@ export default function AdminPage() {
             {tr("gui-ask-an-admin-to-grant-you-access-or-switch-to-an-admin-")}
           </Placeholder>
         </Card>
-      </div>
+      </PageLayout>
     );
   }
 
   return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
+    <PageLayout>
       <PageHeader
         icon={<Settings2 className="h-6 w-6 text-primary-text" />}
         title={tr("nav-admin")}
@@ -783,6 +784,6 @@ export default function AdminPage() {
       )}
         </TabsContent>
       </SectionSwitcher>
-    </div>
+    </PageLayout>
   );
 }

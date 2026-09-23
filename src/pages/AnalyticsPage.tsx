@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { moneyRoundingLabel, parseMoneyRounding } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -268,7 +269,7 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
   }
 
   return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
+    <PageLayout>
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
@@ -571,6 +572,6 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
           )}
         </CardContent>
       </Card>
-    </div>
+    </PageLayout>
   );
 }

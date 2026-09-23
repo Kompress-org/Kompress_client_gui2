@@ -1,3 +1,4 @@
+import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { reportDeleteConfirmation } from "@/lib/deleteConfirmation";
 import { Label } from "@/components/ui/label";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
@@ -184,10 +185,9 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     setError("");
   };
   const parent = location.state?.reportParent;
-  return <div className="space-y-5">
-    <div className="flex flex-wrap items-end justify-between gap-4">
+  return <PageLayout>
+    <PageHeaderRow>
       <PageHeader
-        className="space-y-1"
         title={current?.summary.title ?? t("reports-title")}
         description={current?.summary.description ?? t("reports-navigation-intro")}
       />
@@ -203,7 +203,7 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
           {!current && <RefreshButton label={t("reports-refresh")} loading={loading || working} disabled={!profile} onRefresh={refreshReport} />}
         </div>}
       </div>
-    </div>
+    </PageHeaderRow>
     <SectionSwitcher
       value={section}
       onSwitch={changeSection}
@@ -292,5 +292,5 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
         <Input id="delete-report-confirmation" value={deleteConfirmation} disabled={working} onChange={(event) => setDeleteConfirmation(event.target.value)} placeholder={deleteName} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} />
       </div>
     </ConfirmDialog>
-  </div>;
+  </PageLayout>;
 }

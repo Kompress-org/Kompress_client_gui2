@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -414,7 +415,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const pendingGroupPlaceholder = pendingType === "gtin" ? tr("td-choose-gtin-length") : pendingType === "accounting" ? tr("td-choose-accounting-type") : tr("td-choose-temporal-type");
 
   return (
-    <div className="mx-auto min-w-0 w-full max-w-5xl space-y-8 pb-8" data-dirty={!!blueprintSource && (columns.length > 0 || !!tableName)}>
+    <PageLayout data-dirty={!!blueprintSource && (columns.length > 0 || !!tableName)}>
       <PageHeader
         title={tr("builder-create-table")}
         description={tr("builder-create-description")}
@@ -1026,6 +1027,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
         description={createdTable ? tr("builder-table-created-message", { table: createdTable }) : ""}
         footer={blueprintSource ? <Button onClick={returnToBlueprint}>{tr("blueprint-return")}</Button> : undefined}
       />
-    </div>
+    </PageLayout>
   );
 }

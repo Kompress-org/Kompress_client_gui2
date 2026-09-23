@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/tauri";
@@ -410,7 +411,7 @@ export default function PermissionsPage() {
   useEffect(() => { loadPermissions(); }, []);
 
   return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
+    <PageLayout>
       <PageHeader
         title={tr("nav-permissions")}
         description={tr("gui-roles-users-and-grants-server-is-authoritative-for-ever")}
@@ -973,6 +974,6 @@ export default function PermissionsPage() {
           )}
         </TabsContent>
       </SectionSwitcher>
-    </div>
+    </PageLayout>
   );
 }

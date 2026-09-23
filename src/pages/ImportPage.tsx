@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { mappingStyles } from "@/lib/mappingStyles";
 import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
@@ -306,7 +307,7 @@ export default function ImportPage() {
   const ignoredLabels = preview?.ignoredPositions.map((position) => { const source = sources.find((candidate) => candidate.position === position); return source ? sourceLabel(source) : String(position); }) ?? [];
 
   return (
-    <div className="space-y-4">
+    <PageLayout>
       <PageHeader
         icon={<FileInput className="h-6 w-6 text-primary-text" />}
         title={tr("import-title")}
@@ -834,6 +835,6 @@ export default function ImportPage() {
           }
         )}
       />
-    </div>
+    </PageLayout>
   );
 }

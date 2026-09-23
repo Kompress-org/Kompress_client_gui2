@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { formatLocalDateTime } from "@/lib/temporal";
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { CircleAlert, ChevronDown, ChevronRight } from "lucide-react";
@@ -144,7 +145,7 @@ export default function ErrorsPage() {
   const last = Math.min((page + 1) * PAGE_SIZE, totalCount);
 
   return (
-    <div className="space-y-4">
+    <PageLayout>
       <PageHeader
         icon={<CircleAlert className="h-6 w-6 text-primary-text" />}
         title={t("errors-title")}
@@ -357,6 +358,6 @@ export default function ErrorsPage() {
         </CardContent>
       </Card>
       </>}
-    </div>
+    </PageLayout>
   );
 }

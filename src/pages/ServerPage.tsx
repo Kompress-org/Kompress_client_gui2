@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "@/api/tauri";
@@ -373,7 +374,7 @@ export default function ServerPage() {
   const databaseManagementReady = !!health && health.database_user_owns_database && health.database_user_can_connect && health.database_user_can_create_database;
 
   return (
-    <div className="min-w-0 space-y-4">
+    <PageLayout>
       <PageHeader
         icon={<ServerCog className="h-6 w-6 text-primary-text" />}
         title={tr("nav-server")}
@@ -900,6 +901,6 @@ export default function ServerPage() {
           </TabsContent>
         )}
       </SectionSwitcher>
-    </div>
+    </PageLayout>
   );
 }

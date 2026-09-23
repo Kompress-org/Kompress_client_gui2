@@ -1,3 +1,5 @@
+import { PageLayout } from "@/components/layout/PageLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, temporalInputType, formatTemporal } from "@/lib/temporal";
 import { translate as tr, translateError } from "@/i18n";
@@ -1573,25 +1575,25 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   if (!table) {
     return (
-      <div className="p-6 text-sm text-muted-foreground">
-        {tr("msg-no-table-selected")}<Button variant="link" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button>
-      </div>
+      <PageLayout>
+        <div className="text-sm text-muted-foreground">{tr("msg-no-table-selected")}<Button variant="link" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button></div>
+      </PageLayout>
     );
   }
 
   if (form && buffer.accountingContext?.kind === "transfer" && !editing && !dirty && !gridDirty) {
     const targetIndex = form.fields.findIndex((field) => field.dataKey === accountingTable?.targetPeriodColumn);
     const targetPeriodId = targetIndex >= 0 ? form.values[targetIndex] : "";
-    if (!form.id || targetPeriodId !== (accountingPeriod?.id ?? buffer.accountingContext.periodId)) return <div className="space-y-3">
-      <h1 className="text-xl font-semibold">{table}</h1>
+    if (!form.id || targetPeriodId !== (accountingPeriod?.id ?? buffer.accountingContext.periodId)) return <PageLayout>
+      <PageHeader title={table} />
       {accountingTools}
       <p className={uiText.help}>{tr("accounting-select-matching-transfer")}</p>
-    </div>;
+    </PageLayout>;
   }
 
   if (viewMode === "grid") {
     return (
-      <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
+      <PageLayout>
         <div className="sticky top-10 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 shadow-sm backdrop-blur">
           <Button
             type="button"
@@ -1648,19 +1650,19 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           }}
         />
         </Suspense>
-      </div>
+      </PageLayout>
     );
   }
 
   if (!form) {
     return (
-      <div className="space-y-3 p-6 text-sm text-muted-foreground">
+      <PageLayout>
         {accountingTools}
-        <div>{busy ? tr("msg-loading-form") : tr("msg-no-record-loaded")}</div>
+        <div className="text-sm text-muted-foreground">{busy ? tr("msg-loading-form") : tr("msg-no-record-loaded")}</div>
         {error && (
           <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error}</ErrorAlert>
         )}
-      </div>
+      </PageLayout>
     );
   }
 
@@ -1688,7 +1690,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
 
   return (
-    <div className="mx-auto min-w-0 max-w-full space-y-[8px]">
+    <PageLayout>
       {accountingTools}
       {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="outline" onClick={() => leaveRecord(-1)}><ArrowLeft />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
       <div className={`sticky top-10 z-20 mx-auto rounded-lg border bg-card px-3 py-1.5 shadow-sm backdrop-blur ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
@@ -2658,7 +2660,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           <AlertDescription className="text-xs">{tr("gui-archived-version-read-only")}</AlertDescription>
         </Alert>
       )}
-    </div>
+    </PageLayout>
   );
 }
 

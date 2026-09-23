@@ -1,3 +1,4 @@
+import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -405,11 +406,8 @@ export default function PrintPage() {
     && !hasUnacknowledgedWarnings;
 
   return (
-    <div
-      data-dirty={invoiceJson !== savedInvoiceJson ? "true" : undefined}
-      className="min-w-0 max-w-6xl space-y-4 overflow-x-hidden"
-    >
-      <div className="flex flex-wrap items-end gap-3">
+    <PageLayout data-dirty={invoiceJson !== savedInvoiceJson ? "true" : undefined}>
+      <PageHeaderRow>
         <PageHeader
           icon={<Printer className="h-6 w-6 text-primary-text" />}
           title={tr("print-invoice-title")}
@@ -418,7 +416,7 @@ export default function PrintPage() {
         {profile && table && (
           <Badge variant="secondary" className="ml-auto">{profile} / {table}</Badge>
         )}
-      </div>
+      </PageHeaderRow>
       {error && (
         <Alert variant="destructive">
           <AlertTitle>{tr("msg-error")}</AlertTitle>
@@ -676,6 +674,6 @@ export default function PrintPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </PageLayout>
   );
 }

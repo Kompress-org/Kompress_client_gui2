@@ -1,3 +1,4 @@
+import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField, ToolbarGroup } from "@/components/layout/Toolbar";
 import { ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
@@ -186,8 +187,8 @@ export default function TablesPage() {
   const selectedProfileLabel = ws.selectedProfile === sharedProfile ? tr("admin-global-label") : ws.selectedProfile || "—";
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
+    <PageLayout>
+      <PageHeaderRow>
         <PageHeader
           icon={<Table2 className="h-6 w-6 text-primary-text" />}
           title={tr("admin-tables-heading")}
@@ -205,7 +206,7 @@ export default function TablesPage() {
         <div className="ml-0 flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
           <RefreshButton label={tr("gui-refresh")} loading={loading} disabled={emptyProfiles} onRefresh={load} />
         </div>
-      </div>
+      </PageHeaderRow>
 
       {emptyProfiles && (
         <Card className="border-dashed">
@@ -441,6 +442,6 @@ export default function TablesPage() {
         </Card>
       )}
 
-    </div>
+    </PageLayout>
   );
 }

@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { CircleAlert, LoaderCircle, Table2, X } from "lucide-react";
@@ -62,10 +63,10 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
 
   if (ws.recordBuffers.length === 0) {
     return (
-      <div className="space-y-3 p-6 text-sm text-muted-foreground">
-        <div>{tr("msg-no-record-loaded")}</div>
+      <PageLayout>
+        <div className="text-sm text-muted-foreground">{tr("msg-no-record-loaded")}</div>
         <Button variant="outline" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button>
-      </div>
+      </PageLayout>
     );
   }
 

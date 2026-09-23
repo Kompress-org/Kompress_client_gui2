@@ -1,3 +1,4 @@
+import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
 import { api } from "@/api/tauri";
@@ -75,7 +76,7 @@ export default function ExportPage() {
   const hasPreview = previewHeaders.length > 0 || previewRows.length > 0;
 
   return (
-    <div className="space-y-4">
+    <PageLayout>
       <PageHeader
         icon={<FileOutput className="h-6 w-6 text-primary-text" />}
         title={tr("export-title")}
@@ -280,6 +281,6 @@ export default function ExportPage() {
           </div>
         </CardContent>
       </Card>
-    </div>
+    </PageLayout>
   );
 }

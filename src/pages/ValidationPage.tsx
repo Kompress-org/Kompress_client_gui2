@@ -1,3 +1,5 @@
+import { PageLayout } from "@/components/layout/PageLayout";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { CatalogFeature, supportsCatalogFeature } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
@@ -202,7 +204,8 @@ export default function ValidationPage() {
   }
 
   return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-x-hidden">
+    <PageLayout>
+      <PageHeader title={tr("nav-validations")} />
       <FeedbackAlert tone="info">
           {tr("gui-field-validations-reusable-rules-and-sets-choose-a-tabl")}
           <code>{tr("gui-profile-table")}</code>
@@ -383,7 +386,7 @@ export default function ValidationPage() {
           </Card>
         </TabsContent>
       </SectionSwitcher>
-    </div>
+    </PageLayout>
   );
 }
 

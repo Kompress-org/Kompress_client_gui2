@@ -1,3 +1,4 @@
+import { PageLayout, PageViewport } from "@/components/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { useSyncExternalStore } from "react";
 import { translate as tr, translateError } from "@/i18n";
@@ -105,7 +106,7 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
   // seeded empty lands here as forbidden until granted.
   if (!check(auth.permissions)) {
     return (
-      <div className="space-y-4">
+      <PageLayout>
         <div className="rounded-lg border border-warning/30 bg-warning-surface text-warning-surface-foreground p-4 text-sm">
           <div className="font-semibold">{t("app-access-denied")}</div>
           <div className="text-muted-foreground">{t("app-access-denied-help")}</div>
@@ -127,7 +128,7 @@ function Require({ check, fallback = "/home", children }: { check: (perms: { obj
             {tr("common-retry")}
           </Button>
         </div>
-      </div>
+      </PageLayout>
     );
   }
   return <>{children}</>;
@@ -373,12 +374,7 @@ export default function App() {
               </Button>
             </CollapsibleTrigger>
           </Collapsible>
-          <main
-            className={`min-h-0 min-w-0 flex-1 overflow-x-hidden bg-background ${loc.pathname === "/admin"
-              ? "overflow-y-auto lg:flex lg:flex-col lg:overflow-y-hidden"
-              : "overflow-y-auto"}`}
-          >
-            <div className={`mx-auto w-full min-w-0 max-w-none px-4 py-6 sm:px-6 lg:px-8 ${loc.pathname === "/admin" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : ""}`}>
+          <PageViewport>
               {topBarHidden && (
                 <div className="mb-4 flex min-w-0 shrink-0 items-center gap-2 pr-10">
                   <SidebarTrigger className="-ml-1 shrink-0" />
@@ -388,7 +384,7 @@ export default function App() {
                   </div>
                 </div>
               )}
-              <Suspense fallback={<LoadingStatus className="p-6" label={t("app-loading")} />}>
+              <Suspense fallback={<PageLayout><LoadingStatus label={t("app-loading")} /></PageLayout>}>
               <Routes>
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
@@ -416,8 +412,7 @@ export default function App() {
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
               </Suspense>
-            </div>
-          </main>
+          </PageViewport>
         </div>
       </SidebarProvider>
       </TooltipProvider>

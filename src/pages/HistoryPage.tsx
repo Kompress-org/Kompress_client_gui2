@@ -1,3 +1,4 @@
+import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { formatTemporal } from "@/lib/temporal";
 import { translate as tr, translateError } from "@/i18n";
@@ -89,7 +90,7 @@ export default function HistoryPage() {
 
   if (!profile || !table) {
     return (
-      <div className="space-y-4">
+      <PageLayout>
         <PageHeader
           className="min-w-0"
           icon={<History className="h-6 w-6 text-primary-text" />}
@@ -115,13 +116,13 @@ export default function HistoryPage() {
             </Button>
           </CardContent>
         </Card>
-      </div>
+      </PageLayout>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
+    <PageLayout>
+      <PageHeaderRow>
         <PageHeader
           className="min-w-0"
           icon={<History className="h-6 w-6 text-primary-text" />}
@@ -130,7 +131,7 @@ export default function HistoryPage() {
           description={tr("history-page-description", { scope: `${profile}/${table}` })}
         />
         <Badge variant="secondary" className="ml-auto">{rows.length} {tr("msg-archived-row-s")}</Badge>
-      </div>
+      </PageHeaderRow>
       {searchError && (
         <ErrorAlert descriptionClassName="min-w-0 break-words whitespace-pre-wrap">
             {searchError}
@@ -394,6 +395,6 @@ export default function HistoryPage() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </PageLayout>
   );
 }

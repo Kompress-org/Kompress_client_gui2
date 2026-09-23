@@ -1,3 +1,4 @@
+import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { formatTemporal } from "@/lib/temporal";
 import { type DocumentDataChangeKind, documentDataChangeKindLabel, parseDocumentDataChangeKind } from "@/lib/protocolEnums";
@@ -224,11 +225,8 @@ export default function DocumentsPage() {
   }
 
   return (
-    <div
-      data-dirty={content !== savedContent ? "true" : undefined}
-      className="min-w-0 max-w-full space-y-4 overflow-x-hidden"
-    >
-      <div className="flex flex-wrap items-end gap-3">
+    <PageLayout data-dirty={content !== savedContent ? "true" : undefined}>
+      <PageHeaderRow>
         <PageHeader
           icon={<Files className="h-6 w-6 text-primary-text" />}
           title={tr("nav-documents")}
@@ -255,7 +253,7 @@ export default function DocumentsPage() {
           )}
           <RefreshButton label={tr("gui-refresh")} loading={busy} onRefresh={load} />
         </div>
-      </div>
+      </PageHeaderRow>
       {error && (
         <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>
       )}
@@ -503,6 +501,6 @@ export default function DocumentsPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </PageLayout>
   );
 }

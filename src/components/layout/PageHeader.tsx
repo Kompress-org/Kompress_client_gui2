@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { uiText } from "@/lib/uiText";
+import { cn } from "@/lib/utils";
 
 type PageHeaderProps = {
   title: ReactNode;
@@ -15,7 +16,7 @@ export function PageHeader({ title, description, descriptionClassName, icon, cla
     : "text-2xl font-semibold tracking-tight";
 
   return (
-    <div className={className ? `space-y-1.5 ${className}` : "space-y-1.5"}>
+    <div className={cn("min-w-0 space-y-1.5", className)}>
       <h1 className={titleClassName}>
         {icon}
         {title}

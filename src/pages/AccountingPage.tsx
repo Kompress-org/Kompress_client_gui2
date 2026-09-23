@@ -1,3 +1,4 @@
+import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { formatTemporal, formatLocalDateTime } from "@/lib/temporal";
@@ -76,7 +77,7 @@ export default function AccountingPage() {
   const readableProfiles = useMemo(() => ws.profiles.filter((candidate) => canReadJournal(auth.permissions, candidate)), [auth.permissions, ws.profiles]);
   const requestedProfile = params.get("profile") || ws.selectedProfile;
   const profile = readableProfiles.includes(requestedProfile) ? requestedProfile : "";
-  if (!profile) return <Alert><LockKeyhole className="h-4 w-4" /><AlertTitle>{t("accounting-no-access-title")}</AlertTitle><AlertDescription>{t("accounting-no-access-description")}</AlertDescription></Alert>;
+  if (!profile) return <PageLayout><Alert><LockKeyhole className="h-4 w-4" /><AlertTitle>{t("accounting-no-access-title")}</AlertTitle><AlertDescription>{t("accounting-no-access-description")}</AlertDescription></Alert></PageLayout>;
   return <AccountingWorkspace key={profile} profile={profile} readableProfiles={readableProfiles} />;
 }
 
@@ -274,14 +275,14 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const filteredTrial = data.trial ? { ...data.trial, rows: data.trial.rows.filter((row) => searchAccount(row.account)), totals: accountQuery.trim() ? undefined : data.trial.totals } : null;
   const confirmation = confirmationCopy(confirmAction, profile, t);
 
-  return <div className="space-y-5">
-    <div className="flex flex-wrap items-end justify-between gap-4">
+  return <PageLayout>
+    <PageHeaderRow>
       <PageHeader
         title={t("accounting-title")}
         description={t("accounting-workspace-help")}
       />
       <RefreshButton label={t("common-refresh")} loading={loading || busy} onRefresh={() => setRevision((value) => value + 1)} />
-    </div>
+    </PageHeaderRow>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {notice && <FeedbackAlert tone="success" icon={false} descriptionClassName="flex items-center justify-between gap-2">{notice}<Button variant="ghost" size="xs" onClick={() => setNotice("")}>{t("common-dismiss")}</Button></FeedbackAlert>}
     {moduleBlocked ? <ModuleNotice state={modules} module={ACCOUNTING_MODULE} /> : loading ? <LoadingStatus className="p-8" label={t("accounting-loading")} /> : !profileLoaded ? <RefreshButton label={t("common-refresh")} loading={loading} onRefresh={() => setRevision((value) => value + 1)} /> : periodState.kind === "conflict" ? <ErrorAlert>{t("accounting-period-conflict")}</ErrorAlert> : <>
@@ -481,7 +482,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
             <p role="alert" className="text-sm text-destructive">{error}</p>
           )}
       </ConfirmDialog>
-  </div>;
+  </PageLayout>;
 }
 
 function NoPeriod({ canManage, onConfigure, t }: { canManage: boolean; onConfigure: () => void; t: (key: string) => string }) {
