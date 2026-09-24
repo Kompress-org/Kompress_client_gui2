@@ -56,7 +56,7 @@ export function AuthenticatorPanel() {
         setMessage("Authenticator enabled. Other sessions have been signed out.");
       }); }}>
         <p>Scan this QR code in your authenticator, or enter the setup key manually. Setup expires in 10 minutes.</p>
-        <img alt="Authenticator setup QR code" width={256} height={256} src={`data:image/svg+xml,${encodeURIComponent(setup.qr_svg)}`} />
+        <img alt="Authenticator setup QR code" width={256} height={256} src={`data:image/png;base64,${setup.qr_png_base64}`} />
         <Label htmlFor="totp-secret">Setup key</Label><Input id="totp-secret" readOnly value={setup.secret} />
         <Label htmlFor="totp-confirm-code">Six-digit code</Label><Input id="totp-confirm-code" autoComplete="one-time-code" inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value)} disabled={busy} />
         <div className="flex gap-2"><Button disabled={busy || !/^\d{6}$/.test(code)}>Confirm and enable</Button><Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => { await twoFactor.cancelSetup(); setSetup(null); })}>Cancel</Button></div>

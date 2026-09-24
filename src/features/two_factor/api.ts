@@ -3,7 +3,7 @@ import { invoke, type AuthSession } from "@/api/tauri";
 export type CodeKind = "authenticator" | "recovery";
 export type Proof = { value: { AuthenticatorCode: string } | { RecoveryCode: string } };
 export type FactorStatus = { enabled: boolean; recovery_codes_remaining: number; setup_available: boolean; can_replace_codes_from_recovery_session: boolean };
-export type Setup = { secret: string; otpauth_uri: string; qr_svg: string; expires_in_seconds: number };
+export type Setup = { secret: string; otpauth_uri: string; qr_png_base64: string; expires_in_seconds: number };
 export type SecuritySettings = { idle_timeout_seconds: number; session_duration_seconds: number; remember_device_seconds: number; max_idle_timeout_seconds: number; max_session_duration_seconds: number; max_remember_device_seconds: number; trusted_devices: number };
 export function proof(code: string, kind: CodeKind): Proof {
   return { value: kind === "recovery" ? { RecoveryCode: code.trim() } : { AuthenticatorCode: code.trim() } };
