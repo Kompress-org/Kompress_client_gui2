@@ -13,10 +13,11 @@ import type {
 } from "@/lib/accounting";
 
 export type AuthSession = { user_id: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string };
+export type LoginReply = { kind: "authenticated"; session: AuthSession } | { kind: "second_factor" };
 export const authRecoveryEvent = "komp-ac:auth-recovery";
 export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed";
 export type AuthRecoveryDetail = { reason: AuthRecoveryReason; session?: AuthSession | null };
-const recoveryExcludedCommands = new Set(["login", "ssh_login", "ssh_register_key", "ssh_remove_key", "register", "restore_session", "recover_session"]);
+const recoveryExcludedCommands = new Set(["login", "ssh_login", "ssh_register_key", "ssh_remove_key", "register", "restore_session", "recover_session", "complete_second_factor", "cancel_second_factor", "totp_begin", "totp_confirm", "totp_disable", "totp_regenerate", "totp_recover_codes", "save_security_settings", "verify_sensitive_action"]);
 let unauthenticatedRecovery: Promise<AuthSession | null> | null = null;
 
 function errorRecord(value: unknown): Record<string, unknown> | null {
@@ -197,7 +198,7 @@ export const api = {
   copyLocalDumpToServerDirectory: (path: string) => invoke<{ file_name: string; size_bytes: number }>("copy_local_dump_to_server_directory", { path }),
   restoreServerDatabase: (databaseName: string, dumpFileName: string) => invoke<any>("restore_server_database", { databaseName, dumpFileName }),
 
-  login: (username: string, password: string, remember = false, deviceLabel = "Desktop") => invoke<AuthSession>("login", { username, password, remember, deviceLabel }),
+  login: (username: string, password: string, remember = false, deviceLabel = "Desktop") => invoke<LoginReply>("login", { username, password, remember, deviceLabel }),
   register: (p: { username: string; email: string; password: string; confirmation: string; timezone: string; phoneCountry: string }) =>
     invoke<AuthSession>("register", {
       username: p.username, email: p.email, password: p.password, confirmation: p.confirmation, timezone: p.timezone, phoneCountry: p.phoneCountry,

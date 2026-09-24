@@ -3,7 +3,8 @@ import { sshAuth } from "@/features/ssh_auth/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { api } from "@/api/tauri";
+import { api, type AuthSession } from "@/api/tauri";
+import { twoFactor, type CodeKind } from "@/features/two_factor/api";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +29,9 @@ export default function LoginPage() {
   const [deviceLabel, setDeviceLabel] = useState("Desktop");
   const [remember, setRemember] = useState(false);
   const [password, setPassword] = useState("");
+  const [secondFactor, setSecondFactor] = useState(false);
+  const [code, setCode] = useState("");
+  const [codeKind, setCodeKind] = useState<CodeKind>("authenticator");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [endpointDraft, setEndpointDraft] = useState<string | null>(null);
@@ -48,6 +52,16 @@ export default function LoginPage() {
     : "/home";
 
   useEffect(() => {
+    try { setRemember(localStorage.getItem(`security:remember:${conn.endpoint}:${username.trim()}`) === "yes"); }
+    catch { setRemember(false); }
+  }, [conn.endpoint, username]);
+
+  function rememberDevice(checked: boolean) {
+    setRemember(checked);
+    try { localStorage.setItem(`security:remember:${conn.endpoint}:${username.trim()}`, checked ? "yes" : "no"); } catch {}
+  }
+
+  useEffect(() => {
     if (endpointError) endpointRef.current?.focus();
   }, [endpointError]);
 
@@ -66,6 +80,15 @@ export default function LoginPage() {
       const res = method === "ssh"
         ? await sshAuth.login(username.trim(), sshSelection.fingerprint, sshSelection.agent, remember, deviceLabel)
         : await api.login(username.trim(), password || "", remember, deviceLabel);
+      setPassword("");
+      if (res.kind === "second_factor") { setSecondFactor(true); setCode(""); return; }
+      await finishLogin(res.session);
+    } catch (err: any) {
+      setError(translateError(err));
+    } finally { auth.setBusy(false); requestInFlight.current = false; }
+  }
+
+  async function finishLogin(res: AuthSession) {
       useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
       auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id, res.user_id);
       auth.setPermissions([]);
@@ -79,9 +102,15 @@ export default function LoginPage() {
       try { useWorkspace.getState().setProfiles(names as any); } catch {}
       auth.setAuthenticated(true);
       nav(returnTo, { replace: true });
-    } catch (err: any) {
-      setError(translateError(err));
-    } finally { auth.setBusy(false); requestInFlight.current = false; }
+  }
+
+  async function verifyCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (requestInFlight.current || busy) return;
+    requestInFlight.current = true; auth.setBusy(true); setError("");
+    try { await finishLogin(await twoFactor.complete(code, codeKind)); }
+    catch (err) { setError(translateError(err)); }
+    finally { setCode(""); auth.setBusy(false); requestInFlight.current = false; }
   }
 
   async function retryConnection() {
@@ -130,6 +159,25 @@ export default function LoginPage() {
     : connectionReady ? t("login-connected")
     : conn.error ? null
     : endpointChanged ? t("login-connection-changed") : t("login-server-unreachable");
+
+  if (secondFactor) return <div className="mx-auto max-w-md p-6">
+    <Card><CardHeader><CardTitle>Verify sign-in</CardTitle><CardDescription>Enter a code from your authenticator app, or use a recovery code.</CardDescription></CardHeader>
+      <CardContent><form onSubmit={verifyCode} className="space-y-4">
+        {error && <ErrorAlert>{error}</ErrorAlert>}
+        <Label htmlFor="login-factor-code">{codeKind === "recovery" ? "Recovery code" : "Authenticator code"}</Label>
+        <Input id="login-factor-code" autoFocus autoComplete="one-time-code" inputMode={codeKind === "authenticator" ? "numeric" : "text"}
+          value={code} onChange={e => setCode(e.target.value)} disabled={busy} maxLength={64} />
+        <div className="flex items-center gap-2"><Checkbox id="login-recovery-code" checked={codeKind === "recovery"} disabled={busy}
+          onCheckedChange={checked => { setCodeKind(checked === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="login-recovery-code">Use a recovery code</Label></div>
+        <div className="flex gap-2"><Button disabled={busy || !code.trim()}>Verify and sign in</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={async () => {
+            auth.setBusy(true);
+            try { await twoFactor.cancel(); } catch {}
+            finally { setSecondFactor(false); setCode(""); setError(""); auth.setBusy(false); }
+          }}>Back to sign-in</Button></div>
+      </form></CardContent>
+    </Card>
+  </div>;
 
   return (
     <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
@@ -246,8 +294,8 @@ export default function LoginPage() {
                   <Input id="login-device-name" value={deviceLabel} maxLength={120} onChange={(e) => setDeviceLabel(e.target.value)} disabled={busy} />
                 </div>
                 <div className="flex items-center gap-2">
-                  <Checkbox id="login-remember" checked={remember} onCheckedChange={(checked) => setRemember(checked === true)} disabled={busy} />
-                  <Label htmlFor="login-remember">Remember me on this device</Label>
+                  <Checkbox id="login-remember" checked={remember} onCheckedChange={(checked) => rememberDevice(checked === true)} disabled={busy} />
+                  <Label htmlFor="login-remember">Remember authenticator verification on this personal device</Label>
                 </div>
                 <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={busy || !connectionReady}>
                   {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}

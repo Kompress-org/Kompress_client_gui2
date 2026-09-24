@@ -1,7 +1,7 @@
 use tauri::State;
 use komp_app::{ssh_auth::{self, AgentKey, AgentOptions}, connection_management::runtime::VerifiedConnection};
 use common::proto::komp_ac::{connection_management::ClientKind, ssh_auth::KeyInfo};
-use crate::{state::AppState, connection_management::{self as connections, AuthResponse}};
+use crate::{state::AppState, connection_management::{self as connections, LoginReply}};
 fn error(e: anyhow::Error) -> String { crate::commands::command_error(e) }
 
 #[tauri::command]
@@ -10,14 +10,14 @@ pub async fn ssh_agent_keys(agent: AgentOptions) -> Result<Vec<AgentKey>, String
 }
 #[tauri::command]
 pub async fn ssh_login(state: State<'_, AppState>, username: String, fingerprint: String, agent: AgentOptions,
-    remember: bool, device_label: String) -> Result<AuthResponse, String> {
+    remember: bool, device_label: String) -> Result<LoginReply, String> {
     let mut manager = state.connections.lock().await;
     let id = manager.selected(&state).map_err(error)?;
     connections::clear(&state, &mut manager).await;
     let verified = VerifiedConnection::open(connections::store().map_err(error)?, id).await.map_err(error)?;
     let session = verified.ssh_login(username, fingerprint, agent, ClientKind::Desktop, device_label,
         env!("CARGO_PKG_VERSION").into(), remember).await.map_err(error)?;
-    connections::activate(&state, &mut manager, session).map_err(error)
+    connections::accept_login(&state, &mut manager, session).map_err(error)
 }
 #[tauri::command]
 pub async fn ssh_register_key(state: State<'_, AppState>, agent: AgentOptions, fingerprint: String, label: String, current_password: String) -> Result<(), String> {

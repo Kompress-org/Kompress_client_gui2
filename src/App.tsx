@@ -319,7 +319,7 @@ export default function App() {
   useEffect(() => {
     let lastActivity = 0;
     const activity = () => {
-      if (!useAuth.getState().authenticated || Date.now() - lastActivity < 60_000) return;
+      if (!useAuth.getState().authenticated || Date.now() - lastActivity < 30_000) return;
       lastActivity = Date.now();
       void connectionInvoke("connection_activity").catch(() => {});
     };
@@ -331,7 +331,7 @@ export default function App() {
           window.dispatchEvent(new CustomEvent(authRecoveryEvent, { detail: { reason: "unauthenticated", session: null } }));
         }
       }).catch(() => {});
-    }, 15_000);
+    }, 1_000);
     window.addEventListener("pointerdown", activity);
     window.addEventListener("keydown", activity);
     return () => { window.clearInterval(health); window.removeEventListener("pointerdown", activity); window.removeEventListener("keydown", activity); };

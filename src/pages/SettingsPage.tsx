@@ -1,3 +1,5 @@
+import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
+import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -845,6 +847,8 @@ export default function SettingsPage() {
               </form>
             </CardContent>
           </Card>
+          <SshKeysPanel />
+          <AuthenticatorPanel />
         </TabsContent>
       </SectionSwitcher>
     </PageLayout>

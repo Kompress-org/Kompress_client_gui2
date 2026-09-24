@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::{state::AppState, grpc::GrpcClient};
 
 #[derive(Default)]
-pub struct Manager { initialized: bool, pub selected: Option<Uuid>, pub session: Option<Arc<ManagedSession>> }
+pub struct Manager { initialized: bool, pub selected: Option<Uuid>, pub session: Option<Arc<ManagedSession>>, pub pending_login: Option<komp_app::connection_management::runtime::PendingLogin> }
 pub fn store() -> Result<Store> { Ok(Store::new(crate::storage::shared_config_dir()?.join("connection_management"))) }
 impl Manager {
     fn initialize(&mut self, endpoint: &str) -> Result<()> {
@@ -31,6 +31,7 @@ impl Manager {
 }
 fn error(e: anyhow::Error) -> String { crate::commands::command_error(e) }
 pub async fn clear(state: &AppState, manager: &mut Manager) {
+    if let Some(pending) = manager.pending_login.take() { let _ = pending.cancel().await; }
     if let Some(session) = manager.session.take() { session.close().await; }
     *state.grpc.lock().unwrap() = None;
     *state.auth_token.lock().unwrap() = None;
@@ -40,6 +41,16 @@ pub async fn clear(state: &AppState, manager: &mut Manager) {
 pub struct AuthResponse {
     pub user_id: String, pub role: String, pub username: String, pub permissions_len: usize, pub timezone: String,
     pub phone_country: String, pub server_id: String,
+}
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LoginReply { Authenticated { session: AuthResponse }, SecondFactor }
+pub(crate) fn accept_login(state: &AppState, manager: &mut Manager, attempt: komp_app::connection_management::runtime::LoginAttempt) -> Result<LoginReply> {
+    use komp_app::connection_management::runtime::LoginAttempt;
+    match attempt {
+        LoginAttempt::Complete(session) => Ok(LoginReply::Authenticated { session: activate(state, manager, session)? }),
+        LoginAttempt::SecondFactor(pending) => { manager.pending_login = Some(pending); Ok(LoginReply::SecondFactor) }
+    }
 }
 fn response(session: &ManagedSession) -> AuthResponse {
     let view = session.view();
@@ -144,13 +155,13 @@ pub async fn test_connection(state: State<'_, AppState>, endpoint: String) -> Re
     Ok("ready".into())
 }
 #[tauri::command]
-pub async fn login(state: State<'_, AppState>, username: String, password: String, remember: Option<bool>, device_label: Option<String>) -> Result<AuthResponse, String> {
+pub async fn login(state: State<'_, AppState>, username: String, password: String, remember: Option<bool>, device_label: Option<String>) -> Result<LoginReply, String> {
     let mut manager = state.connections.lock().await;
     let id = manager.selected(&state).map_err(error)?;
     clear(&state, &mut manager).await;
     let verified = VerifiedConnection::open(store().map_err(error)?, id).await.map_err(error)?;
     let session = verified.login(username, password, ClientKind::Desktop, device_label.unwrap_or_else(|| "Desktop".into()), env!("CARGO_PKG_VERSION").into(), remember.unwrap_or(false)).await.map_err(error)?;
-    activate(&state, &mut manager, session).map_err(error)
+    accept_login(&state, &mut manager, session).map_err(error)
 }
 #[tauri::command]
 pub async fn register(state: State<'_, AppState>, username: String, email: String, password: String, confirmation: String, timezone: String, phone_country: String) -> Result<AuthResponse, String> {
@@ -161,7 +172,10 @@ pub async fn register(state: State<'_, AppState>, username: String, email: Strin
         let mut auth = komp_app::auth::AuthClient::with_channel(verified.channel.clone()).await.map_err(error)?;
         auth.register(username.clone(), email, Some(password.clone()), Some(confirmation), timezone, phone_country).await.map_err(error)?;
     }
-    login(state, username, password, Some(false), None).await
+    match login(state, username, password, Some(false), None).await? {
+        LoginReply::Authenticated { session } => Ok(session),
+        LoginReply::SecondFactor => Err("Sign in to complete authenticator verification".into()),
+    }
 }
 #[tauri::command]
 pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthResponse>, String> {

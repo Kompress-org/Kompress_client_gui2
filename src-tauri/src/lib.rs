@@ -1,5 +1,6 @@
 mod connection_management;
 mod ssh_auth;
+mod two_factor;
 use tauri::Manager;
 
 mod auth_client;
@@ -31,6 +32,19 @@ pub fn run() {
       }
     })
     .invoke_handler(tauri::generate_handler![
+      two_factor::complete_second_factor,
+      two_factor::cancel_second_factor,
+      two_factor::totp_status,
+      two_factor::totp_begin,
+      two_factor::totp_confirm,
+      two_factor::totp_disable,
+      two_factor::totp_regenerate,
+      two_factor::totp_recover_codes,
+      two_factor::totp_cancel_setup,
+      two_factor::security_settings,
+      two_factor::save_security_settings,
+      two_factor::forget_trusted_devices,
+      two_factor::verify_sensitive_action,
       ssh_auth::ssh_agent_keys,
       ssh_auth::ssh_login,
       ssh_auth::ssh_register_key,

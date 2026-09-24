@@ -1,4 +1,3 @@
-import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
@@ -62,7 +61,6 @@ export default function ChangePasswordPage() {
           </form>
         </CardContent>
       </Card>
-      <SshKeysPanel />
     </PageLayout>
   );
 }

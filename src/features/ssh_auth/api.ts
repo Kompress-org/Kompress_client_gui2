@@ -1,11 +1,11 @@
-import { invoke, type AuthSession } from "@/api/tauri";
+import { invoke, type LoginReply } from "@/api/tauri";
 export type AgentOptions = { socket: string | null };
 export type AgentKey = { fingerprint: string; public_key: string };
 export type RegisteredKey = { id: string; label: string; fingerprint: string };
 export const sshAuth = {
   agentKeys: (agent: AgentOptions) => invoke<AgentKey[]>("ssh_agent_keys", { agent }),
   login: (username: string, fingerprint: string, agent: AgentOptions, remember: boolean, deviceLabel: string) =>
-    invoke<AuthSession>("ssh_login", { username, fingerprint, agent, remember, deviceLabel }),
+    invoke<LoginReply>("ssh_login", { username, fingerprint, agent, remember, deviceLabel }),
   register: (fingerprint: string, agent: AgentOptions, label: string, currentPassword: string) =>
     invoke<void>("ssh_register_key", { fingerprint, agent, label, currentPassword }),
   list: (userId = "") => invoke<RegisteredKey[]>("ssh_registered_keys", { userId }),
