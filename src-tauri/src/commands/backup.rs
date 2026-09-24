@@ -1,7 +1,7 @@
 use crate::state::AppState;
 use common::proto::komp_ac::{
   backup::{
-    BackupType, CreateDatabaseRequest, DatabaseInfo, DatabaseRequest,
+    BackupType, CreateDatabaseRequest, DatabaseInfo, DatabaseRequest, PgBackRestSettings,
     GetOperationStatusRequest, RestoreDatabaseRequest, StartBackupRequest,
     backup_service_client::BackupServiceClient,
   },
@@ -31,6 +31,38 @@ fn operation_json(operation: common::proto::komp_ac::backup::BackupOperationResp
     "artifact_path": operation.artifact_path,
     "artifact_sha256": operation.artifact_sha256,
   })
+}
+
+pub(super) fn pgbackrest_settings_json(settings: PgBackRestSettings) -> serde_json::Value {
+  serde_json::json!({
+    "enabled": settings.enabled,
+    "repository_path": settings.repository_path,
+    "stanza": settings.stanza,
+    "retention_full": settings.retention_full,
+  })
+}
+
+#[tauri::command]
+pub async fn disable_pgbackrest(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+  let (channel, token, _) = connection(&state)?;
+  let response = BackupServiceClient::new(channel)
+    .disable_pg_back_rest(authenticated_request(Some(&token), Empty {})
+      .map_err(crate::commands::command_error)?)
+    .await.map_err(crate::commands::command_error)?.into_inner();
+  Ok(pgbackrest_settings_json(response))
+}
+
+#[tauri::command]
+pub async fn start_pgbackrest_setup(
+  state: State<'_, AppState>, repository_path: String, stanza: String, retention_full: u32,
+) -> Result<serde_json::Value, String> {
+  let (channel, token, _) = connection(&state)?;
+  let response = BackupServiceClient::new(channel)
+    .start_pg_back_rest_setup(authenticated_request(Some(&token), PgBackRestSettings {
+      enabled: false, repository_path, stanza, retention_full,
+    }).map_err(crate::commands::command_error)?)
+    .await.map_err(crate::commands::command_error)?.into_inner();
+  Ok(operation_json(response))
 }
 
 fn database_json(database: DatabaseInfo) -> serde_json::Value {

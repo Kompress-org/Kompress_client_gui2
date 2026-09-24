@@ -64,6 +64,7 @@ pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json:
     "ecb_status": response.ecb_status,
     "backup_healthy": response.success,
     "pgbackrest_enabled": response.pgbackrest_enabled,
+    "pgbackrest_settings": response.pgbackrest_settings.map(super::backup::pgbackrest_settings_json),
     "backup_output": response.output,
     "dump_directory": response.dump_directory,
     "dump_directory_exists": response.dump_directory_exists,

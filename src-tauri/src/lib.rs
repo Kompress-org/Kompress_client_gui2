@@ -79,6 +79,8 @@ pub fn run() {
       commands::diagnostics::get_internal_error,
       commands::diagnostics::log_blueprint_import_stage,
       commands::backup::start_backup,
+      commands::backup::disable_pgbackrest,
+      commands::backup::start_pgbackrest_setup,
       commands::backup::start_backup_check,
       commands::backup::start_database_dump,
       commands::backup::get_backup_operation,

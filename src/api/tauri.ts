@@ -13,6 +13,7 @@ import type {
 } from "@/lib/accounting";
 
 export type AuthSession = { user_id: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string; requires_totp_setup: boolean };
+export type PgBackRestSettings = { enabled: boolean; repository_path: string; stanza: string; retention_full: number };
 export type LoginReply = { kind: "authenticated"; session: AuthSession } | { kind: "second_factor" };
 export const authRecoveryEvent = "komp-ac:auth-recovery";
 export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed" | "signed-out";
@@ -190,6 +191,10 @@ export const api = {
   getServerHealth: () => invoke<any>("get_server_health"),
   startBackup: (backupType: "full" | "diff" | "incr") => invoke<any>("start_backup", { backupType }),
   startBackupCheck: () => invoke<any>("start_backup_check"),
+  disablePgBackRest: () => invoke<PgBackRestSettings>("disable_pgbackrest"),
+  startPgBackRestSetup: (settings: PgBackRestSettings) => invoke<any>("start_pgbackrest_setup", {
+    repositoryPath: settings.repository_path, stanza: settings.stanza, retentionFull: settings.retention_full,
+  }),
   startDatabaseDump: () => invoke<any>("start_database_dump"),
   getBackupOperation: (operationId: string) => invoke<any>("get_backup_operation", { operationId }),
   listServerDatabases: () => invoke<any>("list_server_databases"),

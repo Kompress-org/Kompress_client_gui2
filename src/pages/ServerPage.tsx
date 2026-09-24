@@ -1,7 +1,7 @@
 import { PageLayout } from "@/components/layout/PageLayout";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api } from "@/api/tauri";
+import { api, type PgBackRestSettings } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { canManageBackup } from "@/lib/authz";
 import { useAuth } from "@/stores/app";
@@ -38,6 +38,7 @@ type Health = {
   ecb_status: string;
   backup_healthy: boolean;
   pgbackrest_enabled: boolean;
+  pgbackrest_settings: PgBackRestSettings | null;
   backup_output: string;
   dump_directory: string;
   dump_directory_exists: boolean;
@@ -77,9 +78,16 @@ type SearchIndexError = {
   last_error: string;
 };
 
+enum BackupOperationKind {
+  Backup = 1,
+  Check = 2,
+  Dump = 3,
+  Setup = 4,
+}
+
 type Operation = {
   operation_id: string;
-  kind: number;
+  kind: BackupOperationKind;
   status: number;
   message: string;
   output: string;
@@ -175,6 +183,8 @@ export default function ServerPage() {
   const [tab, setTab] = useState<ServerTab>("health");
   const canManageServer = canManageBackup(auth.permissions);
   const [health, setHealth] = useState<Health | null>(null);
+  const [backupSettings, setBackupSettings] = useState<PgBackRestSettings | null>(null);
+  const pgbackrestSettings = backupSettings ?? health?.pgbackrest_settings;
   const [operation, setOperation] = useState<Operation | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -216,6 +226,21 @@ export default function ServerPage() {
       setError(translateError(cause));
     } finally {
       setDatabasesLoading(false);
+    }
+  }
+
+  async function disablePgBackRest() {
+    if (!health?.pgbackrest_settings) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.disablePgBackRest();
+      setBackupSettings(null);
+      await loadHealth();
+    } catch (cause) {
+      setError(translateError(cause));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -326,18 +351,23 @@ export default function ServerPage() {
     }
   }
 
-  async function pollOperation(operationId: string) {
+  async function pollOperation(operationId: string, kind: BackupOperationKind, retries = 30) {
     try {
       const next = await api.getBackupOperation(operationId);
       setOperation(next);
       if (next.status === 1) {
-        pollTimer.current = window.setTimeout(() => void pollOperation(operationId), 1000);
+        pollTimer.current = window.setTimeout(() => void pollOperation(operationId, kind), 1000);
       } else {
         setBusy(false);
+        if (next.kind === BackupOperationKind.Setup) setBackupSettings(null);
         void loadHealth();
-        if (next.kind === 3) void loadServerDumps();
+        if (next.kind === BackupOperationKind.Dump) void loadServerDumps();
       }
     } catch (cause) {
+      if (kind === BackupOperationKind.Setup && retries > 0) {
+        pollTimer.current = window.setTimeout(() => void pollOperation(operationId, kind, retries - 1), 2000);
+        return;
+      }
       setBusy(false);
       setError(translateError(cause));
     }
@@ -353,7 +383,7 @@ export default function ServerPage() {
     try {
       const next = await action();
       setOperation(next);
-      void pollOperation(next.operation_id);
+      void pollOperation(next.operation_id, next.kind);
     } catch (cause) {
       setBusy(false);
       setError(translateError(cause));
@@ -607,6 +637,57 @@ export default function ServerPage() {
           <TabsContent value="pgbackrest" className="space-y-4">
             <Card>
               <CardHeader>
+                <CardTitle className="text-base">{tr("server-pgbackrest-settings")}</CardTitle>
+                <CardDescription>{tr("server-pgbackrest-settings-description")}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <label className="block space-y-2">
+                  <span className="text-sm font-medium">{tr("server-pgbackrest-folder")}</span>
+                  <Input
+                    value={pgbackrestSettings?.repository_path ?? ""}
+                    disabled={!pgbackrestSettings || loading || busy || restoreBusy || health?.pgbackrest_enabled}
+                    onChange={(event) => pgbackrestSettings && setBackupSettings({ ...pgbackrestSettings, repository_path: event.target.value })}
+                  />
+                </label>
+                <details className="space-y-3">
+                  <summary className="cursor-pointer text-sm">{tr("server-pgbackrest-advanced")}</summary>
+                  <div className="layout-fields grid gap-3">
+                    <label className="block space-y-2">
+                      <span className="text-sm font-medium">{tr("server-pgbackrest-stanza")}</span>
+                      <Input
+                        value={pgbackrestSettings?.stanza ?? ""}
+                        disabled={!pgbackrestSettings || loading || busy || restoreBusy || health?.pgbackrest_enabled}
+                        onChange={(event) => pgbackrestSettings && setBackupSettings({ ...pgbackrestSettings, stanza: event.target.value })}
+                      />
+                    </label>
+                    <label className="block space-y-2">
+                      <span className="text-sm font-medium">{tr("server-pgbackrest-retention")}</span>
+                      <Input
+                        type="number" min={1} max={999} step={1}
+                        value={pgbackrestSettings?.retention_full ?? 2}
+                        disabled={!pgbackrestSettings || loading || busy || restoreBusy || health?.pgbackrest_enabled}
+                        onChange={(event) => pgbackrestSettings && setBackupSettings({ ...pgbackrestSettings, retention_full: Number(event.target.value) })}
+                      />
+                    </label>
+                  </div>
+                </details>
+                {health?.pgbackrest_enabled ? (
+                  <div className="space-y-2">
+                    <Button variant="outline" disabled={loading || busy || restoreBusy} onClick={() => void disablePgBackRest()}>
+                      {tr("server-pgbackrest-disable")}
+                    </Button>
+                    <p className="text-xs text-muted-foreground">{tr("server-pgbackrest-disable-help")}</p>
+                  </div>
+                ) : (
+                  <Button disabled={!pgbackrestSettings || loading || busy || restoreBusy}
+                    onClick={() => pgbackrestSettings && void start(() => api.startPgBackRestSetup(pgbackrestSettings), tr("server-pgbackrest-confirm-setup"))}>
+                    {tr("server-pgbackrest-setup")}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <DatabaseBackup className="h-4 w-4" />
                   {tr("server-pgbackrest-operations")}
@@ -646,7 +727,7 @@ export default function ServerPage() {
                 </Button>
               </CardContent>
             </Card>
-            {operation && operation.kind !== 3 && <OperationCard operation={operation} />}
+            {operation && operation.kind !== BackupOperationKind.Dump && <OperationCard operation={operation} />}
             {health?.pgbackrest_enabled && health.backup_output && (
               <Card>
                 <CardHeader>
@@ -816,7 +897,7 @@ export default function ServerPage() {
                 </Button>
               </CardContent>
             </Card>
-            {operation && operation.kind === 3 && <OperationCard operation={operation} />}
+            {operation && operation.kind === BackupOperationKind.Dump && <OperationCard operation={operation} />}
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">{tr("server-restore-dump")}</CardTitle>
