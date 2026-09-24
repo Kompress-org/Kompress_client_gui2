@@ -1,3 +1,5 @@
+import ChangePasswordPage from "@/pages/ChangePasswordPage";
+import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
 import { ActiveConnection } from "@/features/connection_management/ActiveConnection";
 import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
 import { invoke as connectionInvoke } from "@tauri-apps/api/core";
@@ -206,6 +208,7 @@ export default function App() {
   }, [ready, auth.authenticated, auth.role]);
 
   const applySession = async (session: AuthSession) => {
+    auth.setRequiresTotpSetup(session.requires_totp_setup);
     const workspace = useWorkspace.getState();
     workspace.resumeRecordBuffers(session.server_id, session.user_id);
     workspace.setProfiles([]);
@@ -215,7 +218,7 @@ export default function App() {
     const snapshot: any = await api.getAuthorization();
     const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
     auth.setPermissions(permissions);
-    const profiles = await api.listProfiles().catch(() => [] as string[]);
+    const profiles = session.requires_totp_setup ? [] : await api.listProfiles().catch(() => [] as string[]);
     workspace.setProfiles(profiles);
   };
 
@@ -235,6 +238,7 @@ export default function App() {
       .then((sess) => {
         if (cancelled) return;
         if (sess) {
+          auth.setRequiresTotpSetup(sess.requires_totp_setup);
           useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.user_id);
           auth.setAuthenticated(true);
           auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country, sess.server_id, sess.user_id);
@@ -245,7 +249,7 @@ export default function App() {
             auth.setPermissions(perms);
           }).catch(() => {});
           // Warm workspace profile so "#" reload doesn't flicker to no-profile
-          api.listProfiles().then((names) => useWorkspace.getState().setProfiles(names)).catch(() => {});
+          if (!sess.requires_totp_setup) api.listProfiles().then((names) => useWorkspace.getState().setProfiles(names)).catch(() => {});
         }
       })
       .catch(() => {})
@@ -325,7 +329,8 @@ export default function App() {
     };
     const health = window.setInterval(() => {
       if (!useAuth.getState().authenticated) return;
-      void connectionInvoke<string | null>("connection_failure").then((failure) => {
+      void connectionInvoke<{ failure: string | null; requires_totp_setup: boolean }>("connection_failure").then(({ failure, requires_totp_setup }) => {
+        if (requires_totp_setup) useAuth.getState().setRequiresTotpSetup(true);
         if (failure) {
           toast.error(failure);
           window.dispatchEvent(new CustomEvent(authRecoveryEvent, { detail: { reason: "unauthenticated", session: null } }));
@@ -338,6 +343,13 @@ export default function App() {
   }, []);
 
   if (!ready) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">{t("app-loading")}</div>;
+
+  if (auth.authenticated && auth.requiresTotpSetup) return <div className="mx-auto max-w-2xl p-6 space-y-4">
+    <p>Your administrator requires an authenticator. Set it up to continue.</p>
+    <AuthenticatorPanel onComplete={() => { auth.setRequiresTotpSetup(false); void api.listProfiles().then(names => useWorkspace.getState().setProfiles(names)); nav("/home", { replace: true }); }} />
+    <details><summary>Set or change your account password before setup</summary><ChangePasswordPage /></details>
+    <button onClick={() => { void api.logout().finally(() => auth.clear()); }}>Sign out</button>
+  </div>;
 
   const isAuthRoute = loc.pathname === "/login" || loc.pathname === "/register";
 

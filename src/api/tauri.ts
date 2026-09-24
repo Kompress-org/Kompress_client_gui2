@@ -12,7 +12,7 @@ import type {
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
 } from "@/lib/accounting";
 
-export type AuthSession = { user_id: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string };
+export type AuthSession = { user_id: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string; requires_totp_setup: boolean };
 export type LoginReply = { kind: "authenticated"; session: AuthSession } | { kind: "second_factor" };
 export const authRecoveryEvent = "komp-ac:auth-recovery";
 export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed";

@@ -43,7 +43,7 @@ pub fn run() {
       two_factor::totp_cancel_setup,
       two_factor::security_settings,
       two_factor::save_security_settings,
-      two_factor::forget_trusted_devices,
+      two_factor::revoke_other_sessions,
       two_factor::verify_sensitive_action,
       ssh_auth::ssh_agent_keys,
       ssh_auth::ssh_login,

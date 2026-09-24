@@ -29,6 +29,8 @@ export type Permission = { object: string; action: string };
 
 type AuthState = {
   authenticated: boolean;
+  requiresTotpSetup: boolean;
+  setRequiresTotpSetup: (required: boolean) => void;
   serverId: string;
   userId: string;
   username: string;
@@ -48,6 +50,8 @@ type AuthState = {
 
 export const useAuth = create<AuthState>((set) => ({
   authenticated: false,
+  requiresTotpSetup: false,
+  setRequiresTotpSetup: (requiresTotpSetup) => set({ requiresTotpSetup }),
   serverId: "",
   userId: "",
   username: "",
@@ -62,7 +66,7 @@ export const useAuth = create<AuthState>((set) => ({
   setPermissions: (permissions) => set({ permissions }),
   setBusy: (busy) => set({ busy }),
   setStatus: (statusMessage) => set({ statusMessage }),
-  clear: () => set({ authenticated: false, serverId: "", userId: "", username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),
+  clear: () => set({ authenticated: false, requiresTotpSetup: false, serverId: "", userId: "", username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),
 }));
 
 type WorkspaceState = {

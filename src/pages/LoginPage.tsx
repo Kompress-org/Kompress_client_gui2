@@ -28,6 +28,7 @@ export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [deviceLabel, setDeviceLabel] = useState("Desktop");
   const [remember, setRemember] = useState(false);
+  const [allowPersistent, setAllowPersistent] = useState(false);
   const [password, setPassword] = useState("");
   const [secondFactor, setSecondFactor] = useState(false);
   const [code, setCode] = useState("");
@@ -56,6 +57,13 @@ export default function LoginPage() {
     catch { setRemember(false); }
   }, [conn.endpoint, username]);
 
+  useEffect(() => {
+    let active = true;
+    setAllowPersistent(false);
+    if (connectionReady) void twoFactor.settings().then(policy => { if (active) setAllowPersistent(policy.allow_persistent_sign_in); }).catch(() => {});
+    return () => { active = false; };
+  }, [connectionReady, conn.endpoint]);
+
   function rememberDevice(checked: boolean) {
     setRemember(checked);
     try { localStorage.setItem(`security:remember:${conn.endpoint}:${username.trim()}`, checked ? "yes" : "no"); } catch {}
@@ -78,8 +86,8 @@ export default function LoginPage() {
     auth.setBusy(true); setError("");
     try {
       const res = method === "ssh"
-        ? await sshAuth.login(username.trim(), sshSelection.fingerprint, sshSelection.agent, remember, deviceLabel)
-        : await api.login(username.trim(), password || "", remember, deviceLabel);
+        ? await sshAuth.login(username.trim(), sshSelection.fingerprint, sshSelection.agent, remember && allowPersistent, deviceLabel)
+        : await api.login(username.trim(), password || "", remember && allowPersistent, deviceLabel);
       setPassword("");
       if (res.kind === "second_factor") { setSecondFactor(true); setCode(""); return; }
       await finishLogin(res.session);
@@ -89,6 +97,7 @@ export default function LoginPage() {
   }
 
   async function finishLogin(res: AuthSession) {
+      auth.setRequiresTotpSetup(res.requires_totp_setup);
       useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
       auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id, res.user_id);
       auth.setPermissions([]);
@@ -97,7 +106,7 @@ export default function LoginPage() {
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
         auth.setPermissions(perms);
       } catch {}
-      const names = await api.listProfiles().catch(() => [] as string[]);
+      const names = res.requires_totp_setup ? [] : await api.listProfiles().catch(() => [] as string[]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       try { useWorkspace.getState().setProfiles(names as any); } catch {}
       auth.setAuthenticated(true);
@@ -138,17 +147,7 @@ export default function LoginPage() {
       }
       try {
         const session = await api.restoreSession();
-        if (session) {
-          const snapshot: any = await api.getAuthorization();
-          const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
-          const profiles = await api.listProfiles().catch(() => [] as string[]);
-          useWorkspace.getState().resumeRecordBuffers(session.server_id, session.user_id);
-          auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id, session.user_id);
-          auth.setPermissions(permissions);
-          useWorkspace.getState().setProfiles(profiles);
-          auth.setAuthenticated(true);
-          nav(returnTo, { replace: true });
-        }
+        if (session) await finishLogin(session);
       } catch {
         setError(t("login-session-failed"));
       }
@@ -294,8 +293,8 @@ export default function LoginPage() {
                   <Input id="login-device-name" value={deviceLabel} maxLength={120} onChange={(e) => setDeviceLabel(e.target.value)} disabled={busy} />
                 </div>
                 <div className="flex items-center gap-2">
-                  <Checkbox id="login-remember" checked={remember} onCheckedChange={(checked) => rememberDevice(checked === true)} disabled={busy} />
-                  <Label htmlFor="login-remember">Remember authenticator verification on this personal device</Label>
+                  <Checkbox id="login-remember" checked={remember && allowPersistent} onCheckedChange={(checked) => rememberDevice(checked === true)} disabled={busy || !allowPersistent} />
+                  <Label htmlFor="login-remember">Keep signed in on this device</Label>
                 </div>
                 <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={busy || !connectionReady}>
                   {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}

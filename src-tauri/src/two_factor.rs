@@ -9,8 +9,12 @@ fn error(e: anyhow::Error) -> String {
 }
 #[tauri::command]
 pub async fn security_settings(state: State<'_, AppState>) -> Result<common::proto::komp_ac::auth::SecuritySettings, String> {
-    let manager = state.connections.lock().await;
-    komp_app::two_factor::settings(manager.session.as_ref().ok_or("Sign in first")?).await.map_err(error)
+    let mut manager = state.connections.lock().await;
+    if let Some(session) = &manager.session { return komp_app::two_factor::settings(session).await.map_err(error); }
+    let id = manager.selected(&state).map_err(error)?;
+    let endpoint = connections::store().and_then(|store| Ok(store.load()?.get(id)?.endpoint.clone())).map_err(error)?;
+    let channel = komp_app::transport::connect_channel(&endpoint).await.map_err(error)?;
+    komp_app::two_factor::public_settings(channel).await.map_err(error)
 }
 #[tauri::command]
 pub async fn save_security_settings(state: State<'_, AppState>, request: common::proto::komp_ac::auth::SetSecuritySettingsRequest) -> Result<common::proto::komp_ac::auth::SecuritySettings, String> {
@@ -18,9 +22,9 @@ pub async fn save_security_settings(state: State<'_, AppState>, request: common:
     komp_app::two_factor::save_settings(manager.session.as_ref().ok_or("Sign in first")?, request).await.map_err(error)
 }
 #[tauri::command]
-pub async fn forget_trusted_devices(state: State<'_, AppState>) -> Result<(), String> {
+pub async fn revoke_other_sessions(state: State<'_, AppState>) -> Result<(), String> {
     let manager = state.connections.lock().await;
-    komp_app::two_factor::forget_devices(manager.session.as_ref().ok_or("Sign in first")?).await.map_err(error)
+    komp_app::two_factor::revoke_other_sessions(manager.session.as_ref().ok_or("Sign in first")?).await.map_err(error)
 }
 #[tauri::command]
 pub async fn verify_sensitive_action(state: State<'_, AppState>, proof: SecondFactorProof) -> Result<(), String> {

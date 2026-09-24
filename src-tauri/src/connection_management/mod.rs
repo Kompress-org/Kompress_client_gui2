@@ -40,7 +40,7 @@ pub async fn clear(state: &AppState, manager: &mut Manager) {
 #[derive(Serialize)]
 pub struct AuthResponse {
     pub user_id: String, pub role: String, pub username: String, pub permissions_len: usize, pub timezone: String,
-    pub phone_country: String, pub server_id: String,
+    pub phone_country: String, pub server_id: String, pub requires_totp_setup: bool,
 }
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -54,7 +54,7 @@ pub(crate) fn accept_login(state: &AppState, manager: &mut Manager, attempt: kom
 }
 fn response(session: &ManagedSession) -> AuthResponse {
     let view = session.view();
-    AuthResponse { user_id: view.user_id, role: view.role, username: view.username, permissions_len: 0, timezone: view.timezone, phone_country: view.phone_country, server_id: view.server_id }
+    AuthResponse { user_id: view.user_id, role: view.role, username: view.username, permissions_len: 0, timezone: view.timezone, phone_country: view.phone_country, server_id: view.server_id, requires_totp_setup: view.requires_totp_setup }
 }
 pub(crate) fn activate(state: &AppState, manager: &mut Manager, session: Arc<ManagedSession>) -> Result<AuthResponse> {
     let mut grpc = GrpcClient::from_channel(session.channel.clone())?;
@@ -237,9 +237,15 @@ pub async fn connection_activity(state: State<'_, AppState>) -> Result<(), Strin
     Ok(())
 }
 
+#[derive(Serialize)]
+pub struct ConnectionHealth { pub failure: Option<String>, pub requires_totp_setup: bool }
 #[tauri::command]
-pub async fn connection_failure(state: State<'_, AppState>) -> Result<Option<String>, String> {
-    Ok(state.connections.lock().await.session.as_ref().and_then(|s| s.failure()))
+pub async fn connection_failure(state: State<'_, AppState>) -> Result<ConnectionHealth, String> {
+    let manager = state.connections.lock().await;
+    Ok(ConnectionHealth {
+        failure: manager.session.as_ref().and_then(|s| s.failure()),
+        requires_totp_setup: manager.session.as_ref().is_some_and(|s| s.view().requires_totp_setup),
+    })
 }
 
 #[tauri::command]
