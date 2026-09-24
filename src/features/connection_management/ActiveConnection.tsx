@@ -6,6 +6,5 @@ export function ActiveConnection() {
   return <>
     <Server />
     <span className="min-w-0 break-all">{connection?.name ?? "Connections"}</span>
-    {connection && <span className="min-w-0 break-all text-muted-foreground" title={connection.endpoint}>{connection.endpoint}</span>}
   </>;
 }

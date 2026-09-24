@@ -168,18 +168,25 @@ test("successful switching waits for old writes before selecting, discarding and
   assert.equal(isSwitching(), true);
 });
 
-test("reachability changes from offline to ready after a fresh successful probe", async () => {
+test("automatic reachability checks stop after failure until explicit reconnection succeeds", async () => {
+  let ready = true;
   let offline = true;
+  let calls = 0;
   const reports: unknown[] = [];
   const check = createReachabilityCheck({
-    probe: async () => { if (offline) throw new Error("Server stopped"); },
-    isCurrent: () => true,
-    report: (error) => reports.push(error),
+    probe: async () => { calls++; if (offline) throw new Error("Server stopped"); },
+    isCurrent: () => ready,
+    report: (error) => { reports.push(error); ready = error === null; },
   });
   await check();
   assert.match(String(reports[0]), /Server stopped/);
   offline = false;
   await check();
+  await check();
+  assert.equal(calls, 1);
+  ready = true;
+  await check();
+  assert.equal(calls, 2);
   assert.equal(reports[1], null);
 });
 

@@ -167,7 +167,16 @@ export default function App() {
   const [applicationError, setApplicationError] = useState<ApplicationError | null>(null);
   const { t } = useTranslation();
   const authRecoveryInFlight = useRef(false);
+  const wasAuthenticated = useRef(auth.authenticated);
   const [enrollmentCodesPending, setEnrollmentCodesPending] = useState(false);
+
+  useEffect(() => {
+    if (auth.authenticated && !wasAuthenticated.current) {
+      const connection = useConnection.getState().active;
+      if (connection) toast.info(t("login-connected"), { description: `${connection.name} · ${connection.endpoint}` });
+    }
+    wasAuthenticated.current = auth.authenticated;
+  }, [auth.authenticated, t]);
 
   useEffect(() => {
     if (!ready || !auth.authenticated) return;

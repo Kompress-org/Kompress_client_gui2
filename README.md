@@ -63,6 +63,17 @@ unless all of `KOMP_E2E_GRPC_ENDPOINT`, `KOMP_E2E_USERNAME`, and
 `KOMP_E2E_PASSWORD` are supplied; `GRPC_ENDPOINT` must also point at that same
 disposable backend.
 
+For a full SSH-agent sign-in test with the existing
+`src-tauri/target/debug/client-gui2` binary, run
+`bash e2e/run-ssh-auth.sh 'http://127.0.0.1:50051'` with your backend's endpoint.
+The script creates a separate temporary SSH agent and Ed25519 key, registers a
+new guest account and its key, signs out, and signs in with the key. It removes
+the local agent and key afterward; the test account remains on the backend.
+If WebDriver cannot start a GUI session, run `bash e2e/manual-ssh-agent.sh` in a
+terminal. Enter the printed socket path in the running GUI's SSH agent selector
+when registering the key and signing in. Keep the terminal open through the
+test, then press Enter to remove the separate agent and key.
+
 ## Date display and input
 
 For temporal fields, use the shared `Input` and `lib/temporal.ts` so

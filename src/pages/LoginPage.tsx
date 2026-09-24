@@ -64,13 +64,13 @@ export default function LoginPage() {
 
   useEffect(() => {
     const id = conn.active?.id;
-    if (!id || conn.busy) { setCheckingServer(false); return; }
+    if (!id || conn.busy || conn.status !== "ready") { setCheckingServer(false); return; }
     let active = true;
     setCheckingServer(true);
     const check = createReachabilityCheck({
       probe: () => connectionsApi.test(id),
       isCurrent: () => active && !useAuth.getState().authenticated && !useAuth.getState().busy
-        && !useConnection.getState().busy && useConnection.getState().active?.id === id,
+        && !useConnection.getState().busy && useConnection.getState().status === "ready" && useConnection.getState().active?.id === id,
       report: (failure) => {
         setCheckingServer(false);
         useConnection.getState().setStatus(failure === null ? "ready" : "error", failure === null ? "" : translateError(failure));
@@ -81,7 +81,7 @@ export default function LoginPage() {
     const focus = () => { void check(); };
     window.addEventListener("focus", focus);
     return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", focus); };
-  }, [conn.active?.id, conn.busy]);
+  }, [conn.active?.id, conn.busy, conn.status]);
 
   function rememberDevice(checked: boolean) {
     setRemember(checked);
