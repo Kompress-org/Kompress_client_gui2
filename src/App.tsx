@@ -3,7 +3,9 @@ import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
 import { ActiveConnection } from "@/features/connection_management/ActiveConnection";
 import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
 import { invoke as connectionInvoke } from "@tauri-apps/api/core";
-import { currentGeneration, isCurrentGeneration } from "@/features/connection_management/context";
+import { currentGeneration, isCurrentGeneration, isSwitching, isSwitchCommitted } from "@/features/connection_management/context";
+import { connectionsApi } from "@/features/connection_management/api";
+import { openSavedConnection } from "@/features/connection_management/workflow";
 import { PageLayout, PageViewport } from "@/components/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { useSyncExternalStore } from "react";
@@ -160,7 +162,6 @@ function SidebarSearch() {
 export default function App() {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const auth = useAuth();
-  const conn = useConnection();
   const ui = useUi();
   const nav = useNavigate();
   const loc = useLocation();
@@ -217,18 +218,20 @@ export default function App() {
     workspace.resumeRecordBuffers(session.server_id, session.user_id);
     workspace.setProfiles([]);
     workspace.setTables([]);
-    auth.setAuthenticated(true);
     auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id, session.user_id);
+    // Hydrate effective permissions (Casbin resolved, inheritance included) so
+    // nav + route gates match web's authorization_snapshot, not just role name.
     const snapshot: any = await api.getAuthorization();
     const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
     auth.setPermissions(permissions);
+    // Warm workspace profile so "#" reload doesn't flicker to no-profile
     const profiles = session.requires_totp_setup ? [] : await api.listProfiles().catch(() => [] as string[]);
     workspace.setProfiles(profiles);
+    auth.setAuthenticated(true);
   };
 
   useEffect(() => {
     let cancelled = false;
-    api.getEndpoint().then((e) => { if (!cancelled) conn.setEndpoint(e); }).catch(() => {});
     api.getSettings().then((s) => {
       configureDateOrder(s.i18n.date_order);
       const theme = themeFromSettings(s);
@@ -238,34 +241,18 @@ export default function App() {
       applyTypography(typographyFromSettings(s));
       setLanguage(s?.i18n?.language);
     }).catch(() => {});
-    api.restoreSession()
-      .then((sess) => {
-        if (cancelled) return;
-        if (sess) {
-          auth.setRequiresTotpSetup(sess.requires_totp_setup);
-          useWorkspace.getState().resumeRecordBuffers(sess.server_id, sess.user_id);
-          auth.setAuthenticated(true);
-          auth.setUser(sess.username, sess.role, sess.timezone, sess.phone_country, sess.server_id, sess.user_id);
-          // Hydrate effective permissions (Casbin resolved, inheritance included) so
-          // nav + route gates match web's authorization_snapshot, not just role name.
-          api.getAuthorization().then((snap: any) => {
-            const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
-            auth.setPermissions(perms);
-          }).catch(() => {});
-          // Warm workspace profile so "#" reload doesn't flicker to no-profile
-          if (!sess.requires_totp_setup) api.listProfiles().then((names) => useWorkspace.getState().setProfiles(names)).catch(() => {});
-        }
-      })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setReady(true); });
-    api.testConnection("").then(() => { if (!cancelled) conn.setStatus("ready"); }).catch((e) => {
-      if (cancelled) return;
-      const message = translateError(e);
-      conn.setStatus("error", message);
-      if (useAuth.getState().authenticated) toast.error(message);
+    void openSavedConnection({
+      connect: connectionsApi.connect,
+      view: useConnection.getState(),
+      acceptSession: applySession,
+      choose: () => nav("/connections", { replace: true }),
+      formatError: translateError,
+      isCurrent: () => !cancelled,
     });
+    setReady(true);
     // Re-hydrate on window focus; the snapshot is authoritative.
     const onFocus = () => {
+      if (!useAuth.getState().authenticated || isSwitching()) return;
       api.getAuthorization().then((snap: any) => {
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
         auth.setPermissions(perms);
@@ -274,7 +261,7 @@ export default function App() {
     window.addEventListener("focus", onFocus);
     // unsaved guard – mirrors `gui/app.slint:581` confirm-navigation
     const handler = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedWorkspaceChanges()) {
+      if (!isSwitchCommitted() && hasUnsavedWorkspaceChanges()) {
         persistRecordBuffers();
         e.preventDefault();
         e.returnValue = "";
@@ -345,15 +332,15 @@ export default function App() {
   useEffect(() => {
     let lastActivity = 0;
     const activity = () => {
-      if (!useAuth.getState().authenticated || Date.now() - lastActivity < 30_000) return;
+      if (!useAuth.getState().authenticated || isSwitching() || Date.now() - lastActivity < 30_000) return;
       lastActivity = Date.now();
       void connectionInvoke("connection_activity").catch(() => {});
     };
     const health = window.setInterval(() => {
-      if (!useAuth.getState().authenticated) return;
+      if (!useAuth.getState().authenticated || isSwitching()) return;
       const generation = currentGeneration();
       void connectionInvoke<ConnectionHealth>("connection_failure").then(health => {
-        if (!isCurrentGeneration(generation) || !useAuth.getState().authenticated) return;
+        if (!isCurrentGeneration(generation) || isSwitching() || !useAuth.getState().authenticated) return;
         if (health.state === "signed_out") {
           window.dispatchEvent(new CustomEvent(authRecoveryEvent, { detail: { reason: "signed-out", session: null } }));
         } else if (health.failure) {
@@ -388,6 +375,7 @@ export default function App() {
 
   if (!auth.authenticated) {
     return (
+      <ConfirmDialogProvider>
       <TooltipProvider>
         <Routes>
           <Route path="/connections" element={<ConnectionsPage />} />
@@ -396,6 +384,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </TooltipProvider>
+      </ConfirmDialogProvider>
     );
   }
 

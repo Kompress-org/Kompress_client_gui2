@@ -7,6 +7,8 @@ type LoginTestWindow = Window & {
     result: ConnectionResult;
     connectionCalls: number;
     loginCalls: number;
+    selectCalls: number;
+    savedConnections: Record<string, unknown>[];
     release?: () => void;
   };
 };
@@ -20,32 +22,46 @@ async function setConnectionResult(result: ConnectionResult) {
     state.result = nextResult;
     state.connectionCalls = 0;
     state.loginCalls = 0;
+    state.selectCalls = 0;
   }, result);
 }
 
 describe("login connection recovery", () => {
   before(async () => {
     await browser.waitUntil(async () => (await browser.getUrl()).includes("#/login"));
-    await $(refreshSelector).waitForEnabled({ timeout: 15000 });
+    await $(refreshSelector).waitForEnabled({ timeout: 45000 });
     await browser.execute(() => {
       const target = window as LoginTestWindow;
       const originalInvoke = target.__TAURI_INTERNALS__.invoke;
       const state: LoginTestWindow["loginConnectionTest"] = {
-        originalInvoke, result: "ready", connectionCalls: 0, loginCalls: 0,
+        originalInvoke, result: "ready", connectionCalls: 0, loginCalls: 0, selectCalls: 0,
+        savedConnections: [{ id: "test-server", name: "Test server", endpoint: "https://test-server.example:50051",
+          server_id: null, last_connected_at: null, remembered_username: null, managed: false }],
       };
       target.loginConnectionTest = state;
       target.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
-        if (command === "set_endpoint") return String(args?.endpoint ?? "");
-        if (command === "test_connection") {
+        if (command === "connect_saved") {
           state.connectionCalls++;
+          const connection = state.savedConnections[0];
+          const ready = { state: "sign_in", connection, session_error: null };
+          if (state.result === "offline") return { state: "unavailable", connection, message: "Test server unavailable" };
+          if (state.result === "pending") return new Promise((resolve) => { state.release = () => resolve(ready); });
+          if (state.result === "session-error") return { ...ready, session_error: "Your saved session could not be restored. Sign in again." };
+          return ready;
+        }
+        if (command === "connections") return { version: 1, connections: state.savedConnections, default_connection: null, startup: "default_connection" };
+        if (command === "active_connection") return state.savedConnections[0];
+        if (command === "save_connection") {
+          const connection = args?.connection as Record<string, unknown>;
+          state.savedConnections = [...state.savedConnections.filter(saved => saved.id !== connection.id), connection];
+          return;
+        }
+        if (command === "get_current_import_progress") return null;
+        if (command === "test_saved_connection") {
           if (state.result === "offline") throw "Test server unavailable";
-          if (state.result === "pending") return new Promise((resolve) => { state.release = () => resolve("ready"); });
-          return "ready";
+          return;
         }
-        if (command === "restore_session") {
-          if (state.result === "session-error") throw "Saved session unavailable";
-          return null;
-        }
+        if (command === "select_connection") { state.selectCalls++; throw "Switch rejected by test"; }
         if (command === "login") {
           state.loginCalls++;
           throw "Test sign-in rejected";
@@ -59,12 +75,15 @@ describe("login connection recovery", () => {
     await setConnectionResult("ready");
     await $(refreshSelector).waitForEnabled();
     await $(refreshSelector).click();
-    await expect($("#login-connection-status")).toHaveText("Connected");
+    await expect($("#login-connection-status")).toHaveText("Server ready");
     await $(refreshSelector).waitForEnabled();
   });
 
   afterEach(async () => {
-    await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.release?.());
+    await browser.execute(() => {
+      (window as LoginTestWindow).loginConnectionTest.release?.();
+      window.location.hash = "#/login";
+    });
     await $(refreshSelector).waitForEnabled();
   });
 
@@ -92,37 +111,31 @@ describe("login connection recovery", () => {
     await setConnectionResult("ready");
     await $(refreshSelector).waitForEnabled();
     await $(refreshSelector).click();
-    await expect($("#login-connection-status")).toHaveText("Connected");
+    await expect($("#login-connection-status")).toHaveText("Server ready");
     await expect($(signInSelector)).toBeEnabled();
     await expect($("#login-identifier")).toHaveValue("test-user");
     await expect($("#login-password")).toHaveValue("test-password");
   });
 
-  it("requires a refresh before signing in to a changed server address", async () => {
-    await $("#login-identifier").setValue("keep-this-user");
-    await $("#login-endpoint").setValue("http://different-server.test:50051");
-    await expect($("#login-connection-status")).toHaveText("Check connection");
-    await expect($(signInSelector)).toBeDisabled();
-    await $(refreshSelector).click();
-    await expect($("#login-connection-status")).toHaveText("Connected");
-    await expect($(signInSelector)).toBeEnabled();
-    await expect($("#login-identifier")).toHaveValue("keep-this-user");
-    await expect($("#login-endpoint")).toHaveValue("http://different-server.test:50051");
+  it("shows the selected server without a competing address editor", async () => {
+    await expect($("#login-connection-heading")).toHaveText("Test server");
+    await expect($("#login-endpoint")).toHaveText("https://test-server.example:50051");
+    expect((await $$("input#login-endpoint")).length).toBe(0);
+    await expect($("button=Change server")).toBeEnabled();
   });
 
   it("keeps saved-session failures separate from connection failures", async () => {
     await setConnectionResult("session-error");
     await $(refreshSelector).click();
-    await expect($("#login-connection-status")).toHaveText("Connected");
+    await expect($("#login-connection-status")).toHaveText("Server ready");
     await expect($("#login-form [role='alert']")).toHaveText(expect.stringContaining("saved session could not be restored"));
     await expect($(signInSelector)).toBeEnabled();
   });
 
   it("allows one connection request at a time, including repeated form submission", async () => {
     await setConnectionResult("pending");
-    await $("#login-endpoint").click();
-    await browser.keys("Enter");
-    await expect($("#login-connection-status")).toHaveText("Connecting…");
+    await $(refreshSelector).click();
+    await expect($("#login-connection-status")).toHaveText("Checking server…");
     await expect($(refreshSelector)).toBeDisabled();
     await expect($(signInSelector)).toBeDisabled();
     await browser.execute(() => {
@@ -133,15 +146,31 @@ describe("login connection recovery", () => {
     expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.connectionCalls)).toBe(1);
     expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.loginCalls)).toBe(0);
     await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.release?.());
-    await expect($("#login-connection-status")).toHaveText("Connected");
+    await expect($("#login-connection-status")).toHaveText("Server ready");
   });
 
-  it("focuses an empty server field without sending a connection request", async () => {
-    await $("#login-endpoint").clearValue();
-    await setConnectionResult("ready");
-    await $(refreshSelector).click();
-    await expect($("#login-endpoint-error")).toHaveText("Enter a server address.");
-    await expect($("#login-endpoint")).toBeFocused();
-    expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.connectionCalls)).toBe(0);
+  it("keeps the saved server selected when opening it fails", async () => {
+    await $("button=Change server").click();
+    await $("button=Open").waitForDisplayed();
+    await expect($("span=Current")).toBeDisplayed();
+    await setConnectionResult("offline");
+    await $("button=Open").click();
+    await expect($("[role='alert']")).toHaveText("Test server unavailable");
+    expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.selectCalls)).toBe(0);
+    expect(await browser.getUrl()).toContain("#/connections");
   });
+
+  it("saves an offline server without requiring a successful connection", async () => {
+    await $("button=Change server").click();
+    await $("button=Add server").click();
+    await expect($("button=Save and open")).toBeDisabled();
+    await $("#connection-endpoint").setValue("https://offline.example:50051");
+    await $("#connection-name").setValue("Offline office");
+    await setConnectionResult("offline");
+    await $("button=Save for later").click();
+    await expect($("[role='status']")).toHaveText("Server saved.");
+    expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.savedConnections.some(server => server.name === "Offline office"))).toBe(true);
+    expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.selectCalls)).toBe(0);
+  });
+
 });

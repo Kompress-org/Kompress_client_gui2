@@ -1,0 +1,79 @@
+import type { AuthSession } from "../../api/tauri.ts";
+import type { Connection, ConnectReply, DeviceSession } from "./api.ts";
+import { beginSwitch, commitSwitch } from "./context.ts";
+
+type ConnectionView = {
+  setActive: (connection: Connection | null) => void;
+  setStatus: (status: "connecting" | "ready" | "error" | "choose", message?: string) => void;
+  setSessionError: (message: string) => void;
+  setBusy: (busy: boolean) => void;
+};
+
+export function createConnectionOpener(connect: () => Promise<ConnectReply>) {
+  let pending: Promise<ConnectReply> | null = null;
+  return () => {
+    if (!pending) pending = connect().finally(() => { pending = null; });
+    return pending;
+  };
+}
+
+export function deviceSessionStatus(session: Pick<DeviceSession, "revoked" | "expires_at_unix_seconds">, now = Date.now()): "signed_out" | "expired" | "active" {
+  return session.revoked ? "signed_out" : session.expires_at_unix_seconds * 1000 <= now ? "expired" : "active";
+}
+
+export async function openSavedConnection(options: {
+  connect: () => Promise<ConnectReply>;
+  view: ConnectionView;
+  acceptSession: (session: AuthSession) => Promise<void>;
+  choose: () => void;
+  formatError: (error: unknown) => string;
+  isCurrent?: () => boolean;
+}) {
+  const { view, connect, acceptSession, choose, formatError, isCurrent = () => true } = options;
+  view.setBusy(true);
+  view.setStatus("connecting");
+  view.setSessionError("");
+  try {
+    const reply = await connect();
+    if (!isCurrent()) return;
+    view.setActive(reply.state === "choose" ? null : reply.connection);
+    if (reply.state === "choose") {
+      view.setStatus("choose");
+      choose();
+    } else if (reply.state === "unavailable") {
+      view.setStatus("error", reply.message);
+    } else {
+      view.setStatus("ready");
+      if (reply.state === "sign_in") view.setSessionError(reply.session_error ?? "");
+      else {
+        try { await acceptSession(reply.session); }
+        catch (error) { if (isCurrent()) view.setSessionError(formatError(error)); }
+      }
+    }
+  } catch (error) {
+    if (isCurrent()) view.setStatus("error", formatError(error));
+  } finally {
+    if (isCurrent()) view.setBusy(false);
+  }
+}
+
+export async function switchSavedConnection(options: {
+  check: () => Promise<void>;
+  confirm: () => Promise<boolean>;
+  select: () => Promise<unknown>;
+  discard: () => void;
+  reload: () => void;
+}) {
+  await options.check();
+  const finish = await beginSwitch();
+  let selected = false;
+  try {
+    if (!await options.confirm()) { finish(); return false; }
+    await options.select();
+    selected = true;
+    commitSwitch();
+    try { options.discard(); }
+    finally { options.reload(); }
+    return true;
+  } catch (error) { if (!selected) finish(); throw error; }
+}

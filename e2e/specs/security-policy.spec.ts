@@ -40,8 +40,11 @@ describe("security policy and account lifecycle", () => {
       const policy = () => ({ allow_persistent_sign_in: true, idle_timeout_seconds: null, reauthenticate_after_seconds: null,
         refresh_unused_seconds: 2592000, totp_requirement: state.required ? 1 : 0, can_edit: state.signedIn && state.role === "superadmin" });
       target.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
-        if (command === "test_connection") return "ready";
-        if (command === "set_endpoint") return String(args?.endpoint);
+        if (command === "connect_saved") return { state: "sign_in", session_error: null, connection: {
+          id: "security-server", name: "Security test", endpoint: "https://security.example",
+          server_id: null, last_connected_at: null, remembered_username: null, managed: false,
+        } };
+        if (command === "device_sessions") return [];
         if (command === "login" || command === "register") {
           state.signedIn = true;
           state.cachedRequired = state.required && !state.enabled;
@@ -90,6 +93,9 @@ describe("security policy and account lifecycle", () => {
       window.location.hash = "#/login";
     });
     await $("#login-identifier").waitForDisplayed();
+    await $('#login-connection-form button[type="submit"]').waitForEnabled({ timeout: 45000 });
+    await $('#login-connection-form button[type="submit"]').click();
+    await expect($("#login-connection-status")).toHaveText("Server ready");
   });
 
   after(async () => {

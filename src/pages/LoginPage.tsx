@@ -2,8 +2,10 @@ import { AgentSelector, type KeySelection } from "@/features/ssh_auth/AgentSelec
 import { sshAuth } from "@/features/ssh_auth/api";
 import { translate as tr, translateError } from "@/i18n";
 import { useState, useEffect, useRef } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { api, type AuthSession } from "@/api/tauri";
+import { connectionsApi } from "@/features/connection_management/api";
+import { openSavedConnection } from "@/features/connection_management/workflow";
 import { twoFactor, type CodeKind } from "@/features/two_factor/api";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -35,16 +37,11 @@ export default function LoginPage() {
   const [codeKind, setCodeKind] = useState<CodeKind>("authenticator");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  const [endpointDraft, setEndpointDraft] = useState<string | null>(null);
   const [identifierError, setIdentifierError] = useState(false);
-  const [endpointError, setEndpointError] = useState("");
   const identifierRef = useRef<HTMLInputElement>(null);
-  const endpointRef = useRef<HTMLInputElement>(null);
   const requestInFlight = useRef(false);
-  const endpoint = endpointDraft ?? conn.endpoint;
   const connectionBusy = conn.busy || conn.status === "connecting";
-  const endpointChanged = endpoint.trim() !== conn.endpoint;
-  const connectionReady = conn.status === "ready" && !endpointChanged && !connectionBusy;
+  const connectionReady = conn.status === "ready" && !connectionBusy;
   const busy = auth.busy || connectionBusy;
   const requestedReturnTo = (location.state as { returnTo?: unknown } | null)?.returnTo;
   const returnTo = typeof requestedReturnTo === "string" && requestedReturnTo.startsWith("/") && !requestedReturnTo.startsWith("//")
@@ -69,10 +66,6 @@ export default function LoginPage() {
     try { localStorage.setItem(`security:remember:${conn.endpoint}:${username.trim()}`, checked ? "yes" : "no"); } catch {}
   }
 
-  useEffect(() => {
-    if (endpointError) endpointRef.current?.focus();
-  }, [endpointError]);
-
   async function onLogin(e: React.FormEvent, method: "password" | "ssh" = "password") {
     e.preventDefault();
     if (requestInFlight.current || busy || !connectionReady) return;
@@ -83,7 +76,7 @@ export default function LoginPage() {
     }
     requestInFlight.current = true;
     setIdentifierError(false);
-    auth.setBusy(true); setError("");
+    auth.setBusy(true); setError(""); conn.setSessionError("");
     try {
       const res = method === "ssh"
         ? await sshAuth.login(username.trim(), sshSelection.fingerprint, sshSelection.agent, remember && allowPersistent, deviceLabel)
@@ -124,40 +117,22 @@ export default function LoginPage() {
 
   async function retryConnection() {
     if (requestInFlight.current || busy) return;
-    if (!endpoint.trim()) {
-      setEndpointError(t("login-endpoint-required"));
-      endpointRef.current?.focus();
-      return;
-    }
     requestInFlight.current = true;
-    conn.setBusy(true);
-    conn.setStatus("connecting");
-    setEndpointError("");
     setError("");
     try {
-      try {
-        const nextEndpoint = await api.setEndpoint(endpoint.trim());
-        conn.setEndpoint(nextEndpoint);
-        setEndpointDraft(null);
-        await api.testConnection(nextEndpoint);
-        conn.setStatus("ready");
-      } catch (err: unknown) {
-        conn.setStatus("error", translateError(err));
-        return;
-      }
-      try {
-        const session = await api.restoreSession();
-        if (session) await finishLogin(session);
-      } catch {
-        setError(t("login-session-failed"));
-      }
-    } finally { conn.setBusy(false); requestInFlight.current = false; }
+      await openSavedConnection({
+        connect: connectionsApi.connect,
+        view: useConnection.getState(),
+        acceptSession: finishLogin,
+        choose: () => nav("/connections"),
+        formatError: translateError,
+      });
+    } finally { requestInFlight.current = false; }
   }
 
-  const connectionLabel = connectionBusy ? t("login-connecting")
-    : connectionReady ? t("login-connected")
-    : conn.error ? null
-    : endpointChanged ? t("login-connection-changed") : t("login-server-unreachable");
+  const connectionLabel = connectionBusy ? "Checking server…"
+    : connectionReady ? "Server ready"
+    : conn.error ? null : "Choose a server";
 
   if (secondFactor) return <div className="mx-auto max-w-md p-6">
     <Card><CardHeader><CardTitle>Verify sign-in</CardTitle><CardDescription>Enter a code from your authenticator app, or use a recovery code.</CardDescription></CardHeader>
@@ -190,8 +165,7 @@ export default function LoginPage() {
           <CardContent className="grid min-w-0 items-start gap-6 px-6 md:grid-cols-2">
             <section aria-labelledby="login-connection-heading" className="min-w-0 space-y-4 rounded-lg border bg-muted/50 p-4">
               <div className="space-y-2">
-                <Link to="/connections" className="underline">Saved connections and devices</Link>
-                <h2 id="login-connection-heading" className="text-sm font-semibold">{t("login-backend")}</h2>
+                <h2 id="login-connection-heading" className="text-sm font-semibold">{conn.active?.name ?? (connectionBusy ? "Finding your server" : "Choose a server")}</h2>
                 {connectionLabel && <div id="login-connection-status" role="status" aria-live="polite" aria-atomic="true">
                   <Badge variant="outline" className={`h-auto min-h-7 max-w-full gap-1.5 whitespace-normal ${connectionReady ? "border-success/30 text-success-text" : ""}`}>
                     {!connectionBusy && (connectionReady ? <Check aria-hidden="true" className="size-3.5 shrink-0" />
@@ -200,41 +174,17 @@ export default function LoginPage() {
                   </Badge>
                 </div>}
               </div>
-              <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="space-y-3" noValidate>
-                <div className="space-y-2">
-                  <Label htmlFor="login-endpoint">{tr("gui-grpc-endpoint")}</Label>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Input
-                      ref={endpointRef}
-                      id="login-endpoint"
-                      value={endpoint}
-                      onChange={(e) => { setEndpointDraft(e.target.value); setEndpointError(""); }}
-                      placeholder={tr("gui-grpc-endpoint")}
-                      disabled={busy}
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      className="min-h-11"
-                      aria-invalid={!!endpointError}
-                      aria-describedby={endpointError ? "login-endpoint-error" : undefined}
-                    />
-                    <RefreshButton
-                      type="submit"
-                      onRefresh={retryConnection}
-                      loading={connectionBusy}
-                      disabled={auth.busy}
-                      label={t("common-refresh")}
-                    />
-                  </div>
-                </div>
-                {endpointError && <p id="login-endpoint-error" role="alert" className="text-sm text-destructive">{endpointError}</p>}
+              {conn.endpoint && <p id="login-endpoint" className="break-all text-sm text-muted-foreground">{conn.endpoint}</p>}
+              <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="flex flex-wrap gap-2">
+                <RefreshButton type="submit" onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy} label="Retry connection" />
+                <Button type="button" variant="outline" disabled={busy} onClick={() => nav("/connections")}>Change server</Button>
               </form>
               {conn.error && <ErrorAlert descriptionClassName="max-h-32 overflow-y-auto break-words leading-normal">{conn.error}</ErrorAlert>}
             </section>
 
             <div className="min-w-0 space-y-4">
               <form id="login-form" onSubmit={onLogin} aria-busy={auth.busy} className="space-y-4" noValidate>
-                {error && <ErrorAlert descriptionClassName="break-words leading-normal">{error}</ErrorAlert>}
+                {(error || conn.sessionError) && <ErrorAlert descriptionClassName="break-words leading-normal">{error || conn.sessionError}</ErrorAlert>}
                 <div className="min-w-0 space-y-2">
                   <Label htmlFor="login-identifier" className="h-auto whitespace-normal break-words leading-normal">{t("login-username-or-email")}</Label>
                   <Input

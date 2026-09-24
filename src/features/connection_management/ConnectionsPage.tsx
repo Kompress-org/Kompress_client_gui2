@@ -1,222 +1,186 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useNavigate } from "react-router-dom";
+import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TabsContent } from "@/components/ui/tabs";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageHeaderRow, PageLayout, PageViewport } from "@/components/layout/PageLayout";
-import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
-import { useAuth } from "@/stores/app";
+import { useAuth, useConnection } from "@/stores/app";
+import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
-import { connectionsApi as api, type Connection, type Registry, type DeviceSession, type Environment } from "./api";
-
-type Confirmation =
-  | { kind: "forget"; connection: Connection }
-  | { kind: "revoke"; session: DeviceSession }
-  | { kind: "revoke-all" };
-
-type Section = "connections" | "editor" | "settings" | "devices";
+import { translateError } from "@/i18n";
+import { connectionsApi as api, type Connection, type Registry } from "./api";
 
 export default function ConnectionsPage() {
   const authenticated = useAuth((s) => s.authenticated);
+  const connection = useConnection();
+  const nav = useNavigate();
   const [registry, setRegistry] = useState<Registry | null>(null);
   const [editing, setEditing] = useState<Connection | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [draftId, setDraftId] = useState("");
   const [name, setName] = useState("");
   const [endpoint, setEndpoint] = useState("");
-  const [environment, setEnvironment] = useState<Environment>("unspecified");
   const [document, setDocument] = useState("");
-  const [sessions, setSessions] = useState<DeviceSession[]>([]);
-  const [userId, setUserId] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const [section, setSection] = useState<Section>("connections");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState<{ label: string } | null>(null);
+  const inFlight = useRef(false);
+  const [forgetting, setForgetting] = useState<Connection | null>(null);
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
-  const reload = async () => setRegistry(await api.list());
-  const run = async (work: () => Promise<unknown>) => {
-    if (busy) return false;
-    setBusy(true); setError("");
-    try { await work(); return true; } catch (e) { setError(String(e)); return false; } finally { setBusy(false); }
-  };
-  useEffect(() => { void reload().catch((e) => setError(String(e))); }, []);
-  function edit(c: Connection | null) { setEditing(c); setName(c?.name ?? ""); setEndpoint(c?.endpoint ?? ""); setEnvironment(c?.environment ?? "unspecified"); setSection(c ? "editor" : "connections"); }
-  function requestConfirmation(next: Confirmation) { setError(""); setConfirmation(next); }
-  async function confirmAction() {
-    if (!confirmation) return;
-    const action = confirmation;
-    const succeeded = await run(async () => {
-      if (action.kind === "forget") { await api.remove(action.connection.id); await reload(); }
-      else if (action.kind === "revoke-all") { await api.revokeAll(); window.location.reload(); }
-      else {
-        await api.revoke(action.session.id);
-        if (action.session.current) window.location.reload();
-        else setSessions(await api.sessions(userId));
-      }
-    });
-    if (succeeded) setConfirmation(null);
+  const dirty = editorOpen && (name !== (editing?.name ?? "") || endpoint !== (editing?.endpoint ?? ""));
+  const disabled = !!busy || connection.busy;
+
+  async function reload() {
+    const [next, active] = await Promise.all([api.list(), api.active()]);
+    setRegistry(next);
+    connection.setActive(active);
   }
-  const page = (
-    <PageLayout>
-      <PageHeaderRow>
-        <PageHeader
-          title="Connections and devices"
-          description="Choose the ERP server to use. Your account and company are selected separately after connecting. NetBird must already provide network access to remote servers."
-        />
-        <Button variant="outline" asChild><Link to={authenticated ? "/home" : "/login"}>Back</Link></Button>
-      </PageHeaderRow>
+  async function run(label: string, work: () => Promise<unknown>) {
+    if (inFlight.current || useConnection.getState().busy) return;
+    inFlight.current = true;
+    setBusy({ label }); setError(""); setNotice("");
+    try { await work(); } catch (error) { setError(translateError(error)); }
+    finally { inFlight.current = false; setBusy(null); }
+  }
+  useEffect(() => {
+    let active = true;
+    void api.list().then((value) => { if (active) setRegistry(value); }).catch((error) => { if (active) setError(translateError(error)); });
+    return () => { active = false; };
+  }, [connection.busy]);
+  useEffect(() => registerUnsavedDiscardHandler(() => setEditorOpen(false)), []);
 
-      {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
+  async function edit(value: Connection | null) {
+    if (!await confirmUnsavedChanges(dirty)) return;
+    setEditing(value); setDraftId(value?.id ?? crypto.randomUUID()); setName(value?.name ?? "");
+    setEndpoint(value?.endpoint ?? "");
+    setEditorOpen(true); setError(""); setNotice("");
+  }
+  async function save(open: boolean) {
+    const value: Connection = {
+      id: draftId, name: name.trim() || endpoint.trim(), endpoint: endpoint.trim(),
+      server_id: editing?.server_id ?? null, last_connected_at: editing?.last_connected_at ?? null,
+      remembered_username: editing?.remembered_username ?? null, managed: false,
+    };
+    await api.save(value);
+    setEditing(value); setName(value.name); setEndpoint(value.endpoint); setEditorOpen(false);
+    await reload();
+    setNotice("Server saved.");
+    if (open && !(authenticated && connection.active?.id === value.id)) await api.select(value.id);
+  }
 
-      <fieldset disabled={busy}>
-        <legend className="sr-only">Connection and device actions</legend>
-        <SectionSwitcher<Section>
-          value={section}
-          onSwitch={setSection}
-          label="Connection and device sections"
-          className="space-y-4"
-          sections={[
-            { value: "connections", label: "Saved connections" },
-            { value: "editor", label: editing ? "Edit connection" : "Add connection" },
-            { value: "settings", label: "Import / export" },
-            { value: "devices", label: "Signed-in devices", hidden: !authenticated },
-          ]}
-        >
-          <TabsContent value="connections" className="space-y-4">
-            <div className="grid gap-3 lg:grid-cols-2">
-              {registry?.connections.map((c) => (
-                <Card key={c.id} className="gap-3 py-4">
-                  <CardHeader>
-                    <CardTitle className="break-words text-base">{c.name} · {c.environment}{c.managed ? " · Managed" : ""}{registry.default_connection === c.id ? " · Default" : ""}</CardTitle>
-                    <CardDescription className="break-all">{c.endpoint}</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-2">
-                    <p className="text-sm text-muted-foreground">{c.server_id ? `Server: ${c.server_id}` : "Identity will be recorded on first connection"}</p>
-                    {c.last_connected_at && <p className="text-sm text-muted-foreground">Last connected: {formatLocalDateTime(c.last_connected_at * 1000)}</p>}
-                    <div className="flex flex-wrap gap-2">
-                      <Button onClick={() => void run(() => api.select(c.id))}>Connect</Button>
-                      <Button variant="outline" onClick={() => void run(async () => { await api.startup(c.id, registry.startup); await reload(); })}>Use by default</Button>
-                      {!c.managed && <>
-                        <Button variant="outline" onClick={() => edit(c)}>Edit</Button>
-                        <Button variant="destructive" onClick={() => requestConfirmation({ kind: "forget", connection: c })}>Forget</Button>
-                      </>}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-            <div className="flex items-center gap-2">
-              <Checkbox id="connections-ask-startup" checked={registry?.startup === "ask"} disabled={busy || !registry} onCheckedChange={(checked) => void run(async () => { await api.startup(registry?.default_connection ?? null, checked === true ? "ask" : "default_connection"); await reload(); })} />
-              <Label htmlFor="connections-ask-startup">Ask which connection to use at startup</Label>
-            </div>
-          </TabsContent>
+  const page = <PageLayout>
+    <PageHeaderRow>
+      <PageHeader title="Connections" description="Open a saved server, or add its address. Your company is selected after sign-in." />
+      <div className="flex gap-2">
+        <Button variant="outline" disabled={disabled} onClick={async () => { if (await confirmUnsavedChanges(dirty)) nav(authenticated ? "/home" : "/login"); }}>Back</Button>
+        <Button disabled={disabled} onClick={() => void edit(null)}>Add server</Button>
+      </div>
+    </PageHeaderRow>
+    {(error || connection.error) && <ErrorAlert>{error || connection.error}</ErrorAlert>}
+    {(busy || connection.busy) && <p role="status" className="text-sm text-muted-foreground">{busy?.label || "Checking your server…"}</p>}
+    {notice && <p role="status" className="text-sm text-success-text">{notice}</p>}
+    {!registry && !error && <p role="status">Loading saved servers…</p>}
+    {!registry && error && <Button variant="outline" disabled={disabled} onClick={() => void run("Loading servers…", reload)}>Retry</Button>}
 
-          <TabsContent value="editor">
-            <Card>
-              <CardHeader><CardTitle>{editing ? "Edit connection" : "Add connection"}</CardTitle></CardHeader>
-              <CardContent>
-                <form className="grid gap-4 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void run(async () => {
-                  await api.save({ id: editing?.id ?? crypto.randomUUID(), name, endpoint, environment, server_id: editing?.server_id ?? null, last_connected_at: editing?.last_connected_at ?? null, remembered_username: null, managed: false });
-                  edit(null); await reload();
-                }); }}>
-                  <div className="space-y-2">
-                    <Label htmlFor="connection-name">Name</Label>
-                    <Input id="connection-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="connection-endpoint">Server address</Label>
-                    <Input id="connection-endpoint" value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="http://server:50051" required />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="connection-environment">Environment</Label>
-                    <Select value={environment} onValueChange={(value) => { if (value === "unspecified" || value === "production" || value === "test") setEnvironment(value); }}>
-                      <SelectTrigger id="connection-environment"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="unspecified">Unspecified</SelectItem>
-                        <SelectItem value="production">Production</SelectItem>
-                        <SelectItem value="test">Test</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex items-end gap-2">
-                    <Button type="submit">Save connection</Button>
-                    {editing && <Button type="button" variant="outline" onClick={() => edit(null)}>Cancel</Button>}
-                  </div>
-                </form>
-              </CardContent>
-            </Card>
-          </TabsContent>
+    {editorOpen && <Card data-dirty={dirty ? "true" : undefined}>
+      <CardHeader><CardTitle>{editing ? "Edit server" : "Add server"}</CardTitle><CardDescription>Save and open checks the server automatically. Use Save for later if it is currently offline.</CardDescription></CardHeader>
+      <CardContent>
+        <form className="grid gap-4 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void run("Saving and checking server…", () => save(true)); }}>
+          <div className="space-y-2 md:col-span-2">
+            <Label htmlFor="connection-endpoint">Server address</Label>
+            <Input id="connection-endpoint" autoFocus value={endpoint} onChange={(event) => setEndpoint(event.target.value)} placeholder="https://erp.example.com:50051" required autoCapitalize="none" spellCheck={false} disabled={disabled || (authenticated && editing?.id === connection.active?.id)} />
+            <p className="text-xs text-muted-foreground">Use HTTPS for remote servers. Local servers can use http://localhost:50051.</p>
+            {authenticated && editing?.id === connection.active?.id && <p className="text-xs text-muted-foreground">Sign out before changing this server’s address.</p>}
+          </div>
+          <div className="space-y-2"><Label htmlFor="connection-name">Name (optional)</Label><Input id="connection-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} disabled={disabled} placeholder="Office" /></div>
+          <div className="flex flex-wrap gap-2 md:col-span-2">
+            <Button type="submit" disabled={disabled || !endpoint.trim()}>{authenticated && editing?.id === connection.active?.id ? "Save changes" : "Save and open"}</Button>
+            <Button type="button" variant="outline" disabled={disabled || !endpoint.trim()} onClick={() => void run("Saving server…", () => save(false))}>Save for later</Button>
+            <Button type="button" variant="ghost" disabled={disabled} onClick={async () => { if (await confirmUnsavedChanges(dirty)) setEditorOpen(false); }}>Cancel</Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>}
 
-          <TabsContent value="settings">
-            <Card>
-              <CardHeader>
-                <CardTitle>Import or export connection settings</CardTitle>
-                <CardDescription>Exports contain server addresses and identities, without passwords or session credentials.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <Label htmlFor="connection-settings-json">Connection settings JSON</Label>
-                <Textarea id="connection-settings-json" className="min-h-40" value={document} onChange={(e) => setDocument(e.target.value)} />
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" onClick={() => void run(async () => { setDocument(await api.export()); })}>Export to text</Button>
-                  <Button variant="outline" onClick={() => void run(async () => { await api.import(document); setDocument(""); await reload(); })}>Import text</Button>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
+    {registry && registry.connections.length === 0 && !editorOpen && <Card>
+      <CardHeader><CardTitle>No saved servers</CardTitle><CardDescription>The app checks the default local address automatically. Start your local server and retry, or add a remote server.</CardDescription></CardHeader>
+      <CardContent><Button variant="outline" disabled={disabled} onClick={() => nav("/login")}>Return to connection retry</Button></CardContent>
+    </Card>}
+    <div className="grid gap-3 lg:grid-cols-2">
+      {registry?.connections.map((server) => <Card key={server.id} className="gap-3 py-4">
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+            <span className="break-words">{server.name}</span>
+            {connection.active?.id === server.id && <Badge variant="secondary">Current</Badge>}
+            {registry.default_connection === server.id && <Badge variant="outline">Startup default</Badge>}
+            {server.managed && <Badge variant="outline">Managed</Badge>}
+          </CardTitle>
+          <CardDescription className="break-all">{server.endpoint}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {server.last_connected_at && <p className="text-xs text-muted-foreground">Last connected: {formatLocalDateTime(server.last_connected_at * 1000)}</p>}
+          <div className="flex gap-2">
+            <Button disabled={disabled} onClick={() => {
+              if (authenticated && connection.active?.id === server.id) nav("/home");
+              else void run(`Opening ${server.name}…`, () => api.select(server.id));
+            }}>{authenticated && connection.active?.id === server.id ? "Return to work" : "Open"}</Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button variant="outline" size="icon" disabled={disabled} aria-label={`Options for ${server.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem disabled={disabled} onSelect={() => void run(`Checking ${server.name}…`, async () => { await api.test(server.id); setNotice(`${server.name} is reachable and its identity is verified.`); })}>Check server</DropdownMenuItem>
+                <DropdownMenuItem disabled={disabled} onSelect={() => void run("Saving startup preference…", async () => { await api.startup(server.id, "default_connection"); await reload(); })}>Open this server at startup</DropdownMenuItem>
+                {!server.managed && <>
+                  <DropdownMenuItem disabled={disabled} onSelect={() => void edit(server)}>Edit</DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" disabled={disabled || (authenticated && connection.active?.id === server.id)} onSelect={() => { setError(""); setForgetting(server); }}>Remove</DropdownMenuItem>
+                </>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </CardContent>
+      </Card>)}
+    </div>
 
-          {authenticated && <TabsContent value="devices">
-            <Card>
-              <CardHeader>
-                <CardTitle>Signed-in devices</CardTitle>
-                <CardDescription>Revoke a lost device here. Revocation ends its ERP session; NetBird network membership is managed separately.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex flex-wrap items-end gap-2">
-                  <div className="min-w-48 flex-1 space-y-2">
-                    <Label htmlFor="device-user-id">User ID (leave empty for your devices; managing others requires permission)</Label>
-                    <Input id="device-user-id" value={userId} onChange={(e) => setUserId(e.target.value)} />
-                  </div>
-                  <Button onClick={() => void run(async () => setSessions(await api.sessions(userId)))}>Refresh devices</Button>
-                  <Button variant="destructive" onClick={() => requestConfirmation({ kind: "revoke-all" })}>Sign out all my devices</Button>
-                </div>
-                <Table>
-                  <TableHeader><TableRow><TableHead>Device</TableHead><TableHead>Last activity</TableHead><TableHead>Expires</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Action</span></TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {sessions.map((s) => <TableRow key={s.id}>
-                      <TableCell>{s.device_label}{s.current ? " (this device)" : ""}</TableCell>
-                      <TableCell>{formatLocalDateTime(s.last_activity_at_unix_seconds * 1000)}</TableCell>
-                      <TableCell>{formatLocalDateTime(s.expires_at_unix_seconds * 1000)}</TableCell>
-                      <TableCell>{s.revoked ? "Ended" : "Active"}</TableCell>
-                      <TableCell><Button variant="outline" disabled={s.revoked} onClick={() => requestConfirmation({ kind: "revoke", session: s })}>Revoke</Button></TableCell>
-                    </TableRow>)}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </TabsContent>}
-        </SectionSwitcher>
-      </fieldset>
+    {registry && <div className="max-w-md space-y-2">
+      <Label htmlFor="connection-startup">When the app starts</Label>
+      <Select disabled={disabled} value={registry.startup === "ask" ? "ask" : registry.default_connection ?? "automatic"} onValueChange={(value) => void run("Saving startup preference…", async () => {
+        await api.startup(value === "automatic" || value === "ask" ? null : value, value === "ask" ? "ask" : "default_connection"); await reload();
+      })}>
+        <SelectTrigger id="connection-startup"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="automatic">Reopen the last used server</SelectItem>
+          <SelectItem value="ask">Ask me each time</SelectItem>
+          {registry.connections.map((server) => <SelectItem key={server.id} value={server.id}>Always open {server.name}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>}
 
-      <ConfirmDialog
-        open={confirmation !== null}
-        onOpenChange={(open) => { if (!open) setConfirmation(null); }}
-        title={confirmation?.kind === "forget" ? `Forget ${confirmation.connection.name}?` : confirmation?.kind === "revoke-all" ? "Sign out all your devices?" : "Sign out device?"}
-        description={confirmation?.kind === "forget" ? "This forgets its saved sign-in but does not revoke a remote session." : confirmation?.kind === "revoke-all" ? "This includes this device." : confirmation?.kind === "revoke" ? `Sign out ${confirmation.session.device_label}?` : undefined}
-        confirmLabel={confirmation?.kind === "forget" ? "Forget" : "Sign out"}
-        destructive
-        busy={busy}
-        onConfirm={() => void confirmAction()}
-      >
-        {error && <ErrorAlert>{error}</ErrorAlert>}
-      </ConfirmDialog>
-    </PageLayout>
-  );
+    <details className="rounded-lg border p-4">
+      <summary className="cursor-pointer text-sm font-medium">Import / export</summary>
+      <div className="mt-3 space-y-3">
+        <p className="text-sm text-muted-foreground">Share server settings without passwords or saved sign-ins. Imports add servers to your list.</p>
+        <Label htmlFor="connection-settings-json">Connection settings JSON</Label>
+        <Textarea id="connection-settings-json" className="min-h-32" value={document} onChange={(event) => setDocument(event.target.value)} disabled={disabled} />
+        <div className="flex gap-2">
+          <Button variant="outline" disabled={disabled || !registry} onClick={() => void run("Exporting…", async () => { setDocument(await api.export()); })}>Export</Button>
+          <Button variant="outline" disabled={disabled || !document.trim()} onClick={() => void run("Importing…", async () => { await api.import(document); setDocument(""); await reload(); setNotice("Servers imported. Choose Open to connect."); })}>Import</Button>
+        </div>
+      </div>
+    </details>
+
+    <ConfirmDialog open={forgetting !== null} onOpenChange={(open) => { if (!open) setForgetting(null); }} title={`Remove ${forgetting?.name ?? "server"}?`}
+      description="Removes this saved server and its saved sign-in from this device. It does not sign out other devices." confirmLabel="Remove" destructive busy={!!busy}
+      onConfirm={() => { if (forgetting) void run("Removing server…", async () => { await api.remove(forgetting.id); setForgetting(null); await reload(); if (!useConnection.getState().active) connection.setStatus("choose"); }); }}>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+    </ConfirmDialog>
+  </PageLayout>;
   return authenticated ? page : <PageViewport standalone>{page}</PageViewport>;
 }

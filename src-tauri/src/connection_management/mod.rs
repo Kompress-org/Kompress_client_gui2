@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use anyhow::{Context, Result, ensure};
-use komp_app::connection_management::{Connection, Environment, Registry, Startup, Store, ManagedSession, runtime::VerifiedConnection};
+use komp_app::connection_management::{Connection, Registry, Startup, Store, ManagedSession, runtime::{VerifiedConnection, probe, local_fallback, discovery_endpoints}};
 use common::proto::komp_ac::connection_management::{ClientKind, DeviceSession};
 use serde::Serialize;
 use tauri::State;
@@ -8,19 +8,14 @@ use uuid::Uuid;
 use crate::{state::AppState, grpc::GrpcClient};
 
 #[derive(Default)]
-pub struct Manager { initialized: bool, pub selected: Option<Uuid>, pub session: Option<Arc<ManagedSession>>, pub pending_login: Option<komp_app::connection_management::runtime::PendingLogin> }
+pub struct Manager { initialized: bool, pub selected: Option<Uuid>, pub session: Option<Arc<ManagedSession>>, pub pending_login: Option<komp_app::connection_management::runtime::PendingLogin>, verified: Option<VerifiedConnection>, discovery_endpoint: Option<String> }
 pub fn store() -> Result<Store> { Ok(Store::new(crate::storage::shared_config_dir()?.join("connection_management"))) }
 impl Manager {
     fn initialize(&mut self, endpoint: &str) -> Result<()> {
         if self.initialized { return Ok(()); }
         let store = store()?;
-        if !store.root().join("connections.json").exists() {
-            store.update(|r| {
-                let local = Connection::new("Local server".into(), endpoint, Environment::Unspecified)?;
-                r.default_connection = Some(local.id); r.connections.push(local); Ok(())
-            })?;
-        }
         self.selected = store.load()?.select_startup()?.map(|c| c.id);
+        self.discovery_endpoint = Some(endpoint.to_owned());
         self.initialized = true;
         Ok(())
     }
@@ -31,6 +26,7 @@ impl Manager {
 }
 fn error(e: anyhow::Error) -> String { crate::commands::command_error(e) }
 pub async fn clear(state: &AppState, manager: &mut Manager) {
+    manager.verified = None;
     if let Some(pending) = manager.pending_login.take() { let _ = pending.cancel().await; }
     if let Some(session) = manager.session.take() { session.close().await; }
     *state.grpc.lock().unwrap() = None;
@@ -45,6 +41,77 @@ pub struct AuthResponse {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LoginReply { Authenticated { session: AuthResponse }, SecondFactor }
+
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ConnectReply {
+    Choose,
+    Unavailable { connection: Option<Connection>, message: String },
+    SignIn { connection: Connection, session_error: Option<String> },
+    Authenticated { connection: Connection, session: AuthResponse },
+}
+
+
+#[tauri::command]
+pub async fn connect_saved(state: State<'_, AppState>) -> Result<ConnectReply, String> {
+    let mut manager = state.connections.lock().await;
+    manager.initialize(&state.endpoint.lock().unwrap()).map_err(error)?;
+    let store = store().map_err(error)?;
+    let registry = store.load().map_err(error)?;
+    if manager.selected.is_none() { manager.selected = registry.select_startup().map_err(error)?.map(|c| c.id); }
+    if manager.selected.is_none() {
+        if !registry.connections.is_empty() { return Ok(ConnectReply::Choose); }
+        let endpoint = manager.discovery_endpoint.clone().unwrap_or_else(|| komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
+        match VerifiedConnection::discover(store.clone(), &endpoint).await {
+            Ok(verified) => {
+                manager.selected = Some(verified.connection.id);
+                manager.verified = Some(verified);
+            }
+            Err(error) => return Ok(ConnectReply::Unavailable { connection: None, message: format!("{error:#}") }),
+        }
+    }
+    let id = manager.selected.context("Choose a server").map_err(error)?;
+    let mut connection = store.load().and_then(|r| r.get(id).cloned()).map_err(error)?;
+    *state.endpoint.lock().unwrap() = connection.endpoint.clone();
+    let mut session_error = None;
+    if let Some(session) = &manager.session {
+        match session.renew(false).await {
+            Ok(()) => return Ok(ConnectReply::Authenticated { connection, session: response(session) }),
+            Err(error) => {
+                session_error = Some(format!("Saved sign-in could not be restored. Sign in again.\n{error:#}"));
+                clear(&state, &mut manager).await;
+            }
+        }
+    }
+    let opened = match manager.verified.take() {
+        Some(verified) => Ok(verified),
+        None => VerifiedConnection::open_detected(store.clone(), id).await,
+    };
+    connection = store.load().and_then(|r| r.get(id).cloned()).map_err(error)?;
+    *state.endpoint.lock().unwrap() = connection.endpoint.clone();
+    let verified = match opened {
+        Ok(verified) => verified,
+        Err(error) => return Ok(ConnectReply::Unavailable { connection: Some(connection), message: format!("{error:#}") }),
+    };
+    match verified.restore().await {
+        Ok(Some(session)) => Ok(ConnectReply::Authenticated { connection, session: activate(&state, &mut manager, session).map_err(error)? }),
+        Ok(None) => Ok(ConnectReply::SignIn { connection, session_error }),
+        Err(error) => Ok(ConnectReply::SignIn { connection, session_error: Some(format!("Saved sign-in could not be restored. Sign in again.\n{error:#}")) }),
+    }
+}
+
+#[tauri::command]
+pub async fn test_saved_connection(state: State<'_, AppState>, id: Uuid) -> Result<(), String> {
+    let _manager = state.connections.lock().await;
+    let connection = store().and_then(|s| s.load()).and_then(|r| r.get(id).cloned()).map_err(error)?;
+    match probe(&connection).await {
+        Ok(_) => Ok(()),
+        Err(failure) => match local_fallback(&connection) {
+            Some(alternate) => probe(&alternate).await.map(|_| ()).map_err(|other| error(failure.context(format!("The other local address also failed: {other:#}")))),
+            None => Err(error(failure)),
+        },
+    }
+}
 pub(crate) fn accept_login(state: &AppState, manager: &mut Manager, attempt: komp_app::connection_management::runtime::LoginAttempt) -> Result<LoginReply> {
     use komp_app::connection_management::runtime::LoginAttempt;
     match attempt {
@@ -74,23 +141,33 @@ pub async fn connections(state: State<'_, AppState>) -> Result<Registry, String>
     store().and_then(|s| s.load()).map_err(error)
 }
 #[tauri::command]
-pub async fn save_connection(state: State<'_, AppState>, connection: Connection) -> Result<(), String> {
+pub async fn save_connection(state: State<'_, AppState>, mut connection: Connection) -> Result<(), String> {
     let manager = state.connections.lock().await;
+    connection.endpoint = komp_app::connection_management::model::normalize_endpoint(&connection.endpoint).map_err(error)?;
+    connection.name = connection.name.trim().to_owned();
     store().and_then(|s| s.update(|r| {
         connection.validate()?;
         if let Some(existing) = r.connections.iter_mut().find(|c| c.id == connection.id) {
             ensure!(!existing.managed, "Connection is managed by your administrator");
             ensure!(existing.server_id == connection.server_id && !connection.managed, "Create a new connection to trust a different server");
             ensure!(manager.selected != Some(connection.id) || manager.session.is_none() || existing.endpoint == connection.endpoint, "Disconnect before changing the active server address");
-            *existing = connection;
-        } else { ensure!(!connection.managed, "Managed connections must come from administrator configuration"); r.connections.push(connection); }
+            existing.name = connection.name;
+            existing.endpoint = connection.endpoint;
+        } else {
+            ensure!(!connection.managed, "Managed connections must come from administrator configuration");
+            connection.server_id = None; connection.last_connected_at = None; connection.remembered_username = None;
+            r.connections.push(connection);
+        }
         Ok(())
     })).map_err(error)
 }
 #[tauri::command]
 pub async fn remove_connection(state: State<'_, AppState>, id: Uuid) -> Result<(), String> {
-    let manager = state.connections.lock().await;
-    if manager.selected == Some(id) { return Err("Choose another connection before removing this one".into()); }
+    let mut manager = state.connections.lock().await;
+    if manager.selected == Some(id) {
+        if manager.session.is_some() { return Err("Sign out before removing the current server".into()); }
+        clear(&state, &mut manager).await;
+    }
     let store = store().map_err(error)?;
     let saved = store.load().and_then(|r| r.get(id).cloned()).map_err(error)?;
     if saved.managed { return Err("Connection is managed by your administrator".into()); }
@@ -102,7 +179,9 @@ pub async fn remove_connection(state: State<'_, AppState>, id: Uuid) -> Result<(
             komp_app::connection_management::credentials::forget(&credential_store, id, server)
         }).await.map_err(|_| "Credential cleanup worker failed".to_string())?.map_err(error)?;
     }
-    store.update(|r| r.remove(id)).map_err(error)
+    store.update(|r| r.remove(id)).map_err(error)?;
+    if manager.selected == Some(id) { manager.selected = None; }
+    Ok(())
 }
 #[tauri::command]
 pub async fn connection_startup(state: State<'_, AppState>, default_connection: Option<Uuid>, startup: Startup) -> Result<(), String> {
@@ -112,12 +191,18 @@ pub async fn connection_startup(state: State<'_, AppState>, default_connection: 
 #[tauri::command]
 pub async fn select_connection(state: State<'_, AppState>, id: Uuid) -> Result<String, String> {
     let mut manager = state.connections.lock().await;
+    manager.initialize(&state.endpoint.lock().unwrap()).map_err(error)?;
     if state.imports.has_running() { return Err("Wait for the active import to finish before switching connections".into()); }
     let connection = store().and_then(|s| s.load()).and_then(|r| r.get(id).cloned()).map_err(error)?;
+    if manager.selected == Some(id) && manager.session.is_some() { return Ok(connection.endpoint); }
+    manager.verified = None;
+    let verified = VerifiedConnection::open_detected(store().map_err(error)?, id).await.map_err(error)?;
+    let endpoint = verified.connection.endpoint.clone();
     clear(&state, &mut manager).await;
+    manager.verified = Some(verified);
     manager.selected = Some(id); manager.initialized = true;
-    *state.endpoint.lock().unwrap() = connection.endpoint.clone();
-    Ok(connection.endpoint)
+    *state.endpoint.lock().unwrap() = endpoint.clone();
+    Ok(endpoint)
 }
 #[tauri::command]
 pub fn export_connections() -> Result<String, String> { store().and_then(|s| s.export()).map_err(error) }
@@ -128,7 +213,7 @@ pub async fn get_endpoint(state: State<'_, AppState>) -> Result<String, String> 
     let mut manager = state.connections.lock().await;
     manager.initialize(&state.endpoint.lock().unwrap()).map_err(error)?;
     let endpoint = match manager.selected { Some(id) => store().and_then(|s| s.load()).and_then(|r| r.get(id).map(|c| c.endpoint.clone())).map_err(error)?, None => String::new() };
-    *state.endpoint.lock().unwrap() = endpoint.clone();
+    if !endpoint.is_empty() { *state.endpoint.lock().unwrap() = endpoint.clone(); }
     Ok(endpoint)
 }
 #[tauri::command]
@@ -140,7 +225,7 @@ pub async fn set_endpoint(state: State<'_, AppState>, endpoint: String) -> Resul
     let store = store().map_err(error)?;
     let id = store.update(|r| {
         if let Some(c) = r.connections.iter().find(|c| c.endpoint == endpoint) { return Ok(c.id); }
-        let c = Connection::new(endpoint.clone(), &endpoint, Environment::Unspecified)?;
+        let c = Connection::new(endpoint.clone(), &endpoint)?;
         let id = c.id; r.connections.push(c); Ok(id)
     }).map_err(error)?;
     select_connection(state, id).await
@@ -151,7 +236,7 @@ pub async fn test_connection(state: State<'_, AppState>, endpoint: String) -> Re
     let id = manager.selected(&state).map_err(error)?;
     let saved = store().and_then(|s| s.load()).and_then(|r| r.get(id).cloned()).map_err(error)?;
     if !endpoint.is_empty() && endpoint != saved.endpoint { return Err("Select the saved connection before testing it".into()); }
-    if manager.session.is_none() { VerifiedConnection::open(store().map_err(error)?, id).await.map_err(error)?; }
+    probe(&saved).await.map_err(error)?;
     Ok("ready".into())
 }
 #[tauri::command]
@@ -185,7 +270,11 @@ pub async fn restore_session(state: State<'_, AppState>, refresh: bool) -> Resul
         return Ok(Some(response(session)));
     }
     let id = manager.selected(&state).map_err(error)?;
-    let saved = VerifiedConnection::open(store().map_err(error)?, id).await.map_err(error)?.restore().await.map_err(error)?;
+    let verified = match manager.verified.take() {
+        Some(verified) => verified,
+        None => VerifiedConnection::open_detected(store().map_err(error)?, id).await.map_err(error)?,
+    };
+    let saved = verified.restore().await.map_err(error)?;
     saved.map(|session| activate(&state, &mut manager, session).map_err(error)).transpose()
 }
 #[tauri::command]
@@ -221,8 +310,12 @@ pub async fn device_sessions(state: State<'_, AppState>, user_id: Option<String>
 }
 #[tauri::command]
 pub async fn revoke_device_session(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let manager = state.connections.lock().await;
-    manager.session.as_ref().ok_or("Sign in first")?.revoke(id).await.map_err(error)
+    let mut manager = state.connections.lock().await;
+    let session = manager.session.as_ref().ok_or("Sign in first")?;
+    let current = session.view().session_id == id;
+    let result = session.revoke(id).await.map_err(error);
+    if current { clear(&state, &mut manager).await; }
+    result
 }
 #[tauri::command]
 pub async fn revoke_all_device_sessions(state: State<'_, AppState>) -> Result<(), String> {
@@ -259,4 +352,40 @@ pub async fn active_connection(state: State<'_, AppState>) -> Result<Option<Conn
     let mut manager = state.connections.lock().await;
     manager.initialize(&state.endpoint.lock().unwrap()).map_err(error)?;
     manager.selected.map(|id| store().and_then(|s| s.load()).and_then(|r| r.get(id).cloned()).map_err(error)).transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_discovery_checks_both_loopback_families() {
+        assert_eq!(discovery_endpoints(komp_app::transport::DEFAULT_GRPC_ENDPOINT), vec!["http://[::1]:50051", "http://127.0.0.1:50051"]);
+        assert_eq!(discovery_endpoints(""), discovery_endpoints(komp_app::transport::DEFAULT_GRPC_ENDPOINT));
+    }
+
+    #[test]
+    fn explicit_addresses_do_not_fall_back_to_another_server() {
+        for endpoint in ["https://office.example:50051", "http://127.0.0.1:50052"] {
+            assert_eq!(discovery_endpoints(endpoint), vec![endpoint]);
+        }
+    }
+
+    #[test]
+    fn local_address_fallback_preserves_identity_and_respects_managed_addresses() {
+        let mut connection = Connection::new("Local".into(), komp_app::transport::DEFAULT_GRPC_ENDPOINT).unwrap();
+        let identity = Uuid::new_v4();
+        connection.server_id = Some(identity);
+        let alternate = local_fallback(&connection).unwrap();
+        assert_eq!(alternate.endpoint, "http://127.0.0.1:50051");
+        assert_eq!(alternate.id, connection.id);
+        assert_eq!(alternate.server_id, Some(identity));
+        assert!(alternate.verify_identity(Uuid::new_v4()).is_err());
+        assert_eq!(local_fallback(&alternate).unwrap().endpoint, connection.endpoint);
+        connection.managed = true;
+        assert!(local_fallback(&connection).is_none());
+        connection.managed = false;
+        connection.endpoint = "https://office.example:50051".into();
+        assert!(local_fallback(&connection).is_none());
+    }
 }

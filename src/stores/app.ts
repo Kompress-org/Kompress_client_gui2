@@ -2,27 +2,36 @@ import { accountingRecordScope, type AccountingRecordContext } from "@/lib/accou
 import type { CarryMappings } from "@/lib/forms/carryMappings";
 import type { FormFilter } from "@/lib/forms/state";
 import { create } from "zustand";
+import type { Connection } from "@/features/connection_management/api";
 import { exactRecordTarget, takeExactRecordTarget, type ExactRecordTarget, type RecordId } from "@/lib/forms/openExactRecord";
 import { parseRecentRecords, reconcileRecentRecords, rememberRecentRecord } from "@/lib/forms/recentRecords";
 
 type ConnectionState = {
   endpoint: string;
-  status: "connecting" | "ready" | "error";
+  status: "connecting" | "ready" | "error" | "choose";
+  active: Connection | null;
+  sessionError: string;
   error: string;
   busy: boolean;
   setEndpoint: (v: string) => void;
   setStatus: (s: ConnectionState["status"], error?: string) => void;
   setBusy: (b: boolean) => void;
+  setActive: (connection: Connection | null) => void;
+  setSessionError: (message: string) => void;
 };
 
 export const useConnection = create<ConnectionState>((set) => ({
-  endpoint: "http://[::1]:50051",
+  endpoint: "",
+  active: null,
+  sessionError: "",
   status: "connecting",
   error: "",
   busy: false,
   setEndpoint: (endpoint) => set({ endpoint }),
   setStatus: (status, error = "") => set({ status, error }),
   setBusy: (busy) => set({ busy }),
+  setActive: (active) => set({ active, endpoint: active?.endpoint ?? "" }),
+  setSessionError: (sessionError) => set({ sessionError }),
 }));
 
 export type Permission = { object: string; action: string };

@@ -57,6 +57,8 @@ pub fn run() {
       connection_management::restore_session,
       connection_management::recover_session,
       connection_management::get_endpoint,
+      connection_management::connect_saved,
+      connection_management::test_saved_connection,
       connection_management::connections,
       connection_management::active_connection,
       connection_management::save_connection,

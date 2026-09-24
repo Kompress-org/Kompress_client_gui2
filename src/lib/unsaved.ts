@@ -60,6 +60,12 @@ export async function confirmUnsavedChanges(dirty: boolean): Promise<boolean> {
 }
 
 export async function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): Promise<boolean> {
+  if (!await confirmLeaveUnsavedChanges(dirtyOverride)) return false;
+  discardUnsavedChanges(dirtyOverride);
+  return true;
+}
+
+export async function confirmLeaveUnsavedChanges(dirtyOverride?: boolean): Promise<boolean> {
   const buffers = useWorkspace.getState().recordBuffers;
   if (dirtyOverride === undefined && hasSavingRecordBuffer(buffers)) {
     showErrorDialog(tr("record-buffer-wait-for-save"), tr("msg-error"));
@@ -67,12 +73,15 @@ export async function confirmDiscardUnsavedChanges(dirtyOverride?: boolean): Pro
   }
   const dirty = dirtyOverride ?? hasUnsavedWorkspaceChanges();
   if (!dirty) return true;
-  if (!await confirmUnsavedChanges(dirty)) return false;
+  return await confirmUnsavedChanges(dirty);
+}
+
+export function discardUnsavedChanges(dirtyOverride?: boolean): void {
+  if (!(dirtyOverride ?? hasUnsavedWorkspaceChanges())) return;
   discardHandlers.forEach((handler) => handler());
-  if (dirtyOverride !== undefined) return true;
+  if (dirtyOverride !== undefined) return;
   recordDiscardHandlers.forEach((handlers) => handlers.forEach((handler) => handler()));
   useWorkspace.setState((state) => ({
     recordBuffers: state.recordBuffers.map((buffer) => ({ ...buffer, dirty: false, saveError: "" })),
   }));
-  return true;
 }

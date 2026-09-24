@@ -70,3 +70,45 @@ For temporal fields, use the shared `Input` and `lib/temporal.ts` so
 format. See [Temporal data](docs/temporal-data.md) for examples and boundaries.
 Run `yarn test:temporal` (or `yarn test`) for formatting, input, report, and
 source-policy regression tests, including scans of newly added source files.
+
+## Connections
+
+Startup uses the explicit startup default, otherwise the most recently opened
+server, otherwise the only saved server. **Ask me each time** opens the picker.
+With no saved servers, the app checks the configured address; the built-in local
+default checks both `[::1]:50051` and `127.0.0.1:50051`. Saved local defaults
+can also switch between IPv6 and IPv4 after verification against the pinned
+server identity.
+A failed saved remote server never silently switches to another server.
+
+Connections is the single server picker and editor. **Save and open** checks the
+server automatically; **Save for later** allows offline setup. Login shows the
+selected server, Retry, and Change server. Settings links to the same picker.
+Signed-in devices are under **Settings → Security** and load automatically.
+
+Startup checks and saved sign-in restoration share one native operation. An
+expired or unavailable saved sign-in shows its error while allowing fresh login;
+a transport or identity failure keeps sign-in disabled until a successful retry.
+Switching verifies the destination, drains existing requests, and asks about
+unsaved work. Drafts are discarded only after the native switch succeeds.
+
+Focused regressions can be run without building the app:
+
+```sh
+node --test --experimental-strip-types src/features/connection_management/context.test.ts src/features/connection_management/workflow.test.ts src/features/connection_management/workflow-commit.test.ts
+```
+
+Desktop acceptance tests in `e2e/specs/login-connection.spec.ts` and
+`e2e/specs/security-policy.spec.ts` require an updated Tauri binary. Also verify
+first launch with an IPv4-only local server, a saved server without a default,
+startup selection with multiple servers, an unavailable destination while edits
+are pending, and remembered sign-in with the OS credential store.
+
+Native regression tests added for this change (not run here):
+
+- `komp-app`: `startup_uses_default_then_recent_then_only_saved_server`.
+- `client-gui2` connection management: `default_discovery_checks_both_loopback_families`,
+  `explicit_addresses_do_not_fall_back_to_another_server`, and
+  `local_address_fallback_preserves_identity_and_respects_managed_addresses`.
+
+Run these only with your existing cached package, features, profile, and target.

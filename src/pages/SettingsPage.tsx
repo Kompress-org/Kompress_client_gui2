@@ -1,11 +1,12 @@
 import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
 import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
+import { DevicesPanel } from "@/features/connection_management/DevicesPanel";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { api, notifyEndpointChanged } from "@/api/tauri";
+import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -51,8 +52,7 @@ function sameSettings(left: SettingsDraft, right: SettingsDraft) {
     && left.language === right.language
     && left.fontFamily === right.fontFamily
     && left.fontSize === right.fontSize
-    && left.gpu === right.gpu
-    && left.endpoint === right.endpoint;
+    && left.gpu === right.gpu;
 }
 
 function applyThemeId(theme: string) {
@@ -72,7 +72,7 @@ function readSessionDraft(fallback: SettingsDraft): SettingsDraft {
       fontFamily: typeof stored.fontFamily === "string" ? stored.fontFamily : fallback.fontFamily,
       fontSize: typeof stored.fontSize === "number" ? stored.fontSize : fallback.fontSize,
       gpu: typeof stored.gpu === "boolean" ? stored.gpu : fallback.gpu,
-      endpoint: typeof stored.endpoint === "string" ? stored.endpoint : fallback.endpoint,
+      endpoint: fallback.endpoint,
     };
   } catch {
     return fallback;
@@ -87,35 +87,15 @@ function storeSessionDraft(draft: SettingsDraft | null) {
 }
 
 async function writeSettings(candidate: SettingsDraft) {
-  const endpoint = candidate.endpoint.trim();
-  try {
-    const parsed = new URL(endpoint);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error(tr("msg-unsupported-protocol"));
-  } catch {
-    throw new Error(tr("msg-enter-a-valid-http-or-https-grpc-endpoint"));
-  }
-
-  const snapshot = { ...candidate, endpoint };
-  const connection = useConnection.getState();
-  const previousEndpoint = connection.endpoint;
-  if (snapshot.endpoint !== previousEndpoint) await api.setEndpoint(snapshot.endpoint);
-  try {
-    await api.saveSettings({
-      "colors.theme": snapshot.theme,
-      "gui.font_family": snapshot.fontFamily,
-      "gui.font_size": snapshot.fontSize,
-      "gui.use_gpu_renderer": snapshot.gpu,
-      "i18n.language": snapshot.language,
-      "connection.grpc_endpoint": snapshot.endpoint,
-    });
-  } catch (error) {
-    if (snapshot.endpoint !== previousEndpoint) await api.setEndpoint(previousEndpoint).catch(() => {});
-    throw error;
-  }
-
+  const snapshot = { ...candidate, endpoint: useConnection.getState().endpoint };
+  await api.saveSettings({
+    "colors.theme": snapshot.theme,
+    "gui.font_family": snapshot.fontFamily,
+    "gui.font_size": snapshot.fontSize,
+    "gui.use_gpu_renderer": snapshot.gpu,
+    "i18n.language": snapshot.language,
+  });
   try { localStorage.setItem("app:theme", snapshot.theme); } catch {}
-  connection.setEndpoint(snapshot.endpoint);
-  if (snapshot.endpoint !== previousEndpoint) notifyEndpointChanged();
   return snapshot;
 }
 
@@ -142,9 +122,6 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [themeSearch, setThemeSearch] = useState("");
   const [showAllThemes, setShowAllThemes] = useState(false);
-  const [testingConnection, setTestingConnection] = useState(false);
-  const [connectionResult, setConnectionResult] = useState("");
-  const [connectionError, setConnectionError] = useState("");
   const [pwCurrent, setPwCurrent] = useState("");
   const [pwNext, setPwNext] = useState("");
   const [pwConfirm, setPwConfirm] = useState("");
@@ -382,26 +359,8 @@ export default function SettingsPage() {
     draftRef.current = saved;
     setDraft(saved);
     applyThemeId(saved.theme);
-    setConnectionResult("");
-    setConnectionError("");
     storeSessionDraft(null);
     toast.info(tr("msg-changes-discarded"));
-  }
-
-  async function testConnection() {
-    setTestingConnection(true);
-    setConnectionResult("");
-    setConnectionError("");
-    try {
-      const result = await api.testConnection(draft.endpoint.trim());
-      setConnectionResult(result);
-      toast.success(tr("msg-connection-successful"), { description: draft.endpoint.trim() });
-    } catch (error: any) {
-      const message = translateError(error);
-      setConnectionError(message);
-    } finally {
-      setTestingConnection(false);
-    }
   }
 
   async function submitPassword(event: FormEvent) {
@@ -722,43 +681,12 @@ export default function SettingsPage() {
         <TabsContent value="connection" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>{tr("login-backend")}</CardTitle>
-              <CardDescription>
-                {tr("gui-change-the-grpc-endpoint-test-the-draft-then-save-it-wi")}
-              </CardDescription>
+              <CardTitle>{conn.active?.name ?? "Server"}</CardTitle>
+              <CardDescription>Manage saved servers and choose which one opens at startup.</CardDescription>
             </CardHeader>
-            <CardContent className="max-w-lg space-y-3">
-              <div className="min-w-0 space-y-2">
-                <Label>{tr("gui-grpc-endpoint")}</Label>
-                <Input
-                  className="w-full min-w-0"
-                  value={draft.endpoint}
-                  onChange={(event) => {
-                    updateDraft({ endpoint: event.target.value });
-                    setConnectionResult("");
-                    setConnectionError("");
-                  }}
-                  placeholder={tr("gui-http-1-50051")}
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  variant="outline"
-                  disabled={testingConnection || !draft.endpoint.trim()}
-                  onClick={() => void testConnection()}
-                >
-                  {testingConnection ? tr("msg-testing") : tr("msg-test-connection")}
-                </Button>
-                {connectionResult && (
-                  <span className="text-xs text-success-text">{tr("gui-connection-ready")}</span>
-                )}
-                {connectionError && (<ErrorAlert>{connectionError}</ErrorAlert>
-                )}
-              </div>
-              <div className="break-words text-xs text-muted-foreground">
-                {tr("gui-active-endpoint")}
-                <span className="break-all font-mono">{conn.endpoint}</span>
-              </div>
+            <CardContent className="space-y-3">
+              <p className="break-all text-sm text-muted-foreground">{conn.endpoint}</p>
+              <Button variant="outline" onClick={() => nav("/connections")}>Manage connections</Button>
             </CardContent>
           </Card>
         </TabsContent>
@@ -812,6 +740,7 @@ export default function SettingsPage() {
           </Card>
         </TabsContent>
         <TabsContent value="security" className="space-y-4">
+          <DevicesPanel />
           <AuthenticatorPanel />
           <Card>
             <CardHeader>

@@ -108,7 +108,7 @@ export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onC
         <p>Inactivity sign-in: {settings.idle_timeout_seconds === null ? "off" : `${settings.idle_timeout_seconds / 60} minutes`}. Periodic sign-in: {settings.reauthenticate_after_seconds === null ? "off" : `${settings.reauthenticate_after_seconds / 3600} hours`}. Unused access expires after {settings.refresh_unused_seconds / 86400} days.</p>
         <p className="text-sm">Choose Keep signed in on the sign-in screen when using your own device.</p>
         {settings.can_edit && <Link className="block underline" to="/policy">Open application policy</Link>}
-        <Link className="block underline" to="/connections">Manage signed-in devices</Link>
+        <Link className="block underline" to="/settings?tab=security">Manage signed-in devices</Link>
         <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
           await twoFactor.revokeOtherSessions(); setMessage("Your other sessions were signed out.");
         })}>Sign out my other sessions</Button>
