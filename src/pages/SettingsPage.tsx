@@ -370,7 +370,6 @@ export default function SettingsPage() {
 
   async function submitPassword(event: FormEvent) {
     event.preventDefault();
-    if (!pwCurrent.trim()) { setPwError(tr("msg-current-password-is-required")); return; }
     if (pwNext.length < 8) { setPwError(tr("msg-new-password-must-be-at-least-8-characters")); return; }
     if (pwNext !== pwConfirm) { setPwError(tr("msg-passwords-do-not-match")); return; }
     if (pwNext === pwCurrent) { setPwError(tr("msg-new-password-must-differ-from-the-current-password")); return; }

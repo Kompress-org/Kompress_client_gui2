@@ -295,13 +295,11 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), String> {
 }
 #[tauri::command]
 pub async fn change_password(state: State<'_, AppState>, current: String, replacement: String, confirmation: String) -> Result<(), String> {
-    let mut manager = state.connections.lock().await;
+    let manager = state.connections.lock().await;
     let session = manager.session.as_ref().ok_or("Sign in first")?;
     let mut auth = komp_app::auth::AuthClient::with_channel(session.channel.clone()).await.map_err(error)?;
     auth.change_password(&session.handle, current, replacement, confirmation).await.map_err(error)?;
-    let forgotten = session.forget().await.map_err(error);
-    clear(&state, &mut manager).await;
-    forgotten
+    Ok(())
 }
 #[tauri::command]
 pub async fn device_sessions(state: State<'_, AppState>, user_id: Option<String>) -> Result<Vec<DeviceSession>, String> {

@@ -59,7 +59,8 @@ describe("security policy and account lifecycle", () => {
         if (command === "connection_failure") return state.signedIn
           ? { state: "active", failure: null, requires_totp_setup: state.healthRequired ?? state.cachedRequired }
           : { state: "signed_out" };
-        if (command === "change_password" || command === "logout") { state.signedIn = false; return; }
+        if (command === "change_password") return;
+        if (command === "logout") { state.signedIn = false; return; }
         if (command === "connection_activity") return;
         if (command === "get_authorization") return { role: state.role, permissions: [] };
         if (command === "security_settings") return policy();
@@ -194,16 +195,16 @@ describe("security policy and account lifecycle", () => {
     expect(await browser.execute(() => (window as SecurityTestWindow).securityTest.profileRequests)).toBe(0);
   });
 
-  it("returns to sign-in after a password change", async () => {
+  it("stays signed in after setting a password", async () => {
     await browser.execute(() => { (window as SecurityTestWindow).securityTest.required = true; });
     await signIn();
     await $("summary").click();
     const fields = await $$("details input[type='password']");
-    await fields[0].setValue("test-password");
     await fields[1].setValue("new-test-password");
     await fields[2].setValue("new-test-password");
     await $('details button[type="submit"]').click();
-    await $("#login-identifier").waitForDisplayed();
+    await expect($("details [role='alert']")).toHaveText("Password changed");
+    await expect($("#login-identifier")).not.toBeDisplayed();
     await expect($("#totp-password")).not.toBeDisplayed();
   });
 

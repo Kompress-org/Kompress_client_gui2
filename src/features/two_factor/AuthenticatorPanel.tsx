@@ -86,7 +86,8 @@ export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onC
               setStatus({ ...status, recovery_codes_remaining: result.codes.length, can_replace_codes_from_recovery_session: false });
             })}>Recover backup codes</Button>
           </div>}
-          <p className="text-sm text-muted-foreground">These changes sign out other sessions. Replacing recovery codes invalidates the previous set.</p>
+          {settings?.totp_requirement === TotpRequirement.Required && <p className="text-sm text-muted-foreground">Your administrator requires an authenticator, so you cannot disable it.</p>}
+          <p className="text-sm text-muted-foreground">Replacing recovery codes or disabling your authenticator signs out other sessions. Replacing recovery codes invalidates the previous set.</p>
           <div className="flex flex-wrap gap-2">
             <Button disabled={busy || !code} onClick={() => void run(async () => {
               await twoFactor.verifyAction(code, kind); setStatus(await twoFactor.status()); setMessage("Verified for sensitive account actions for five minutes. Return to the action and try again.");
@@ -101,17 +102,8 @@ export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onC
         </> : <Button disabled={busy || !password || !status.setup_available} onClick={() => void run(async () => setSetup(await twoFactor.begin(password)))}>Set up authenticator</Button>}
       </div>}
       {settings && !setup && codes.length === 0 && <div className="max-w-lg space-y-3 border-t pt-4">
-        <h3 className="font-medium">Sign-in requirements</h3>
-        <p className="text-sm">These requirements apply to everyone. Keeping signed in renews access automatically, including after restarting the app.</p>
-        {!settings.can_edit && <p>Managed by your superadmin.</p>}
-        <p>Keep signed in: {settings.allow_persistent_sign_in ? "allowed" : "disabled"}. Authenticator: {settings.totp_requirement === TotpRequirement.Required ? "required" : "optional"}.</p>
-        <p>Sign in again after inactivity: {settings.idle_timeout_seconds === null ? "off" : `${settings.idle_timeout_seconds / 60} minutes`}. Require sign-in every: {settings.reauthenticate_after_seconds === null ? "off" : `${settings.reauthenticate_after_seconds / 3600} hours`}. Unused saved sign-ins expire after {settings.refresh_unused_seconds / 86400} days.</p>
-        <p className="text-sm">Choose Keep signed in on the sign-in screen when using your own device.</p>
-        {settings.can_edit && <Link className="block underline" to="/permissions?tab=sign-in">Open sign-in requirements</Link>}
+        {settings.can_edit && <Link className="block underline" to="/permissions?tab=sign-in">Manage sign-in requirements for everyone</Link>}
         <Link className="block underline" to="/settings?tab=security&section=devices">Manage signed-in devices</Link>
-        <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
-          await twoFactor.revokeOtherSessions(); setMessage("Your other sessions were signed out.");
-        })}>Sign out my other sessions</Button>
       </div>}
     </CardContent>
   </Card>;

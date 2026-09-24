@@ -8,9 +8,10 @@ import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/lib/tem
 import { translateError } from "@/i18n";
 import { connectionsApi as api, type DeviceSession } from "./api";
 import { confirmLeaveUnsavedChanges } from "@/lib/unsaved";
+import { twoFactor } from "@/features/two_factor/api";
 import { deviceSessionStatus } from "./workflow";
 
-type Confirmation = { kind: "all" } | { kind: "device"; session: DeviceSession };
+type Confirmation = { kind: "all" | "others" } | { kind: "device"; session: DeviceSession };
 
 export function DevicesPanel() {
   const [sessions, setSessions] = useState<DeviceSession[] | null>(null);
@@ -34,11 +35,12 @@ export function DevicesPanel() {
     if (!confirmation) return;
     const action = confirmation;
     await run(async () => {
-      if ((action.kind === "all" || action.session.current) && !await confirmLeaveUnsavedChanges()) return;
+      if ((action.kind === "all" || (action.kind === "device" && action.session.current)) && !await confirmLeaveUnsavedChanges()) return;
       if (action.kind === "all") await api.revokeAll();
+      else if (action.kind === "others") await twoFactor.revokeOtherSessions();
       else await api.revoke(action.session.id);
       setConfirmation(null);
-      if (action.kind === "all" || action.session.current) {
+      if (action.kind === "all" || (action.kind === "device" && action.session.current)) {
         window.location.hash = "#/login";
         window.location.reload();
       } else setSessions(await api.sessions());
@@ -50,6 +52,7 @@ export function DevicesPanel() {
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={busy} onClick={() => void run(async () => setSessions(await api.sessions()))}>Refresh devices</Button>
+        <Button variant="outline" disabled={busy || !sessions?.some((session) => !session.current && deviceSessionStatus(session) === "active")} onClick={() => { setError(""); setConfirmation({ kind: "others" }); }}>Sign out my other devices</Button>
         <Button variant="destructive" disabled={busy || !sessions?.some((session) => deviceSessionStatus(session) === "active")} onClick={() => { setError(""); setConfirmation({ kind: "all" }); }}>Sign out all my devices</Button>
       </div>
       {!sessions && !error && <p role="status">Loading devices…</p>}
@@ -64,8 +67,8 @@ export function DevicesPanel() {
           <TableCell><Button variant="outline" disabled={busy || deviceSessionStatus(session) !== "active"} onClick={() => { setError(""); setConfirmation({ kind: "device", session }); }}>Sign out</Button></TableCell>
         </TableRow>)}</TableBody>
       </Table>}
-      <ConfirmDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }} title={confirmation?.kind === "all" ? "Sign out all your devices?" : "Sign out this device?"}
-        description={confirmation?.kind === "all" ? "This includes this device. You will need to sign in again." : confirmation?.kind === "device" ? `End the sign-in on ${confirmation.session.device_label}?` : undefined}
+      <ConfirmDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }} title={confirmation?.kind === "all" ? "Sign out all your devices?" : confirmation?.kind === "others" ? "Sign out your other devices?" : "Sign out this device?"}
+        description={confirmation?.kind === "all" ? "This includes this device. You will need to sign in again." : confirmation?.kind === "others" ? "Your other devices will need to sign in again. This device stays signed in." : confirmation?.kind === "device" ? `End the sign-in on ${confirmation.session.device_label}?` : undefined}
         confirmLabel="Sign out" destructive busy={busy} onConfirm={() => void confirm()}>
         {error && <ErrorAlert>{error}</ErrorAlert>}
       </ConfirmDialog>

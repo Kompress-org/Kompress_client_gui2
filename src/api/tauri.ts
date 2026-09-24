@@ -67,10 +67,6 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
   try {
     const result = await tauriInvoke<T>(command, args);
     request.check();
-    if (command === "change_password") {
-      advanceGeneration();
-      requestAuthRecovery({ reason: "signed-out" });
-    }
     return result;
   } catch (error) {
     request.check();

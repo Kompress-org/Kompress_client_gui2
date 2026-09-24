@@ -20,7 +20,6 @@ export default function ChangePasswordPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!current.trim()) { setError(tr("msg-current-password-is-required")); return; }
     if (next.length < 8) { setError(tr("msg-new-password-must-be-at-least-8-characters")); return; }
     if (next !== confirm) { setError(tr("msg-passwords-do-not-match")); return; }
     if (next === current) { setError(tr("msg-new-password-must-differ-from-the-current-password")); return; }

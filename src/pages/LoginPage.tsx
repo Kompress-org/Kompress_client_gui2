@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTranslation } from "@/i18n";
 import { Check, CircleAlert, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { RefreshButton } from "@/components/layout/RefreshButton";
@@ -32,6 +33,7 @@ export default function LoginPage() {
   const [remember, setRemember] = useState(false);
   const [allowPersistent, setAllowPersistent] = useState(false);
   const [password, setPassword] = useState("");
+  const [loginMethod, setLoginMethod] = useState<"password" | "ssh">("password");
   const [secondFactor, setSecondFactor] = useState(false);
   const [code, setCode] = useState("");
   const [codeKind, setCodeKind] = useState<CodeKind>("authenticator");
@@ -216,7 +218,7 @@ export default function LoginPage() {
             </section>
 
             <div className="min-w-0 space-y-4">
-              <form id="login-form" onSubmit={onLogin} aria-busy={auth.busy} className="space-y-4" noValidate>
+              <form id="login-form" onSubmit={(event) => void onLogin(event, loginMethod)} aria-busy={auth.busy} className="space-y-4" noValidate>
                 {(error || conn.sessionError) && <ErrorAlert descriptionClassName="break-words leading-normal">{error || conn.sessionError}</ErrorAlert>}
                 <div className="min-w-0 space-y-2">
                   <Label htmlFor="login-identifier" className="h-auto whitespace-normal break-words leading-normal">{t("login-username-or-email")}</Label>
@@ -238,39 +240,49 @@ export default function LoginPage() {
                   />
                   {identifierError && <p id="login-identifier-error" role="alert" className="text-sm text-destructive">{t("login-error-identifier-required")}</p>}
                 </div>
-                <div className="min-w-0 space-y-2">
-                  <Label htmlFor="login-password" className="h-auto whitespace-normal break-words leading-normal">
-                    {t("login-password")}
-                    {" "}
-                    <span className="font-normal text-muted-foreground">{t("login-optional")}</span>
-                  </Label>
-                  <div className="relative">
-                    <Input
-                      id="login-password"
-                      name="password"
-                      className="min-h-11 pr-12"
-                      type={showPassword ? "text" : "password"}
-                      placeholder={t("login-password-placeholder")}
-                      value={password}
-                      onChange={(e) => { setPassword(e.target.value); setError(""); }}
-                      autoComplete="current-password"
-                      disabled={auth.busy}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="absolute right-0 top-0 h-full w-11 hover:bg-transparent"
-                      aria-label={t(showPassword ? "login-hide-password" : "login-show-password")}
-                      aria-controls="login-password"
-                      aria-pressed={showPassword}
-                      disabled={auth.busy}
-                      onClick={() => setShowPassword((value) => !value)}
-                    >
-                      {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                    </Button>
-                  </div>
-                </div>
+                <Tabs value={loginMethod} onValueChange={(value) => { if (value === "password" || value === "ssh") setLoginMethod(value); }} className="min-w-0 gap-4">
+                  <TabsList className="w-full">
+                    <TabsTrigger value="password" className="min-w-0 flex-1">{t("login-password")}</TabsTrigger>
+                    <TabsTrigger value="ssh" className="min-w-0 flex-1">SSH agent</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="password" forceMount hidden={loginMethod !== "password"} className="min-w-0 space-y-2">
+                    <Label htmlFor="login-password" className="h-auto whitespace-normal break-words leading-normal">
+                      {t("login-password")}
+                      {" "}
+                      <span className="font-normal text-muted-foreground">{t("login-optional")}</span>
+                    </Label>
+                    <div className="relative">
+                      <Input
+                        id="login-password"
+                        name="password"
+                        className="min-h-11 pr-12"
+                        type={showPassword ? "text" : "password"}
+                        placeholder={t("login-password-placeholder")}
+                        value={password}
+                        onChange={(e) => { setPassword(e.target.value); setError(""); }}
+                        autoComplete="current-password"
+                        disabled={auth.busy}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="absolute right-0 top-0 h-full w-11 hover:bg-transparent"
+                        aria-label={t(showPassword ? "login-hide-password" : "login-show-password")}
+                        aria-controls="login-password"
+                        aria-pressed={showPassword}
+                        disabled={auth.busy}
+                        onClick={() => setShowPassword((value) => !value)}
+                      >
+                        {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                      </Button>
+                    </div>
+                  </TabsContent>
+                  <TabsContent value="ssh" forceMount hidden={loginMethod !== "ssh"} className="min-w-0 space-y-3">
+                    <p className="text-sm text-muted-foreground">Choose a key previously registered to your account.</p>
+                    <AgentSelector id="ssh-login" value={sshSelection} onChange={setSshSelection} disabled={busy} />
+                  </TabsContent>
+                </Tabs>
                 <div className="space-y-2">
                   <Label htmlFor="login-device-name">Device name</Label>
                   <Input id="login-device-name" value={deviceLabel} maxLength={120} onChange={(e) => setDeviceLabel(e.target.value)} disabled={busy} />
@@ -279,19 +291,11 @@ export default function LoginPage() {
                   <Checkbox id="login-remember" checked={remember && allowPersistent} onCheckedChange={(checked) => rememberDevice(checked === true)} disabled={busy || !allowPersistent} />
                   <Label htmlFor="login-remember">Keep signed in on this device</Label>
                 </div>
-                <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={auth.busy || conn.busy}>
+                <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={auth.busy || conn.busy || (loginMethod === "ssh" && !sshSelection.fingerprint)}>
                   {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
-                  {auth.busy ? t("login-signing-in") : t("login-title")}
+                  {auth.busy ? t("login-signing-in") : loginMethod === "ssh" ? "Sign in with selected key" : t("login-title")}
                 </Button>
               </form>
-
-              <details className="space-y-3 rounded border p-3">
-                <summary>Sign in with an SSH agent</summary>
-                <p className="text-sm">Choose a key previously registered to your account. Enter your username above.</p>
-                <AgentSelector id="ssh-login" value={sshSelection} onChange={setSshSelection} disabled={busy} />
-                <Button type="button" disabled={auth.busy || conn.busy || !sshSelection.fingerprint}
-                  onClick={(e) => void onLogin(e, "ssh")}>Sign in with selected key</Button>
-              </details>
 
               <Separator />
               <div className="space-y-2">

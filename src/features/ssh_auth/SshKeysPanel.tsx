@@ -14,7 +14,6 @@ export function SshKeysPanel() {
   const [selection, setSelection] = useState<KeySelection>({ fingerprint: "", agent: { socket: null } });
   const [label, setLabel] = useState("");
   const [password, setPassword] = useState("");
-  const [target, setTarget] = useState("");
   const [keys, setKeys] = useState<RegisteredKey[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -27,7 +26,7 @@ export function SshKeysPanel() {
     try { await action(); } catch (error) { setError(translateError(error)); }
     finally { setPassword(""); pending.current = false; setBusy(false); }
   }
-  async function refresh() { setKeys(await sshAuth.list(target.trim())); setLoaded(true); }
+  async function refresh() { setKeys(await sshAuth.list()); setLoaded(true); }
   return <Card>
     <CardHeader><CardTitle>SSH-agent sign-in (optional)</CardTitle></CardHeader>
     <CardContent className="space-y-4">
@@ -42,12 +41,9 @@ export function SshKeysPanel() {
       <Button disabled={busy || !selection.fingerprint || !label.trim() || !password} onClick={() => void run(async () => {
         await sshAuth.register(selection.fingerprint, selection.agent, label.trim(), password);
         setLabel(""); setMessage("SSH key registered. You can now use it to sign in.");
-        if (!target.trim()) await refresh();
+        await refresh();
       })}>Register key for my account</Button>
       <div className="space-y-2 border-t pt-4">
-        <Label htmlFor="ssh-target">Account user ID (leave blank for your account)</Label>
-        <Input id="ssh-target" value={target} disabled={busy} onChange={(e) => { setTarget(e.target.value); setKeys([]); setLoaded(false); }} />
-        <p className="text-sm text-muted-foreground">Managing another account requires administrator permission.</p>
         <Button variant="outline" disabled={busy} onClick={() => void run(refresh)}>Show registered keys</Button>
         {loaded && !keys.length && <p>No registered keys.</p>}
         {keys.map((key) => <div key={key.id} className="space-y-2 rounded border p-3">
@@ -60,7 +56,7 @@ export function SshKeysPanel() {
               cancelLabel: "Cancel",
               destructive: true,
             })) return;
-            const ended = await sshAuth.remove(key.id, password, target.trim());
+            const ended = await sshAuth.remove(key.id, password);
             if (ended) {
               advanceGeneration();
               window.dispatchEvent(new CustomEvent(authRecoveryEvent, { detail: { reason: "unauthenticated", session: null } }));
