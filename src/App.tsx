@@ -67,7 +67,6 @@ const pageLoaders = {
   PrintPage: () => import("@/pages/PrintPage"),
   PermissionsPage: () => import("@/pages/PermissionsPage"),
   AdminPage: () => import("@/pages/AdminPage"),
-  PolicyPage: () => import("@/pages/PolicyPage"),
   DesignPage: () => import("@/pages/DesignPage"),
   BuilderPage: () => import("@/pages/BuilderPage"),
   LogicPage: () => import("@/pages/LogicPage"),
@@ -91,7 +90,6 @@ const HistoryPage = lazy(pageLoaders.HistoryPage);
 const PrintPage = lazy(pageLoaders.PrintPage);
 const PermissionsPage = lazy(pageLoaders.PermissionsPage);
 const AdminPage = lazy(pageLoaders.AdminPage);
-const PolicyPage = lazy(pageLoaders.PolicyPage);
 const DesignPage = lazy(pageLoaders.DesignPage);
 const BuilderPage = lazy(pageLoaders.BuilderPage);
 const LogicPage = lazy(pageLoaders.LogicPage);
@@ -452,7 +450,6 @@ export default function App() {
               )}
               <Suspense fallback={<PageLayout><LoadingStatus label={t("app-loading")} /></PageLayout>}>
               <Routes>
-                <Route path="/connections" element={<ConnectionsPage />} />
                 <Route path="/home" element={<Protected><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
                 <Route path="/table-settings/data-entry" element={<Protected><DataEntrySettingsPage /></Protected>} />
@@ -464,9 +461,8 @@ export default function App() {
                 <Route path="/documents" element={<Protected><DocumentsPage /></Protected>} />
                 <Route path="/history" element={<Protected><HistoryPage /></Protected>} />
                 <Route path="/print" element={<Protected><PrintPage /></Protected>} />
-                <Route path="/permissions" element={<Require check={canOpenPermissions}><PermissionsPage /></Require>} />
+                <Route path="/permissions" element={<Require check={(permissions) => auth.role === "superadmin" || canOpenPermissions(permissions)}><PermissionsPage /></Require>} />
                 <Route path="/admin" element={<Require check={canOpenAdmin}><AdminPage /></Require>} />
-                <Route path="/policy" element={auth.role === "superadmin" ? <PolicyPage /> : <Navigate to="/home" replace />} />
                 <Route path="/table-settings" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><DesignPage key="table" /></Require>} />
                 <Route path="/profile-settings" element={<Require check={(p) => canManage(p, STRUCT_PROFILE)}><DesignPage key="profile" scope="profile" /></Require>} />
                 <Route path="/create-table" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><BuilderPage /></Require>} />

@@ -2007,7 +2007,7 @@ settings-tab-appearance = Appearance
 
 settings-tab-record = Record
 
-settings-tab-connection = Connection
+settings-tab-connection = Connections
 
 settings-tab-language = Language
 
@@ -3954,5 +3954,5 @@ reports-original-scope = Original report scope
 reports-panel-view-period-independent = This panel is not affected by the temporary viewing period.
 reports-defined-period = Report-defined period
 
-nav-policy = Policy
+perm-sign-in-requirements = Sign-in requirements
 nav-security = Security

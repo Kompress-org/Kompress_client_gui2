@@ -108,17 +108,19 @@ describe("security policy and account lifecycle", () => {
     });
   });
 
-  it("puts superadmin policy in Management and personal security beside Account", async () => {
+  it("puts sign-in requirements inside Permissions and personal security beside Account", async () => {
     await signIn();
     await browser.waitUntil(async () => (await browser.getUrl()).endsWith("#/home"));
-    if (!await $('a[href="#/policy"]').isDisplayed()) await $("button*=Management").click();
-    await $('a[href="#/policy"]').waitForDisplayed();
-    await goTo("/policy");
+    if (!await $('a[href="#/permissions"]').isDisplayed()) await $("button*=Management").click();
+    await $('a[href="#/permissions"]').waitForDisplayed();
+    await goTo("/permissions");
+    await $("button=Sign-in requirements").waitForDisplayed();
+    await $("button=Sign-in requirements").click();
     await $("#policy-password").waitForDisplayed();
     await $("#security-idle").setValue("15");
     await $("#policy-password").setValue("test-password");
-    await $("button=Save application policy").click();
-    await expect($("[role='status']")).toHaveText("Application sign-in policy saved.");
+    await $("button=Save sign-in requirements").click();
+    await expect($("[role='status']")).toHaveText("Sign-in requirements saved.");
     expect(await browser.execute(() => (window as SecurityTestWindow).securityTest.lastPolicy)).toEqual(expect.objectContaining({
       current_password: "test-password", policy: expect.objectContaining({ idle_timeout_seconds: 900 }),
     }));
@@ -131,13 +133,13 @@ describe("security policy and account lifecycle", () => {
     await expect($("#policy-password")).not.toBeDisplayed();
   });
 
-  it("hides policy and rejects its route for an ordinary administrator", async () => {
+  it("hides sign-in requirements for an ordinary administrator", async () => {
     await browser.execute(() => { (window as SecurityTestWindow).securityTest.role = "admin"; });
     await signIn();
     await browser.waitUntil(async () => (await browser.getUrl()).endsWith("#/home"));
     await expect($('a[href="#/policy"]')).not.toBeDisplayed();
-    await goTo("/policy");
-    await browser.waitUntil(async () => (await browser.getUrl()).endsWith("#/home"));
+    await goTo("/permissions?tab=sign-in");
+    await expect($("button=Sign-in requirements")).not.toBeDisplayed();
     await expect($("#policy-password")).not.toBeDisplayed();
   });
 

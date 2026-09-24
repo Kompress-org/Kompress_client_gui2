@@ -3972,5 +3972,5 @@ reports-original-scope = Původní rozsah přehledu
 reports-panel-view-period-independent = Tento panel není ovlivněn dočasným obdobím zobrazení.
 reports-defined-period = Období definované přehledem
 
-nav-policy = Politika
+perm-sign-in-requirements = Požadavky na přihlášení
 nav-security = Zabezpečení

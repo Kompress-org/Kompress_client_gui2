@@ -19,7 +19,7 @@ import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/lib/tem
 import { translateError } from "@/i18n";
 import { connectionsApi as api, type Connection, type Registry } from "./api";
 
-export default function ConnectionsPage() {
+export default function ConnectionsPage({ embedded = false }: { embedded?: boolean }) {
   const authenticated = useAuth((s) => s.authenticated);
   const connection = useConnection();
   const nav = useNavigate();
@@ -79,9 +79,9 @@ export default function ConnectionsPage() {
 
   const page = <PageLayout>
     <PageHeaderRow>
-      <PageHeader title="Connections" description="Open a saved server, or add its address. Your company is selected after sign-in." />
+      {embedded ? <p className="text-sm text-muted-foreground">Manage saved servers and choose which one opens at startup.</p> : <PageHeader title="Connections" description="Open a saved server, or add its address. Your company is selected after sign-in." />}
       <div className="flex gap-2">
-        <Button variant="outline" disabled={disabled} onClick={async () => { if (await confirmUnsavedChanges(dirty)) nav(authenticated ? "/home" : "/login"); }}>Back</Button>
+        {!embedded && <Button variant="outline" disabled={disabled} onClick={async () => { if (await confirmUnsavedChanges(dirty)) nav(authenticated ? "/home" : "/login"); }}>Back</Button>}
         <Button disabled={disabled} onClick={() => void edit(null)}>Add server</Button>
       </div>
     </PageHeaderRow>

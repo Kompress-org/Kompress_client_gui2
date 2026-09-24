@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { twoFactor, TotpRequirement, type CodeKind, type FactorStatus, type SecuritySettings } from "@/features/two_factor/api";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { translate as tr, translateError } from "@/i18n";
 
-export default function PolicyPage() {
+export default function SignInRequirementsSection() {
   const [settings, setSettings] = useState<SecuritySettings | null>(null);
   const [status, setStatus] = useState<FactorStatus | null>(null);
   const [password, setPassword] = useState("");
@@ -33,15 +31,13 @@ export default function PolicyPage() {
     try { await action(); } catch (e) { setError(translateError(e)); }
     finally { setBusy(false); setPassword(""); setCode(""); }
   }
-  return <PageLayout>
-    <PageHeader title={tr("nav-policy")} description="Application sign-in requirements for everyone. Only the superadmin can change them." />
-    <Card>
-      <CardHeader><CardTitle>Sign-in policy</CardTitle><CardDescription>Users inherit these requirements. Persistent sign-in renews access automatically, including after restarting the app.</CardDescription></CardHeader>
+  return <Card>
+      <CardHeader><CardTitle>{tr("perm-sign-in-requirements")}</CardTitle><CardDescription>Users inherit these requirements. Persistent sign-in renews access automatically, including after restarting the app.</CardDescription></CardHeader>
       <CardContent className="max-w-xl space-y-4">
         {error && <ErrorAlert>{error}</ErrorAlert>}
         {message && <p role="status">{message}</p>}
-        {!settings && !error && <p>Loading policy…</p>}
-        {settings && !settings.can_edit && <p>Only the superadmin can change application policy.</p>}
+        {!settings && !error && <p>Loading sign-in requirements…</p>}
+        {settings && !settings.can_edit && <p>Only the superadmin can change sign-in requirements.</p>}
         {settings && status && <>
         <div className="flex items-center gap-2"><Checkbox id="security-persistent" checked={settings.allow_persistent_sign_in} disabled={busy || !settings.can_edit} onCheckedChange={v => setSettings({ ...settings, allow_persistent_sign_in: v === true })} /><Label htmlFor="security-persistent">Allow users to keep signed in</Label></div>
         <Label htmlFor="security-idle">Ask again after inactivity (minutes; blank disables)</Label>
@@ -65,11 +61,10 @@ export default function PolicyPage() {
           </>}
           <p className="text-sm">Confirm changes with your current password and, if enabled, a verification code. Changes apply to everyone, including existing sessions.</p>
           <Button disabled={busy || !password || (status.enabled && !code) || (settings.totp_requirement === TotpRequirement.Required && !status.enabled) || ![settings.idle_timeout_seconds, settings.reauthenticate_after_seconds, settings.refresh_unused_seconds].every(v => v === null || (Number.isInteger(v) && v > 0 && v <= 4294967295))} onClick={() => void run(async () => {
-            setSettings(await twoFactor.saveSettings(settings, password, code, kind)); setMessage("Application sign-in policy saved.");
-          })}>Save application policy</Button>
+            setSettings(await twoFactor.saveSettings(settings, password, code, kind)); setMessage("Sign-in requirements saved.");
+          })}>Save sign-in requirements</Button>
         </>}
         </>}
       </CardContent>
-    </Card>
-  </PageLayout>;
+    </Card>;
 }

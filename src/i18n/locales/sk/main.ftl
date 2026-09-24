@@ -2023,7 +2023,7 @@ settings-tab-appearance = Vzhľad
 
 settings-tab-record = Záznam
 
-settings-tab-connection = Pripojenie
+settings-tab-connection = Pripojenia
 
 settings-tab-language = Jazyk
 
@@ -3970,5 +3970,5 @@ reports-original-scope = Pôvodný rozsah prehľadu
 reports-panel-view-period-independent = Tento panel nie je ovplyvnený dočasným obdobím zobrazenia.
 reports-defined-period = Obdobie definované prehľadom
 
-nav-policy = Politika
+perm-sign-in-requirements = Požiadavky na prihlásenie
 nav-security = Zabezpečenie

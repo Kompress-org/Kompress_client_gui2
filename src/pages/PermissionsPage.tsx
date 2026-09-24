@@ -1,3 +1,6 @@
+import { useSearchParams } from "react-router-dom";
+import { useAuth } from "@/stores/app";
+import SignInRequirementsSection from "@/features/two_factor/SignInRequirementsSection";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -98,9 +101,15 @@ function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
 }
 
 export default function PermissionsPage() {
-  type PermissionsTab = "roles" | "users" | "grants";
+  type PermissionsTab = "roles" | "users" | "grants" | "sign-in";
   const confirm = useConfirm();
-  const [tab, setTab] = useState<PermissionsTab>("roles");
+  const isSuperadmin = useAuth((state) => state.role === "superadmin");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const tab: PermissionsTab = requestedTab === "users" || requestedTab === "grants" || (requestedTab === "sign-in" && isSuperadmin) ? requestedTab : "roles";
+  function setTab(value: PermissionsTab) {
+    setSearchParams((current) => { const next = new URLSearchParams(current); next.set("tab", value); return next; });
+  }
   const [roles, setRoles] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [userRoleDrafts, setUserRoleDrafts] = useState<Record<string, string>>({});
@@ -426,15 +435,18 @@ export default function PermissionsPage() {
         onSwitch={(value) => {
           setTab(value);
           if (value === "grants" && selectedGrantsRole) loadGrants(selectedGrantsRole);
-          if (value !== "grants") loadPermissions();
+          if (value === "roles" || value === "users") loadPermissions();
         }}
         label={tr("nav-permissions")}
         sections={[
           { value: "roles", label: tr("perm-tab-roles"), hidden: !canManageRoles },
           { value: "users", label: tr("users-heading"), hidden: !canManageUsers },
+          { value: "sign-in", label: tr("perm-sign-in-requirements"), hidden: !isSuperadmin },
           { value: "grants", label: tr("gui-grants"), hidden: !canManageRoles },
         ]}
       >
+
+        {isSuperadmin && <TabsContent value="sign-in"><SignInRequirementsSection /></TabsContent>}
 
         <TabsContent value="roles" className="space-y-4">
           <Card>

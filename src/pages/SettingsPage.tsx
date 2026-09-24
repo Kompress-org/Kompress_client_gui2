@@ -1,5 +1,6 @@
 import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
 import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
+import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
 import { DevicesPanel } from "@/features/connection_management/DevicesPanel";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
@@ -678,17 +679,8 @@ export default function SettingsPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="connection" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>{conn.active?.name ?? "Server"}</CardTitle>
-              <CardDescription>Manage saved servers and choose which one opens at startup.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="break-all text-sm text-muted-foreground">{conn.endpoint}</p>
-              <Button variant="outline" onClick={() => nav("/connections")}>Manage connections</Button>
-            </CardContent>
-          </Card>
+        <TabsContent value="connection" forceMount hidden={activeTab !== "connection"} className="space-y-4">
+          <ConnectionsPage embedded />
         </TabsContent>
 
         <TabsContent value="language" className="space-y-4">
