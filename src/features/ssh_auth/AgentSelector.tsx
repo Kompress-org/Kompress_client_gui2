@@ -1,39 +1,50 @@
 import { useRef, useState } from "react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { translateError } from "@/i18n";
-import { sshAuth, type AgentKey, type AgentOptions } from "./api";
+import { sshAuth, type AgentKeys, type AgentOptions } from "./api";
 
 export type KeySelection = { fingerprint: string; agent: AgentOptions };
 export function AgentSelector({ value, onChange, disabled = false, id }: {
   value: KeySelection; onChange: (value: KeySelection) => void; disabled?: boolean; id: string;
 }) {
-  const [keys, setKeys] = useState<AgentKey[]>([]);
+  const [loaded, setLoaded] = useState<{ requestedSocket: string | null; result: AgentKeys } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef(false);
+  const result = loaded && loaded.requestedSocket === (value.agent.socket || null) ? loaded.result : null;
+  const keys = result?.keys ?? [];
   async function load() {
     if (pending.current) return;
-    pending.current = true; setBusy(true); setError("");
+    pending.current = true; setBusy(true); setError(""); setLoaded(null);
     onChange({ ...value, fingerprint: "" });
     try {
       const found = await sshAuth.agentKeys(value.agent);
-      setKeys(found);
-      if (!found.length) setError("No supported keys available. Unlock your agent and load an Ed25519, ECDSA (P-256/P-384/P-521), or RSA key (3072–8192 bits).");
-    } catch (error) { setKeys([]); setError(translateError(error)); }
+      setLoaded({ requestedSocket: value.agent.socket || null, result: found });
+      if (!found.keys.length) setError("No supported keys available. Unlock your agent and load an Ed25519, ECDSA (P-256/P-384/P-521), or RSA key (3072–8192 bits).");
+    } catch (error) { setLoaded(null); setError(translateError(error)); }
     finally { pending.current = false; setBusy(false); }
   }
   return <div className="space-y-2">
-    <p className="text-sm text-muted-foreground">Click Load agent keys to find keys in your system SSH agent. Unlock or add a key there if none appears.</p>
+    <p className="text-sm text-muted-foreground">Click Load agent keys to check your SSH agent connection and find keys. Unlock or add a key there if none appears.</p>
+    {result && <div id={`${id}-agent-status`} role="status" className="flex items-start gap-2 text-sm">
+      <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success-text" />
+      <div className="min-w-0 space-y-1">
+        <p className="text-success-text">{value.agent.socket ? "SSH agent connected" : "SSH agent detected automatically"}</p>
+        <p id={`${id}-detected-socket`} className="break-all font-mono text-muted-foreground">{result.socket}</p>
+      </div>
+    </div>}
     <details className="rounded border p-3">
       <summary className="cursor-pointer text-sm">Use a different SSH agent (advanced)</summary>
       <div className="space-y-2 pt-3">
         <Label htmlFor={`${id}-socket`}>Agent socket path or named pipe</Label>
         <Input id={`${id}-socket`} value={value.agent.socket ?? ""} disabled={disabled || busy}
-          placeholder="Path to another SSH agent" onChange={(e) => { setKeys([]); setError(""); onChange({ fingerprint: "", agent: { socket: e.target.value || null } }); }} />
-        <p className="text-sm text-muted-foreground">Only enter a path if your key is in another agent.</p>
+          placeholder={result?.socket ?? "Path to another SSH agent"} aria-describedby={`${id}-socket-help`}
+          onChange={(e) => { setLoaded(null); setError(""); onChange({ fingerprint: "", agent: { socket: e.target.value || null } }); }} />
+        <p id={`${id}-socket-help`} className="text-sm text-muted-foreground">Leave blank to use your system SSH agent. Enter a path to use another agent, then click Load agent keys to check it.</p>
       </div>
     </details>
     <Button type="button" variant="outline" disabled={disabled || busy} onClick={() => void load()}>{busy ? "Loading keys…" : "Load agent keys"}</Button>

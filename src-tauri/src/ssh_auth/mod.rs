@@ -1,11 +1,11 @@
 use tauri::State;
-use komp_app::{ssh_auth::{self, AgentKey, AgentOptions}, connection_management::runtime::VerifiedConnection};
+use komp_app::{ssh_auth::{self, AgentKeys, AgentOptions}, connection_management::runtime::VerifiedConnection};
 use common::proto::komp_ac::{connection_management::ClientKind, ssh_auth::KeyInfo};
 use crate::{state::AppState, connection_management::{self as connections, LoginReply}};
 fn error(e: anyhow::Error) -> String { crate::commands::command_error(e) }
 
 #[tauri::command]
-pub async fn ssh_agent_keys(agent: AgentOptions) -> Result<Vec<AgentKey>, String> {
+pub async fn ssh_agent_keys(agent: AgentOptions) -> Result<AgentKeys, String> {
     ssh_auth::agent::keys(&agent).await.map_err(error)
 }
 #[tauri::command]
