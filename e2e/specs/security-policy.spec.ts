@@ -44,6 +44,7 @@ describe("security policy and account lifecycle", () => {
           id: "security-server", name: "Security test", endpoint: "https://security.example",
           server_id: null, last_connected_at: null, remembered_username: null, managed: false,
         } };
+        if (command === "test_saved_connection") return;
         if (command === "device_sessions") return [];
         if (command === "connections") return { connections: [], default_connection: null, startup: "ask" };
         if (command === "login" || command === "register") {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createConnectionOpener, deviceSessionStatus, openSavedConnection, switchSavedConnection } from "./workflow.ts";
+import { createReachabilityCheck, createConnectionOpener, deviceSessionStatus, openSavedConnection, switchSavedConnection } from "./workflow.ts";
 import { beginRequest, isSwitching, currentGeneration } from "./context.ts";
 import type { Connection, ConnectReply } from "./api.ts";
 import type { AuthSession } from "../../api/tauri.ts";
@@ -166,4 +166,38 @@ test("successful switching waits for old writes before selecting, discarding and
   assert.equal(await switching, true);
   assert.deepEqual(calls, ["check", "confirm", "select", "discard", "reload"]);
   assert.equal(isSwitching(), true);
+});
+
+test("reachability changes from offline to ready after a fresh successful probe", async () => {
+  let offline = true;
+  const reports: unknown[] = [];
+  const check = createReachabilityCheck({
+    probe: async () => { if (offline) throw new Error("Server stopped"); },
+    isCurrent: () => true,
+    report: (error) => reports.push(error),
+  });
+  await check();
+  assert.match(String(reports[0]), /Server stopped/);
+  offline = false;
+  await check();
+  assert.equal(reports[1], null);
+});
+
+test("reachability checks do not overlap or publish after leaving the connection", async () => {
+  let current = true;
+  let calls = 0;
+  let release!: () => void;
+  const reports: unknown[] = [];
+  const check = createReachabilityCheck({
+    probe: () => { calls++; return new Promise<void>(resolve => { release = resolve; }); },
+    isCurrent: () => current,
+    report: (error) => reports.push(error),
+  });
+  const pending = check();
+  await check();
+  assert.equal(calls, 1);
+  current = false;
+  release();
+  await pending;
+  assert.deepEqual(reports, []);
 });

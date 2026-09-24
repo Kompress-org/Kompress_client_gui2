@@ -1,6 +1,7 @@
 import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { initials } from "@/lib/utils";
 import { useAuth, useWorkspace } from "@/stores/app";
+import { ActiveConnection } from "@/features/connection_management/ActiveConnection";
 import { api } from "@/api/tauri";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -234,7 +235,7 @@ export function Sidebar() {
                   <ChevronsUpDown className="ml-auto size-4" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="end" sideOffset={4} className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg">
+              <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="end" sideOffset={4} className="w-max min-w-56 max-w-[calc(100vw-2rem)] rounded-lg">
                 <DropdownMenuLabel className="p-0 font-normal">
                   <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                     <Avatar className="size-8 shrink-0 rounded-lg">
@@ -257,6 +258,18 @@ export function Sidebar() {
                 >
                   <Settings />
                   {t("nav-settings")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="gap-1.5 text-xs"
+                  onClick={async () => {
+                    if (location.pathname !== "/settings" || location.search !== "?tab=connection") {
+                      if (!await confirmDiscardUnsavedChanges()) return;
+                      nav("/settings?tab=connection");
+                    }
+                    onClose();
+                  }}
+                >
+                  <ActiveConnection />
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

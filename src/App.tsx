@@ -1,6 +1,5 @@
 import ChangePasswordPage from "@/pages/ChangePasswordPage";
 import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
-import { ActiveConnection } from "@/features/connection_management/ActiveConnection";
 import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
 import { invoke as connectionInvoke } from "@tauri-apps/api/core";
 import { currentGeneration, isCurrentGeneration, isSwitching, isSwitchCommitted } from "@/features/connection_management/context";
@@ -410,7 +409,6 @@ export default function App() {
       >
         <Sidebar />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <ActiveConnection />
           <Collapsible open={!topBarHidden} onOpenChange={(open) => setTopBarHidden(!open)} className="relative shrink-0 bg-background">
             <CollapsibleContent forceMount className="data-[state=closed]:hidden">
               <div data-slot="topbar" className="mx-auto flex h-14 w-full min-w-0 max-w-none items-center gap-2 border-b py-0 pr-14 pl-4 sm:pr-16 sm:pl-6">

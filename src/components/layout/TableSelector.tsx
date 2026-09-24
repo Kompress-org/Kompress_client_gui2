@@ -67,10 +67,10 @@ export function TableSelector() {
       }
     }}
   >
-    <SelectTrigger size="sm" className="w-28 min-w-0 sm:w-40 [&_[data-slot=select-value]]:min-w-0" aria-label={t("td-choose-table")} title={selected?.name ?? t("gui-no-table-selected")}>
+    <SelectTrigger size="sm" className="w-max min-w-0 max-w-[min(16rem,20vw)] shrink [&_[data-slot=select-value]]:truncate" aria-label={t("td-choose-table")} title={selected?.name ?? t("gui-no-table-selected")}>
       <SelectValue />
     </SelectTrigger>
-    <SelectContent position="popper" align="end">
+    <SelectContent position="popper" align="end" className="max-w-[calc(100vw-2rem)]">
       <SelectItem value="none">{t("gui-no-table-selected")}</SelectItem>
       {options.map((table) => <SelectItem key={table.value} value={table.value}>{table.name}</SelectItem>)}
     </SelectContent>

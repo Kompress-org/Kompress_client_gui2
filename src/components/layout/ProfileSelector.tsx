@@ -54,13 +54,13 @@ export function ProfileSelector() {
     >
       <SelectTrigger
         size="sm"
-        className="w-28 min-w-0 sm:w-40 [&_[data-slot=select-value]]:min-w-0"
+        className="w-max min-w-0 max-w-[min(16rem,20vw)] shrink [&_[data-slot=select-value]]:truncate"
         aria-label={t("analytics-profile")}
         title={selectedProfile || t("gui-choose-profile")}
       >
         <SelectValue placeholder={t("gui-choose-profile")} />
       </SelectTrigger>
-      <SelectContent position="popper" align="end">
+      <SelectContent position="popper" align="end" className="max-w-[calc(100vw-2rem)]">
         {options.map((profile) => (
           <SelectItem key={profile} value={profile}>
             {profile === sharedProfile ? t("admin-global-label") : profile}

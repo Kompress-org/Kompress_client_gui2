@@ -5,7 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, type AuthSession } from "@/api/tauri";
 import { connectionsApi } from "@/features/connection_management/api";
-import { openSavedConnection } from "@/features/connection_management/workflow";
+import { createReachabilityCheck, openSavedConnection } from "@/features/connection_management/workflow";
 import { twoFactor, type CodeKind } from "@/features/two_factor/api";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,8 @@ export default function LoginPage() {
   const [identifierError, setIdentifierError] = useState(false);
   const identifierRef = useRef<HTMLInputElement>(null);
   const requestInFlight = useRef(false);
-  const connectionBusy = conn.busy || conn.status === "connecting";
+  const [checkingServer, setCheckingServer] = useState(true);
+  const connectionBusy = checkingServer || conn.busy || conn.status === "connecting";
   const connectionReady = conn.status === "ready" && !connectionBusy;
   const busy = auth.busy || connectionBusy;
   const requestedReturnTo = (location.state as { returnTo?: unknown } | null)?.returnTo;
@@ -61,6 +62,27 @@ export default function LoginPage() {
     return () => { active = false; };
   }, [connectionReady, conn.endpoint]);
 
+  useEffect(() => {
+    const id = conn.active?.id;
+    if (!id || conn.busy) { setCheckingServer(false); return; }
+    let active = true;
+    setCheckingServer(true);
+    const check = createReachabilityCheck({
+      probe: () => connectionsApi.test(id),
+      isCurrent: () => active && !useAuth.getState().authenticated && !useAuth.getState().busy
+        && !useConnection.getState().busy && useConnection.getState().active?.id === id,
+      report: (failure) => {
+        setCheckingServer(false);
+        useConnection.getState().setStatus(failure === null ? "ready" : "error", failure === null ? "" : translateError(failure));
+      },
+    });
+    void check();
+    const interval = window.setInterval(() => void check(), 15_000);
+    const focus = () => { void check(); };
+    window.addEventListener("focus", focus);
+    return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", focus); };
+  }, [conn.active?.id, conn.busy]);
+
   function rememberDevice(checked: boolean) {
     setRemember(checked);
     try { localStorage.setItem(`security:remember:${conn.endpoint}:${username.trim()}`, checked ? "yes" : "no"); } catch {}
@@ -68,7 +90,7 @@ export default function LoginPage() {
 
   async function onLogin(e: React.FormEvent, method: "password" | "ssh" = "password") {
     e.preventDefault();
-    if (requestInFlight.current || busy || !connectionReady) return;
+    if (requestInFlight.current || auth.busy || conn.busy) return;
     if (!username.trim()) {
       setIdentifierError(true);
       identifierRef.current?.focus();
@@ -78,9 +100,20 @@ export default function LoginPage() {
     setIdentifierError(false);
     auth.setBusy(true); setError(""); conn.setSessionError("");
     try {
+      await openSavedConnection({
+        connect: connectionsApi.connect,
+        view: useConnection.getState(),
+        acceptSession: finishLogin,
+        choose: () => nav("/connections"),
+        formatError: translateError,
+      });
+      setCheckingServer(false);
+      if (useAuth.getState().authenticated || useConnection.getState().status !== "ready") return;
+      const policy = await twoFactor.settings();
+      setAllowPersistent(policy.allow_persistent_sign_in);
       const res = method === "ssh"
-        ? await sshAuth.login(username.trim(), sshSelection.fingerprint, sshSelection.agent, remember && allowPersistent, deviceLabel)
-        : await api.login(username.trim(), password || "", remember && allowPersistent, deviceLabel);
+        ? await sshAuth.login(username.trim(), sshSelection.fingerprint, sshSelection.agent, remember && policy.allow_persistent_sign_in, deviceLabel)
+        : await api.login(username.trim(), password || "", remember && policy.allow_persistent_sign_in, deviceLabel);
       setPassword("");
       if (res.kind === "second_factor") { setSecondFactor(true); setCode(""); return; }
       await finishLogin(res.session);
@@ -132,7 +165,7 @@ export default function LoginPage() {
 
   const connectionLabel = connectionBusy ? "Checking server…"
     : connectionReady ? "Server ready"
-    : conn.error ? null : "Choose a server";
+    : conn.error ? "Server unavailable" : "Choose a server";
 
   if (secondFactor) return <div className="mx-auto max-w-md p-6">
     <Card><CardHeader><CardTitle>Verify sign-in</CardTitle><CardDescription>Enter a code from your authenticator app, or use a recovery code.</CardDescription></CardHeader>
@@ -246,7 +279,7 @@ export default function LoginPage() {
                   <Checkbox id="login-remember" checked={remember && allowPersistent} onCheckedChange={(checked) => rememberDevice(checked === true)} disabled={busy || !allowPersistent} />
                   <Label htmlFor="login-remember">Keep signed in on this device</Label>
                 </div>
-                <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={busy || !connectionReady}>
+                <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={auth.busy || conn.busy}>
                   {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                   {auth.busy ? t("login-signing-in") : t("login-title")}
                 </Button>
@@ -256,7 +289,7 @@ export default function LoginPage() {
                 <summary>Sign in with an SSH agent</summary>
                 <p className="text-sm">Choose a key previously registered to your account. Enter your username above.</p>
                 <AgentSelector id="ssh-login" value={sshSelection} onChange={setSshSelection} disabled={busy} />
-                <Button type="button" disabled={busy || !connectionReady || !sshSelection.fingerprint}
+                <Button type="button" disabled={auth.busy || conn.busy || !sshSelection.fingerprint}
                   onClick={(e) => void onLogin(e, "ssh")}>Sign in with selected key</Button>
               </details>
 

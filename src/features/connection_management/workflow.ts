@@ -77,3 +77,21 @@ export async function switchSavedConnection(options: {
     return true;
   } catch (error) { if (!selected) finish(); throw error; }
 }
+
+export function createReachabilityCheck(options: {
+  probe: () => Promise<void>;
+  isCurrent: () => boolean;
+  report: (error: unknown | null) => void;
+}) {
+  let pending = false;
+  return async () => {
+    if (pending || !options.isCurrent()) return;
+    pending = true;
+    try {
+      await options.probe();
+      if (options.isCurrent()) options.report(null);
+    } catch (error) {
+      if (options.isCurrent()) options.report(error);
+    } finally { pending = false; }
+  };
+}
