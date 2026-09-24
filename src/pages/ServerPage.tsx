@@ -37,6 +37,7 @@ type Health = {
   ecb_healthy: boolean;
   ecb_status: string;
   backup_healthy: boolean;
+  pgbackrest_enabled: boolean;
   backup_output: string;
   dump_directory: string;
   dump_directory_exists: boolean;
@@ -194,6 +195,7 @@ export default function ServerPage() {
   const pollTimer = useRef<number | null>(null);
 
   async function loadHealth() {
+    setLoading(true);
     setError("");
     try {
       setHealth(await api.getServerHealth());
@@ -452,7 +454,9 @@ export default function ServerPage() {
               </div>
               <div className="rounded-md border p-3">
                 <div className="mb-2 text-sm font-medium">{tr("server-pgbackrest")}</div>
-                <HealthBadge healthy={health?.backup_healthy} />
+                {health && !health.pgbackrest_enabled
+                  ? <Badge variant="secondary">{tr("server-pgbackrest-disabled")}</Badge>
+                  : <HealthBadge healthy={health?.backup_healthy} />}
               </div>
             </CardContent>
             {searchDetailsOpen && (
@@ -608,30 +612,33 @@ export default function ServerPage() {
                   {tr("server-pgbackrest-operations")}
                 </CardTitle>
                 <CardDescription>{tr("server-pgbackrest-description")}</CardDescription>
+                {health && !health.pgbackrest_enabled && (
+                  <CardDescription>{tr("server-pgbackrest-disabled-description")}</CardDescription>
+                )}
               </CardHeader>
               <CardContent className="flex flex-wrap gap-2">
                 <Button
-                  disabled={busy || restoreBusy}
+                  disabled={loading || !health?.pgbackrest_enabled || busy || restoreBusy}
                   onClick={() => void start(() => api.startBackup("full"), tr("server-confirm-full"))}
                 >
                   {tr("server-full-backup")}
                 </Button>
                 <Button
-                  disabled={busy || restoreBusy}
+                  disabled={loading || !health?.pgbackrest_enabled || busy || restoreBusy}
                   variant="outline"
                   onClick={() => void start(() => api.startBackup("diff"), tr("server-confirm-diff"))}
                 >
                   {tr("server-diff-backup")}
                 </Button>
                 <Button
-                  disabled={busy || restoreBusy}
+                  disabled={loading || !health?.pgbackrest_enabled || busy || restoreBusy}
                   variant="outline"
                   onClick={() => void start(() => api.startBackup("incr"), tr("server-confirm-incr"))}
                 >
                   {tr("server-incr-backup")}
                 </Button>
                 <Button
-                  disabled={busy || restoreBusy}
+                  disabled={loading || !health?.pgbackrest_enabled || busy || restoreBusy}
                   variant="secondary"
                   onClick={() => void start(api.startBackupCheck, tr("server-confirm-check"))}
                 >
@@ -640,7 +647,7 @@ export default function ServerPage() {
               </CardContent>
             </Card>
             {operation && operation.kind !== 3 && <OperationCard operation={operation} />}
-            {health?.backup_output && (
+            {health?.pgbackrest_enabled && health.backup_output && (
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">pgBackRest info</CardTitle>

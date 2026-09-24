@@ -190,8 +190,8 @@ export default function LoginPage() {
 
   return (
     <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
-      <div className="mx-auto flex min-h-full w-full max-w-4xl items-center p-4 sm:p-6">
-        <Card className="my-auto w-full min-w-0 gap-6 py-6">
+      <div className="mx-auto flex min-h-full w-full max-w-4xl items-start p-4 sm:p-6">
+        <Card className="w-full min-w-0 gap-6 py-6">
           <CardHeader className="min-w-0 gap-2 px-6">
             <div className="break-words text-sm font-medium text-muted-foreground">{tr("gui-komp-ac")}</div>
             <CardTitle className="break-words text-2xl leading-tight">{t("login-welcome")}</CardTitle>

@@ -26,9 +26,16 @@ export function AgentSelector({ value, onChange, disabled = false, id }: {
     finally { pending.current = false; setBusy(false); }
   }
   return <div className="space-y-2">
-    <Label htmlFor={`${id}-socket`}>SSH agent socket or named pipe (optional)</Label>
-    <Input id={`${id}-socket`} value={value.agent.socket ?? ""} disabled={disabled || busy}
-      placeholder="Use system SSH agent" onChange={(e) => { setKeys([]); setError(""); onChange({ fingerprint: "", agent: { socket: e.target.value || null } }); }} />
+    <p className="text-sm text-muted-foreground">Click Load agent keys to find keys in your system SSH agent. Unlock or add a key there if none appears.</p>
+    <details className="rounded border p-3">
+      <summary className="cursor-pointer text-sm">Use a different SSH agent (advanced)</summary>
+      <div className="space-y-2 pt-3">
+        <Label htmlFor={`${id}-socket`}>Agent socket path or named pipe</Label>
+        <Input id={`${id}-socket`} value={value.agent.socket ?? ""} disabled={disabled || busy}
+          placeholder="Path to another SSH agent" onChange={(e) => { setKeys([]); setError(""); onChange({ fingerprint: "", agent: { socket: e.target.value || null } }); }} />
+        <p className="text-sm text-muted-foreground">Only enter a path if your key is in another agent.</p>
+      </div>
+    </details>
     <Button type="button" variant="outline" disabled={disabled || busy} onClick={() => void load()}>{busy ? "Loading keys…" : "Load agent keys"}</Button>
     <Label htmlFor={`${id}-key`}>SSH key</Label>
     <Select value={value.fingerprint} onValueChange={(fingerprint) => onChange({ ...value, fingerprint })} disabled={disabled || busy || !keys.length}>
