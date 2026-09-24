@@ -45,6 +45,7 @@ describe("security policy and account lifecycle", () => {
           server_id: null, last_connected_at: null, remembered_username: null, managed: false,
         } };
         if (command === "device_sessions") return [];
+        if (command === "connections") return { connections: [], default_connection: null, startup: "ask" };
         if (command === "login" || command === "register") {
           state.signedIn = true;
           state.cachedRequired = state.required && !state.enabled;
@@ -128,7 +129,16 @@ describe("security policy and account lifecycle", () => {
     await $("button=Account").waitForDisplayed();
     await expect($("#totp-password")).not.toBeDisplayed();
     await $("button=Security").click();
+    await expect($("#totp-password")).not.toBeDisplayed();
+    await $("button=Authenticator").click();
     await $("#totp-password").waitForDisplayed();
+    await $("#totp-password").setValue("draft-password");
+    await $("button=Account").click();
+    await goTo("/settings?tab=security&section=authenticator");
+    await expect($("#totp-password")).toHaveValue("draft-password");
+    await $("a=Manage signed-in devices").click();
+    await expect($("#totp-password")).not.toBeDisplayed();
+    await $("button=Refresh devices").waitForDisplayed();
     await expect($("#security-idle")).not.toBeDisplayed();
     await expect($("#policy-password")).not.toBeDisplayed();
   });

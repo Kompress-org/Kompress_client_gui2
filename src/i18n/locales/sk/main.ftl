@@ -2024,6 +2024,9 @@ settings-tab-appearance = Vzhľad
 settings-tab-record = Záznam
 
 settings-tab-connection = Pripojenia
+settings-security-devices = Zariadenia
+settings-security-authenticator = Autentifikátor
+settings-security-ssh = SSH kľúče
 
 settings-tab-language = Jazyk
 

@@ -7,6 +7,7 @@ import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { formatLocalDateTime, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { translateError } from "@/i18n";
 import { connectionsApi as api, type DeviceSession } from "./api";
+import { confirmLeaveUnsavedChanges } from "@/lib/unsaved";
 import { deviceSessionStatus } from "./workflow";
 
 type Confirmation = { kind: "all" } | { kind: "device"; session: DeviceSession };
@@ -33,6 +34,7 @@ export function DevicesPanel() {
     if (!confirmation) return;
     const action = confirmation;
     await run(async () => {
+      if ((action.kind === "all" || action.session.current) && !await confirmLeaveUnsavedChanges()) return;
       if (action.kind === "all") await api.revokeAll();
       else await api.revoke(action.session.id);
       setConfirmation(null);
@@ -48,7 +50,7 @@ export function DevicesPanel() {
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={busy} onClick={() => void run(async () => setSessions(await api.sessions()))}>Refresh devices</Button>
-        <Button variant="destructive" disabled={busy || !sessions} onClick={() => { setError(""); setConfirmation({ kind: "all" }); }}>Sign out all my devices</Button>
+        <Button variant="destructive" disabled={busy || !sessions?.some((session) => deviceSessionStatus(session) === "active")} onClick={() => { setError(""); setConfirmation({ kind: "all" }); }}>Sign out all my devices</Button>
       </div>
       {!sessions && !error && <p role="status">Loading devices…</p>}
       {sessions?.length === 0 && <p className="text-sm text-muted-foreground">No signed-in devices.</p>}

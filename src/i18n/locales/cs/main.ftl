@@ -2026,6 +2026,9 @@ settings-tab-appearance = Vzhled
 settings-tab-record = Záznam
 
 settings-tab-connection = Připojení
+settings-security-devices = Zařízení
+settings-security-authenticator = Autentizátor
+settings-security-ssh = SSH klíče
 
 settings-tab-language = Jazyk
 

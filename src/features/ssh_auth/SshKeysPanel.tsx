@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { authRecoveryEvent } from "@/api/tauri";
+import { requestConfirm } from "@/lib/confirmService";
 import { advanceGeneration } from "@/features/connection_management/context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,6 +53,13 @@ export function SshKeysPanel() {
         {keys.map((key) => <div key={key.id} className="space-y-2 rounded border p-3">
           <p>{key.label}</p><p className="break-all font-mono text-sm">{key.fingerprint}</p>
           <Button variant="destructive" disabled={busy || !password} onClick={() => void run(async () => {
+            if (!await requestConfirm({
+              title: `Remove ${key.label}?`,
+              description: "This key will no longer work for sign-in. Sessions using it will be signed out, including this session if you used this key.",
+              confirmLabel: "Remove key and sign out sessions",
+              cancelLabel: "Cancel",
+              destructive: true,
+            })) return;
             const ended = await sshAuth.remove(key.id, password, target.trim());
             if (ended) {
               advanceGeneration();

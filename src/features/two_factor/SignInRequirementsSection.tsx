@@ -51,7 +51,7 @@ export default function SignInRequirementsSection() {
           onChange={e => setSettings({ ...settings, refresh_unused_seconds: Number(e.target.value) * 86400 })} />
         <div className="flex items-center gap-2"><Checkbox id="security-totp" checked={settings.totp_requirement === TotpRequirement.Required} disabled={busy || !settings.can_edit} onCheckedChange={v => setSettings({ ...settings, totp_requirement: v === true ? TotpRequirement.Required : TotpRequirement.Optional })} /><Label htmlFor="security-totp">Require an authenticator for everyone</Label></div>
         {settings.can_edit && <>
-          {!status.enabled && <p>Set up your own authenticator in <Link className="underline" to="/settings?tab=security">Security settings</Link> before requiring it for everyone.</p>}
+          {!status.enabled && <p>Set up your own authenticator in <Link className="underline" to="/settings?tab=security&section=authenticator">Security settings</Link> before requiring it for everyone.</p>}
           <Label htmlFor="policy-password">Current password</Label>
           <Input id="policy-password" type="password" autoComplete="current-password" value={password} disabled={busy} onChange={e => setPassword(e.target.value)} />
           {status.enabled && <>

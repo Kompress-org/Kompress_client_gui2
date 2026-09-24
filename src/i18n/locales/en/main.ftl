@@ -2008,6 +2008,9 @@ settings-tab-appearance = Appearance
 settings-tab-record = Record
 
 settings-tab-connection = Connections
+settings-security-devices = Devices
+settings-security-authenticator = Authenticator
+settings-security-ssh = SSH keys
 
 settings-tab-language = Language
 

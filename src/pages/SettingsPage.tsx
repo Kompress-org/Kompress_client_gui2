@@ -36,6 +36,8 @@ const sessionDraftKey = "settings:session-draft";
 const fontSizeOptions = Array.from({ length: 15 }, (_, index) => 24 - index);
 const settingsTabs = ["appearance", "record", "connection", "language", "account", "security"] as const;
 type SettingsTab = typeof settingsTabs[number];
+const securityTabs = ["devices", "authenticator", "password", "ssh"] as const;
+type SecurityTab = typeof securityTabs[number];
 
 function settingsTabFromQuery(value: string | null): SettingsTab {
   return settingsTabs.includes(value as SettingsTab) ? value as SettingsTab : "appearance";
@@ -107,6 +109,8 @@ export default function SettingsPage() {
   const nav = useNavigate();
   const { language, t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const requestedSecurityTab = searchParams.get("section");
+  const securityTab: SecurityTab = securityTabs.includes(requestedSecurityTab as SecurityTab) ? requestedSecurityTab as SecurityTab : "devices";
   const requestedTab = searchParams.get("tab");
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => settingsTabFromQuery(requestedTab));
   const recordPath = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}/${ws.selectedTable}` : "";
@@ -394,11 +398,11 @@ export default function SettingsPage() {
             title={t("settings-title")}
             description={t("settings-description")}
           />
-          <p className={`mt-1 text-xs ${isDirty ? "font-medium text-warning-text" : "text-muted-foreground"}`}>
+          {(activeTab === "appearance" || activeTab === "language" || isDirty) && <p className={`mt-1 text-xs ${isDirty ? "font-medium text-warning-text" : "text-muted-foreground"}`}>
             {!loaded ? (settingsLoadError ? t("settings-unavailable") : t("settings-loading")) : isDirty ? t("settings-unsaved") : t("settings-saved")}
-          </p>
+          </p>}
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
+        {(activeTab === "appearance" || activeTab === "language" || isDirty) && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
           <Button
             className="flex-1 sm:flex-none"
             variant="outline"
@@ -414,7 +418,7 @@ export default function SettingsPage() {
           >
             {saving ? t("common-saving") : t("settings-save-changes")}
           </Button>
-        </div>
+        </div>}
       </PageHeaderRow>
 
       {settingsLoadError && (
@@ -731,48 +735,72 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
         </TabsContent>
-        <TabsContent value="security" className="space-y-4">
-          <DevicesPanel />
-          <AuthenticatorPanel />
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("settings-change-password")}</CardTitle>
-              <CardDescription>{t("settings-change-password-description")}</CardDescription>
-            </CardHeader>
-            <CardContent className="max-w-md space-y-3">
-              {pwError && (
-                <ErrorAlert descriptionClassName="break-words">{pwError}</ErrorAlert>
-              )}
-              {pwOk && (<FeedbackAlert tone="success">{pwOk}</FeedbackAlert>
-              )}
-              <form onSubmit={submitPassword} className="space-y-3">
-                <div className="space-y-2">
-                  <Label>{t("field-current-password")}</Label>
-                  <Input
-                    type="password"
-                    value={pwCurrent}
-                    onChange={(event) => setPwCurrent(event.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>{t("field-new-password")}</Label>
-                  <Input type="password" value={pwNext} onChange={(event) => setPwNext(event.target.value)} />
-                </div>
-                <div className="space-y-2">
-                  <Label>{t("field-confirm-new-password")}</Label>
-                  <Input
-                    type="password"
-                    value={pwConfirm}
-                    onChange={(event) => setPwConfirm(event.target.value)}
-                  />
-                </div>
-                <Button type="submit" disabled={pwBusy}>
-                  {pwBusy ? t("common-saving") : t("settings-change-password")}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-          <SshKeysPanel />
+        <TabsContent value="security" forceMount hidden={activeTab !== "security"} className="space-y-4">
+          <SectionSwitcher
+            value={securityTab}
+            onSwitch={(section) => setSearchParams({ tab: "security", section })}
+            label={t("nav-security")}
+            sections={[
+              { value: "devices", label: t("settings-security-devices") },
+              { value: "authenticator", label: t("settings-security-authenticator") },
+              { value: "password", label: t("nav-password") },
+              { value: "ssh", label: t("settings-security-ssh") },
+            ]}
+          >
+            <TabsContent value="devices" forceMount hidden={securityTab !== "devices"}>
+              <DevicesPanel />
+            </TabsContent>
+            <TabsContent value="authenticator" forceMount hidden={securityTab !== "authenticator"}>
+              <AuthenticatorPanel />
+            </TabsContent>
+            <TabsContent value="password" forceMount hidden={securityTab !== "password"}>
+              <Card>
+                <CardHeader>
+                  <CardTitle>{t("settings-change-password")}</CardTitle>
+                  <CardDescription>{t("settings-change-password-description")}</CardDescription>
+                </CardHeader>
+                <CardContent className="max-w-md space-y-3">
+                  {pwError && (
+                    <ErrorAlert descriptionClassName="break-words">{pwError}</ErrorAlert>
+                  )}
+                  {pwOk && (<FeedbackAlert tone="success">{pwOk}</FeedbackAlert>
+                  )}
+                  <form onSubmit={submitPassword} className="space-y-3">
+                    <div className="space-y-2">
+                      <Label htmlFor="settings-current-password">{t("field-current-password")}</Label>
+                      <Input
+                        id="settings-current-password"
+                        type="password"
+                        autoComplete="current-password"
+                        value={pwCurrent}
+                        onChange={(event) => setPwCurrent(event.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="settings-new-password">{t("field-new-password")}</Label>
+                      <Input id="settings-new-password" type="password" autoComplete="new-password" value={pwNext} onChange={(event) => setPwNext(event.target.value)} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="settings-confirm-password">{t("field-confirm-new-password")}</Label>
+                      <Input
+                        id="settings-confirm-password"
+                        type="password"
+                        autoComplete="new-password"
+                        value={pwConfirm}
+                        onChange={(event) => setPwConfirm(event.target.value)}
+                      />
+                    </div>
+                    <Button type="submit" disabled={pwBusy}>
+                      {pwBusy ? t("common-saving") : t("settings-change-password")}
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            </TabsContent>
+            <TabsContent value="ssh" forceMount hidden={securityTab !== "ssh"}>
+              <SshKeysPanel />
+            </TabsContent>
+          </SectionSwitcher>
         </TabsContent>
       </SectionSwitcher>
     </PageLayout>

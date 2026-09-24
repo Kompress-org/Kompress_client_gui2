@@ -105,10 +105,10 @@ export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onC
         <p className="text-sm">These requirements apply to everyone. Keeping signed in renews access automatically, including after restarting the app.</p>
         {!settings.can_edit && <p>Managed by your superadmin.</p>}
         <p>Keep signed in: {settings.allow_persistent_sign_in ? "allowed" : "disabled"}. Authenticator: {settings.totp_requirement === TotpRequirement.Required ? "required" : "optional"}.</p>
-        <p>Inactivity sign-in: {settings.idle_timeout_seconds === null ? "off" : `${settings.idle_timeout_seconds / 60} minutes`}. Periodic sign-in: {settings.reauthenticate_after_seconds === null ? "off" : `${settings.reauthenticate_after_seconds / 3600} hours`}. Unused access expires after {settings.refresh_unused_seconds / 86400} days.</p>
+        <p>Sign in again after inactivity: {settings.idle_timeout_seconds === null ? "off" : `${settings.idle_timeout_seconds / 60} minutes`}. Require sign-in every: {settings.reauthenticate_after_seconds === null ? "off" : `${settings.reauthenticate_after_seconds / 3600} hours`}. Unused saved sign-ins expire after {settings.refresh_unused_seconds / 86400} days.</p>
         <p className="text-sm">Choose Keep signed in on the sign-in screen when using your own device.</p>
         {settings.can_edit && <Link className="block underline" to="/permissions?tab=sign-in">Open sign-in requirements</Link>}
-        <Link className="block underline" to="/settings?tab=security">Manage signed-in devices</Link>
+        <Link className="block underline" to="/settings?tab=security&section=devices">Manage signed-in devices</Link>
         <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
           await twoFactor.revokeOtherSessions(); setMessage("Your other sessions were signed out.");
         })}>Sign out my other sessions</Button>
