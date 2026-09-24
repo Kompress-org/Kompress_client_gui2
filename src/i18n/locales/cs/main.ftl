@@ -3971,3 +3971,6 @@ reports-discard-view-period = Zrušit rozsah
 reports-original-scope = Původní rozsah přehledu
 reports-panel-view-period-independent = Tento panel není ovlivněn dočasným obdobím zobrazení.
 reports-defined-period = Období definované přehledem
+
+nav-policy = Politika
+nav-security = Zabezpečení

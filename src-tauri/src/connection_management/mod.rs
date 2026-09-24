@@ -178,10 +178,10 @@ pub async fn register(state: State<'_, AppState>, username: String, email: Strin
     }
 }
 #[tauri::command]
-pub async fn restore_session(state: State<'_, AppState>) -> Result<Option<AuthResponse>, String> {
+pub async fn restore_session(state: State<'_, AppState>, refresh: bool) -> Result<Option<AuthResponse>, String> {
     let mut manager = state.connections.lock().await;
     if let Some(session) = &manager.session {
-        session.renew(false).await.map_err(error)?;
+        session.renew(refresh).await.map_err(error)?;
         return Ok(Some(response(session)));
     }
     let id = manager.selected(&state).map_err(error)?;
@@ -238,13 +238,19 @@ pub async fn connection_activity(state: State<'_, AppState>) -> Result<(), Strin
 }
 
 #[derive(Serialize)]
-pub struct ConnectionHealth { pub failure: Option<String>, pub requires_totp_setup: bool }
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ConnectionHealth {
+    SignedOut,
+    Active { failure: Option<String>, requires_totp_setup: bool },
+}
 #[tauri::command]
 pub async fn connection_failure(state: State<'_, AppState>) -> Result<ConnectionHealth, String> {
     let manager = state.connections.lock().await;
-    Ok(ConnectionHealth {
-        failure: manager.session.as_ref().and_then(|s| s.failure()),
-        requires_totp_setup: manager.session.as_ref().is_some_and(|s| s.view().requires_totp_setup),
+    Ok(match &manager.session {
+        Some(session) => ConnectionHealth::Active {
+            failure: session.failure(), requires_totp_setup: session.view().requires_totp_setup,
+        },
+        None => ConnectionHealth::SignedOut,
     })
 }
 

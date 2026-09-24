@@ -35,6 +35,8 @@ export default function RegisterPage() {
     try {
       const res = await api.register({ username: username.trim(), email: email.trim(), password, confirmation, timezone: timezone.trim(), phoneCountry: phoneCountry.trim().toUpperCase() });
       useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
+      auth.setRequiresTotpSetup(res.requires_totp_setup);
+      auth.setPermissions([]);
       auth.setAuthenticated(true);
       auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id, res.user_id);
       try {

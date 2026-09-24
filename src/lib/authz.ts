@@ -101,6 +101,7 @@ export function unauthorizedImportTables(perms: Permission[], profile: string, t
 }
 
 export const ADMIN_ROUTES = new Set([
+  "/policy",
   "/admin",
   "/permissions",
   "/table-settings",

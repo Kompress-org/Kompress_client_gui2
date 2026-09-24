@@ -1,0 +1,199 @@
+type SecurityInvoke = (command: string, args?: Record<string, unknown>, options?: unknown) => Promise<unknown>;
+type SecurityTestState = {
+  originalInvoke: SecurityInvoke;
+  signedIn: boolean;
+  role: string;
+  required: boolean;
+  cachedRequired: boolean;
+  enabled: boolean;
+  healthRequired: boolean | null;
+  lastPolicy: Record<string, unknown> | null;
+  profileRequests: number;
+};
+type SecurityTestWindow = Window & {
+  __TAURI_INTERNALS__: { invoke: SecurityInvoke };
+  securityTest: SecurityTestState;
+};
+
+async function signIn() {
+  await $("#login-identifier").setValue("security-test");
+  await $("#login-password").setValue("test-password");
+  await $('#login-form button[type="submit"]').waitForEnabled();
+  await $('#login-form button[type="submit"]').click();
+}
+
+async function goTo(path: string) {
+  await browser.execute(next => { window.location.hash = `#${next}`; }, path);
+}
+
+describe("security policy and account lifecycle", () => {
+  before(async () => {
+    await $("#login-identifier").waitForDisplayed({ timeout: 15000 });
+    await browser.execute(() => {
+      const target = window as SecurityTestWindow;
+      const originalInvoke = target.__TAURI_INTERNALS__.invoke;
+      const state: SecurityTestState = { originalInvoke, signedIn: false, role: "superadmin", required: false,
+        cachedRequired: false, enabled: false, healthRequired: null, lastPolicy: null, profileRequests: 0 };
+      target.securityTest = state;
+      const session = () => ({ user_id: "00000000-0000-4000-8000-000000000001", server_id: "00000000-0000-4000-8000-000000000002",
+        username: "security-test", role: state.role, permissions_len: 0, timezone: "UTC", phone_country: "SK", requires_totp_setup: state.cachedRequired });
+      const policy = () => ({ allow_persistent_sign_in: true, idle_timeout_seconds: null, reauthenticate_after_seconds: null,
+        refresh_unused_seconds: 2592000, totp_requirement: state.required ? 1 : 0, can_edit: state.signedIn && state.role === "superadmin" });
+      target.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
+        if (command === "test_connection") return "ready";
+        if (command === "set_endpoint") return String(args?.endpoint);
+        if (command === "login" || command === "register") {
+          state.signedIn = true;
+          state.cachedRequired = state.required && !state.enabled;
+          return command === "login" ? { kind: "authenticated", session: session() } : session();
+        }
+        if (command === "restore_session") {
+          if (args?.refresh) state.cachedRequired = state.required && !state.enabled;
+          return state.signedIn ? session() : null;
+        }
+        if (command === "connection_failure") return state.signedIn
+          ? { state: "active", failure: null, requires_totp_setup: state.healthRequired ?? state.cachedRequired }
+          : { state: "signed_out" };
+        if (command === "change_password" || command === "logout") { state.signedIn = false; return; }
+        if (command === "connection_activity") return;
+        if (command === "get_authorization") return { role: state.role, permissions: [] };
+        if (command === "security_settings") return policy();
+        if (command === "save_security_settings") {
+          state.lastPolicy = args?.request as Record<string, unknown>;
+          return { ...(state.lastPolicy.policy as Record<string, unknown>), can_edit: true };
+        }
+        if (command === "totp_status") return { enabled: state.enabled, recovery_codes_remaining: 10,
+          setup_available: true, can_replace_codes_from_recovery_session: false };
+        if (command === "totp_begin") return { secret: "TESTSETUPKEY", otpauth_uri: "", qr_png_base64: "", expires_in_seconds: 600 };
+        if (command === "totp_confirm") {
+          state.enabled = true;
+          state.cachedRequired = false;
+          return { codes: ["TEST-RECOVERY-CODE"] };
+        }
+        if (command === "list_profiles" || command === "get_profile_tree") {
+          state.profileRequests++;
+          return command === "list_profiles" ? [] : { profiles: [], shared_profile_name: "" };
+        }
+        if (command === "active_connection") return null;
+        if (command === "get_record_navigation") return { global: "id", table_override: null, effective: "id" };
+        if (["get_settings", "resolve_theme", "list_themes", "get_endpoint"].includes(command)) return originalInvoke(command, args, options);
+        throw `Unmocked security test command: ${command}`;
+      };
+    });
+  });
+
+  beforeEach(async () => {
+    await browser.execute(() => {
+      Object.assign((window as SecurityTestWindow).securityTest, { signedIn: false, role: "superadmin", required: false,
+        cachedRequired: false, enabled: false, healthRequired: null, lastPolicy: null, profileRequests: 0 });
+      window.dispatchEvent(new CustomEvent("komp-ac:auth-recovery", { detail: { reason: "signed-out", session: null } }));
+      window.location.hash = "#/login";
+    });
+    await $("#login-identifier").waitForDisplayed();
+  });
+
+  after(async () => {
+    await browser.execute(() => {
+      const target = window as SecurityTestWindow;
+      target.securityTest.signedIn = false;
+      window.dispatchEvent(new CustomEvent("komp-ac:auth-recovery", { detail: { reason: "signed-out", session: null } }));
+      target.__TAURI_INTERNALS__.invoke = target.securityTest.originalInvoke;
+      window.location.hash = "#/login";
+    });
+  });
+
+  it("puts superadmin policy in Management and personal security beside Account", async () => {
+    await signIn();
+    await browser.waitUntil(async () => (await browser.getUrl()).endsWith("#/home"));
+    if (!await $('a[href="#/policy"]').isDisplayed()) await $("button*=Management").click();
+    await $('a[href="#/policy"]').waitForDisplayed();
+    await goTo("/policy");
+    await $("#policy-password").waitForDisplayed();
+    await $("#security-idle").setValue("15");
+    await $("#policy-password").setValue("test-password");
+    await $("button=Save application policy").click();
+    await expect($("[role='status']")).toHaveText("Application sign-in policy saved.");
+    expect(await browser.execute(() => (window as SecurityTestWindow).securityTest.lastPolicy)).toEqual(expect.objectContaining({
+      current_password: "test-password", policy: expect.objectContaining({ idle_timeout_seconds: 900 }),
+    }));
+    await goTo("/settings?tab=account");
+    await $("button=Account").waitForDisplayed();
+    await expect($("#totp-password")).not.toBeDisplayed();
+    await $("button=Security").click();
+    await $("#totp-password").waitForDisplayed();
+    await expect($("#security-idle")).not.toBeDisplayed();
+    await expect($("#policy-password")).not.toBeDisplayed();
+  });
+
+  it("hides policy and rejects its route for an ordinary administrator", async () => {
+    await browser.execute(() => { (window as SecurityTestWindow).securityTest.role = "admin"; });
+    await signIn();
+    await browser.waitUntil(async () => (await browser.getUrl()).endsWith("#/home"));
+    await expect($('a[href="#/policy"]')).not.toBeDisplayed();
+    await goTo("/policy");
+    await browser.waitUntil(async () => (await browser.getUrl()).endsWith("#/home"));
+    await expect($("#policy-password")).not.toBeDisplayed();
+  });
+
+  it("releases required setup when the administrator relaxes the policy", async () => {
+    await browser.execute(() => { (window as SecurityTestWindow).securityTest.required = true; });
+    await signIn();
+    await $("#totp-password").waitForDisplayed();
+    await browser.execute(() => {
+      (window as SecurityTestWindow).securityTest.required = false;
+      window.dispatchEvent(new Event("focus"));
+    });
+    await $("#totp-password").waitForDisplayed({ reverse: true });
+    await browser.waitUntil(async () => (await browser.getUrl()).endsWith("#/home"));
+  });
+
+  it("keeps new recovery codes visible through session refresh until acknowledged", async () => {
+    await browser.execute(() => { (window as SecurityTestWindow).securityTest.required = true; });
+    await signIn();
+    await $("#totp-password").waitForDisplayed();
+    await $("#totp-password").setValue("test-password");
+    await $("button=Set up authenticator").click();
+    await $("#totp-confirm-code").setValue("123456");
+    await $("button=Confirm and enable").click();
+    await expect($("pre")).toHaveText("TEST-RECOVERY-CODE");
+    await browser.execute(() => window.dispatchEvent(new Event("focus")));
+    await browser.waitUntil(async () => await browser.execute(() => (window as SecurityTestWindow).securityTest.profileRequests > 0));
+    await expect($("pre")).toHaveText("TEST-RECOVERY-CODE");
+    await $("button=I have saved these codes").click();
+    await $("pre").waitForDisplayed({ reverse: true });
+  });
+
+  it("routes registration to enrollment without relying on health polling", async () => {
+    await browser.execute(() => Object.assign((window as SecurityTestWindow).securityTest, { required: true, healthRequired: false }));
+    await goTo("/register");
+    await $("#register-username").setValue("security-test");
+    await $("#register-email").setValue("security-test@example.test");
+    await $("#register-password").setValue("test-password");
+    await $("#register-confirmation").setValue("test-password");
+    await $('form button[type="submit"]').click();
+    await $("#totp-password").waitForDisplayed();
+    expect(await browser.execute(() => (window as SecurityTestWindow).securityTest.profileRequests)).toBe(0);
+  });
+
+  it("returns to sign-in after a password change", async () => {
+    await browser.execute(() => { (window as SecurityTestWindow).securityTest.required = true; });
+    await signIn();
+    await $("summary").click();
+    const fields = await $$("details input[type='password']");
+    await fields[0].setValue("test-password");
+    await fields[1].setValue("new-test-password");
+    await fields[2].setValue("new-test-password");
+    await $('details button[type="submit"]').click();
+    await $("#login-identifier").waitForDisplayed();
+    await expect($("#totp-password")).not.toBeDisplayed();
+  });
+
+  it("clears GUI authentication when the native session disappears", async () => {
+    await signIn();
+    await browser.waitUntil(async () => (await browser.getUrl()).endsWith("#/home"));
+    await browser.execute(() => { (window as SecurityTestWindow).securityTest.signedIn = false; });
+    await $("#login-identifier").waitForDisplayed();
+  });
+});
+
+export {};

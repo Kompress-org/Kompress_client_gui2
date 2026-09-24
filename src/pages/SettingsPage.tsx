@@ -32,7 +32,7 @@ const unsavedToastId = "settings-unsaved";
 const themeToastId = "settings-theme-preview";
 const sessionDraftKey = "settings:session-draft";
 const fontSizeOptions = Array.from({ length: 15 }, (_, index) => 24 - index);
-const settingsTabs = ["appearance", "record", "connection", "language", "account"] as const;
+const settingsTabs = ["appearance", "record", "connection", "language", "account", "security"] as const;
 type SettingsTab = typeof settingsTabs[number];
 
 function settingsTabFromQuery(value: string | null): SettingsTab {
@@ -478,6 +478,7 @@ export default function SettingsPage() {
           { value: "connection", label: t("settings-tab-connection") },
           { value: "language", label: t("settings-tab-language") },
           { value: "account", label: t("settings-tab-account") },
+          { value: "security", label: t("nav-security") },
         ]}
       >
 
@@ -809,6 +810,9 @@ export default function SettingsPage() {
               </Button>
             </CardContent>
           </Card>
+        </TabsContent>
+        <TabsContent value="security" className="space-y-4">
+          <AuthenticatorPanel />
           <Card>
             <CardHeader>
               <CardTitle>{t("settings-change-password")}</CardTitle>
@@ -848,7 +852,6 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
           <SshKeysPanel />
-          <AuthenticatorPanel />
         </TabsContent>
       </SectionSwitcher>
     </PageLayout>

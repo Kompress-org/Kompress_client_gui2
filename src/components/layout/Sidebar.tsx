@@ -40,6 +40,7 @@ type NavItem = {
   icon: any;
   needTable?: boolean;
   admin?: boolean;
+  superadmin?: boolean;
   match?: string[];
   settingsTo?: string;
   needPerm?: (perms: { object: string; action: string }[]) => boolean;
@@ -68,6 +69,7 @@ const accountantTools: NavItem[] = [
 
 const admin: NavItem[] = [
   { to: "/admin", labelKey: "nav-admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
+  { to: "/policy", labelKey: "nav-policy", icon: ShieldCheck, superadmin: true },
   { to: "/permissions", labelKey: "nav-permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
   { to: "/table-settings", labelKey: "nav-design", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_TABLE) },
   { to: "/profile-settings", labelKey: "nav-profile-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_PROFILE) },
@@ -195,8 +197,8 @@ export function Sidebar() {
     [auth.permissions],
   );
   const visibleAdmin = useMemo(
-    () => admin.filter((i) => !i.needPerm || i.needPerm(auth.permissions)),
-    [auth.permissions],
+    () => admin.filter((i) => (!i.superadmin || auth.role === "superadmin") && (!i.needPerm || i.needPerm(auth.permissions))),
+    [auth.permissions, auth.role],
   );
 
   return (

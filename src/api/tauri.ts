@@ -15,7 +15,8 @@ import type {
 export type AuthSession = { user_id: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string; requires_totp_setup: boolean };
 export type LoginReply = { kind: "authenticated"; session: AuthSession } | { kind: "second_factor" };
 export const authRecoveryEvent = "komp-ac:auth-recovery";
-export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed";
+export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed" | "signed-out";
+export type ConnectionHealth = { state: "signed_out" } | { state: "active"; failure: string | null; requires_totp_setup: boolean };
 export type AuthRecoveryDetail = { reason: AuthRecoveryReason; session?: AuthSession | null };
 const recoveryExcludedCommands = new Set(["login", "ssh_login", "ssh_register_key", "ssh_remove_key", "register", "restore_session", "recover_session", "complete_second_factor", "cancel_second_factor", "totp_begin", "totp_confirm", "totp_disable", "totp_regenerate", "totp_recover_codes", "save_security_settings", "verify_sensitive_action"]);
 let unauthenticatedRecovery: Promise<AuthSession | null> | null = null;
@@ -66,6 +67,10 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
   try {
     const result = await tauriInvoke<T>(command, args);
     request.check();
+    if (command === "change_password") {
+      advanceGeneration();
+      requestAuthRecovery({ reason: "signed-out" });
+    }
     return result;
   } catch (error) {
     request.check();
@@ -206,7 +211,7 @@ export const api = {
   logout: () => invoke<void>("logout"),
   changePassword: (current: string, replacement: string, confirmation: string) =>
     invoke<void>("change_password", { current, replacement, confirmation }),
-  restoreSession: () => invoke<AuthSession | null>("restore_session"),
+  restoreSession: (refresh = false) => invoke<AuthSession | null>("restore_session", { refresh }),
   getAuthorization: () => invoke<any>("get_authorization"),
   listInternalErrors: (payload: ListInternalErrorsRequest) => invoke<ListInternalErrorsResponse>("list_internal_errors", { payload }),
   getInternalError: (referenceId: string) => invoke<InternalError>("get_internal_error", { referenceId }),

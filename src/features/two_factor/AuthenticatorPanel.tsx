@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { translateError } from "@/i18n";
 import { twoFactor, TotpRequirement, type CodeKind, type FactorStatus, type Setup, type SecuritySettings } from "./api";
 
-export function AuthenticatorPanel({ onComplete }: { onComplete?: () => void } = {}) {
+export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onComplete?: () => void; onRecoveryCodesPending?: (pending: boolean) => void } = {}) {
   const [status, setStatus] = useState<FactorStatus | null>(null);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [codes, setCodes] = useState<string[]>([]);
@@ -29,12 +30,23 @@ export function AuthenticatorPanel({ onComplete }: { onComplete?: () => void } =
     try { await action(); } catch (e) { setError(translateError(e)); }
     finally { setBusy(false); setPassword(""); setCode(""); }
   }
+  async function receiveCodes(action: () => Promise<{ codes: string[] }>) {
+    onRecoveryCodesPending?.(true);
+    try {
+      const result = await action();
+      setCodes(result.codes);
+      return result;
+    } catch (e) {
+      onRecoveryCodesPending?.(false);
+      throw e;
+    }
+  }
   async function download() {
     const path = await save({ defaultPath: "komp-ac-recovery-codes.txt", filters: [{ name: "Text", extensions: ["txt"] }] });
     if (path) await writeTextFile(path, "komp_ac recovery codes\nKeep these somewhere safe. Each code can be used once, together with your password or SSH key.\n\n" + codes.join("\n") + "\n", { createNew: true, mode: 0o600 });
   }
   return <Card>
-    <CardHeader><CardTitle>Account security</CardTitle><CardDescription>Add a code from Google Authenticator or another compatible TOTP app to password and SSH sign-in.</CardDescription></CardHeader>
+    <CardHeader><CardTitle>Authenticator and recovery</CardTitle><CardDescription>Add a code from Google Authenticator or another compatible TOTP app to password and SSH sign-in.</CardDescription></CardHeader>
     <CardContent className="space-y-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {message && <p role="status">{message}</p>}
@@ -47,10 +59,10 @@ export function AuthenticatorPanel({ onComplete }: { onComplete?: () => void } =
         <pre className="select-text overflow-x-auto rounded border p-3 text-sm">{codes.join("\n")}</pre>
         <div className="flex flex-wrap gap-2">
           <Button disabled={busy} onClick={() => void run(download)}>Save recovery codes</Button>
-          <Button variant="outline" disabled={busy} onClick={() => { setCodes([]); onComplete?.(); }}>I have saved these codes</Button>
+          <Button variant="outline" disabled={busy} onClick={() => { setCodes([]); onRecoveryCodesPending?.(false); onComplete?.(); }}>I have saved these codes</Button>
         </div>
       </div> : setup ? <form className="max-w-lg space-y-3" onSubmit={e => { e.preventDefault(); void run(async () => {
-        const result = await twoFactor.confirm(code); setCodes(result.codes); setSetup(null);
+        const result = await receiveCodes(() => twoFactor.confirm(code)); setSetup(null);
         setStatus({ enabled: true, recovery_codes_remaining: result.codes.length, setup_available: true, can_replace_codes_from_recovery_session: false });
 
         setMessage("Authenticator enabled. Other sessions have been signed out.");
@@ -70,7 +82,7 @@ export function AuthenticatorPanel({ onComplete }: { onComplete?: () => void } =
           {status.can_replace_codes_from_recovery_session && <div className="space-y-2 rounded border p-3">
             <p>Your recent recovery verification allows one replacement of your recovery codes within five minutes. Enter your password above.</p>
             <Button disabled={busy || !password} onClick={() => void run(async () => {
-              const result = await twoFactor.recoverCodes(password); setCodes(result.codes);
+              const result = await receiveCodes(() => twoFactor.recoverCodes(password));
               setStatus({ ...status, recovery_codes_remaining: result.codes.length, can_replace_codes_from_recovery_session: false });
             })}>Recover backup codes</Button>
           </div>}
@@ -80,7 +92,7 @@ export function AuthenticatorPanel({ onComplete }: { onComplete?: () => void } =
               await twoFactor.verifyAction(code, kind); setStatus(await twoFactor.status()); setMessage("Verified for sensitive account actions for five minutes. Return to the action and try again.");
             })}>Verify sensitive actions</Button>
             <Button variant="outline" disabled={busy || !password || !code} onClick={() => void run(async () => {
-              const result = await twoFactor.regenerate(password, code, kind); setCodes(result.codes); setStatus({ ...status, recovery_codes_remaining: result.codes.length, can_replace_codes_from_recovery_session: false });
+              const result = await receiveCodes(() => twoFactor.regenerate(password, code, kind)); setStatus({ ...status, recovery_codes_remaining: result.codes.length, can_replace_codes_from_recovery_session: false });
             })}>Replace recovery codes</Button>
             <Button variant="destructive" disabled={busy || !password || !code || settings?.totp_requirement === TotpRequirement.Required} onClick={() => void run(async () => {
               setStatus(await twoFactor.disable(password, code, kind)); setMessage("Authenticator protection disabled. Other sessions have been signed out.");
@@ -92,23 +104,11 @@ export function AuthenticatorPanel({ onComplete }: { onComplete?: () => void } =
         <h3 className="font-medium">Application sign-in policy</h3>
         <p className="text-sm">Everyone follows this policy. Keeping signed in renews access automatically, including after restarting the app.</p>
         {!settings.can_edit && <p>Managed by your superadmin.</p>}
-        <div className="flex items-center gap-2"><Checkbox id="security-persistent" checked={settings.allow_persistent_sign_in} disabled={busy || !settings.can_edit} onCheckedChange={v => setSettings({ ...settings, allow_persistent_sign_in: v === true })} /><Label htmlFor="security-persistent">Allow users to keep signed in</Label></div>
-        <Label htmlFor="security-idle">Ask again after inactivity (minutes; blank disables)</Label>
-        <Input id="security-idle" type="number" min={1} step={1} value={settings.idle_timeout_seconds === null ? "" : settings.idle_timeout_seconds / 60} disabled={busy || !settings.can_edit}
-          onChange={e => setSettings({ ...settings, idle_timeout_seconds: e.target.value === "" ? null : Number(e.target.value) * 60 })} />
-        <Label htmlFor="security-session">Require sign-in again (hours; blank disables)</Label>
-        <Input id="security-session" type="number" min={1} step={1} value={settings.reauthenticate_after_seconds === null ? "" : settings.reauthenticate_after_seconds / 3600} disabled={busy || !settings.can_edit}
-          onChange={e => setSettings({ ...settings, reauthenticate_after_seconds: e.target.value === "" ? null : Number(e.target.value) * 3600 })} />
-        <Label htmlFor="security-unused">Expire access when the app has not connected (days)</Label>
-        <Input id="security-unused" type="number" min={1} step={1} value={settings.refresh_unused_seconds / 86400} disabled={busy || !settings.can_edit}
-          onChange={e => setSettings({ ...settings, refresh_unused_seconds: Number(e.target.value) * 86400 })} />
-        <div className="flex items-center gap-2"><Checkbox id="security-totp" checked={settings.totp_requirement === TotpRequirement.Required} disabled={busy || !settings.can_edit} onCheckedChange={v => setSettings({ ...settings, totp_requirement: v === true ? TotpRequirement.Required : TotpRequirement.Optional })} /><Label htmlFor="security-totp">Require an authenticator for everyone</Label></div>
-        {settings.can_edit && <>
-          <p className="text-sm">Use your current password and, if enabled, a verification code above to save. Changes apply to everyone, including existing sessions.</p>
-          <Button disabled={busy || !password || (status?.enabled && !code) || ![settings.idle_timeout_seconds, settings.reauthenticate_after_seconds, settings.refresh_unused_seconds].every(v => v === null || (Number.isInteger(v) && v > 0 && v <= 4294967295))} onClick={() => void run(async () => {
-            setSettings(await twoFactor.saveSettings(settings, password, code, kind)); setStatus(await twoFactor.status()); setMessage("Application sign-in policy saved.");
-          })}>Save application policy</Button>
-        </>}
+        <p>Keep signed in: {settings.allow_persistent_sign_in ? "allowed" : "disabled"}. Authenticator: {settings.totp_requirement === TotpRequirement.Required ? "required" : "optional"}.</p>
+        <p>Inactivity sign-in: {settings.idle_timeout_seconds === null ? "off" : `${settings.idle_timeout_seconds / 60} minutes`}. Periodic sign-in: {settings.reauthenticate_after_seconds === null ? "off" : `${settings.reauthenticate_after_seconds / 3600} hours`}. Unused access expires after {settings.refresh_unused_seconds / 86400} days.</p>
+        <p className="text-sm">Choose Keep signed in on the sign-in screen when using your own device.</p>
+        {settings.can_edit && <Link className="block underline" to="/policy">Open application policy</Link>}
+        <Link className="block underline" to="/connections">Manage signed-in devices</Link>
         <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
           await twoFactor.revokeOtherSessions(); setMessage("Your other sessions were signed out.");
         })}>Sign out my other sessions</Button>

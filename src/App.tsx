@@ -3,6 +3,7 @@ import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
 import { ActiveConnection } from "@/features/connection_management/ActiveConnection";
 import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
 import { invoke as connectionInvoke } from "@tauri-apps/api/core";
+import { currentGeneration, isCurrentGeneration } from "@/features/connection_management/context";
 import { PageLayout, PageViewport } from "@/components/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { useSyncExternalStore } from "react";
@@ -19,7 +20,7 @@ import { AdminBreadcrumbs } from "@/components/layout/AdminBreadcrumbs";
 import { ProfileSelector } from "@/components/layout/ProfileSelector";
 import { TableSelector } from "@/components/layout/TableSelector";
 import { CommandPalette } from "@/components/CommandPalette";
-import { api, authRecoveryEvent, type AuthRecoveryDetail, type AuthSession } from "@/api/tauri";
+import { api, authRecoveryEvent, type AuthRecoveryDetail, type AuthSession, type ConnectionHealth } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
 import { loadTheme } from "@/lib/theme";
 import { applyTypography, typographyFromSettings } from "@/lib/typography";
@@ -64,6 +65,7 @@ const pageLoaders = {
   PrintPage: () => import("@/pages/PrintPage"),
   PermissionsPage: () => import("@/pages/PermissionsPage"),
   AdminPage: () => import("@/pages/AdminPage"),
+  PolicyPage: () => import("@/pages/PolicyPage"),
   DesignPage: () => import("@/pages/DesignPage"),
   BuilderPage: () => import("@/pages/BuilderPage"),
   LogicPage: () => import("@/pages/LogicPage"),
@@ -87,6 +89,7 @@ const HistoryPage = lazy(pageLoaders.HistoryPage);
 const PrintPage = lazy(pageLoaders.PrintPage);
 const PermissionsPage = lazy(pageLoaders.PermissionsPage);
 const AdminPage = lazy(pageLoaders.AdminPage);
+const PolicyPage = lazy(pageLoaders.PolicyPage);
 const DesignPage = lazy(pageLoaders.DesignPage);
 const BuilderPage = lazy(pageLoaders.BuilderPage);
 const LogicPage = lazy(pageLoaders.LogicPage);
@@ -166,6 +169,7 @@ export default function App() {
   const [applicationError, setApplicationError] = useState<ApplicationError | null>(null);
   const { t } = useTranslation();
   const authRecoveryInFlight = useRef(false);
+  const [enrollmentCodesPending, setEnrollmentCodesPending] = useState(false);
 
   useEffect(() => {
     if (!ready || !auth.authenticated) return;
@@ -321,6 +325,24 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!auth.authenticated) setEnrollmentCodesPending(false);
+    if (!auth.authenticated || !auth.requiresTotpSetup) return;
+    let active = true;
+    let refreshing = false;
+    const refresh = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const session = await api.restoreSession(true);
+        if (active && session && !session.requires_totp_setup) await applySession(session);
+      } catch {} finally { refreshing = false; }
+    };
+    const interval = window.setInterval(() => void refresh(), 15_000);
+    window.addEventListener("focus", refresh);
+    return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", refresh); };
+  }, [auth.authenticated, auth.requiresTotpSetup]);
+
+  useEffect(() => {
     let lastActivity = 0;
     const activity = () => {
       if (!useAuth.getState().authenticated || Date.now() - lastActivity < 30_000) return;
@@ -329,11 +351,16 @@ export default function App() {
     };
     const health = window.setInterval(() => {
       if (!useAuth.getState().authenticated) return;
-      void connectionInvoke<{ failure: string | null; requires_totp_setup: boolean }>("connection_failure").then(({ failure, requires_totp_setup }) => {
-        if (requires_totp_setup) useAuth.getState().setRequiresTotpSetup(true);
-        if (failure) {
-          toast.error(failure);
+      const generation = currentGeneration();
+      void connectionInvoke<ConnectionHealth>("connection_failure").then(health => {
+        if (!isCurrentGeneration(generation) || !useAuth.getState().authenticated) return;
+        if (health.state === "signed_out") {
+          window.dispatchEvent(new CustomEvent(authRecoveryEvent, { detail: { reason: "signed-out", session: null } }));
+        } else if (health.failure) {
+          toast.error(health.failure);
           window.dispatchEvent(new CustomEvent(authRecoveryEvent, { detail: { reason: "unauthenticated", session: null } }));
+        } else if (health.requires_totp_setup) {
+          useAuth.getState().setRequiresTotpSetup(true);
         }
       }).catch(() => {});
     }, 1_000);
@@ -344,9 +371,13 @@ export default function App() {
 
   if (!ready) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">{t("app-loading")}</div>;
 
-  if (auth.authenticated && auth.requiresTotpSetup) return <div className="mx-auto max-w-2xl p-6 space-y-4">
-    <p>Your administrator requires an authenticator. Set it up to continue.</p>
-    <AuthenticatorPanel onComplete={() => { auth.setRequiresTotpSetup(false); void api.listProfiles().then(names => useWorkspace.getState().setProfiles(names)); nav("/home", { replace: true }); }} />
+  if (auth.authenticated && (auth.requiresTotpSetup || enrollmentCodesPending)) return <div className="mx-auto max-w-2xl p-6 space-y-4">
+    <p>{enrollmentCodesPending ? "Save your recovery codes before continuing." : "Your administrator requires an authenticator. Set it up to continue."}</p>
+    <AuthenticatorPanel onRecoveryCodesPending={setEnrollmentCodesPending} onComplete={() => {
+      auth.setRequiresTotpSetup(false);
+      void api.listProfiles().then(names => useWorkspace.getState().setProfiles(names)).catch(() => {});
+      nav("/home", { replace: true });
+    }} />
     <details><summary>Set or change your account password before setup</summary><ChangePasswordPage /></details>
     <button onClick={() => { void api.logout().finally(() => auth.clear()); }}>Sign out</button>
   </div>;
@@ -446,6 +477,7 @@ export default function App() {
                 <Route path="/print" element={<Protected><PrintPage /></Protected>} />
                 <Route path="/permissions" element={<Require check={canOpenPermissions}><PermissionsPage /></Require>} />
                 <Route path="/admin" element={<Require check={canOpenAdmin}><AdminPage /></Require>} />
+                <Route path="/policy" element={auth.role === "superadmin" ? <PolicyPage /> : <Navigate to="/home" replace />} />
                 <Route path="/table-settings" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><DesignPage key="table" /></Require>} />
                 <Route path="/profile-settings" element={<Require check={(p) => canManage(p, STRUCT_PROFILE)}><DesignPage key="profile" scope="profile" /></Require>} />
                 <Route path="/create-table" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><BuilderPage /></Require>} />

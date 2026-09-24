@@ -3953,3 +3953,6 @@ reports-discard-view-period = Discard range
 reports-original-scope = Original report scope
 reports-panel-view-period-independent = This panel is not affected by the temporary viewing period.
 reports-defined-period = Report-defined period
+
+nav-policy = Policy
+nav-security = Security
