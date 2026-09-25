@@ -4,23 +4,37 @@ export type CodeKind = "authenticator" | "recovery";
 export type Proof = { value: { AuthenticatorCode: string } | { RecoveryCode: string } };
 export type FactorStatus = { enabled: boolean; recovery_codes_remaining: number; setup_available: boolean; can_replace_codes_from_recovery_session: boolean };
 export type Setup = { secret: string; otpauth_uri: string; qr_png_base64: string; expires_in_seconds: number };
-export enum TotpRequirement { Optional = 0, Required = 1 }
-export type SecuritySettings = { allow_persistent_sign_in: boolean; idle_timeout_seconds: number | null; reauthenticate_after_seconds: number | null; refresh_unused_seconds: number; totp_requirement: TotpRequirement; can_edit: boolean };
+export enum AuthenticationMethod { Password = 1, Ssh = 2, Totp = 3 }
+export enum PolicyScope { User = 0, Server = 1 }
+export type AuthenticationGroup = { methods: AuthenticationMethod[] };
+export type AuthenticationPolicy = { groups: AuthenticationGroup[] };
+export type SessionLimits = { allow_persistent_sign_in: boolean; idle_timeout_seconds: number | null; reauthenticate_after_seconds: number | null; refresh_unused_seconds: number };
+export type SecuritySettings = SessionLimits & {
+  can_edit: boolean; login_policy: AuthenticationPolicy | null; sensitive_policy: AuthenticationPolicy | null;
+  minimum_login_policy: AuthenticationPolicy; minimum_sensitive_policy: AuthenticationPolicy;
+  effective_login_policy: AuthenticationPolicy; effective_sensitive_policy: AuthenticationPolicy;
+  available_methods: AuthenticationMethod[]; verified_methods: AuthenticationMethod[];
+  login_satisfied: boolean; sensitive_satisfied: boolean; server_limits: SessionLimits;
+};
+export const methodLabels: Record<AuthenticationMethod, string> = {
+  [AuthenticationMethod.Password]: "Password", [AuthenticationMethod.Ssh]: "SSH key", [AuthenticationMethod.Totp]: "Authenticator",
+};
+export const describePolicy = (policy: AuthenticationPolicy | null) => policy ? policy.groups.map(group => group.methods.map(method => methodLabels[method]).join(" + ")).join(" OR ") : "Use superadmin minimums";
 export function proof(code: string, kind: CodeKind): Proof {
   return { value: kind === "recovery" ? { RecoveryCode: code.trim() } : { AuthenticatorCode: code.trim() } };
 }
 export const twoFactor = {
   settings: () => invoke<SecuritySettings>("security_settings"),
-  saveSettings: (settings: SecuritySettings, password: string, code: string, kind: CodeKind) => invoke<SecuritySettings>("save_security_settings", { request: { policy: settings, current_password: password, proof: code.trim() ? proof(code, kind) : null } }),
+  saveSettings: (settings: SecuritySettings, password: string, code: string, kind: CodeKind, scope = PolicyScope.User) => invoke<SecuritySettings>("save_security_settings", { request: { policy: settings, scope, current_password: password, proof: code.trim() ? proof(code, kind) : null } }),
   revokeOtherSessions: () => invoke<void>("revoke_other_sessions"),
-  verifyAction: (code: string, kind: CodeKind) => invoke<void>("verify_sensitive_action", { proof: proof(code, kind) }),
+  verifyAction: (password: string, code: string, kind: CodeKind) => invoke<void>("verify_sensitive_action", { password, proof: code.trim() ? proof(code, kind) : null }),
   complete: (code: string, kind: CodeKind) => invoke<AuthSession>("complete_second_factor", { proof: proof(code, kind) }),
   cancel: () => invoke<void>("cancel_second_factor"),
   status: () => invoke<FactorStatus>("totp_status"),
   begin: (password: string) => invoke<Setup>("totp_begin", { password }),
   cancelSetup: () => invoke<void>("totp_cancel_setup"),
   confirm: (code: string) => invoke<{ codes: string[] }>("totp_confirm", { code: code.trim() }),
-  disable: (password: string, code: string, kind: CodeKind) => invoke<FactorStatus>("totp_disable", { password, proof: proof(code, kind) }),
+  disable: (password: string, code: string, kind: CodeKind) => invoke<FactorStatus>("totp_disable", { password, proof: code.trim() ? proof(code, kind) : null }),
   recoverCodes: (password: string) => invoke<{ codes: string[] }>("totp_recover_codes", { password }),
-  regenerate: (password: string, code: string, kind: CodeKind) => invoke<{ codes: string[] }>("totp_regenerate", { password, proof: proof(code, kind) }),
+  regenerate: (password: string, code: string, kind: CodeKind) => invoke<{ codes: string[] }>("totp_regenerate", { password, proof: code.trim() ? proof(code, kind) : null }),
 };

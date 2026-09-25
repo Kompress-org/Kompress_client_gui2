@@ -1,3 +1,4 @@
+import { SecurityPolicyPanel } from "@/features/two_factor/SecurityPolicyPanel";
 import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
 import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
 import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
@@ -36,7 +37,7 @@ const sessionDraftKey = "settings:session-draft";
 const fontSizeOptions = Array.from({ length: 15 }, (_, index) => 24 - index);
 const settingsTabs = ["appearance", "record", "connection", "language", "account", "security"] as const;
 type SettingsTab = typeof settingsTabs[number];
-const securityTabs = ["devices", "authenticator", "password", "ssh"] as const;
+const securityTabs = ["rules", "devices", "authenticator", "password", "ssh"] as const;
 type SecurityTab = typeof securityTabs[number];
 
 function settingsTabFromQuery(value: string | null): SettingsTab {
@@ -110,7 +111,7 @@ export default function SettingsPage() {
   const { language, t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSecurityTab = searchParams.get("section");
-  const securityTab: SecurityTab = securityTabs.includes(requestedSecurityTab as SecurityTab) ? requestedSecurityTab as SecurityTab : "devices";
+  const securityTab: SecurityTab = securityTabs.includes(requestedSecurityTab as SecurityTab) ? requestedSecurityTab as SecurityTab : "rules";
   const requestedTab = searchParams.get("tab");
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => settingsTabFromQuery(requestedTab));
   const recordPath = ws.selectedTable ? `${ws.selectedProfileForTable || ws.selectedProfile}/${ws.selectedTable}` : "";
@@ -740,12 +741,14 @@ export default function SettingsPage() {
             onSwitch={(section) => setSearchParams({ tab: "security", section })}
             label={t("nav-security")}
             sections={[
+              { value: "rules", label: "My security rules" },
               { value: "devices", label: t("settings-security-devices") },
               { value: "authenticator", label: t("settings-security-authenticator") },
               { value: "password", label: t("nav-password") },
               { value: "ssh", label: t("settings-security-ssh") },
             ]}
           >
+            <TabsContent value="rules" forceMount hidden={securityTab !== "rules"}><SecurityPolicyPanel /></TabsContent>
             <TabsContent value="devices" forceMount hidden={securityTab !== "devices"}>
               <DevicesPanel />
             </TabsContent>
@@ -764,6 +767,7 @@ export default function SettingsPage() {
                   )}
                   {pwOk && (<FeedbackAlert tone="success">{pwOk}</FeedbackAlert>
                   )}
+                  <p className="text-sm">Your sensitive-action rules apply. Verify the required methods in My security rules; enter your current password here only if you need to verify it.</p>
                   <form onSubmit={submitPassword} className="space-y-3">
                     <div className="space-y-2">
                       <Label htmlFor="settings-current-password">{t("field-current-password")}</Label>

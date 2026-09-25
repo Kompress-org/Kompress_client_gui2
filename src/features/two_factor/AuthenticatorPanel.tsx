@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { translateError } from "@/i18n";
-import { twoFactor, TotpRequirement, type CodeKind, type FactorStatus, type Setup, type SecuritySettings } from "./api";
+import { twoFactor, type CodeKind, type FactorStatus, type Setup, type SecuritySettings } from "./api";
 
 export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onComplete?: () => void; onRecoveryCodesPending?: (pending: boolean) => void } = {}) {
   const [status, setStatus] = useState<FactorStatus | null>(null);
@@ -74,33 +74,34 @@ export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onC
         <div className="flex gap-2"><Button disabled={busy || !/^\d{6}$/.test(code)}>Confirm and enable</Button><Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => { await twoFactor.cancelSetup(); setSetup(null); })}>Cancel</Button></div>
       </form> : status && <div className="max-w-lg space-y-3">
         {!status.enabled && !status.setup_available && <p>Authenticator setup is unavailable. Ask the server administrator to configure it.</p>}
-        <Label htmlFor="totp-password">Current password</Label><Input id="totp-password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
+        <p className="text-sm">Verify the required methods in My security rules before changing authentication settings.</p>
+        <Label htmlFor="totp-password">Current password (if needed)</Label><Input id="totp-password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
         {status.enabled ? <>
           <Label htmlFor="totp-management-code">{kind === "recovery" ? "Recovery code" : "Authenticator code"}</Label>
           <Input id="totp-management-code" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} disabled={busy} maxLength={64} />
           <div className="flex items-center gap-2"><Checkbox id="totp-recovery" checked={kind === "recovery"} onCheckedChange={v => { setKind(v === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="totp-recovery">Use a recovery code</Label></div>
           {status.can_replace_codes_from_recovery_session && <div className="space-y-2 rounded border p-3">
-            <p>Your recent recovery verification allows one replacement of your recovery codes within five minutes. Enter your password above.</p>
-            <Button disabled={busy || !password} onClick={() => void run(async () => {
+            <p>Your recent recovery verification allows one replacement of your recovery codes within five minutes. Your sensitive-action requirements still apply.</p>
+            <Button disabled={busy} onClick={() => void run(async () => {
               const result = await receiveCodes(() => twoFactor.recoverCodes(password));
               setStatus({ ...status, recovery_codes_remaining: result.codes.length, can_replace_codes_from_recovery_session: false });
             })}>Recover backup codes</Button>
           </div>}
-          {settings?.totp_requirement === TotpRequirement.Required && <p className="text-sm text-muted-foreground">Your administrator requires an authenticator, so you cannot disable it.</p>}
           <p className="text-sm text-muted-foreground">Replacing recovery codes or disabling your authenticator signs out other sessions. Replacing recovery codes invalidates the previous set.</p>
           <div className="flex flex-wrap gap-2">
-            <Button disabled={busy || !code} onClick={() => void run(async () => {
-              await twoFactor.verifyAction(code, kind); setStatus(await twoFactor.status()); setMessage("Verified for sensitive account actions for five minutes. Return to the action and try again.");
+            <Button disabled={busy || (!password && !code)} onClick={() => void run(async () => {
+              await twoFactor.verifyAction(password, code, kind); setStatus(await twoFactor.status()); setMessage("Verified for sensitive account actions for five minutes. Return to the action and try again.");
             })}>Verify sensitive actions</Button>
-            <Button variant="outline" disabled={busy || !password || !code} onClick={() => void run(async () => {
+            <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
               const result = await receiveCodes(() => twoFactor.regenerate(password, code, kind)); setStatus({ ...status, recovery_codes_remaining: result.codes.length, can_replace_codes_from_recovery_session: false });
             })}>Replace recovery codes</Button>
-            <Button variant="destructive" disabled={busy || !password || !code || settings?.totp_requirement === TotpRequirement.Required} onClick={() => void run(async () => {
+            <Button variant="destructive" disabled={busy} onClick={() => void run(async () => {
               setStatus(await twoFactor.disable(password, code, kind)); setMessage("Authenticator protection disabled. Other sessions have been signed out.");
             })}>Disable authenticator</Button>
           </div>
-        </> : <Button disabled={busy || !password || !status.setup_available} onClick={() => void run(async () => setSetup(await twoFactor.begin(password)))}>Set up authenticator</Button>}
+        </> : <Button disabled={busy || !status.setup_available} onClick={() => void run(async () => setSetup(await twoFactor.begin(password)))}>Set up authenticator</Button>}
       </div>}
+      <Link className="block underline" to="/settings?tab=security&section=rules">My security rules and verification</Link>
       {settings && !setup && codes.length === 0 && <div className="max-w-lg space-y-3 border-t pt-4">
         {settings.can_edit && <Link className="block underline" to="/permissions?tab=sign-in">Manage sign-in requirements for everyone</Link>}
         <Link className="block underline" to="/settings?tab=security&section=devices">Manage signed-in devices</Link>

@@ -27,9 +27,9 @@ pub async fn revoke_other_sessions(state: State<'_, AppState>) -> Result<(), Str
     komp_app::two_factor::revoke_other_sessions(manager.session.as_ref().ok_or("Sign in first")?).await.map_err(error)
 }
 #[tauri::command]
-pub async fn verify_sensitive_action(state: State<'_, AppState>, proof: SecondFactorProof) -> Result<(), String> {
+pub async fn verify_sensitive_action(state: State<'_, AppState>, password: String, proof: Option<SecondFactorProof>) -> Result<(), String> {
     let manager = state.connections.lock().await;
-    komp_app::two_factor::verify_action(manager.session.as_ref().ok_or("Sign in first")?, proof).await.map_err(error)
+    komp_app::two_factor::verify_action(manager.session.as_ref().ok_or("Sign in first")?, password, proof).await.map_err(error)
 }
 
 #[tauri::command]
@@ -82,7 +82,7 @@ pub async fn totp_confirm(
 pub async fn totp_disable(
     state: State<'_, AppState>,
     password: String,
-    proof: SecondFactorProof,
+    proof: Option<SecondFactorProof>,
 ) -> Result<TwoFactorStatus, String> {
     let manager = state.connections.lock().await;
     komp_app::two_factor::disable(
@@ -97,7 +97,7 @@ pub async fn totp_disable(
 pub async fn totp_regenerate(
     state: State<'_, AppState>,
     password: String,
-    proof: SecondFactorProof,
+    proof: Option<SecondFactorProof>,
 ) -> Result<RecoveryCodes, String> {
     let manager = state.connections.lock().await;
     komp_app::two_factor::regenerate(

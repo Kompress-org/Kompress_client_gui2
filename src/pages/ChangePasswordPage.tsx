@@ -47,6 +47,7 @@ export default function ChangePasswordPage() {
             <div className="space-y-2">
               <Label>{tr("field-current-password")}</Label>
               <Input type="password" value={current} onChange={(e)=>setCurrent(e.target.value)} />
+              <p className="text-sm text-muted-foreground">Your sensitive-action rules apply. Verify the required methods in My security rules. Leave this empty if your password is not needed or is already verified.</p>
             </div>
             <div className="space-y-2">
               <Label>{tr("field-new-password")}</Label>

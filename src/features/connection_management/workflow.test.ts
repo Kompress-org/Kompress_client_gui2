@@ -6,7 +6,7 @@ import type { Connection, ConnectReply } from "./api.ts";
 import type { AuthSession } from "../../api/tauri.ts";
 
 const connection: Connection = { id: "office", name: "Office", endpoint: "https://office", server_id: "server", last_connected_at: null, remembered_username: null, managed: false };
-const session: AuthSession = { user_id: "user", username: "accountant", role: "accountant", permissions_len: 0, timezone: "UTC", phone_country: "SK", server_id: "server", requires_totp_setup: false };
+const session: AuthSession = { user_id: "user", username: "accountant", role: "accountant", permissions_len: 0, timezone: "UTC", phone_country: "SK", server_id: "server", requires_security_setup: false };
 
 test("simultaneous startup requests share one native connection attempt and retry is fresh", async () => {
   let calls = 0;

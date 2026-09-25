@@ -41,3 +41,9 @@ pub async fn ssh_remove_key(state: State<'_, AppState>, id: String, user_id: Opt
     }
     result.map_err(error)
 }
+
+#[tauri::command]
+pub async fn ssh_verify(state: State<'_, AppState>, agent: AgentOptions, fingerprint: String) -> Result<(), String> {
+    let manager = state.connections.lock().await;
+    ssh_auth::verify(manager.session.as_ref().ok_or("Sign in first")?, &agent, &fingerprint).await.map_err(error)
+}

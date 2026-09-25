@@ -12,14 +12,14 @@ import type {
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
 } from "@/lib/accounting";
 
-export type AuthSession = { user_id: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string; requires_totp_setup: boolean };
+export type AuthSession = { user_id: string; role: string; username: string; permissions_len: number; timezone: string; phone_country: string; server_id: string; requires_security_setup: boolean };
 export type PgBackRestSettings = { enabled: boolean; repository_path: string; stanza: string; retention_full: number };
 export type LoginReply = { kind: "authenticated"; session: AuthSession } | { kind: "second_factor" };
 export const authRecoveryEvent = "komp-ac:auth-recovery";
 export type AuthRecoveryReason = "unauthenticated" | "endpoint-changed" | "signed-out";
-export type ConnectionHealth = { state: "signed_out" } | { state: "active"; failure: string | null; requires_totp_setup: boolean };
+export type ConnectionHealth = { state: "signed_out" } | { state: "active"; failure: string | null; requires_security_setup: boolean };
 export type AuthRecoveryDetail = { reason: AuthRecoveryReason; session?: AuthSession | null };
-const recoveryExcludedCommands = new Set(["login", "ssh_login", "ssh_register_key", "ssh_remove_key", "register", "restore_session", "recover_session", "complete_second_factor", "cancel_second_factor", "totp_begin", "totp_confirm", "totp_disable", "totp_regenerate", "totp_recover_codes", "save_security_settings", "verify_sensitive_action"]);
+const recoveryExcludedCommands = new Set(["login", "ssh_login", "ssh_register_key", "ssh_remove_key", "register", "restore_session", "recover_session", "complete_second_factor", "cancel_second_factor", "totp_begin", "totp_confirm", "totp_disable", "totp_regenerate", "totp_recover_codes", "save_security_settings", "verify_sensitive_action", "ssh_verify", "change_password"]);
 let unauthenticatedRecovery: Promise<AuthSession | null> | null = null;
 
 function errorRecord(value: unknown): Record<string, unknown> | null {

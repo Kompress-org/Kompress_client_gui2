@@ -33,12 +33,12 @@ export function SshKeysPanel() {
       <p>Your agent keeps the private key. Register a public key here to use it for future sign-ins.</p>
       {error && <p role="alert" className="text-destructive">{error}</p>}
       {message && <p role="status">{message}</p>}
-      <Label htmlFor="ssh-current-password">Current ERP password (required to add or remove keys)</Label>
+      <Label htmlFor="ssh-current-password">Current password (if needed by your sensitive-action rules)</Label>
       <Input id="ssh-current-password" type="password" autoComplete="current-password" value={password} disabled={busy} onChange={(e) => setPassword(e.target.value)} />
       <AgentSelector id="ssh-register" value={selection} onChange={setSelection} disabled={busy} />
       <Label htmlFor="ssh-key-label">Key label</Label>
       <Input id="ssh-key-label" maxLength={120} value={label} disabled={busy} onChange={(e) => setLabel(e.target.value)} />
-      <Button disabled={busy || !selection.fingerprint || !label.trim() || !password} onClick={() => void run(async () => {
+      <Button disabled={busy || !selection.fingerprint || !label.trim()} onClick={() => void run(async () => {
         await sshAuth.register(selection.fingerprint, selection.agent, label.trim(), password);
         setLabel(""); setMessage("SSH key registered. You can now use it to sign in.");
         await refresh();
@@ -48,7 +48,7 @@ export function SshKeysPanel() {
         {loaded && !keys.length && <p>No registered keys.</p>}
         {keys.map((key) => <div key={key.id} className="space-y-2 rounded border p-3">
           <p>{key.label}</p><p className="break-all font-mono text-sm">{key.fingerprint}</p>
-          <Button variant="destructive" disabled={busy || !password} onClick={() => void run(async () => {
+          <Button variant="destructive" disabled={busy} onClick={() => void run(async () => {
             if (!await requestConfirm({
               title: `Remove ${key.label}?`,
               description: "This key will no longer work for sign-in. Sessions using it will be signed out, including this session if you used this key.",

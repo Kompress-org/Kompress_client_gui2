@@ -36,7 +36,7 @@ pub async fn clear(state: &AppState, manager: &mut Manager) {
 #[derive(Serialize)]
 pub struct AuthResponse {
     pub user_id: String, pub role: String, pub username: String, pub permissions_len: usize, pub timezone: String,
-    pub phone_country: String, pub server_id: String, pub requires_totp_setup: bool,
+    pub phone_country: String, pub server_id: String, pub requires_security_setup: bool,
 }
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -121,7 +121,7 @@ pub(crate) fn accept_login(state: &AppState, manager: &mut Manager, attempt: kom
 }
 fn response(session: &ManagedSession) -> AuthResponse {
     let view = session.view();
-    AuthResponse { user_id: view.user_id, role: view.role, username: view.username, permissions_len: 0, timezone: view.timezone, phone_country: view.phone_country, server_id: view.server_id, requires_totp_setup: view.requires_totp_setup }
+    AuthResponse { user_id: view.user_id, role: view.role, username: view.username, permissions_len: 0, timezone: view.timezone, phone_country: view.phone_country, server_id: view.server_id, requires_security_setup: view.requires_security_setup }
 }
 pub(crate) fn activate(state: &AppState, manager: &mut Manager, session: Arc<ManagedSession>) -> Result<AuthResponse> {
     let mut grpc = GrpcClient::from_channel(session.channel.clone())?;
@@ -332,14 +332,14 @@ pub async fn connection_activity(state: State<'_, AppState>) -> Result<(), Strin
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum ConnectionHealth {
     SignedOut,
-    Active { failure: Option<String>, requires_totp_setup: bool },
+    Active { failure: Option<String>, requires_security_setup: bool },
 }
 #[tauri::command]
 pub async fn connection_failure(state: State<'_, AppState>) -> Result<ConnectionHealth, String> {
     let manager = state.connections.lock().await;
     Ok(match &manager.session {
         Some(session) => ConnectionHealth::Active {
-            failure: session.failure(), requires_totp_setup: session.view().requires_totp_setup,
+            failure: session.failure(), requires_security_setup: session.view().requires_security_setup,
         },
         None => ConnectionHealth::SignedOut,
     })

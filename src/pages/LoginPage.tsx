@@ -125,7 +125,7 @@ export default function LoginPage() {
   }
 
   async function finishLogin(res: AuthSession) {
-      auth.setRequiresTotpSetup(res.requires_totp_setup);
+      auth.setRequiresSecuritySetup(res.requires_security_setup);
       useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
       auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id, res.user_id);
       auth.setPermissions([]);
@@ -134,7 +134,7 @@ export default function LoginPage() {
         const perms: { object: string; action: string }[] = Array.isArray(snap?.permissions) ? snap.permissions : [];
         auth.setPermissions(perms);
       } catch {}
-      const names = res.requires_totp_setup ? [] : await api.listProfiles().catch(() => [] as string[]);
+      const names = res.requires_security_setup ? [] : await api.listProfiles().catch(() => [] as string[]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       try { useWorkspace.getState().setProfiles(names as any); } catch {}
       auth.setAuthenticated(true);

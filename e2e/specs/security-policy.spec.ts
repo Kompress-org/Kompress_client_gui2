@@ -36,9 +36,15 @@ describe("security policy and account lifecycle", () => {
         cachedRequired: false, enabled: false, healthRequired: null, lastPolicy: null, profileRequests: 0 };
       target.securityTest = state;
       const session = () => ({ user_id: "00000000-0000-4000-8000-000000000001", server_id: "00000000-0000-4000-8000-000000000002",
-        username: "security-test", role: state.role, permissions_len: 0, timezone: "UTC", phone_country: "SK", requires_totp_setup: state.cachedRequired });
-      const policy = () => ({ allow_persistent_sign_in: true, idle_timeout_seconds: null, reauthenticate_after_seconds: null,
-        refresh_unused_seconds: 2592000, totp_requirement: state.required ? 1 : 0, can_edit: state.signedIn && state.role === "superadmin" });
+        username: "security-test", role: state.role, permissions_len: 0, timezone: "UTC", phone_country: "SK", requires_security_setup: state.cachedRequired });
+      const policy = () => {
+        const limits = { allow_persistent_sign_in: true, idle_timeout_seconds: null, reauthenticate_after_seconds: null, refresh_unused_seconds: 2592000 };
+        const rule = { groups: state.required ? [{ methods: [1, 3] }, { methods: [2, 3] }] : [{ methods: [1] }, { methods: [2] }] };
+        return { ...limits, server_limits: limits, can_edit: state.signedIn && state.role === "superadmin",
+          login_policy: null, sensitive_policy: null, minimum_login_policy: rule, minimum_sensitive_policy: rule,
+          effective_login_policy: rule, effective_sensitive_policy: rule, available_methods: state.enabled ? [1, 3] : [1],
+          verified_methods: [1], login_satisfied: !state.required || state.enabled, sensitive_satisfied: !state.required || state.enabled };
+      };
       target.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
         if (command === "connect_saved") return { state: "sign_in", session_error: null, connection: {
           id: "security-server", name: "Security test", endpoint: "https://security.example",
@@ -57,16 +63,16 @@ describe("security policy and account lifecycle", () => {
           return state.signedIn ? session() : null;
         }
         if (command === "connection_failure") return state.signedIn
-          ? { state: "active", failure: null, requires_totp_setup: state.healthRequired ?? state.cachedRequired }
+          ? { state: "active", failure: null, requires_security_setup: state.healthRequired ?? state.cachedRequired }
           : { state: "signed_out" };
-        if (command === "change_password") return;
+        if (command === "change_password" || command === "verify_sensitive_action" || command === "ssh_verify") return;
         if (command === "logout") { state.signedIn = false; return; }
         if (command === "connection_activity") return;
         if (command === "get_authorization") return { role: state.role, permissions: [] };
         if (command === "security_settings") return policy();
         if (command === "save_security_settings") {
           state.lastPolicy = args?.request as Record<string, unknown>;
-          return { ...(state.lastPolicy.policy as Record<string, unknown>), can_edit: true };
+          return { ...policy(), ...(state.lastPolicy.policy as Record<string, unknown>) };
         }
         if (command === "totp_status") return { enabled: state.enabled, recovery_codes_remaining: 10,
           setup_available: true, can_replace_codes_from_recovery_session: false };
@@ -119,13 +125,14 @@ describe("security policy and account lifecycle", () => {
     await goTo("/permissions");
     await $("button=Sign-in requirements").waitForDisplayed();
     await $("button=Sign-in requirements").click();
-    await $("#policy-password").waitForDisplayed();
-    await $("#security-idle").setValue("15");
-    await $("#policy-password").setValue("test-password");
-    await $("button=Save sign-in requirements").click();
-    await expect($("[role='status']")).toHaveText("Sign-in requirements saved.");
+    await $('[data-testid="server-security-policy"] [data-testid="policy-password"]').waitForDisplayed();
+    await $('[data-testid="server-security-policy"] summary').click();
+    await $('[data-testid="server-security-policy"] [data-testid="policy-idle"]').setValue("15");
+    await $('[data-testid="server-security-policy"] [data-testid="policy-password"]').setValue("test-password");
+    await $("button=Save minimum requirements").click();
+    await expect($("[role='status']")).toHaveText("Minimum requirements saved.");
     expect(await browser.execute(() => (window as SecurityTestWindow).securityTest.lastPolicy)).toEqual(expect.objectContaining({
-      current_password: "test-password", policy: expect.objectContaining({ idle_timeout_seconds: 900 }),
+      scope: 1, current_password: "test-password", policy: expect.objectContaining({ idle_timeout_seconds: 900 }),
     }));
     await goTo("/settings?tab=account");
     await $("button=Account").waitForDisplayed();
@@ -141,8 +148,25 @@ describe("security policy and account lifecycle", () => {
     await $("a=Manage signed-in devices").click();
     await expect($("#totp-password")).not.toBeDisplayed();
     await $("button=Refresh devices").waitForDisplayed();
-    await expect($("#security-idle")).not.toBeDisplayed();
-    await expect($("#policy-password")).not.toBeDisplayed();
+    await expect($('[data-testid="server-security-policy"] [data-testid="policy-idle"]')).not.toBeDisplayed();
+    await expect($('[data-testid="server-security-policy"] [data-testid="policy-password"]')).not.toBeDisplayed();
+  });
+
+  it("lets an ordinary user save personal method groups", async () => {
+    await browser.execute(() => { (window as SecurityTestWindow).securityTest.role = "accountant"; });
+    await signIn();
+    await goTo("/settings?tab=security&section=rules");
+    const panel = await $('[data-testid="user-security-policy"]');
+    await panel.waitForDisplayed();
+    await panel.$('fieldset label=Use superadmin minimums').click();
+    await panel.$('fieldset label=Authenticator').click();
+    await panel.$('fieldset button=Add alternative group').click();
+    const groups = await panel.$$('fieldset > div.space-y-2');
+    await groups[1].$('label=SSH key').click();
+    await panel.$('button=Save my rules').click();
+    expect(await browser.execute(() => (window as SecurityTestWindow).securityTest.lastPolicy)).toEqual(expect.objectContaining({
+      scope: 0, policy: expect.objectContaining({ login_policy: { groups: [{ methods: [1, 3] }, { methods: [2] }] }, sensitive_policy: null }),
+    }));
   });
 
   it("hides sign-in requirements for an ordinary administrator", async () => {
@@ -152,7 +176,7 @@ describe("security policy and account lifecycle", () => {
     await expect($('a[href="#/policy"]')).not.toBeDisplayed();
     await goTo("/permissions?tab=sign-in");
     await expect($("button=Sign-in requirements")).not.toBeDisplayed();
-    await expect($("#policy-password")).not.toBeDisplayed();
+    await expect($('[data-testid="server-security-policy"] [data-testid="policy-password"]')).not.toBeDisplayed();
   });
 
   it("releases required setup when the administrator relaxes the policy", async () => {
@@ -198,14 +222,14 @@ describe("security policy and account lifecycle", () => {
   it("stays signed in after setting a password", async () => {
     await browser.execute(() => { (window as SecurityTestWindow).securityTest.required = true; });
     await signIn();
-    await $("summary").click();
+    await $("summary=Set or change your account password").click();
     const fields = await $$("details input[type='password']");
     await fields[1].setValue("new-test-password");
     await fields[2].setValue("new-test-password");
     await $('details button[type="submit"]').click();
     await expect($("details [role='alert']")).toHaveText("Password changed");
     await expect($("#login-identifier")).not.toBeDisplayed();
-    await expect($("#totp-password")).not.toBeDisplayed();
+    await expect($("#totp-password")).toBeDisplayed();
   });
 
   it("clears GUI authentication when the native session disappears", async () => {

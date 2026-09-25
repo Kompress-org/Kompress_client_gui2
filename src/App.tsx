@@ -1,3 +1,5 @@
+import { SecurityPolicyPanel } from "@/features/two_factor/SecurityPolicyPanel";
+import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
 import ChangePasswordPage from "@/pages/ChangePasswordPage";
 import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
 import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
@@ -219,7 +221,7 @@ export default function App() {
   }, [ready, auth.authenticated, auth.role]);
 
   const applySession = async (session: AuthSession) => {
-    auth.setRequiresTotpSetup(session.requires_totp_setup);
+    auth.setRequiresSecuritySetup(session.requires_security_setup);
     const workspace = useWorkspace.getState();
     workspace.resumeRecordBuffers(session.server_id, session.user_id);
     workspace.setProfiles([]);
@@ -231,7 +233,7 @@ export default function App() {
     const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
     auth.setPermissions(permissions);
     // Warm workspace profile so "#" reload doesn't flicker to no-profile
-    const profiles = session.requires_totp_setup ? [] : await api.listProfiles().catch(() => [] as string[]);
+    const profiles = session.requires_security_setup ? [] : await api.listProfiles().catch(() => [] as string[]);
     workspace.setProfiles(profiles);
     auth.setAuthenticated(true);
   };
@@ -319,7 +321,7 @@ export default function App() {
 
   useEffect(() => {
     if (!auth.authenticated) setEnrollmentCodesPending(false);
-    if (!auth.authenticated || !auth.requiresTotpSetup) return;
+    if (!auth.authenticated || !auth.requiresSecuritySetup) return;
     let active = true;
     let refreshing = false;
     const refresh = async () => {
@@ -327,13 +329,13 @@ export default function App() {
       refreshing = true;
       try {
         const session = await api.restoreSession(true);
-        if (active && session && !session.requires_totp_setup) await applySession(session);
+        if (active && session && !session.requires_security_setup) await applySession(session);
       } catch {} finally { refreshing = false; }
     };
     const interval = window.setInterval(() => void refresh(), 15_000);
     window.addEventListener("focus", refresh);
     return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", refresh); };
-  }, [auth.authenticated, auth.requiresTotpSetup]);
+  }, [auth.authenticated, auth.requiresSecuritySetup]);
 
   useEffect(() => {
     let lastActivity = 0;
@@ -352,8 +354,8 @@ export default function App() {
         } else if (health.failure) {
           toast.error(health.failure);
           window.dispatchEvent(new CustomEvent(authRecoveryEvent, { detail: { reason: "unauthenticated", session: null } }));
-        } else if (health.requires_totp_setup) {
-          useAuth.getState().setRequiresTotpSetup(true);
+        } else if (health.requires_security_setup) {
+          useAuth.getState().setRequiresSecuritySetup(true);
         }
       }).catch(() => {});
     }, 1_000);
@@ -364,14 +366,16 @@ export default function App() {
 
   if (!ready) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">{t("app-loading")}</div>;
 
-  if (auth.authenticated && (auth.requiresTotpSetup || enrollmentCodesPending)) return <div className="mx-auto max-w-2xl p-6 space-y-4">
-    <p>{enrollmentCodesPending ? "Save your recovery codes before continuing." : "Your administrator requires an authenticator. Set it up to continue."}</p>
-    <AuthenticatorPanel onRecoveryCodesPending={setEnrollmentCodesPending} onComplete={() => {
-      auth.setRequiresTotpSetup(false);
-      void api.listProfiles().then(names => useWorkspace.getState().setProfiles(names)).catch(() => {});
-      nav("/home", { replace: true });
+  if (auth.authenticated && (auth.requiresSecuritySetup || enrollmentCodesPending)) return <div className="mx-auto max-w-2xl p-6 space-y-4">
+    <p>{enrollmentCodesPending ? "Save your recovery codes before continuing." : "Complete your security requirements to continue."}</p>
+    <SecurityPolicyPanel onVerified={() => {
+      if (!enrollmentCodesPending) void api.restoreSession(true).then(session => { if (session && !session.requires_security_setup) void applySession(session); });
     }} />
-    <details><summary>Set or change your account password before setup</summary><ChangePasswordPage /></details>
+    <AuthenticatorPanel onRecoveryCodesPending={setEnrollmentCodesPending} onComplete={() => {
+      void api.restoreSession(true).then(session => { if (session && !session.requires_security_setup) void applySession(session); });
+    }} />
+    <details><summary>Set or change your account password</summary><ChangePasswordPage /></details>
+    <SshKeysPanel />
     <button onClick={() => { void api.logout().finally(() => auth.clear()); }}>Sign out</button>
   </div>;
 

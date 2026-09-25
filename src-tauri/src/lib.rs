@@ -46,6 +46,7 @@ pub fn run() {
       two_factor::revoke_other_sessions,
       two_factor::verify_sensitive_action,
       ssh_auth::ssh_agent_keys,
+      ssh_auth::ssh_verify,
       ssh_auth::ssh_login,
       ssh_auth::ssh_register_key,
       ssh_auth::ssh_registered_keys,
