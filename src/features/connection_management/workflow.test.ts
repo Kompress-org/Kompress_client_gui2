@@ -39,12 +39,13 @@ test("device expiry uses canonical seconds with an inclusive expiration boundary
   assert.equal(deviceSessionStatus({ revoked: true, expires_at_unix_seconds: 100 }, 1), "signed_out");
 });
 function fixture() {
-  const state = { active: null as Connection | null, status: "", error: "", sessionError: "", busy: false, chosen: false, session: null as AuthSession | null };
+  const state = { active: null as Connection | null, status: "", error: "", sessionError: "", identityChange: null as { connectionId: string; expected: string; actual: string; endpoint: string } | null, busy: false, chosen: false, session: null as AuthSession | null };
   const options = {
     view: {
       setActive: (active: Connection | null) => { state.active = active; },
       setStatus: (status: string, error = "") => { state.status = status; state.error = error; },
       setSessionError: (message: string) => { state.sessionError = message; },
+      setIdentityChange: (change: typeof state.identityChange) => { state.identityChange = change; },
       setBusy: (busy: boolean) => { state.busy = busy; },
     },
     acceptSession: async (session: AuthSession) => { state.session = session; },
@@ -84,6 +85,18 @@ test("unavailable saved servers stay selected and retry clears their previous fa
   assert.equal(state.chosen, false);
   await openSavedConnection({ ...options, connect: async () => ({ state: "sign_in", connection, session_error: null }) });
   assert.equal(state.error, "");
+  assert.equal(state.status, "ready");
+});
+
+test("changed server identity stays blocked until the user explicitly trusts it", async () => {
+  const { state, options } = fixture();
+  await openSavedConnection({ ...options, connect: async () => ({ state: "identity_changed", connection, expected: "old", actual: "new", endpoint: "https://office" }) });
+  assert.equal(state.status, "error");
+  assert.equal(state.active, connection);
+  assert.deepEqual(state.identityChange, { connectionId: connection.id, expected: "old", actual: "new", endpoint: "https://office" });
+  assert.match(state.error, /Saved credentials were not sent/);
+  await openSavedConnection({ ...options, connect: async () => ({ state: "sign_in", connection, session_error: null }) });
+  assert.equal(state.identityChange, null);
   assert.equal(state.status, "ready");
 });
 

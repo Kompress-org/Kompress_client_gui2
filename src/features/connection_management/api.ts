@@ -14,11 +14,13 @@ export type DeviceSession = { id: string; user_id: string; device_label: string;
 export type ConnectReply =
   | { state: "choose" }
   | { state: "unavailable"; connection: Connection | null; message: string }
+  | { state: "identity_changed"; connection: Connection; expected: string; actual: string; endpoint: string }
   | { state: "sign_in"; connection: Connection; session_error: string | null }
   | { state: "authenticated"; connection: Connection; session: AuthSession };
 export const connectionsApi = {
   connect: createConnectionOpener(() => invoke<ConnectReply>("connect_saved")),
   test: (id: string) => invoke<void>("test_saved_connection", { id }),
+  trustIdentity: (id: string, expected: string, actual: string, endpoint: string) => invoke<void>("trust_server_identity", { id, expected, actual, endpoint }),
   active: () => invoke<Connection | null>("active_connection"),
   list: () => invoke<Registry>("connections"),
   save: (connection: Connection) => invoke<void>("save_connection", { connection }),

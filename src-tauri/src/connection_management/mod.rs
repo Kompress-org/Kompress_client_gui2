@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use anyhow::{Context, Result, ensure};
-use komp_app::connection_management::{Connection, Registry, Startup, Store, ManagedSession, runtime::{VerifiedConnection, probe, local_fallback, discovery_endpoints}};
+use komp_app::connection_management::{Connection, Registry, Startup, Store, ManagedSession, model::ServerIdentityChanged, runtime::{VerifiedConnection, probe, local_fallback}};
+#[cfg(test)]
+use komp_app::connection_management::runtime::discovery_endpoints;
 use common::proto::komp_ac::connection_management::{ClientKind, DeviceSession};
 use serde::Serialize;
 use tauri::State;
@@ -47,6 +49,7 @@ pub enum LoginReply { Authenticated { session: AuthResponse }, SecondFactor }
 pub enum ConnectReply {
     Choose,
     Unavailable { connection: Option<Connection>, message: String },
+    IdentityChanged { connection: Connection, expected: Uuid, actual: Uuid, endpoint: String },
     SignIn { connection: Connection, session_error: Option<String> },
     Authenticated { connection: Connection, session: AuthResponse },
 }
@@ -91,7 +94,12 @@ pub async fn connect_saved(state: State<'_, AppState>) -> Result<ConnectReply, S
     *state.endpoint.lock().unwrap() = connection.endpoint.clone();
     let verified = match opened {
         Ok(verified) => verified,
-        Err(error) => return Ok(ConnectReply::Unavailable { connection: Some(connection), message: format!("{error:#}") }),
+        Err(error) => {
+            if let Some(changed) = error.downcast_ref::<ServerIdentityChanged>() {
+                return Ok(ConnectReply::IdentityChanged { connection, expected: changed.expected, actual: changed.actual, endpoint: changed.endpoint.clone() });
+            }
+            return Ok(ConnectReply::Unavailable { connection: Some(connection), message: format!("{error:#}") });
+        }
     };
     match verified.restore().await {
         Ok(Some(session)) => Ok(ConnectReply::Authenticated { connection, session: activate(&state, &mut manager, session).map_err(error)? }),
@@ -106,11 +114,58 @@ pub async fn test_saved_connection(state: State<'_, AppState>, id: Uuid) -> Resu
     let connection = store().and_then(|s| s.load()).and_then(|r| r.get(id).cloned()).map_err(error)?;
     match probe(&connection).await {
         Ok(_) => Ok(()),
+        Err(failure) if failure.downcast_ref::<ServerIdentityChanged>().is_some() => Err(error(failure)),
         Err(failure) => match local_fallback(&connection) {
-            Some(alternate) => probe(&alternate).await.map(|_| ()).map_err(|other| error(failure.context(format!("The other local address also failed: {other:#}")))),
+            Some(alternate) => probe(&alternate).await.map(|_| ()).map_err(|other| {
+                if other.downcast_ref::<ServerIdentityChanged>().is_some() { error(other) }
+                else { error(failure.context(format!("The other local address also failed: {other:#}"))) }
+            }),
             None => Err(error(failure)),
         },
     }
+}
+
+#[tauri::command]
+pub async fn trust_server_identity(state: State<'_, AppState>, id: Uuid, expected: Uuid, actual: Uuid, endpoint: String) -> Result<(), String> {
+    let mut manager = state.connections.lock().await;
+    if manager.selected != Some(id) || manager.session.is_some() || manager.pending_login.is_some() {
+        return Err("Disconnect before trusting a different server".into());
+    }
+    let store = store().map_err(error)?;
+    let connection = store.load().and_then(|r| r.get(id).cloned()).map_err(error)?;
+    if connection.managed || connection.server_id != Some(expected) || expected == actual || actual.is_nil() {
+        return Err("Saved server identity changed; retry the connection check".into());
+    }
+    if endpoint != connection.endpoint && !local_fallback(&connection).is_some_and(|alternate| alternate.endpoint == endpoint) {
+        return Err("Server address changed; retry the connection check".into());
+    }
+    let lease = Arc::new(store.lease(id).map_err(error)?);
+    let mut untrusted = connection.clone();
+    untrusted.server_id = None;
+    untrusted.endpoint = endpoint.clone();
+    let observed = probe(&untrusted).await.map_err(error)?;
+    if observed != actual { return Err("Server identity changed again; retry the connection check".into()); }
+    let credential_store = store.clone();
+    let worker_lease = lease.clone();
+    tokio::task::spawn_blocking(move || {
+        let _lease = worker_lease;
+        if credential_store.restorable_session_generation(id, expected)?.is_some() {
+            komp_app::connection_management::credentials::forget(&credential_store, id, expected)
+        } else {
+            credential_store.invalidate_saved_session(id, expected).map(|_| ())
+        }
+    }).await.map_err(|_| "Credential cleanup worker failed".to_string())?.map_err(error)?;
+    store.update(|registry| {
+        let current = registry.connections.iter_mut().find(|item| item.id == id).context("Connection removed")?;
+        ensure!(!current.managed && current.endpoint == connection.endpoint && current.server_id == Some(expected), "Saved server changed during verification");
+        current.endpoint = endpoint;
+        current.server_id = Some(actual);
+        current.remembered_username = None;
+        current.last_connected_at = None;
+        Ok(())
+    }).map_err(error)?;
+    manager.verified = None;
+    Ok(())
 }
 pub(crate) fn accept_login(state: &AppState, manager: &mut Manager, attempt: komp_app::connection_management::runtime::LoginAttempt) -> Result<LoginReply> {
     use komp_app::connection_management::runtime::LoginAttempt;

@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTranslation } from "@/i18n";
@@ -39,6 +40,8 @@ export default function LoginPage() {
   const [codeKind, setCodeKind] = useState<CodeKind>("authenticator");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [trustOpen, setTrustOpen] = useState(false);
+  const [trustBusy, setTrustBusy] = useState(false);
   const [identifierError, setIdentifierError] = useState(false);
   const identifierRef = useRef<HTMLInputElement>(null);
   const requestInFlight = useRef(false);
@@ -165,8 +168,30 @@ export default function LoginPage() {
     } finally { requestInFlight.current = false; }
   }
 
+  async function trustServerIdentity() {
+    const change = conn.identityChange;
+    if (!change || requestInFlight.current) return;
+    requestInFlight.current = true;
+    setTrustBusy(true);
+    setError("");
+    try {
+      await connectionsApi.trustIdentity(change.connectionId, change.expected, change.actual, change.endpoint);
+      conn.setIdentityChange(null);
+      setTrustOpen(false);
+      await openSavedConnection({
+        connect: connectionsApi.connect,
+        view: useConnection.getState(),
+        acceptSession: finishLogin,
+        choose: () => nav("/connections"),
+        formatError: translateError,
+      });
+    } catch (failure) { setError(translateError(failure)); }
+    finally { setTrustBusy(false); requestInFlight.current = false; }
+  }
+
   const connectionLabel = connectionBusy ? "Checking server…"
     : connectionReady ? "Server ready"
+    : conn.identityChange ? "Server identity changed"
     : conn.error ? "Server unavailable" : "Choose a server";
 
   if (secondFactor) return <div className="mx-auto max-w-md p-6">
@@ -188,7 +213,7 @@ export default function LoginPage() {
     </Card>
   </div>;
 
-  return (
+  return (<>
     <div className="h-dvh min-w-0 overflow-y-auto bg-muted">
       <div className="mx-auto flex min-h-full w-full max-w-4xl items-start p-4 sm:p-6">
         <Card className="w-full min-w-0 gap-6 py-6">
@@ -215,6 +240,7 @@ export default function LoginPage() {
                 <Button type="button" variant="outline" disabled={busy} onClick={() => nav("/connections")}>Change server</Button>
               </form>
               {conn.error && <ErrorAlert descriptionClassName="max-h-32 overflow-y-auto break-words leading-normal">{conn.error}</ErrorAlert>}
+              {conn.identityChange && !conn.active?.managed && <Button type="button" variant="outline" disabled={busy} onClick={() => setTrustOpen(true)}>Review changed server identity</Button>}
             </section>
 
             <div className="min-w-0 space-y-4">
@@ -315,5 +341,15 @@ export default function LoginPage() {
         </Card>
       </div>
     </div>
-  );
+    <ConfirmDialog open={trustOpen && !!conn.identityChange} onOpenChange={setTrustOpen} title="Trust this server identity?"
+      description="Only continue if you expect this server to have been replaced or restored. Your previous saved sign-in will be forgotten, and you will need to sign in again."
+      confirmLabel="Trust and reconnect" busy={trustBusy} onConfirm={() => void trustServerIdentity()}>
+      <div className="space-y-2 break-all text-sm">
+        <p>Server address: {conn.identityChange?.endpoint}</p>
+        <p>Previous identity: {conn.identityChange?.expected}</p>
+        <p>Current identity: {conn.identityChange?.actual}</p>
+      </div>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+    </ConfirmDialog>
+  </>);
 }
