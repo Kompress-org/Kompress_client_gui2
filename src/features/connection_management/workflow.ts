@@ -47,8 +47,8 @@ export async function openSavedConnection(options: {
     } else if (reply.state === "identity_changed") {
       view.setIdentityChange({ connectionId: reply.connection.id, expected: reply.expected, actual: reply.actual, endpoint: reply.endpoint });
       view.setStatus("error", reply.connection.managed
-        ? "This managed server has a different identity. Contact your administrator. Saved credentials were not sent."
-        : "This server has a different identity. Check that you trust it before continuing. Saved credentials were not sent.");
+        ? "The server at this address no longer matches the saved server. Ask your administrator to verify it. Saved credentials were not sent."
+        : "The server at this address no longer matches the one you connected to before. Saved credentials were not sent.");
     } else {
       view.setStatus("ready");
       if (reply.state === "sign_in") view.setSessionError(reply.session_error ?? "");

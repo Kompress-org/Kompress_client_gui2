@@ -14,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -191,7 +191,7 @@ export default function LoginPage() {
 
   const connectionLabel = connectionBusy ? "Checking server…"
     : connectionReady ? "Server ready"
-    : conn.identityChange ? "Server identity changed"
+    : conn.identityChange ? "Server needs review"
     : conn.error ? "Server unavailable" : "Choose a server";
 
   if (secondFactor) return <div className="mx-auto max-w-md p-6">
@@ -235,12 +235,25 @@ export default function LoginPage() {
                 </div>}
               </div>
               {conn.endpoint && <p id="login-endpoint" className="break-all text-sm text-muted-foreground">{conn.endpoint}</p>}
-              <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="flex flex-wrap gap-2">
-                <RefreshButton type="submit" onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy} label="Retry connection" />
-                <Button type="button" variant="outline" disabled={busy} onClick={() => nav("/connections")}>Change server</Button>
-              </form>
-              {conn.error && <ErrorAlert descriptionClassName="max-h-32 overflow-y-auto break-words leading-normal">{conn.error}</ErrorAlert>}
-              {conn.identityChange && !conn.active?.managed && <Button type="button" variant="outline" disabled={busy} onClick={() => setTrustOpen(true)}>Review changed server identity</Button>}
+              {conn.identityChange ? <>
+                <FeedbackAlert tone="warning">
+                  <div className="space-y-2">
+                    <p className="font-semibold">This may be a different server</p>
+                    <p>The server at {conn.identityChange.endpoint} no longer matches the one you connected to before. This can happen after its database is reset or restored. We have not sent your saved sign-in.</p>
+                    {conn.active?.managed && <p>Ask your administrator to verify or update this server.</p>}
+                  </div>
+                </FeedbackAlert>
+                <div className="flex flex-wrap gap-2">
+                  {!conn.active?.managed && <Button type="button" disabled={busy} onClick={() => setTrustOpen(true)}>I reset or replaced this server</Button>}
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => nav("/connections")}>Choose another server</Button>
+                </div>
+              </> : <>
+                <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="flex flex-wrap gap-2">
+                  <RefreshButton type="submit" onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy} label="Retry connection" />
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => nav("/connections")}>Change server</Button>
+                </form>
+                {conn.error && <ErrorAlert descriptionClassName="max-h-32 overflow-y-auto break-words leading-normal">{conn.error}</ErrorAlert>}
+              </>}
             </section>
 
             <div className="min-w-0 space-y-4">
@@ -317,7 +330,7 @@ export default function LoginPage() {
                   <Checkbox id="login-remember" checked={remember && allowPersistent} onCheckedChange={(checked) => rememberDevice(checked === true)} disabled={busy || !allowPersistent} />
                   <Label htmlFor="login-remember">Keep signed in on this device</Label>
                 </div>
-                <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={auth.busy || conn.busy || (loginMethod === "ssh" && !sshSelection.fingerprint)}>
+                <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={auth.busy || conn.busy || !!conn.identityChange || (loginMethod === "ssh" && !sshSelection.fingerprint)}>
                   {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                   {auth.busy ? t("login-signing-in") : loginMethod === "ssh" ? "Sign in with selected key" : t("login-title")}
                 </Button>
@@ -341,14 +354,17 @@ export default function LoginPage() {
         </Card>
       </div>
     </div>
-    <ConfirmDialog open={trustOpen && !!conn.identityChange} onOpenChange={setTrustOpen} title="Trust this server identity?"
-      description="Only continue if you expect this server to have been replaced or restored. Your previous saved sign-in will be forgotten, and you will need to sign in again."
-      confirmLabel="Trust and reconnect" busy={trustBusy} onConfirm={() => void trustServerIdentity()}>
-      <div className="space-y-2 break-all text-sm">
-        <p>Server address: {conn.identityChange?.endpoint}</p>
-        <p>Previous identity: {conn.identityChange?.expected}</p>
-        <p>Current identity: {conn.identityChange?.actual}</p>
-      </div>
+    <ConfirmDialog open={trustOpen && !!conn.identityChange} onOpenChange={setTrustOpen} title="Trust this server and sign in again?"
+      description="Continue only if you expected this server to be reset or replaced. Your previous saved sign-in will be forgotten."
+      confirmLabel="Trust server and reconnect" busy={trustBusy} onConfirm={() => void trustServerIdentity()}>
+      <details className="break-all text-sm">
+        <summary className="cursor-pointer font-medium">Technical details</summary>
+        <div className="mt-2 space-y-2">
+          <p>Server address: {conn.identityChange?.endpoint}</p>
+          <p>Previous server ID: {conn.identityChange?.expected}</p>
+          <p>Current server ID: {conn.identityChange?.actual}</p>
+        </div>
+      </details>
       {error && <ErrorAlert>{error}</ErrorAlert>}
     </ConfirmDialog>
   </>);
