@@ -29,11 +29,12 @@ export function RefreshButton({ label, loading, disabled = false, className, typ
       form={form}
       variant="outline"
       aria-busy={busy || spinning}
-      disabled={disabled || busy || spinning}
+      disabled={disabled}
+      aria-disabled={disabled || busy || spinning}
       className={className}
       onClick={async (event) => {
         if (type === "submit") event.preventDefault();
-        if (busy || spinning) return;
+        if (disabled || busy || spinning) return;
         setPending(true);
         setSpinning(true);
         try {

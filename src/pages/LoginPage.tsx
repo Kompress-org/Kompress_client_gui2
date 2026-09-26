@@ -45,8 +45,7 @@ export default function LoginPage() {
   const [identifierError, setIdentifierError] = useState(false);
   const identifierRef = useRef<HTMLInputElement>(null);
   const requestInFlight = useRef(false);
-  const [checkingServer, setCheckingServer] = useState(true);
-  const connectionBusy = checkingServer || conn.busy || conn.status === "connecting";
+  const connectionBusy = conn.busy || conn.status === "connecting";
   const connectionReady = conn.status === "ready" && !connectionBusy;
   const busy = auth.busy || connectionBusy;
   const requestedReturnTo = (location.state as { returnTo?: unknown } | null)?.returnTo;
@@ -69,15 +68,13 @@ export default function LoginPage() {
 
   useEffect(() => {
     const id = conn.active?.id;
-    if (!id || conn.busy || conn.status !== "ready") { setCheckingServer(false); return; }
+    if (!id || conn.busy || conn.status !== "ready") return;
     let active = true;
-    setCheckingServer(true);
     const check = createReachabilityCheck({
       probe: () => connectionsApi.test(id),
       isCurrent: () => active && !useAuth.getState().authenticated && !useAuth.getState().busy
         && !useConnection.getState().busy && useConnection.getState().status === "ready" && useConnection.getState().active?.id === id,
       report: (failure) => {
-        setCheckingServer(false);
         useConnection.getState().setStatus(failure === null ? "ready" : "error", failure === null ? "" : translateError(failure));
       },
     });
@@ -112,7 +109,6 @@ export default function LoginPage() {
         choose: () => nav("/connections"),
         formatError: translateError,
       });
-      setCheckingServer(false);
       if (useAuth.getState().authenticated || useConnection.getState().status !== "ready") return;
       const policy = await twoFactor.settings();
       setAllowPersistent(policy.allow_persistent_sign_in);
@@ -158,6 +154,19 @@ export default function LoginPage() {
     requestInFlight.current = true;
     setError("");
     try {
+      const current = useConnection.getState();
+      if (current.status === "ready" && current.active) {
+        const id = current.active.id;
+        await createReachabilityCheck({
+          probe: () => connectionsApi.test(id),
+          isCurrent: () => !useAuth.getState().authenticated && !useAuth.getState().busy
+            && !useConnection.getState().busy && useConnection.getState().active?.id === id,
+          report: (failure) => {
+            useConnection.getState().setStatus(failure === null ? "ready" : "error", failure === null ? "" : translateError(failure));
+          },
+        })();
+        return;
+      }
       await openSavedConnection({
         connect: connectionsApi.connect,
         view: useConnection.getState(),

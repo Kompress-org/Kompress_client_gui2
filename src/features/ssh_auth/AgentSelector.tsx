@@ -19,13 +19,13 @@ export function AgentSelector({ value, onChange, disabled = false, id }: {
   const keys = result?.keys ?? [];
   async function load() {
     if (pending.current) return;
-    pending.current = true; setBusy(true); setError(""); setLoaded(null);
-    onChange({ ...value, fingerprint: "" });
+    pending.current = true; setBusy(true); setError("");
     try {
       const found = await sshAuth.agentKeys(value.agent);
       setLoaded({ requestedSocket: value.agent.socket || null, result: found });
+      if (!found.keys.some((key) => key.fingerprint === value.fingerprint)) onChange({ ...value, fingerprint: "" });
       if (!found.keys.length) setError("No supported keys available. Unlock your agent and load an Ed25519, ECDSA (P-256/P-384/P-521), or RSA key (3072–8192 bits).");
-    } catch (error) { setLoaded(null); setError(translateError(error)); }
+    } catch (error) { setLoaded(null); onChange({ ...value, fingerprint: "" }); setError(translateError(error)); }
     finally { pending.current = false; setBusy(false); }
   }
   return <div className="space-y-2">
