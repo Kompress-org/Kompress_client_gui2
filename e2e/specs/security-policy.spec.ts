@@ -125,12 +125,12 @@ describe("security policy and account lifecycle", () => {
     await goTo("/permissions");
     await $("button=Sign-in requirements").waitForDisplayed();
     await $("button=Sign-in requirements").click();
-    await $('[data-testid="server-security-policy"] [data-testid="policy-password"]').waitForDisplayed();
-    await $('[data-testid="server-security-policy"] summary').click();
+    await $('[data-testid="server-security-policy"] [data-testid="policy-idle"]').waitForDisplayed();
     await $('[data-testid="server-security-policy"] [data-testid="policy-idle"]').setValue("15");
+    await $('[data-testid="policy-save"]').click();
     await $('[data-testid="server-security-policy"] [data-testid="policy-password"]').setValue("test-password");
-    await $("button=Save minimum requirements").click();
-    await expect($("[role='status']")).toHaveText("Minimum requirements saved.");
+    await $("button=Save requirements").click();
+    await expect($("[role='status']")).toHaveText("Sign-in requirements saved.");
     expect(await browser.execute(() => (window as SecurityTestWindow).securityTest.lastPolicy)).toEqual(expect.objectContaining({
       scope: 1, current_password: "test-password", policy: expect.objectContaining({ idle_timeout_seconds: 900 }),
     }));

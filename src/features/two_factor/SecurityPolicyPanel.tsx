@@ -10,7 +10,7 @@ import { translateError } from "@/i18n";
 import { AgentSelector, type KeySelection } from "@/features/ssh_auth/AgentSelector";
 import { sshAuth } from "@/features/ssh_auth/api";
 import { useAuth } from "@/stores/app";
-import { AuthenticationMethod, PolicyScope, methodLabels, describePolicy, twoFactor, type AuthenticationPolicy, type CodeKind, type SecuritySettings } from "./api";
+import { AuthenticationMethod, methodLabels, describePolicy, twoFactor, type AuthenticationPolicy, type CodeKind, type SecuritySettings } from "./api";
 
 function Choices({ id, title, value, onChange, inherit, sensitive, disabled }: {
   id: string; title: string; value: AuthenticationPolicy | null; onChange: (value: AuthenticationPolicy | null) => void;
@@ -48,7 +48,7 @@ function invalidPolicy(policy: AuthenticationPolicy | null, sensitive: boolean):
   return policy.groups.length > 32 || new Set(keys).size !== keys.length || policy.groups.some(group => group.methods.length === 0 || (!sensitive && !group.methods.some(method => method === AuthenticationMethod.Password || method === AuthenticationMethod.Ssh)));
 }
 
-export function SecurityPolicyPanel({ scope = PolicyScope.User }: { scope?: PolicyScope } = {}) {
+export function SecurityPolicyPanel() {
   const id = useId();
   const [settings, setSettings] = useState<SecuritySettings | null>(null);
   const [draft, setDraft] = useState<SecuritySettings | null>(null);
@@ -59,28 +59,26 @@ export function SecurityPolicyPanel({ scope = PolicyScope.User }: { scope?: Poli
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const server = scope === PolicyScope.Server;
   function receive(value: SecuritySettings, reset: boolean) {
     useAuth.getState().setRequiresSecuritySetup(!value.login_satisfied);
     setSettings(value);
-    if (reset) setDraft(server ? { ...value, ...value.server_limits, login_policy: value.minimum_login_policy, sensitive_policy: value.minimum_sensitive_policy } : value);
+    if (reset) setDraft(value);
   }
   useEffect(() => {
     let active = true;
     twoFactor.settings().then(value => { if (active) receive(value, true); }).catch(e => { if (active) setError(translateError(e)); });
     return () => { active = false; };
-  }, [scope]);
+  }, []);
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true); setError(""); setMessage("");
     try { await action(); } catch (e) { setError(translateError(e)); }
     finally { setBusy(false); setPassword(""); setCode(""); }
   }
-  const editable = !!settings && (!server || settings.can_edit);
-  return <Card data-testid={server ? "server-security-policy" : "user-security-policy"}>
+  return <Card data-testid="user-security-policy">
     <CardHeader>
-      <CardTitle>{server ? "Minimum security requirements" : "My security rules"}</CardTitle>
-      <CardDescription>{server ? "These requirements apply to everyone. Users can add stricter rules." : "Choose what you need for everyday access and for sensitive actions. Superadmin minimums always apply."}</CardDescription>
+      <CardTitle>My security rules</CardTitle>
+      <CardDescription>Choose what you need for everyday access and for sensitive actions. Superadmin minimums always apply.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -129,25 +127,24 @@ export function SecurityPolicyPanel({ scope = PolicyScope.User }: { scope?: Poli
         </div>
       </>}
       {draft && <>
-        {server && !editable && <p>Only the superadmin can change these minimums.</p>}
         <p className="text-sm">Any one group is accepted. All selected methods within that group are required.</p>
-        <p className="text-sm">{server ? "Remove all groups to require nothing. Saving applies these minimums to everyone, including you." : "Remove all groups to add no requirements beyond the server minimums."}</p>
-        <Choices id={`${id}-login`} title="Everyday access" value={draft.login_policy} onChange={login_policy => setDraft({ ...draft, login_policy })} inherit={!server} sensitive={false} disabled={busy || !editable} />
-        <Choices id={`${id}-sensitive`} title="Sensitive actions" value={draft.sensitive_policy} onChange={sensitive_policy => setDraft({ ...draft, sensitive_policy })} inherit={!server} sensitive disabled={busy || !editable} />
+        <p className="text-sm">Remove all groups to add no requirements beyond the server minimums.</p>
+        <Choices id={`${id}-login`} title="Everyday access" value={draft.login_policy} onChange={login_policy => setDraft({ ...draft, login_policy })} inherit sensitive={false} disabled={busy} />
+        <Choices id={`${id}-sensitive`} title="Sensitive actions" value={draft.sensitive_policy} onChange={sensitive_policy => setDraft({ ...draft, sensitive_policy })} inherit sensitive disabled={busy} />
         <details className="space-y-3">
           <summary>Session limits</summary>
-          <div className="flex items-center gap-2"><Checkbox id={`${id}-persistent`} checked={draft.allow_persistent_sign_in} disabled={busy || !editable} onCheckedChange={checked => setDraft({ ...draft, allow_persistent_sign_in: checked === true })} /><Label htmlFor={`${id}-persistent`}>Allow staying signed in</Label></div>
+          <div className="flex items-center gap-2"><Checkbox id={`${id}-persistent`} checked={draft.allow_persistent_sign_in} disabled={busy} onCheckedChange={checked => setDraft({ ...draft, allow_persistent_sign_in: checked === true })} /><Label htmlFor={`${id}-persistent`}>Allow staying signed in</Label></div>
           <Label htmlFor={`${id}-idle`}>Ask again after inactivity (minutes; blank disables)</Label>
-          <Input data-testid="policy-idle" id={`${id}-idle`} type="number" min={1} value={draft.idle_timeout_seconds === null ? "" : draft.idle_timeout_seconds / 60} disabled={busy || !editable} onChange={e => setDraft({ ...draft, idle_timeout_seconds: e.target.value ? Number(e.target.value) * 60 : null })} />
+          <Input data-testid="policy-idle" id={`${id}-idle`} type="number" min={1} value={draft.idle_timeout_seconds === null ? "" : draft.idle_timeout_seconds / 60} disabled={busy} onChange={e => setDraft({ ...draft, idle_timeout_seconds: e.target.value ? Number(e.target.value) * 60 : null })} />
           <Label htmlFor={`${id}-session`}>Require sign-in again (hours; blank disables)</Label>
-          <Input id={`${id}-session`} type="number" min={1} value={draft.reauthenticate_after_seconds === null ? "" : draft.reauthenticate_after_seconds / 3600} disabled={busy || !editable} onChange={e => setDraft({ ...draft, reauthenticate_after_seconds: e.target.value ? Number(e.target.value) * 3600 : null })} />
+          <Input id={`${id}-session`} type="number" min={1} value={draft.reauthenticate_after_seconds === null ? "" : draft.reauthenticate_after_seconds / 3600} disabled={busy} onChange={e => setDraft({ ...draft, reauthenticate_after_seconds: e.target.value ? Number(e.target.value) * 3600 : null })} />
           <Label htmlFor={`${id}-unused`}>Expire unused access (days)</Label>
-          <Input id={`${id}-unused`} type="number" min={1} value={draft.refresh_unused_seconds / 86400} disabled={busy || !editable} onChange={e => setDraft({ ...draft, refresh_unused_seconds: Number(e.target.value) * 86400 })} />
-          {!server && <p className="text-sm">Shorter superadmin limits and restrictions still apply.</p>}
+          <Input id={`${id}-unused`} type="number" min={1} value={draft.refresh_unused_seconds / 86400} disabled={busy} onChange={e => setDraft({ ...draft, refresh_unused_seconds: Number(e.target.value) * 86400 })} />
+          <p className="text-sm">Shorter superadmin limits and restrictions still apply.</p>
         </details>
-        <Button disabled={busy || !editable || invalidPolicy(draft.login_policy, false) || invalidPolicy(draft.sensitive_policy, true) || ![draft.idle_timeout_seconds, draft.reauthenticate_after_seconds, draft.refresh_unused_seconds].every(v => v === null || (Number.isInteger(v) && v > 0 && v <= 4294967295))} onClick={() => void run(async () => {
-          receive(await twoFactor.saveSettings(draft, password, code, kind, scope), true); setMessage(server ? "Minimum requirements saved." : "Your security rules are saved.");
-        })}>{server ? "Save minimum requirements" : "Save my rules"}</Button>
+        <Button disabled={busy || invalidPolicy(draft.login_policy, false) || invalidPolicy(draft.sensitive_policy, true) || ![draft.idle_timeout_seconds, draft.reauthenticate_after_seconds, draft.refresh_unused_seconds].every(v => v === null || (Number.isInteger(v) && v > 0 && v <= 4294967295))} onClick={() => void run(async () => {
+          receive(await twoFactor.saveSettings(draft, password, code, kind), true); setMessage("Your security rules are saved.");
+        })}>Save my rules</Button>
       </>}
     </CardContent>
   </Card>;
