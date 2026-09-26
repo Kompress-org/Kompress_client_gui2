@@ -137,7 +137,16 @@ export default function ImportPage() {
     }).catch((cause) => setError(translateError(cause))).finally(() => { if (request === catalogueRequest.current) setBusy(false); });
   }, [auth.permissions, workspace.selectedProfile, workspace.selectedProfileForTable]);
 
-  useEffect(() => { void api.getCurrentImportProgress().then((current) => { if (current?.status === "running") { setProgress(current); setProgressOpen(true); } }).catch(() => {}); }, []);
+  useEffect(() => {
+    let active = true;
+    void api.getCurrentImportProgress().then((current) => {
+      if (!active || !current) return;
+      setProgress(current);
+      setProgressOpen(current.status === "running");
+      setSuccessOpen(current.status === "succeeded");
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (!progress || progress.status !== "running") return;
     let cancelled = false;

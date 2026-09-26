@@ -71,7 +71,8 @@ impl ImportJobs {
     }
 
     fn purge_finished(jobs: &mut HashMap<String, ImportJob>) {
-        jobs.retain(|_, job| job.finished.is_none_or(|finished| finished.elapsed() < FINISHED_JOB_RETENTION));
+        let latest = jobs.iter().max_by_key(|(_, job)| job.started).map(|(id, _)| id.clone());
+        jobs.retain(|id, job| Some(id) == latest.as_ref() || job.finished.is_none_or(|finished| finished.elapsed() < FINISHED_JOB_RETENTION));
     }
 
     fn start(&self, table_name: String, total_rows: usize) -> Result<String, String> {
@@ -135,7 +136,6 @@ impl ImportJobs {
         let mut jobs = self.inner.lock().ok()?;
         Self::purge_finished(&mut jobs);
         jobs.iter()
-            .filter(|(_, job)| job.outcome.is_none())
             .max_by_key(|(_, job)| job.started)
             .map(|(id, job)| progress_snapshot(id, job))
     }
@@ -678,6 +678,21 @@ fn failed_row_index(error: &anyhow::Error) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn latest_import_result_remains_available_until_the_next_import() {
+        let jobs = ImportJobs::default();
+        let id = jobs.start("items".into(), 3).unwrap();
+        jobs.succeed(&id, 3);
+        jobs.inner.lock().unwrap().get_mut(&id).unwrap().finished = Some(Instant::now() - FINISHED_JOB_RETENTION - Duration::from_secs(1));
+        let current = jobs.current().unwrap();
+        assert_eq!(current.id, id);
+        assert_eq!(current.status, "succeeded");
+        assert_eq!(current.inserted_rows, 3);
+        let next = jobs.start("other".into(), 1).unwrap();
+        assert_eq!(jobs.current().unwrap().id, next);
+        assert!(jobs.snapshot(&id).is_none());
+    }
 
     fn link_import(value: &str, display: bool) -> PreparedImport {
         let name = "category".to_string();

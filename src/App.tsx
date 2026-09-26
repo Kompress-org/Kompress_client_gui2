@@ -48,6 +48,7 @@ import { hasUnsavedWorkspaceChanges, persistRecordBuffers } from "@/lib/unsaved"
 import { applicationErrorEvent, type ApplicationError } from "@/lib/errorDialog";
 import { uiText } from "@/lib/uiText";
 import { MessageDialog } from "@/components/layout/MessageDialog";
+import { ImportCompletionDialog } from "@/components/layout/ImportCompletionDialog";
 import { ConfirmDialogProvider } from "@/components/layout/ConfirmDialogProvider";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
@@ -425,6 +426,7 @@ export default function App() {
         descriptionClassName="max-h-[min(60vh,32rem)] overflow-y-auto whitespace-pre-wrap break-words text-foreground"
         footer={<Button type="button" onClick={() => setApplicationError(null)}>{t("common-dismiss")}</Button>}
       />
+      <ImportCompletionDialog />
       <SidebarProvider
         open={!ui.sidebarCollapsed}
         onOpenChange={(open) => {
