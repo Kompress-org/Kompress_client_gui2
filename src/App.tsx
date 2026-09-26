@@ -278,7 +278,6 @@ export default function App() {
       connect: connectionsApi.connect,
       view: useConnection.getState(),
       acceptSession: applySession,
-      choose: () => nav("/connections", { replace: true }),
       formatError: translateError,
       isCurrent: () => !cancelled,
     });
