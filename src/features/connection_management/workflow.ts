@@ -74,7 +74,7 @@ export async function switchSavedConnection(options: {
   confirm: () => Promise<boolean>;
   select: () => Promise<unknown>;
   discard: () => void;
-  reload: () => void;
+  reload: () => void | Promise<void>;
 }) {
   await options.check();
   const finish = await beginSwitch();
@@ -85,7 +85,7 @@ export async function switchSavedConnection(options: {
     selected = true;
     commitSwitch();
     try { options.discard(); }
-    finally { options.reload(); }
+    finally { await options.reload(); }
     return true;
   } catch (error) { if (!selected) finish(); throw error; }
 }

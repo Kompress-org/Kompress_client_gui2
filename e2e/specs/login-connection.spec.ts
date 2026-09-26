@@ -53,6 +53,21 @@ describe("login connection recovery", () => {
         }
         if (command === "connections") return { version: 1, connections: state.savedConnections, default_connection: null, startup: "default_connection" };
         if (command === "active_connection") return state.savedConnections[0];
+        if (command === "detect_local_connection") {
+          if (state.result === "offline") throw "No local server found";
+          const saved = state.savedConnections.find(connection => connection.id === "detected-local");
+          if (saved) return saved;
+          const local = { id: "detected-local", name: "Local server", endpoint: "http://127.0.0.1:50051",
+            server_id: "local-identity", last_connected_at: null, remembered_username: null, managed: false };
+          state.savedConnections.push(local);
+          return local;
+        }
+        if (command === "export_connections") return JSON.stringify({ connections: state.savedConnections });
+        if (command === "import_connections") {
+          const imported = JSON.parse(args?.document as string) as { connections: Record<string, unknown>[] };
+          state.savedConnections.push(...imported.connections);
+          return;
+        }
         if (command === "save_connection") {
           const connection = args?.connection as Record<string, unknown>;
           state.savedConnections = [...state.savedConnections.filter(saved => saved.id !== connection.id), connection];
@@ -202,16 +217,68 @@ describe("login connection recovery", () => {
     expect(await browser.getUrl()).toContain("#/connections");
   });
 
+  it("keeps the add-server draft until discarding is confirmed", async () => {
+    await $("button=Change server").click();
+    await $("button=Add server").click();
+    await $("#connection-endpoint").setValue("https://draft.example:50051");
+    await $('[role="dialog"]').$("button=Cancel").click();
+    const confirmation = $('//div[@role="dialog"][.//button[normalize-space()="Discard"]]');
+    await expect(confirmation).toBeDisplayed();
+    await confirmation.$("button=Cancel").click();
+    await expect($("#connection-endpoint")).toHaveValue("https://draft.example:50051");
+    await browser.keys("Escape");
+    await expect(confirmation).toBeDisplayed();
+    await confirmation.$("button=Discard").click();
+    await expect($("#connection-endpoint")).not.toBeDisplayed();
+    expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.savedConnections.some(server => server.endpoint === "https://draft.example:50051"))).toBe(false);
+  });
+
   it("saves an offline server without requiring a successful connection", async () => {
     await $("button=Change server").click();
     await $("button=Add server").click();
+    await expect($('[role="dialog"]')).toBeDisplayed();
     await expect($("button=Save and open")).toBeDisabled();
     await $("#connection-endpoint").setValue("https://offline.example:50051");
     await $("#connection-name").setValue("Offline office");
     await setConnectionResult("offline");
     await $("button=Save for later").click();
+    await expect($('[role="dialog"]')).not.toBeDisplayed();
     await expect($("[role='status']")).toHaveText("Server saved.");
     expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.savedConnections.some(server => server.name === "Offline office"))).toBe(true);
+    expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.selectCalls)).toBe(0);
+  });
+
+  it("detects a local server alongside saved servers without switching or duplicating it", async () => {
+    await $("button=Change server").click();
+    await setConnectionResult("offline");
+    await $("button=Detect local server").click();
+    await expect($("[role='alert']")).toHaveText("No local server found");
+    await setConnectionResult("ready");
+    await $("button=Detect local server").click();
+    await expect($("[role='status']")).toHaveText("Found Local server. Choose Open to connect.");
+    await expect($('[aria-label="Saved servers"]')).toHaveText(expect.stringContaining("http://127.0.0.1:50051"));
+    await $("button=Detect local server").click();
+    await expect($("button=Detect local server")).toBeEnabled();
+    expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.savedConnections.filter(server => server.id === "detected-local").length)).toBe(1);
+    expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.selectCalls)).toBe(0);
+    expect(await browser.getUrl()).toContain("#/connections");
+  });
+
+  it("opens import and export only from the page menu", async () => {
+    await $("button=Change server").click();
+    await expect($("#connection-settings-json")).not.toBeDisplayed();
+    await $('[aria-label="Connection settings"]').click();
+    await $('[role="menuitem"]=Export servers').click();
+    await expect($('[role="dialog"]')).toBeDisplayed();
+    await expect($("#connection-settings-json")).toHaveValue(expect.stringContaining("test-server"));
+    await expect($("#connection-settings-json")).toHaveAttribute("readonly");
+    await $('[role="dialog"]').$("button=Close").click();
+    await $('[aria-label="Connection settings"]').click();
+    await $('[role="menuitem"]=Import servers').click();
+    await $("#connection-settings-json").setValue(JSON.stringify({ connections: [{ id: "imported", name: "Imported office", endpoint: "https://imported.example" }] }));
+    await $('[role="dialog"]').$("button=Import").click();
+    await expect($('[role="dialog"]')).not.toBeDisplayed();
+    await expect($('[aria-label="Saved servers"]')).toHaveText(expect.stringContaining("Imported office"));
     expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.selectCalls)).toBe(0);
   });
 

@@ -5,7 +5,7 @@ export function showStartupError(error: unknown): void {
     panel = document.createElement("section");
     panel.id = "startup-error";
     panel.setAttribute("role", "alert");
-    panel.style.cssText = "position:fixed;inset:0;z-index:2147483647;overflow:auto;padding:24px;background:#fff;color:#111;font:14px/1.5 monospace;";
+    panel.style.cssText = "position:fixed;inset:0;z-index:2147483647;overflow:auto;padding:24px;background:var(--background,#000);color:var(--foreground,#fff);font:14px/1.5 monospace;";
     document.body.appendChild(panel);
   }
   const heading = document.createElement("h1");

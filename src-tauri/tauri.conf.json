@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "komp_ac",
+        "backgroundColor": "#000000",
         "width": 1180,
         "height": 760,
         "minWidth": 940,

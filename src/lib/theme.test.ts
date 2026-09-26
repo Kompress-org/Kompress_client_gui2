@@ -1,8 +1,51 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { themePalette, paletteIsDark } from "./themeContrast.ts";
+import { runInNewContext } from "node:vm";
+import { themePalette, paletteIsDark, paletteBackgroundRgb } from "./themeContrast.ts";
 import { applyCachedTheme, applyTheme, loadTheme, themeSwatches } from "./theme.ts";
+
+test("native window background matches the theme palette", () => {
+  for (const [color, expected] of [
+    ["0 0% 0%", [0, 0, 0]], ["0 0% 100%", [255, 255, 255]],
+    ["120 100% 25%", [0, 128, 0]], ["222 47% 11%", [15, 23, 41]],
+  ] as const) {
+    assert.deepEqual(paletteBackgroundRgb({ "--background": color }), expected);
+  }
+});
+
+test("document first paint restores cached colors before loading the application", () => {
+  const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script);
+  assert.ok(html.indexOf(script) < html.indexOf('src="/src/bootstrap.ts"'));
+  for (const dark of [true, false]) {
+    const properties = new Map<string, string>();
+    const paint = { background: dark ? "hsl(222 47% 11%)" : "hsl(60 100% 96%)", foreground: "hsl(0 0% 80%)", dark };
+    let appliedDark = false;
+    const root = { style: { setProperty: (key: string, value: string) => properties.set(key, value), colorScheme: "" },
+      classList: { toggle: (_key: string, value: boolean) => { appliedDark = value; } } };
+    runInNewContext(script, { document: { documentElement: root },
+      localStorage: { getItem: () => JSON.stringify(paint) }, CSS: { supports: () => true } });
+    assert.equal(properties.get("--background"), paint.background);
+    assert.equal(properties.get("--foreground"), paint.foreground);
+    assert.equal(root.style.colorScheme, dark ? "dark" : "light");
+    assert.equal(appliedDark, dark);
+  }
+});
+
+test("missing or unreadable theme cache keeps a nonwhite initial surface", () => {
+  const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script);
+  for (const getItem of [() => null, () => "invalid JSON", () => { throw new Error("Storage unavailable"); }]) {
+    const properties = new Map<string, string>();
+    const root = { style: { setProperty: (key: string, value: string) => properties.set(key, value), colorScheme: "" }, classList: { toggle() {} } };
+    runInNewContext(script, { document: { documentElement: root }, localStorage: { getItem } });
+    assert.equal(properties.get("--background"), "#000");
+    assert.equal(root.style.colorScheme, "dark");
+  }
+});
 
 test("theme colors are preserved even for low-contrast pairs", () => {
   const source = {

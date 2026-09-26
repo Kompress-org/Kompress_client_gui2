@@ -78,3 +78,8 @@ export function themePalette(source: Palette): Palette {
 export function paletteIsDark(palette: Palette): boolean {
   return luminance(parse(palette["--background"])) < 0.179;
 }
+
+export function paletteBackgroundRgb(palette: Palette): [number, number, number] {
+  const [r, g, b] = parse(palette["--background"]);
+  return [r, g, b].map(channel => Math.round(channel * 255)) as [number, number, number];
+}

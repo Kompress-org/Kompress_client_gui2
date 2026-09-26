@@ -60,6 +60,7 @@ pub fn run() {
       connection_management::get_endpoint,
       connection_management::connect_saved,
       connection_management::test_saved_connection,
+      connection_management::detect_local_connection,
       connection_management::trust_server_identity,
       connection_management::connections,
       connection_management::active_connection,

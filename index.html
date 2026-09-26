@@ -5,6 +5,26 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>komp_ac</title>
+    <style>
+      html { background: var(--background, #000); color: var(--foreground, #fff); }
+      body { margin: 0; min-height: 100vh; }
+    </style>
+    <script>
+      const root = document.documentElement;
+      root.style.setProperty("--background", "#000");
+      root.style.setProperty("--foreground", "#fff");
+      root.style.colorScheme = "dark";
+      root.classList.toggle("dark", true);
+      try {
+        const paint = JSON.parse(localStorage.getItem("app:theme-paint") || "null");
+        if (paint && CSS.supports("color", paint.background) && CSS.supports("color", paint.foreground)) {
+          root.style.setProperty("--background", paint.background);
+          root.style.setProperty("--foreground", paint.foreground);
+          root.style.colorScheme = paint.dark ? "dark" : "light";
+          root.classList.toggle("dark", paint.dark);
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

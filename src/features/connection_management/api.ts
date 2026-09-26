@@ -2,6 +2,7 @@ import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { beginRequest } from "./context";
 import { createConnectionOpener, switchSavedConnection } from "./workflow";
 import { confirmLeaveUnsavedChanges, discardUnsavedChanges } from "@/lib/unsaved";
+import { waitForWindowTheme } from "@/lib/theme";
 import type { AuthSession } from "@/api/tauri";
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const request = beginRequest();
@@ -21,6 +22,7 @@ export const connectionsApi = {
   connect: createConnectionOpener(() => invoke<ConnectReply>("connect_saved", { intent: "startup" })),
   retry: createConnectionOpener(() => invoke<ConnectReply>("connect_saved", { intent: "retry" })),
   test: (id: string) => invoke<void>("test_saved_connection", { id }),
+  detectLocal: () => invoke<Connection>("detect_local_connection"),
   trustIdentity: (id: string, expected: string, actual: string, endpoint: string) => invoke<void>("trust_server_identity", { id, expected, actual, endpoint }),
   active: () => invoke<Connection | null>("active_connection"),
   list: () => invoke<Registry>("connections"),
@@ -42,7 +44,7 @@ export const connectionsApi = {
       confirm: confirmLeaveUnsavedChanges,
       select: () => rawInvoke("select_connection", { id }),
       discard: discardUnsavedChanges,
-      reload: () => { window.location.hash = "#/login"; window.location.reload(); },
+      reload: async () => { await waitForWindowTheme(); window.location.hash = "#/login"; window.location.reload(); },
     });
   },
 };

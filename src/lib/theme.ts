@@ -1,4 +1,4 @@
-import { themePalette, paletteIsDark } from "./themeContrast.ts";
+import { themePalette, paletteIsDark, paletteBackgroundRgb } from "./themeContrast.ts";
 
 export type ThemeVars = Record<string, string>;
 export type ThemeSwatches = { bg: string; fg: string; primary: string; muted: string };
@@ -10,6 +10,9 @@ export function themeSwatches(variables: ThemeVars): ThemeSwatches {
 
 const mappingVersion = 2;
 let appliedProperties = new Set<string>();
+let windowTheme = Promise.resolve();
+
+export function waitForWindowTheme(): Promise<void> { return windowTheme; }
 
 export function applyTheme(vars: ThemeVars) {
   const root = document.documentElement;
@@ -22,6 +25,18 @@ export function applyTheme(vars: ThemeVars) {
   const dark = paletteIsDark(palette);
   root.classList.toggle("dark", dark);
   root.style.colorScheme = dark ? "dark" : "light";
+  try {
+    localStorage.setItem("app:theme-paint", JSON.stringify({
+      background: `hsl(${palette["--background"]})`, foreground: `hsl(${palette["--foreground"]})`, dark,
+    }));
+  } catch {}
+  if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+    const background = paletteBackgroundRgb(palette);
+    windowTheme = windowTheme.then(async () => {
+      const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+      await getCurrentWebviewWindow().setBackgroundColor(background);
+    }).catch(error => { console.error("Failed to apply native window background", error); });
+  }
 }
 
 export function applyResolvedTheme(theme: { name?: string; variables: ThemeVars; dark: boolean }) {

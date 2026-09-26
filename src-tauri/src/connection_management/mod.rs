@@ -125,6 +125,12 @@ pub async fn connect_saved(state: State<'_, AppState>, intent: ConnectIntent) ->
 }
 
 #[tauri::command]
+pub async fn detect_local_connection(state: State<'_, AppState>) -> Result<Connection, String> {
+    let _manager = state.connections.lock().await;
+    komp_app::connection_management::runtime::detect_local(&store().map_err(error)?).await.map_err(error)
+}
+
+#[tauri::command]
 pub async fn test_saved_connection(state: State<'_, AppState>, id: Uuid) -> Result<(), String> {
     let _manager = state.connections.lock().await;
     let connection = store().and_then(|s| s.load()).and_then(|r| r.get(id).cloned()).map_err(error)?;
