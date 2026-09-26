@@ -5,7 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, type AuthSession } from "@/api/tauri";
 import { connectionsApi } from "@/features/connection_management/api";
-import { createReachabilityCheck, openSavedConnection } from "@/features/connection_management/workflow";
+import { openSavedConnection } from "@/features/connection_management/workflow";
 import { twoFactor, type CodeKind } from "@/features/two_factor/api";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { Button } from "@/components/ui/button";
@@ -68,22 +68,29 @@ export default function LoginPage() {
 
   useEffect(() => {
     const id = conn.active?.id;
-    if (!id || conn.busy || conn.status !== "ready") return;
+    if (!id || conn.busy || conn.identityChange || secondFactor) return;
     let active = true;
-    const check = createReachabilityCheck({
-      probe: () => connectionsApi.test(id),
-      isCurrent: () => active && !useAuth.getState().authenticated && !useAuth.getState().busy
-        && !useConnection.getState().busy && useConnection.getState().status === "ready" && useConnection.getState().active?.id === id,
-      report: (failure) => {
-        useConnection.getState().setStatus(failure === null ? "ready" : "error", failure === null ? "" : translateError(failure));
-      },
-    });
+    const check = async () => {
+      if (!active || requestInFlight.current || useAuth.getState().authenticated || useAuth.getState().busy || useConnection.getState().busy) return;
+      requestInFlight.current = true;
+      try {
+        await openSavedConnection({
+          connect: connectionsApi.connect,
+          view: useConnection.getState(),
+          acceptSession: finishLogin,
+          choose: () => nav("/connections"),
+          formatError: translateError,
+          isCurrent: () => active && useConnection.getState().active?.id === id,
+          background: true,
+        });
+      } finally { requestInFlight.current = false; }
+    };
     void check();
     const interval = window.setInterval(() => void check(), 15_000);
     const focus = () => { void check(); };
     window.addEventListener("focus", focus);
     return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", focus); };
-  }, [conn.active?.id, conn.busy, conn.status]);
+  }, [conn.active?.id, conn.busy, conn.identityChange, secondFactor]);
 
   function rememberDevice(checked: boolean) {
     setRemember(checked);
@@ -154,25 +161,13 @@ export default function LoginPage() {
     requestInFlight.current = true;
     setError("");
     try {
-      const current = useConnection.getState();
-      if (current.status === "ready" && current.active) {
-        const id = current.active.id;
-        await createReachabilityCheck({
-          probe: () => connectionsApi.test(id),
-          isCurrent: () => !useAuth.getState().authenticated && !useAuth.getState().busy
-            && !useConnection.getState().busy && useConnection.getState().active?.id === id,
-          report: (failure) => {
-            useConnection.getState().setStatus(failure === null ? "ready" : "error", failure === null ? "" : translateError(failure));
-          },
-        })();
-        return;
-      }
       await openSavedConnection({
         connect: connectionsApi.connect,
         view: useConnection.getState(),
         acceptSession: finishLogin,
         choose: () => nav("/connections"),
         formatError: translateError,
+        background: true,
       });
     } finally { requestInFlight.current = false; }
   }

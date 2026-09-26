@@ -76,6 +76,29 @@ test("expired credentials keep the reachable server ready for manual sign-in and
   assert.equal(state.session, null);
 });
 
+test("background connection refresh restores saved sign-in without clearing the visible state", async () => {
+  const { state, options } = fixture();
+  state.active = connection;
+  state.status = "ready";
+  state.sessionError = "Previous attempt failed";
+  let release!: (reply: ConnectReply) => void;
+  const refreshing = openSavedConnection({
+    ...options,
+    background: true,
+    connect: () => new Promise(resolve => { release = resolve; }),
+  });
+  assert.equal(state.busy, false);
+  assert.equal(state.status, "ready");
+  assert.equal(state.active, connection);
+  assert.equal(state.sessionError, "Previous attempt failed");
+  release({ state: "authenticated", connection, session });
+  await refreshing;
+  assert.equal(state.session, session);
+  assert.equal(state.sessionError, "");
+  assert.equal(state.status, "ready");
+  assert.equal(state.busy, false);
+});
+
 test("unavailable saved servers stay selected and retry clears their previous failure", async () => {
   const { state, options } = fixture();
   await openSavedConnection({ ...options, connect: async () => ({ state: "unavailable", connection, message: "Certificate rejected" }) });

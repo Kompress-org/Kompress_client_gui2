@@ -29,15 +29,19 @@ export async function openSavedConnection(options: {
   choose: () => void;
   formatError: (error: unknown) => string;
   isCurrent?: () => boolean;
+  background?: boolean;
 }) {
-  const { view, connect, acceptSession, choose, formatError, isCurrent = () => true } = options;
-  view.setBusy(true);
-  view.setStatus("connecting");
-  view.setSessionError("");
-  view.setIdentityChange(null);
+  const { view, connect, acceptSession, choose, formatError, isCurrent = () => true, background = false } = options;
+  if (!background) {
+    view.setBusy(true);
+    view.setStatus("connecting");
+    view.setSessionError("");
+    view.setIdentityChange(null);
+  }
   try {
     const reply = await connect();
     if (!isCurrent()) return;
+    view.setIdentityChange(null);
     view.setActive(reply.state === "choose" ? null : reply.connection);
     if (reply.state === "choose") {
       view.setStatus("choose");
@@ -53,6 +57,7 @@ export async function openSavedConnection(options: {
       view.setStatus("ready");
       if (reply.state === "sign_in") view.setSessionError(reply.session_error ?? "");
       else {
+        view.setSessionError("");
         try { await acceptSession(reply.session); }
         catch (error) { if (isCurrent()) view.setSessionError(formatError(error)); }
       }
@@ -60,7 +65,7 @@ export async function openSavedConnection(options: {
   } catch (error) {
     if (isCurrent()) view.setStatus("error", formatError(error));
   } finally {
-    if (isCurrent()) view.setBusy(false);
+    if (!background && isCurrent()) view.setBusy(false);
   }
 }
 
