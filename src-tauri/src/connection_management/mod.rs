@@ -154,38 +154,7 @@ pub async fn trust_server_identity(state: State<'_, AppState>, id: Uuid, expecte
         return Err("Disconnect before trusting a different server".into());
     }
     let store = store().map_err(error)?;
-    let connection = store.load().and_then(|r| r.get(id).cloned()).map_err(error)?;
-    if connection.managed || connection.server_id != Some(expected) || expected == actual || actual.is_nil() {
-        return Err("Saved server identity changed; retry the connection check".into());
-    }
-    if endpoint != connection.endpoint && !local_fallback(&connection).is_some_and(|alternate| alternate.endpoint == endpoint) {
-        return Err("Server address changed; retry the connection check".into());
-    }
-    let lease = Arc::new(store.lease(id).map_err(error)?);
-    let mut untrusted = connection.clone();
-    untrusted.server_id = None;
-    untrusted.endpoint = endpoint.clone();
-    let observed = probe(&untrusted).await.map_err(error)?;
-    if observed != actual { return Err("Server identity changed again; retry the connection check".into()); }
-    let credential_store = store.clone();
-    let worker_lease = lease.clone();
-    tokio::task::spawn_blocking(move || {
-        let _lease = worker_lease;
-        if credential_store.restorable_session_generation(id, expected)?.is_some() {
-            komp_app::connection_management::credentials::forget(&credential_store, id, expected)
-        } else {
-            credential_store.invalidate_saved_session(id, expected).map(|_| ())
-        }
-    }).await.map_err(|_| "Credential cleanup worker failed".to_string())?.map_err(error)?;
-    store.update(|registry| {
-        let current = registry.connections.iter_mut().find(|item| item.id == id).context("Connection removed")?;
-        ensure!(!current.managed && current.endpoint == connection.endpoint && current.server_id == Some(expected), "Saved server changed during verification");
-        current.endpoint = endpoint;
-        current.server_id = Some(actual);
-        current.remembered_username = None;
-        current.last_connected_at = None;
-        Ok(())
-    }).map_err(error)?;
+    komp_app::connection_management::runtime::trust_server_identity(&store, id, expected, actual, endpoint).await.map_err(error)?;
     manager.verified = None;
     Ok(())
 }
