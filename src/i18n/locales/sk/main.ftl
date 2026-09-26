@@ -3989,7 +3989,7 @@ reports-defined-period = Obdobie definované prehľadom
 perm-sign-in-requirements = Požiadavky na prihlásenie
 nav-security = Zabezpečenie
 
-modules-companies = Spoločnosti
+modules-companies = Firmy (GLEIF)
 companies-search = Hľadať podľa názvu spoločnosti alebo IČO
 companies-registry = Register
 companies-manual = Manuálne
@@ -3998,3 +3998,7 @@ companies-verifying = Overovanie spoločnosti…
 companies-details-changed = Údaje spoločnosti sa zmenili. Skontrolujte aktualizované údaje a vyberte znova.
 companies-registry-unavailable = Register nie je dostupný. Uložené spoločnosti sú naďalej dostupné.
 companies-accept-required = Pred uložením vyberte a overte spoločnosť alebo vymažte vyhľadávanie spoločnosti.
+
+modules-companies-sk-cz = Firmy SK/CZ (RPO / ARES)
+companies-lei-coverage = Pokrýva subjekty s LEI, nie všetky firmy.
+companies-search-international = Názov firmy, registračné číslo alebo LEI…

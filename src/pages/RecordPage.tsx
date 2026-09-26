@@ -1,5 +1,5 @@
 import { CompanyInput } from "@/components/records/CompanyInput";
-import { COMPANY_SELECTIONS, hasCompanyDraft } from "@/lib/forms/companies";
+import { companyDirectory, manualCompanies, hasCompanyDraft } from "@/lib/forms/companies";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -1540,8 +1540,9 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   function handleGoToDefinition(view: FieldView) {
     if (!form) return;
     const field = form.fields[view.index];
-    if (field?.linkTargetTable === COMPANY_SELECTIONS && (!form.values[view.index] || form.companyQueries?.[field.dataKey])) {
-      ws.openRecordBuffer(profile, "manual_companies", true);
+    const directory = companyDirectory(field?.linkTargetTable);
+    if (field && directory !== undefined && (!form.values[view.index] || form.companyQueries?.[field.dataKey])) {
+      ws.openRecordBuffer(profile, manualCompanies(directory), true);
       return;
     }
     if (field?.childReference && form.id) {
@@ -2267,10 +2268,11 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                             </div>
                           ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
                             <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
-                              {f.def.linkTargetTable === COMPANY_SELECTIONS ? <CompanyInput
+                              {companyDirectory(f.def.linkTargetTable) !== undefined ? <CompanyInput
                                 key={`${auth.serverId}:${auth.userId}:${buffer.key}:${form.id}:${f.def.dataKey}`}
                                 active={isActive}
                                 profile={profile}
+                                directory={companyDirectory(f.def.linkTargetTable)!}
                                 query={form.companyQueries?.[f.def.dataKey]}
                                 selectedDisplay={f.linkDisplay ?? f.value}
                                 onQuery={(query) => {
@@ -2283,7 +2285,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                                   });
                                 }}
                                 onSelect={(id) => updateLinkField(f.index, id, [])}
-                                onCreate={() => ws.openRecordBuffer(profile, "manual_companies", true)}
+                                onCreate={() => ws.openRecordBuffer(profile, manualCompanies(companyDirectory(f.def.linkTargetTable)!), true)}
                               /> : <RecordLinkInput
                                 profile={profile}
                                 targetTable={f.def.linkTargetTable!}
@@ -2296,7 +2298,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                                 autoFocus
                               />
                               }
-                              {f.def.linkTargetTable && f.def.linkTargetTable !== COMPANY_SELECTIONS && (
+                              {f.def.linkTargetTable && companyDirectory(f.def.linkTargetTable) === undefined && (
                                 <Button
                                   type="button"
                                   variant="outline"

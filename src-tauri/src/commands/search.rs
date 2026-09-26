@@ -168,73 +168,70 @@ pub async fn search_journals(
 }
 
 #[tauri::command]
-pub async fn search_companies(state: State<'_, AppState>, profile_name: String, query: String) -> Result<serde_json::Value, String> {
-  use common::company_registry::RegistryClient;
-  use common::proto::komp_ac::companies::{CompanySource, RegistryLookup, SearchCompaniesRequest};
+pub async fn search_companies(state: State<'_, AppState>, profile_name: String, directory: i32, query: String) -> Result<serde_json::Value, String> {
+  use common::company_registry::{RegistryClient, merge_suggestions, validate_key};
+  use common::proto::komp_ac::companies::{CompanyDirectory, RegistryLookup, SearchCompaniesRequest};
   use std::time::Duration;
+  let directory = CompanyDirectory::parse(directory)?;
   let mut client = {
     let guard = state.grpc.lock().unwrap();
     guard.as_ref().ok_or("not connected")?.clone()
   };
   let lookup = async {
     let direct = async {
-      RegistryClient::new(Duration::from_millis(1500))?.search(&query).await
+      RegistryClient::new(Duration::from_millis(1500))?.search(directory, &query).await
     };
     let saved = client.search_companies(SearchCompaniesRequest {
-      profile_name: profile_name.clone(), query: query.clone(), registry_lookup: RegistryLookup::SavedOnly.into(),
+      profile_name: profile_name.clone(), query: query.clone(), directory: directory.into(), registry_lookup: RegistryLookup::SavedOnly.into(),
     });
     let (direct, saved) = tokio::join!(direct, saved);
     let mut response = saved.map_err(crate::commands::command_error)?;
-    match direct {
+    let unavailable = match direct {
       Ok(remote) => {
-        for suggestion in remote {
-          if let Some(existing) = response.suggestions.iter_mut().find(|saved| saved.key == suggestion.key) {
-            *existing = suggestion;
-          } else {
-            response.suggestions.push(suggestion);
-          }
-        }
+        response.suggestions = merge_suggestions(response.suggestions, remote.suggestions);
+        remote.registry_unavailable
       }
-      Err(_) => {
-        match client.search_companies(SearchCompaniesRequest {
-          profile_name, query, registry_lookup: RegistryLookup::Fallback.into(),
-        }).await {
-          Ok(fallback) => response = fallback,
-          Err(_) if !response.suggestions.is_empty() => response.registry_unavailable = true,
-          Err(error) => return Err(crate::commands::command_error(error)),
+      Err(_) => true,
+    };
+    response.registry_unavailable = unavailable;
+    if unavailable {
+      match client.search_companies(SearchCompaniesRequest {
+        profile_name, query, directory: directory.into(), registry_lookup: RegistryLookup::Fallback.into(),
+      }).await {
+        Ok(fallback) => {
+          response.suggestions = merge_suggestions(response.suggestions, fallback.suggestions);
+          response.registry_unavailable = fallback.registry_unavailable;
         }
+        Err(_) if !response.suggestions.is_empty() => response.registry_unavailable = true,
+        Err(error) => return Err(crate::commands::command_error(error)),
       }
     }
-    let mut value = serde_json::to_value(&response).map_err(crate::commands::command_error)?;
-    for (item, suggestion) in value["suggestions"].as_array_mut().ok_or("Invalid company response")?.iter_mut().zip(&response.suggestions) {
-      let key = suggestion.key.ok_or("Company response is missing its key")?;
-      let source = CompanySource::try_from(key.source).map_err(crate::commands::command_error)?;
-      if source == CompanySource::Unspecified || key.id <= 0 || suggestion.details.is_none() {
+    for suggestion in &response.suggestions {
+      let key = suggestion.key.as_ref().ok_or("Company response is missing its key")?;
+      if !directory.allows(validate_key(key)?) || suggestion.details.is_none() {
         return Err("Invalid company suggestion".into());
       }
-      item["key"]["id"] = serde_json::Value::String(key.id.to_string());
     }
-    Ok(value)
+    serde_json::to_value(&response).map_err(crate::commands::command_error)
   };
   tokio::time::timeout(Duration::from_secs(10), lookup).await.map_err(|_| "Company lookup timed out".to_string())?
 }
 
 #[tauri::command]
 pub async fn select_company(
-  state: State<'_, AppState>, profile_name: String, source: i32, id: String,
+  state: State<'_, AppState>, profile_name: String, directory: i32, source: i32, id: String,
   preview: common::proto::komp_ac::companies::CompanyDetails,
 ) -> Result<serde_json::Value, String> {
-  use common::proto::komp_ac::companies::{CompanyKey, CompanySource, SelectCompanyRequest};
-  let source = CompanySource::try_from(source).map_err(crate::commands::command_error)?;
-  if source == CompanySource::Unspecified { return Err("Invalid company source".into()); }
-  let id: i64 = id.parse().map_err(crate::commands::command_error)?;
-  if id <= 0 { return Err("Invalid company ID".into()); }
+  use common::proto::komp_ac::companies::{CompanyDirectory, CompanyKey, SelectCompanyRequest};
+  let directory = CompanyDirectory::parse(directory)?;
+  let key = CompanyKey { source, id };
+  if !directory.allows(common::company_registry::validate_key(&key)?) { return Err("Company source does not belong to this directory".into()); }
   let mut client = {
     let guard = state.grpc.lock().unwrap();
     guard.as_ref().ok_or("not connected")?.clone()
   };
   let response = tokio::time::timeout(std::time::Duration::from_secs(10), client.select_company(SelectCompanyRequest {
-    profile_name, key: Some(CompanyKey { source: source.into(), id }), preview: Some(preview),
+    profile_name, directory: directory.into(), key: Some(key), preview: Some(preview),
   })).await.map_err(|_| "Company verification timed out".to_string())?.map_err(crate::commands::command_error)?;
   if response.details.is_none() { return Err("Company verification returned no details".into()); }
   if !response.preview_changed && response.id <= 0 { return Err("Company verification returned no saved record".into()); }

@@ -3973,7 +3973,7 @@ reports-defined-period = Report-defined period
 perm-sign-in-requirements = Sign-in requirements
 nav-security = Security
 
-modules-companies = Companies
+modules-companies = Companies (GLEIF)
 companies-search = Search by company name or registration number
 companies-registry = Registry
 companies-manual = Manual
@@ -3982,3 +3982,7 @@ companies-verifying = Verifying company…
 companies-details-changed = Company details changed. Review the updated details and select again.
 companies-registry-unavailable = Registry unavailable. Saved companies are still available.
 companies-accept-required = Select and verify a company, or clear the company search before saving.
+
+modules-companies-sk-cz = Companies SK/CZ (RPO / ARES)
+companies-lei-coverage = Covers entities with an LEI, not every company.
+companies-search-international = Company name, registration number or LEI…

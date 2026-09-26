@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { companyIdentity, CompanySource, hasCompanyDraft } from "./companies.ts";
+import { companyIdentity, companyDirectory, companyModule, manualCompanies, CompanyDirectory, CompanySource, hasCompanyDraft } from "./companies.ts";
 import { DRAFT_SNAPSHOT_VERSION, readDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "./draftSnapshot.ts";
 import { createEmptyFormState, pendingLinkHydrations, recomputeUnsavedChanges, resetToEmpty } from "./state.ts";
 
@@ -42,4 +42,18 @@ test("draft recovery preserves an unaccepted lookup separately from the link val
   assert.equal(hasCompanyDraft(restored?.companyQueries), true);
   writeDraftSnapshot(storage, { ...draft, companyQueries: { unknown: "text" } });
   assert.equal(readDraftSnapshot(storage, draft, ["company"]), null);
+});
+
+
+test("company fields activate only their own directory and manual table", () => {
+  assert.equal(companyDirectory("sk_cz_company_selections"), CompanyDirectory.SkCz);
+  assert.equal(companyDirectory("company_selections"), CompanyDirectory.International);
+  assert.equal(companyDirectory("orders"), undefined);
+  assert.equal(companyModule(CompanyDirectory.SkCz), "companies_sk_cz");
+  assert.equal(companyModule(CompanyDirectory.International), "companies");
+  assert.equal(manualCompanies(CompanyDirectory.SkCz), "sk_cz_manual_companies");
+  assert.equal(manualCompanies(CompanyDirectory.International), "manual_companies");
+  const details = { name: "Company", registration_number: "00123456", country_code: "CZ", address: "" };
+  assert.notEqual(companyIdentity({ key: { source: CompanySource.CzechAres, id: "00123456" }, details }),
+    companyIdentity({ key: { source: CompanySource.Gleif, id: "54930084UKLVMY22DS16" }, details }));
 });

@@ -1,4 +1,4 @@
-import type { CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
+import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
 import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration } from "@/features/connection_management/context";
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type * as Reports from "@/lib/reporting/contracts";
@@ -184,8 +184,8 @@ export type ImportProgress = {
 const wireRecordId = (id: RecordId) => String(id);
 
 export const api = {
-  searchCompanies: (profileName: string, query: string) => invoke<CompanySearch>("search_companies", { profileName, query }),
-  selectCompany: (profileName: string, company: CompanySuggestion) => invoke<CompanySelection>("select_company", { profileName, source: company.key.source, id: company.key.id, preview: company.details }),
+  searchCompanies: (profileName: string, directory: CompanyDirectory, query: string) => invoke<CompanySearch>("search_companies", { profileName, directory, query }),
+  selectCompany: (profileName: string, directory: CompanyDirectory, company: CompanySuggestion) => invoke<CompanySelection>("select_company", { profileName, directory, source: company.key.source, id: company.key.id, preview: company.details }),
   logBlueprintImportStage: (stage: "opening-picker" | "cancelled" | "reading-file" | "parsing-json" | "rendering-preview" | "preview-rendered" | "failed") =>
     tauriInvoke<void>("log_blueprint_import_stage", { stage }).catch((error) => { console.error("Blueprint diagnostics failed", error); }),
   getEndpoint: () => invoke<string>("get_endpoint"),

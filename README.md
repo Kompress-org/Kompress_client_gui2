@@ -126,9 +126,11 @@ Run these only with your existing cached package, features, profile, and target.
 
 ## Companies
 
-Enable the Companies module in profile settings and configure a field as
-`link(company_selections)`. In the record form, type a company name or IČO to
-search saved manual companies and Slovak RPO. Select with the mouse, Enter,
+Enable **Companies SK/CZ** for RPO/ARES and use `link(sk_cz_company_selections)`,
+or enable **Companies (GLEIF)** for international LEI lookup and use
+`link(company_selections)`. Each module has its own manual-company table and can
+be enabled independently. In the record form, type a name or registration number
+(or LEI for the international directory) to search that directory. Select with the mouse, Enter,
 Tab, or Right at the end of the input. Selection is verified by the server;
 changed details must be reviewed and selected again. Unaccepted search text
 is retained in drafts and must be selected or cleared before saving.

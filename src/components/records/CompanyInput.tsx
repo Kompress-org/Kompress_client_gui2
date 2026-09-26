@@ -4,12 +4,13 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
-import { COMPANIES_MODULE, moduleScope } from "@/lib/modules";
-import { companyIdentity, companyLabel, CompanySource, type CompanySuggestion } from "@/lib/forms/companies";
+import { moduleScope } from "@/lib/modules";
+import { companyIdentity, companyLabel, companyModule, CompanyDirectory, CompanySource, type CompanySuggestion } from "@/lib/forms/companies";
 import { translate as tr, translateError } from "@/i18n";
 
-export function CompanyInput({ profile, active, query, selectedDisplay, onQuery, onSelect, onCreate }: {
+export function CompanyInput({ profile, directory, active, query, selectedDisplay, onQuery, onSelect, onCreate }: {
   profile: string;
+  directory: CompanyDirectory;
   active: boolean;
   query: string | undefined;
   selectedDisplay: string;
@@ -18,7 +19,8 @@ export function CompanyInput({ profile, active, query, selectedDisplay, onQuery,
   onCreate: () => void;
 }) {
   const modules = useModuleConfiguration(moduleScope(profile));
-  const blocked = !active || moduleUnavailable(modules, COMPANIES_MODULE);
+  const module = companyModule(directory);
+  const blocked = !active || moduleUnavailable(modules, module);
   const [suggestions, setSuggestions] = useState<CompanySuggestion[]>([]);
   const [highlighted, setHighlighted] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -41,7 +43,7 @@ export function CompanyInput({ profile, active, query, selectedDisplay, onQuery,
     setBusy(true);
     const timer = window.setTimeout(async () => {
       try {
-        const response = await api.searchCompanies(profile, query);
+        const response = await api.searchCompanies(profile, directory, query);
         if (request !== sequence.current) return;
         setSuggestions(response.suggestions);
         if (response.registry_unavailable) setMessage(tr("companies-registry-unavailable"));
@@ -52,7 +54,7 @@ export function CompanyInput({ profile, active, query, selectedDisplay, onQuery,
       }
     }, 300);
     return () => { window.clearTimeout(timer); sequence.current += 1; };
-  }, [profile, query, blocked]);
+  }, [profile, directory, query, blocked]);
 
   useEffect(() => () => { sequence.current += 1; }, []);
 
@@ -63,7 +65,7 @@ export function CompanyInput({ profile, active, query, selectedDisplay, onQuery,
     setBusy(false);
     setMessage(tr("companies-verifying"));
     try {
-      const result = await api.selectCompany(profile, company);
+      const result = await api.selectCompany(profile, directory, company);
       if (request !== sequence.current) return;
       if (result.preview_changed) {
         setSuggestions([{ key: company.key, details: result.details }]);
@@ -84,13 +86,13 @@ export function CompanyInput({ profile, active, query, selectedDisplay, onQuery,
   }
 
   return <div className="min-w-0 flex-1 space-y-2">
-    <ModuleNotice state={modules} module={COMPANIES_MODULE} />
+    <ModuleNotice state={modules} module={module} />
     <Input
       autoFocus
       value={query ?? selectedDisplay}
       disabled={blocked}
-      placeholder={tr("companies-search")}
-      aria-label={tr("companies-search")}
+      placeholder={tr(directory === CompanyDirectory.SkCz ? "companies-search" : "companies-search-international")}
+      aria-label={tr(directory === CompanyDirectory.SkCz ? "companies-search" : "companies-search-international")}
       role="combobox"
       aria-autocomplete="list"
       aria-expanded={open && suggestions.length > 0}
@@ -116,7 +118,7 @@ export function CompanyInput({ profile, active, query, selectedDisplay, onQuery,
         }
       }}
     />
-    {open && suggestions.length > 0 && <div id={listId} role="listbox" aria-label={tr("modules-companies")} className="max-h-64 overflow-auto rounded-md border">
+    {open && suggestions.length > 0 && <div id={listId} role="listbox" aria-label={tr(directory === CompanyDirectory.SkCz ? "modules-companies-sk-cz" : "modules-companies")} className="max-h-64 overflow-auto rounded-md border">
       {suggestions.map((company, index) => <button
         key={companyIdentity(company)}
         id={`${listId}-${index}`}
@@ -130,11 +132,13 @@ export function CompanyInput({ profile, active, query, selectedDisplay, onQuery,
         onClick={() => void choose(company)}
       >
         <span className="font-medium">{companyLabel(company.details)}</span>
-        <span className="ml-2 text-xs text-muted-foreground">{tr(company.key.source === CompanySource.SlovakRpo ? "companies-registry" : "companies-manual")}</span>
+        <span className="ml-2 text-xs text-muted-foreground">{company.key.source === CompanySource.Manual ? tr("companies-manual") : company.key.source === CompanySource.SlovakRpo ? "RPO" : company.key.source === CompanySource.CzechAres ? "ARES" : "GLEIF"}</span>
       </button>)}
     </div>}
     <div role="status" className="text-xs text-muted-foreground">{busy ? tr("msg-searching") : message || (query && !suggestions.length ? tr("msg-no-results-2") : "")}</div>
     <Button type="button" variant="outline" size="sm" disabled={blocked || verifying} onClick={onCreate}>{tr("companies-create-manual")}</Button>
-    <p className="text-xs text-muted-foreground">Slovak RPO · <a className="underline" href="https://rpo.statistics.sk/" target="_blank" rel="noreferrer">rpo.statistics.sk</a> · CC BY 4.0</p>
+    <p className="text-xs text-muted-foreground">{directory === CompanyDirectory.SkCz
+      ? <>Slovak RPO · <a className="underline" href="https://rpo.minv.sk/" target="_blank" rel="noreferrer">rpo.minv.sk</a> · CC BY 4.0 · Czech ARES · <a className="underline" href="https://ares.gov.cz/" target="_blank" rel="noreferrer">ares.gov.cz</a></>
+      : <>GLEIF · <a className="underline" href="https://www.gleif.org/" target="_blank" rel="noreferrer">gleif.org</a> · CC0 · {tr("companies-lei-coverage")}</>}</p>
   </div>;
 }
