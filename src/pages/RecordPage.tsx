@@ -9,7 +9,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace, type RecordBuffer } from "@/stores/app";
-import { LinkPicker, WorkspacePicker } from "@/components/picker/LinkPicker";
+import { LinkPicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -55,6 +55,7 @@ import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePoli
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
 import { RecordTabs } from "@/components/records/RecordTabs";
+import { RecordSearch, type SearchOpenKind } from "@/components/records/RecordSearch";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
 import { revaluationChoices } from "@/lib/forms/revaluation";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
@@ -152,9 +153,10 @@ function navigationBounds(response: any, fallback: { current: number; total: num
 type RecordEditorProps = {
   buffer: RecordBuffer;
   isActive: boolean;
+  openedRecord: { key: string; sequence: number } | null;
 };
 
-function RecordEditor({ buffer, isActive }: RecordEditorProps) {
+function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
   const auth = useAuth();
@@ -169,6 +171,12 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const initialView = searchParams.get("view") === "grid" ? "grid" : "form";
   const [viewMode, setViewMode] = useState<RecordViewMode>(initialView);
   const [gridDirty, setGridDirty] = useState(false);
+  const handledSearchOpen = useRef(0);
+  useEffect(() => {
+    if (!isActive || openedRecord?.key !== buffer.key || handledSearchOpen.current === openedRecord.sequence) return;
+    handledSearchOpen.current = openedRecord.sequence;
+    if (!gridDirty && !buffer.saving) setViewMode("form");
+  }, [buffer.key, buffer.saving, gridDirty, isActive, openedRecord]);
   const [navigationMode, setNavigationMode] = useState<NavigationMode>("id");
   const [navigationConfigPath, setNavigationConfigPath] = useState("");
 
@@ -222,8 +230,6 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [linkPickerField, setLinkPickerField] = useState("");
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
-  const [workspacePickerOpen, setWorkspacePickerOpen] = useState(false);
-  const [currentTablePickerOpen, setCurrentTablePickerOpen] = useState(false);
   const [viewingArchived, setViewingArchived] = useState(false);
   const [archivedVersion, setArchivedVersion] = useState<number | null>(null);
   const [exactPositionKnown, setExactPositionKnown] = useState(true);
@@ -856,6 +862,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     const handler = async (event: KeyboardEvent) => {
       if (!form || fieldViews.length === 0) return;
       const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-record-search]")) return;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -874,6 +881,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     const handler = async (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const target = event.target;
+      if (target instanceof Element && target.closest("[data-record-search]")) return;
       const inFieldEditor = target instanceof Element && target.closest("[data-record-field-editor]");
       const inDialog = target instanceof Element && target.closest("[role='dialog']");
       if (inDialog) return;
@@ -1751,19 +1759,6 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
             {" "}
             <ArrowRight />
           </Button>
-          <Button
-            type="button"
-            tabIndex={editing ? -1 : undefined}
-            variant="outline"
-            size="icon-sm"
-            className="h-7 w-7 shrink-0"
-            disabled={busy || !profile || !table}
-            onClick={() => setCurrentTablePickerOpen(true)}
-            aria-label={tr("record-search-current-table")}
-            title={tr("record-search-current-table")}
-          >
-            <Search />
-          </Button>
           <span className="w-28 shrink-0 truncate px-1 text-center font-mono text-xs text-muted-foreground tabular-nums"
             title={recordFilter ? filterPositionText : positionText}>
             {recordFilter ? filterPositionText : positionText}
@@ -1998,18 +1993,6 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                 {tr("grants-clear")}
               </Button>
             )}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            <Button
-              type="button"
-              tabIndex={editing ? -1 : undefined}
-              size="sm"
-              variant="outline"
-              className="h-7"
-              onClick={() => setWorkspacePickerOpen(true)}
-            >
-              {tr("nav-search")}
-            </Button>
           </div>
           <div className="ml-auto flex gap-1.5">
             {!viewingArchived && (
@@ -2576,21 +2559,6 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
           if (fieldIndex >= 0) updateLinkField(fieldIndex, id, displayValues);
         }}
       />
-      <WorkspacePicker
-        open={isActive && currentTablePickerOpen}
-        onOpenChange={setCurrentTablePickerOpen}
-        targetTable={table}
-        onSelect={(p, t, id, version) => {
-          requestExactRecord(p, t, id, version);
-        }}
-      />
-      <WorkspacePicker
-        open={isActive && workspacePickerOpen}
-        onOpenChange={setWorkspacePickerOpen}
-        onSelect={(p, t, id, version) => {
-          requestExactRecord(p, t, id, version);
-        }}
-      />
 
       <Dialog
         open={isActive && conflictState !== null}
@@ -2698,9 +2666,63 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 }
 
 export default function RecordPage() {
+  const ws = useWorkspace();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [openedRecord, setOpenedRecord] = useState<{ key: string; sequence: number } | null>(null);
+  const searchOpen = searchParams.get("search") === "1";
+  const profile = ws.selectedProfileForTable || ws.selectedProfile;
+  const catalogProfile = ws.selectedProfile || profile;
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+
+  function setSearchOpen(open: boolean) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (open) next.set("search", "1"); else next.delete("search");
+      return next;
+    }, { replace: true });
+    if (!open) searchButtonRef.current?.focus();
+  }
+
+  function handleRecordOpened(kind: SearchOpenKind) {
+    const workspace = useWorkspace.getState();
+    const key = workspace.activeRecordBufferKey;
+    const target = workspace.recordBuffers.find((buffer) => buffer.key === key);
+    const switchToForm = kind === "record" && !target?.dirty && !target?.saving;
+    if (switchToForm) setOpenedRecord((current) => ({ key, sequence: (current?.sequence ?? 0) + 1 }));
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("search");
+      if (switchToForm) next.set("view", "form");
+      return next;
+    }, { replace: true });
+    searchButtonRef.current?.focus();
+  }
+
   return (
-    <RecordTabs renderEditor={(buffer, isActive) => (
-      <RecordEditor buffer={buffer} isActive={isActive} />
-    )} />
+    <PageLayout>
+      <Button
+        ref={searchButtonRef}
+        data-record-search
+        variant="outline"
+        onClick={() => setSearchOpen(!searchOpen)}
+        aria-expanded={searchOpen}
+        aria-controls="record-search"
+      >
+        <Search />
+        {tr("nav-search")}
+      </Button>
+      <div id="record-search" hidden={!searchOpen} onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+          event.preventDefault();
+          event.stopPropagation();
+          setSearchOpen(false);
+        }
+      }}>
+        <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={ws.selectedTable} open={searchOpen} onRecordOpened={handleRecordOpened} />
+      </div>
+      <RecordTabs renderEditor={(buffer, isActive) => (
+        <RecordEditor buffer={buffer} isActive={isActive} openedRecord={openedRecord} />
+      )} />
+    </PageLayout>
   );
 }

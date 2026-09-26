@@ -15,7 +15,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  House, Table2, Database, Search, FileInput, FileOutput, Files, History, Printer,
+  House, Table2, Database, FileInput, FileOutput, Files, History, Printer,
   ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined, ServerCog, CircleAlert,
   Settings, LogOut, ChevronDown, ChevronsUpDown, LayoutDashboard, BookOpenCheck,
 } from "lucide-react";
@@ -50,11 +50,10 @@ type NavItem = {
 const primary: NavItem[] = [
   { to: "/home", labelKey: "nav-home", icon: House },
   { to: "/tables", labelKey: "nav-tables", icon: Table2 },
-  { to: "/record", labelKey: "nav-record", icon: Database, needTable: true, settingsTo: "/settings?tab=record" },
+  { to: "/record", labelKey: "nav-record", icon: Database, settingsTo: "/settings?tab=record" },
 ];
 
 const tools: NavItem[] = [
-  { to: "/search", labelKey: "nav-search", icon: Search },
   { to: "/documents", labelKey: "nav-documents", icon: Files },
   { to: "/errors", labelKey: "nav-errors", icon: CircleAlert },
   { to: "/history", labelKey: "nav-history", icon: History },

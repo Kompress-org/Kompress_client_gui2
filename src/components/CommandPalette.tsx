@@ -1,7 +1,7 @@
 import { translate as tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { useAuth } from "@/stores/app";
 import {
   CommandDialog,
   CommandEmpty,
@@ -101,7 +101,6 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const nav = useNavigate();
   const permissions = useAuth((state) => state.permissions);
   const role = useAuth((state) => state.role);
-  const selectedTable = useWorkspace((state) => state.selectedTable);
 
   useEffect(() => {
     if (shortcutDisabled) setOpen(false);
@@ -122,7 +121,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     { label: tr("msg-home"), to: "/home", icon: House },
     { label: tr("msg-tables-3"), to: "/tables", icon: Table2 },
     { label: tr("msg-record-2"), to: "/record", icon: Database },
-    { label: tr("msg-search"), to: "/search", icon: Search },
+    { label: tr("msg-search"), to: "/record?search=1", icon: Search },
     { label: tr("msg-documents"), to: "/documents", icon: Files },
     { label: tr("msg-history"), to: "/history", icon: History },
     { label: tr("msg-print"), to: "/print", icon: Printer },
@@ -155,7 +154,8 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const manageVisible = useMemo(() => filtered(manage), [permissions, role]);
 
   const go = async (to: string) => {
-    if ((to !== "/record" || location.pathname !== "/record") && !await confirmDiscardUnsavedChanges()) return;
+    const stayingOnRecords = location.pathname === "/record" && (to === "/record" || to === "/record?search=1");
+    if (!stayingOnRecords && !await confirmDiscardUnsavedChanges()) return;
     setOpen(false);
     nav(to);
   };
@@ -198,9 +198,6 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
               <CommandItem key={e.to} onSelect={() => go(e.to)}>
                 <e.icon  />
                 {e.label}
-                {e.to === "/record" && !selectedTable && (
-                  <span className="ml-auto text-xs text-muted-foreground">{tr("gui-needs-table")}</span>
-                )}
               </CommandItem>
             ))}
           </CommandGroup>

@@ -57,7 +57,6 @@ const pageLoaders = {
   DataEntrySettingsPage: () => import("@/pages/DataEntrySettingsPage"),
   RecordPage: () => import("@/pages/RecordPage"),
   SettingsPage: () => import("@/pages/SettingsPage"),
-  SearchPage: () => import("@/pages/SearchPage"),
   ImportPage: () => import("@/pages/ImportPage"),
   ExportPage: () => import("@/pages/ExportPage"),
   DocumentsPage: () => import("@/pages/DocumentsPage"),
@@ -80,7 +79,6 @@ const TablesPage = lazy(pageLoaders.TablesPage);
 const DataEntrySettingsPage = lazy(pageLoaders.DataEntrySettingsPage);
 const RecordPage = lazy(pageLoaders.RecordPage);
 const SettingsPage = lazy(pageLoaders.SettingsPage);
-const SearchPage = lazy(pageLoaders.SearchPage);
 const ImportPage = lazy(pageLoaders.ImportPage);
 const ExportPage = lazy(pageLoaders.ExportPage);
 const DocumentsPage = lazy(pageLoaders.DocumentsPage);
@@ -207,7 +205,7 @@ export default function App() {
 
   useEffect(() => {
     if (!ready || !auth.authenticated) return;
-    const accountantPages = ["TablesPage", "RecordPage", "SearchPage", "DocumentsPage", "HistoryPage", "PrintPage"] as const;
+    const accountantPages = ["TablesPage", "RecordPage", "DocumentsPage", "HistoryPage", "PrintPage"] as const;
     const accountantPageNames = new Set<string>(accountantPages);
     const queue: Array<() => Promise<unknown>> = auth.role === "accountant"
       ? [
@@ -479,7 +477,6 @@ export default function App() {
                 <Route path="/table-settings/data-entry" element={<Protected><DataEntrySettingsPage /></Protected>} />
                 <Route path="/record" element={<Protected><RecordPage /></Protected>} />
                 <Route path="/settings" element={<Protected allowWhileSecurityPending><SettingsPage /></Protected>} />
-                <Route path="/search" element={<Protected><SearchPage /></Protected>} />
                 <Route path="/import" element={<Require check={(p) => canTransferAnything(p, "import")}><ImportPage /></Require>} />
                 <Route path="/export" element={<Require check={(p) => canTransferAnything(p, "export")}><ExportPage /></Require>} />
                 <Route path="/documents" element={<Protected><DocumentsPage /></Protected>} />

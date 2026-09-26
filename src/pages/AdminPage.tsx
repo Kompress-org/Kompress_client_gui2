@@ -684,7 +684,7 @@ export default function AdminPage() {
                 >
                   {tr("nav-export")}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => nav("/search")}>{tr("nav-search")}</Button>
+                <Button size="sm" variant="outline" onClick={() => nav("/record?search=1")}>{tr("nav-search")}</Button>
               </div>
             </CardContent>
           </section>
