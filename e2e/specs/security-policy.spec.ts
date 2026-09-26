@@ -158,12 +158,13 @@ describe("security policy and account lifecycle", () => {
     await goTo("/settings?tab=security&section=rules");
     const panel = await $('[data-testid="user-security-policy"]');
     await panel.waitForDisplayed();
-    await panel.$('fieldset label=Use superadmin minimums').click();
-    await panel.$('fieldset label=Authenticator').click();
-    await panel.$('fieldset button=Add alternative group').click();
-    const groups = await panel.$$('fieldset > div.space-y-2');
-    await groups[1].$('label=SSH key').click();
-    await panel.$('button=Save my rules').click();
+    await panel.$('label=Use server minimum only').click();
+    await panel.$('label=Authenticator').click();
+    await panel.$('button=Add alternative').click();
+    const groups = await panel.$$('[data-testid="policy-group-1"]');
+    await groups[0].$('label=SSH key').click();
+    await panel.$('button=Review and save').click();
+    await panel.$('button=Save rules').click();
     expect(await browser.execute(() => (window as SecurityTestWindow).securityTest.lastPolicy)).toEqual(expect.objectContaining({
       scope: 0, policy: expect.objectContaining({ login_policy: { groups: [{ methods: [1, 3] }, { methods: [2] }] }, sensitive_policy: null }),
     }));
