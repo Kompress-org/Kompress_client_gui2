@@ -44,6 +44,8 @@ type AuthState = {
   authenticated: boolean;
   requiresSecuritySetup: boolean;
   setRequiresSecuritySetup: (required: boolean) => void;
+  enrollmentCodes: string[];
+  setEnrollmentCodes: (codes: string[]) => void;
   serverId: string;
   userId: string;
   username: string;
@@ -65,6 +67,8 @@ export const useAuth = create<AuthState>((set) => ({
   authenticated: false,
   requiresSecuritySetup: false,
   setRequiresSecuritySetup: (requiresSecuritySetup) => set({ requiresSecuritySetup }),
+  enrollmentCodes: [],
+  setEnrollmentCodes: (enrollmentCodes) => set({ enrollmentCodes }),
   serverId: "",
   userId: "",
   username: "",
@@ -79,7 +83,7 @@ export const useAuth = create<AuthState>((set) => ({
   setPermissions: (permissions) => set({ permissions }),
   setBusy: (busy) => set({ busy }),
   setStatus: (statusMessage) => set({ statusMessage }),
-  clear: () => set({ authenticated: false, requiresSecuritySetup: false, serverId: "", userId: "", username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),
+  clear: () => set({ authenticated: false, requiresSecuritySetup: false, enrollmentCodes: [], serverId: "", userId: "", username: "", role: "", timezone: "", phoneCountry: "", permissions: [] }),
 }));
 
 type WorkspaceState = {

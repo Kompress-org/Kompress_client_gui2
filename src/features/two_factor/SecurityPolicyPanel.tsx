@@ -8,6 +8,7 @@ import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { translateError } from "@/i18n";
 import { AgentSelector, type KeySelection } from "@/features/ssh_auth/AgentSelector";
 import { sshAuth } from "@/features/ssh_auth/api";
+import { useAuth } from "@/stores/app";
 import { AuthenticationMethod, PolicyScope, methodLabels, describePolicy, twoFactor, type AuthenticationPolicy, type CodeKind, type SecuritySettings } from "./api";
 
 function Choices({ id, title, value, onChange, inherit, sensitive, disabled }: {
@@ -44,7 +45,7 @@ function invalidPolicy(policy: AuthenticationPolicy | null, sensitive: boolean):
   return policy.groups.length === 0 || policy.groups.length > 32 || new Set(keys).size !== keys.length || policy.groups.some(group => group.methods.length === 0 || (!sensitive && !group.methods.some(method => method === AuthenticationMethod.Password || method === AuthenticationMethod.Ssh)));
 }
 
-export function SecurityPolicyPanel({ scope = PolicyScope.User, onVerified }: { scope?: PolicyScope; onVerified?: () => void } = {}) {
+export function SecurityPolicyPanel({ scope = PolicyScope.User }: { scope?: PolicyScope } = {}) {
   const id = useId();
   const [settings, setSettings] = useState<SecuritySettings | null>(null);
   const [draft, setDraft] = useState<SecuritySettings | null>(null);
@@ -57,9 +58,9 @@ export function SecurityPolicyPanel({ scope = PolicyScope.User, onVerified }: { 
   const [message, setMessage] = useState("");
   const server = scope === PolicyScope.Server;
   function receive(value: SecuritySettings, reset: boolean) {
+    useAuth.getState().setRequiresSecuritySetup(!value.login_satisfied);
     setSettings(value);
     if (reset) setDraft(server ? { ...value, ...value.server_limits, login_policy: value.minimum_login_policy, sensitive_policy: value.minimum_sensitive_policy } : value);
-    if (value.login_satisfied) onVerified?.();
   }
   useEffect(() => {
     let active = true;

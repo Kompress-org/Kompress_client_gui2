@@ -1,7 +1,3 @@
-import { SecurityPolicyPanel } from "@/features/two_factor/SecurityPolicyPanel";
-import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
-import ChangePasswordPage from "@/pages/ChangePasswordPage";
-import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
 import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
 import { invoke as connectionInvoke } from "@tauri-apps/api/core";
 import { currentGeneration, isCurrentGeneration, isSwitching, isSwitchCommitted } from "@/features/connection_management/context";
@@ -101,16 +97,45 @@ const ServerPage = lazy(pageLoaders.ServerPage);
 const ErrorsPage = lazy(pageLoaders.ErrorsPage);
 const AccountingPage = lazy(pageLoaders.AccountingPage);
 
-function Protected({ children }: { children: React.ReactNode }) {
+function SecurityNotice() {
+  const auth = useAuth();
+  const nav = useNavigate();
+
+  return (
+    <PageLayout>
+      <div className="rounded-lg border border-warning/30 bg-warning-surface text-warning-surface-foreground p-4 text-sm">
+        <div className="font-semibold">
+          {auth.enrollmentCodes.length > 0 ? "Save your recovery codes before continuing." : "Complete your security requirements to continue."}
+        </div>
+        <div className="text-muted-foreground">This page is unavailable until the security claim is satisfied.</div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0"
+          onClick={() => nav(auth.enrollmentCodes.length > 0 ? "/settings?tab=security&section=authenticator" : "/settings?tab=security&section=rules")}
+        >
+          Open security settings
+        </Button>
+      </div>
+    </PageLayout>
+  );
+}
+
+function Protected({ allowWhileSecurityPending = false, children }: { allowWhileSecurityPending?: boolean; children: React.ReactNode }) {
   const auth = useAuth();
   if (!auth.authenticated) return <Navigate to="/login" replace />;
+  if (!allowWhileSecurityPending && (auth.requiresSecuritySetup || auth.enrollmentCodes.length > 0)) return <SecurityNotice />;
   return <>{children}</>;
 }
-function Require({ check, fallback = "/home", children }: { check: (perms: { object: string; action: string }[]) => boolean; fallback?: string; children: React.ReactNode }) {
+
+function Require({ allowWhileSecurityPending = false, check, fallback = "/home", children }: { allowWhileSecurityPending?: boolean; check: (perms: { object: string; action: string }[]) => boolean; fallback?: string; children: React.ReactNode }) {
   const auth = useAuth();
   const nav = useNavigate();
   const { t } = useTranslation();
   if (!auth.authenticated) return <Navigate to="/login" replace />;
+  if (!allowWhileSecurityPending && (auth.requiresSecuritySetup || auth.enrollmentCodes.length > 0)) return <SecurityNotice />;
   // Web gates every admin surface on permissions, not role name. Accountant
   // seeded empty lands here as forbidden until granted.
   if (!check(auth.permissions)) {
@@ -170,7 +195,6 @@ export default function App() {
   const { t } = useTranslation();
   const authRecoveryInFlight = useRef(false);
   const wasAuthenticated = useRef(auth.authenticated);
-  const [enrollmentCodesPending, setEnrollmentCodesPending] = useState(false);
 
   useEffect(() => {
     if (auth.authenticated && !wasAuthenticated.current) {
@@ -320,7 +344,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!auth.authenticated) setEnrollmentCodesPending(false);
+    if (!auth.authenticated) useAuth.getState().setEnrollmentCodes([]);
     if (!auth.authenticated || !auth.requiresSecuritySetup) return;
     let active = true;
     let refreshing = false;
@@ -332,6 +356,7 @@ export default function App() {
         if (active && session && !session.requires_security_setup) await applySession(session);
       } catch {} finally { refreshing = false; }
     };
+    void refresh();
     const interval = window.setInterval(() => void refresh(), 15_000);
     window.addEventListener("focus", refresh);
     return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", refresh); };
@@ -365,19 +390,6 @@ export default function App() {
   }, []);
 
   if (!ready) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">{t("app-loading")}</div>;
-
-  if (auth.authenticated && (auth.requiresSecuritySetup || enrollmentCodesPending)) return <div className="mx-auto max-w-2xl p-6 space-y-4">
-    <p>{enrollmentCodesPending ? "Save your recovery codes before continuing." : "Complete your security requirements to continue."}</p>
-    <SecurityPolicyPanel onVerified={() => {
-      if (!enrollmentCodesPending) void api.restoreSession(true).then(session => { if (session && !session.requires_security_setup) void applySession(session); });
-    }} />
-    <AuthenticatorPanel onRecoveryCodesPending={setEnrollmentCodesPending} onComplete={() => {
-      void api.restoreSession(true).then(session => { if (session && !session.requires_security_setup) void applySession(session); });
-    }} />
-    <details><summary>Set or change your account password</summary><ChangePasswordPage /></details>
-    <SshKeysPanel />
-    <button onClick={() => { void api.logout().finally(() => auth.clear()); }}>Sign out</button>
-  </div>;
 
   const isAuthRoute = loc.pathname === "/login" || loc.pathname === "/register";
 
@@ -461,29 +473,29 @@ export default function App() {
               )}
               <Suspense fallback={<PageLayout><LoadingStatus label={t("app-loading")} /></PageLayout>}>
               <Routes>
-                <Route path="/home" element={<Protected><HomePage /></Protected>} />
+                <Route path="/home" element={<Protected allowWhileSecurityPending><HomePage /></Protected>} />
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
                 <Route path="/table-settings/data-entry" element={<Protected><DataEntrySettingsPage /></Protected>} />
                 <Route path="/record" element={<Protected><RecordPage /></Protected>} />
-                <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
+                <Route path="/settings" element={<Protected allowWhileSecurityPending><SettingsPage /></Protected>} />
                 <Route path="/search" element={<Protected><SearchPage /></Protected>} />
                 <Route path="/import" element={<Require check={(p) => canTransferAnything(p, "import")}><ImportPage /></Require>} />
                 <Route path="/export" element={<Require check={(p) => canTransferAnything(p, "export")}><ExportPage /></Require>} />
                 <Route path="/documents" element={<Protected><DocumentsPage /></Protected>} />
                 <Route path="/history" element={<Protected><HistoryPage /></Protected>} />
                 <Route path="/print" element={<Protected><PrintPage /></Protected>} />
-                <Route path="/permissions" element={<Require check={(permissions) => auth.role === "superadmin" || canOpenPermissions(permissions)}><PermissionsPage /></Require>} />
-                <Route path="/admin" element={<Require check={canOpenAdmin}><AdminPage /></Require>} />
-                <Route path="/table-settings" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><DesignPage key="table" /></Require>} />
-                <Route path="/profile-settings" element={<Require check={(p) => canManage(p, STRUCT_PROFILE)}><DesignPage key="profile" scope="profile" /></Require>} />
-                <Route path="/create-table" element={<Require check={(p) => canManage(p, STRUCT_TABLE)}><BuilderPage /></Require>} />
-                <Route path="/logic" element={<Require check={(p) => canManage(p, STRUCT_SCRIPT)}><LogicPage /></Require>} />
-                <Route path="/validation" element={<Require check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />
-                <Route path="/exchange-rates" element={<Require check={canReadExchangeRates}><RatesPage /></Require>} />
-                <Route path="/errors" element={<ErrorsPage />} />
+                <Route path="/permissions" element={<Require allowWhileSecurityPending check={(permissions) => auth.role === "superadmin" || canOpenPermissions(permissions)}><PermissionsPage /></Require>} />
+                <Route path="/admin" element={<Require allowWhileSecurityPending check={canOpenAdmin}><AdminPage /></Require>} />
+                <Route path="/table-settings" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_TABLE)}><DesignPage key="table" /></Require>} />
+                <Route path="/profile-settings" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_PROFILE)}><DesignPage key="profile" scope="profile" /></Require>} />
+                <Route path="/create-table" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_TABLE)}><BuilderPage /></Require>} />
+                <Route path="/logic" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_SCRIPT)}><LogicPage /></Require>} />
+                <Route path="/validation" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />
+                <Route path="/exchange-rates" element={<Require allowWhileSecurityPending check={canReadExchangeRates}><RatesPage /></Require>} />
+                <Route path="/errors" element={<Protected><ErrorsPage /></Protected>} />
                 <Route path="/analytics" element={<Protected><AnalyticsPage /></Protected>} />
                 <Route path="/accounting" element={<Require check={canOpenAccounting}><AccountingPage /></Require>} />
-                <Route path="/server" element={<Protected><ServerPage /></Protected>} />
+                <Route path="/server" element={<Protected allowWhileSecurityPending><ServerPage /></Protected>} />
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
               </Suspense>

@@ -4,17 +4,18 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { translateError } from "@/i18n";
+import { useAuth } from "@/stores/app";
 import { twoFactor, type CodeKind, type FactorStatus, type Setup, type SecuritySettings } from "./api";
 
-export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onComplete?: () => void; onRecoveryCodesPending?: (pending: boolean) => void } = {}) {
+export function AuthenticatorPanel() {
   const [status, setStatus] = useState<FactorStatus | null>(null);
   const [setup, setSetup] = useState<Setup | null>(null);
-  const [codes, setCodes] = useState<string[]>([]);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [kind, setKind] = useState<CodeKind>("authenticator");
@@ -22,6 +23,8 @@ export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onC
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [settings, setSettings] = useState<SecuritySettings | null>(null);
+  const codes = useAuth((state) => state.enrollmentCodes);
+  const setEnrollmentCodes = useAuth((state) => state.setEnrollmentCodes);
   useEffect(() => { let active = true; twoFactor.settings().then(value => { if (active) setSettings(value); }).catch(e => { if (active) setError(translateError(e)); }); return () => { active = false; }; }, []);
   useEffect(() => { let active = true; twoFactor.status().then(value => { if (active) setStatus(value); }).catch(e => { if (active) setError(translateError(e)); }); return () => { active = false; }; }, []);
   async function run(action: () => Promise<void>) {
@@ -31,21 +34,34 @@ export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onC
     finally { setBusy(false); setPassword(""); setCode(""); }
   }
   async function receiveCodes(action: () => Promise<{ codes: string[] }>) {
-    onRecoveryCodesPending?.(true);
-    try {
-      const result = await action();
-      setCodes(result.codes);
-      return result;
-    } catch (e) {
-      onRecoveryCodesPending?.(false);
-      throw e;
-    }
+    const result = await action();
+    setEnrollmentCodes(result.codes);
+    return result;
   }
   async function download() {
     const path = await save({ defaultPath: "komp-ac-recovery-codes.txt", filters: [{ name: "Text", extensions: ["txt"] }] });
     if (path) await writeTextFile(path, "komp_ac recovery codes\nKeep these somewhere safe. Each code can be used once, together with your password or SSH key.\n\n" + codes.join("\n") + "\n", { createNew: true, mode: 0o600 });
   }
-  return <Card>
+  return <>
+    <Dialog open={codes.length > 0} onOpenChange={(open) => { if (!open) setEnrollmentCodes([]); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Save these recovery codes now</DialogTitle>
+          <DialogDescription>
+            Each code can replace an authenticator code once. Keep them separate from the device running your authenticator.
+          </DialogDescription>
+        </DialogHeader>
+        <p className="text-sm font-medium text-destructive">
+          These codes are shown only in this dialog. If you close it without saving them, they cannot be shown again.
+        </p>
+        <pre className="select-text overflow-x-auto rounded border p-3 text-sm">{codes.join("\n")}</pre>
+        <DialogFooter>
+          <Button disabled={busy} onClick={() => void run(download)}>Save recovery codes</Button>
+          <Button variant="outline" onClick={() => setEnrollmentCodes([])}>I have saved these codes</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Card>
     <CardHeader><CardTitle>Authenticator and recovery</CardTitle><CardDescription>Add a code from Google Authenticator or another compatible TOTP app to password and SSH sign-in.</CardDescription></CardHeader>
     <CardContent className="space-y-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -53,15 +69,7 @@ export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onC
       {status && <p>{status.enabled ? `Enabled · ${status.recovery_codes_remaining} recovery codes remaining` : "Not enabled"}</p>}
       {status?.enabled && status.recovery_codes_remaining <= 3 && <p>Only {status.recovery_codes_remaining} recovery codes remain. Replace them before you need account recovery again.</p>}
       {!status && <Button disabled={busy} onClick={() => void run(async () => setStatus(await twoFactor.status()))}>Load status</Button>}
-      {codes.length > 0 ? <div className="space-y-3">
-        <p className="font-medium">Save these recovery codes now. They will not be shown again.</p>
-        <p>Each code can replace an authenticator code once. Keep them separate from the device running your authenticator.</p>
-        <pre className="select-text overflow-x-auto rounded border p-3 text-sm">{codes.join("\n")}</pre>
-        <div className="flex flex-wrap gap-2">
-          <Button disabled={busy} onClick={() => void run(download)}>Save recovery codes</Button>
-          <Button variant="outline" disabled={busy} onClick={() => { setCodes([]); onRecoveryCodesPending?.(false); onComplete?.(); }}>I have saved these codes</Button>
-        </div>
-      </div> : setup ? <form className="max-w-lg space-y-3" onSubmit={e => { e.preventDefault(); void run(async () => {
+      {setup ? <form className="max-w-lg space-y-3" onSubmit={e => { e.preventDefault(); void run(async () => {
         const result = await receiveCodes(() => twoFactor.confirm(code)); setSetup(null);
         setStatus({ enabled: true, recovery_codes_remaining: result.codes.length, setup_available: true, can_replace_codes_from_recovery_session: false });
 
@@ -102,10 +110,11 @@ export function AuthenticatorPanel({ onComplete, onRecoveryCodesPending }: { onC
         </> : <Button disabled={busy || !status.setup_available} onClick={() => void run(async () => setSetup(await twoFactor.begin(password)))}>Set up authenticator</Button>}
       </div>}
       <Link className="block underline" to="/settings?tab=security&section=rules">My security rules and verification</Link>
-      {settings && !setup && codes.length === 0 && <div className="max-w-lg space-y-3 border-t pt-4">
+      {settings && !setup && <div className="max-w-lg space-y-3 border-t pt-4">
         {settings.can_edit && <Link className="block underline" to="/permissions?tab=sign-in">Manage sign-in requirements for everyone</Link>}
         <Link className="block underline" to="/settings?tab=security&section=devices">Manage signed-in devices</Link>
       </div>}
     </CardContent>
-  </Card>;
+    </Card>
+  </>;
 }
