@@ -3990,3 +3990,13 @@ reports-defined-period = Období definované přehledem
 
 perm-sign-in-requirements = Požadavky na přihlášení
 nav-security = Zabezpečení
+
+modules-companies = Společnosti
+companies-search = Hledat podle názvu společnosti nebo IČO
+companies-registry = Registr
+companies-manual = Ručně
+companies-create-manual = Vytvořit ruční společnost
+companies-verifying = Ověřování společnosti…
+companies-details-changed = Údaje společnosti se změnily. Zkontrolujte aktualizované údaje a vyberte znovu.
+companies-registry-unavailable = Registr není dostupný. Uložené společnosti jsou nadále dostupné.
+companies-accept-required = Před uložením vyberte a ověřte společnost nebo vymažte vyhledávání společnosti.

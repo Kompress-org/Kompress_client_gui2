@@ -1,3 +1,5 @@
+import { CompanyInput } from "@/components/records/CompanyInput";
+import { COMPANY_SELECTIONS, hasCompanyDraft } from "@/lib/forms/companies";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -237,6 +239,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   const pendingFieldEditorRef = useRef<number | null>(null);
   const fieldEditBaselineRef = useRef<{
     index: number;
+    companyQueries: Record<string, string>;
     values: string[];
     stickyValues: Record<string, string>;
     linkDisplayMap: Record<number, string>;
@@ -296,6 +299,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       version: DRAFT_SNAPSHOT_VERSION,
       ...draftIdentity(target),
       fieldKeys: keys,
+      companyQueries: target.companyQueries,
       values: keyedValues(target, target.values, keys),
       baselineValues: keyedValues(target, target.baselineValues, keys),
       rowRevision: target.rowRevision,
@@ -682,7 +686,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       }
       const semanticFacts = dataFactsFor(kind, value, { timezone: auth.timezone, phoneCountry: auth.phoneCountry });
       const facts = diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts;
-      const modified = !form.referenceDisplayFields.has(idx) && !form.childReferenceFields.has(idx) && value !== (form.baselineValues[idx] ?? "");
+      const modified = !!form.companyQueries?.[def.dataKey] || !form.referenceDisplayFields.has(idx) && !form.childReferenceFields.has(idx) && value !== (form.baselineValues[idx] ?? "");
       const isBoolean = def.dataType.toLowerCase().includes("bool");
       return {
         index: idx,
@@ -764,6 +768,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     if (fieldEditing === field.index) return;
     fieldEditBaselineRef.current = {
       index: field.index,
+      companyQueries: { ...current.companyQueries },
       values: [...current.values],
       stickyValues: { ...current.stickyValues },
       linkDisplayMap: { ...current.linkDisplayMap },
@@ -810,6 +815,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     const next: FormStateShape = {
       ...current,
       values: [...baseline.values],
+      companyQueries: { ...baseline.companyQueries },
       baselineValues: [...current.baselineValues],
       stickyValues: { ...baseline.stickyValues },
       lastRowValues: { ...current.lastRowValues },
@@ -968,6 +974,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
       referenceDisplayFields: new Set(form.referenceDisplayFields),
       childReferenceFields: new Set(form.childReferenceFields),
     };
+    next.companyQueries = { ...next.companyQueries };
+    delete next.companyQueries[next.fields[fieldIndex].dataKey];
     setFieldValue(next, fieldIndex, id, true);
     if (!id) applyLinkHydration(next, fieldIndex, displayValues);
     clearDependentScriptFields(next, fieldIndex, tableScriptsRef.current);
@@ -1004,6 +1012,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
     });
     next.id = isNewRecordDraftId(draft.recordId) ? "" : draft.recordId;
     next.rowRevision = draft.rowRevision;
+    next.companyQueries = { ...draft.companyQueries };
     recomputeUnsavedChanges(next);
     setForm(next);
     setEditing(true);
@@ -1099,6 +1108,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
 
   async function handleSave(conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null) {
     if (!form || !profile || !table || busy) return;
+    if (hasCompanyDraft(form.companyQueries)) { showSaveError(tr("companies-accept-required")); return; }
     const andNext = !form.id;
     setSaveConfirmation(null);
     if (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) {
@@ -1530,6 +1540,10 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
   function handleGoToDefinition(view: FieldView) {
     if (!form) return;
     const field = form.fields[view.index];
+    if (field?.linkTargetTable === COMPANY_SELECTIONS && (!form.values[view.index] || form.companyQueries?.[field.dataKey])) {
+      ws.openRecordBuffer(profile, "manual_companies", true);
+      return;
+    }
     if (field?.childReference && form.id) {
       const child = field.childReference;
       const mappings = form.carryTransfers?.[`child:${child.table}/${child.column}`] ?? {};
@@ -2253,7 +2267,24 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                             </div>
                           ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
                             <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
-                              <RecordLinkInput
+                              {f.def.linkTargetTable === COMPANY_SELECTIONS ? <CompanyInput
+                                key={`${auth.serverId}:${auth.userId}:${buffer.key}:${form.id}:${f.def.dataKey}`}
+                                active={isActive}
+                                profile={profile}
+                                query={form.companyQueries?.[f.def.dataKey]}
+                                selectedDisplay={f.linkDisplay ?? f.value}
+                                onQuery={(query) => {
+                                  updateField(f.def.dataKey, "");
+                                  setForm((current) => {
+                                    if (!current) return current;
+                                    const next = { ...current, companyQueries: { ...current.companyQueries, [f.def.dataKey]: query } };
+                                    recomputeUnsavedChanges(next);
+                                    return next;
+                                  });
+                                }}
+                                onSelect={(id) => updateLinkField(f.index, id, [])}
+                                onCreate={() => ws.openRecordBuffer(profile, "manual_companies", true)}
+                              /> : <RecordLinkInput
                                 profile={profile}
                                 targetTable={f.def.linkTargetTable!}
                                 displayColumns={f.def.linkDisplayColumns ?? []}
@@ -2264,7 +2295,8 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                                 placeholder={f.def.originalDisplayName}
                                 autoFocus
                               />
-                              {f.def.linkTargetTable && (
+                              }
+                              {f.def.linkTargetTable && f.def.linkTargetTable !== COMPANY_SELECTIONS && (
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -2330,7 +2362,7 @@ function RecordEditor({ buffer, isActive }: RecordEditorProps) {
                                 className="record-field-text min-w-0 flex-1 truncate text-base"
                                 title={f.linkDisplay ?? f.displayValue}
                               >
-                                {f.linkDisplay ?? (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue)}
+                                {form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue))}
                               </div>
                               {(f.def.isLink || (f.def.childReference && form.id)) && (
                                 <Button

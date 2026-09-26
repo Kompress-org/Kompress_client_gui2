@@ -113,6 +113,8 @@ pub fn run() {
       commands::record::delete_record,
       commands::record::archive_record,
       commands::record::get_record_version,
+      commands::search::search_companies,
+      commands::search::select_company,
       commands::search::search,
       commands::search::search_table,
       commands::search::search_table_by_column,

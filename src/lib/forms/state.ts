@@ -1,3 +1,4 @@
+import { hasCompanyDraft } from "./companies.ts";
 // Port of `client/src/pages/forms/state.rs` core + `behaviour.rs` glue.
 // Browser-friendly FormState shape that `RecordPage` can own via React state.
 // Keeps wire parity with the TUI: dirty = values vs baseline, carry = sticky/lastRow/today,
@@ -66,6 +67,7 @@ export type FormStateShape = {
   stickyValues: Record<string, string>; // last typed per dataKey
   lastRowValues: Record<string, string>; // last saved row left
   linkDisplayMap: Record<number, string>; // fieldIndex -> joined Row display column values
+  companyQueries?: Record<string, string>;
   resolvedLinks?: Record<string, ResolvedLink>;
   // server-owned / computed bookkeeping that gates carry
   quantityLedgerFields: Set<number>;
@@ -112,12 +114,13 @@ export function createEmptyFormState(
 // ── baseline / dirty ───────────────────────────────────────────────────────
 
 export function syncBaseline(state: FormStateShape): void {
+  state.companyQueries = {};
   state.baselineValues = [...state.values];
   state.hasUnsavedChanges = false;
 }
 
 export function recomputeUnsavedChanges(state: FormStateShape): void {
-  state.hasUnsavedChanges = state.values.some((v, i) => {
+  state.hasUnsavedChanges = hasCompanyDraft(state.companyQueries) || state.values.some((v, i) => {
     if (state.referenceDisplayFields.has(i) || state.childReferenceFields.has(i) || state.fields[i]?.linkedValue) return false;
     return v !== (state.baselineValues[i] ?? "");
   });

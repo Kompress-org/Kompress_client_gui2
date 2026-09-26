@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
-import { ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleDataDescription, moduleDataExportKey, moduleScopeKey, sameModuleSelection, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/lib/modules";
+import { COMPANIES_MODULE, ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleDataDescription, moduleDataExportKey, moduleScopeKey, sameModuleSelection, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/lib/modules";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ import { uiText } from "@/lib/uiText";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 
 export function moduleLabel(id: string): string {
+  if (id === COMPANIES_MODULE) return tr("modules-companies");
   if (id === ACCOUNTING_MODULE) return tr("modules-accounting");
   if (id === EXCHANGE_RATES_MODULE) return tr("modules-exchange-rates");
   if (id === FINANCIAL_REPORTS_MODULE) return tr("modules-financial-reports");

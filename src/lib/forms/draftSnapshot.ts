@@ -12,6 +12,7 @@ export type DraftSnapshotIdentity = {
 export type DraftSnapshot = DraftSnapshotIdentity & {
   version: typeof DRAFT_SNAPSHOT_VERSION;
   fieldKeys: string[];
+  companyQueries?: Record<string, string>;
   values: Record<string, string>;
   baselineValues: Record<string, string>;
   rowRevision: number;
@@ -74,6 +75,7 @@ export function readDraftSnapshot(
       || !actual
       || actual.length !== expected.length
       || actual.some((key, index) => key !== expected[index])
+      || (candidate.companyQueries !== undefined && !stringRecord(candidate.companyQueries, allowed))
       || !stringRecord(candidate.values, allowed)
       || !stringRecord(candidate.baselineValues, allowed)
       || !stringRecord(candidate.stickyValues, allowed)

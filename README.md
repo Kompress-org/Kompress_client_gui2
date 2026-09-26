@@ -123,3 +123,22 @@ Native regression tests added for this change (not run here):
   `local_address_fallback_preserves_identity_and_respects_managed_addresses`.
 
 Run these only with your existing cached package, features, profile, and target.
+
+## Companies
+
+Enable the Companies module in profile settings and configure a field as
+`link(company_selections)`. In the record form, type a company name or IČO to
+search saved manual companies and Slovak RPO. Select with the mouse, Enter,
+Tab, or Right at the end of the input. Selection is verified by the server;
+changed details must be reviewed and selected again. Unaccepted search text
+is retained in drafts and must be selected or cleared before saving.
+
+Use **Create manual company** to open the ordinary manual-company form, save
+it, then return and search for it. Linked values hydrate from the verified
+selection. Existing records retain their saved company details.
+
+The new regression file is `src/lib/forms/companies.test.ts`. Its direct Node
+run currently encounters the existing `@/i18n` alias in the form-state import
+graph; run it with a test runner configured to resolve that alias. Also verify
+registry outage fallback, rapid edits during verification, changed-detail
+reacceptance, draft recovery, and manual-company creation in the desktop app.

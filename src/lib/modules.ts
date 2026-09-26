@@ -1,5 +1,6 @@
 export type ModuleScope = { kind: "defaults" } | { kind: "profile"; profile_name: string };
 
+export const COMPANIES_MODULE = "companies";
 export const ACCOUNTING_MODULE = "accounting";
 export const EXCHANGE_RATES_MODULE = "exchange_rates";
 export const FINANCIAL_REPORTS_MODULE = "financial_reports_basic";
