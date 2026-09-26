@@ -26,7 +26,7 @@ export async function openSavedConnection(options: {
   connect: () => Promise<ConnectReply>;
   view: ConnectionView;
   acceptSession: (session: AuthSession) => Promise<void>;
-  choose: () => void;
+  choose?: () => void;
   formatError: (error: unknown) => string;
   isCurrent?: () => boolean;
   background?: boolean;
@@ -45,7 +45,7 @@ export async function openSavedConnection(options: {
     view.setActive(reply.state === "choose" ? null : reply.connection);
     if (reply.state === "choose") {
       view.setStatus("choose");
-      choose();
+      choose?.();
     } else if (reply.state === "unavailable") {
       view.setStatus("error", reply.message);
     } else if (reply.state === "identity_changed") {

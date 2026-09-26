@@ -78,7 +78,6 @@ export default function LoginPage() {
           connect: connectionsApi.connect,
           view: useConnection.getState(),
           acceptSession: finishLogin,
-          choose: () => nav("/connections"),
           formatError: translateError,
           isCurrent: () => active && useConnection.getState().active?.id === id,
           background: true,
@@ -162,13 +161,13 @@ export default function LoginPage() {
     setError("");
     try {
       await openSavedConnection({
-        connect: connectionsApi.connect,
+        connect: connectionsApi.retry,
         view: useConnection.getState(),
         acceptSession: finishLogin,
-        choose: () => nav("/connections"),
+        choose: () => conn.setStatus("choose", "No previous server could be identified. Use Change server to choose one."),
         formatError: translateError,
-        background: true,
       });
+      if (useConnection.getState().identityChange && !useConnection.getState().active?.managed) setTrustOpen(true);
     } finally { requestInFlight.current = false; }
   }
 
@@ -359,7 +358,7 @@ export default function LoginPage() {
       </div>
     </div>
     <ConfirmDialog open={trustOpen && !!conn.identityChange} onOpenChange={setTrustOpen} title="Trust this server and sign in again?"
-      description="Continue only if you expected this server to be reset or replaced. Your previous saved sign-in will be forgotten."
+      description={`The server at ${conn.identityChange?.endpoint ?? conn.endpoint} has a different identity from your last connection. Continue only if you expected this server to be reset or replaced. Your previous saved sign-in will be forgotten.`}
       confirmLabel="Trust server and reconnect" busy={trustBusy} onConfirm={() => void trustServerIdentity()}>
       <details className="break-all text-sm">
         <summary className="cursor-pointer font-medium">Technical details</summary>

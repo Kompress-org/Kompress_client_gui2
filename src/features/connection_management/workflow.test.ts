@@ -67,6 +67,15 @@ test("startup restores a remembered account without a separate test or login req
   assert.equal(state.chosen, false);
 });
 
+test("refresh can report a missing server without navigating away from sign-in", async () => {
+  const { state, options } = fixture();
+  await openSavedConnection({ ...options, choose: undefined, background: true, connect: async () => ({ state: "choose" }) });
+  assert.equal(state.status, "choose");
+  assert.equal(state.chosen, false);
+  assert.equal(state.session, null);
+  assert.equal(state.busy, false);
+});
+
 test("expired credentials keep the reachable server ready for manual sign-in and show the reason", async () => {
   const { state, options } = fixture();
   await openSavedConnection({ ...options, connect: async () => ({ state: "sign_in", connection, session_error: "Saved sign-in expired" }) });

@@ -1,5 +1,5 @@
 type Invoke = (command: string, args?: Record<string, unknown>, options?: unknown) => Promise<unknown>;
-type ConnectionResult = "ready" | "offline" | "pending" | "session-error";
+type ConnectionResult = "ready" | "offline" | "pending" | "session-error" | "identity-changed";
 type LoginTestWindow = Window & {
   __TAURI_INTERNALS__: { invoke: Invoke };
   loginConnectionTest: {
@@ -44,6 +44,7 @@ describe("login connection recovery", () => {
           state.connectionCalls++;
           const connection = state.savedConnections[0];
           const ready = { state: "sign_in", connection, session_error: null };
+          if (state.result === "identity-changed") return { state: "identity_changed", connection, expected: "old-server", actual: "new-server", endpoint: connection.endpoint };
           if (state.result === "offline") return { state: "unavailable", connection, message: "Test server unavailable" };
           if (state.result === "pending") return new Promise((resolve) => { state.release = () => resolve(ready); });
           if (state.result === "session-error") return { ...ready, session_error: "Your saved session could not be restored. Sign in again." };
@@ -57,6 +58,7 @@ describe("login connection recovery", () => {
           return;
         }
         if (command === "get_current_import_progress") return null;
+        if (command === "trust_server_identity") { state.result = "ready"; return; }
         if (command === "test_saved_connection") {
           if (state.result === "offline") throw "Test server unavailable";
           return;
@@ -122,6 +124,25 @@ describe("login connection recovery", () => {
     await expect($("#login-endpoint")).toHaveText("https://test-server.example:50051");
     expect((await $$("input#login-endpoint")).length).toBe(0);
     await expect($("button=Change server")).toBeEnabled();
+  });
+
+  it("warns about a changed server identity on retry without leaving sign-in", async () => {
+    await $("#login-identifier").setValue("test-user");
+    await setConnectionResult("identity-changed");
+    await $(refreshSelector).click();
+    const dialog = $('[role="dialog"]');
+    await expect(dialog).toBeDisplayed();
+    await expect(dialog).toHaveText(expect.stringContaining("https://test-server.example:50051"));
+    await expect($("button=Trust server and reconnect")).toBeDisplayed();
+    expect(await browser.getUrl()).toContain("#/login");
+    expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.selectCalls)).toBe(0);
+    await dialog.$("button=Cancel").click();
+    await expect($("#login-identifier")).toHaveValue("test-user");
+    await $("button=I reset or replaced this server").click();
+    await $("button=Trust server and reconnect").click();
+    await expect(dialog).not.toBeDisplayed();
+    await expect($("#login-connection-status")).toHaveText("Server ready");
+    expect(await browser.getUrl()).toContain("#/login");
   });
 
   it("keeps saved-session failures separate from connection failures", async () => {

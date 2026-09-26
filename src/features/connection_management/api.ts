@@ -18,7 +18,8 @@ export type ConnectReply =
   | { state: "sign_in"; connection: Connection; session_error: string | null }
   | { state: "authenticated"; connection: Connection; session: AuthSession };
 export const connectionsApi = {
-  connect: createConnectionOpener(() => invoke<ConnectReply>("connect_saved")),
+  connect: createConnectionOpener(() => invoke<ConnectReply>("connect_saved", { intent: "startup" })),
+  retry: createConnectionOpener(() => invoke<ConnectReply>("connect_saved", { intent: "retry" })),
   test: (id: string) => invoke<void>("test_saved_connection", { id }),
   trustIdentity: (id: string, expected: string, actual: string, endpoint: string) => invoke<void>("trust_server_identity", { id, expected, actual, endpoint }),
   active: () => invoke<Connection | null>("active_connection"),

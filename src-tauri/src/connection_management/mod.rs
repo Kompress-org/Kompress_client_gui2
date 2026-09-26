@@ -55,13 +55,29 @@ pub enum ConnectReply {
 }
 
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectIntent { Startup, Retry }
+
+fn connection_for_intent(registry: &Registry, intent: ConnectIntent) -> Result<Option<Uuid>> {
+    match intent {
+        ConnectIntent::Startup => Ok(registry.select_startup()?.map(|connection| connection.id)),
+        ConnectIntent::Retry => {
+            let recent = registry.connections.iter().filter(|connection| connection.last_connected_at.is_some())
+                .max_by_key(|connection| connection.last_connected_at);
+            Ok(recent.map(|connection| connection.id).or(registry.default_connection)
+                .or_else(|| (registry.connections.len() == 1).then(|| registry.connections[0].id)))
+        }
+    }
+}
+
 #[tauri::command]
-pub async fn connect_saved(state: State<'_, AppState>) -> Result<ConnectReply, String> {
+pub async fn connect_saved(state: State<'_, AppState>, intent: ConnectIntent) -> Result<ConnectReply, String> {
     let mut manager = state.connections.lock().await;
     manager.initialize(&state.endpoint.lock().unwrap()).map_err(error)?;
     let store = store().map_err(error)?;
     let registry = store.load().map_err(error)?;
-    if manager.selected.is_none() { manager.selected = registry.select_startup().map_err(error)?.map(|c| c.id); }
+    if manager.selected.is_none() { manager.selected = connection_for_intent(&registry, intent).map_err(error)?; }
     if manager.selected.is_none() {
         if !registry.connections.is_empty() { return Ok(ConnectReply::Choose); }
         let endpoint = manager.discovery_endpoint.clone().unwrap_or_else(|| komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
@@ -410,6 +426,36 @@ pub async fn active_connection(state: State<'_, AppState>) -> Result<Option<Conn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retry_reopens_last_connection_even_when_startup_asks() {
+        let mut older = Connection::new("Older server".into(), "http://127.0.0.1:50052").unwrap();
+        older.last_connected_at = Some(100);
+        let mut local = Connection::new("Local server".into(), "http://[::1]:50051").unwrap();
+        local.last_connected_at = Some(200);
+        let registry = Registry { startup: Startup::Ask, default_connection: Some(older.id),
+            connections: vec![local.clone(), older], ..Registry::default() };
+        assert_eq!(connection_for_intent(&registry, ConnectIntent::Startup).unwrap(), None);
+        assert_eq!(connection_for_intent(&registry, ConnectIntent::Retry).unwrap(), Some(local.id));
+    }
+
+    #[test]
+    fn retry_uses_only_saved_server_without_connection_history() {
+        let local = Connection::new("Local server".into(), "http://[::1]:50051").unwrap();
+        let registry = Registry { startup: Startup::Ask, connections: vec![local.clone()], ..Registry::default() };
+        assert_eq!(connection_for_intent(&registry, ConnectIntent::Retry).unwrap(), Some(local.id));
+    }
+
+    #[test]
+    fn retry_does_not_guess_between_servers_without_history_or_default() {
+        let first = Connection::new("First".into(), "http://127.0.0.1:50051").unwrap();
+        let second = Connection::new("Second".into(), "http://127.0.0.1:50052").unwrap();
+        let mut registry = Registry { connections: vec![first.clone(), second], ..Registry::default() };
+        assert_eq!(connection_for_intent(&registry, ConnectIntent::Retry).unwrap(), None);
+        registry.default_connection = Some(first.id);
+        assert_eq!(connection_for_intent(&registry, ConnectIntent::Retry).unwrap(), Some(first.id));
+        assert_eq!(connection_for_intent(&Registry::default(), ConnectIntent::Retry).unwrap(), None);
+    }
 
     #[test]
     fn default_discovery_checks_both_loopback_families() {
