@@ -26,7 +26,7 @@ function invalidPolicy(policy: AuthenticationPolicy | null, sensitive: boolean):
   if (!policy) return true;
   if (policy.groups.length === 0) return false;
   const keys = policy.groups.map(group => [...group.methods].sort().join(","));
-  return policy.groups.length > 32 || new Set(keys).size !== keys.size
+  return policy.groups.length > 32 || new Set(keys).size !== keys.length
     || policy.groups.some(group => group.methods.length === 0
       || (!sensitive && !group.methods.some(method => method === AuthenticationMethod.Password || method === AuthenticationMethod.Ssh)));
 }

@@ -11,7 +11,7 @@ import { confirmLeaveUnsavedChanges } from "@/lib/unsaved";
 import { twoFactor } from "@/features/two_factor/api";
 import { deviceSessionStatus } from "./workflow";
 
-type Confirmation = { kind: "all" | "others" } | { kind: "device"; session: DeviceSession };
+type Confirmation = { kind: "all" } | { kind: "others" } | { kind: "device"; session: DeviceSession };
 
 export function DevicesPanel() {
   const [sessions, setSessions] = useState<DeviceSession[] | null>(null);
