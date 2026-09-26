@@ -19,7 +19,7 @@ export type SecuritySettings = SessionLimits & {
 export const methodLabels: Record<AuthenticationMethod, string> = {
   [AuthenticationMethod.Password]: "Password", [AuthenticationMethod.Ssh]: "SSH key", [AuthenticationMethod.Totp]: "Authenticator",
 };
-export const describePolicy = (policy: AuthenticationPolicy | null) => policy ? policy.groups.map(group => group.methods.map(method => methodLabels[method]).join(" + ")).join(" OR ") : "Use superadmin minimums";
+export const describePolicy = (policy: AuthenticationPolicy | null) => !policy ? "Use superadmin minimums" : policy.groups.length === 0 ? "No requirements" : policy.groups.map(group => group.methods.map(method => methodLabels[method]).join(" + ")).join(" OR ");
 export function proof(code: string, kind: CodeKind): Proof {
   return { value: kind === "recovery" ? { RecoveryCode: code.trim() } : { AuthenticatorCode: code.trim() } };
 }
