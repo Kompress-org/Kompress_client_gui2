@@ -13,43 +13,12 @@ import { AgentSelector, type KeySelection } from "@/features/ssh_auth/AgentSelec
 import { sshAuth } from "@/features/ssh_auth/api";
 import { useAuth } from "@/stores/app";
 import { AuthenticationMethod, describePolicy, methodLabels, twoFactor, type AuthenticationGroup, type AuthenticationPolicy, type CodeKind, type SecuritySettings } from "./api";
+import { samePolicy, invalidPolicy, combinePolicies, satisfiablePolicy } from "./policy";
 
 const methods = [AuthenticationMethod.Password, AuthenticationMethod.Ssh, AuthenticationMethod.Totp];
 
 function emptyPolicy(): AuthenticationPolicy {
   return { groups: [] };
-}
-
-function samePolicy(left: AuthenticationPolicy | null, right: AuthenticationPolicy | null): boolean {
-  const key = (policy: AuthenticationPolicy | null) => JSON.stringify(policy?.groups.map(group => [...group.methods].sort()) ?? null);
-  return key(left) === key(right);
-}
-
-function invalidPolicy(policy: AuthenticationPolicy | null): boolean {
-  if (!policy) return false;
-  const keys = policy.groups.map(group => [...group.methods].sort().join(","));
-  return policy.groups.length > 32 || new Set(keys).size !== keys.size
-    || policy.groups.some(group => group.methods.length === 0);
-}
-
-function combinePolicies(minimum: AuthenticationPolicy, personal: AuthenticationPolicy | null): AuthenticationPolicy {
-  if (!personal || personal.groups.length === 0) return minimum;
-  const groups: AuthenticationGroup[] = [];
-  for (const serverGroup of minimum.groups) {
-    for (const personalGroup of personal.groups) {
-      const combined = [...serverGroup.methods, ...personalGroup.methods].filter((method, index, current) => current.indexOf(method) === index);
-      if (!groups.some(group => samePolicy({ groups: [group] }, { groups: [combined] }))) groups.push(combined);
-    }
-  }
-  return { groups };
-}
-
-function satisfiablePolicy(policy: AuthenticationPolicy | null, availableMethods: AuthenticationMethod[]): boolean {
-  return !policy || policy.groups.length === 0 || policy.groups.some(group => group.methods.every(method => availableMethods.includes(method)));
-}
-
-function personalPolicyDescription(policy: AuthenticationPolicy | null, minimum: AuthenticationPolicy): string {
-  return policy && policy.groups.length > 0 ? describePolicy(policy) : describePolicy(minimum);
 }
 
 function PolicyGroup({ id, index, group, disabled, onChange, onRemove }: {
@@ -195,7 +164,7 @@ export function SecurityPolicyPanel() {
       || settings.reauthenticate_after_seconds !== draft.reauthenticate_after_seconds
       || settings.refresh_unused_seconds !== draft.refresh_unused_seconds;
   }, [settings, draft]);
-  const invalid = !!draft && (invalidPolicy(draft.login_policy) || invalidPolicy(draft.sensitive_policy)
+  const invalid = !!draft && (invalidPolicy(draft.login_policy, [AuthenticationMethod.Password, AuthenticationMethod.Ssh]) || invalidPolicy(draft.sensitive_policy)
     || ![draft.idle_timeout_seconds, draft.reauthenticate_after_seconds, draft.refresh_unused_seconds]
       .every(value => value === null || (Number.isInteger(value) && value > 0 && value <= 4294967295)));
   const effectiveLogin = useMemo(() => {
@@ -217,7 +186,7 @@ export function SecurityPolicyPanel() {
   }
 
   async function save() {
-    if (!draft || busy) return;
+    if (!draft || busy || invalid || unsatisfiable || !changed) return;
     setBusy(true);
     setSaveError("");
     try {
@@ -237,7 +206,7 @@ export function SecurityPolicyPanel() {
   return <Card data-testid="user-security-policy">
     <CardHeader>
       <CardTitle>My security rules</CardTitle>
-      <CardDescription>Add personal requirements on top of the server minimum. Your rules can make security stricter, but never weaker.</CardDescription>
+      <CardDescription>Add personal requirements on top of the server minimum. Your rules can make security stricter, but never weaker. Changes apply only to your account and are saved and enforced on the server.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -247,8 +216,8 @@ export function SecurityPolicyPanel() {
         <div className="grid gap-3 rounded border p-3 text-sm sm:grid-cols-2">
           <p><span className="font-medium">Server everyday:</span> {describePolicy(settings.minimum_login_policy)}</p>
           <p><span className="font-medium">Server sensitive:</span> {describePolicy(settings.minimum_sensitive_policy)}</p>
-          <p><span className="font-medium">Your everyday:</span> {personalPolicyDescription(settings.login_policy, settings.minimum_login_policy)}</p>
-          <p><span className="font-medium">Your sensitive:</span> {personalPolicyDescription(settings.sensitive_policy, settings.minimum_sensitive_policy)}</p>
+          <p><span className="font-medium">Your everyday:</span> {describePolicy(settings.effective_login_policy)}</p>
+          <p><span className="font-medium">Your sensitive:</span> {describePolicy(settings.effective_sensitive_policy)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-medium">Configured methods:</span>
@@ -262,7 +231,8 @@ export function SecurityPolicyPanel() {
             {settings.effective_sensitive_policy.groups.length === 0 ? "Sensitive: no requirement" : settings.sensitive_satisfied ? "Sensitive verified" : "Sensitive unverified"}
           </Badge>
         </div>
-        {unsatisfiable && <div className="rounded border border-warning/30 bg-warning-surface p-3 text-sm text-warning-surface-foreground">
+        {invalid && <ErrorAlert>Check the session limits and method groups. Groups must be nonempty and distinct, and every everyday group must include a password or SSH key.</ErrorAlert>}
+        {!invalid && unsatisfiable && <div className="rounded border border-warning/30 bg-warning-surface p-3 text-sm text-warning-surface-foreground">
           The combined rules include methods not configured on your account. Set up the missing method or choose another accepted group before saving.
         </div>}
 
@@ -395,6 +365,11 @@ export function SecurityPolicyPanel() {
                 Verify SSH key
               </Button>
             </div>}
+            <Button variant="outline" disabled={busy} onClick={() => {
+              setBusy(true);
+              setError("");
+              void twoFactor.settings().then(value => receive(value, false)).catch(e => setError(translateError(e))).finally(() => setBusy(false));
+            }}>Refresh verification status</Button>
             <div className="flex flex-wrap gap-3 text-sm">
               <Link className="underline" to="/settings?tab=security&section=password">Set or change password</Link>
               <Link className="underline" to="/settings?tab=security&section=ssh">Manage SSH keys</Link>
@@ -406,7 +381,7 @@ export function SecurityPolicyPanel() {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             data-testid="user-policy-save"
-            disabled={busy || invalid || !changed}
+            disabled={busy || invalid || unsatisfiable || !changed}
             onClick={() => { setSaveError(""); setSaveOpen(true); }}
           >
             Review and save
@@ -430,8 +405,8 @@ export function SecurityPolicyPanel() {
           <div className="space-y-3">
             {saveError && <ErrorAlert>{saveError}</ErrorAlert>}
             <div className="space-y-1 rounded border p-3 text-sm">
-              <p><span className="font-medium">Everyday:</span> {draft && settings ? personalPolicyDescription(draft.login_policy, settings.minimum_login_policy) : "—"}</p>
-              <p><span className="font-medium">Sensitive:</span> {draft && settings ? personalPolicyDescription(draft.sensitive_policy, settings.minimum_sensitive_policy) : "—"}</p>
+              <p><span className="font-medium">Everyday:</span> {draft && settings ? describePolicy(effectiveLogin) : "—"}</p>
+              <p><span className="font-medium">Sensitive:</span> {draft && settings ? describePolicy(effectiveSensitive) : "—"}</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor={`${id}-proof-password`}>Current password</Label>
@@ -468,7 +443,7 @@ export function SecurityPolicyPanel() {
           </div>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={closeSaveDialog}>Cancel</Button>
-            <Button disabled={busy} onClick={() => void save()}>Save rules</Button>
+            <Button disabled={busy || invalid || unsatisfiable || !changed} onClick={() => void save()}>Save rules</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

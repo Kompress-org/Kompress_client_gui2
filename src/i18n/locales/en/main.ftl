@@ -2014,6 +2014,7 @@ register-back-login = Back to sign in
 settings-title = Settings
 
 settings-description = Adjust preferences locally, then save them together to config.toml.
+settings-security-description = Manage security for your account. Changes are saved and enforced on the server.
 
 settings-tab-appearance = Appearance
 

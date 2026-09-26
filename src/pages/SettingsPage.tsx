@@ -396,7 +396,7 @@ export default function SettingsPage() {
         <div className="min-w-0 flex-1">
           <PageHeader
             title={t("settings-title")}
-            description={t("settings-description")}
+            description={t(activeTab === "security" ? "settings-security-description" : "settings-description")}
           />
           {(activeTab === "appearance" || activeTab === "language" || isDirty) && <p className={`mt-1 text-xs ${isDirty ? "font-medium text-warning-text" : "text-muted-foreground"}`}>
             {!loaded ? (settingsLoadError ? t("settings-unavailable") : t("settings-loading")) : isDirty ? t("settings-unsaved") : t("settings-saved")}

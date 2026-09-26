@@ -153,18 +153,22 @@ describe("security policy and account lifecycle", () => {
   });
 
   it("lets an ordinary user save personal method groups", async () => {
-    await browser.execute(() => { (window as SecurityTestWindow).securityTest.role = "accountant"; });
+    await browser.execute(() => { Object.assign((window as SecurityTestWindow).securityTest, { role: "accountant", enabled: true }); });
     await signIn();
     await goTo("/settings?tab=security&section=rules");
     const panel = await $('[data-testid="user-security-policy"]');
     await panel.waitForDisplayed();
-    await panel.$('label=Use server minimum only').click();
-    await panel.$('label=Authenticator').click();
+    const inheritance = await panel.$$('label=Use server minimum only');
+    await inheritance[0].click();
+    await panel.$('button=Add personal requirement').click();
+    const firstGroup = await panel.$('[data-testid="policy-group-0"]');
+    await firstGroup.$('label=Password').click();
+    await firstGroup.$('label=Authenticator').click();
     await panel.$('button=Add alternative').click();
     const groups = await panel.$$('[data-testid="policy-group-1"]');
     await groups[0].$('label=SSH key').click();
     await panel.$('button=Review and save').click();
-    await panel.$('button=Save rules').click();
+    await $('[role="dialog"]').$('button=Save rules').click();
     expect(await browser.execute(() => (window as SecurityTestWindow).securityTest.lastPolicy)).toEqual(expect.objectContaining({
       scope: 0, policy: expect.objectContaining({ login_policy: { groups: [{ methods: [1, 3] }, { methods: [2] }] }, sensitive_policy: null }),
     }));

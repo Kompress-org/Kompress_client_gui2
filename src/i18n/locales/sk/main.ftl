@@ -2030,6 +2030,7 @@ register-back-login = Späť na prihlásenie
 settings-title = Nastavenia
 
 settings-description = Upravte predvoľby a potom ich spolu uložte do config.toml.
+settings-security-description = Spravujte zabezpečenie svojho účtu. Zmeny sa ukladajú a uplatňujú na serveri.
 
 settings-tab-appearance = Vzhľad
 
