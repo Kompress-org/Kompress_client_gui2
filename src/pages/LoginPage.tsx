@@ -238,7 +238,7 @@ export default function LoginPage() {
                 </div>}
               </div>
               {conn.endpoint && <p id="login-endpoint" className="break-all text-sm text-muted-foreground">{conn.endpoint}</p>}
-              {conn.identityChange ? <>
+              {conn.identityChange &&
                 <FeedbackAlert tone="warning">
                   <div className="space-y-2">
                     <p className="font-semibold">This may be a different server</p>
@@ -246,17 +246,13 @@ export default function LoginPage() {
                     {conn.active?.managed && <p>Ask your administrator to verify or update this server.</p>}
                   </div>
                 </FeedbackAlert>
-                <div className="flex flex-wrap gap-2">
-                  {!conn.active?.managed && <Button type="button" disabled={busy} onClick={() => setTrustOpen(true)}>I reset or replaced this server</Button>}
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => nav("/connections")}>Choose another server</Button>
-                </div>
-              </> : <>
-                <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="flex flex-wrap gap-2">
-                  <RefreshButton type="submit" onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy} label="Retry connection" />
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => nav("/connections")}>Change server</Button>
-                </form>
-                {conn.error && <ErrorAlert descriptionClassName="max-h-32 overflow-y-auto break-words leading-normal">{conn.error}</ErrorAlert>}
-              </>}
+              }
+              <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="flex flex-wrap gap-2">
+                <RefreshButton type="submit" onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy || trustBusy} label="Retry connection" />
+                {conn.identityChange && !conn.active?.managed && <Button type="button" disabled={busy || trustBusy} onClick={() => setTrustOpen(true)}>I reset or replaced this server</Button>}
+                <Button type="button" variant="outline" disabled={busy || trustBusy} onClick={() => nav("/connections")}>{conn.identityChange ? "Choose another server" : "Change server"}</Button>
+              </form>
+              {!conn.identityChange && conn.error && <ErrorAlert descriptionClassName="max-h-32 overflow-y-auto break-words leading-normal">{conn.error}</ErrorAlert>}
             </section>
 
             <div className="min-w-0 space-y-4">
