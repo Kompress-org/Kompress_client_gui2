@@ -21,6 +21,23 @@ export type InventoryWorkspace = {
   configuration_tables: InventoryTable[]; item_tables: InventoryTable[]; pools: InventoryPool[];
   currency: string; cutover: InventoryTime | null; accounting_enabled: boolean; sales_enabled: boolean; configured: boolean;
   operations: { operation_id: string; state: InventoryOperationState; reason: string }[];
+  document_tables: InventoryDocumentTable[]; bindings: InventoryBinding[];
+};
+
+export enum InventoryFieldKind { Text = 1, Integer = 2, Decimal = 3, Money = 4, Date = 5, Instant = 6, Boolean = 7, Link = 8 }
+export enum InventoryDocumentEffect { Receipt = 1, Delivery = 2, Scrap = 3, CustomerReturn = 4, SupplierReturn = 5, Transfer = 6, Dispatch = 7, Arrival = 8, StockCount = 9, AcquisitionInvoice = 10, SalesInvoice = 11, SalesCredit = 12, NoInventoryEffect = 13 }
+export enum InventoryDocumentTrigger { PostingFlag = 1, Explicit = 2 }
+export enum InventoryCostBasis { LineTotal = 1, UnitCost = 2 }
+export enum InventoryOwnership { Profile = 1, Flag = 2 }
+export type InventoryDocumentField = { id: string; name: string; kind: InventoryFieldKind; linked_table_id: string; currency: string; boolean_ledger: boolean };
+export type InventoryDocumentTable = { table: InventoryTable; fields: InventoryDocumentField[] };
+export type InventoryBinding = {
+  id: string; revision: string; name: string; source_table_id: string; header_table_id: string; header_link_column_id: string;
+  item_column_id: string; quantity_column_id: string; date_column_id: string; location_column_id: string; destination_column_id: string;
+  amount_column_id: string; original_column_id: string; posting_column_id: string; ownership_column_id: string;
+  effect: InventoryDocumentEffect; trigger: InventoryDocumentTrigger; cost_basis: InventoryCostBasis; ownership: InventoryOwnership;
+  base_unit: string; input_unit: string; unit_numerator: string; unit_denominator: string; enabled: boolean;
+  provisional_column_id: string; estimate_reason_column_id: string; estimate_date_column_id: string; accounting_date_column_id: string;
 };
 export type InventoryAmounts = { acquisition: string; carrying: string; currency: string; provisional: boolean };
 export type InventoryAllocation = { incoming_event_id: string; receipt_event_id: string; portion: number; quantity: string; amounts: InventoryAmounts };

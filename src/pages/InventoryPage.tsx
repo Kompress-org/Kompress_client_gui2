@@ -6,6 +6,9 @@ import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { INVENTORY_VALUATION_MODULE, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
+import { InventoryBindingEditor, inventoryDocumentLabels, newInventoryBinding } from "@/components/modules/InventoryBindingEditor";
+import { RecordLinkInput } from "@/components/records/RecordLinkInput";
+import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
@@ -18,13 +21,14 @@ import {
   InventoryOpeningAccounting, InventoryOpeningMode, InventoryOperationKind, InventoryOperationState, InventoryTimeKind, InventoryQuantityType,
   inventoryMovementLabels,
   type InventoryAmounts, type InventoryCostPortion, type InventoryEntry, type InventoryPoolRequest,
-  type InventoryPosition, type InventoryPreview, type InventoryRequest, type InventoryTable, type InventoryTime, type InventoryWorkspace,
+  type InventoryPosition, type InventoryPreview, type InventoryRequest, type InventoryTable, type InventoryTime, type InventoryWorkspace, type InventoryBinding,
 } from "@/lib/inventory";
 
 function Field({ title, children }: { title: string; children: ReactNode }) {
   return <label className="grid gap-1 text-sm"><span>{title}</span>{children}</label>;
 }
 const selectClass = "h-9 rounded-md border border-input bg-background px-2 text-sm";
+const noDisplayColumns: string[] = [];
 function Amount({ value }: { value: InventoryAmounts | null }) {
   return value ? <span>{value.carrying} {value.currency}{value.provisional ? ` · ${tr("inventory-provisional")}` : ""}</span> : <span>—</span>;
 }
@@ -74,6 +78,8 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   const [cutoff, setCutoff] = useState("");
   const [tableId, setTableId] = useState("");
   const [rowId, setRowId] = useState("");
+  const [itemDisplay, setItemDisplay] = useState<string[]>([]);
+  const [editingBinding, setEditingBinding] = useState<InventoryBinding | null>(null);
   const [unit, setUnit] = useState("");
   const [ledger, setLedger] = useState("");
   const [openingMode, setOpeningMode] = useState(InventoryOpeningMode.CreateQuantity);
@@ -102,6 +108,8 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   const selectedReceipt = position?.movements.find(movement => movement.event_id === receiptId);
   const hasCost = kind === "cost" || kind === InventoryEntryKind.Receipt || kind === InventoryEntryKind.Opening;
   const locked = busy || preview !== null;
+  const itemTable = workspace?.item_tables.find(table => table.id === tableId);
+  const itemFormatting = useRecordFormatting(itemTable?.profile_name ?? profile);
 
   async function load() {
     const request = ++loadSequence.current;
@@ -126,7 +134,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; loadSequence.current++; positionSequence.current++; }; }, [profile]);
   useEffect(() => registerUnsavedDiscardHandler(() => {
     setAdoptionDirty(false); setMovementDirty(false); setQuantity(""); setAmount(""); setReason("");
-    setRowId(""); setUnit(""); setLedger(""); setAdoptionReason(""); setPreview(null);
+    setRowId(""); setItemDisplay([]); setUnit(""); setLedger(""); setAdoptionReason(""); setPreview(null);
     operationRequest.current = null; adoptionRequest.current = null;
   }), []);
   useEffect(() => { setReceiptId(""); setHistoricalId(""); setCutoff(""); void loadPosition(poolId); }, [poolId]);
@@ -146,9 +154,13 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
     if (!await confirmDiscardUnsavedChanges() || !alive.current) return;
     if (useWorkspace.getState().openRecordBuffer(table.profile_name, table.name)) navigate("/record?view=grid");
   }
+  async function editBinding(binding: InventoryBinding) {
+    if (!await confirmDiscardUnsavedChanges() || !alive.current) return;
+    setEditingBinding(binding);
+  }
   async function createPool() {
     const input: InventoryPoolRequest = {
-      profile_name: profile, request_key: "", item: { table_id: tableId, row_id: rowId }, unit, ledger_name: ledger,
+      profile_name: profile, request_key: "", item: { table_id: tableId, row_id: rowId }, unit, ledger_name: openingMode === InventoryOpeningMode.CreateQuantity ? "" : ledger,
       opening_mode: openingMode, existing_quantity: openingMode === InventoryOpeningMode.CreateQuantity ? "0" : existingQuantity, reason: adoptionReason, quantity_type: quantityType,
     };
     input.request_key = retryKey(adoptionRequest, input);
@@ -212,18 +224,27 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
         {workspace.cutover && <p>{workspace.currency} · {tr("inventory-cutover")}: {formatTemporal(workspace.cutover.value)}</p>}
       </section>
       {workspace.configured && <>
+        <section className="space-y-3 rounded-lg border p-4">
+          <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">{tr("inventory-document-workflows")}</h2><Button disabled={locked} variant="outline" onClick={() => void editBinding(newInventoryBinding())}>{tr("inventory-add-workflow")}</Button></div>
+          <p className="text-sm text-muted-foreground">{tr("inventory-document-workflow-help")}</p>
+          {workspace.bindings.map(binding => <div key={binding.id} className="flex items-center justify-between gap-3">
+            <span>{binding.name} · {tr(inventoryDocumentLabels[binding.effect])} · {tr(binding.enabled ? "inventory-workflow-enabled" : "inventory-workflow-disabled")}</span>
+            <Button disabled={locked} variant="outline" onClick={() => void editBinding(binding)}>{tr("inventory-edit-workflow")}</Button>
+          </div>)}
+          {editingBinding && <InventoryBindingEditor key={`${editingBinding.id}:${editingBinding.revision}`} profile={profile} initial={editingBinding} tables={workspace.document_tables} precision={precision} onSaved={() => { setEditingBinding(null); void load(); }} onCancel={() => setEditingBinding(null)} />}
+        </section>
         <details className="rounded-lg border p-4"><summary className="cursor-pointer font-semibold">{tr("inventory-add-item")}</summary>
           <p className="my-2 text-sm text-muted-foreground">{tr("inventory-adoption-help")}</p>
           <fieldset disabled={locked} className="grid gap-3 md:grid-cols-2" onChangeCapture={() => setAdoptionDirty(true)}>
-            <Field title={tr("inventory-item-table")}><select className={selectClass} value={tableId} onChange={event => setTableId(event.target.value)}><option value="">—</option>{workspace.item_tables.map(table => <option key={table.id} value={table.id}>{table.profile_name} / {table.name}</option>)}</select></Field>
-            <Field title={tr("inventory-item-row")}><Input value={rowId} onChange={event => setRowId(event.target.value)} inputMode="numeric" /></Field>
+            <Field title={tr("inventory-item-table")}><select className={selectClass} value={tableId} onChange={event => { setTableId(event.target.value); setRowId(""); setItemDisplay([]); }}><option value="">—</option>{workspace.item_tables.map(table => <option key={table.id} value={table.id}>{table.profile_name} / {table.name}</option>)}</select></Field>
+            {itemTable && <Field title={tr("inventory-item")}><RecordLinkInput key={itemTable.id} profile={itemTable.profile_name} targetTable={itemTable.name} displayColumns={noDisplayColumns} selected={!!rowId} selectedDisplay={itemFormatting.label({ row_display_values: itemDisplay }, rowId, itemTable.name)} onSelect={(id, values) => { setRowId(id); setItemDisplay(values); setAdoptionDirty(true); }} onClearSelection={() => { setRowId(""); setItemDisplay([]); setAdoptionDirty(true); }} /></Field>}
             <Field title={tr("inventory-unit")}><Input value={unit} onChange={event => setUnit(event.target.value)} /></Field>
             <Field title={tr("inventory-quantity-type")}><select className={selectClass} value={quantityType} onChange={event => setQuantityType(Number(event.target.value) as InventoryQuantityType)}><option value={InventoryQuantityType.Decimal}>{tr("inventory-decimal")}</option><option value={InventoryQuantityType.Integer}>{tr("inventory-integer")}</option></select></Field>
-            <Field title={tr("inventory-ledger")}><Input value={ledger} onChange={event => setLedger(event.target.value)} /></Field>
+            {openingMode === InventoryOpeningMode.AttachExisting && <Field title={tr("inventory-ledger")}><Input value={ledger} onChange={event => setLedger(event.target.value)} /></Field>}
             <Field title={tr("inventory-opening-mode")}><select className={selectClass} value={openingMode} onChange={event => setOpeningMode(Number(event.target.value) as InventoryOpeningMode)}><option value={InventoryOpeningMode.CreateQuantity}>{tr("inventory-create-quantity")}</option><option value={InventoryOpeningMode.AttachExisting}>{tr("inventory-attach-existing")}</option></select></Field>
             {openingMode === InventoryOpeningMode.AttachExisting && <Field title={tr("inventory-existing-quantity")}><Input value={existingQuantity} onChange={event => setExistingQuantity(event.target.value)} inputMode="decimal" /></Field>}
             <Field title={tr("inventory-reason")}><Input value={adoptionReason} onChange={event => setAdoptionReason(event.target.value)} /></Field>
-            <Button disabled={!rowId || !tableId || !unit || !ledger || !adoptionReason} onClick={() => void perform(createPool)}>{tr("inventory-add-item")}</Button>
+            <Button disabled={!rowId || !tableId || !unit || (openingMode === InventoryOpeningMode.AttachExisting && !ledger) || !adoptionReason} onClick={() => void perform(createPool)}>{tr("inventory-add-item")}</Button>
           </fieldset>
         </details>
         <section className="space-y-3 rounded-lg border p-4">

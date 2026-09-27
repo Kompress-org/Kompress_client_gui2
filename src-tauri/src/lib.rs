@@ -244,6 +244,7 @@ pub fn run() {
       commands::bank_reconciliation::bank_create_source_record,
       commands::pricing::get_pricing_setup,
       commands::inventory::inventory_workspace,
+      commands::inventory::inventory_save_binding,
       commands::inventory::inventory_create_pool,
       commands::inventory::inventory_preview,
       commands::inventory::inventory_get_operation,

@@ -32,6 +32,8 @@ macro_rules! inventory_command {
     };
 }
 
+inventory_command!(inventory_save_binding, save_binding, api::SaveBindingRequest, api::DocumentBinding);
+
 inventory_command!(
     inventory_workspace,
     get_workspace,
