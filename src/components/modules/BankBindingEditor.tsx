@@ -70,6 +70,7 @@ export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCa
         <label className="grid gap-1 text-sm">{tr("bank-ledger-opening")}<Input required inputMode="decimal" value={draft.ledger_opening_balance} onChange={(event) => update({ ledger_opening_balance: event.target.value })} /></label>
       </div>
       <p className="text-sm text-muted-foreground">{tr("bank-opening-help")}</p>
+      <p className="text-sm text-muted-foreground">{tr("bank-invoice-amount-help")}</p>
       {draft.sources.map((source, index) => <div key={index} className="grid gap-3 rounded-md border p-3">
         <div className="flex items-center justify-between"><strong>{tr(`bank-kind-${source.kind}`)}</strong><Button type="button" variant="outline" onClick={() => update({ sources: draft.sources.filter((_, i) => i !== index) })}>{tr("bank-remove")}</Button></div>
         <div className="grid gap-3 md:grid-cols-3">

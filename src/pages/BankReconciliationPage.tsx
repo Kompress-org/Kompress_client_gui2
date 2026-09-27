@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useNavigate } from "react-router-dom";
+import { CheckCircle2, CircleAlert, Upload } from "lucide-react";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
@@ -9,20 +9,18 @@ import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNoti
 import { canManage, permissionsPermit, STRUCT_TABLE } from "@/lib/authz";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { SourceKind, EntryState, MatchState, bankNames, emptyBinding, entryState, candidateKey, selectedAllocations, canCommitPreview, type DuplicateDecision,
-  type BankWorkspace, type BankBinding, type BankPreview, type BankDetail, type BankSuggestions, type BankReconciliation, type BankIssue } from "@/lib/bankReconciliation";
+import { ReviewState, bankNames, emptyBinding, canCommitPreview, needsAttention,
+  type DuplicateDecision, type BankWorkspace, type BankBinding, type BankPreview, type BankDetail, type BankEntry,
+  type AccountReview, type ResolutionGroup, type SourceBinding } from "@/lib/bankReconciliation";
 import { BankBindingEditor, BankSelect } from "@/components/modules/BankBindingEditor";
+import { BankTransactionReview } from "@/components/modules/BankTransactionReview";
+import { BankRecordDraft } from "@/components/modules/BankRecordDraft";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-
-function Issues({ issues }: { issues: BankIssue[] }) {
-  return issues.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">{issues.map((issue, index) =>
-    <li key={index} className={issue.blocking ? "text-destructive" : "text-muted-foreground"}>{issue.message}</li>)}</ul>;
-}
 
 export default function BankReconciliationPage() {
   const profile = useWorkspace((state) => state.selectedProfile);
@@ -33,7 +31,7 @@ export default function BankReconciliationPage() {
   const blocked = moduleUnavailable(modules, BANK_RECONCILIATION_MODULE);
   const context = JSON.stringify([profile, auth.serverId, auth.userId, auth.role, auth.permissions, connection.endpoint, connection.status, modules.revision, blocked]);
   return <PageLayout>
-    <PageHeaderRow><PageHeader title={tr("bank-title")} description={tr("bank-description")} /></PageHeaderRow>
+    <PageHeaderRow><PageHeader title={tr("bank-title")} description={tr("bank-simple-description")} /></PageHeaderRow>
     {!profile && <p>{tr("modules-choose-profile")}</p>}
     {profile && <ModuleNotice state={modules} module={BANK_RECONCILIATION_MODULE} />}
     {profile && !blocked && <BankWorkspaceView key={context} profile={profile} />}
@@ -42,226 +40,243 @@ export default function BankReconciliationPage() {
 
 function BankWorkspaceView({ profile }: { profile: string }) {
   const auth = useAuth();
-  const navigate = useNavigate();
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const [workspace, setWorkspace] = useState<BankWorkspace | null>(null);
   const [bindingId, setBindingId] = useState("");
-  const [editor, setEditor] = useState<BankBinding | null>(null);
+  const [review, setReview] = useState<AccountReview | null>(null);
+  const [selectedEntry, setSelectedEntry] = useState("");
   const [preview, setPreview] = useState<BankPreview | null>(null);
-  const [duplicateDecisions, setDuplicateDecisions] = useState<DuplicateDecision[]>([]);
-  const [matchQuery, setMatchQuery] = useState("");
+  const [duplicates, setDuplicates] = useState<DuplicateDecision[]>([]);
+  const [editor, setEditor] = useState<BankBinding | null>(null);
+  const [setup, setSetup] = useState(false);
   const [detail, setDetail] = useState<BankDetail | null>(null);
-  const [entryId, setEntryId] = useState("");
-  const [kind, setKind] = useState<SourceKind>(SourceKind.Invoice);
-  const [filter, setFilter] = useState("all");
-  const [suggestions, setSuggestions] = useState<BankSuggestions | null>(null);
-  const [amounts, setAmounts] = useState<Record<string, string>>({});
-  const [reason, setReason] = useState("");
-  const [throughDate, setThroughDate] = useState("");
-  const [report, setReport] = useState<BankReconciliation | null>(null);
+  const [draft, setDraft] = useState<{ entry: BankEntry; source: SourceBinding; amount: string } | null>(null);
+  const [generation, setGeneration] = useState(0);
   const [error, setError] = useState("");
+  const [savedImport, setSavedImport] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("bank-loading");
   const alive = useRef(true);
-  const running = useRef(false);
-  const operation = useRef<{ input: string; id: string } | null>(null);
+  const occupied = useRef(false);
+  const uploadInput = useRef<HTMLInputElement>(null);
+  const operation = useRef<{ body: string; id: string } | null>(null);
   const binding = workspace?.bindings.find((binding) => binding.id === bindingId);
-  const entry = detail?.entries.find((entry) => entry.id === entryId);
-  const dirty = Object.values(amounts).some(Boolean) || !!reason || duplicateDecisions.length > 0;
   const permission = (table: string, action: string) => permissionsPermit(auth.permissions, `data:${profile}/${table}`, action);
   const manage = canManage(auth.permissions, STRUCT_TABLE);
+  const canAnalyse = permission("bank_reconciliation_runs", "insert") && permission("bank_matches", "read") && permission("bank_statements", "read");
+  const canConfirm = permission("bank_matches", "insert");
+  const exceptions = review?.items.filter(needsAttention) ?? [];
+  const selected = review?.items.find((item) => item.entry.id === selectedEntry);
+  const periodIssues = review?.issues.filter((issue) => !issue.entry_id) ?? [];
 
-  async function perform<T>(task: () => Promise<T>, accept: (result: T) => void = () => {}) {
-    if (running.current) return;
-    running.current = true; setBusy(true); setError("");
-    try { const result = await task(); if (alive.current) accept(result); }
-    catch (error) { if (alive.current) setError(translateError(error)); }
-    finally { running.current = false; if (alive.current) setBusy(false); }
+  function acceptReview(value: AccountReview) {
+    setReview(value); setSelectedEntry(value.items.find(needsAttention)?.entry.id ?? ""); setDraft(null); setGeneration((value) => value + 1);
   }
-
-  function resetReview() { setEntryId(""); setMatchQuery(""); setSuggestions(null); setAmounts({}); setReason(""); operation.current = null; }
-  useEffect(() => registerUnsavedDiscardHandler(() => { resetReview(); setDuplicateDecisions([]); setEditor(null); }), []);
+  function workBusy(value: boolean) { occupied.current = value; if (alive.current) setBusy(value); }
+  async function perform(task: () => Promise<void>, label: string) {
+    if (occupied.current || !alive.current) return;
+    workBusy(true); setProgress(label); setError("");
+    try { await task(); }
+    catch (error) { if (alive.current) setError(translateError(error)); }
+    finally { workBusy(false); }
+  }
+  async function analyse(id: string, automatic: boolean) {
+    if (!alive.current) return;
+    setReview(null); setProgress("bank-analysing");
+    const result = await api.bankReviewAccount(profile, id, automatic && canConfirm ? 2 : 1);
+    if (alive.current) acceptReview(result);
+  }
+  useEffect(() => registerUnsavedDiscardHandler(() => { setDuplicates([]); setEditor(null); setDraft(null); setGeneration((value) => value + 1); }), []);
   useEffect(() => {
     alive.current = true;
-    void perform(() => api.bankWorkspace(profile), (workspace) => { setWorkspace(workspace); setBindingId(workspace.bindings[0]?.id ?? ""); });
+    void perform(async () => {
+      const value = await api.bankWorkspace(profile);
+      if (!alive.current) return;
+      setWorkspace(value);
+      const id = value.bindings[0]?.id ?? "";
+      setBindingId(id); setSetup(!id);
+      if (id && canAnalyse && value.statements.some((statement) => statement.binding_id === id)) await analyse(id, false);
+    }, "bank-loading");
     return () => { alive.current = false; };
   }, [profile]);
 
-  async function refresh() {
-    if (!await confirmDiscardUnsavedChanges()) return;
-    setPreview(null); setDuplicateDecisions([]); setReport(null); setDetail(null); resetReview();
-    await perform(() => api.bankWorkspace(profile), setWorkspace);
-  }
-
-  async function selectBinding(id: string) {
-    if (!await confirmDiscardUnsavedChanges()) return;
-    setBindingId(id); setPreview(null); setDuplicateDecisions([]); setDetail(null); setReport(null); resetReview();
-  }
-
-  async function upload(file: File | undefined) {
-    if (!file || !bindingId) return;
-    if (file.size > 8 * 1024 * 1024 || file.size === 0) { setError(tr("bank-file-size")); return; }
+  async function selectAccount(id: string) {
     if (!await confirmDiscardUnsavedChanges() || !alive.current) return;
-    setPreview(null); setDuplicateDecisions([]);
-    await perform(async () => api.bankPreviewImport(profile, bindingId, file.name, Array.from(new Uint8Array(await file.arrayBuffer()))), setPreview);
+    setBindingId(id); setReview(null); setPreview(null); setDuplicates([]); setDetail(null); setSavedImport(false); setSelectedEntry("");
+    if (id && canAnalyse) await perform(() => analyse(id, false), "bank-analysing");
   }
-
-  async function selectStatement(id: string) {
-    if (!await confirmDiscardUnsavedChanges()) return;
-    resetReview(); setDetail(null);
-    await perform(() => api.bankStatement(profile, id), setDetail);
-  }
-
-  async function suggest(id: string, selectedKind: SourceKind, query = "") {
-    if (!await confirmDiscardUnsavedChanges()) return;
-    setMatchQuery(query); setEntryId(id); setKind(selectedKind); setSuggestions(null); setAmounts({}); setReason(""); operation.current = null;
-    await perform(() => api.bankSuggestMatches(profile, id, selectedKind, query), setSuggestions);
-  }
-
-  async function confirm() {
-    if (!entry || !detail) return;
-    let allocations;
-    try { allocations = selectedAllocations(suggestions?.candidates ?? [], amounts); }
-    catch (error) { setError(translateError(error)); return; }
-    if (!allocations.length) { setError(tr("bank-choose-allocations")); return; }
-    const input = JSON.stringify([entry.id, kind, allocations, reason]);
-    if (operation.current?.input !== input) operation.current = { input, id: crypto.randomUUID() };
-    const operationId = operation.current.id;
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    if (file.size === 0 || file.size > 8 * 1024 * 1024) { setError(tr("bank-file-size")); return; }
+    if (!await confirmDiscardUnsavedChanges() || !alive.current) return;
+    setPreview(null); setDuplicates([]); setReview(null); setDetail(null); setSavedImport(false);
     await perform(async () => {
-      await api.bankConfirmMatch(profile, entry.id, kind, allocations, reason, operationId);
-      return api.bankStatement(profile, detail.statement.id);
-    }, (detail) => { setDetail(detail); resetReview(); setReport(null); });
+      const contents = Array.from(new Uint8Array(await file.arrayBuffer()));
+      if (!alive.current) return;
+      const value = await api.bankPreviewImport(profile, "", file.name, contents);
+      if (!alive.current) return;
+      setBindingId(value.binding_id); setPreview(value);
+      if (value.existing_import_id && canAnalyse) await analyse(value.binding_id, false);
+    }, "bank-reading-file");
   }
-
-  async function undo(id: string) {
-    if (!detail || !reason.trim()) { setError(tr("bank-undo-reason")); return; }
-    await perform(async () => { await api.bankUndoMatch(profile, id, reason); return api.bankStatement(profile, detail.statement.id); },
-      (detail) => { setDetail(detail); resetReview(); setReport(null); });
+  async function commit() {
+    if (!preview) return;
+    const value = preview;
+    await perform(async () => {
+      await api.bankCommitImport(profile, value.token, duplicates);
+      if (!alive.current) return;
+      setPreview(null); setDuplicates([]); setSavedImport(true); setReview(null);
+      const workspace = await api.bankWorkspace(profile);
+      if (!alive.current) return;
+      setWorkspace(workspace);
+      await analyse(value.binding_id, true);
+    }, "bank-saving-import");
   }
-
-  async function download() {
-    if (!detail) return;
-    await perform(() => api.bankSourceFile(profile, detail.statement.import_id), (file) => {
+  async function refresh() {
+    if (!await confirmDiscardUnsavedChanges() || !alive.current) return;
+    await perform(async () => {
+      const value = await api.bankWorkspace(profile);
+      if (!alive.current) return;
+      setWorkspace(value);
+      if (bindingId) await analyse(bindingId, true);
+    }, "bank-analysing");
+  }
+  async function resolve(entryId: string, groups: ResolutionGroup[], reason: string) {
+    const body = JSON.stringify([entryId, groups, reason]);
+    if (operation.current?.body !== body) operation.current = { body, id: crypto.randomUUID() };
+    const id = operation.current.id;
+    await perform(async () => {
+      await api.bankResolveTransaction(profile, entryId, groups, reason, id);
+      operation.current = null;
+      if (alive.current) await analyse(bindingId, false);
+    }, "bank-saving-resolution");
+  }
+  async function undo(id: string, reason: string) {
+    await perform(async () => { await api.bankUndoMatch(profile, id, reason); operation.current = null; if (alive.current) await analyse(bindingId, false); }, "bank-saving-resolution");
+  }
+  async function openItem(id: string) {
+    if (await confirmDiscardUnsavedChanges() && alive.current) { setSelectedEntry(id); setDraft(null); }
+  }
+  async function download(importId: string) {
+    await perform(async () => {
+      const file = await api.bankSourceFile(profile, importId);
+      if (!alive.current) return;
       const url = URL.createObjectURL(new Blob([Uint8Array.from(file.contents)], { type: "application/xml" }));
       const anchor = document.createElement("a"); anchor.href = url; anchor.download = file.filename; anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    });
+    }, "bank-loading");
   }
 
-  async function openTable(id: string) {
-    const table = workspace?.tables.find((table) => table.id === id);
-    if (table && await confirmDiscardUnsavedChanges() && alive.current && useWorkspace.getState().openRecordBuffer(profile, table.name)) navigate("/record?view=grid");
-  }
-
-  return <div className="grid gap-5" data-dirty={dirty ? "true" : undefined}>
+  return <div className="grid gap-5" aria-busy={busy} data-dirty={duplicates.length ? "true" : undefined}>
     {error && <ErrorAlert>{error}</ErrorAlert>}
-    {busy && <p role="status">{tr("msg-loading")}</p>}
-    <fieldset disabled={busy} className="flex flex-wrap items-end gap-3">
-      <div className="min-w-64 flex-1"><BankSelect label={tr("bank-account")} value={bindingId} options={workspace?.bindings.map((binding) => ({ value: binding.id, label: `${binding.name} · ${binding.iban} · ${binding.currency}` })) ?? []} onChange={(value) => void selectBinding(value)} /></div>
-      <Button variant="outline" onClick={() => void refresh()}>{tr("msg-refresh")}</Button>
-      {manage && <Button variant="outline" onClick={async () => { if (await confirmDiscardUnsavedChanges()) setEditor(emptyBinding()); }}>{tr("bank-add-account")}</Button>}
-      {manage && binding && <Button variant="outline" onClick={async () => { if (await confirmDiscardUnsavedChanges()) setEditor(binding); }}>{tr("bank-edit-binding")}</Button>}
-    </fieldset>
-    {editor && <BankBindingEditor key={`${editor.id}:${editor.revision}`} profile={profile} initial={editor} tables={workspace?.tables ?? []} busy={busy}
-      onCancel={() => { void confirmDiscardUnsavedChanges().then((confirmed) => { if (confirmed) setEditor(null); }); }}
-      onSave={(draft) => void perform(async () => {
-        const binding = await api.bankSaveBinding(profile, draft);
-        const workspace = await api.bankWorkspace(profile);
-        return { binding, workspace };
-      }, ({ binding, workspace }) => { setWorkspace(workspace); setBindingId(binding.id); setEditor(null); setPreview(null); setDuplicateDecisions([]); setReport(null); setDetail(null); resetReview(); })} />}
-    {workspace && <details className="rounded-md border p-3"><summary>{tr("bank-support")}</summary>
-      <p className="my-2 text-sm">{tr("bank-support-help")}</p>
-      <ul className="grid gap-1 text-sm">{workspace.support.map((support) => <li key={support.bank}>{bankNames[support.bank]} · camt.053 · {tr(support.state === 2 ? "bank-confirmed-support" : "bank-unverified")}</li>)}</ul>
-    </details>}
-    {binding && <>
-      <fieldset disabled={busy || !permission("bank_imports", "import")} className="grid gap-2 rounded-md border p-4">
-        <legend className="px-1 font-medium">{tr("bank-upload")}</legend>
-        <Input aria-label={tr("bank-upload")} type="file" accept=".xml,application/xml,text/xml" onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = ""; }} />
-        <p className="text-sm text-muted-foreground">{tr("bank-upload-help")}</p>
-      </fieldset>
-      {preview && <div className="grid gap-3 rounded-md border p-4">
-        <h2 className="font-medium">{tr("bank-preview")}</h2><Issues issues={preview.issues} />
-        {preview.statements.map((preview, index) => <div key={index} className="grid gap-2">
-          <p>{preview.statement.bank_reference} · {formatTemporal(preview.statement.from_date)} – {formatTemporal(preview.statement.to_date)} · {preview.statement.currency}</p>
-          <p>{tr("bank-opening")}: {preview.statement.opening_balance} · {tr("bank-closing")}: {preview.statement.closing_balance} · {tr("bank-transactions")}: {preview.entries.length}</p>
-          <Issues issues={preview.issues} />
-          {preview.issues.filter((issue) => issue.kind === 4).map((issue) => {
-            const reference = preview.statement.bank_reference;
-            const decision = duplicateDecisions.find((decision) => decision.statement_reference === reference && String(decision.entry_index) === issue.entry_id);
-            const change = (patch: Partial<DuplicateDecision>) => setDuplicateDecisions((decisions) => {
-              const next = { statement_reference: reference, entry_index: Number(issue.entry_id), choice: 0 as const, existing_entry_id: "", reason: "", existing_statement_reference: "", existing_entry_index: 0, ...decision, ...patch };
-              return [...decisions.filter((decision) => !(decision.statement_reference === reference && String(decision.entry_index) === issue.entry_id)), next];
-            });
-            return <fieldset key={issue.entry_id} disabled={busy} className="grid gap-2 rounded border p-3">
-              <legend>{tr("bank-duplicate")} · {Number(issue.entry_id) + 1}</legend>
-              <BankSelect label={tr("bank-decision")} value={decision ? String(decision.choice) : ""} options={[{ value: "1", label: tr("bank-keep-separate") }, { value: "2", label: tr("bank-use-existing") }]}
-                onChange={(value) => { if (value === "1" || value === "2") change({ choice: Number(value) as 1 | 2, existing_entry_id: value === "2" ? issue.record_id : "", existing_statement_reference: value === "2" ? issue.duplicate_statement_reference : "", existing_entry_index: value === "2" ? issue.duplicate_entry_index : 0 }); }} />
-              <label className="grid gap-1 text-sm">{tr("bank-reason")}<Input value={decision?.reason ?? ""} maxLength={2000} onChange={(event) => change({ reason: event.target.value })} /></label>
-            </fieldset>;
-          })}
-          <details><summary>{tr("bank-transactions")}</summary><div className="max-h-80 overflow-auto"><Table><TableHeader><TableRow><TableHead>{tr("bank-booking-date")}</TableHead><TableHead>{tr("bank-amount")}</TableHead><TableHead>{tr("bank-reference")}</TableHead><TableHead>{tr("bank-counterparty")}</TableHead></TableRow></TableHeader>
-            <TableBody>{preview.entries.map((entry, index) => <TableRow key={index}><TableCell>{formatTemporal(entry.booking_date)}</TableCell><TableCell>{entry.amount}</TableCell><TableCell>{entry.reference}</TableCell><TableCell>{entry.counterparty}</TableCell></TableRow>)}</TableBody></Table></div></details>
-        </div>)}
-        <Button disabled={busy || !canCommitPreview(preview, duplicateDecisions) || !permission("bank_imports", "import")} onClick={() => void perform(async () => {
-          await api.bankCommitImport(profile, preview.token, duplicateDecisions); return api.bankWorkspace(profile);
-        }, (workspace) => { setWorkspace(workspace); setPreview(null); setDuplicateDecisions([]); setReport(null); })}>{tr("bank-commit")}</Button>
-      </div>}
-      <section className="grid gap-3"><h2 className="font-medium">{tr("bank-statements")}</h2>
-        <Table><TableHeader><TableRow><TableHead>{tr("bank-reference")}</TableHead><TableHead>{tr("bank-period")}</TableHead><TableHead>{tr("bank-opening")}</TableHead><TableHead>{tr("bank-closing")}</TableHead><TableHead>{tr("bank-review")}</TableHead></TableRow></TableHeader>
-          <TableBody>{workspace?.statements.filter((statement) => statement.binding_id === binding.id).map((statement) => <TableRow key={statement.id}>
-            <TableCell>{statement.bank_reference}</TableCell><TableCell>{formatTemporal(statement.from_date)} – {formatTemporal(statement.to_date)}</TableCell><TableCell>{statement.opening_balance}</TableCell><TableCell>{statement.closing_balance}</TableCell>
-            <TableCell><Button variant="outline" disabled={busy} onClick={() => void selectStatement(statement.id)}>{tr("bank-review")}</Button></TableCell>
-          </TableRow>)}</TableBody></Table>
+    {savedImport && !review && <p role="status" className="text-sm">{tr("bank-import-saved")}</p>}
+    <div className="flex flex-wrap items-end gap-3">
+      {!!workspace?.bindings.length && <div className="min-w-64 flex-1"><BankSelect disabled={busy} label={tr("bank-account")} value={bindingId}
+        options={workspace.bindings.map((binding) => ({ value: binding.id, label: `${binding.name} · ${binding.currency}` }))} onChange={(id) => void selectAccount(id)} /></div>}
+      <Button variant="outline" disabled={busy || !binding || !canAnalyse} onClick={() => void refresh()}>{tr("bank-analyse-again")}</Button>
+      <Button variant="ghost" disabled={busy} onClick={async () => { if (!setup || await confirmDiscardUnsavedChanges()) { if (alive.current) setSetup((value) => !value); } }}>{tr("bank-setup")}</Button>
+    </div>
+    {setup && <section className="grid gap-3 rounded-xl border p-5">
+      <h2 className="font-semibold">{tr("bank-setup")}</h2><p className="text-sm text-muted-foreground">{tr("bank-setup-help")}</p>
+      {manage && <div className="flex gap-2"><Button disabled={busy} onClick={async () => { if (await confirmDiscardUnsavedChanges() && alive.current) setEditor(emptyBinding()); }}>{tr("bank-add-account")}</Button>
+        {binding && <Button variant="outline" disabled={busy} onClick={async () => { if (await confirmDiscardUnsavedChanges() && alive.current) setEditor(binding); }}>{tr("bank-edit-binding")}</Button>}</div>}
+      {!manage && <p>{tr("bank-setup-admin")}</p>}
+      {editor && <BankBindingEditor key={`${editor.id}:${editor.revision}`} profile={profile} initial={editor} tables={workspace?.tables ?? []} busy={busy}
+        onCancel={() => { void confirmDiscardUnsavedChanges().then((ok) => { if (ok && alive.current) setEditor(null); }); }}
+        onSave={(value) => void perform(async () => {
+          const saved = await api.bankSaveBinding(profile, value);
+          if (!alive.current) return;
+          setEditor(null); setReview(null); setPreview(null); setDuplicates([]);
+          const workspace = await api.bankWorkspace(profile);
+          if (!alive.current) return;
+          setWorkspace(workspace); setBindingId(saved.id); setSetup(false);
+          if (workspace.statements.some((statement) => statement.binding_id === saved.id) && canAnalyse) await analyse(saved.id, false);
+        }, "bank-saving-setup")} />}
+      <details><summary className="cursor-pointer text-sm">{tr("bank-support")}</summary><p className="my-2 text-sm">{tr("bank-support-help")}</p>
+        <ul className="text-sm">{workspace?.support.map((support) => <li key={support.bank}>{bankNames[support.bank]} · camt.053 · {tr(support.state === 2 ? "bank-confirmed-support" : "bank-unverified")}</li>)}</ul></details>
+    </section>}
+    <section className="grid gap-3 rounded-xl border-2 border-dashed bg-muted/20 p-6">
+      <div className="flex items-center gap-3"><Upload aria-hidden className="h-6 w-6 text-muted-foreground" /><div><h2 className="font-semibold">{tr("bank-upload")}</h2>
+        <p className="text-sm text-muted-foreground">{tr("bank-upload-recognise")}</p></div></div>
+      <Input ref={uploadInput} aria-label={tr("bank-upload")} type="file" accept=".xml,application/xml,text/xml" disabled={busy || !workspace?.bindings.length || !permission("bank_imports", "import") || !canAnalyse}
+        onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = ""; }} />
+      {!workspace?.bindings.length && <p className="text-sm">{tr("bank-first-setup")}</p>}
+      {workspace?.bindings.length && !canAnalyse ? <p className="text-sm">{tr("bank-review-permission")}</p> : null}
+    </section>
+    {busy && <p role="status" aria-live="polite" className="rounded-lg bg-muted p-4">{tr(progress)}</p>}
+    {preview && <section className="grid gap-3 rounded-xl border p-5">
+      <h2 className="font-semibold">{preview.existing_import_id ? tr("bank-already-imported") : tr("bank-ready-import")}</h2>
+      {binding && <p>{binding.name} · {binding.iban}</p>}
+      {preview.issues.map((issue, index) => <p key={index} className="text-sm">{issue.message}</p>)}
+      {preview.statements.map((statement) => <div key={statement.statement.bank_reference} className="grid gap-2">
+        <p>{formatTemporal(statement.statement.from_date)} – {formatTemporal(statement.statement.to_date)} · {statement.entries.length} {tr("bank-transactions")} · {statement.statement.closing_balance} {statement.statement.currency}</p>
+        {statement.issues.filter((issue) => issue.kind !== 4).map((issue, index) => <p key={index} className="text-sm text-muted-foreground">{issue.message}</p>)}
+        {statement.issues.filter((issue) => issue.kind === 4).map((issue) => {
+          const reference = statement.statement.bank_reference;
+          const decision = duplicates.find((decision) => decision.statement_reference === reference && String(decision.entry_index) === issue.entry_id);
+          const change = (patch: Partial<DuplicateDecision>) => setDuplicates((values) => {
+            const next = { statement_reference: reference, entry_index: Number(issue.entry_id), choice: 0 as const, existing_entry_id: "", reason: "", existing_statement_reference: "", existing_entry_index: 0, ...decision, ...patch };
+            return [...values.filter((value) => !(value.statement_reference === reference && String(value.entry_index) === issue.entry_id)), next];
+          });
+          const entry = statement.entries[Number(issue.entry_id)];
+          return <fieldset key={issue.entry_id} disabled={busy} className="grid gap-2 rounded-lg border p-3">
+            <legend>{tr("bank-duplicate")}</legend><p className="text-sm">{entry?.amount} {entry?.currency} · {entry?.counterparty} · {entry?.reference}</p>
+            <BankSelect label={tr("bank-decision")} value={decision ? String(decision.choice) : ""} options={[{ value: "1", label: tr("bank-keep-separate") }, { value: "2", label: tr("bank-use-existing") }]}
+              onChange={(value) => { if (value === "1" || value === "2") change({ choice: Number(value) as 1 | 2, existing_entry_id: value === "2" ? issue.record_id : "", existing_statement_reference: value === "2" ? issue.duplicate_statement_reference : "", existing_entry_index: value === "2" ? issue.duplicate_entry_index : 0 }); }} />
+            <label className="grid gap-1 text-sm">{tr("bank-reason")}<Input value={decision?.reason ?? ""} maxLength={2000} onChange={(event) => change({ reason: event.target.value })} /></label>
+          </fieldset>;
+        })}
+        <details><summary className="cursor-pointer text-sm">{tr("bank-details")}</summary><div className="max-h-64 overflow-auto"><Table><TableBody>
+          {statement.entries.map((entry, index) => <TableRow key={index}><TableCell>{formatTemporal(entry.booking_date)}</TableCell><TableCell>{entry.amount}</TableCell><TableCell>{entry.counterparty}</TableCell><TableCell>{entry.reference}</TableCell></TableRow>)}
+        </TableBody></Table></div></details>
+      </div>)}
+      {!preview.existing_import_id && <Button className="justify-self-start" disabled={busy || !canCommitPreview(preview, duplicates)} onClick={() => void commit()}>{tr("bank-import-analyse")}</Button>}
+    </section>}
+    {review && <>
+      <section aria-live="polite" className={`flex items-start gap-4 rounded-xl border p-5 ${review.state === ReviewState.Complete ? "border-green-600/30 bg-green-600/5" : "bg-muted/30"}`}>
+        {review.state === ReviewState.Complete ? <CheckCircle2 aria-hidden className="mt-1 h-7 w-7 shrink-0 text-green-600" /> : <CircleAlert aria-hidden className="mt-1 h-7 w-7 shrink-0 text-amber-600" />}
+        <div className="grid gap-2"><h2 className="text-xl font-semibold">{tr(review.state === ReviewState.Complete ? "bank-all-good" : review.state === ReviewState.Setup ? "bank-finish-setup" : review.total_count || periodIssues.length ? "bank-attention-title" : "bank-upload-first")}</h2>
+          {review.through_date && <p>{tr(review.state === ReviewState.Complete ? "bank-reconciled-through" : "bank-through-date")}: {formatTemporal(review.through_date)}</p>}
+          <p className="text-sm">{review.resolved_count} / {review.total_count} {tr("bank-resolved-transactions")}{review.automatically_resolved > 0 && ` · ${review.automatically_resolved} ${tr("bank-automatic-count")}`}</p>
+          {review.state !== ReviewState.Complete && review.reconciliation?.reconciled_through && <p className="text-sm">{tr("bank-reconciled-through")}: {formatTemporal(review.reconciliation.reconciled_through)}</p>}
+          <p className="text-xs text-muted-foreground">{tr("bank-calculated-at")}: {formatTemporal(review.calculated_at)} · {tr("bank-rerun-help")}</p>
+        </div>
       </section>
-      {detail && <section className="grid gap-3 rounded-md border p-4">
-        <div className="flex flex-wrap items-center gap-3"><h2 className="font-medium">{detail.statement.bank_reference}</h2><Button variant="outline" disabled={busy || !permission("bank_imports", "read")} onClick={() => void download()}>{tr("bank-download")}</Button></div>
-        <div className="flex flex-wrap gap-3"><BankSelect disabled={busy} label={tr("bank-match-kind")} value={String(kind)} options={[1, 2, 3].map((value) => ({ value: String(value), label: tr(`bank-kind-${value}`) }))} onChange={(value) => {
-          const selected = Number(value) as SourceKind;
-          if (![1, 2, 3].includes(selected)) return;
-          if (entryId) void suggest(entryId, selected); else setKind(selected);
-        }} /><BankSelect disabled={busy} label={tr("bank-filter")} value={filter} options={["all", "1", "2", "3", "4"].map((value) => ({ value, label: tr(value === "all" ? "bank-all" : `bank-state-${value}`) }))} onChange={setFilter} /></div>
-        <div className="max-h-96 overflow-auto"><Table><TableHeader><TableRow><TableHead>{tr("bank-booking-date")}</TableHead><TableHead>{tr("bank-amount")}</TableHead><TableHead>{tr("bank-reference")}</TableHead><TableHead>{tr("bank-counterparty")}</TableHead><TableHead>{tr("bank-status")}</TableHead><TableHead>{tr("bank-review")}</TableHead></TableRow></TableHeader>
-          <TableBody>{detail.entries.filter((entry) => filter === "all" || entryState(entry, kind) === Number(filter)).map((entry) => <TableRow key={entry.id} data-state={entry.id === entryId ? "selected" : undefined}>
-            <TableCell>{formatTemporal(entry.booking_date)}</TableCell><TableCell>{entry.amount} {entry.currency}</TableCell><TableCell>{entry.reference}<p className="text-xs text-muted-foreground">{entry.bank_reference}</p></TableCell><TableCell>{entry.counterparty}</TableCell>
-            <TableCell>{tr(`bank-state-${entryState(entry, kind)}`)}</TableCell><TableCell><Button variant="outline" disabled={busy} onClick={() => void suggest(entry.id, kind)}>{tr("bank-review")}</Button></TableCell>
-          </TableRow>)}</TableBody></Table></div>
-        {entry && <fieldset disabled={busy} className="grid gap-3 rounded-md border p-3">
-          <legend className="px-1 font-medium">{entry.amount} {entry.currency} · {entry.reference || entry.bank_reference}</legend>
-          <p className="text-sm">{entry.description}</p>
-          <div className="flex gap-2"><Input aria-label={tr("bank-search-match")} placeholder={tr("bank-search-match")} value={matchQuery} onChange={(event) => setMatchQuery(event.target.value)} />
-            <Button variant="outline" onClick={() => void suggest(entry.id, kind, matchQuery)}>{tr("bank-search")}</Button></div>
-          {suggestions?.ambiguous && <p className="text-sm text-muted-foreground">{tr("bank-ambiguous")}</p>}
-          {suggestions && !suggestions.candidates.length && <p>{tr("bank-no-candidates")}</p>}
-          {suggestions?.candidates.map((candidate) => <div key={candidateKey(candidate.record)} className="grid gap-2 rounded-md border p-3 md:grid-cols-3">
-            <div><Button variant="link" onClick={() => void openTable(candidate.record.table_id)}>{workspace?.tables.find((table) => table.id === candidate.record.table_id)?.name} · {candidate.record.row_id}</Button><p>{candidate.reference} · {candidate.counterparty}</p><p>{formatTemporal(candidate.date)}</p></div>
-            <div><p>{tr("bank-remaining")}: {candidate.remaining_amount} {entry.currency}</p><p className="text-xs text-muted-foreground">{candidate.evidence.join(" · ")}</p></div>
-            <label className="grid gap-1 text-sm">{tr("bank-allocation")}<Input inputMode="decimal" value={amounts[candidateKey(candidate.record)] ?? ""} onChange={(event) => setAmounts((amounts) => ({ ...amounts, [candidateKey(candidate.record)]: event.target.value }))} /></label>
-          </div>)}
-          <label className="grid gap-1 text-sm">{tr("bank-reason")}<Input maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-          <Button disabled={!permission("bank_matches", "insert") || !Object.values(amounts).some(Boolean)} onClick={() => void confirm()}>{tr("bank-confirm-match")}</Button>
-          {detail.matches.filter((match) => match.entry_id === entry.id && match.kind === kind).map((match) => <div key={match.id} className="flex flex-wrap items-center gap-3 text-sm">
-            <span>{formatTemporal(match.created_at)} · {match.allocations.map((allocation) => `${allocation.amount} → ${allocation.record.row_id}`).join("; ")} · {tr(match.state === MatchState.Confirmed ? "bank-confirmed" : "bank-reversed")}</span>
-            {match.state === MatchState.Confirmed && <Button variant="outline" disabled={!permission("bank_matches", "update")} onClick={() => void undo(match.id)}>{tr("bank-undo")}</Button>}
-          </div>)}
-          <p className="text-sm text-muted-foreground">{tr("bank-corrections-explicit")}</p>
-          <div className="flex flex-wrap gap-2">{binding.sources.filter((source) => source.kind === kind).map((source) =>
-            <Button key={source.table_id} variant="outline" onClick={() => void openTable(source.table_id)}>{tr("bank-open-source")} · {workspace?.tables.find((table) => table.id === source.table_id)?.name}</Button>)}</div>
-        </fieldset>}
-        <details><summary>{tr("bank-history")}</summary><ul className="mt-2 grid gap-2 text-sm">{detail.history.map((event) => <li key={event.id}>{formatTemporal(event.created_at)} · {event.actor} · {tr(`bank-action-${event.action}`)} {event.reason}</li>)}</ul></details>
+      {periodIssues.length > 0 && <section className="grid gap-3 rounded-xl border p-5"><h3 className="font-medium">{tr("bank-period-attention")}</h3>
+        {periodIssues.map((issue, index) => <div key={index} className="grid gap-2 text-sm"><p>{issue.message}</p>
+          {issue.kind === 7 && <Button variant="outline" disabled={busy} className="justify-self-start" onClick={() => uploadInput.current?.click()}>{tr("bank-upload-missing")}</Button>}
+          {review.state === ReviewState.Setup && <Button variant="outline" disabled={busy} className="justify-self-start" onClick={() => setSetup(true)}>{tr("bank-setup")}</Button>}
+        </div>)}</section>}
+      {exceptions.length > 0 && <section className="grid gap-3"><h2 className="font-semibold">{tr("bank-attention-title")} · {exceptions.length}</h2>
+        {exceptions.map((item) => item.entry.id === selectedEntry ? null : <Button key={item.entry.id} variant="outline" disabled={busy} className="h-auto justify-between gap-4 whitespace-normal p-4 text-left" onClick={() => void openItem(item.entry.id)}>
+          <span>{item.entry.counterparty || item.entry.reference || tr("bank-transaction")}<span className="ml-2 text-xs text-muted-foreground">{formatTemporal(item.entry.booking_date)}</span></span><span>{item.entry.amount} {item.entry.currency}</span>
+        </Button>)}
       </section>}
-      <fieldset disabled={busy} className="grid gap-3 rounded-md border p-4">
-        <legend className="px-1 font-medium">{tr("bank-reconcile")}</legend>
-        <label className="grid gap-1 text-sm">{tr("bank-through-date")}<Input type="date" value={throughDate} onChange={(event) => { setThroughDate(event.target.value); setReport(null); }} /></label>
-        <Button disabled={!throughDate || !permission("bank_reconciliation_runs", "insert")} onClick={() => { setReport(null); void perform(() => api.bankReconcile(profile, bindingId, throughDate), setReport); }}>{tr("bank-reconcile")}</Button>
-        {report && <>
-          <p className="font-medium">{tr("bank-reconciled-through")}: {report.reconciled_through ? formatTemporal(report.reconciled_through) : tr("bank-not-reconciled")}</p>
-          <p className="text-sm text-muted-foreground">{tr("bank-calculated-at")}: {formatTemporal(report.created_at)} · {tr("bank-rerun-help")}</p>
-          <Table><TableHeader><TableRow><TableHead>{tr("bank-source")}</TableHead><TableHead>{tr("bank-opening")}</TableHead><TableHead>{tr("bank-closing")}</TableHead></TableRow></TableHeader><TableBody>
-            <TableRow><TableCell>{tr("bank-statements")}</TableCell><TableCell>{report.statement_opening_balance || "—"}</TableCell><TableCell>{report.statement_closing_balance || "—"}</TableCell></TableRow>
-            <TableRow><TableCell>{tr("bank-kind-3")}</TableCell><TableCell>{report.ledger_opening_balance}</TableCell><TableCell>{report.ledger_closing_balance}</TableCell></TableRow>
-          </TableBody></Table>
-          <Issues issues={report.issues} />
-        </>}
-      </fieldset>
+      {selected && binding && <BankTransactionReview key={`${selected.entry.id}:${generation}`} profile={profile} item={selected} binding={binding} tables={workspace?.tables ?? []}
+        issues={review.issues.filter((issue) => issue.entry_id === selected.entry.id)} busy={busy || !!draft} canConfirm={canConfirm} canUndo={permission("bank_matches", "update")}
+        canCreate={(table) => permission(table, "insert")}
+        onResolve={(groups, reason) => void resolve(selected.entry.id, groups, reason)} onUndo={(id, reason) => void undo(id, reason)}
+        onCreate={(source, amount) => { void confirmDiscardUnsavedChanges().then((ok) => { if (ok && alive.current) setDraft({ entry: selected.entry, source, amount }); }); }} />}
+      {draft && binding && workspace?.tables.some((table) => table.id === draft.source.table_id) && <BankRecordDraft key={`${draft.entry.id}:${draft.source.kind}:${draft.source.table_id}`} profile={profile} binding={binding}
+        source={draft.source} table={workspace.tables.find((table) => table.id === draft.source.table_id)!} entry={draft.entry} amount={draft.amount} onBusy={workBusy}
+        onCancel={() => { void confirmDiscardUnsavedChanges().then((ok) => { if (ok && alive.current) setDraft(null); }); }}
+        onSaved={async () => { try { if (alive.current) await analyse(bindingId, false); } catch (error) { if (alive.current) setError(`${tr("bank-record-saved")} ${translateError(error)}`); } finally { workBusy(false); } }} />}
+      <details className="rounded-xl border p-5"><summary className="cursor-pointer font-medium">{tr("bank-details")} · {review.resolved_count} {tr("bank-resolved-transactions")}</summary>
+        <div className="mt-3 grid gap-2">{review.items.filter((item) => !needsAttention(item)).map((item) => <Button key={item.entry.id} variant="ghost" disabled={busy} className="justify-between" onClick={() => void openItem(item.entry.id)}>
+          <span>{item.entry.counterparty || item.entry.reference || tr("bank-transaction")}</span><span>{item.entry.amount} {item.entry.currency}</span></Button>)}</div>
+        {review.reconciliation && <Table><TableHeader><TableRow><TableHead>{tr("bank-source")}</TableHead><TableHead>{tr("bank-opening")}</TableHead><TableHead>{tr("bank-closing")}</TableHead></TableRow></TableHeader><TableBody>
+          <TableRow><TableCell>{tr("bank-statements")}</TableCell><TableCell>{review.reconciliation.statement_opening_balance || "—"}</TableCell><TableCell>{review.reconciliation.statement_closing_balance || "—"}</TableCell></TableRow>
+          <TableRow><TableCell>{tr("bank-kind-3")}</TableCell><TableCell>{review.reconciliation.ledger_opening_balance}</TableCell><TableCell>{review.reconciliation.ledger_closing_balance}</TableCell></TableRow>
+        </TableBody></Table>}
+      </details>
     </>}
+    {!!workspace?.statements.length && <details className="rounded-xl border p-5"><summary className="cursor-pointer font-medium">{tr("bank-history")}</summary>
+      <div className="mt-3 grid gap-3">{workspace.statements.filter((statement) => statement.binding_id === bindingId).map((statement) => <div key={statement.id} className="flex flex-wrap items-center gap-3 text-sm">
+        <span className="flex-1">{statement.filename} · {formatTemporal(statement.from_date)} – {formatTemporal(statement.to_date)}</span>
+        <Button variant="outline" disabled={busy || !permission("bank_imports", "read")} onClick={() => void download(statement.import_id)}>{tr("bank-download")}</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => void perform(async () => { const detail = await api.bankStatement(profile, statement.id); if (alive.current) setDetail(detail); }, "bank-loading")}>{tr("bank-details")}</Button>
+      </div>)}</div>
+      {detail && <ul className="mt-4 grid gap-2 text-sm">{detail.history.map((event) => <li key={event.id}>{formatTemporal(event.created_at)} · {event.actor} · {tr(`bank-action-${event.action}`)} · {event.reason}</li>)}</ul>}
+    </details>}
   </div>;
 }

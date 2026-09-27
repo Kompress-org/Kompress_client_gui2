@@ -3,6 +3,9 @@ export type SourceKind = typeof SourceKind[keyof typeof SourceKind];
 export const Flow = { Signed: 1, Incoming: 2, Outgoing: 3, DebitCredit: 4 } as const;
 export const EntryState = { Unmatched: 1, Partial: 2, Matched: 3, Conflict: 4 } as const;
 export const MatchState = { Confirmed: 1, Reversed: 2 } as const;
+export const ReviewState = { Complete: 1, Attention: 2, Setup: 3 } as const;
+export const MatchPurpose = { Allocation: 1, LinkedInvoice: 2, NoInvoice: 3 } as const;
+export type MatchPurpose = typeof MatchPurpose[keyof typeof MatchPurpose];
 export const Bank = { Vub: 1, Slsp: 2, Tatra: 3, Csob: 4, Unicredit: 5, Fio: 6, Prima: 7, Other: 8 } as const;
 export const bankNames: Record<number, string> = { 1: "VÚB", 2: "SLSP", 3: "Tatra banka", 4: "ČSOB", 5: "UniCredit", 6: "Fio", 7: "Prima banka" };
 
@@ -29,14 +32,14 @@ export type BankEntry = {
   payment_state: number; invoice_state: number; ledger_state: number; bank_transaction_code: string;
 };
 export type BankIssue = { kind: number; message: string; entry_id: string; record_id: string; blocking: boolean; duplicate_statement_reference: string; duplicate_entry_index: number };
-export type BankPreview = { token: string; file_sha256: string; statements: { statement: BankStatement; entries: BankEntry[]; issues: BankIssue[] }[]; issues: BankIssue[]; can_commit: boolean };
+export type BankPreview = { token: string; file_sha256: string; statements: { statement: BankStatement; entries: BankEntry[]; issues: BankIssue[] }[]; issues: BankIssue[]; can_commit: boolean; binding_id: string; existing_import_id: string };
 export type DuplicateDecision = { statement_reference: string; entry_index: number; choice: 0 | 1 | 2; existing_entry_id: string; reason: string; existing_statement_reference: string; existing_entry_index: number };
 export type BankRecord = { kind: SourceKind; table_id: string; row_id: string; version: string };
 export type BankAllocation = { record: BankRecord; amount: string };
-export type BankMatch = { id: string; entry_id: string; kind: SourceKind; allocations: BankAllocation[]; state: number; created_at: string; created_by: string; reason: string; mapping_fingerprint: string };
+export type BankMatch = { id: string; entry_id: string; kind: SourceKind; allocations: BankAllocation[]; state: number; created_at: string; created_by: string; reason: string; mapping_fingerprint: string; purpose: MatchPurpose };
 export type BankHistory = { id: string; created_at: string; actor: string; action: string; reason: string; match_id: string };
 export type BankDetail = { statement: BankStatement; entries: BankEntry[]; matches: BankMatch[]; history: BankHistory[] };
-export type BankCandidate = { record: BankRecord; amount: string; remaining_amount: string; reference: string; counterparty: string; date: string; evidence: string[] };
+export type BankCandidate = { record: BankRecord; amount: string; remaining_amount: string; reference: string; counterparty: string; date: string; evidence: string[]; evidence_codes: number[] };
 export type BankSuggestions = { candidates: BankCandidate[]; ambiguous: boolean };
 export type BankReconciliation = {
   id: string; binding_id: string; through_date: string; reconciled_through: string;
@@ -71,7 +74,7 @@ const entry = object({ id: optionalId, bank_reference: text, booking_date: date,
 const issue = object({ kind: enumeration(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), message: text, entry_id: text, record_id: optionalId, blocking: bool, duplicate_statement_reference: text, duplicate_entry_index: (value) => typeof value === "number" && Number.isInteger(value) && value >= 0 });
 const record = object({ kind, table_id: id, row_id: id, version: id });
 const allocation = object({ record, amount });
-const match = object({ id, entry_id: id, kind, allocations: array(allocation), state: enumeration(1, 2), created_at: text, created_by: text, reason: text, mapping_fingerprint: text });
+const match = object({ id, entry_id: id, kind, allocations: array(allocation), state: enumeration(1, 2), created_at: text, created_by: text, reason: text, mapping_fingerprint: text, purpose: enumeration(1, 2, 3) });
 const history = object({ id, created_at: text, actor: text, action: text, reason: text, match_id: optionalId });
 function parse<T>(value: unknown, validate: Validator): T {
   if (!validate(value)) throw new Error("Invalid bank reconciliation response");
@@ -84,7 +87,7 @@ export const parseBankWorkspace = (value: unknown) => parse<BankWorkspace>(value
   tables: array(object({ id, name: text, columns: array(object({ id, name: text, field_type: text, currency: text, linked_table_id: optionalId })) })),
   support: array(object({ bank: enumeration(1, 2, 3, 4, 5, 6, 7, 8), format: enumeration(1), state: enumeration(1, 2), description: text })),
 }));
-export const parseBankPreview = (value: unknown) => parse<BankPreview>(value, object({ token: text, file_sha256: text, can_commit: bool, issues: array(issue),
+export const parseBankPreview = (value: unknown) => parse<BankPreview>(value, object({ token: text, file_sha256: text, can_commit: bool, binding_id: id, existing_import_id: optionalId, issues: array(issue),
   statements: array(object({ statement, entries: array(entry), issues: array(issue) })) }));
 export const parseBankDetail = (value: unknown) => parse<BankDetail>(value, object({ statement, entries: array(entry), matches: array(match), history: array(history) }));
 export const parseBankSuggestions = (value: unknown) => parse<BankSuggestions>(value, object({ ambiguous: bool,
@@ -114,4 +117,29 @@ export function canCommitPreview(preview: BankPreview, decisions: DuplicateDecis
   return preview.statements.every((statement) => statement.issues.every((issue) => !issue.blocking || (issue.kind === 4
     && decisions.some((decision) => decision.statement_reference === statement.statement.bank_reference && String(decision.entry_index) === issue.entry_id
       && !!decision.reason.trim() && (decision.choice === 1 || (decision.choice === 2 && (id(decision.existing_entry_id) || (!!issue.duplicate_statement_reference && decision.existing_statement_reference === issue.duplicate_statement_reference && decision.existing_entry_index === issue.duplicate_entry_index))))))));
+}
+
+export type ReviewGroup = { kind: SourceKind; state: number; remaining_amount: string; candidates: BankCandidate[]; proposed_allocations: BankAllocation[]; proposed_purpose: MatchPurpose; certain: boolean };
+export type ReviewItem = { entry: BankEntry; groups: ReviewGroup[]; matches: BankMatch[] };
+export type AccountReview = { binding_id: string; through_date: string; state: number; items: ReviewItem[]; issues: BankIssue[]; reconciliation: BankReconciliation | null;
+  automatically_resolved: number; resolved_count: number; total_count: number; calculated_at: string };
+export type ResolutionGroup = { kind: SourceKind; allocations: BankAllocation[]; purpose: MatchPurpose };
+const candidate = object({ record, amount, remaining_amount: amount, reference: text, counterparty: text, date, evidence: array(text), evidence_codes: array(enumeration(1, 2, 3, 4, 5)) });
+const count: Validator = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const reviewGroup = object({ kind, state: enumeration(1, 2, 3, 4), remaining_amount: amount, candidates: array(candidate), proposed_allocations: array(allocation), proposed_purpose: enumeration(1, 2, 3), certain: bool });
+export const parseAccountReview = (value: unknown) => parse<AccountReview>(value, object({ binding_id: id, through_date: optionalDate, state: enumeration(1, 2, 3),
+  items: array(object({ entry, groups: array(reviewGroup), matches: array(match) })), issues: array(issue),
+  reconciliation: (value) => { if (value === null) return true; try { parseBankReconciliation(value); return true; } catch { return false; } },
+  automatically_resolved: count, resolved_count: count, total_count: count, calculated_at: text }));
+export const parseTransactionResolution = (value: unknown) => parse<{ matches: BankMatch[] }>(value, object({ matches: array(match) }));
+export function needsAttention(item: ReviewItem): boolean { return item.groups.some((group) => group.state !== EntryState.Matched); }
+export function proposedResolution(item: ReviewItem): ResolutionGroup[] {
+  return item.groups.filter((group) => group.state !== EntryState.Matched && group.proposed_allocations.length > 0)
+    .map((group) => ({ kind: group.kind, purpose: group.proposed_purpose, allocations: group.proposed_allocations }));
+}
+
+export function minimumAmount(left: string, right: string): string {
+  const parts = (value: string) => { if (!amount(value) || value.startsWith("-")) throw new Error("Invalid positive amount"); const [whole, fraction = ""] = value.split("."); return { coefficient: BigInt(whole + fraction), scale: fraction.length }; };
+  const a = parts(left), b = parts(right), scale = Math.max(a.scale, b.scale);
+  return a.coefficient * 10n ** BigInt(scale - a.scale) <= b.coefficient * 10n ** BigInt(scale - b.scale) ? left : right;
 }

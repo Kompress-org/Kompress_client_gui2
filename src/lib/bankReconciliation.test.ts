@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
-import { candidateKey, selectedAllocations, parseBankSuggestions, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
+import { minimumAmount, needsAttention, proposedResolution, type ReviewItem, candidateKey, selectedAllocations, parseBankSuggestions, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
 import { configureDateOrder, formatTemporal } from "./temporal.ts";
 
 const record = { kind: SourceKind.Invoice, table_id: "9007199254740993", row_id: "9007199254740995", version: "2" };
-const candidate = { record, amount: "12.34567890123456789012345678", remaining_amount: "12.34567890123456789012345678", reference: "0000123", counterparty: "A", date: "2026-09-27", evidence: ["Payment reference agrees"] };
+const candidate = { record, amount: "12.34567890123456789012345678", remaining_amount: "12.34567890123456789012345678", reference: "0000123", counterparty: "A", date: "2026-09-27", evidence: ["Payment reference agrees"], evidence_codes: [1] };
 
 test("bank allocations retain exact decimals, leading reference zeroes and 64-bit IDs", () => {
   const result = parseBankSuggestions({ ambiguous: false, candidates: [candidate] });
@@ -46,10 +46,11 @@ test("reconciliation dates stay canonical and render according to date preferenc
 });
 
 test("bank screen translations exist in all supported languages", () => {
-  const files = ["../pages/BankReconciliationPage.tsx", "../components/modules/BankBindingEditor.tsx"];
+  const files = ["../pages/BankReconciliationPage.tsx", "../components/modules/BankBindingEditor.tsx", "../components/modules/BankTransactionReview.tsx", "../components/modules/BankRecordDraft.tsx"];
   const keys = new Set(files.flatMap((path) => [...readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/tr\("(bank-[a-z-]+)"/g)].map((match) => match[1])));
   for (const prefix of ["kind", "flow"]) for (const value of [1, 2, 3]) keys.add(`bank-${prefix}-${value}`);
   keys.add("bank-flow-4");
+  for (const value of [1, 2, 3, 4, 5]) keys.add(`bank-evidence-${value}`);
   for (const value of [1, 2, 3, 4]) keys.add(`bank-state-${value}`);
   for (const lang of ["en", "sk", "cs"]) {
     const bundle = new FluentBundle(lang);
@@ -89,8 +90,30 @@ test("duplicates within one file must identify the earlier statement and transac
 
 test("match responses retain the evidence needed to detect changed bindings", () => {
   const match = { id: "1", entry_id: "2", kind: SourceKind.Invoice, allocations: [{ record, amount: "12.50" }], state: 1,
-    created_at: "2026-09-27T12:00:00Z", created_by: "actor", reason: "Confirmed", mapping_fingerprint: "evidence" };
+    created_at: "2026-09-27T12:00:00Z", created_by: "actor", reason: "Confirmed", mapping_fingerprint: "evidence", purpose: 1 };
   assert.equal(parseBankMatch(match).mapping_fingerprint, "evidence");
   assert.throws(() => parseBankMatch({ ...match, mapping_fingerprint: undefined }));
   assert.throws(() => parseBankMatch({ ...match, state: 0 }));
+});
+
+
+test("suggested allocations use exact remaining values without floating point rounding", () => {
+  assert.equal(minimumAmount("40.00", "100.00"), "40.00");
+  assert.equal(minimumAmount("9007199254740993.01", "9007199254740993.02"), "9007199254740993.01");
+  assert.equal(minimumAmount("0.00000000000000000000000001", "0.01"), "0.00000000000000000000000001");
+  assert.throws(() => minimumAmount("-1", "1"));
+});
+
+test("a transaction needs review until every configured relationship is resolved", () => {
+  const item = { entry: {}, matches: [], groups: [
+    { kind: 1, state: 3, proposed_allocations: [], proposed_purpose: 1 },
+    { kind: 2, state: 1, proposed_allocations: [{ record, amount: "40" }], proposed_purpose: 2 },
+    { kind: 3, state: 3, proposed_allocations: [], proposed_purpose: 1 },
+  ] } as unknown as ReviewItem;
+  assert.equal(needsAttention(item), true);
+  assert.deepEqual(proposedResolution(item), [{ kind: 2, purpose: 2, allocations: [{ record, amount: "40" }] }]);
+  item.groups[1].state = 3;
+  assert.equal(needsAttention(item), false);
+  item.groups[2].state = 4;
+  assert.equal(needsAttention(item), true);
 });

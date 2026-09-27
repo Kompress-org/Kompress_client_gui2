@@ -1,4 +1,4 @@
-import { parseBankBinding, parseBankMatch, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
+import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankBinding, parseBankMatch, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
 import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
 import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration } from "@/features/connection_management/context";
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
@@ -257,6 +257,9 @@ export const api = {
     invoke<unknown>("create_pricing_tables", { payload }).then(parseCreatedPricingTables),
   previewPricing: (profileName: string, tableName: string, data: Record<string, unknown>, recordId: string | null = null, expectedRevision: string | null = null, conversions: PricingBindingConversion[] = []) =>
     invoke<unknown>("preview_pricing", { profileName, tableName, data, recordId, expectedRevision, conversions }).then(parsePricingPreview),
+  bankCreateSourceRecord: (profileName: string, tableName: string, data: Record<string, unknown>, operationId: string, operationCreatedAt: string) => invoke<string>("bank_create_source_record", { profileName, tableName, data, operationId, operationCreatedAt }),
+  bankReviewAccount: (profileName: string, bindingId: string, mode: 1 | 2) => invoke<unknown>("bank_review_account", { payload: { profile_name: profileName, binding_id: bindingId, mode } }).then(parseAccountReview),
+  bankResolveTransaction: (profileName: string, entryId: string, groups: ResolutionGroup[], reason: string, operationId: string) => invoke<unknown>("bank_resolve_transaction", { payload: { profile_name: profileName, entry_id: entryId, groups, reason, operation_id: operationId } }).then(parseTransactionResolution),
   bankWorkspace: (profileName: string) => invoke<unknown>("bank_workspace", { payload: { profile_name: profileName } }).then(parseBankWorkspace),
   bankSaveBinding: (profileName: string, binding: BankBinding) => invoke<unknown>("bank_save_binding", { payload: { profile_name: profileName, binding } }).then(parseBankBinding),
   bankPreviewImport: (profileName: string, bindingId: string, filename: string, contents: number[]) => invoke<unknown>("bank_preview_import", { payload: { profile_name: profileName, binding_id: bindingId, filename, contents, format: 1 } }).then(parseBankPreview),
@@ -264,7 +267,7 @@ export const api = {
   bankStatement: (profileName: string, statementId: string) => invoke<unknown>("bank_statement", { payload: { profile_name: profileName, statement_id: statementId } }).then(parseBankDetail),
   bankSourceFile: (profileName: string, importId: string) => invoke<{ filename: string; contents: number[]; sha256: string }>("bank_source_file", { payload: { profile_name: profileName, import_id: importId } }),
   bankSuggestMatches: (profileName: string, entryId: string, kind: SourceKind, query = "") => invoke<unknown>("bank_suggest_matches", { payload: { profile_name: profileName, entry_id: entryId, kind, query } }).then(parseBankSuggestions),
-  bankConfirmMatch: (profileName: string, entryId: string, kind: SourceKind, allocations: BankAllocation[], reason: string, operationId: string) => invoke<unknown>("bank_confirm_match", { payload: { profile_name: profileName, entry_id: entryId, kind, allocations, reason, operation_id: operationId } }).then(parseBankMatch),
+  bankConfirmMatch: (profileName: string, entryId: string, kind: SourceKind, allocations: BankAllocation[], reason: string, operationId: string) => invoke<unknown>("bank_confirm_match", { payload: { profile_name: profileName, entry_id: entryId, kind, allocations, reason, purpose: 1, operation_id: operationId } }).then(parseBankMatch),
   bankUndoMatch: (profileName: string, matchId: string, reason: string) => invoke<unknown>("bank_undo_match", { payload: { profile_name: profileName, match_id: matchId, reason } }).then(parseBankMatch),
   bankReconcile: (profileName: string, bindingId: string, throughDate: string) => invoke<unknown>("bank_reconcile", { payload: { profile_name: profileName, binding_id: bindingId, through_date: throughDate } }).then(parseBankReconciliation),
   getPricingHistory: (profileName: string, tableName: string, recordId: string, beforeDecisionId: string | null = null, throughRevision: string | null = null, limit = 25) =>
