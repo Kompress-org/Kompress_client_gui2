@@ -6,7 +6,7 @@ use common::proto::komp_ac::tables_data::{ImportAccountMatch, TableDataImportRow
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use tauri::State;
 
 const IMPORT_CHUNK_SIZE: usize = 1_000;
@@ -81,7 +81,7 @@ impl ImportJobs {
         if jobs.values().any(|job| job.outcome.is_none()) {
             return Err("An import is already running. Wait for it to finish before starting another one.".into());
         }
-        let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+        let timestamp = jiff::Timestamp::now().as_millisecond();
         let sequence = self.sequence.fetch_add(1, Ordering::Relaxed);
         let id = format!("desktop-{timestamp}-{sequence}");
         jobs.insert(id.clone(), ImportJob {

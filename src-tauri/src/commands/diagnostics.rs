@@ -8,8 +8,7 @@ use tauri::State;
 pub(crate) fn log_client_event(message: &str) {
   use std::io::Write;
 
-  let timestamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-    .unwrap_or_default().as_secs();
+  let timestamp = jiff::Timestamp::now().as_second();
   let line = format!("[{timestamp}] {message}\n");
   eprint!("{line}");
   let result = (|| -> std::io::Result<()> {

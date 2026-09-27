@@ -26,7 +26,7 @@ fn render_workspace() -> Result<RenderWorkspace, String> {
   use std::sync::atomic::{AtomicU64, Ordering};
   static NEXT_WORKSPACE: AtomicU64 = AtomicU64::new(1);
   let nonce = NEXT_WORKSPACE.fetch_add(1, Ordering::Relaxed);
-  let timestamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+  let timestamp = jiff::Timestamp::now().as_nanosecond();
   let path = std::env::temp_dir().join(format!("komp-ac-typst-{}-{timestamp}-{nonce}", std::process::id()));
   std::fs::create_dir(&path).map_err(|e| format!("Failed to create isolated Typst workspace: {e}"))?;
   Ok(RenderWorkspace(path))
