@@ -253,3 +253,15 @@ test("version one with module contracts preserves explicit module selection and 
     assert.throws(() => parseBlueprintDraft(JSON.stringify(invalid)), /blueprint-invalid-draft/);
   }
 });
+
+test("pricing blueprint setup survives client parsing with mapped aliases and policy choices intact", () => {
+  const pricing = { version: 1, sources: [{ key: 1, name: "Retail", entries: { name: "prices", global: false },
+    assignments: null, columns: { price_column_id: { table: { name: "prices", global: false }, alias: "Renamed price" } } }],
+    policies: [{ key: 1, name: "Negotiable", policy: { selection: "customer_then_quantity", missing: "allow_manual",
+      manual: "allowed", require_manual_reason: true, rounding: "half_up" } }],
+    lists: [{ key: 1, name: "Retail", source: 1, valid_from: null, valid_until: null }], bindings: [] };
+  const input = { ...blueprint([]), modules: ["pricing"], profile: { pricing } };
+  const parsed = parseBlueprintDraft(JSON.stringify(input));
+  assert.deepEqual(parsed, input);
+  assert.deepEqual(JSON.parse(JSON.stringify(parsed)).profile.pricing, pricing);
+});

@@ -4,6 +4,7 @@ export const COMPANIES_MODULE = "companies";
 export const COMPANIES_SK_CZ_MODULE = "companies_sk_cz";
 export const ACCOUNTING_MODULE = "accounting";
 export const EXCHANGE_RATES_MODULE = "exchange_rates";
+export const PRICING_MODULE = "pricing";
 export const FINANCIAL_REPORTS_MODULE = "financial_reports_basic";
 
 export type ModuleDataExportId = {

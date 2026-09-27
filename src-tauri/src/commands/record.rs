@@ -82,6 +82,22 @@ fn take_link_selections(data: &mut serde_json::Value) -> Result<std::collections
   Ok(selections)
 }
 
+pub(super) async fn prepare_record(
+  client: &mut crate::grpc::GrpcClient,
+  profile_name: String,
+  table_name: String,
+  mut data: serde_json::Value,
+) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
+  let schema = client.get_table_structure(profile_name.clone(), table_name.clone()).await.map_err(crate::commands::command_error)?;
+  let selections = take_link_selections(&mut data)?;
+  let raw = json_to_string_map(data)?;
+  let mut map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(crate::commands::command_error)?;
+  for (name, (id, version)) in selections {
+    map.insert(name, komp_app::value::accepted_link_value(id, version)?);
+  }
+  Ok(common::proto::komp_ac::tables_data::PostTableDataRequest { profile_name, table_name, data: map })
+}
+
 #[tauri::command]
 pub async fn get_last_record(state: State<'_, AppState>, profile_name: String, table_name: String, navigation_mode: String) -> Result<serde_json::Value, String> {
   let (channel, token) = {
@@ -201,7 +217,7 @@ pub async fn get_record_count(state: State<'_, AppState>, profile_name: String, 
 }
 
 #[tauri::command]
-pub async fn create_record(state: State<'_, AppState>, profile_name: String, table_name: String, data: serde_json::Value, conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>) -> Result<serde_json::Value, String> {
+pub async fn create_record(state: State<'_, AppState>, profile_name: String, table_name: String, data: serde_json::Value, conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>, pricing_choices: Option<Vec<super::pricing::ChoiceInput>>) -> Result<serde_json::Value, String> {
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
     let c = g.as_ref().ok_or("not connected")?;
@@ -209,26 +225,31 @@ pub async fn create_record(state: State<'_, AppState>, profile_name: String, tab
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let schema = client.get_table_structure(profile_name.clone(), table_name.clone()).await.map_err(crate::commands::command_error)?;
-  let raw = json_to_string_map(data)?;
-  let map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(crate::commands::command_error)?;
+  let row = prepare_record(&mut client, profile_name, table_name, data).await?;
   let operation = crate::grpc::PostOperation::new();
-  let resp = if let Some(conversion_options) = conversion_options {
+  let resp = if let Some(choices) = pricing_choices {
+    let mut pricing = common::proto::komp_ac::pricing::pricing_client::PricingClient::new(client.channel.clone());
+    let mut request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::pricing::PostPricedRecordRequest {
+      row: Some(row), choices: super::pricing::choices(choices)?, accounting_conversion_options: conversion_options,
+    }).map_err(crate::commands::command_error)?;
+    operation.add_metadata(&mut request).map_err(crate::commands::command_error)?;
+    pricing.post_priced_record(request).await.map_err(crate::commands::command_error)?.into_inner()
+  } else if let Some(conversion_options) = conversion_options {
     let mut tables = common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(client.channel.clone());
     let mut request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::tables_data::PostAccountingTableDataRequest {
-      row: Some(common::proto::komp_ac::tables_data::PostTableDataRequest { profile_name, table_name, data: map }),
+      row: Some(row),
       conversion_options: Some(conversion_options),
     }).map_err(crate::commands::command_error)?;
     operation.add_metadata(&mut request).map_err(crate::commands::command_error)?;
     tables.post_accounting_table_data(request).await.map_err(crate::commands::command_error)?.into_inner()
   } else {
-    client.post_table_data(profile_name, table_name, map, operation).await.map_err(crate::commands::command_error)?
+    client.post_table_data(row.profile_name, row.table_name, row.data, operation).await.map_err(crate::commands::command_error)?
   };
   json_with_string_field(resp, "inserted_id")
 }
 
 #[tauri::command]
-pub async fn update_record(state: State<'_, AppState>, profile_name: String, table_name: String, id: String, mut data: serde_json::Value, expected_revision: i64, conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>, expected_affected_profiles: Option<Vec<String>>) -> Result<serde_json::Value, String> {
+pub async fn update_record(state: State<'_, AppState>, profile_name: String, table_name: String, id: String, data: serde_json::Value, expected_revision: i64, conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>, expected_affected_profiles: Option<Vec<String>>, pricing_choices: Option<Vec<super::pricing::ChoiceInput>>) -> Result<serde_json::Value, String> {
   let id = parse_record_id(&id)?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
@@ -237,14 +258,17 @@ pub async fn update_record(state: State<'_, AppState>, profile_name: String, tab
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let schema = client.get_table_structure(profile_name.clone(), table_name.clone()).await.map_err(crate::commands::command_error)?;
-  let selections = take_link_selections(&mut data)?;
-  let raw = json_to_string_map(data)?;
-  let mut map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(crate::commands::command_error)?;
-  for (name, (id, version)) in selections {
-    map.insert(name, komp_app::value::accepted_link_value(id, version)?);
-  }
-  let resp = if let Some(conversion_options) = conversion_options {
+  let row = prepare_record(&mut client, profile_name.clone(), table_name.clone(), data).await?;
+  let map = row.data;
+  let resp = if let Some(choices) = pricing_choices {
+    let mut pricing = common::proto::komp_ac::pricing::pricing_client::PricingClient::new(client.channel.clone());
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::pricing::PutPricedRecordRequest {
+      row: Some(common::proto::komp_ac::tables_data::PutTableDataRequest { profile_name, table_name, id, data: map, expected_revision }),
+      choices: super::pricing::choices(choices)?, accounting_conversion_options: conversion_options,
+      confirmed: expected_affected_profiles.is_some(), expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
+    }).map_err(crate::commands::command_error)?;
+    pricing.put_priced_record(request).await.map_err(|error| record_command_error(error.into()))?.into_inner()
+  } else if let Some(conversion_options) = conversion_options {
     let mut tables = common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(client.channel.clone());
     let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::tables_data::PutAccountingTableDataRequest {
       update: Some(common::proto::komp_ac::tables_data::PutTableDataRequest { profile_name, table_name, id, data: map, expected_revision }),

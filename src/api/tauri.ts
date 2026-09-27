@@ -6,6 +6,7 @@ import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialRepo
 import type { CarryTransfers } from "@/lib/forms/carryMappings";
 import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/lib/modules";
 import type { CurrencyConversionOptions, ConversionPreviewRequest, ConversionPreviewResult } from "@/lib/currencyConversion";
+import { parsePricingSetup, parsePricingPreview, parsePricingHistory, parseCreatedPricingTables, parsePricingCatalog, type PricingChoice, type PricingBindingConversion, type CreatePricingTables } from "@/lib/pricing";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
 import type {
@@ -244,9 +245,19 @@ export const api = {
     invoke<Array<{ count?: string; error?: string }>>("count_child_records", { profileName, rows }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   getRecordAtPosition: (profileName: string, tableName: string, position: number) => invoke<any>("get_record_at_position", { profileName, tableName, position }),
-  createRecord: (profileName: string, tableName: string, data: Record<string, any>, conversionOptions: CurrencyConversionOptions | null = null) => invoke<any>("create_record", { profileName, tableName, data, conversionOptions }),
-  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null) =>
-    invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles }),
+  createRecord: (profileName: string, tableName: string, data: Record<string, any>, conversionOptions: CurrencyConversionOptions | null = null, pricingChoices: PricingChoice[] | null = null) => invoke<any>("create_record", { profileName, tableName, data, conversionOptions, pricingChoices }),
+  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) =>
+    invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles, pricingChoices }),
+  getPricingSetup: (profileName: string, saleTableName: string | null = null) =>
+    invoke<unknown>("get_pricing_setup", { profileName, saleTableName }).then(parsePricingSetup),
+  getPricingCatalog: (profileName: string) =>
+    invoke<unknown>("get_pricing_catalog", { profileName }).then(parsePricingCatalog),
+  createPricingTables: (payload: CreatePricingTables) =>
+    invoke<unknown>("create_pricing_tables", { payload }).then(parseCreatedPricingTables),
+  previewPricing: (profileName: string, tableName: string, data: Record<string, unknown>, recordId: string | null = null, expectedRevision: string | null = null, conversions: PricingBindingConversion[] = []) =>
+    invoke<unknown>("preview_pricing", { profileName, tableName, data, recordId, expectedRevision, conversions }).then(parsePricingPreview),
+  getPricingHistory: (profileName: string, tableName: string, recordId: string, beforeDecisionId: string | null = null, throughRevision: string | null = null, limit = 25) =>
+    invoke<unknown>("get_pricing_history", { profileName, tableName, recordId, beforeDecisionId, throughRevision, limit }).then(parsePricingHistory),
   getRecordUpdateImpact: (profileName: string, tableName: string, id: RecordId) =>
     invoke<string[]>("get_record_update_impact", { profileName, tableName, id: wireRecordId(id) }),
   deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) =>

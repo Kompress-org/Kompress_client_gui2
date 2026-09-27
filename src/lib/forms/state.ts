@@ -25,6 +25,7 @@ export type FieldDefinition = {
   displayName: string;
   dataKey: string;
   dataType: string;
+  catalogReference?: "table" | "column";
   isLink: boolean;
   isAccountPath?: boolean;
   accountPathEncoding?: import("./accountPathEncoding").AccountPathEncoding;

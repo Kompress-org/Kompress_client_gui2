@@ -25,6 +25,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
+import { allowedFieldValues } from "@/lib/forms/fieldChoices";
+import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
+import { usePricingCatalog } from "@/hooks/usePricingCatalog";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 import { formScriptsFromResponse } from "@/lib/forms/scripts";
 import { diagnosticsFor, semanticKindFor } from "@/lib/forms/semantics";
@@ -205,6 +208,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const discardRef = useRef<() => void>(() => {});
   const [rows, setRows] = useState<GridRow[]>([]);
   const [fields, setFields] = useState<FieldDefinition[]>([]);
+  const pricingCatalog = usePricingCatalog(profile, fields.some((field) => field.catalogReference));
   const [validations, setValidations] = useState<Array<FieldValidation | null>>([]);
   const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(new Set());
   const [cellErrors, setCellErrors] = useState<Map<string, string>>(new Map());
@@ -405,6 +409,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const dataColumns = fields.map((field): ColDef<GridRow> => {
       const type = field.dataType.toLowerCase();
       const validationIndex = fieldIndexByKey.get(field.dataKey) ?? -1;
+      const choices = allowedFieldValues(validations[validationIndex]);
+      const references = field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
       return {
         field: field.dataKey,
         headerName: field.originalDisplayName,
@@ -415,11 +421,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           && (params.data?.__new === "true" ? canInsert : canUpdate),
         filter: true,
         sortable: true,
-        cellEditor: type.includes("bool") ? "agSelectCellEditor" : temporalInputType(type) ? "agTextCellEditor" : undefined,
+        cellEditor: references || choices || type.includes("bool") ? "agSelectCellEditor" : temporalInputType(type) ? "agTextCellEditor" : undefined,
         cellDataType: temporalInputType(type) ? false : undefined,
         filterValueGetter: temporalInputType(type) ? (params) => formatFieldValue(String(params.data?.[field.dataKey] ?? ""), type) : undefined,
-        cellEditorParams: type.includes("bool") ? { values: ["", "true", "false"] } : field.accountPathEncoding || temporalInputType(type) ? { useFormatter: true } : undefined,
-        valueFormatter: field.accountPathEncoding ? (params) => displayAccountPath(String(params.value ?? ""), field.accountPathEncoding) : (params) => formatFieldValue(String(params.value ?? ""), type),
+        cellEditorParams: references ? { values: ["", ...references.map((choice) => choice.value)] } : choices ? { values: choices } : type.includes("bool") ? { values: ["", "true", "false"] } : field.accountPathEncoding || temporalInputType(type) ? { useFormatter: true } : undefined,
+        valueFormatter: references ? (params) => params.value ? references.find((choice) => choice.value === String(params.value))?.label ?? tr("pricing-selection-unavailable") : ""
+          : field.accountPathEncoding ? (params) => displayAccountPath(String(params.value ?? ""), field.accountPathEncoding) : (params) => formatFieldValue(String(params.value ?? ""), type),
         valueParser: field.accountPathEncoding ? (params) => storeAccountPath(String(params.newValue ?? ""), field.accountPathEncoding) : temporalInputType(type) ? (params) => parseTemporal(String(params.newValue ?? "")) : undefined,
         cellClassRules: {
           "record-grid-cell-computed": () => field.isComputed,
@@ -437,7 +444,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder]);
+  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;

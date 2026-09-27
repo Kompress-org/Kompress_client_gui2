@@ -1,4 +1,11 @@
 import { CompanyInput } from "@/components/records/CompanyInput";
+import { allowedFieldValues } from "@/lib/forms/fieldChoices";
+import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
+import { CatalogReferenceInput } from "@/components/records/CatalogReferenceInput";
+import { usePricingCatalog } from "@/hooks/usePricingCatalog";
+import { useRecordPricing } from "@/hooks/useRecordPricing";
+import { PriceFieldTools, SavedPricingHistory } from "@/components/records/PriceFieldTools";
+import { priceColumn } from "@/lib/forms/pricingState";
 import { companyDirectory, manualCompanies, hasCompanyDraft } from "@/lib/forms/companies";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -86,6 +93,7 @@ type FieldView = {
   linkDisplay?: string;
   filterLocked: boolean;
   isComputedScript: boolean;
+  choices: string[] | null;
 };
 
 type NavigationMode = "id" | "position";
@@ -181,6 +189,8 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   const [navigationConfigPath, setNavigationConfigPath] = useState("");
 
   const [form, setForm] = useState<FormStateShape | null>(null);
+  const [pricingLinks, setPricingLinks] = useState<{ key: string; values: Record<string, { id: string; version: string }> }>({ key: "", values: {} });
+  const pricingCatalog = usePricingCatalog(profile, !!form?.fields.some((field) => field.catalogReference));
   useEffect(() => {
     const update = (event: Event) => {
       const detail = (event as CustomEvent<{ profile: string; table: string; transfers: CarryTransfers }>).detail;
@@ -252,7 +262,14 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   } | null>(null);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
-  const dirty = !!form?.hasUnsavedChanges;
+  const pricingLinkKey = JSON.stringify([profile, table, recordId, form?.rowRevision]);
+  const pendingPricingLinks = pricingLinks.key === pricingLinkKey ? pricingLinks.values : {};
+  const pricingRow = { ...(form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {}), ...pendingPricingLinks };
+  const pricingBaseline = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])) : {};
+  const pricing = useRecordPricing({ profile, table, recordId, revision: form?.rowRevision ? String(form.rowRevision) : null,
+    row: pricingRow, baseline: pricingBaseline, editing: editing && !viewingArchived, enabled: !!form && viewMode === "form",
+    onAmount: (column, amount) => updateField(column, amount) });
+  const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
   const mutationGuard = recordMutationGuard({ viewingArchived });
   const archiveBlockedReason = archiveGuard({ viewingArchived, dirty });
   const recordAccess = tableCapabilities(auth.permissions, profile, table);
@@ -315,6 +332,8 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   }
 
   function clearDraft(target: FormStateShape) {
+    pricing.reset();
+    setPricingLinks({ key: "", values: {} });
     removeDraftSnapshot(localStorage, draftIdentity(target));
     setRecoverableDrafts((previous) => previous.filter((draft) => draft.recordId !== (target.id || newDraftRecordId)));
   }
@@ -698,7 +717,9 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         index: idx,
         def,
         value,
-        displayValue: formatFieldValue(displayAccountPath(value, def.accountPathEncoding), def.dataType) || "—",
+        displayValue: def.catalogReference && value
+          ? catalogReferenceChoices(pricingCatalog.tables, def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable")
+          : formatFieldValue(displayAccountPath(value, def.accountPathEncoding), def.dataType) || "—",
         diagnostic,
         diagnosticLevel,
         details: tr("record-field-details", { type: def.dataType, link: def.isLink ? ` → ${def.linkTargetTable}` : "", auto: def.isComputed ? tr("record-field-auto-suffix") : "", validated: validation ? tr("record-field-validated-suffix") : "" }),
@@ -708,9 +729,10 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         linkDisplay: form.linkDisplayMap[idx] === undefined ? undefined : form.linkDisplayMap[idx].split(" · ").map((part, index) => formatFieldValue(part, def.linkDisplayTypes?.[index] ?? "text")).join(" · "),
         filterLocked: isFilterLockedField(form, idx),
         isComputedScript: computedSet.has(def.dataKey),
+        choices: allowedFieldValues(validation),
       };
     });
-  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder]);
+  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables]);
 
   const currentLedgerIdentity = { profile, table, recordId, rowRevision: form?.rowRevision ?? 0 };
   const currentLedgerKey = recordLedgerKey(currentLedgerIdentity);
@@ -945,6 +967,9 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     if (!editing || !form || mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     const idx = form.fields.findIndex((f) => f.dataKey === dataKey);
     if (idx < 0) return;
+    if (pendingPricingLinks[dataKey] && pendingPricingLinks[dataKey].id !== value) {
+      setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== dataKey)) }));
+    }
     const next: FormStateShape = {
       ...form,
       values: [...form.values],
@@ -968,6 +993,10 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   }
 
   function updateLinkField(fieldIndex: number, id: string, displayValues: string[]) {
+    const linkColumn = form?.fields[fieldIndex]?.dataKey;
+    if (linkColumn && pendingPricingLinks[linkColumn]) {
+      setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== linkColumn)) }));
+    }
     if (!editing || !form || mutationGuard) return;
     const next: FormStateShape = {
       ...form,
@@ -1040,7 +1069,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   async function discardInline() {
     const current = formRef.current;
     if (!current) return;
-    if (!await confirmDiscardUnsavedChanges(current.hasUnsavedChanges)) return;
+    if (!await confirmDiscardUnsavedChanges(dirty)) return;
     clearDraft(current);
     ws.updateRecordBuffer(buffer.key, { saveError: "" });
     setEditing(false);
@@ -1100,6 +1129,21 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
 
   async function acceptLinkedVersion(linkColumn: string, id: string, version: string) {
     if (!form?.id || busy || editing || form.hasUnsavedChanges || viewingArchived || mutationGuard || !recordAccess.canUpdate) return;
+    if (pricing.setupLoading || pricing.setupError) { showSaveError(pricing.setupError || tr("pricing-wait-for-preview")); return; }
+    if (pricing.bindings.some((binding) => binding.fields.some((field) => (field.via_column_name ?? field.column_name) === linkColumn))) {
+      const next = { ...form, values: [...form.values], linkDisplayMap: { ...form.linkDisplayMap }, resolvedLinks: { ...form.resolvedLinks } };
+      const link = next.resolvedLinks[linkColumn];
+      if (link?.newer && String(link.newer.version) === version) {
+        next.resolvedLinks[linkColumn] = { ...link, saved: link.newer, newer: null, status: 0 };
+        applyLinkedSourceValues(next, linkColumn, link.newer.data);
+        hydrateSavedLinks(next);
+      }
+      next.hasUnsavedChanges = true;
+      setPricingLinks({ key: pricingLinkKey, values: { ...pendingPricingLinks, [linkColumn]: { id, version } } });
+      setForm(next);
+      setEditing(true);
+      return;
+    }
     setBusy(true);
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
@@ -1183,7 +1227,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     setError("");
     ws.updateRecordBuffer(buffer.key, { saving: true, saveError: "" });
     try {
-      const data: Record<string, string> = {};
+      const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
         if (f.dataKey.startsWith("__link_display_") || f.dataKey.startsWith("__child_")) return;
         if (form.quantityLedgerFields.has(idx) || form.serverOwnedFields.has(idx)) return;
@@ -1191,12 +1235,14 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         if (tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
         data[f.dataKey] = form.values[idx] ?? "";
       });
+      Object.assign(data, pendingPricingLinks);
       let savedRecordId = form.id;
       let committedForm = form;
+      const pricingChoices = pricing.choicesForSave();
       if (form.id) {
-        await api.updateRecord(profile, table, form.id, data, form.rowRevision, conversionOptions, expectedAffectedProfiles);
+        await api.updateRecord(profile, table, form.id, data, form.rowRevision, conversionOptions, expectedAffectedProfiles, pricingChoices);
       } else {
-        const res: any = await api.createRecord(profile, table, data, conversionOptions);
+        const res: any = await api.createRecord(profile, table, data, conversionOptions, pricingChoices);
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
           const insertedRecordId = normalizeRecordId(insertedId);
@@ -1244,7 +1290,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         await openConflictReview(tr("record-changed-after-load"));
         return;
       }
-      const msg = translateError(e);
+      const msg = e instanceof Error && e.message.startsWith("pricing-") ? tr(e.message) : translateError(e);
       showSaveError(msg);
     } finally {
       setBusy(false);
@@ -1520,6 +1566,8 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   function startNewRow(current: FormStateShape) {
     setSaveConfirmation(null);
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
+    pricing.reset();
+    setPricingLinks({ key: "", values: {} });
     const next: FormStateShape = {
       ...current,
       values: [...current.values],
@@ -2155,6 +2203,11 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
           ) : (
             <div data-has-ledger={tableHasLedger || undefined} className="record-form-layout grid">
               <section className="record-fields-panel min-w-0">
+                {form.id && !pricing.bindings.length && (pricing.history.length > 0 || pricing.historyError) && <SavedPricingHistory pricing={pricing} />}
+                {(pricing.setupError || editing && pricing.previewError) && <ErrorAlert>
+                  {pricing.setupError || pricing.previewError}
+                  <Button type="button" variant="link" onClick={pricing.refresh}>{tr("msg-refresh")}</Button>
+                </ErrorAlert>}
                 <div className="border-b bg-card px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-card-foreground">
                   {tr("record-inspector-heading")}
                 </div>
@@ -2218,7 +2271,13 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                         </div>
 
                         <div className="record-field-value min-w-0 space-y-1.5 px-3 sm:px-4">
-                          {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && revaluationChoices[f.def.dataType] ? (
+                          {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.catalogReference ? (
+                            <div data-record-field-editor>
+                              <CatalogReferenceInput value={f.value} choices={catalogReferenceChoices(pricingCatalog.tables, f.def.catalogReference)}
+                                onChange={(value) => updateField(f.def.dataKey, value)} label={f.def.originalDisplayName}
+                                loading={pricingCatalog.loading} error={pricingCatalog.error} onRefresh={pricingCatalog.refresh} />
+                            </div>
+                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && revaluationChoices[f.def.dataType] ? (
                             <Select
                               value={`choice:${f.value}`}
                               onValueChange={(value) => updateField(f.def.dataKey, value.slice("choice:".length))}
@@ -2237,6 +2296,16 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                                     {tr(choice.labelKey)}
                                   </SelectItem>
                                 ))}
+                              </SelectContent>
+                            </Select>
+                          ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.choices ? (
+                            <Select value={`choice:${f.value}`} onValueChange={(value) => updateField(f.def.dataKey, value.slice("choice:".length))}>
+                              <SelectTrigger className="w-full min-w-0" aria-label={f.def.originalDisplayName} autoFocus data-record-field-editor>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent position="popper" onKeyDown={(event) => event.stopPropagation()}>
+                                {!f.choices.includes(f.value) && <SelectItem value={`choice:${f.value}`} disabled>{f.value || "—"}</SelectItem>}
+                                {f.choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{value || "—"}</SelectItem>)}
                               </SelectContent>
                             </Select>
                           ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isAccountPath ? (
@@ -2369,6 +2438,11 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                               )}
                             </div>
                           )}
+                          {pricing.bindings.filter((binding) => priceColumn(binding) === f.def.dataKey).map((binding) => (
+                            <PriceFieldTools key={binding.id} pricing={pricing} binding={binding} row={pricingRow} baseline={pricingBaseline}
+                              existing={!!form.id} editing={editing && !viewingArchived} disabled={busy || f.def.isComputed || f.filterLocked}
+                            />
+                          ))}
                         </div>
                       </div>
                     );
