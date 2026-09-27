@@ -7,6 +7,7 @@ import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { INVENTORY_VALUATION_MODULE, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { InventoryBindingEditor, inventoryDocumentLabels, newInventoryBinding } from "@/components/modules/InventoryBindingEditor";
+import { InventoryLocationSetup } from "@/components/modules/InventoryLocationSetup";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
@@ -22,6 +23,8 @@ import {
   inventoryMovementLabels,
   type InventoryAmounts, type InventoryCostPortion, type InventoryEntry, type InventoryPoolRequest,
   type InventoryPosition, type InventoryPreview, type InventoryRequest, type InventoryTable, type InventoryTime, type InventoryWorkspace, type InventoryBinding,
+  type InventoryMovementEvidence, type InventorySourceRecord,
+  InventoryLocationKind, inventoryLocationKey, type InventoryLocation,
 } from "@/lib/inventory";
 
 function Field({ title, children }: { title: string; children: ReactNode }) {
@@ -30,7 +33,18 @@ function Field({ title, children }: { title: string; children: ReactNode }) {
 const selectClass = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 const noDisplayColumns: string[] = [];
 function Amount({ value }: { value: InventoryAmounts | null }) {
-  return value ? <span>{value.carrying} {value.currency}{value.provisional ? ` · ${tr("inventory-provisional")}` : ""}</span> : <span>—</span>;
+  return value ? <span>{value.carrying} {value.currency}{value.acquisition !== value.carrying ? ` (${tr("inventory-acquisition-value")}: ${value.acquisition} ${value.currency})` : ""}{value.provisional ? ` · ${tr("inventory-provisional")}` : ""}</span> : <span>—</span>;
+}
+function Evidence({ value, onOpen, compact = false }: { value: InventoryMovementEvidence | null | undefined; onOpen: (record: InventorySourceRecord) => void; compact?: boolean }) {
+  if (!value) return null;
+  return <div className="space-y-1 text-sm">
+    {[{ record: value.line, label: "inventory-source-record" }, { record: value.header, label: "inventory-source-document" }].map(({ record, label }) => record && <div key={label}>
+      <Button variant="link" className="h-auto p-0" onClick={() => onOpen(record)}>{tr(label)}: {record.table.name} #{record.row_id}</Button>
+      {!compact && <span className="ml-2 text-muted-foreground">{tr("inventory-accepted-revision")}: {record.accepted_revision}</span>}
+    </div>)}
+    {!value.line && <span>{tr("inventory-manual-origin")} #{value.operation_id}</span>}
+    {!compact && <><p>{value.reason}</p>{value.external_reference && <p>{tr("inventory-external-reference")}: {value.external_reference}</p>}</>}
+  </div>;
 }
 function TemporalInput({ kind, value, onChange, disabled = false }: { kind: InventoryTimeKind; value: string; onChange: (value: string) => void; disabled?: boolean }) {
   if (kind === InventoryTimeKind.Date) return <Input type="date" value={value} onChange={event => onChange(event.target.value)} disabled={disabled} />;
@@ -87,6 +101,8 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   const [existingQuantity, setExistingQuantity] = useState("0");
   const [adoptionReason, setAdoptionReason] = useState("");
   const [kind, setKind] = useState<InventoryEntryKind | "cost">(InventoryEntryKind.Receipt);
+  const [stockTargetId, setStockTargetId] = useState("");
+  const [locationBusy, setLocationBusy] = useState(false);
   const [effective, setEffective] = useState("");
   const [sequence, setSequence] = useState("1");
   const [quantity, setQuantity] = useState("");
@@ -104,10 +120,12 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   const operationRequest = useRef<{ input: string; key: string } | null>(null);
   const adoptionRequest = useRef<{ input: string; key: string } | null>(null);
   const pool = workspace?.pools.find(pool => pool.id === poolId);
+  const stockTarget = pool?.locations.find(target => target.id === stockTargetId) ?? pool?.locations.find(target => target.location.kind === InventoryLocationKind.Unlocated);
   const precision = workspace?.cutover?.kind ?? InventoryTimeKind.Date;
-  const selectedReceipt = position?.movements.find(movement => movement.event_id === receiptId);
+  const movementById = new Map(position?.movements.map(movement => [movement.event_id, movement]));
+  const selectedReceipt = movementById.get(receiptId);
   const hasCost = kind === "cost" || kind === InventoryEntryKind.Receipt || kind === InventoryEntryKind.Opening;
-  const locked = busy || preview !== null;
+  const locked = busy || locationBusy || preview !== null;
   const itemTable = workspace?.item_tables.find(table => table.id === tableId);
   const itemFormatting = useRecordFormatting(itemTable?.profile_name ?? profile);
 
@@ -137,7 +155,14 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
     setRowId(""); setItemDisplay([]); setUnit(""); setLedger(""); setAdoptionReason(""); setPreview(null);
     operationRequest.current = null; adoptionRequest.current = null;
   }), []);
-  useEffect(() => { setReceiptId(""); setHistoricalId(""); setCutoff(""); void loadPosition(poolId); }, [poolId]);
+  useEffect(() => { setReceiptId(""); setStockTargetId(""); setHistoricalId(""); setCutoff(""); void loadPosition(poolId); }, [poolId]);
+
+  function locationLabel(location: InventoryLocation): string {
+    if (location.kind === InventoryLocationKind.Unlocated) return tr("inventory-unlocated");
+    if (location.kind === InventoryLocationKind.InTransit) return `${tr("inventory-in-transit")} #${location.dispatch_event_id}`;
+    const table = workspace?.item_tables.find(table => table.id === location.record?.table_id);
+    return `${table?.name ?? tr("inventory-location")} #${location.record?.row_id ?? ""}`;
+  }
 
   function retryKey(ref: { current: { input: string; key: string } | null }, input: unknown) {
     const text = JSON.stringify(input);
@@ -157,6 +182,10 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   async function editBinding(binding: InventoryBinding) {
     if (!await confirmDiscardUnsavedChanges() || !alive.current) return;
     setEditingBinding(binding);
+  }
+  async function openSource(record: InventorySourceRecord) {
+    if (!await confirmDiscardUnsavedChanges() || !alive.current) return;
+    if (useWorkspace.getState().openExactRecord(record.table.profile_name, record.table.name, record.row_id)) navigate("/record?view=form");
   }
   async function createPool() {
     const input: InventoryPoolRequest = {
@@ -178,8 +207,9 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
       estimate_reason: finality === InventoryFinality.Provisional ? reason : "", estimated_on: finality === InventoryFinality.Provisional ? estimatedOn : "" };
     const opening = kind === InventoryEntryKind.Opening;
     const entry: InventoryEntry | null = kind === "cost" ? null : {
+      location: stockTarget?.location ?? null,
       kind, effective: time, sequence, quantity: hasCost ? "" : quantity, portions: hasCost ? [portion] : [],
-      acquisition_time: opening ? time : null, acquisition_sequence: opening ? sequence : "", opening_mode: opening ? pool.opening_mode : 0,
+      acquisition_time: opening ? time : null, acquisition_sequence: opening ? sequence : "", opening_mode: opening ? stockTarget?.opening_mode ?? pool.opening_mode : 0,
       external_identity: externalIdentity, accounting_date: accountingDate,
     };
     const input: InventoryRequest = {
@@ -225,11 +255,11 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
       </section>
       {workspace.configured && <>
         <section className="space-y-3 rounded-lg border p-4">
-          <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">{tr("inventory-document-workflows")}</h2><Button disabled={locked} variant="outline" onClick={() => void editBinding(newInventoryBinding())}>{tr("inventory-add-workflow")}</Button></div>
+          <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">{tr("inventory-document-workflows")}</h2><Button disabled={locked || editingBinding !== null} variant="outline" onClick={() => void editBinding(newInventoryBinding())}>{tr("inventory-add-workflow")}</Button></div>
           <p className="text-sm text-muted-foreground">{tr("inventory-document-workflow-help")}</p>
           {workspace.bindings.map(binding => <div key={binding.id} className="flex items-center justify-between gap-3">
             <span>{binding.name} · {tr(inventoryDocumentLabels[binding.effect])} · {tr(binding.enabled ? "inventory-workflow-enabled" : "inventory-workflow-disabled")}</span>
-            <Button disabled={locked} variant="outline" onClick={() => void editBinding(binding)}>{tr("inventory-edit-workflow")}</Button>
+            <Button disabled={locked || editingBinding !== null} variant="outline" onClick={() => void editBinding(binding)}>{tr("inventory-edit-workflow")}</Button>
           </div>)}
           {editingBinding && <InventoryBindingEditor key={`${editingBinding.id}:${editingBinding.revision}`} profile={profile} initial={editingBinding} tables={workspace.document_tables} precision={precision} onSaved={() => { setEditingBinding(null); void load(); }} onCancel={() => setEditingBinding(null)} />}
         </section>
@@ -237,7 +267,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
           <p className="my-2 text-sm text-muted-foreground">{tr("inventory-adoption-help")}</p>
           <fieldset disabled={locked} className="grid gap-3 md:grid-cols-2" onChangeCapture={() => setAdoptionDirty(true)}>
             <Field title={tr("inventory-item-table")}><select className={selectClass} value={tableId} onChange={event => { setTableId(event.target.value); setRowId(""); setItemDisplay([]); }}><option value="">—</option>{workspace.item_tables.map(table => <option key={table.id} value={table.id}>{table.profile_name} / {table.name}</option>)}</select></Field>
-            {itemTable && <Field title={tr("inventory-item")}><RecordLinkInput key={itemTable.id} profile={itemTable.profile_name} targetTable={itemTable.name} displayColumns={noDisplayColumns} selected={!!rowId} selectedDisplay={itemFormatting.label({ row_display_values: itemDisplay }, rowId, itemTable.name)} onSelect={(id, values) => { setRowId(id); setItemDisplay(values); setAdoptionDirty(true); }} onClearSelection={() => { setRowId(""); setItemDisplay([]); setAdoptionDirty(true); }} /></Field>}
+            {itemTable && <Field title={tr("inventory-item")}><RecordLinkInput key={itemTable.id} profile={itemTable.profile_name} targetTable={itemTable.name} displayColumns={noDisplayColumns} selected={!!rowId} selectedDisplay={itemFormatting.label({ row_display_values: itemDisplay }, rowId, itemTable.name)} onSelect={(id, values) => { if (locked) return; setRowId(id); setItemDisplay(values); setAdoptionDirty(true); }} onClearSelection={() => { if (locked) return; setRowId(""); setItemDisplay([]); setAdoptionDirty(true); }} /></Field>}
             <Field title={tr("inventory-unit")}><Input value={unit} onChange={event => setUnit(event.target.value)} /></Field>
             <Field title={tr("inventory-quantity-type")}><select className={selectClass} value={quantityType} onChange={event => setQuantityType(Number(event.target.value) as InventoryQuantityType)}><option value={InventoryQuantityType.Decimal}>{tr("inventory-decimal")}</option><option value={InventoryQuantityType.Integer}>{tr("inventory-integer")}</option></select></Field>
             {openingMode === InventoryOpeningMode.AttachExisting && <Field title={tr("inventory-ledger")}><Input value={ledger} onChange={event => setLedger(event.target.value)} /></Field>}
@@ -248,7 +278,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
           </fieldset>
         </details>
         <section className="space-y-3 rounded-lg border p-4">
-          <Field title={tr("inventory-item")}><select className={selectClass} disabled={locked} value={poolId} onChange={event => setPoolId(event.target.value)}><option value="">—</option>{workspace.pools.map(pool => <option key={pool.id} value={pool.id}>{pool.item_table_name} #{pool.item.row_id} · {pool.unit}</option>)}</select></Field>
+          <Field title={tr("inventory-item")}><select className={selectClass} disabled={locked} value={poolId} onChange={event => { const id = event.target.value; void confirmDiscardUnsavedChanges().then(discard => { if (discard && alive.current) setPoolId(id); }); }}><option value="">—</option>{workspace.pools.map(pool => <option key={pool.id} value={pool.id}>{pool.item_table_name} #{pool.item.row_id} · {pool.unit}</option>)}</select></Field>
           {pool && <>
             <p className="text-sm text-muted-foreground">{tr("inventory-pool-help")}</p>
             {!pool.calculation_id && <p>{tr("inventory-no-valuation", { quantity: pool.adopted_quantity, unit: pool.unit })}</p>}
@@ -256,6 +286,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
               <Field title={tr("inventory-operation")}><select className={selectClass} value={kind} onChange={event => setKind(event.target.value === "cost" ? "cost" : Number(event.target.value) as InventoryEntryKind)}>
                 <option value={InventoryEntryKind.Receipt}>{tr("inventory-receipt")}</option><option value={InventoryEntryKind.Opening}>{tr("inventory-opening")}</option><option value={InventoryEntryKind.Delivery}>{tr("inventory-delivery")}</option><option value={InventoryEntryKind.Scrap}>{tr("inventory-scrap")}</option><option value="cost">{tr("inventory-finalize")}</option>
               </select></Field>
+              {kind !== "cost" && <Field title={tr("inventory-location")}><select className={selectClass} value={stockTarget?.id ?? ""} onChange={event => setStockTargetId(event.target.value)}>{pool.locations.map(target => <option key={target.id} value={target.id}>{locationLabel(target.location)}</option>)}</select></Field>}
               {kind !== "cost" && <><Field title={tr("inventory-effective")}><TemporalInput kind={precision} value={effective} onChange={setEffective} /></Field><Field title={tr("inventory-sequence")}><Input value={sequence} onChange={event => setSequence(event.target.value)} inputMode="numeric" /></Field></>}
               {kind === "cost" && <Field title={tr("inventory-original-receipt")}><select className={selectClass} value={receiptId} onChange={event => setReceiptId(event.target.value)}><option value="">—</option>{position?.movements.filter(row => row.kind === InventoryMovementKind.Receipt || row.kind === InventoryMovementKind.Opening).map(row => <option key={row.event_id} value={row.event_id}>#{row.event_id} · {formatTemporal(row.effective.value)}</option>)}</select></Field>}
               <Field title={`${tr("inventory-quantity")} (${pool.unit})`}><Input value={quantity} onChange={event => setQuantity(event.target.value)} inputMode="decimal" /></Field>
@@ -279,8 +310,8 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
           {preview.pools.map(change => <div key={change.pool_id} className="space-y-2">
             <p>{tr("inventory-item")}: #{change.pool_id}</p>
             <p>{tr("inventory-remaining")}: <Amount value={change.before} /> → <Amount value={change.after} /></p>
-            {change.events.map(event => <p key={event.event_id}>#{event.event_id} · {tr(inventoryMovementLabels[event.kind])} · {formatTemporal(event.effective.value)} · {event.physical.map(value => `${value.location}: ${value.quantity}`).join(", ")}</p>)}
-            {change.movements.map(movement => <p key={movement.event_id}>#{movement.event_id}: <Amount value={movement.before} /> → <Amount value={movement.after} /> ({movement.carrying_delta}){movement.allocations_changed && ` · ${tr("inventory-allocation-changed")}`}</p>)}
+            {change.events.map(event => <p key={event.event_id}>#{event.event_id} · {tr(inventoryMovementLabels[event.kind])} · {formatTemporal(event.effective.value)} · {event.physical.map(value => `${locationLabel(value.location)}: ${value.quantity}`).join(", ")}</p>)}
+            {change.movements.map(movement => <div key={movement.event_id}><p>#{movement.event_id}: <Amount value={movement.before} /> → <Amount value={movement.after} /> ({movement.carrying_delta}){movement.allocations_changed && ` · ${tr("inventory-allocation-changed")}`}</p><Evidence value={movement.evidence} onOpen={record => void openSource(record)} /></div>)}
             {change.accounting.map(effect => <p key={effect.obligation_id}>{tr("inventory-accounting")}: #{effect.event_id} · {effect.carrying_delta} {effect.currency} · {tr(effect.state === InventoryAccountingState.Pending ? "inventory-pending" : effect.state === InventoryAccountingState.NoMonetaryEffect ? "inventory-no-monetary-effect" : "inventory-to-post")} {effect.posting_date && formatTemporal(effect.posting_date)}</p>)}
           </div>)}
           {preview.state === InventoryOperationState.Ready ? <>
@@ -290,19 +321,29 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
           </> : <Button variant="outline" disabled={busy} onClick={() => { setPreview(null); operationRequest.current = null; }}>{tr("inventory-new-operation")}</Button>}
         </section>}
         {!!workspace.operations.length && <details className="rounded-lg border p-4"><summary>{tr("inventory-recent-operations")}</summary><div className="mt-2 flex flex-wrap gap-2">{workspace.operations.map(operation => <Button key={operation.operation_id} variant="outline" disabled={locked} onClick={() => void perform(async () => { const result = await api.inventoryOperation(profile, operation.operation_id); if (alive.current) setPreview(result); })}>#{operation.operation_id} · {operation.reason} · {tr(operation.state === InventoryOperationState.Ready ? "inventory-pending" : operation.state === InventoryOperationState.Applied ? "inventory-posted" : "inventory-cancelled")}</Button>)}</div></details>}
+        {pool && <InventoryLocationSetup key={pool.id} profile={profile} pool={pool} tables={workspace.item_tables} disabled={locked} onBusy={setLocationBusy} onSaved={() => { void load(); }} />}
         {pool && <section className="space-y-3 rounded-lg border p-4">
           <h2 className="font-semibold">{tr("inventory-position")}</h2>
           <div className="grid gap-3 md:grid-cols-3"><Field title={tr("inventory-recorded-calculation")}><Input disabled={busy} value={historicalId} onChange={event => setHistoricalId(event.target.value)} inputMode="numeric" /></Field><Field title={tr("inventory-as-of")}><TemporalInput kind={precision} value={cutoff} onChange={setCutoff} disabled={busy} /></Field><Button disabled={busy} onClick={() => void perform(() => loadPosition(poolId, historicalId, cutoff))}>{tr("inventory-load-history")}</Button></div>
           {position && <>
             <p>{tr("inventory-calculation")}: {position.calculation_id || "—"} · {tr("inventory-remaining")}: <Amount value={position.remaining} /></p>
-            {position.physical.map(location => <p key={location.location}>{location.location}: {location.quantity} {pool.unit}</p>)}
+            {position.physical.map(location => <p key={inventoryLocationKey(location.location)}>{locationLabel(location.location)}: {location.quantity} {pool.unit}</p>)}
             <h3 className="font-medium">{tr("inventory-layers")}</h3>
-            {position.layers.map(layer => <p key={`${layer.incoming_event_id}:${layer.portion}`}>#{layer.receipt_event_id} / {layer.portion} · {layer.quantity} {pool.unit} · <Amount value={layer.amounts} /> · {formatTemporal(layer.available_from.value)}</p>)}
+            {position.layers.map(layer => <div key={`${layer.incoming_event_id}:${layer.portion}`} className="rounded border p-2">
+              <p>#{layer.receipt_event_id} / {layer.portion} · {layer.quantity} {pool.unit} · <Amount value={layer.amounts} /> · {formatTemporal(layer.available_from.value)}</p>
+              <Evidence value={movementById.get(layer.receipt_event_id)?.evidence} onOpen={record => void openSource(record)} compact />
+              {layer.incoming_event_id !== layer.receipt_event_id && <><p>{tr("inventory-restored-by")}</p><Evidence value={movementById.get(layer.incoming_event_id)?.evidence} onOpen={record => void openSource(record)} compact /></>}
+            </div>)}
             <h3 className="font-medium">{tr("inventory-movements")}</h3>
             {position.movements.map(movement => <details key={movement.event_id} className="rounded border p-2">
               <summary>#{movement.event_id} · {tr(inventoryMovementLabels[movement.kind])} · {formatTemporal(movement.effective.value)} / {movement.sequence} · <Amount value={movement.effect} /></summary>
-              {movement.physical.map(quantity => <p key={quantity.location}>{quantity.location}: {quantity.quantity} {pool.unit}</p>)}
-              {movement.allocations.map((allocation, index) => <p key={index}>#{allocation.receipt_event_id} / {allocation.portion}: {allocation.quantity} {pool.unit} · <Amount value={allocation.amounts} /></p>)}
+              <Evidence value={movement.evidence} onOpen={record => void openSource(record)} />
+              {movement.accepted_cost_revision_id && <p>{tr("inventory-accepted-cost-revision")}: #{movement.accepted_cost_revision_id} · {movement.cost_revision_reason}</p>}
+              {movement.physical.map(quantity => <p key={inventoryLocationKey(quantity.location)}>{locationLabel(quantity.location)}: {quantity.quantity} {pool.unit}</p>)}
+              {movement.allocations.map((allocation, index) => <div key={index} className="mt-2 border-l pl-3"><p>#{allocation.receipt_event_id} / {allocation.portion}: {allocation.quantity} {pool.unit} · <Amount value={allocation.amounts} /></p>
+                <Evidence value={movementById.get(allocation.receipt_event_id)?.evidence} onOpen={record => void openSource(record)} compact />
+                {allocation.incoming_event_id !== allocation.receipt_event_id && <><p>{tr("inventory-restored-by")}</p><Evidence value={movementById.get(allocation.incoming_event_id)?.evidence} onOpen={record => void openSource(record)} compact /></>}
+              </div>)}
             </details>)}
           </>}
         </section>}

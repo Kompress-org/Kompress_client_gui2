@@ -246,6 +246,7 @@ pub fn run() {
       commands::inventory::inventory_workspace,
       commands::inventory::inventory_save_binding,
       commands::inventory::inventory_create_pool,
+      commands::inventory::inventory_adopt_location,
       commands::inventory::inventory_preview,
       commands::inventory::inventory_get_operation,
       commands::inventory::inventory_apply,

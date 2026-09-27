@@ -58,6 +58,7 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
   const source = documentTables.find(table => table.table.id === draft.source_table_id);
   const header = documentTables.find(table => table.table.id === draft.header_table_id);
   const receipt = draft.effect === Effect.Receipt;
+  const count = draft.effect === Effect.StockCount;
   const original = [Effect.CustomerReturn, Effect.SupplierReturn, Effect.Arrival].includes(draft.effect);
   const transfer = [Effect.Transfer, Effect.Dispatch].includes(draft.effect);
   const fields = (owners: (InventoryDocumentTable | undefined)[], kinds: Kind[], filter: (field: InventoryDocumentField) => boolean = () => true): Option[] => owners.flatMap(owner => owner?.fields
@@ -81,7 +82,7 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={busy} className="grid gap-3 md:grid-cols-2">
       <label className="grid gap-1 text-sm">{tr("inventory-workflow-name")}<Input required maxLength={200} value={draft.name} onChange={event => update({ name: event.target.value })} /></label>
-      <Select title={tr("inventory-operation")} value={String(draft.effect)} required options={[Effect.Receipt, Effect.Delivery, Effect.Scrap, Effect.CustomerReturn, Effect.SupplierReturn, Effect.Transfer, Effect.Dispatch, Effect.Arrival].map(effect => ({ value: String(effect), label: tr(inventoryDocumentLabels[effect]) }))} onChange={value => {
+      <Select title={tr("inventory-operation")} value={String(draft.effect)} required options={[Effect.Receipt, Effect.Delivery, Effect.Scrap, Effect.CustomerReturn, Effect.SupplierReturn, Effect.Transfer, Effect.Dispatch, Effect.Arrival, Effect.StockCount].map(effect => ({ value: String(effect), label: tr(inventoryDocumentLabels[effect]) }))} onChange={value => {
         setProvisional(false);
         update({ effect: Number(value) as Effect, amount_column_id: "", original_column_id: "", destination_column_id: "", provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" });
       }} />
@@ -93,15 +94,19 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
       <Select title={tr("inventory-header-table")} value={draft.header_table_id} options={documentTables.filter(table => table.table.id !== draft.source_table_id).map(table => ({ value: table.table.id, label: table.table.name }))} onChange={header_table_id => update({ header_table_id, header_link_column_id: "", date_column_id: "", posting_column_id: "", location_column_id: "", destination_column_id: "", ownership_column_id: "", accounting_date_column_id: "", provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" })} />
       {header && mapped("header_link_column_id", "inventory-header-link", fields([source], [Kind.Link], field => field.linked_table_id === header.table.id), true)}
       {mapped("item_column_id", "inventory-item-link", sourceFields([Kind.Link]), true)}
-      {mapped("quantity_column_id", "inventory-quantity-field", sourceFields([Kind.Integer, Kind.Decimal]), true)}
+      {mapped("quantity_column_id", count ? "inventory-counted-quantity-field" : "inventory-quantity-field", sourceFields([Kind.Integer, Kind.Decimal]), true)}
       {mapped("date_column_id", "inventory-business-date-field", allFields([precision === InventoryTimeKind.Date ? Kind.Date : Kind.Instant]), true)}
       {mapped("posting_column_id", "inventory-posting-flag", fields([header ?? source], [Kind.Boolean], field => !field.boolean_ledger), draft.trigger === Trigger.PostingFlag)}
+      {draft.trigger === Trigger.Explicit && <Button type="button" variant="outline" onClick={() => update({ trigger: Trigger.PostingFlag })}>{tr("inventory-use-posting-flag")}</Button>}
       {mapped("location_column_id", "inventory-location-field", allFields([Kind.Link]), transfer)}
       {transfer && mapped("destination_column_id", "inventory-destination-field", allFields([Kind.Link]), true)}
       {original && mapped("original_column_id", "inventory-original-line-field", sourceFields([Kind.Link]), true)}
-      {receipt && <>
-        {mapped("amount_column_id", "inventory-cost-field", sourceFields([Kind.Money]), true)}
+      {(receipt || count) && <>
+        {mapped("amount_column_id", count ? "inventory-surplus-cost-field" : "inventory-cost-field", sourceFields([Kind.Money]), true)}
         <Select title={tr("inventory-cost-basis")} value={String(draft.cost_basis)} required options={[{ value: String(InventoryCostBasis.LineTotal), label: tr("inventory-line-total") }, { value: String(InventoryCostBasis.UnitCost), label: tr("inventory-input-unit-cost") }]} onChange={value => update({ cost_basis: Number(value) as InventoryCostBasis })} />
+        {count && <p className="text-sm text-muted-foreground md:col-span-2">{tr("inventory-count-mapping-help")}</p>}
+      </>}
+      {receipt && <>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={provisional} onChange={event => { setProvisional(event.target.checked); if (!event.target.checked) update({ provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" }); }} />{tr("inventory-provisional-mapping")}</label>
         {provisional && <>
           {mapped("provisional_column_id", "inventory-provisional-flag", allFields([Kind.Boolean]), true)}

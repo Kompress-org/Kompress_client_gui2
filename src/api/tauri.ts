@@ -1,6 +1,6 @@
 import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankBinding, parseBankMatch, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
 import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
-import type { InventoryWorkspace, InventoryPool, InventoryPoolRequest, InventoryRequest, InventoryPreview, InventoryApplied, InventoryPosition, InventoryTime, InventoryBinding } from "@/lib/inventory";
+import type { InventoryWorkspace, InventoryPool, InventoryPoolRequest, InventoryRequest, InventoryPreview, InventoryApplied, InventoryPosition, InventoryTime, InventoryBinding, InventoryLocationRequest } from "@/lib/inventory";
 import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration } from "@/features/connection_management/context";
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type * as Reports from "@/lib/reporting/contracts";
@@ -255,6 +255,7 @@ export const api = {
   inventoryWorkspace: (profileName: string) => invoke<InventoryWorkspace>("inventory_workspace", { payload: { profile_name: profileName } }),
   inventorySaveBinding: (profileName: string, binding: InventoryBinding, requestKey: string) => invoke<InventoryBinding>("inventory_save_binding", { payload: { profile_name: profileName, binding, request_key: requestKey } }),
   inventoryCreatePool: (payload: InventoryPoolRequest) => invoke<InventoryPool>("inventory_create_pool", { payload }),
+  inventoryAdoptLocation: (payload: InventoryLocationRequest) => invoke<InventoryPool>("inventory_adopt_location", { payload }),
   inventoryPreview: (payload: InventoryRequest) => invoke<InventoryPreview>("inventory_preview", { payload }),
   inventoryOperation: (profileName: string, operationId: string) => invoke<InventoryPreview>("inventory_get_operation", { payload: { profile_name: profileName, operation_id: operationId } }),
   inventoryApply: (profileName: string, operationId: string, fingerprint: string) => invoke<InventoryApplied>("inventory_apply", { payload: { profile_name: profileName, operation_id: operationId, fingerprint } }),
