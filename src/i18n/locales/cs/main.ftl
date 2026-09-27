@@ -4015,6 +4015,7 @@ companies-search-international = Název firmy, registrační číslo nebo LEI…
 
 nav-pricing = Cenotvorba
 modules-pricing = Cenotvorba
+modules-inventory-valuation = Oceňování zásob
 pricing-description = Spravujte ceníky a zákaznické dohody v tabulkách. Prodej používá tyto ceny jako návrhy a uchovává dohodnutou cenu.
 pricing-lists = Ceníky
 pricing-sources = Tabulky cen

@@ -6,6 +6,7 @@ export const ACCOUNTING_MODULE = "accounting";
 export const EXCHANGE_RATES_MODULE = "exchange_rates";
 export const BANK_RECONCILIATION_MODULE = "bank_reconciliation";
 export const PRICING_MODULE = "pricing";
+export const INVENTORY_VALUATION_MODULE = "inventory_valuation";
 export const FINANCIAL_REPORTS_MODULE = "financial_reports_basic";
 
 export type ModuleDataExportId = {

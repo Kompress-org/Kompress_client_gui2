@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
-import { BANK_RECONCILIATION_MODULE, COMPANIES_MODULE, COMPANIES_SK_CZ_MODULE, ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, PRICING_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleDataDescription, moduleDataExportKey, moduleScopeKey, sameModuleSelection, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/lib/modules";
+import { BANK_RECONCILIATION_MODULE, COMPANIES_MODULE, COMPANIES_SK_CZ_MODULE, ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, PRICING_MODULE, INVENTORY_VALUATION_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleDataDescription, moduleDataExportKey, moduleScopeKey, sameModuleSelection, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/lib/modules";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,7 @@ export function moduleLabel(id: string): string {
   if (id === EXCHANGE_RATES_MODULE) return tr("modules-exchange-rates");
   if (id === BANK_RECONCILIATION_MODULE) return tr("bank-title");
   if (id === PRICING_MODULE) return tr("modules-pricing");
+  if (id === INVENTORY_VALUATION_MODULE) return tr("modules-inventory-valuation");
   if (id === FINANCIAL_REPORTS_MODULE) return tr("modules-financial-reports");
   return id;
 }

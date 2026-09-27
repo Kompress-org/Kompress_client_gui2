@@ -3997,6 +3997,7 @@ companies-search-international = Company name, registration number or LEI…
 
 nav-pricing = Pricing
 modules-pricing = Pricing
+modules-inventory-valuation = Inventory valuation
 pricing-description = Manage price lists and customer agreements in tables. Sales use these prices as suggestions and retain the price you agree.
 pricing-lists = Price lists
 pricing-sources = Price entry tables

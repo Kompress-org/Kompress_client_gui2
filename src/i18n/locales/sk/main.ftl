@@ -4013,6 +4013,7 @@ companies-search-international = Názov firmy, registračné číslo alebo LEI�
 
 nav-pricing = Cenotvorba
 modules-pricing = Cenotvorba
+modules-inventory-valuation = Oceňovanie zásob
 pricing-description = Spravujte cenníky a zákaznícke dohody v tabuľkách. Predaj používa tieto ceny ako návrhy a uchováva dohodnutú cenu.
 pricing-lists = Cenníky
 pricing-sources = Tabuľky cien
