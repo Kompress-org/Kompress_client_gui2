@@ -7,6 +7,7 @@ import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { INVENTORY_VALUATION_MODULE, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { InventoryBindingEditor, inventoryDocumentLabels, newInventoryBinding } from "@/components/modules/InventoryBindingEditor";
+import { InventoryMovementEditor } from "@/components/modules/InventoryMovementEditor";
 import { InventoryLocationSetup } from "@/components/modules/InventoryLocationSetup";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
@@ -34,6 +35,14 @@ const selectClass = "h-9 rounded-md border border-input bg-background px-2 text-
 const noDisplayColumns: string[] = [];
 function Amount({ value }: { value: InventoryAmounts | null }) {
   return value ? <span>{value.carrying} {value.currency}{value.acquisition !== value.carrying ? ` (${tr("inventory-acquisition-value")}: ${value.acquisition} ${value.currency})` : ""}{value.provisional ? ` · ${tr("inventory-provisional")}` : ""}</span> : <span>—</span>;
+}
+function MovementDetails({ value, locationLabel }: { value: InventoryEntry | null; locationLabel: (location: InventoryLocation) => string }) {
+  if (!value) return <span>—</span>;
+  return <span>{formatTemporal(value.effective.value)} · {value.location && `${locationLabel(value.location)} · `}{value.quantity || value.portions.map(portion => portion.quantity).join(" + ")}
+    {value.destination && ` → ${locationLabel(value.destination)}`}
+    {value.portions.map((portion, index) => <span key={index}> · {portion.amount} {portion.currency}</span>)}
+    {value.original_event_id && ` · #${value.original_event_id}`}
+  </span>;
 }
 function Evidence({ value, onOpen, compact = false }: { value: InventoryMovementEvidence | null | undefined; onOpen: (record: InventorySourceRecord) => void; compact?: boolean }) {
   if (!value) return null;
@@ -207,6 +216,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
       estimate_reason: finality === InventoryFinality.Provisional ? reason : "", estimated_on: finality === InventoryFinality.Provisional ? estimatedOn : "" };
     const opening = kind === InventoryEntryKind.Opening;
     const entry: InventoryEntry | null = kind === "cost" ? null : {
+      original_event_id: "", destination: null, replaces_event_id: "",
       location: stockTarget?.location ?? null,
       kind, effective: time, sequence, quantity: hasCost ? "" : quantity, portions: hasCost ? [portion] : [],
       acquisition_time: opening ? time : null, acquisition_sequence: opening ? sequence : "", opening_mode: opening ? stockTarget?.opening_mode ?? pool.opening_mode : 0,
@@ -214,7 +224,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
     };
     const input: InventoryRequest = {
       profile_name: profile, request_key: "", kind: kind === "cost" ? InventoryOperationKind.AcceptCosts : opening ? InventoryOperationKind.Opening : InventoryOperationKind.Movements,
-      reason, pools: [{ pool_id: pool.id, entries: entry ? [entry] : [], costs: kind === "cost" ? [{
+      reason, pools: [{ corrections: [], pool_id: pool.id, entries: entry ? [entry] : [], costs: kind === "cost" ? [{
         receipt_event_id: receiptId, previous_revision_id: selectedReceipt?.accepted_cost_revision_id ?? "", portions: [portion], reason,
         mode: selectedReceipt?.kind === InventoryMovementKind.Opening ? InventoryCorrectionMode.CorrectOpening : InventoryCorrectionMode.RestateHistory,
       }] : [] }],
@@ -310,6 +320,12 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
           {preview.pools.map(change => <div key={change.pool_id} className="space-y-2">
             <p>{tr("inventory-item")}: #{change.pool_id}</p>
             <p>{tr("inventory-remaining")}: <Amount value={change.before} /> → <Amount value={change.after} /></p>
+            {change.physical_before.map(stock => <p key={`before:${inventoryLocationKey(stock.location)}`}>{tr("inventory-before")}: {locationLabel(stock.location)} · {stock.quantity}</p>)}
+            {change.physical_after.map(stock => <p key={`after:${inventoryLocationKey(stock.location)}`}>{tr("inventory-after")}: {locationLabel(stock.location)} · {stock.quantity}</p>)}
+            {change.corrections.map(correction => <div key={correction.event_id}><p>#{correction.event_id} · {correction.after ? tr("inventory-corrected") : tr("inventory-movement-cancelled")} · {correction.reason}</p>
+              <p>{tr("inventory-before")}: <MovementDetails value={correction.before} locationLabel={locationLabel} /></p>
+              <p>{tr("inventory-after")}: <MovementDetails value={correction.after} locationLabel={locationLabel} /></p>
+            </div>)}
             {change.events.map(event => <p key={event.event_id}>#{event.event_id} · {tr(inventoryMovementLabels[event.kind])} · {formatTemporal(event.effective.value)} · {event.physical.map(value => `${locationLabel(value.location)}: ${value.quantity}`).join(", ")}</p>)}
             {change.movements.map(movement => <div key={movement.event_id}><p>#{movement.event_id}: <Amount value={movement.before} /> → <Amount value={movement.after} /> ({movement.carrying_delta}){movement.allocations_changed && ` · ${tr("inventory-allocation-changed")}`}</p><Evidence value={movement.evidence} onOpen={record => void openSource(record)} /></div>)}
             {change.accounting.map(effect => <p key={effect.obligation_id}>{tr("inventory-accounting")}: #{effect.event_id} · {effect.carrying_delta} {effect.currency} · {tr(effect.state === InventoryAccountingState.Pending ? "inventory-pending" : effect.state === InventoryAccountingState.NoMonetaryEffect ? "inventory-no-monetary-effect" : "inventory-to-post")} {effect.posting_date && formatTemporal(effect.posting_date)}</p>)}
@@ -334,6 +350,14 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
               <Evidence value={movementById.get(layer.receipt_event_id)?.evidence} onOpen={record => void openSource(record)} compact />
               {layer.incoming_event_id !== layer.receipt_event_id && <><p>{tr("inventory-restored-by")}</p><Evidence value={movementById.get(layer.incoming_event_id)?.evidence} onOpen={record => void openSource(record)} compact /></>}
             </div>)}
+            {!historicalId && !cutoff && <InventoryMovementEditor key={`${pool.id}:${position.calculation_id}`} profile={profile} pool={pool} pools={workspace.pools}
+              position={position} accountingEnabled={workspace.accounting_enabled} disabled={locked} onBusy={setLocationBusy}
+              onPreview={value => { setPreview(value); void load(); }} renderTime={(kind, value, change) => <TemporalInput kind={kind} value={value} onChange={change} disabled={locked} />} />}
+            {!!position.corrections.length && <details className="rounded border p-3"><summary>{tr("inventory-correction-history")}</summary>{position.corrections.map((correction, index) => <div key={`${correction.operation_id}:${correction.event_id}:${index}`} className="py-2">
+              <p>#{correction.event_id} · {correction.reason} · {correction.after ? tr("inventory-corrected") : tr("inventory-movement-cancelled")}</p>
+              <p>{tr("inventory-before")}: <MovementDetails value={correction.before} locationLabel={locationLabel} /></p>
+              <p>{tr("inventory-after")}: <MovementDetails value={correction.after} locationLabel={locationLabel} /></p>
+            </div>)}</details>}
             <h3 className="font-medium">{tr("inventory-movements")}</h3>
             {position.movements.map(movement => <details key={movement.event_id} className="rounded border p-2">
               <summary>#{movement.event_id} · {tr(inventoryMovementLabels[movement.kind])} · {formatTemporal(movement.effective.value)} / {movement.sequence} · <Amount value={movement.effect} /></summary>
