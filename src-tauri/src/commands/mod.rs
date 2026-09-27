@@ -19,6 +19,7 @@ pub mod print;
 pub mod profile;
 pub mod rates;
 pub mod pricing;
+pub mod inventory;
 pub mod record;
 pub mod search;
 pub mod search_admin;

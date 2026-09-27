@@ -64,6 +64,7 @@ const accountantTools: NavItem[] = [
   { to: "/accounting", labelKey: "nav-accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },
   { to: "/bank-reconciliation", labelKey: "bank-title", icon: ArrowLeftRight },
   { to: "/pricing", labelKey: "nav-pricing", icon: Tags },
+  { to: "/inventory", labelKey: "inventory-title", icon: TableProperties },
   { to: "/import", labelKey: "nav-import", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
   { to: "/export", labelKey: "nav-export", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
   { to: "/analytics", labelKey: "nav-analytics", icon: ChartNoAxesCombined },

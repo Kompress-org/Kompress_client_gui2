@@ -1,5 +1,6 @@
 import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankBinding, parseBankMatch, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
 import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
+import type { InventoryWorkspace, InventoryPool, InventoryPoolRequest, InventoryRequest, InventoryPreview, InventoryApplied, InventoryPosition, InventoryTime } from "@/lib/inventory";
 import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration } from "@/features/connection_management/context";
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type * as Reports from "@/lib/reporting/contracts";
@@ -251,6 +252,13 @@ export const api = {
     invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles, pricingChoices }),
   getPricingSetup: (profileName: string, saleTableName: string | null = null) =>
     invoke<unknown>("get_pricing_setup", { profileName, saleTableName }).then(parsePricingSetup),
+  inventoryWorkspace: (profileName: string) => invoke<InventoryWorkspace>("inventory_workspace", { payload: { profile_name: profileName } }),
+  inventoryCreatePool: (payload: InventoryPoolRequest) => invoke<InventoryPool>("inventory_create_pool", { payload }),
+  inventoryPreview: (payload: InventoryRequest) => invoke<InventoryPreview>("inventory_preview", { payload }),
+  inventoryOperation: (profileName: string, operationId: string) => invoke<InventoryPreview>("inventory_get_operation", { payload: { profile_name: profileName, operation_id: operationId } }),
+  inventoryApply: (profileName: string, operationId: string, fingerprint: string) => invoke<InventoryApplied>("inventory_apply", { payload: { profile_name: profileName, operation_id: operationId, fingerprint } }),
+  inventoryCancel: (profileName: string, operationId: string, reason: string) => invoke<Record<string, never>>("inventory_cancel", { payload: { profile_name: profileName, operation_id: operationId, reason } }),
+  inventoryPosition: (profileName: string, poolId: string, calculationId = "", cutoff: InventoryTime | null = null) => invoke<InventoryPosition>("inventory_position", { payload: { profile_name: profileName, pool_id: poolId, calculation_id: calculationId, cutoff } }),
   getPricingCatalog: (profileName: string) =>
     invoke<unknown>("get_pricing_catalog", { profileName }).then(parsePricingCatalog),
   createPricingTables: (payload: CreatePricingTables) =>

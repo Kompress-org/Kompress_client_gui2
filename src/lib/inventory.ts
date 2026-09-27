@@ -1,0 +1,72 @@
+export enum InventoryTimeKind { Date = 1, Instant = 2 }
+export enum InventoryOpeningMode { CreateQuantity = 1, AttachExisting = 2 }
+export enum InventoryQuantityType { Integer = 1, Decimal = 2 }
+export enum InventoryOperationKind { Movements = 1, Opening = 2, AcceptCosts = 3 }
+export enum InventoryEntryKind { Receipt = 1, Opening = 2, Delivery = 3, Scrap = 4 }
+export enum InventoryFinality { Provisional = 1, Final = 2 }
+export enum InventoryOperationState { Ready = 1, Applied = 2, Cancelled = 3 }
+export enum InventoryAccountingState { Pending = 1, Posted = 2, NoMonetaryEffect = 3 }
+export enum InventoryOpeningAccounting { Unspecified = 0, Post = 1, ReconcileExisting = 2 }
+export enum InventoryCorrectionMode { RestateHistory = 1, CorrectOpening = 2 }
+export enum InventoryMovementKind { Receipt = 1, Opening = 2, Delivery = 3, Scrap = 4, CustomerReturn = 5, SupplierReturn = 6, Transfer = 7, Dispatch = 8, Arrival = 9, StockCount = 10, ValueAdjustment = 11 }
+export type InventoryTime = { kind: InventoryTimeKind; value: string };
+export type InventoryTable = { id: string; profile_name: string; name: string };
+export type InventoryPool = {
+  id: string; item: { table_id: string; row_id: string }; item_table_name: string;
+  unit: string; currency: string; generation: string; calculation_id: string;
+  ledger_name: string; opening_mode: InventoryOpeningMode; adopted_quantity: string;
+  quantity_type: InventoryQuantityType;
+};
+export type InventoryWorkspace = {
+  configuration_tables: InventoryTable[]; item_tables: InventoryTable[]; pools: InventoryPool[];
+  currency: string; cutover: InventoryTime | null; accounting_enabled: boolean; sales_enabled: boolean; configured: boolean;
+  operations: { operation_id: string; state: InventoryOperationState; reason: string }[];
+};
+export type InventoryAmounts = { acquisition: string; carrying: string; currency: string; provisional: boolean };
+export type InventoryAllocation = { incoming_event_id: string; receipt_event_id: string; portion: number; quantity: string; amounts: InventoryAmounts };
+export type InventoryMovement = {
+  event_id: string; kind: InventoryMovementKind; effective: InventoryTime; sequence: string;
+  effect: InventoryAmounts | null; allocations: InventoryAllocation[]; accepted_cost_revision_id: string;
+  physical: { location: string; quantity: string }[];
+};
+export type InventoryPosition = {
+  pool: InventoryPool; calculation_id: string; remaining: InventoryAmounts | null;
+  physical: { location: string; quantity: string }[];
+  layers: { incoming_event_id: string; receipt_event_id: string; portion: number; quantity: string; amounts: InventoryAmounts; available_from: InventoryTime }[];
+  movements: InventoryMovement[];
+};
+export type InventoryPreview = {
+  operation_id: string; fingerprint: string; state: InventoryOperationState; reason: string;
+  pools: {
+    pool_id: string; calculation_id: string; before: InventoryAmounts; after: InventoryAmounts;
+    movements: { event_id: string; before: InventoryAmounts | null; after: InventoryAmounts | null; carrying_delta: string; allocations_changed: boolean }[];
+    events: InventoryMovement[];
+    accounting: { event_id: string; obligation_id: string; carrying_delta: string; currency: string; state: InventoryAccountingState; business_date: string; posting_date: string }[];
+  }[];
+};
+export type InventoryCostPortion = { quantity: string; amount: string; currency: string; finality: InventoryFinality; estimate_reason: string; estimated_on: string };
+export type InventoryEntry = {
+  kind: InventoryEntryKind; effective: InventoryTime; sequence: string; quantity: string; portions: InventoryCostPortion[];
+  acquisition_time: InventoryTime | null; acquisition_sequence: string; opening_mode: InventoryOpeningMode | 0;
+  external_identity: string; accounting_date: string;
+};
+export type InventoryCostCorrection = { receipt_event_id: string; previous_revision_id: string; portions: InventoryCostPortion[]; reason: string; mode: InventoryCorrectionMode };
+export type InventoryRequest = {
+  profile_name: string; request_key: string; kind: InventoryOperationKind; reason: string;
+  pools: { pool_id: string; entries: InventoryEntry[]; costs: InventoryCostCorrection[] }[];
+  accounting: { adjustment_date: string; adjustment_reason: string; opening: InventoryOpeningAccounting } | null;
+};
+export type InventoryPoolRequest = {
+  profile_name: string; request_key: string; item: { table_id: string; row_id: string }; unit: string;
+  ledger_name: string; opening_mode: InventoryOpeningMode; existing_quantity: string; reason: string;
+  quantity_type: InventoryQuantityType;
+};
+export type InventoryApplied = { operation_id: string; pools: { pool_id: string; calculation_id: string; generation: string }[] };
+
+export const inventoryMovementLabels: Record<InventoryMovementKind, string> = {
+  [InventoryMovementKind.Receipt]: "inventory-receipt", [InventoryMovementKind.Opening]: "inventory-opening",
+  [InventoryMovementKind.Delivery]: "inventory-delivery", [InventoryMovementKind.Scrap]: "inventory-scrap",
+  [InventoryMovementKind.CustomerReturn]: "inventory-customer-return", [InventoryMovementKind.SupplierReturn]: "inventory-supplier-return",
+  [InventoryMovementKind.Transfer]: "inventory-transfer", [InventoryMovementKind.Dispatch]: "inventory-dispatch",
+  [InventoryMovementKind.Arrival]: "inventory-arrival", [InventoryMovementKind.StockCount]: "inventory-count", [InventoryMovementKind.ValueAdjustment]: "inventory-value-adjustment",
+};

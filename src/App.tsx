@@ -71,6 +71,7 @@ const pageLoaders = {
   RatesPage: () => import("@/pages/RatesPage"),
   BankReconciliationPage: () => import("@/pages/BankReconciliationPage"),
   PricingPage: () => import("@/pages/PricingPage"),
+  InventoryPage: () => import("@/pages/InventoryPage"),
   AnalyticsPage: () => import("@/pages/ReportsPage"),
   ServerPage: () => import("@/pages/ServerPage"),
   ErrorsPage: () => import("@/pages/ErrorsPage"),
@@ -95,6 +96,7 @@ const ValidationPage = lazy(pageLoaders.ValidationPage);
 const RatesPage = lazy(pageLoaders.RatesPage);
 const BankReconciliationPage = lazy(pageLoaders.BankReconciliationPage);
 const PricingPage = lazy(pageLoaders.PricingPage);
+const InventoryPage = lazy(pageLoaders.InventoryPage);
 const AnalyticsPage = lazy(pageLoaders.AnalyticsPage);
 const ServerPage = lazy(pageLoaders.ServerPage);
 const ErrorsPage = lazy(pageLoaders.ErrorsPage);
@@ -496,6 +498,7 @@ export default function App() {
                 <Route path="/exchange-rates" element={<Require allowWhileSecurityPending check={canReadExchangeRates}><RatesPage /></Require>} />
                 <Route path="/bank-reconciliation" element={<Protected><BankReconciliationPage /></Protected>} />
                 <Route path="/pricing" element={<Protected><PricingPage /></Protected>} />
+                <Route path="/inventory" element={<Protected><InventoryPage /></Protected>} />
                 <Route path="/errors" element={<Protected><ErrorsPage /></Protected>} />
                 <Route path="/analytics" element={<Protected><AnalyticsPage /></Protected>} />
                 <Route path="/accounting" element={<Require check={canOpenAccounting}><AccountingPage /></Require>} />
