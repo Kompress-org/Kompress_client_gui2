@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "common"
-version = "0.8.60"
+version = "0.8.61"
 dependencies = [
  "icu_casemap",
  "prost",
@@ -3130,7 +3130,7 @@ dependencies = [
 
 [[package]]
 name = "komp-app"
-version = "0.8.60"
+version = "0.8.61"
 dependencies = [
  "anyhow",
  "common",
@@ -7248,7 +7248,7 @@ dependencies = [
 
 [[package]]
 name = "ux-config"
-version = "0.8.60"
+version = "0.8.61"
 dependencies = [
  "toml 1.1.4+spec-1.1.0",
 ]
