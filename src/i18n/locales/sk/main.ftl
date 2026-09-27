@@ -4357,19 +4357,18 @@ inventory-location-setup-help = Vyberte záznam miesta pre túto položku. Nasta
 inventory-location-table = Tabuľka miest
 inventory-add-location = Pridať miesto
 
-inventory-return-or-correct = Vrátenia a opravy
-inventory-return-correction-help = Skutočné vrátenie zaevidujte v deň návratu tovaru. Chybný pohyb opravte alebo zrušte s prepočtom histórie skladu. Pôvodné doklady a výpočty zostanú dostupné; táto akcia opravuje sklad, nie pôvodnú faktúru.
+inventory-return-help = Vrátenie od zákazníka zaevidujte v deň návratu tovaru. Vyberte pôvodný výdaj a vrátené množstvo; sklad obnoví jeho priradenú hodnotu.
 inventory-record-return = Tovar sa vrátil
-inventory-correct-mistake = Opraviť chybný pohyb
-inventory-cancel-mistake = Zrušiť chybný pohyb
 inventory-original-movement = Pôvodný pohyb
 inventory-return-date = Dátum návratu tovaru
-inventory-add-related-correction = Pridať túto opravu a vybrať ďalšiu
-inventory-remove-correction = Odstrániť z tejto opravy
 inventory-correction-history = História opráv pohybov
 inventory-corrected = Opravené
 inventory-movement-cancelled = Zrušené ako chyba
 inventory-before = Pred opravou
 inventory-after = Po oprave
-inventory-correction-kind-unavailable = Tento pohyb tu môžete zrušiť; jeho špecifické podrobnosti nemožno upraviť v tomto formulári.
-inventory-count-surplus-cost = Opravený stav má prebytok; zadajte množstvo navyše a jeho celkovú cenu
+
+inventory-document-review = Skontrolovať zmeny zásob
+inventory-document-review-help = Zatiaľ nebolo nič uložené. Potvrdením uložíte doklad spolu s týmito skladovými a účtovnými zmenami.
+inventory-document-save = Potvrdiť a uložiť
+inventory-document-not-saved = Doklad nebol uložený. Vaše úpravy zostávajú k dispozícii.
+inventory-document-review-stale = Zásoby sa zmenili. Uložte znova a skontrolujte aktuálne dôsledky.

@@ -248,8 +248,22 @@ export const api = {
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   getRecordAtPosition: (profileName: string, tableName: string, position: number) => invoke<any>("get_record_at_position", { profileName, tableName, position }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>, conversionOptions: CurrencyConversionOptions | null = null, pricingChoices: PricingChoice[] | null = null) => invoke<any>("create_record", { profileName, tableName, data, conversionOptions, pricingChoices }),
-  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) =>
-    invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles, pricingChoices }),
+  updateRecord: async (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) => {
+    const payload = structuredClone({ profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles, pricingChoices });
+    const result = await invoke<any>("update_record", payload);
+    if (!result.inventory_preview) return result;
+    const { reviewInventoryDocument } = await import("@/components/modules/InventoryDocumentReview");
+    if (!await reviewInventoryDocument(result.inventory_preview)) {
+      const { translate } = await import("@/i18n");
+      throw new Error(translate("inventory-document-not-saved"));
+    }
+    const saved = await invoke<any>("update_record", { ...payload, inventoryFingerprint: result.inventory_preview.fingerprint });
+    if (saved.inventory_preview) {
+      const { translate } = await import("@/i18n");
+      throw new Error(translate("inventory-document-review-stale"));
+    }
+    return saved;
+  },
   getPricingSetup: (profileName: string, saleTableName: string | null = null) =>
     invoke<unknown>("get_pricing_setup", { profileName, saleTableName }).then(parsePricingSetup),
   inventoryWorkspace: (profileName: string) => invoke<InventoryWorkspace>("inventory_workspace", { payload: { profile_name: profileName } }),

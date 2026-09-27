@@ -72,7 +72,7 @@ export type InventoryPosition = {
 export type InventoryPreview = {
   operation_id: string; fingerprint: string; state: InventoryOperationState; reason: string;
   pools: {
-    pool_id: string; calculation_id: string; before: InventoryAmounts; after: InventoryAmounts;
+    pool_id: string; pool: InventoryPool | null; calculation_id: string; before: InventoryAmounts; after: InventoryAmounts;
     movements: { event_id: string; before: InventoryAmounts | null; after: InventoryAmounts | null; carrying_delta: string; allocations_changed: boolean; evidence: InventoryMovementEvidence | null }[];
     events: InventoryMovement[]; corrections: InventoryMovementRevision[];
     physical_before: { location: InventoryLocation; quantity: string }[]; physical_after: { location: InventoryLocation; quantity: string }[];

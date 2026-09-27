@@ -7,7 +7,7 @@ import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { INVENTORY_VALUATION_MODULE, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { InventoryBindingEditor, inventoryDocumentLabels, newInventoryBinding } from "@/components/modules/InventoryBindingEditor";
-import { InventoryMovementEditor } from "@/components/modules/InventoryMovementEditor";
+import { InventoryReturnEditor } from "@/components/modules/InventoryReturnEditor";
 import { InventoryLocationSetup } from "@/components/modules/InventoryLocationSetup";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
@@ -350,7 +350,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
               <Evidence value={movementById.get(layer.receipt_event_id)?.evidence} onOpen={record => void openSource(record)} compact />
               {layer.incoming_event_id !== layer.receipt_event_id && <><p>{tr("inventory-restored-by")}</p><Evidence value={movementById.get(layer.incoming_event_id)?.evidence} onOpen={record => void openSource(record)} compact /></>}
             </div>)}
-            {!historicalId && !cutoff && <InventoryMovementEditor key={`${pool.id}:${position.calculation_id}`} profile={profile} pool={pool} pools={workspace.pools}
+            {!historicalId && !cutoff && <InventoryReturnEditor key={`${pool.id}:${position.calculation_id}`} profile={profile} pool={pool}
               position={position} accountingEnabled={workspace.accounting_enabled} disabled={locked} onBusy={setLocationBusy}
               onPreview={value => { setPreview(value); void load(); }} renderTime={(kind, value, change) => <TemporalInput kind={kind} value={value} onChange={change} disabled={locked} />} />}
             {!!position.corrections.length && <details className="rounded border p-3"><summary>{tr("inventory-correction-history")}</summary>{position.corrections.map((correction, index) => <div key={`${correction.operation_id}:${correction.event_id}:${index}`} className="py-2">

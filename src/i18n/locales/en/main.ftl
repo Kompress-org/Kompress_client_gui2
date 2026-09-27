@@ -4341,19 +4341,18 @@ inventory-location-setup-help = Choose a location record for this item. Setup cr
 inventory-location-table = Location table
 inventory-add-location = Add location
 
-inventory-return-or-correct = Returns and corrections
-inventory-return-correction-help = Record a real return on the day goods came back. Correct or cancel a mistake to restate stock history. Original documents and earlier calculations remain available; this action corrects inventory, not the original invoice.
+inventory-return-help = Record a customer's return on the day goods came back. Choose the original delivery and the returned quantity; inventory restores their assigned cost.
 inventory-record-return = Goods came back
-inventory-correct-mistake = Correct a mistaken movement
-inventory-cancel-mistake = Cancel a mistaken movement
 inventory-original-movement = Original movement
 inventory-return-date = Date goods came back
-inventory-add-related-correction = Include this correction and select another
-inventory-remove-correction = Remove from this correction
 inventory-correction-history = Movement correction history
 inventory-corrected = Corrected
 inventory-movement-cancelled = Cancelled as a mistake
 inventory-before = Before
 inventory-after = After
-inventory-correction-kind-unavailable = This movement can be cancelled here; its specialised details cannot be edited in this form.
-inventory-count-surplus-cost = This corrected count has a surplus; enter the extra quantity and its total cost
+
+inventory-document-review = Review inventory changes
+inventory-document-review-help = Nothing has been saved yet. Confirm to save the document and these stock and accounting changes together.
+inventory-document-save = Confirm and save
+inventory-document-not-saved = Document not saved. Your edits are still available.
+inventory-document-review-stale = Inventory changed. Save again to review the current consequences.
