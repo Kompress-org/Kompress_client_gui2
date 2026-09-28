@@ -95,7 +95,7 @@ pub(super) async fn prepare_record(
   for (name, (id, version)) in selections {
     map.insert(name, komp_app::value::accepted_link_value(id, version)?);
   }
-  Ok(common::proto::komp_ac::tables_data::PostTableDataRequest { profile_name, table_name, data: map })
+  Ok(common::proto::komp_ac::tables_data::PostTableDataRequest { profile_name, table_name, data: map , inventory_review: None })
 }
 
 #[tauri::command]
@@ -217,7 +217,7 @@ pub async fn get_record_count(state: State<'_, AppState>, profile_name: String, 
 }
 
 #[tauri::command]
-pub async fn create_record(state: State<'_, AppState>, profile_name: String, table_name: String, data: serde_json::Value, conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>, pricing_choices: Option<Vec<super::pricing::ChoiceInput>>) -> Result<serde_json::Value, String> {
+pub async fn create_record(state: State<'_, AppState>, profile_name: String, table_name: String, data: serde_json::Value, conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>, pricing_choices: Option<Vec<super::pricing::ChoiceInput>>, inventory_fingerprint: Option<String>, inventory_accounting: Option<common::proto::komp_ac::inventory_valuation::AccountingOptions>) -> Result<serde_json::Value, String> {
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
     let c = g.as_ref().ok_or("not connected")?;
@@ -225,8 +225,11 @@ pub async fn create_record(state: State<'_, AppState>, profile_name: String, tab
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let row = prepare_record(&mut client, profile_name, table_name, data).await?;
+  let mut row = prepare_record(&mut client, profile_name, table_name, data).await?;
   let operation = crate::grpc::PostOperation::new();
+  row.inventory_review = Some(common::proto::komp_ac::inventory_valuation::DocumentChangeReview {
+    fingerprint: inventory_fingerprint.unwrap_or_default(), accounting: inventory_accounting,
+  });
   let resp = if let Some(choices) = pricing_choices {
     let mut pricing = common::proto::komp_ac::pricing::pricing_client::PricingClient::new(client.channel.clone());
     let mut request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::pricing::PostPricedRecordRequest {
@@ -243,7 +246,10 @@ pub async fn create_record(state: State<'_, AppState>, profile_name: String, tab
     operation.add_metadata(&mut request).map_err(crate::commands::command_error)?;
     tables.post_accounting_table_data(request).await.map_err(crate::commands::command_error)?.into_inner()
   } else {
-    client.post_table_data(row.profile_name, row.table_name, row.data, operation).await.map_err(crate::commands::command_error)?
+    let mut tables = common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(client.channel.clone());
+    let mut request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), row).map_err(crate::commands::command_error)?;
+    operation.add_metadata(&mut request).map_err(crate::commands::command_error)?;
+    tables.post_table_data(request).await.map_err(crate::commands::command_error)?.into_inner()
   };
   json_with_string_field(resp, "inserted_id")
 }
@@ -306,7 +312,7 @@ pub async fn get_record_update_impact(state: State<'_, AppState>, profile_name: 
 }
 
 #[tauri::command]
-pub async fn delete_record(state: State<'_, AppState>, profile_name: String, table_name: String, record_id: String, expected_revision: i64) -> Result<serde_json::Value, String> {
+pub async fn delete_record(state: State<'_, AppState>, profile_name: String, table_name: String, record_id: String, expected_revision: i64, inventory_fingerprint: Option<String>, inventory_accounting: Option<common::proto::komp_ac::inventory_valuation::AccountingOptions>) -> Result<serde_json::Value, String> {
   let record_id = parse_record_id(&record_id)?;
   let (channel, token) = {
     let g = state.grpc.lock().unwrap();
@@ -315,7 +321,14 @@ pub async fn delete_record(state: State<'_, AppState>, profile_name: String, tab
   };
   let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
   client.auth_token = token;
-  let resp = client.delete_table_data(profile_name, table_name, record_id, expected_revision).await.map_err(crate::commands::command_error)?;
+  let mut tables = common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(client.channel.clone());
+  let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::tables_data::DeleteTableDataRequest {
+    profile_name, table_name, record_id, expected_revision,
+    inventory_review: Some(common::proto::komp_ac::inventory_valuation::DocumentChangeReview {
+      fingerprint: inventory_fingerprint.unwrap_or_default(), accounting: inventory_accounting,
+    }),
+  }).map_err(crate::commands::command_error)?;
+  let resp = tables.delete_table_data(request).await.map_err(crate::commands::command_error)?.into_inner();
   record_response_json(resp)
 }
 

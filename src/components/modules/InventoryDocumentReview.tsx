@@ -43,7 +43,7 @@ export function reviewInventoryDocument(preview: InventoryPreview): Promise<bool
           {movement.allocations_changed && <p>{tr("inventory-allocation-changed")}</p>}
         </div>)}
         {pool.accounting.map(effect => <p key={effect.obligation_id}>
-          {tr("inventory-accounting")}: {effect.carrying_delta} {effect.currency}
+          {tr("inventory-accounting")}: {effect.posting_delta} {effect.currency}
           {effect.posting_date && ` · ${formatTemporal(effect.posting_date)}`}
           {effect.state === InventoryAccountingState.Pending && ` · ${tr("inventory-pending")}`}
         </p>)}

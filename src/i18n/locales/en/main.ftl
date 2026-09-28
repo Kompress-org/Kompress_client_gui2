@@ -4356,3 +4356,9 @@ inventory-document-review-help = Nothing has been saved yet. Confirm to save the
 inventory-document-save = Confirm and save
 inventory-document-not-saved = Document not saved. Your edits are still available.
 inventory-document-review-stale = Inventory changed. Save again to review the current consequences.
+
+inventory-trigger = When stock changes
+inventory-trigger-contribution = Existing quantity contributions
+inventory-trigger-row = Every saved row
+inventory-stock-column = Existing stock quantity column
+inventory-separate-ledger = Separate stock ledger

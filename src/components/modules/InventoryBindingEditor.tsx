@@ -16,7 +16,7 @@ export function newInventoryBinding(): InventoryBinding {
     id: "", revision: "", name: "", source_table_id: "", header_table_id: "", header_link_column_id: "",
     item_column_id: "", quantity_column_id: "", date_column_id: "", location_column_id: "", destination_column_id: "",
     amount_column_id: "", original_column_id: "", posting_column_id: "", ownership_column_id: "",
-    effect: Effect.Receipt, trigger: Trigger.PostingFlag, cost_basis: InventoryCostBasis.LineTotal, ownership: InventoryOwnership.Profile,
+    effect: Effect.Receipt, trigger: Trigger.QuantityContribution, cost_basis: InventoryCostBasis.LineTotal, ownership: InventoryOwnership.Profile,
     base_unit: "", input_unit: "", unit_numerator: "1", unit_denominator: "1", enabled: true,
     provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "", accounting_date_column_id: "",
   };
@@ -96,8 +96,12 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
       {mapped("item_column_id", "inventory-item-link", sourceFields([Kind.Link]), true)}
       {mapped("quantity_column_id", count ? "inventory-counted-quantity-field" : "inventory-quantity-field", sourceFields([Kind.Integer, Kind.Decimal]), true)}
       {mapped("date_column_id", "inventory-business-date-field", allFields([precision === InventoryTimeKind.Date ? Kind.Date : Kind.Instant]), true)}
-      {mapped("posting_column_id", "inventory-posting-flag", fields([header ?? source], [Kind.Boolean], field => !field.boolean_ledger), draft.trigger === Trigger.PostingFlag)}
-      {draft.trigger === Trigger.Explicit && <Button type="button" variant="outline" onClick={() => update({ trigger: Trigger.PostingFlag })}>{tr("inventory-use-posting-flag")}</Button>}
+      <Select title={tr("inventory-trigger")} value={String(draft.trigger)} options={[
+        { value: String(Trigger.QuantityContribution), label: tr("inventory-trigger-contribution") },
+        { value: String(Trigger.RowWrite), label: tr("inventory-trigger-row") },
+        { value: String(Trigger.PostingFlag), label: tr("inventory-posting-flag") },
+      ]} onChange={value => update({ trigger: Number(value) as Trigger, posting_column_id: "" })} />
+      {draft.trigger === Trigger.PostingFlag && mapped("posting_column_id", "inventory-posting-flag", fields([header ?? source], [Kind.Boolean]), true)}
       {mapped("location_column_id", "inventory-location-field", allFields([Kind.Link]), transfer)}
       {transfer && mapped("destination_column_id", "inventory-destination-field", allFields([Kind.Link]), true)}
       {original && mapped("original_column_id", "inventory-original-line-field", sourceFields([Kind.Link]), true)}

@@ -170,6 +170,7 @@ export type ImportPreview = {
   csv: string;
 };
 export type ImportProgress = {
+  inventoryReview: InventoryPreview | null;
   id: string;
   tableName: string;
   totalRows: number;
@@ -185,6 +186,36 @@ export type ImportProgress = {
   failedData: Array<{ column: string; value: string }>;
 };
 const wireRecordId = (id: RecordId) => String(id);
+
+const activeImportReviews = new Set<string>();
+async function reviewImportProgress(progress: ImportProgress | null) {
+  if (progress?.inventoryReview && !activeImportReviews.has(progress.id)) {
+    activeImportReviews.add(progress.id);
+    try {
+      const { reviewInventoryDocument } = await import("@/components/modules/InventoryDocumentReview");
+      const accepted = await reviewInventoryDocument(progress.inventoryReview);
+      await invoke("answer_import_inventory_review", { id: progress.id, fingerprint: progress.inventoryReview.fingerprint, accepted });
+    } finally { activeImportReviews.delete(progress.id); }
+  }
+  return progress;
+}
+
+async function reviewedRecordWrite(command: "create_record" | "update_record" | "delete_record", input: Record<string, unknown>) {
+  const payload = structuredClone(input);
+  const result = await invoke<any>(command, payload);
+  if (!result.inventory_preview) return result;
+  const { reviewInventoryDocument } = await import("@/components/modules/InventoryDocumentReview");
+  if (!await reviewInventoryDocument(result.inventory_preview)) {
+    const { translate } = await import("@/i18n");
+    throw new Error(translate("inventory-document-not-saved"));
+  }
+  const saved = await invoke<any>(command, { ...payload, inventoryFingerprint: result.inventory_preview.fingerprint });
+  if (saved.inventory_preview || !saved.success) {
+    const { translate } = await import("@/i18n");
+    throw new Error(translate("inventory-document-review-stale"));
+  }
+  return saved;
+}
 
 export const api = {
   searchCompanies: (profileName: string, directory: CompanyDirectory, query: string) => invoke<CompanySearch>("search_companies", { profileName, directory, query }),
@@ -247,23 +278,9 @@ export const api = {
     invoke<Array<{ count?: string; error?: string }>>("count_child_records", { profileName, rows }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   getRecordAtPosition: (profileName: string, tableName: string, position: number) => invoke<any>("get_record_at_position", { profileName, tableName, position }),
-  createRecord: (profileName: string, tableName: string, data: Record<string, any>, conversionOptions: CurrencyConversionOptions | null = null, pricingChoices: PricingChoice[] | null = null) => invoke<any>("create_record", { profileName, tableName, data, conversionOptions, pricingChoices }),
-  updateRecord: async (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) => {
-    const payload = structuredClone({ profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles, pricingChoices });
-    const result = await invoke<any>("update_record", payload);
-    if (!result.inventory_preview) return result;
-    const { reviewInventoryDocument } = await import("@/components/modules/InventoryDocumentReview");
-    if (!await reviewInventoryDocument(result.inventory_preview)) {
-      const { translate } = await import("@/i18n");
-      throw new Error(translate("inventory-document-not-saved"));
-    }
-    const saved = await invoke<any>("update_record", { ...payload, inventoryFingerprint: result.inventory_preview.fingerprint });
-    if (saved.inventory_preview) {
-      const { translate } = await import("@/i18n");
-      throw new Error(translate("inventory-document-review-stale"));
-    }
-    return saved;
-  },
+  createRecord: (profileName: string, tableName: string, data: Record<string, any>, conversionOptions: CurrencyConversionOptions | null = null, pricingChoices: PricingChoice[] | null = null) => reviewedRecordWrite("create_record", { profileName, tableName, data, conversionOptions, pricingChoices }),
+  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) =>
+    reviewedRecordWrite("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles, pricingChoices }),
   getPricingSetup: (profileName: string, saleTableName: string | null = null) =>
     invoke<unknown>("get_pricing_setup", { profileName, saleTableName }).then(parsePricingSetup),
   inventoryWorkspace: (profileName: string) => invoke<InventoryWorkspace>("inventory_workspace", { payload: { profile_name: profileName } }),
@@ -299,7 +316,7 @@ export const api = {
   getRecordUpdateImpact: (profileName: string, tableName: string, id: RecordId) =>
     invoke<string[]>("get_record_update_impact", { profileName, tableName, id: wireRecordId(id) }),
   deleteRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) =>
-    invoke<any>("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision }),
+    reviewedRecordWrite("delete_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision }),
   archiveRecord: (profileName: string, tableName: string, recordId: RecordId, expectedRevision: number) => invoke<any>("archive_record", { profileName, tableName, recordId: wireRecordId(recordId), expectedRevision }),
   getRecordVersion: (profileName: string, tableName: string, id: RecordId, version: number) =>
     invoke<any>("get_record_version", { profileName, tableName, id: wireRecordId(id), version }),
@@ -356,8 +373,8 @@ export const api = {
     invoke<ImportPreview>("preview_import_csv", { profileName, tableName, csvData, dateFormat, mappings }),
   startImportCsv: (profileName: string, tableName: string, csvData: string, dateFormat: ImportDateFormat, mappings: ImportMapping[]) =>
     invoke<ImportProgress>("start_import_csv", { profileName, tableName, csvData, dateFormat, mappings }),
-  getImportProgress: (id: string) => invoke<ImportProgress>("get_import_progress", { id }),
-  getCurrentImportProgress: () => invoke<ImportProgress | null>("get_current_import_progress"),
+  getImportProgress: async (id: string) => (await reviewImportProgress(await invoke<ImportProgress>("get_import_progress", { id })))!,
+  getCurrentImportProgress: async () => reviewImportProgress(await invoke<ImportProgress | null>("get_current_import_progress")),
   previewExport: (profileName: string, tableName: string, includeSystem?: boolean) => invoke<any>("preview_export", { profileName, tableName, includeSystem }),
   exportCsv: (profileName: string, tableName: string, directory: string, filename: string, includeSystem?: boolean) => invoke<any>("export_csv", { profileName, tableName, directory, filename, includeSystem }),
 

@@ -4372,3 +4372,9 @@ inventory-document-review-help = Zatiaľ nebolo nič uložené. Potvrdením ulo�
 inventory-document-save = Potvrdiť a uložiť
 inventory-document-not-saved = Doklad nebol uložený. Vaše úpravy zostávajú k dispozícii.
 inventory-document-review-stale = Zásoby sa zmenili. Uložte znova a skontrolujte aktuálne dôsledky.
+
+inventory-trigger = Kedy sa menia zásoby
+inventory-trigger-contribution = Existujúce množstevné príspevky
+inventory-trigger-row = Každý uložený riadok
+inventory-stock-column = Existujúci stĺpec množstva zásob
+inventory-separate-ledger = Samostatná evidencia zásob

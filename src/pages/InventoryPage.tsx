@@ -1,3 +1,5 @@
+import { InventoryQuantityTargetPicker } from "@/components/modules/InventoryQuantityTargetPicker";
+import type { InventoryColumnTarget } from "@/lib/inventory";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -105,6 +107,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   const [editingBinding, setEditingBinding] = useState<InventoryBinding | null>(null);
   const [unit, setUnit] = useState("");
   const [ledger, setLedger] = useState("");
+  const [columnTarget, setColumnTarget] = useState<InventoryColumnTarget | null>(null);
   const [openingMode, setOpeningMode] = useState(InventoryOpeningMode.CreateQuantity);
   const [quantityType, setQuantityType] = useState(InventoryQuantityType.Decimal);
   const [existingQuantity, setExistingQuantity] = useState("0");
@@ -161,7 +164,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; loadSequence.current++; positionSequence.current++; }; }, [profile]);
   useEffect(() => registerUnsavedDiscardHandler(() => {
     setAdoptionDirty(false); setMovementDirty(false); setQuantity(""); setAmount(""); setReason("");
-    setRowId(""); setItemDisplay([]); setUnit(""); setLedger(""); setAdoptionReason(""); setPreview(null);
+    setRowId(""); setItemDisplay([]); setUnit(""); setLedger(""); setColumnTarget(null); setAdoptionReason(""); setPreview(null);
     operationRequest.current = null; adoptionRequest.current = null;
   }), []);
   useEffect(() => { setReceiptId(""); setStockTargetId(""); setHistoricalId(""); setCutoff(""); void loadPosition(poolId); }, [poolId]);
@@ -198,6 +201,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   }
   async function createPool() {
     const input: InventoryPoolRequest = {
+      column_target: columnTarget,
       profile_name: profile, request_key: "", item: { table_id: tableId, row_id: rowId }, unit, ledger_name: openingMode === InventoryOpeningMode.CreateQuantity ? "" : ledger,
       opening_mode: openingMode, existing_quantity: openingMode === InventoryOpeningMode.CreateQuantity ? "0" : existingQuantity, reason: adoptionReason, quantity_type: quantityType,
     };
@@ -279,12 +283,13 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
             <Field title={tr("inventory-item-table")}><select className={selectClass} value={tableId} onChange={event => { setTableId(event.target.value); setRowId(""); setItemDisplay([]); }}><option value="">—</option>{workspace.item_tables.map(table => <option key={table.id} value={table.id}>{table.profile_name} / {table.name}</option>)}</select></Field>
             {itemTable && <Field title={tr("inventory-item")}><RecordLinkInput key={itemTable.id} profile={itemTable.profile_name} targetTable={itemTable.name} displayColumns={noDisplayColumns} selected={!!rowId} selectedDisplay={itemFormatting.label({ row_display_values: itemDisplay }, rowId, itemTable.name)} onSelect={(id, values) => { if (locked) return; setRowId(id); setItemDisplay(values); setAdoptionDirty(true); }} onClearSelection={() => { if (locked) return; setRowId(""); setItemDisplay([]); setAdoptionDirty(true); }} /></Field>}
             <Field title={tr("inventory-unit")}><Input value={unit} onChange={event => setUnit(event.target.value)} /></Field>
+            <InventoryQuantityTargetPicker profile={profile} tables={workspace.document_tables} value={columnTarget} onChange={value => { setColumnTarget(value); setAdoptionDirty(true); }} />
             <Field title={tr("inventory-quantity-type")}><select className={selectClass} value={quantityType} onChange={event => setQuantityType(Number(event.target.value) as InventoryQuantityType)}><option value={InventoryQuantityType.Decimal}>{tr("inventory-decimal")}</option><option value={InventoryQuantityType.Integer}>{tr("inventory-integer")}</option></select></Field>
-            {openingMode === InventoryOpeningMode.AttachExisting && <Field title={tr("inventory-ledger")}><Input value={ledger} onChange={event => setLedger(event.target.value)} /></Field>}
+            {openingMode === InventoryOpeningMode.AttachExisting && !columnTarget && <Field title={tr("inventory-ledger")}><Input value={ledger} onChange={event => setLedger(event.target.value)} /></Field>}
             <Field title={tr("inventory-opening-mode")}><select className={selectClass} value={openingMode} onChange={event => setOpeningMode(Number(event.target.value) as InventoryOpeningMode)}><option value={InventoryOpeningMode.CreateQuantity}>{tr("inventory-create-quantity")}</option><option value={InventoryOpeningMode.AttachExisting}>{tr("inventory-attach-existing")}</option></select></Field>
             {openingMode === InventoryOpeningMode.AttachExisting && <Field title={tr("inventory-existing-quantity")}><Input value={existingQuantity} onChange={event => setExistingQuantity(event.target.value)} inputMode="decimal" /></Field>}
             <Field title={tr("inventory-reason")}><Input value={adoptionReason} onChange={event => setAdoptionReason(event.target.value)} /></Field>
-            <Button disabled={!rowId || !tableId || !unit || (openingMode === InventoryOpeningMode.AttachExisting && !ledger) || !adoptionReason} onClick={() => void perform(createPool)}>{tr("inventory-add-item")}</Button>
+            <Button disabled={!rowId || !tableId || !unit || (columnTarget ? !columnTarget.record.row_id || !columnTarget.column_id : openingMode === InventoryOpeningMode.AttachExisting && !ledger) || !adoptionReason} onClick={() => void perform(createPool)}>{tr("inventory-add-item")}</Button>
           </fieldset>
         </details>
         <section className="space-y-3 rounded-lg border p-4">
@@ -337,7 +342,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
           </> : <Button variant="outline" disabled={busy} onClick={() => { setPreview(null); operationRequest.current = null; }}>{tr("inventory-new-operation")}</Button>}
         </section>}
         {!!workspace.operations.length && <details className="rounded-lg border p-4"><summary>{tr("inventory-recent-operations")}</summary><div className="mt-2 flex flex-wrap gap-2">{workspace.operations.map(operation => <Button key={operation.operation_id} variant="outline" disabled={locked} onClick={() => void perform(async () => { const result = await api.inventoryOperation(profile, operation.operation_id); if (alive.current) setPreview(result); })}>#{operation.operation_id} · {operation.reason} · {tr(operation.state === InventoryOperationState.Ready ? "inventory-pending" : operation.state === InventoryOperationState.Applied ? "inventory-posted" : "inventory-cancelled")}</Button>)}</div></details>}
-        {pool && <InventoryLocationSetup key={pool.id} profile={profile} pool={pool} tables={workspace.item_tables} disabled={locked} onBusy={setLocationBusy} onSaved={() => { void load(); }} />}
+        {pool && <InventoryLocationSetup key={pool.id} profile={profile} pool={pool} tables={workspace.item_tables} documents={workspace.document_tables} disabled={locked} onBusy={setLocationBusy} onSaved={() => { void load(); }} />}
         {pool && <section className="space-y-3 rounded-lg border p-4">
           <h2 className="font-semibold">{tr("inventory-position")}</h2>
           <div className="grid gap-3 md:grid-cols-3"><Field title={tr("inventory-recorded-calculation")}><Input disabled={busy} value={historicalId} onChange={event => setHistoricalId(event.target.value)} inputMode="numeric" /></Field><Field title={tr("inventory-as-of")}><TemporalInput kind={precision} value={cutoff} onChange={setCutoff} disabled={busy} /></Field><Button disabled={busy} onClick={() => void perform(() => loadPosition(poolId, historicalId, cutoff))}>{tr("inventory-load-history")}</Button></div>

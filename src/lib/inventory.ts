@@ -1,3 +1,4 @@
+export type InventoryColumnTarget = { record: { table_id: string; row_id: string }; column_id: string };
 export enum InventoryTimeKind { Date = 1, Instant = 2 }
 export enum InventoryOpeningMode { CreateQuantity = 1, AttachExisting = 2 }
 export enum InventoryQuantityType { Integer = 1, Decimal = 2 }
@@ -15,6 +16,7 @@ export enum InventoryLocationKind { Unlocated = 1, Site = 2, InTransit = 3 }
 export type InventoryLocation = { kind: InventoryLocationKind; record: { table_id: string; row_id: string } | null; dispatch_event_id: string };
 export type InventoryStockTarget = { id: string; location: InventoryLocation; table_name: string; opening_mode: InventoryOpeningMode; adopted_quantity: string; quantity_type: InventoryQuantityType };
 export type InventoryLocationRequest = {
+  column_target: InventoryColumnTarget | null;
   profile_name: string; request_key: string; pool_id: string; location: { table_id: string; row_id: string };
   opening_mode: InventoryOpeningMode; ledger_name: string; existing_quantity: string; quantity_type: InventoryQuantityType; reason: string;
 };
@@ -37,10 +39,10 @@ export type InventoryWorkspace = {
 
 export enum InventoryFieldKind { Text = 1, Integer = 2, Decimal = 3, Money = 4, Date = 5, Instant = 6, Boolean = 7, Link = 8 }
 export enum InventoryDocumentEffect { Receipt = 1, Delivery = 2, Scrap = 3, CustomerReturn = 4, SupplierReturn = 5, Transfer = 6, Dispatch = 7, Arrival = 8, StockCount = 9, AcquisitionInvoice = 10, SalesInvoice = 11, SalesCredit = 12, NoInventoryEffect = 13 }
-export enum InventoryDocumentTrigger { PostingFlag = 1, Explicit = 2 }
+export enum InventoryDocumentTrigger { PostingFlag = 1, RowWrite = 2, QuantityContribution = 3 }
 export enum InventoryCostBasis { LineTotal = 1, UnitCost = 2 }
 export enum InventoryOwnership { Profile = 1, Flag = 2 }
-export type InventoryDocumentField = { id: string; name: string; kind: InventoryFieldKind; linked_table_id: string; currency: string; boolean_ledger: boolean };
+export type InventoryDocumentField = { id: string; name: string; kind: InventoryFieldKind; linked_table_id: string; currency: string; boolean_ledger: boolean; quantity_ledger: boolean };
 export type InventoryDocumentTable = { table: InventoryTable; fields: InventoryDocumentField[] };
 export type InventoryBinding = {
   id: string; revision: string; name: string; source_table_id: string; header_table_id: string; header_link_column_id: string;
@@ -76,7 +78,7 @@ export type InventoryPreview = {
     movements: { event_id: string; before: InventoryAmounts | null; after: InventoryAmounts | null; carrying_delta: string; allocations_changed: boolean; evidence: InventoryMovementEvidence | null }[];
     events: InventoryMovement[]; corrections: InventoryMovementRevision[];
     physical_before: { location: InventoryLocation; quantity: string }[]; physical_after: { location: InventoryLocation; quantity: string }[];
-    accounting: { event_id: string; obligation_id: string; carrying_delta: string; currency: string; state: InventoryAccountingState; business_date: string; posting_date: string }[];
+    accounting: { event_id: string; obligation_id: string; carrying_delta: string; posting_delta: string; currency: string; state: InventoryAccountingState; business_date: string; posting_date: string }[];
   }[];
 };
 export type InventoryCostPortion = { quantity: string; amount: string; currency: string; finality: InventoryFinality; estimate_reason: string; estimated_on: string };
@@ -93,6 +95,7 @@ export type InventoryRequest = {
   accounting: { adjustment_date: string; adjustment_reason: string; opening: InventoryOpeningAccounting } | null;
 };
 export type InventoryPoolRequest = {
+  column_target: InventoryColumnTarget | null;
   profile_name: string; request_key: string; item: { table_id: string; row_id: string }; unit: string;
   ledger_name: string; opening_mode: InventoryOpeningMode; existing_quantity: string; reason: string;
   quantity_type: InventoryQuantityType;
