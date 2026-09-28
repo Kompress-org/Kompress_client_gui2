@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { formatTemporal } from "@/lib/temporal";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import {
-  InventoryRefreshState, InventoryAccountingState, InventoryCorrectionMode, InventoryEntryKind, InventoryFinality, InventoryMovementKind,
+  InventoryWarningTargetRole, InventoryWarningTargetAvailability, InventoryRefreshState, InventoryAccountingState, InventoryCorrectionMode, InventoryEntryKind, InventoryFinality, InventoryMovementKind,
   InventoryOpeningAccounting, InventoryOperationKind, InventoryOperationState, InventoryTimeKind, InventoryQuantityType,
   inventoryMovementLabels,
   type InventoryAmounts, type InventoryCostPortion, type InventoryEntry, type InventoryPoolRequest,
@@ -260,7 +260,13 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
     {!workspace && <p role="status">{tr("msg-loading")}</p>}
     {workspace && <>
       {workspace.refresh_state !== InventoryRefreshState.Current && <p role="status">{tr("inventory-refresh-needed")}</p>}
-      {workspace.warnings.map((warning, index) => <div role="alert" key={index} className="rounded-lg border p-4"><p>{warning.problem}</p><p>{warning.correction}</p>{warning.records.map(record => <p key={`${record.table_id}:${record.row_id}`}>Table #{record.table_id}, record #{record.row_id}</p>)}</div>)}
+      {workspace.warnings.map((warning, index) => <div role="alert" key={index} className="rounded-lg border p-4"><p>{warning.problem}</p><p>{warning.correction}</p>{warning.records.map((target, targetIndex) => {
+        const label = tr(target.role === InventoryWarningTargetRole.FailedDocument ? "inventory-warning-failed-document" : target.role === InventoryWarningTargetRole.QuantityRecord ? "inventory-warning-quantity-record" : "inventory-warning-evidence");
+        const record = target.record;
+        return <div key={targetIndex}>{record && target.availability === InventoryWarningTargetAvailability.Available
+          ? <Button variant="link" className="h-auto p-0" onClick={() => openSource(record)}>{label}: {record.table.profile_name} / {record.table.name} #{record.row_id}</Button>
+          : <p>{label}: {tr(target.availability === InventoryWarningTargetAvailability.Deleted ? "inventory-warning-deleted" : target.availability === InventoryWarningTargetAvailability.Inaccessible ? "inventory-warning-inaccessible" : target.availability === InventoryWarningTargetAvailability.NoRecord ? "inventory-warning-no-record" : "inventory-warning-unavailable")}</p>}</div>;
+      })}</div>)}
       <section className="space-y-2 rounded-lg border p-4">
         <h2 className="font-semibold">{tr("inventory-configuration")}</h2>
         <div className="flex flex-wrap gap-2">{workspace.configuration_tables.map(table => <Button key={table.id} variant="outline" onClick={() => void open(table)}>{tr(table.name === "inventory_settings" ? "inventory-settings" : table.name === "inventory_bindings" ? "inventory-bindings" : "inventory-accounting-rules")}</Button>)}</div>

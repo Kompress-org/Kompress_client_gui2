@@ -31,8 +31,11 @@ export type InventoryPool = {
   locations: InventoryStockTarget[];
 };
 export enum InventoryRefreshState { Unspecified = 0, Current = 1, Stale = 2, Incomplete = 3 }
+export enum InventoryWarningTargetRole { FailedDocument = 1, QuantityRecord = 2, SupportingEvidence = 3 }
+export enum InventoryWarningTargetAvailability { Available = 1, Deleted = 2, Unavailable = 3, Inaccessible = 4, NoRecord = 5 }
+export type InventoryWarningTarget = { role: InventoryWarningTargetRole; availability: InventoryWarningTargetAvailability; record: InventorySourceRecord | null };
 export type InventoryWorkspace = {
-  refresh_state: InventoryRefreshState; warnings: { problem: string; correction: string; records: { table_id: string; row_id: string }[] }[];
+  refresh_state: InventoryRefreshState; warnings: { problem: string; correction: string; records: InventoryWarningTarget[] }[];
   configuration_tables: InventoryTable[]; item_tables: InventoryTable[]; pools: InventoryPool[];
   currency: string; cutover: InventoryTime | null; accounting_enabled: boolean; sales_enabled: boolean; configured: boolean;
   operations: { operation_id: string; state: InventoryOperationState; reason: string }[];

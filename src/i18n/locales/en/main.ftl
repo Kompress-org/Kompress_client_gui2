@@ -4368,3 +4368,11 @@ inventory-result-incomplete = This result is stale or incomplete.
 inventory-correct-in-erp = Correct movements and returns in ERP, then refresh inventory.
 inventory-opening-document-help = Map an ERP document describing stock present at the inventory start date. Its quantity and cost establish opening valuation. Use the original acquisition date, on or before the start date, to preserve FIFO order.
 inventory-acquisition-date-field = Original acquisition date field
+
+inventory-warning-failed-document = Document needing correction
+inventory-warning-quantity-record = ERP quantity record
+inventory-warning-evidence = Supporting evidence
+inventory-warning-deleted = Record deleted. Correct the source in ERP, then refresh inventory.
+inventory-warning-inaccessible = Record inaccessible. Ask an authorized user to investigate, then refresh inventory.
+inventory-warning-no-record = No record is available to open. Follow the correction above.
+inventory-warning-unavailable = Record unavailable. Refresh inventory and check the source in ERP.

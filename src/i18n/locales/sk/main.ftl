@@ -4384,3 +4384,11 @@ inventory-result-incomplete = Tento výsledok je neaktuálny alebo neúplný.
 inventory-correct-in-erp = Pohyby a vratky opravte v ERP a potom obnovte zásoby.
 inventory-opening-document-help = Namapujte doklad ERP opisujúci zásoby k počiatočnému dátumu oceňovania. Jeho množstvo a cena určujú počiatočné ocenenie. Na zachovanie poradia FIFO použite pôvodný dátum obstarania, ktorý nesmie byť neskorší ako počiatočný dátum.
 inventory-acquisition-date-field = Pole pôvodného dátumu obstarania
+
+inventory-warning-failed-document = Doklad vyžadujúci opravu
+inventory-warning-quantity-record = Záznam množstva v ERP
+inventory-warning-evidence = Podporný podklad
+inventory-warning-deleted = Záznam bol odstránený. Opravte zdroj v ERP a obnovte zásoby.
+inventory-warning-inaccessible = Záznam nie je prístupný. Požiadajte oprávneného používateľa o preverenie a obnovte zásoby.
+inventory-warning-no-record = Nie je dostupný záznam na otvorenie. Postupujte podľa pokynov vyššie.
+inventory-warning-unavailable = Záznam nie je dostupný. Obnovte zásoby a skontrolujte zdroj v ERP.
