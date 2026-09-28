@@ -151,6 +151,7 @@ pub fn run() {
       commands::import_workflow::inspect_import_csv,
       commands::import_workflow::preview_import_csv,
       commands::import_workflow::start_import_csv,
+      commands::import_workflow::answer_import_inventory_review,
       commands::import_workflow::get_import_progress,
       commands::import_workflow::get_current_import_progress,
       commands::import_export::preview_export,

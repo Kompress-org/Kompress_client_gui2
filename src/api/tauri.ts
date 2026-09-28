@@ -188,13 +188,15 @@ export type ImportProgress = {
 const wireRecordId = (id: RecordId) => String(id);
 
 const activeImportReviews = new Set<string>();
+const answeredImportReviews = new Map<string, string>();
 async function reviewImportProgress(progress: ImportProgress | null) {
-  if (progress?.inventoryReview && !activeImportReviews.has(progress.id)) {
+  if (progress?.inventoryReview && !activeImportReviews.has(progress.id) && answeredImportReviews.get(progress.id) !== progress.inventoryReview.fingerprint) {
     activeImportReviews.add(progress.id);
     try {
       const { reviewInventoryDocument } = await import("@/components/modules/InventoryDocumentReview");
       const accepted = await reviewInventoryDocument(progress.inventoryReview);
       await invoke("answer_import_inventory_review", { id: progress.id, fingerprint: progress.inventoryReview.fingerprint, accepted });
+      answeredImportReviews.set(progress.id, progress.inventoryReview.fingerprint);
     } finally { activeImportReviews.delete(progress.id); }
   }
   return progress;
