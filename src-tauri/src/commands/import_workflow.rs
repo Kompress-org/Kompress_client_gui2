@@ -20,8 +20,6 @@ pub struct ImportJobs {
 }
 
 struct ImportJob {
-    inventory_review: Option<common::proto::komp_ac::inventory_valuation::OperationPreview>,
-    inventory_answer: Option<tokio::sync::oneshot::Sender<bool>>,
     table_name: String,
     total_rows: usize,
     staged_rows: usize,
@@ -46,7 +44,6 @@ struct FailedImportValue {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportProgress {
-    inventory_review: Option<common::proto::komp_ac::inventory_valuation::OperationPreview>,
     id: String,
     table_name: String,
     total_rows: usize,
@@ -88,7 +85,6 @@ impl ImportJobs {
         let sequence = self.sequence.fetch_add(1, Ordering::Relaxed);
         let id = format!("desktop-{timestamp}-{sequence}");
         jobs.insert(id.clone(), ImportJob {
-            inventory_review: None, inventory_answer: None,
             table_name,
             total_rows,
             staged_rows: 0,
@@ -106,17 +102,6 @@ impl ImportJobs {
                 job.staged_rows = staged_rows.min(job.total_rows);
             }
         }
-    }
-
-    async fn review(&self, id: &str, preview: common::proto::komp_ac::inventory_valuation::OperationPreview) -> bool {
-        let (sender, receiver) = tokio::sync::oneshot::channel();
-        {
-            let Ok(mut jobs) = self.inner.lock() else { return false; };
-            let Some(job) = jobs.get_mut(id) else { return false; };
-            job.inventory_review = Some(preview);
-            job.inventory_answer = Some(sender);
-        }
-        receiver.await.unwrap_or(false)
     }
 
     fn succeed(&self, id: &str, inserted_rows: usize) {
@@ -169,7 +154,6 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
         Some(ImportOutcome::Failed { message, csv_row, failed_data }) => ("failed", Some(message.clone()), *csv_row, failed_data.clone()),
     };
     ImportProgress {
-        inventory_review: job.inventory_review.clone(),
         id: id.to_string(),
         table_name: job.table_name.clone(),
         total_rows: job.total_rows,
@@ -385,18 +369,6 @@ pub async fn start_import_csv(
         run_import_job(jobs, running_id, client, profile_name, table_name, table_revision, columns, rows, converted).await;
     });
     Ok(snapshot)
-}
-
-#[tauri::command]
-pub fn answer_import_inventory_review(state: State<'_, AppState>, id: String, fingerprint: String, accepted: bool) -> Result<(), String> {
-    let mut jobs = state.imports.inner.lock().map_err(|_| "Import progress is unavailable")?;
-    let job = jobs.get_mut(&id).ok_or("Import is no longer available")?;
-    if job.inventory_review.as_ref().is_none_or(|preview| preview.fingerprint != fingerprint) {
-        return Err("The import review changed; refresh it before confirming".into());
-    }
-    let sender = job.inventory_answer.take().ok_or("Import review has already been answered")?;
-    job.inventory_review = None;
-    sender.send(accepted).map_err(|_| "Import is no longer waiting for review".into())
 }
 
 #[tauri::command]
@@ -669,19 +641,10 @@ async fn run_import_job(
             }
         }
     }
-    let result = async {
-        let response = client.commit_table_data_import(import_id.clone()).await?;
-        if let Some(preview) = response.inventory_preview {
-            let fingerprint = preview.fingerprint.clone();
-            if !jobs.review(&job_id, preview).await { anyhow::bail!("Import cancelled; no rows were saved"); }
-            client.commit_table_data_import_reviewed(import_id.clone(), Some(common::proto::komp_ac::inventory_valuation::DocumentChangeReview {
-                fingerprint, accounting: None,
-            })).await
-        } else { Ok(response) }
-    }.await;
+    let result = client.commit_table_data_import(import_id.clone()).await;
     match result {
         Ok(response) if response.success => jobs.succeed(&job_id, usize::try_from(response.inserted_rows).unwrap_or(staged)),
-        Ok(_) => jobs.fail(&job_id, "Import needs a fresh inventory review; no rows were saved".into(), None, Vec::new()),
+        Ok(_) => jobs.fail(&job_id, "Import did not complete; no rows were saved".into(), None, Vec::new()),
         Err(error) => {
             let _ = client.abort_table_data_import(import_id).await;
             let failed_index = failed_row_index(&error);

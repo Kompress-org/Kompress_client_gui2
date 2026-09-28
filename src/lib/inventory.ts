@@ -30,7 +30,9 @@ export type InventoryPool = {
   quantity_type: InventoryQuantityType;
   locations: InventoryStockTarget[];
 };
+export enum InventoryRefreshState { Unspecified = 0, Current = 1, Stale = 2, Incomplete = 3 }
 export type InventoryWorkspace = {
+  refresh_state: InventoryRefreshState; warnings: { problem: string; correction: string; records: { table_id: string; row_id: string }[] }[];
   configuration_tables: InventoryTable[]; item_tables: InventoryTable[]; pools: InventoryPool[];
   currency: string; cutover: InventoryTime | null; accounting_enabled: boolean; sales_enabled: boolean; configured: boolean;
   operations: { operation_id: string; state: InventoryOperationState; reason: string }[];
@@ -66,6 +68,7 @@ export type InventoryMovement = {
   evidence: InventoryMovementEvidence | null; cost_revision_reason: string; entry: InventoryEntry | null;
 };
 export type InventoryPosition = {
+  refresh_state: InventoryRefreshState;
   pool: InventoryPool; calculation_id: string; remaining: InventoryAmounts | null;
   physical: { location: InventoryLocation; quantity: string }[];
   layers: { incoming_event_id: string; receipt_event_id: string; portion: number; quantity: string; amounts: InventoryAmounts; available_from: InventoryTime }[];

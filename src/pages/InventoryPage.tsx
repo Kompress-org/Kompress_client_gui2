@@ -9,7 +9,6 @@ import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { INVENTORY_VALUATION_MODULE, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { InventoryBindingEditor, inventoryDocumentLabels, newInventoryBinding } from "@/components/modules/InventoryBindingEditor";
-import { InventoryReturnEditor } from "@/components/modules/InventoryReturnEditor";
 import { InventoryLocationSetup } from "@/components/modules/InventoryLocationSetup";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
@@ -21,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { formatTemporal } from "@/lib/temporal";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import {
-  InventoryAccountingState, InventoryCorrectionMode, InventoryEntryKind, InventoryFinality, InventoryMovementKind,
+  InventoryRefreshState, InventoryAccountingState, InventoryCorrectionMode, InventoryEntryKind, InventoryFinality, InventoryMovementKind,
   InventoryOpeningAccounting, InventoryOpeningMode, InventoryOperationKind, InventoryOperationState, InventoryTimeKind, InventoryQuantityType,
   inventoryMovementLabels,
   type InventoryAmounts, type InventoryCostPortion, type InventoryEntry, type InventoryPoolRequest,
@@ -112,7 +111,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   const [quantityType, setQuantityType] = useState(InventoryQuantityType.Decimal);
   const [existingQuantity, setExistingQuantity] = useState("0");
   const [adoptionReason, setAdoptionReason] = useState("");
-  const [kind, setKind] = useState<InventoryEntryKind | "cost">(InventoryEntryKind.Receipt);
+  const [kind, setKind] = useState<InventoryEntryKind | "cost">("cost");
   const [stockTargetId, setStockTargetId] = useState("");
   const [locationBusy, setLocationBusy] = useState(false);
   const [effective, setEffective] = useState("");
@@ -256,11 +255,13 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   }
 
   return <div className="space-y-5" data-dirty={adoptionDirty || movementDirty ? "true" : undefined}>
-    <PageHeaderRow><Button variant="outline" disabled={busy} onClick={() => void perform(async () => { await load(); await loadPosition(poolId, historicalId, cutoff); })}>{tr("msg-refresh")}</Button></PageHeaderRow>
+    <PageHeaderRow><Button variant="outline" disabled={busy} onClick={() => void perform(async () => { await api.inventoryRefresh(profile); await load(); await loadPosition(poolId, historicalId, cutoff); })}>{tr("inventory-refresh")}</Button></PageHeaderRow>
     {error && <ErrorAlert>{error}</ErrorAlert>}
     {message && <p role="status">{message}</p>}
     {!workspace && <p role="status">{tr("msg-loading")}</p>}
     {workspace && <>
+      {workspace.refresh_state !== InventoryRefreshState.Current && <p role="status">{tr("inventory-refresh-needed")}</p>}
+      {workspace.warnings.map((warning, index) => <div role="alert" key={index} className="rounded-lg border p-4"><p>{warning.problem}</p><p>{warning.correction}</p>{warning.records.map(record => <p key={`${record.table_id}:${record.row_id}`}>Table #{record.table_id}, record #{record.row_id}</p>)}</div>)}
       <section className="space-y-2 rounded-lg border p-4">
         <h2 className="font-semibold">{tr("inventory-configuration")}</h2>
         <div className="flex flex-wrap gap-2">{workspace.configuration_tables.map(table => <Button key={table.id} variant="outline" onClick={() => void open(table)}>{tr(table.name === "inventory_settings" ? "inventory-settings" : table.name === "inventory_bindings" ? "inventory-bindings" : "inventory-accounting-rules")}</Button>)}</div>
@@ -299,7 +300,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
             {!pool.calculation_id && <p>{tr("inventory-no-valuation", { quantity: pool.adopted_quantity, unit: pool.unit })}</p>}
             <fieldset disabled={locked} className="grid gap-3 md:grid-cols-3" onChangeCapture={() => setMovementDirty(true)}>
               <Field title={tr("inventory-operation")}><select className={selectClass} value={kind} onChange={event => setKind(event.target.value === "cost" ? "cost" : Number(event.target.value) as InventoryEntryKind)}>
-                <option value={InventoryEntryKind.Receipt}>{tr("inventory-receipt")}</option><option value={InventoryEntryKind.Opening}>{tr("inventory-opening")}</option><option value={InventoryEntryKind.Delivery}>{tr("inventory-delivery")}</option><option value={InventoryEntryKind.Scrap}>{tr("inventory-scrap")}</option><option value="cost">{tr("inventory-finalize")}</option>
+                <option value="cost">{tr("inventory-finalize")}</option>
               </select></Field>
               {kind !== "cost" && <Field title={tr("inventory-location")}><select className={selectClass} value={stockTarget?.id ?? ""} onChange={event => setStockTargetId(event.target.value)}>{pool.locations.map(target => <option key={target.id} value={target.id}>{locationLabel(target.location)}</option>)}</select></Field>}
               {kind !== "cost" && <><Field title={tr("inventory-effective")}><TemporalInput kind={precision} value={effective} onChange={setEffective} /></Field><Field title={tr("inventory-sequence")}><Input value={sequence} onChange={event => setSequence(event.target.value)} inputMode="numeric" /></Field></>}
@@ -347,6 +348,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
           <h2 className="font-semibold">{tr("inventory-position")}</h2>
           <div className="grid gap-3 md:grid-cols-3"><Field title={tr("inventory-recorded-calculation")}><Input disabled={busy} value={historicalId} onChange={event => setHistoricalId(event.target.value)} inputMode="numeric" /></Field><Field title={tr("inventory-as-of")}><TemporalInput kind={precision} value={cutoff} onChange={setCutoff} disabled={busy} /></Field><Button disabled={busy} onClick={() => void perform(() => loadPosition(poolId, historicalId, cutoff))}>{tr("inventory-load-history")}</Button></div>
           {position && <>
+            {position.refresh_state !== InventoryRefreshState.Current && <p role="alert">{tr("inventory-result-incomplete")}</p>}
             <p>{tr("inventory-calculation")}: {position.calculation_id || "—"} · {tr("inventory-remaining")}: <Amount value={position.remaining} /></p>
             {position.physical.map(location => <p key={inventoryLocationKey(location.location)}>{locationLabel(location.location)}: {location.quantity} {pool.unit}</p>)}
             <h3 className="font-medium">{tr("inventory-layers")}</h3>
@@ -355,9 +357,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
               <Evidence value={movementById.get(layer.receipt_event_id)?.evidence} onOpen={record => void openSource(record)} compact />
               {layer.incoming_event_id !== layer.receipt_event_id && <><p>{tr("inventory-restored-by")}</p><Evidence value={movementById.get(layer.incoming_event_id)?.evidence} onOpen={record => void openSource(record)} compact /></>}
             </div>)}
-            {!historicalId && !cutoff && <InventoryReturnEditor key={`${pool.id}:${position.calculation_id}`} profile={profile} pool={pool}
-              position={position} accountingEnabled={workspace.accounting_enabled} disabled={locked} onBusy={setLocationBusy}
-              onPreview={value => { setPreview(value); void load(); }} renderTime={(kind, value, change) => <TemporalInput kind={kind} value={value} onChange={change} disabled={locked} />} />}
+            <p>{tr("inventory-correct-in-erp")}</p>
             {!!position.corrections.length && <details className="rounded border p-3"><summary>{tr("inventory-correction-history")}</summary>{position.corrections.map((correction, index) => <div key={`${correction.operation_id}:${correction.event_id}:${index}`} className="py-2">
               <p>#{correction.event_id} · {correction.reason} · {correction.after ? tr("inventory-corrected") : tr("inventory-movement-cancelled")}</p>
               <p>{tr("inventory-before")}: <MovementDetails value={correction.before} locationLabel={locationLabel} /></p>

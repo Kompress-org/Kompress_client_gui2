@@ -142,7 +142,6 @@ pub async fn import_csv(state: State<'_, AppState>, path: String) -> Result<serd
         "rows_imported": rows_imported,
         "inserted_rows": committed.inserted_rows,
         "success": committed.success,
-        "inventory_preview": committed.inventory_preview,
         "import_id": import_id,
     }))
 }

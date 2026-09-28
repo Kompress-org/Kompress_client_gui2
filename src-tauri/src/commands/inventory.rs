@@ -77,3 +77,5 @@ inventory_command!(
     api::PositionRequest,
     api::Position
 );
+
+inventory_command!(inventory_refresh, refresh_inventory, api::WorkspaceRequest, api::Workspace);
