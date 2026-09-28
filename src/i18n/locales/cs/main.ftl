@@ -4394,3 +4394,5 @@ inventory-warning-deleted = Záznam byl odstraněn. Opravte zdroj v ERP a obnovt
 inventory-warning-inaccessible = Záznam není přístupný. Požádejte oprávněného uživatele o prověření a obnovte zásoby.
 inventory-warning-no-record = Není dostupný záznam k otevření. Postupujte podle pokynů výše.
 inventory-warning-unavailable = Záznam není dostupný. Obnovte zásoby a zkontrolujte zdroj v ERP.
+inventory-warning-configuration = Konfigurace zásob
+inventory-warning-configuration-deleted = Záznam konfigurace byl odstraněn. Zkontrolujte konfiguraci zásob a obnovte zásoby.

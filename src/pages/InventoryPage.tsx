@@ -261,11 +261,11 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
     {workspace && <>
       {workspace.refresh_state !== InventoryRefreshState.Current && <p role="status">{tr("inventory-refresh-needed")}</p>}
       {workspace.warnings.map((warning, index) => <div role="alert" key={index} className="rounded-lg border p-4"><p>{warning.problem}</p><p>{warning.correction}</p>{warning.records.map((target, targetIndex) => {
-        const label = tr(target.role === InventoryWarningTargetRole.FailedDocument ? "inventory-warning-failed-document" : target.role === InventoryWarningTargetRole.QuantityRecord ? "inventory-warning-quantity-record" : "inventory-warning-evidence");
+        const label = tr(target.role === InventoryWarningTargetRole.FailedDocument ? "inventory-warning-failed-document" : target.role === InventoryWarningTargetRole.QuantityRecord ? "inventory-warning-quantity-record" : target.role === InventoryWarningTargetRole.Configuration ? "inventory-warning-configuration" : "inventory-warning-evidence");
         const record = target.record;
         return <div key={targetIndex}>{record && target.availability === InventoryWarningTargetAvailability.Available
           ? <Button variant="link" className="h-auto p-0" onClick={() => openSource(record)}>{label}: {record.table.profile_name} / {record.table.name} #{record.row_id}</Button>
-          : <p>{label}: {tr(target.availability === InventoryWarningTargetAvailability.Deleted ? "inventory-warning-deleted" : target.availability === InventoryWarningTargetAvailability.Inaccessible ? "inventory-warning-inaccessible" : target.availability === InventoryWarningTargetAvailability.NoRecord ? "inventory-warning-no-record" : "inventory-warning-unavailable")}</p>}</div>;
+          : <p>{label}: {tr(target.availability === InventoryWarningTargetAvailability.Deleted ? (target.role === InventoryWarningTargetRole.Configuration ? "inventory-warning-configuration-deleted" : "inventory-warning-deleted") : target.availability === InventoryWarningTargetAvailability.Inaccessible ? "inventory-warning-inaccessible" : target.availability === InventoryWarningTargetAvailability.NoRecord ? "inventory-warning-no-record" : "inventory-warning-unavailable")}</p>}</div>;
       })}</div>)}
       <section className="space-y-2 rounded-lg border p-4">
         <h2 className="font-semibold">{tr("inventory-configuration")}</h2>

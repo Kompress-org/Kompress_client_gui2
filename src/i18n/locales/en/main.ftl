@@ -4376,3 +4376,5 @@ inventory-warning-deleted = Record deleted. Correct the source in ERP, then refr
 inventory-warning-inaccessible = Record inaccessible. Ask an authorized user to investigate, then refresh inventory.
 inventory-warning-no-record = No record is available to open. Follow the correction above.
 inventory-warning-unavailable = Record unavailable. Refresh inventory and check the source in ERP.
+inventory-warning-configuration = Inventory configuration
+inventory-warning-configuration-deleted = Configuration record deleted. Review inventory configuration, then refresh inventory.
