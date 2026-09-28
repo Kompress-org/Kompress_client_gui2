@@ -23,7 +23,7 @@ export function newInventoryBinding(): InventoryBinding {
 }
 
 export const inventoryDocumentLabels: Record<Effect, string> = {
-  [Effect.Receipt]: "inventory-receipt", [Effect.Delivery]: "inventory-delivery", [Effect.Scrap]: "inventory-scrap",
+  [Effect.Opening]: "inventory-opening", [Effect.Receipt]: "inventory-receipt", [Effect.Delivery]: "inventory-delivery", [Effect.Scrap]: "inventory-scrap",
   [Effect.CustomerReturn]: "inventory-customer-return", [Effect.SupplierReturn]: "inventory-supplier-return",
   [Effect.Transfer]: "inventory-transfer", [Effect.Dispatch]: "inventory-dispatch", [Effect.Arrival]: "inventory-arrival",
   [Effect.StockCount]: "inventory-count", [Effect.AcquisitionInvoice]: "inventory-purchase-cost-invoice",
@@ -57,7 +57,7 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
   const documentTables = tables.filter(table => table.table.profile_name === profile);
   const source = documentTables.find(table => table.table.id === draft.source_table_id);
   const header = documentTables.find(table => table.table.id === draft.header_table_id);
-  const receipt = draft.effect === Effect.Receipt;
+  const receipt = draft.effect === Effect.Receipt || draft.effect === Effect.Opening;
   const count = draft.effect === Effect.StockCount;
   const original = [Effect.CustomerReturn, Effect.SupplierReturn, Effect.Arrival].includes(draft.effect);
   const transfer = [Effect.Transfer, Effect.Dispatch].includes(draft.effect);
@@ -79,23 +79,24 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
   return <form className="space-y-3 rounded-lg border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={event => { event.preventDefault(); void save(); }}>
     <h3 className="font-semibold">{tr("inventory-document-workflow")}</h3>
     <p className="text-sm text-muted-foreground">{tr("inventory-document-workflow-help")}</p>
+    {draft.effect === Effect.Opening && <p className="text-sm text-muted-foreground">{tr("inventory-opening-document-help")}</p>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={busy} className="grid gap-3 md:grid-cols-2">
       <label className="grid gap-1 text-sm">{tr("inventory-workflow-name")}<Input required maxLength={200} value={draft.name} onChange={event => update({ name: event.target.value })} /></label>
-      <Select title={tr("inventory-operation")} value={String(draft.effect)} required options={[Effect.Receipt, Effect.Delivery, Effect.Scrap, Effect.CustomerReturn, Effect.SupplierReturn, Effect.Transfer, Effect.Dispatch, Effect.Arrival, Effect.StockCount].map(effect => ({ value: String(effect), label: tr(inventoryDocumentLabels[effect]) }))} onChange={value => {
+      <Select title={tr("inventory-operation")} value={String(draft.effect)} required options={[Effect.Opening, Effect.Receipt, Effect.Delivery, Effect.Scrap, Effect.CustomerReturn, Effect.SupplierReturn, Effect.Transfer, Effect.Dispatch, Effect.Arrival, Effect.StockCount].map(effect => ({ value: String(effect), label: tr(inventoryDocumentLabels[effect]) }))} onChange={value => {
         setProvisional(false);
-        update({ effect: Number(value) as Effect, amount_column_id: "", original_column_id: "", destination_column_id: "", provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" });
+        update({ effect: Number(value) as Effect, trigger: Number(value) === Effect.Opening ? Trigger.RowWrite : draft.trigger, amount_column_id: "", original_column_id: "", destination_column_id: "", provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" });
       }} />
       <Select title={tr("inventory-source-table")} value={draft.source_table_id} required options={documentTables.map(table => ({ value: table.table.id, label: table.table.name }))} onChange={source_table_id => {
         const blank = newInventoryBinding();
         setProvisional(false);
-        update({ ...blank, id: draft.id, revision: draft.revision, name: draft.name, effect: draft.effect, enabled: draft.enabled, source_table_id });
+        update({ ...blank, id: draft.id, revision: draft.revision, name: draft.name, effect: draft.effect, trigger: draft.effect === Effect.Opening ? Trigger.RowWrite : blank.trigger, enabled: draft.enabled, source_table_id });
       }} />
       <Select title={tr("inventory-header-table")} value={draft.header_table_id} options={documentTables.filter(table => table.table.id !== draft.source_table_id).map(table => ({ value: table.table.id, label: table.table.name }))} onChange={header_table_id => update({ header_table_id, header_link_column_id: "", date_column_id: "", posting_column_id: "", location_column_id: "", destination_column_id: "", ownership_column_id: "", accounting_date_column_id: "", provisional_column_id: "", estimate_reason_column_id: "", estimate_date_column_id: "" })} />
       {header && mapped("header_link_column_id", "inventory-header-link", fields([source], [Kind.Link], field => field.linked_table_id === header.table.id), true)}
       {mapped("item_column_id", "inventory-item-link", sourceFields([Kind.Link]), true)}
       {mapped("quantity_column_id", count ? "inventory-counted-quantity-field" : "inventory-quantity-field", sourceFields([Kind.Integer, Kind.Decimal]), true)}
-      {mapped("date_column_id", "inventory-business-date-field", allFields([precision === InventoryTimeKind.Date ? Kind.Date : Kind.Instant]), true)}
+      {mapped("date_column_id", draft.effect === Effect.Opening ? "inventory-acquisition-date-field" : "inventory-business-date-field", allFields([precision === InventoryTimeKind.Date ? Kind.Date : Kind.Instant]), true)}
       <Select title={tr("inventory-trigger")} value={String(draft.trigger)} options={[
         { value: String(Trigger.QuantityContribution), label: tr("inventory-trigger-contribution") },
         { value: String(Trigger.RowWrite), label: tr("inventory-trigger-row") },

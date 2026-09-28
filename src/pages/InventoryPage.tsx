@@ -21,7 +21,7 @@ import { formatTemporal } from "@/lib/temporal";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import {
   InventoryRefreshState, InventoryAccountingState, InventoryCorrectionMode, InventoryEntryKind, InventoryFinality, InventoryMovementKind,
-  InventoryOpeningAccounting, InventoryOpeningMode, InventoryOperationKind, InventoryOperationState, InventoryTimeKind, InventoryQuantityType,
+  InventoryOpeningAccounting, InventoryOperationKind, InventoryOperationState, InventoryTimeKind, InventoryQuantityType,
   inventoryMovementLabels,
   type InventoryAmounts, type InventoryCostPortion, type InventoryEntry, type InventoryPoolRequest,
   type InventoryPosition, type InventoryPreview, type InventoryRequest, type InventoryTable, type InventoryTime, type InventoryWorkspace, type InventoryBinding,
@@ -107,7 +107,6 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   const [unit, setUnit] = useState("");
   const [ledger, setLedger] = useState("");
   const [columnTarget, setColumnTarget] = useState<InventoryColumnTarget | null>(null);
-  const [openingMode, setOpeningMode] = useState(InventoryOpeningMode.CreateQuantity);
   const [quantityType, setQuantityType] = useState(InventoryQuantityType.Decimal);
   const [existingQuantity, setExistingQuantity] = useState("0");
   const [adoptionReason, setAdoptionReason] = useState("");
@@ -201,8 +200,8 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   async function createPool() {
     const input: InventoryPoolRequest = {
       column_target: columnTarget,
-      profile_name: profile, request_key: "", item: { table_id: tableId, row_id: rowId }, unit, ledger_name: openingMode === InventoryOpeningMode.CreateQuantity ? "" : ledger,
-      opening_mode: openingMode, existing_quantity: openingMode === InventoryOpeningMode.CreateQuantity ? "0" : existingQuantity, reason: adoptionReason, quantity_type: quantityType,
+      profile_name: profile, request_key: "", item: { table_id: tableId, row_id: rowId }, unit, ledger_name: columnTarget ? "" : ledger,
+      existing_quantity: existingQuantity, reason: adoptionReason, quantity_type: quantityType,
     };
     input.request_key = retryKey(adoptionRequest, input);
     const result = await api.inventoryCreatePool(input);
@@ -286,11 +285,10 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
             <Field title={tr("inventory-unit")}><Input value={unit} onChange={event => setUnit(event.target.value)} /></Field>
             <InventoryQuantityTargetPicker profile={profile} tables={workspace.document_tables} value={columnTarget} onChange={value => { setColumnTarget(value); setAdoptionDirty(true); }} />
             {!columnTarget && <Field title={tr("inventory-quantity-type")}><select className={selectClass} value={quantityType} onChange={event => setQuantityType(Number(event.target.value) as InventoryQuantityType)}><option value={InventoryQuantityType.Decimal}>{tr("inventory-decimal")}</option><option value={InventoryQuantityType.Integer}>{tr("inventory-integer")}</option></select></Field>}
-            {openingMode === InventoryOpeningMode.AttachExisting && !columnTarget && <Field title={tr("inventory-ledger")}><Input value={ledger} onChange={event => setLedger(event.target.value)} /></Field>}
-            <Field title={tr("inventory-opening-mode")}><select className={selectClass} value={openingMode} onChange={event => setOpeningMode(Number(event.target.value) as InventoryOpeningMode)}><option value={InventoryOpeningMode.CreateQuantity}>{tr("inventory-create-quantity")}</option><option value={InventoryOpeningMode.AttachExisting}>{tr("inventory-attach-existing")}</option></select></Field>
-            {openingMode === InventoryOpeningMode.AttachExisting && <Field title={tr("inventory-existing-quantity")}><Input value={existingQuantity} onChange={event => setExistingQuantity(event.target.value)} inputMode="decimal" /></Field>}
+            {!columnTarget && <Field title={tr("inventory-ledger")}><Input value={ledger} onChange={event => setLedger(event.target.value)} /></Field>}
+            <Field title={tr("inventory-existing-quantity")}><Input value={existingQuantity} onChange={event => setExistingQuantity(event.target.value)} inputMode="decimal" /></Field>
             <Field title={tr("inventory-reason")}><Input value={adoptionReason} onChange={event => setAdoptionReason(event.target.value)} /></Field>
-            <Button disabled={!rowId || !tableId || !unit || (columnTarget ? !columnTarget.record.row_id || !columnTarget.column_id : openingMode === InventoryOpeningMode.AttachExisting && !ledger) || !adoptionReason} onClick={() => void perform(createPool)}>{tr("inventory-add-item")}</Button>
+            <Button disabled={!rowId || !tableId || !unit || (columnTarget ? !columnTarget.record.row_id || !columnTarget.column_id : !ledger.trim()) || !adoptionReason} onClick={() => void perform(createPool)}>{tr("inventory-add-item")}</Button>
           </fieldset>
         </details>
         <section className="space-y-3 rounded-lg border p-4">

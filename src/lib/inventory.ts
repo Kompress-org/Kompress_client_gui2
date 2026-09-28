@@ -18,7 +18,7 @@ export type InventoryStockTarget = { id: string; location: InventoryLocation; ta
 export type InventoryLocationRequest = {
   column_target: InventoryColumnTarget | null;
   profile_name: string; request_key: string; pool_id: string; location: { table_id: string; row_id: string };
-  opening_mode: InventoryOpeningMode; ledger_name: string; existing_quantity: string; quantity_type: InventoryQuantityType; reason: string;
+  ledger_name: string; existing_quantity: string; quantity_type: InventoryQuantityType; reason: string;
 };
 export function inventoryLocationKey(location: InventoryLocation): string {
   return `${location.kind}:${location.record?.table_id ?? ""}:${location.record?.row_id ?? ""}:${location.dispatch_event_id}`;
@@ -40,7 +40,7 @@ export type InventoryWorkspace = {
 };
 
 export enum InventoryFieldKind { Text = 1, Integer = 2, Decimal = 3, Money = 4, Date = 5, Instant = 6, Boolean = 7, Link = 8 }
-export enum InventoryDocumentEffect { Receipt = 1, Delivery = 2, Scrap = 3, CustomerReturn = 4, SupplierReturn = 5, Transfer = 6, Dispatch = 7, Arrival = 8, StockCount = 9, AcquisitionInvoice = 10, SalesInvoice = 11, SalesCredit = 12, NoInventoryEffect = 13 }
+export enum InventoryDocumentEffect { Receipt = 1, Delivery = 2, Scrap = 3, CustomerReturn = 4, SupplierReturn = 5, Transfer = 6, Dispatch = 7, Arrival = 8, StockCount = 9, AcquisitionInvoice = 10, SalesInvoice = 11, SalesCredit = 12, NoInventoryEffect = 13, Opening = 14 }
 export enum InventoryDocumentTrigger { PostingFlag = 1, RowWrite = 2, QuantityContribution = 3 }
 export enum InventoryCostBasis { LineTotal = 1, UnitCost = 2 }
 export enum InventoryOwnership { Profile = 1, Flag = 2 }
@@ -100,7 +100,7 @@ export type InventoryRequest = {
 export type InventoryPoolRequest = {
   column_target: InventoryColumnTarget | null;
   profile_name: string; request_key: string; item: { table_id: string; row_id: string }; unit: string;
-  ledger_name: string; opening_mode: InventoryOpeningMode; existing_quantity: string; reason: string;
+  ledger_name: string; existing_quantity: string; reason: string;
   quantity_type: InventoryQuantityType;
 };
 export type InventoryApplied = { operation_id: string; pools: { pool_id: string; calculation_id: string; generation: string }[] };
