@@ -12,7 +12,8 @@ const sourceRoot = resolve(i18nRoot, "..");
 const languages = ["en", "sk", "cs"] as const;
 
 function source(language: typeof languages[number]) {
-  return readFileSync(resolve(root, language, "main.ftl"), "utf8");
+  return readFileSync(resolve(root, language, "main.ftl"), "utf8")
+    + "\n" + readFileSync(resolve(sourceRoot, "features/sales/locales", `${language}.ftl`), "utf8");
 }
 
 function messages(input: string) {

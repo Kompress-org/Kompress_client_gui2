@@ -18,6 +18,7 @@ import { uiText } from "@/lib/uiText";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 
 export function moduleLabel(id: string): string {
+  if (id === "sales") return tr("sales-title");
   if (id === COMPANIES_SK_CZ_MODULE) return tr("modules-companies-sk-cz");
   if (id === COMPANIES_MODULE) return tr("modules-companies");
   if (id === ACCOUNTING_MODULE) return tr("modules-accounting");

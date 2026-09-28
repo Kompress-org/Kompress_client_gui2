@@ -48,3 +48,5 @@ where
 }
 
 pub mod bank_reconciliation;
+
+pub mod sales;

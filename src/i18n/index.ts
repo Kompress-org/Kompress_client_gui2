@@ -4,10 +4,14 @@ import enSource from "./locales/en/main.ftl?raw";
 import skSource from "./locales/sk/main.ftl?raw";
 import csSource from "./locales/cs/main.ftl?raw";
 
+import salesEn from "../features/sales/locales/en.ftl?raw";
+import salesSk from "../features/sales/locales/sk.ftl?raw";
+import salesCs from "../features/sales/locales/cs.ftl?raw";
+
 export type Language = "en" | "sk" | "cs";
 export type TranslationArgs = Record<string, FluentVariable>;
 
-const sources: Record<Language, string> = { en: enSource, sk: skSource, cs: csSource };
+const sources: Record<Language, string> = { en: enSource + "\n" + salesEn, sk: skSource + "\n" + salesSk, cs: csSource + "\n" + salesCs };
 const bundles: Partial<Record<Language, FluentBundle>> = {};
 
 function getBundle(language: Language): FluentBundle {
