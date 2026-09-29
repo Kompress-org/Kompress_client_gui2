@@ -66,6 +66,7 @@ import { RecordSearch, type SearchOpenKind } from "@/components/records/RecordSe
 import { AccountPathInput } from "@/components/records/AccountPathInput";
 import { revaluationChoices } from "@/lib/forms/revaluation";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
+import { SalesRecordTools } from "@/features/sales/SalesRecordTools";
 import { AccountingRecordTools } from "@/components/records/AccountingRecordTools";
 import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
 import { PERIOD_OPEN } from "@/lib/accounting";
@@ -1763,6 +1764,9 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   return (
     <PageLayout>
       {accountingTools}
+      <SalesRecordTools form={form} disabled={busy || editing || dirty || gridDirty || viewingArchived}
+        onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
+        onReload={async () => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }} />
       {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="outline" onClick={() => leaveRecord(-1)}><ArrowLeft />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
       <div className={`sticky top-10 z-20 mx-auto rounded-lg border bg-card px-3 py-1.5 shadow-sm backdrop-blur ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
         <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto">

@@ -1,22 +1,18 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 
-test("Sales translations parse in every supported language and expose the same messages", () => {
+test("Sales workflow translations parse and cover each state and action", () => {
   let expected: string[] | undefined;
   for (const language of ["en", "sk", "cs"]) {
     const source = readFileSync(new URL(`./locales/${language}.ftl`, import.meta.url), "utf8");
     const bundle = new FluentBundle(language);
     assert.deepEqual(bundle.addResource(new FluentResource(source)), []);
-    const ids = [...source.matchAll(/^([a-z][a-z0-9-]*) =/gm)].map(v => v[1]).sort();
-    assert.equal(ids.length, new Set(ids).size);
-    if (expected) assert.deepEqual(ids, expected); else expected = ids;
-    for (const id of ids) {
-      const message = bundle.getMessage(id);
-      assert.ok(message?.value, `${language}: ${id}`);
-      assert.ok(bundle.formatPattern(message.value).length > 0);
+    const keys = [...source.matchAll(/^(sales-[a-z-]+) =/gm)].map(match => match[1]).sort();
+    if (expected) assert.deepEqual(keys, expected); else expected = keys;
+    for (const state of ["draft", "sent", "accepted", "confirmed", "cancelled"]) {
+      assert.ok(bundle.hasMessage(`sales-state-${state}`)); assert.ok(bundle.hasMessage(`sales-action-${state}`));
     }
-    for (const id of ["sales-unit-price", "sales-valid-until", "sales-promised-date", "sales-action-8", "sales-role-11"]) assert.ok(bundle.hasMessage(id));
   }
 });

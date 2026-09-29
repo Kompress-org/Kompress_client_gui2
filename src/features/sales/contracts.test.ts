@@ -1,37 +1,24 @@
-import test from "node:test";
 import assert from "node:assert/strict";
-import { attention, newQuote, parseSale, parseWorkspace, subtract, SaleKind, SaleState } from "./contracts.ts";
+import test from "node:test";
+import { parseBinding, parseSetup, transitions, DocumentKind } from "./contracts.ts";
+import { parseBlueprintDraft } from "../../lib/blueprintDraft.ts";
 
-test("quantity differences preserve precision beyond JavaScript numbers", () => {
-  assert.equal(subtract("9007199254740993.000000000000000001", "9007199254740993"), "0.000000000000000001");
-  assert.equal(subtract("10.00", "0"), "10");
-  assert.equal(subtract("0", "0.01"), "-0.01");
-  assert.throws(() => subtract("1e4", "0"));
+test("terminal documents cannot reopen and quote/order transitions stay distinct", () => {
+  assert.deepEqual(transitions(DocumentKind.Quote, "sent"), ["draft", "accepted", "cancelled"]);
+  assert.deepEqual(transitions(DocumentKind.Order, "confirmed"), ["cancelled"]);
+  for (const state of ["accepted", "cancelled", "Sent", "unknown"]) assert.deepEqual(transitions(DocumentKind.Quote, state), []);
+  assert.deepEqual(transitions(DocumentKind.Order, "sent"), []);
 });
-test("wire contract rejects unknown states, numeric money and noncanonical dates", () => {
-  const quote = newQuote("2026-09-28", "EUR");
-  quote.id = "q:9007199254740993"; quote.revision = "1";
-  assert.equal(parseSale(quote).id, "q:9007199254740993");
-  assert.throws(() => parseSale({ ...quote, state: 99 }));
-  assert.throws(() => parseSale({ ...quote, total: 1.2 }));
-  assert.throws(() => parseSale({ ...quote, date: "28-09-2026" }));
-  assert.throws(() => parseSale({ ...quote, date: "2026-02-30" }));
-  assert.throws(() => parseWorkspace({ sales: [quote], settings: null, tables: [], enabled_modules: [], next_after_id: "", today: "yesterday" }));
+test("bindings retain exact column identities and reject ambiguous roles", () => {
+  const binding = { table_id: "9007199254740993", state_column_id: "21", kind: 1, line_link_column_ids: ["50"], revision: "1" };
+  assert.deepEqual(parseBinding(binding), binding);
+  for (const invalid of [{ ...binding, kind: 0 }, { ...binding, table_id: 9007199254740993 }, { ...binding, line_link_column_ids: ["50", "50"] }]) assert.throws(() => parseBinding(invalid));
+  assert.throws(() => parseSetup({ enabled: true, bindings: [], tables: [{ id: "1", name: "quotes", columns: [{ id: "2", name: "state", field_type: "text", linked_table_id: 1 }] }] }));
 });
-test("attention identifies unbilled deliveries and overdue partial orders", () => {
-  const order = newQuote("2026-09-28", "EUR"); order.kind = SaleKind.Order; order.state = SaleState.Confirmed;
-  order.lines[0].quantity = "10";
-  order.progress = [{ line_id: order.lines[0].id, delivered: "6", invoiced: "4", state: 1 }];
-  assert.equal(attention(order, "2026-09-28"), true);
-  order.progress[0].invoiced = "6";
-  assert.equal(attention(order, "2026-09-28"), false);
-  order.promised_date = "2026-09-27";
-  assert.equal(attention(order, "2026-09-28"), true);
-  order.state = SaleState.Cancelled;
-  assert.equal(attention(order, "2026-09-28"), false);
-});
-test("unavailable progress is never shown as an all-clear order", () => {
-  const order = newQuote("2026-09-28", "EUR"); order.kind = SaleKind.Order; order.state = SaleState.Confirmed;
-  order.progress = [{ line_id: order.lines[0].id, delivered: "0", invoiced: "0", state: 2 }];
-  assert.equal(attention(order, "2026-09-28"), true);
+test("existing and Sales blueprints retain all profile configuration", () => {
+  const original = { format: "komp-ac-profile-blueprint", version: 3, modules: ["sales"], module_tables: [], reports: [], tables: [],
+    profile: { sales_bindings: [{ table: "Quotes", state_column: "Approval", kind: "Quote", lines: [{ table: "Items", parent_column: "Quote" }] }] } };
+  assert.deepEqual(parseBlueprintDraft(JSON.stringify(original)), original);
+  const legacy = { ...original, modules: [], profile: {} };
+  assert.deepEqual(parseBlueprintDraft(JSON.stringify(legacy)), legacy);
 });
