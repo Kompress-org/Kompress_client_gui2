@@ -9,7 +9,7 @@ import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { type Setup, type SaleState, transitions } from "./contracts";
+import { type Setup, type SaleState, transitions, businessSetupIssues } from "./contracts";
 
 export function SalesRecordTools({ form, disabled, onBusyChange, onReload }: {
   form: FormStateShape; disabled: boolean; onBusyChange: (busy: boolean) => void; onReload: () => Promise<void>;
@@ -39,7 +39,8 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
   const stateColumn = table?.columns.find(column => column.id === binding?.state_column_id);
   const stateIndex = form.fields.findIndex(field => field.dataKey === stateColumn?.name);
   const state = stateIndex >= 0 ? form.baselineValues[stateIndex] : "";
-  const allowed = binding ? transitions(binding.kind, state) : [];
+  const setupIssues = binding && table ? businessSetupIssues(binding, table) : [];
+  const allowed = binding && !setupIssues.length ? transitions(binding.kind, state) : [];
   const stale = committedRevision === form.rowRevision;
   async function review(next: SaleState) {
     if (disabled || stale || running.current) return;
@@ -69,6 +70,7 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
         <Button key={next} variant="outline" size="sm" disabled={disabled || busy || stale} onClick={() => void review(next)}>{tr(`sales-action-${next}`)}</Button>)}
     </div>
     <p className="text-sm text-muted-foreground">{tr("sales-record-help")}</p>
+    {setupIssues.length > 0 && <ErrorAlert>{tr("sales-setup-incomplete")} {tr("sales-contact-admin")}</ErrorAlert>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <Dialog open={!!action} onOpenChange={open => { if (!open && !busy) setAction(null); }}><DialogContent>
       <DialogHeader><DialogTitle>{action && tr(`sales-action-${action.state}`)}</DialogTitle><DialogDescription>{tr("sales-confirm-transition")}{!!action?.affectedProfiles.length && <> {tr("sales-affected-profiles")}: {action.affectedProfiles.join(", ")}</>}</DialogDescription></DialogHeader>
