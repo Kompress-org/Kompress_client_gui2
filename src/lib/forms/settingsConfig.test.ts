@@ -35,6 +35,11 @@ test("uses the runtime endpoint and ignores alternate renderer response keys", (
   assert.equal(settings.gpu, DEFAULT_SETTINGS.gpu);
 });
 
+test("preserves Hungarian when loading saved settings", () => {
+  const settings = settingsDraftFromResponse({ i18n: { language: "hu" } }, "");
+  assert.equal(settings.language, "hu");
+});
+
 test("ignores malformed response values instead of parsing raw TOML", () => {
   const settings = settingsDraftFromResponse({
     raw: 'theme = "wrong"\nfont_size = 99',

@@ -9,7 +9,7 @@ import ts from "typescript";
 const i18nRoot = dirname(fileURLToPath(import.meta.url));
 const root = resolve(i18nRoot, "locales");
 const sourceRoot = resolve(i18nRoot, "..");
-const languages = ["en", "sk", "cs"] as const;
+const languages = ["en", "sk", "cs", "hu"] as const;
 
 function source(language: typeof languages[number]) {
   return readFileSync(resolve(root, language, "main.ftl"), "utf8")
@@ -20,7 +20,7 @@ function messages(input: string) {
   const result = new Map<string, string>();
   let key = "";
   for (const line of input.split(/\r?\n/)) {
-    const match = /^([a-z][a-z0-9-]*)\s*=\s*(.*)$/.exec(line);
+    const match = /^([a-z][a-z0-9_-]*)\s*=\s*(.*)$/.exec(line);
     if (match) {
       key = match[1];
       result.set(key, match[2]);
@@ -46,7 +46,7 @@ function sourceFiles(directory: string): string[] {
 }
 
 function messageIds(input: string): string[] {
-  return [...input.matchAll(/^([a-z][a-z0-9-]*)\s*=/gm)].map((match) => match[1]);
+  return [...input.matchAll(/^([a-z][a-z0-9_-]*)\s*=/gm)].map((match) => match[1]);
 }
 
 test("every Fluent locale has the same messages and variables", () => {
@@ -68,7 +68,7 @@ test("the untranslated catalogue backlog does not grow", () => {
   // translation passes; adding English-only UI copy must not silently grow it.
   const ceilings = { sk: 106, cs: 109 } as const;
   for (const language of ["sk", "cs"] as const) {
-    const copied = [...catalogues.en].filter(([key, value]) => value.trim() !== "" && catalogues[language].get(key) === value);
+    const copied = [...catalogues.en].filter(([key, value]) => key !== "gui-magyar" && value.trim() !== "" && catalogues[language].get(key) === value);
     assert.ok(
       copied.length <= ceilings[language],
       `${language} has ${copied.length} English-copy messages (maximum ${ceilings[language]}): ${copied.slice(0, 10).map(([key]) => key).join(", ")}`,
@@ -83,7 +83,32 @@ test("catalogues parse and do not contain duplicate message IDs", () => {
     assert.equal(new Set(ids).size, ids.length, `${language} contains duplicate Fluent message IDs`);
     const bundle = new FluentBundle(language, { useIsolating: false });
     assert.deepEqual(bundle.addResource(new FluentResource(input)), [], `${language} contains invalid Fluent syntax`);
+    for (const id of ids) assert.ok(bundle.hasMessage(id), `${language}.${id} was not parsed`);
   }
+});
+
+test("Hungarian messages format counts, accounting labels, and calendar months", () => {
+  const bundle = new FluentBundle("hu", { useIsolating: false });
+  assert.deepEqual(bundle.addResource(new FluentResource(source("hu"))), []);
+  const format = (key: string, args?: Record<string, string | number>) => {
+    const message = bundle.getMessage(key);
+    assert.ok(message?.value, key);
+    const errors: Error[] = [];
+    const value = bundle.formatPattern(message.value, args, errors);
+    assert.deepEqual(errors, [], key);
+    return value;
+  };
+  for (const count of [0, 1, 2, 12]) {
+    assert.equal(format("admin-table-count", { count }), `${count} tábla`);
+    assert.equal(format("steel-diagnostic-summary", { errors: count, warnings: count }), `${count} hiba, ${count} figyelmeztetés.`);
+  }
+  assert.equal(format("gui-debit"), "Tartozik");
+  assert.equal(format("gui-credit"), "Követel");
+  const months = format("date-picker-months").split(",");
+  assert.equal(months.length, 12);
+  assert.equal(months[0], "január");
+  assert.equal(months[11], "december");
+  assert.equal(format("sales-state-accepted"), "Elfogadva");
 });
 
 test("every statically referenced translation key exists", () => {

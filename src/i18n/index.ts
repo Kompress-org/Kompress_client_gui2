@@ -3,15 +3,17 @@ import { useCallback, useSyncExternalStore } from "react";
 import enSource from "./locales/en/main.ftl?raw";
 import skSource from "./locales/sk/main.ftl?raw";
 import csSource from "./locales/cs/main.ftl?raw";
+import huSource from "./locales/hu/main.ftl?raw";
 
 import salesEn from "../features/sales/locales/en.ftl?raw";
 import salesSk from "../features/sales/locales/sk.ftl?raw";
 import salesCs from "../features/sales/locales/cs.ftl?raw";
+import salesHu from "../features/sales/locales/hu.ftl?raw";
 
-export type Language = "en" | "sk" | "cs";
+export type Language = "en" | "sk" | "cs" | "hu";
 export type TranslationArgs = Record<string, FluentVariable>;
 
-const sources: Record<Language, string> = { en: enSource + "\n" + salesEn, sk: skSource + "\n" + salesSk, cs: csSource + "\n" + salesCs };
+const sources: Record<Language, string> = { en: enSource + "\n" + salesEn, sk: skSource + "\n" + salesSk, cs: csSource + "\n" + salesCs, hu: huSource + "\n" + salesHu };
 const bundles: Partial<Record<Language, FluentBundle>> = {};
 
 function getBundle(language: Language): FluentBundle {
@@ -28,7 +30,7 @@ let current: Language = "en";
 const listeners = new Set<() => void>();
 
 export function isLanguage(value: unknown): value is Language {
-  return value === "en" || value === "sk" || value === "cs";
+  return value === "en" || value === "sk" || value === "cs" || value === "hu";
 }
 
 export function setLanguage(language: unknown) {
@@ -210,20 +212,20 @@ function translateRawError(message: string): string | null {
   if (importStage) return translate("error-import-stage", { table: importStage[1], detail: importStage[2] ?? "" });
   const partialRole = /^Role '(.+)' was created, but granting (.+) on (.+) failed: (.+)$/.exec(message);
   if (partialRole) return translate("error-role-grant-partial", { role: partialRole[1], action: partialRole[2], object: partialRole[3], detail: partialRole[4] });
-  const configSetting = /^Invalid config setting '(.+)': expected (a string|an integer|an integer from 10 to 24|true or false|en, sk, or cs)\.$/.exec(message);
+  const configSetting = /^Invalid config setting '(.+)': expected (a string|an integer|an integer from 10 to 24|true or false|en, sk, cs, or hu)\.$/.exec(message);
   if (configSetting) {
     const expectationKeys: Record<string, string> = {
       "a string": "error-setting-string",
       "an integer": "error-setting-integer",
       "an integer from 10 to 24": "error-setting-font-size",
       "true or false": "error-setting-boolean",
-      "en, sk, or cs": "error-setting-language",
+      "en, sk, cs, or hu": "error-setting-language",
     };
     return translate(expectationKeys[configSetting[2]], { path: configSetting[1] });
   }
   const invalidConfigSetting = /^Invalid config setting '(.+)': (.+)\.$/.exec(message);
   if (invalidConfigSetting) return translate("error-setting-detail-invalid", { path: invalidConfigSetting[1], detail: invalidConfigSetting[2] });
-  const settingsPatch = /^Invalid settings patch '(.+)': expected (a string|a non-empty string|an integer from 10 to 24|true or false|en, sk, or cs|a valid HTTP or HTTPS endpoint)\.$/.exec(message);
+  const settingsPatch = /^Invalid settings patch '(.+)': expected (a string|a non-empty string|an integer from 10 to 24|true or false|en, sk, cs, or hu|a valid HTTP or HTTPS endpoint)\.$/.exec(message);
   if (settingsPatch) return translate("error-settings-value-invalid", { path: settingsPatch[1] });
   const unsupportedSetting = /^Unsupported settings key '(.+)'\.$/.exec(message);
   if (unsupportedSetting) return translate("error-settings-key-unsupported", { path: unsupportedSetting[1] });

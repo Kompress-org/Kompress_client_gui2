@@ -1,4 +1,4 @@
-export type SettingsLanguage = "en" | "sk" | "cs";
+export type SettingsLanguage = "en" | "sk" | "cs" | "hu";
 
 export type SettingsDraft = {
   theme: string;
@@ -76,7 +76,7 @@ function booleanValue(value: unknown, fallback: boolean): boolean {
 }
 
 function languageValue(value: unknown, fallback: SettingsLanguage): SettingsLanguage {
-  return value === "en" || value === "sk" || value === "cs" ? value : fallback;
+  return value === "en" || value === "sk" || value === "cs" || value === "hu" ? value : fallback;
 }
 
 export function settingsDraftFromResponse(response: unknown, runtimeEndpoint: string): SettingsDraft {

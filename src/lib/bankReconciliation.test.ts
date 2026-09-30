@@ -52,7 +52,7 @@ test("bank screen translations exist in all supported languages", () => {
   keys.add("bank-flow-4");
   for (const value of [1, 2, 3, 4, 5]) keys.add(`bank-evidence-${value}`);
   for (const value of [1, 2, 3, 4]) keys.add(`bank-state-${value}`);
-  for (const lang of ["en", "sk", "cs"]) {
+  for (const lang of ["en", "sk", "cs", "hu"]) {
     const bundle = new FluentBundle(lang);
     const resource = new FluentResource(readFileSync(new URL(`../i18n/locales/${lang}/main.ftl`, import.meta.url), "utf8"));
     bundle.addResource(resource);

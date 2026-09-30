@@ -126,7 +126,7 @@ test("financial report and saved-history dates respect display order without cha
 test("the financial workflow has complete, valid translations in every supported language", () => {
   const files = ["../components/accounting/FinancialReports.tsx", "../components/accounting/FinancialReportTables.tsx"].map((path) => readFileSync(new URL(path, import.meta.url), "utf8"));
   const keys = new Set(files.flatMap((source) => [...source.matchAll(/"(financial-[a-z-]+)"/g)].map((match) => match[1])).filter((key) => !["financial-account-filter", "financial-basis"].includes(key)));
-  for (const language of ["en", "sk", "cs"]) {
+  for (const language of ["en", "sk", "cs", "hu"]) {
     const content = readFileSync(new URL(`../i18n/locales/${language}/main.ftl`, import.meta.url), "utf8");
     const messages = content.split("\n").filter((line) => line.startsWith("financial-")).join("\n");
     const bundle = new FluentBundle(language);

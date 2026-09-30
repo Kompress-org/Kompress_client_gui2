@@ -5,7 +5,7 @@ import { FluentBundle, FluentResource } from "@fluent/bundle";
 
 test("Sales workflow translations parse and cover each state and action", () => {
   let expected: string[] | undefined;
-  for (const language of ["en", "sk", "cs"]) {
+  for (const language of ["en", "sk", "cs", "hu"]) {
     const source = readFileSync(new URL(`./locales/${language}.ftl`, import.meta.url), "utf8");
     const bundle = new FluentBundle(language);
     assert.deepEqual(bundle.addResource(new FluentResource(source)), []);

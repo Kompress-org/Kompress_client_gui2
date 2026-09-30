@@ -157,8 +157,8 @@ fn read_boolean(doc: &DocumentMut, candidates: &[(&str, &str)], fallback: bool) 
 }
 
 fn validate_language(value: String, path: &str) -> Result<String, String> {
-  if matches!(value.as_str(), "en" | "sk" | "cs") { Ok(value) }
-  else { Err(format!("Invalid config setting '{path}': expected en, sk, or cs.")) }
+  if matches!(value.as_str(), "en" | "sk" | "cs" | "hu") { Ok(value) }
+  else { Err(format!("Invalid config setting '{path}': expected en, sk, cs, or hu.")) }
 }
 
 fn validate_endpoint(value: &str) -> Result<String, String> {
@@ -258,8 +258,8 @@ fn validate_settings_patch(patch: &Value) -> Result<Vec<(String, String, Item)>,
       "i18n.language" => {
         let item = validate_patch_string(key, value)?;
         let language = value.as_str().unwrap_or_default();
-        if !matches!(language, "en" | "sk" | "cs") {
-          return Err(format!("Invalid settings patch '{key}': expected en, sk, or cs."));
+        if !matches!(language, "en" | "sk" | "cs" | "hu") {
+          return Err(format!("Invalid settings patch '{key}': expected en, sk, cs, or hu."));
         }
         item
       }
@@ -409,6 +409,16 @@ mod tests {
   use super::{apply_settings_patch, defaults, settings_from_document};
   use serde_json::json;
   use toml_edit::DocumentMut;
+
+  #[test]
+  fn hungarian_language_survives_settings_save_and_reload() {
+    let mut doc = DocumentMut::new();
+    apply_settings_patch(&mut doc, &json!({"i18n.language": "hu"})).unwrap();
+    let reloaded: DocumentMut = doc.to_string().parse().unwrap();
+    let settings = settings_from_document(&reloaded, "config").unwrap();
+    assert_eq!(settings.i18n.language, "hu");
+    assert_eq!(serde_json::to_value(&settings).unwrap()["i18n"]["language"], "hu");
+  }
 
   #[test]
   fn date_order_is_typed_and_invalid_configuration_is_rejected() {

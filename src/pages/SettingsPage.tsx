@@ -705,6 +705,7 @@ export default function SettingsPage() {
                   <SelectItem value="en">{tr("gui-english")}</SelectItem>
                   <SelectItem value="sk">{tr("gui-slovencina")}</SelectItem>
                   <SelectItem value="cs">{tr("gui-cestina")}</SelectItem>
+                  <SelectItem value="hu">{tr("gui-magyar")}</SelectItem>
                 </SelectContent>
               </Select>
             </CardContent>

@@ -4,7 +4,7 @@ import { useTranslation } from "@/i18n";
 import { formatTemporal, getDateOrder, isCanonicalDate, subscribeDateOrder } from "@/lib/temporal";
 import { calendarDate, calendarValue } from "@/lib/temporalCalendar";
 import { Calendar } from "@/components/ui/calendar";
-import { cs, enUS, sk } from "react-day-picker/locale";
+import { cs, enUS, hu, sk } from "react-day-picker/locale";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ export function DatePicker({ id, label, value, onValueChange, min, max, disabled
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(today);
   const months = t("date-picker-months").split(",");
-  const locale = language === "cs" ? cs : language === "sk" ? sk : enUS;
+  const locale = language === "cs" ? cs : language === "sk" ? sk : language === "hu" ? hu : enUS;
   const choose = (date: string) => { onValueChange(date); setOpen(false); };
   return <div className="relative">
     <Input id={id} type="date" value={value} min={min} max={max} disabled={disabled}
