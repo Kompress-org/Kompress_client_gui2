@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "@/i18n";
 import * as React from "react"
 import { ChevronRight } from "lucide-react"
 import { Slot } from "radix-ui"
@@ -5,7 +6,7 @@ import { Slot } from "radix-ui"
 import { cn } from "@/lib/utils"
 
 function Breadcrumb({ ...props }: React.ComponentProps<"nav">) {
-  return <nav aria-label="breadcrumb" data-slot="breadcrumb" {...props} />
+  return <nav aria-label={uiMessage("ui-message-d6dc6b5ebe19")} data-slot="breadcrumb" {...props} />
 }
 
 function BreadcrumbList({ className, ...props }: React.ComponentProps<"ol">) {

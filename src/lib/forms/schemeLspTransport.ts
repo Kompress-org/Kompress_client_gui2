@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Transport } from "@codemirror/lsp-client";
+import { translateError } from "@/i18n";
 
 type LspEvent = { kind: "message" | "closed"; value: string };
 
@@ -20,7 +21,7 @@ export async function connectSchemeLsp(onError: (message: string) => void): Prom
   events.onmessage = (event) => {
     if (closed) return;
     if (event.kind === "closed") {
-      onError(event.value);
+      onError(translateError(event.value));
       close();
     } else if (!handlers.size) {
       buffered.push(event.value);
@@ -36,7 +37,7 @@ export async function connectSchemeLsp(onError: (message: string) => void): Prom
       pending = pending.then(async () => {
         if (!closed) await invoke("send_scheme_lsp", { sessionId: session, message });
       }).catch((cause) => {
-        if (!closed) onError(String(cause));
+        if (!closed) onError(translateError(cause));
         close();
       });
     },

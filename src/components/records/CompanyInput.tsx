@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { Input } from "@/components/ui/input";
@@ -138,7 +139,7 @@ export function CompanyInput({ profile, directory, active, query, selectedDispla
     <div role="status" className="text-xs text-muted-foreground">{busy ? tr("msg-searching") : message || (query && !suggestions.length ? tr("msg-no-results-2") : "")}</div>
     <Button type="button" variant="outline" size="sm" disabled={blocked || verifying} onClick={onCreate}>{tr("companies-create-manual")}</Button>
     <p className="text-xs text-muted-foreground">{directory === CompanyDirectory.SkCz
-      ? <>Slovak RPO · <a className="underline" href="https://rpo.minv.sk/" target="_blank" rel="noreferrer">rpo.minv.sk</a> · CC BY 4.0 · Czech ARES · <a className="underline" href="https://ares.gov.cz/" target="_blank" rel="noreferrer">ares.gov.cz</a></>
+      ? <>{uiMessage("ui-message-830ed8e29e6b")} <a className="underline" href="https://rpo.minv.sk/" target="_blank" rel="noreferrer">rpo.minv.sk</a>  {uiMessage("ui-message-8f63d35f56fa")} <a className="underline" href="https://ares.gov.cz/" target="_blank" rel="noreferrer">ares.gov.cz</a></>
       : <>GLEIF · <a className="underline" href="https://www.gleif.org/" target="_blank" rel="noreferrer">gleif.org</a> · CC0 · {tr("companies-lei-coverage")}</>}</p>
   </div>;
 }

@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "@/i18n";
 import { SecurityPolicyPanel } from "@/features/two_factor/SecurityPolicyPanel";
 import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
 import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
@@ -768,7 +769,7 @@ export default function SettingsPage() {
                   )}
                   {pwOk && (<FeedbackAlert tone="success">{pwOk}</FeedbackAlert>
                   )}
-                  <p className="text-sm">Your sensitive-action rules apply. Verify the required methods in My security rules; enter your current password here only if you need to verify it.</p>
+                  <p className="text-sm">{uiMessage("ui-message-fd84ee69c266")}</p>
                   <form onSubmit={submitPassword} className="space-y-3">
                     <div className="space-y-2">
                       <Label htmlFor="settings-current-password">{t("field-current-password")}</Label>

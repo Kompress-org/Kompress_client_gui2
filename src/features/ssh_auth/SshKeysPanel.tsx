@@ -1,3 +1,5 @@
+import { useTranslation as useUiLanguage } from "@/i18n";
+import { translate as uiMessage } from "@/i18n";
 import { useRef, useState } from "react";
 import { authRecoveryEvent } from "@/api/tauri";
 import { requestConfirm } from "@/lib/confirmService";
@@ -11,6 +13,7 @@ import { sshAuth, type RegisteredKey } from "./api";
 import { AgentSelector, type KeySelection } from "./AgentSelector";
 
 export function SshKeysPanel() {
+  useUiLanguage();
   const [selection, setSelection] = useState<KeySelection>({ fingerprint: "", agent: { socket: null } });
   const [label, setLabel] = useState("");
   const [password, setPassword] = useState("");
@@ -28,32 +31,32 @@ export function SshKeysPanel() {
   }
   async function refresh() { setKeys(await sshAuth.list()); setLoaded(true); }
   return <Card>
-    <CardHeader><CardTitle>SSH-agent sign-in (optional)</CardTitle></CardHeader>
+    <CardHeader><CardTitle>{uiMessage("ui-message-947defa08ef0")}</CardTitle></CardHeader>
     <CardContent className="space-y-4">
-      <p>Your agent keeps the private key. Register a public key here to use it for future sign-ins.</p>
+      <p>{uiMessage("ui-message-dc252c4395ab")}</p>
       {error && <p role="alert" className="text-destructive">{error}</p>}
       {message && <p role="status">{message}</p>}
-      <Label htmlFor="ssh-current-password">Current password (if needed by your sensitive-action rules)</Label>
+      <Label htmlFor="ssh-current-password">{uiMessage("ui-message-e478801c31ae")}</Label>
       <Input id="ssh-current-password" type="password" autoComplete="current-password" value={password} disabled={busy} onChange={(e) => setPassword(e.target.value)} />
       <AgentSelector id="ssh-register" value={selection} onChange={setSelection} disabled={busy} />
-      <Label htmlFor="ssh-key-label">Key label</Label>
+      <Label htmlFor="ssh-key-label">{uiMessage("ui-message-bcb8ed085533")}</Label>
       <Input id="ssh-key-label" maxLength={120} value={label} disabled={busy} onChange={(e) => setLabel(e.target.value)} />
       <Button disabled={busy || !selection.fingerprint || !label.trim()} onClick={() => void run(async () => {
         await sshAuth.register(selection.fingerprint, selection.agent, label.trim(), password);
-        setLabel(""); setMessage("SSH key registered. You can now use it to sign in.");
+        setLabel(""); setMessage(uiMessage("security-ssh-registered"));
         await refresh();
-      })}>Register key for my account</Button>
+      })}>{uiMessage("ui-message-f9364a4d10e7")}</Button>
       <div className="space-y-2 border-t pt-4">
-        <Button variant="outline" disabled={busy} onClick={() => void run(refresh)}>Show registered keys</Button>
-        {loaded && !keys.length && <p>No registered keys.</p>}
+        <Button variant="outline" disabled={busy} onClick={() => void run(refresh)}>{uiMessage("ui-message-e4dd1bc3a725")}</Button>
+        {loaded && !keys.length && <p>{uiMessage("ui-message-e56bc5a16678")}</p>}
         {keys.map((key) => <div key={key.id} className="space-y-2 rounded border p-3">
           <p>{key.label}</p><p className="break-all font-mono text-sm">{key.fingerprint}</p>
           <Button variant="destructive" disabled={busy} onClick={() => void run(async () => {
             if (!await requestConfirm({
-              title: `Remove ${key.label}?`,
-              description: "This key will no longer work for sign-in. Sessions using it will be signed out, including this session if you used this key.",
-              confirmLabel: "Remove key and sign out sessions",
-              cancelLabel: "Cancel",
+              title: uiMessage("connection-remove", { name: key.label }),
+              description: uiMessage("ui-message-6db768442bdd"),
+              confirmLabel: uiMessage("ui-message-c9dca526dbd2"),
+              cancelLabel: uiMessage("bank-cancel"),
               destructive: true,
             })) return;
             const ended = await sshAuth.remove(key.id, password);
@@ -62,8 +65,8 @@ export function SshKeysPanel() {
               window.dispatchEvent(new CustomEvent(authRecoveryEvent, { detail: { reason: "unauthenticated", session: null } }));
               return;
             }
-            await refresh(); setMessage("Key removed and its sessions revoked.");
-          })}>Remove key and revoke its sessions</Button>
+            await refresh(); setMessage(uiMessage("ui-message-7b71d6f0a374"));
+          })}>{uiMessage("ui-message-54f1c76120e0")}</Button>
         </div>)}
       </div>
     </CardContent>

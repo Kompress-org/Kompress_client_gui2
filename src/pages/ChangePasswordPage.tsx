@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "@/i18n";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useState } from "react";
@@ -47,7 +48,7 @@ export default function ChangePasswordPage() {
             <div className="space-y-2">
               <Label>{tr("field-current-password")}</Label>
               <Input type="password" value={current} onChange={(e)=>setCurrent(e.target.value)} />
-              <p className="text-sm text-muted-foreground">Your sensitive-action rules apply. Verify the required methods in My security rules. Leave this empty if your password is not needed or is already verified.</p>
+              <p className="text-sm text-muted-foreground">{uiMessage("ui-message-34fc3d190e69")}</p>
             </div>
             <div className="space-y-2">
               <Label>{tr("field-new-password")}</Label>

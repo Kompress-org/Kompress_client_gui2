@@ -4,16 +4,39 @@ import enSource from "./locales/en/main.ftl?raw";
 import skSource from "./locales/sk/main.ftl?raw";
 import csSource from "./locales/cs/main.ftl?raw";
 import huSource from "./locales/hu/main.ftl?raw";
+import messagesEn from "./locales/en/messages.ftl?raw";
+import messagesSk from "./locales/sk/messages.ftl?raw";
+import messagesCs from "./locales/cs/messages.ftl?raw";
+import messagesHu from "./locales/hu/messages.ftl?raw";
 
 import salesEn from "../features/sales/locales/en.ftl?raw";
 import salesSk from "../features/sales/locales/sk.ftl?raw";
 import salesCs from "../features/sales/locales/cs.ftl?raw";
 import salesHu from "../features/sales/locales/hu.ftl?raw";
+import serverEn from "../../../server/locales/en/main.ftl?raw";
+import serverSk from "../../../server/locales/sk/main.ftl?raw";
+import serverCs from "../../../server/locales/cs/main.ftl?raw";
+import serverHu from "../../../server/locales/hu/main.ftl?raw";
 
 export type Language = "en" | "sk" | "cs" | "hu";
 export type TranslationArgs = Record<string, FluentVariable>;
 
-const sources: Record<Language, string> = { en: enSource + "\n" + salesEn, sk: skSource + "\n" + salesSk, cs: csSource + "\n" + salesCs, hu: huSource + "\n" + salesHu };
+const sources: Record<Language, string> = { en: enSource + "\n" + salesEn + "\n" + serverEn + "\n" + messagesEn, sk: skSource + "\n" + salesSk + "\n" + serverSk + "\n" + messagesSk, cs: csSource + "\n" + salesCs + "\n" + serverCs + "\n" + messagesCs, hu: huSource + "\n" + salesHu + "\n" + serverHu + "\n" + messagesHu };
+const serverMessageKeys = new Map(new FluentResource(enSource + "\n" + messagesEn + "\n" + serverEn).body.flatMap((message) =>
+  typeof message.value === "string" ? [[message.value, message.id] as const] : []));
+const serverMessagePatterns = new FluentResource(serverEn).body.flatMap((message) => {
+  if (!Array.isArray(message.value)) return [];
+  const variables: string[] = [];
+  let pattern = "^";
+  for (const part of message.value) {
+    if (typeof part === "string") pattern += part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    else if (part.type === "var") {
+      variables.push(part.name);
+      pattern += "([\\s\\S]*?)";
+    } else return [];
+  }
+  return [{ key: message.id, variables, pattern: new RegExp(pattern + "$") }];
+});
 const bundles: Partial<Record<Language, FluentBundle>> = {};
 
 function getBundle(language: Language): FluentBundle {
@@ -165,8 +188,10 @@ const grpcCodeKeys: Record<number, string> = {
 };
 
 function translateRawError(message: string): string | null {
-  const key = rawErrorKeys[message];
+  const key = serverMessageKeys.get(message) ?? rawErrorKeys[message];
   if (key) return translate(key);
+  const systemMessage = translateSystemMessage(message);
+  if (systemMessage !== message) return systemMessage;
   const recordId = /^Invalid record ID: (.+)$/.exec(message);
   if (recordId) return translate("error-record-id-invalid", { value: recordId[1] });
   const position = /^Invalid record position: (.+)$/.exec(message);
@@ -248,11 +273,29 @@ function translateRawError(message: string): string | null {
   if (/^(?:missing field|invalid type|unknown variant|unknown field|expected )/i.test(message)) return translate("error-invalid-server-data");
   const grpcStatus = /status: ([A-Za-z]+), message:/.exec(message);
   if (grpcStatus && current !== "en") {
-    return translate(grpcStatusKeys[grpcStatus[1]] ?? "error-server-unknown-status");
+    const summary = translate(grpcStatusKeys[grpcStatus[1]] ?? "error-server-unknown-status");
+    const quoted = /message: ("(?:\\.|[^"\\])*")/.exec(message);
+    if (quoted) {
+      try {
+        const detail = translateSystemMessage(JSON.parse(quoted[1]));
+        return detail && detail !== summary ? `${summary}\n\n${detail}` : summary;
+      } catch {}
+    }
+    return summary;
   }
   const grpcOperation = /^([A-Z][A-Za-z0-9]+) failed: (.+)$/.exec(message);
   if (grpcOperation) return translate("error-server-operation-failed", { operation: grpcOperation[1], detail: grpcOperation[2] });
   return null;
+}
+
+export function translateSystemMessage(message: string): string {
+  const key = serverMessageKeys.get(message);
+  if (key) return translate(key);
+  for (const template of serverMessagePatterns) {
+    const match = template.pattern.exec(message);
+    if (match) return translate(template.key, Object.fromEntries(template.variables.map((name, index) => [name, match[index + 1]])));
+  }
+  return message;
 }
 
 /** Formats structured backend errors in the UI's active language. */
@@ -261,7 +304,12 @@ export function translateError(error: unknown): string {
   const explicitKey = value?.i18n_key ?? value?.translation_key ?? value?.message_key;
   const args = errorRecord(value?.args) as TranslationArgs | null;
   if (typeof explicitKey === "string" && hasTranslation(explicitKey)) {
-    return translate(explicitKey, args ?? undefined);
+    const detail = translate(explicitKey, args ?? undefined);
+    if (value?.kind === "grpc" && typeof value.code === "number") {
+      const summary = translate(grpcCodeKeys[value.code] ?? "error-server-unknown-status");
+      return detail === summary ? summary : `${summary}\n\n${detail}`;
+    }
+    return detail;
   }
 
   if (value?.kind === "grpc" && typeof value.code === "number") {

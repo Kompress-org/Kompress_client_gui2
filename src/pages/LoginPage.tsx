@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "@/i18n";
 import { AgentSelector, type KeySelection } from "@/features/ssh_auth/AgentSelector";
 import { sshAuth } from "@/features/ssh_auth/api";
 import { translate as tr, translateError } from "@/i18n";
@@ -164,7 +165,7 @@ export default function LoginPage() {
         connect: connectionsApi.retry,
         view: useConnection.getState(),
         acceptSession: finishLogin,
-        choose: () => conn.setStatus("choose", "No previous server could be identified. Use Change server to choose one."),
+        choose: () => conn.setStatus("choose", uiMessage("ui-message-c72d5e6bc1fc")),
         formatError: translateError,
       });
       if (useConnection.getState().identityChange && !useConnection.getState().active?.managed) setTrustOpen(true);
@@ -192,26 +193,26 @@ export default function LoginPage() {
     finally { setTrustBusy(false); requestInFlight.current = false; }
   }
 
-  const connectionLabel = connectionBusy ? "Checking server…"
-    : connectionReady ? "Server ready"
-    : conn.identityChange ? "Server needs review"
-    : conn.error ? "Server unavailable" : "Choose a server";
+  const connectionLabel = connectionBusy ? uiMessage("ui-message-7cb17add5d4c")
+    : connectionReady ? uiMessage("ui-message-e2a524866d33")
+    : conn.identityChange ? uiMessage("ui-message-09eab8cc81ee")
+    : conn.error ? uiMessage("ui-message-b0f398a57ea3") : uiMessage("ui-message-89d099e88aef");
 
   if (secondFactor) return <div className="mx-auto max-w-md p-6">
-    <Card><CardHeader><CardTitle>Verify sign-in</CardTitle><CardDescription>Enter a code from your authenticator app, or use a recovery code.</CardDescription></CardHeader>
+    <Card><CardHeader><CardTitle>{uiMessage("ui-message-7c00476e6d90")}</CardTitle><CardDescription>{uiMessage("ui-message-ee0b98132eca")}</CardDescription></CardHeader>
       <CardContent><form onSubmit={verifyCode} className="space-y-4">
         {error && <ErrorAlert>{error}</ErrorAlert>}
-        <Label htmlFor="login-factor-code">{codeKind === "recovery" ? "Recovery code" : "Authenticator code"}</Label>
+        <Label htmlFor="login-factor-code">{codeKind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
         <Input id="login-factor-code" autoFocus autoComplete="one-time-code" inputMode={codeKind === "authenticator" ? "numeric" : "text"}
           value={code} onChange={e => setCode(e.target.value)} disabled={busy} maxLength={64} />
         <div className="flex items-center gap-2"><Checkbox id="login-recovery-code" checked={codeKind === "recovery"} disabled={busy}
-          onCheckedChange={checked => { setCodeKind(checked === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="login-recovery-code">Use a recovery code</Label></div>
-        <div className="flex gap-2"><Button disabled={busy || !code.trim()}>Verify and sign in</Button>
+          onCheckedChange={checked => { setCodeKind(checked === true ? "recovery" : "authenticator"); setCode(""); }} /><Label htmlFor="login-recovery-code">{uiMessage("ui-message-883b556c7c47")}</Label></div>
+        <div className="flex gap-2"><Button disabled={busy || !code.trim()}>{uiMessage("ui-message-7a970cb4533f")}</Button>
           <Button type="button" variant="outline" disabled={busy} onClick={async () => {
             auth.setBusy(true);
             try { await twoFactor.cancel(); } catch {}
             finally { setSecondFactor(false); setCode(""); setError(""); auth.setBusy(false); }
-          }}>Back to sign-in</Button></div>
+          }}>{uiMessage("ui-message-7526ebb7b96c")}</Button></div>
       </form></CardContent>
     </Card>
   </div>;
@@ -228,7 +229,7 @@ export default function LoginPage() {
           <CardContent className="grid min-w-0 items-start gap-6 px-6 md:grid-cols-2">
             <section aria-labelledby="login-connection-heading" className="min-w-0 space-y-4 rounded-lg border bg-muted/50 p-4">
               <div className="space-y-2">
-                <h2 id="login-connection-heading" className="text-sm font-semibold">{conn.active?.name ?? (connectionBusy ? "Finding your server" : "Choose a server")}</h2>
+                <h2 id="login-connection-heading" className="text-sm font-semibold">{conn.active?.name ?? (connectionBusy ? uiMessage("ui-message-0283708306f6") : uiMessage("ui-message-89d099e88aef"))}</h2>
                 {connectionLabel && <div id="login-connection-status" role="status" aria-live="polite" aria-atomic="true">
                   <Badge variant="outline" className={`h-auto min-h-7 max-w-full gap-1.5 whitespace-normal ${connectionReady ? "border-success/30 text-success-text" : ""}`}>
                     {!connectionBusy && (connectionReady ? <Check aria-hidden="true" className="size-3.5 shrink-0" />
@@ -241,16 +242,16 @@ export default function LoginPage() {
               {conn.identityChange &&
                 <FeedbackAlert tone="warning">
                   <div className="space-y-2">
-                    <p className="font-semibold">This may be a different server</p>
-                    <p>The server at {conn.identityChange.endpoint} no longer matches the one you connected to before. This can happen after its database is reset or restored. We have not sent your saved sign-in.</p>
-                    {conn.active?.managed && <p>Ask your administrator to verify or update this server.</p>}
+                    <p className="font-semibold">{uiMessage("ui-message-9c3a72a99dab")}</p>
+                    <p>{uiMessage("connection-identity-changed", { endpoint: conn.identityChange.endpoint })}</p>
+                    {conn.active?.managed && <p>{uiMessage("ui-message-f2eabda076f4")}</p>}
                   </div>
                 </FeedbackAlert>
               }
               <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="flex flex-wrap gap-2">
-                <RefreshButton type="submit" onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy || trustBusy} label="Retry connection" />
-                {conn.identityChange && !conn.active?.managed && <Button type="button" disabled={busy || trustBusy} onClick={() => setTrustOpen(true)}>I reset or replaced this server</Button>}
-                <Button type="button" variant="outline" disabled={busy || trustBusy} onClick={() => nav("/connections")}>{conn.identityChange ? "Choose another server" : "Change server"}</Button>
+                <RefreshButton type="submit" onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy || trustBusy} label={uiMessage("ui-message-eccee4ef9458")} />
+                {conn.identityChange && !conn.active?.managed && <Button type="button" disabled={busy || trustBusy} onClick={() => setTrustOpen(true)}>{uiMessage("ui-message-bb9ae67ae5de")}</Button>}
+                <Button type="button" variant="outline" disabled={busy || trustBusy} onClick={() => nav("/connections")}>{conn.identityChange ? uiMessage("ui-message-9403bfa5c0bf") : uiMessage("ui-message-b7ee1dabf9b9")}</Button>
               </form>
               {!conn.identityChange && conn.error && <ErrorAlert descriptionClassName="max-h-32 overflow-y-auto break-words leading-normal">{conn.error}</ErrorAlert>}
             </section>
@@ -281,7 +282,7 @@ export default function LoginPage() {
                 <Tabs value={loginMethod} onValueChange={(value) => { if (value === "password" || value === "ssh") setLoginMethod(value); }} className="min-w-0 gap-4">
                   <TabsList className="w-full">
                     <TabsTrigger value="password" className="min-w-0 flex-1">{t("login-password")}</TabsTrigger>
-                    <TabsTrigger value="ssh" className="min-w-0 flex-1">SSH agent</TabsTrigger>
+                    <TabsTrigger value="ssh" className="min-w-0 flex-1">{uiMessage("ui-message-2cd99229deff")}</TabsTrigger>
                   </TabsList>
                   <TabsContent value="password" forceMount hidden={loginMethod !== "password"} className="min-w-0 space-y-2">
                     <Label htmlFor="login-password" className="h-auto whitespace-normal break-words leading-normal">
@@ -317,21 +318,21 @@ export default function LoginPage() {
                     </div>
                   </TabsContent>
                   <TabsContent value="ssh" forceMount hidden={loginMethod !== "ssh"} className="min-w-0 space-y-3">
-                    <p className="text-sm text-muted-foreground">Choose a key previously registered to your account.</p>
+                    <p className="text-sm text-muted-foreground">{uiMessage("ui-message-9babec3bc58d")}</p>
                     <AgentSelector id="ssh-login" value={sshSelection} onChange={setSshSelection} disabled={busy} />
                   </TabsContent>
                 </Tabs>
                 <div className="space-y-2">
-                  <Label htmlFor="login-device-name">Device name</Label>
+                  <Label htmlFor="login-device-name">{uiMessage("ui-message-155106be1173")}</Label>
                   <Input id="login-device-name" value={deviceLabel} maxLength={120} onChange={(e) => setDeviceLabel(e.target.value)} disabled={busy} />
                 </div>
                 <div className="flex items-center gap-2">
                   <Checkbox id="login-remember" checked={remember && allowPersistent} onCheckedChange={(checked) => rememberDevice(checked === true)} disabled={busy || !allowPersistent} />
-                  <Label htmlFor="login-remember">Keep signed in on this device</Label>
+                  <Label htmlFor="login-remember">{uiMessage("ui-message-d9d4d44d70f8")}</Label>
                 </div>
                 <Button type="submit" className="h-auto min-h-11 w-full whitespace-normal py-2 text-center" disabled={auth.busy || conn.busy || !!conn.identityChange || (loginMethod === "ssh" && !sshSelection.fingerprint)}>
                   {auth.busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
-                  {auth.busy ? t("login-signing-in") : loginMethod === "ssh" ? "Sign in with selected key" : t("login-title")}
+                  {auth.busy ? t("login-signing-in") : loginMethod === "ssh" ? uiMessage("ui-message-1199444ef0c7") : t("login-title")}
                 </Button>
               </form>
 
@@ -353,15 +354,15 @@ export default function LoginPage() {
         </Card>
       </div>
     </div>
-    <ConfirmDialog open={trustOpen && !!conn.identityChange} onOpenChange={setTrustOpen} title="Trust this server and sign in again?"
-      description={`The server at ${conn.identityChange?.endpoint ?? conn.endpoint} has a different identity from your last connection. Continue only if you expected this server to be reset or replaced. Your previous saved sign-in will be forgotten.`}
-      confirmLabel="Trust server and reconnect" busy={trustBusy} onConfirm={() => void trustServerIdentity()}>
+    <ConfirmDialog open={trustOpen && !!conn.identityChange} onOpenChange={setTrustOpen} title={uiMessage("ui-message-7ec91442dee6")}
+      description={uiMessage("connection-trust-description", { endpoint: conn.identityChange?.endpoint ?? conn.endpoint })}
+      confirmLabel={uiMessage("ui-message-ddf01f56f42f")} busy={trustBusy} onConfirm={() => void trustServerIdentity()}>
       <details className="break-all text-sm">
-        <summary className="cursor-pointer font-medium">Technical details</summary>
+        <summary className="cursor-pointer font-medium">{uiMessage("blueprint-detail-technical")}</summary>
         <div className="mt-2 space-y-2">
-          <p>Server address: {conn.identityChange?.endpoint}</p>
-          <p>Previous server ID: {conn.identityChange?.expected}</p>
-          <p>Current server ID: {conn.identityChange?.actual}</p>
+          <p>{uiMessage("connection-address-detail", { value: conn.identityChange?.endpoint ?? "" })}</p>
+          <p>{uiMessage("connection-previous-id", { value: conn.identityChange?.expected ?? "" })}</p>
+          <p>{uiMessage("connection-current-id", { value: conn.identityChange?.actual ?? "" })}</p>
         </div>
       </details>
       {error && <ErrorAlert>{error}</ErrorAlert>}

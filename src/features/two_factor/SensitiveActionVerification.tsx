@@ -1,3 +1,5 @@
+import { useTranslation as useUiLanguage } from "@/i18n";
+import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -9,9 +11,10 @@ import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { translateError } from "@/i18n";
 import { AgentSelector, type KeySelection } from "@/features/ssh_auth/AgentSelector";
 import { sshAuth } from "@/features/ssh_auth/api";
-import { AuthenticationMethod, describePolicy, methodLabels, twoFactor, type CodeKind, type SecuritySettings } from "./api";
+import { AuthenticationMethod, describePolicy, methodLabel, twoFactor, type CodeKind, type SecuritySettings } from "./api";
 
 export function SensitiveActionVerification({ onChanged }: { onChanged?: (settings: SecuritySettings) => void } = {}) {
+  useUiLanguage();
   const id = useId();
   const [settings, setSettings] = useState<SecuritySettings | null>(null);
   const [password, setPassword] = useState("");
@@ -62,26 +65,24 @@ export function SensitiveActionVerification({ onChanged }: { onChanged?: (settin
 
   return <Card>
     <CardHeader>
-      <CardTitle>Sensitive actions</CardTitle>
-      <CardDescription>This is the shared verification required by password, authenticator, SSH, and other protected operations.</CardDescription>
+      <CardTitle>{uiMessage("ui-message-cc783a211e2a")}</CardTitle>
+      <CardDescription>{uiMessage("ui-message-11cde915c598")}</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-medium">Requirement:</span>
-        <span>{settings ? describePolicy(settings.effective_sensitive_policy) : "Loading…"}</span>
+        <span className="font-medium">{uiMessage("ui-message-1b5e2827ea86")}</span>
+        <span>{settings ? describePolicy(settings.effective_sensitive_policy) : uiMessage("msg-loading")}</span>
         {settings && <Badge variant={satisfied ? "secondary" : "outline"}>
-          {effective && effective.groups.length === 0 ? "No verification required" : satisfied ? "Verified" : "Unverified"}
+          {effective && effective.groups.length === 0 ? uiMessage("ui-message-6270cfe2d49c") : satisfied ? uiMessage("security-verified") : uiMessage("security-unverified")}
         </Badge>}
       </div>
       {settings && effective && effective.groups.length > 0 && !satisfied && <p className="text-sm text-muted-foreground">
-        Complete one accepted group. Verification remains valid for five minutes.
-      </p>}
+         {uiMessage("ui-message-009096805f48")} </p>}
       {settings && effective && effective.groups.length === 0 && <p className="text-sm text-muted-foreground">
-        Your current policy does not require separate verification for sensitive actions.
-      </p>}
+         {uiMessage("ui-message-75b2fe81e459")} </p>}
       {settings && settings.available_methods.includes(AuthenticationMethod.Password) && <div className="space-y-2">
-        <Label htmlFor={`${id}-password`}>Current password</Label>
+        <Label htmlFor={`${id}-password`}>{uiMessage("field-current-password")}</Label>
         <Input
           id={`${id}-password`}
           type="password"
@@ -92,7 +93,7 @@ export function SensitiveActionVerification({ onChanged }: { onChanged?: (settin
         />
       </div>}
       {settings && settings.available_methods.includes(AuthenticationMethod.Totp) && <div className="space-y-2">
-        <Label htmlFor={`${id}-code`}>{kind === "recovery" ? "Recovery code" : "Authenticator code"}</Label>
+        <Label htmlFor={`${id}-code`}>{kind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
         <Input
           id={`${id}-code`}
           autoComplete="one-time-code"
@@ -108,7 +109,7 @@ export function SensitiveActionVerification({ onChanged }: { onChanged?: (settin
             disabled={busy}
             onCheckedChange={checked => { setKind(checked === true ? "recovery" : "authenticator"); setCode(""); }}
           />
-          <Label htmlFor={`${id}-recovery`}>Use a recovery code</Label>
+          <Label htmlFor={`${id}-recovery`}>{uiMessage("ui-message-883b556c7c47")}</Label>
         </div>
       </div>}
       {(settings?.available_methods.includes(AuthenticationMethod.Password) || settings?.available_methods.includes(AuthenticationMethod.Totp)) && (
@@ -116,8 +117,7 @@ export function SensitiveActionVerification({ onChanged }: { onChanged?: (settin
           disabled={busy || (!password && !code.trim())}
           onClick={() => void verify(async () => { await twoFactor.verifyAction(password, code, kind); })}
         >
-          Verify password or code
-        </Button>
+           {uiMessage("ui-message-3dea8fb31e5c")} </Button>
       )}
       {settings && settings.available_methods.includes(AuthenticationMethod.Ssh) && <div className="space-y-2 border-t pt-4">
         <AgentSelector id={`${id}-ssh`} value={selection} onChange={setSelection} disabled={busy} />
@@ -126,10 +126,9 @@ export function SensitiveActionVerification({ onChanged }: { onChanged?: (settin
           disabled={busy || !selection.fingerprint}
           onClick={() => void verify(async () => { await sshAuth.verify(selection.fingerprint, selection.agent); })}
         >
-          Verify SSH key
-        </Button>
+           {uiMessage("ui-message-290b9577225c")} </Button>
       </div>}
-      <Button variant="outline" disabled={busy} onClick={() => void refresh()}>Refresh verification status</Button>
+      <Button variant="outline" disabled={busy} onClick={() => void refresh()}>{uiMessage("ui-message-8b2757aa1e14")}</Button>
     </CardContent>
   </Card>;
 }

@@ -1,3 +1,5 @@
+import { useTranslation as useUiLanguage } from "@/i18n";
+import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -12,7 +14,7 @@ import { translateError } from "@/i18n";
 import { AgentSelector, type KeySelection } from "@/features/ssh_auth/AgentSelector";
 import { sshAuth } from "@/features/ssh_auth/api";
 import { useAuth } from "@/stores/app";
-import { AuthenticationMethod, describePolicy, methodLabels, twoFactor, type AuthenticationGroup, type AuthenticationPolicy, type CodeKind, type SecuritySettings } from "./api";
+import { AuthenticationMethod, describePolicy, methodLabel, twoFactor, type AuthenticationGroup, type AuthenticationPolicy, type CodeKind, type SecuritySettings } from "./api";
 import { samePolicy, invalidPolicy, combinePolicies, satisfiablePolicy } from "./policy";
 
 const methods = [AuthenticationMethod.Password, AuthenticationMethod.Ssh, AuthenticationMethod.Totp];
@@ -25,12 +27,13 @@ function PolicyGroup({ id, index, group, disabled, onChange, onRemove }: {
   id: string; index: number; group: AuthenticationGroup; disabled: boolean;
   onChange: (group: AuthenticationGroup) => void; onRemove: () => void;
 }) {
+  useUiLanguage();
   return <div data-testid={`policy-group-${index}`} className="space-y-3 rounded border p-3">
     <div className="flex items-center justify-between gap-2">
-      <p className="text-sm font-medium">{index > 0 ? `Alternative ${index + 1}` : "Personal methods"}</p>
-      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onRemove}>Remove</Button>
+      <p className="text-sm font-medium">{index > 0 ? uiMessage("security-alternative", { number: index + 1 }) : uiMessage("ui-message-8893f628875e")}</p>
+      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onRemove}>{uiMessage("bank-remove")}</Button>
     </div>
-    <p className="text-sm text-muted-foreground">All selected methods are required together.</p>
+    <p className="text-sm text-muted-foreground">{uiMessage("ui-message-41d123a7c563")}</p>
     <div className="grid gap-2 sm:grid-cols-3">
       {methods.map(method => {
         const checkboxId = `${id}-group-${index}-${method}`;
@@ -45,7 +48,7 @@ function PolicyGroup({ id, index, group, disabled, onChange, onRemove }: {
                 : group.methods.filter(current => current !== method),
             })}
           />
-          <Label htmlFor={checkboxId}>{methodLabels[method]}</Label>
+          <Label htmlFor={checkboxId}>{methodLabel(method)}</Label>
         </div>;
       })}
     </div>
@@ -56,6 +59,7 @@ function PersonalPolicyEditor({ id, title, description, value, minimum, disabled
   id: string; title: string; description: string; value: AuthenticationPolicy | null;
   minimum: AuthenticationPolicy; disabled: boolean; onChange: (policy: AuthenticationPolicy | null) => void;
 }) {
+  useUiLanguage();
   const custom = value !== null;
   const groups = value?.groups ?? [];
   const updateGroup = (index: number, group: AuthenticationGroup) => onChange({ groups: groups.map((current, position) => position === index ? group : current) });
@@ -73,11 +77,11 @@ function PersonalPolicyEditor({ id, title, description, value, minimum, disabled
           disabled={disabled}
           onCheckedChange={checked => onChange(checked === true ? null : emptyPolicy())}
         />
-        <Label htmlFor={`${id}-inherit`}>Use server minimum only</Label>
+        <Label htmlFor={`${id}-inherit`}>{uiMessage("ui-message-b455cc6744bc")}</Label>
       </div>
       {!custom
         ? <div className="rounded border border-dashed p-3">
-          <p className="font-medium">Following the server minimum</p>
+          <p className="font-medium">{uiMessage("ui-message-a5e9e5a4c07f")}</p>
           <p className="text-sm text-muted-foreground">{describePolicy(minimum)}</p>
         </div>
         : <>
@@ -97,17 +101,18 @@ function PersonalPolicyEditor({ id, title, description, value, minimum, disabled
               disabled={disabled || groups.length >= 32}
               onClick={() => onChange({ groups: [...groups, { methods: [] }] })}
             >
-              {groups.length === 0 ? "Add personal requirement" : "Add alternative"}
+              {groups.length === 0 ? uiMessage("ui-message-383053214f2b") : uiMessage("ui-message-64064a0df3bc")}
             </Button>
-            <Button type="button" variant="ghost" disabled={disabled} onClick={() => onChange(null)}>Return to server minimum</Button>
+            <Button type="button" variant="ghost" disabled={disabled} onClick={() => onChange(null)}>{uiMessage("ui-message-ef9c9ff8f8dd")}</Button>
           </div>
         </>}
-      <p className="text-sm text-muted-foreground">Personal rules are combined with the server minimum. They can make access stricter, but never weaker.</p>
+      <p className="text-sm text-muted-foreground">{uiMessage("ui-message-84f08ffc4448")}</p>
     </CardContent>
   </Card>;
 }
 
 export function SecurityPolicyPanel() {
+  useUiLanguage();
   const id = useId();
   const [settings, setSettings] = useState<SecuritySettings | null>(null);
   const [draft, setDraft] = useState<SecuritySettings | null>(null);
@@ -144,7 +149,7 @@ export function SecurityPolicyPanel() {
     try {
       await action();
       receive(await twoFactor.settings(), false);
-      setMessage("Verification recorded. It lasts five minutes for sensitive actions.");
+      setMessage(uiMessage("ui-message-1d22ee8e1247"));
     } catch (e) {
       setError(translateError(e));
     } finally {
@@ -195,7 +200,7 @@ export function SecurityPolicyPanel() {
       setSaveOpen(false);
       setPassword("");
       setCode("");
-      setMessage("Your security rules are saved.");
+      setMessage(uiMessage("ui-message-fd2a9093a472"));
     } catch (e) {
       setSaveError(translateError(e));
     } finally {
@@ -205,41 +210,40 @@ export function SecurityPolicyPanel() {
 
   return <Card data-testid="user-security-policy">
     <CardHeader>
-      <CardTitle>My security rules</CardTitle>
-      <CardDescription>Add personal requirements on top of the server minimum. Your rules can make security stricter, but never weaker. Changes apply only to your account and are saved and enforced on the server.</CardDescription>
+      <CardTitle>{uiMessage("ui-message-4a5a4b5690c9")}</CardTitle>
+      <CardDescription>{uiMessage("ui-message-939f96d1f18c")}</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {message && <p role="status" className="text-sm">{message}</p>}
-      {!settings && !error && <p className="text-sm text-muted-foreground">Loading your security rules…</p>}
+      {!settings && !error && <p className="text-sm text-muted-foreground">{uiMessage("ui-message-164bbddaa0e9")}</p>}
       {settings && draft && <>
         <div className="grid gap-3 rounded border p-3 text-sm sm:grid-cols-2">
-          <p><span className="font-medium">Server everyday:</span> {describePolicy(settings.minimum_login_policy)}</p>
-          <p><span className="font-medium">Server sensitive:</span> {describePolicy(settings.minimum_sensitive_policy)}</p>
-          <p><span className="font-medium">Your everyday:</span> {describePolicy(settings.effective_login_policy)}</p>
-          <p><span className="font-medium">Your sensitive:</span> {describePolicy(settings.effective_sensitive_policy)}</p>
+          <p><span className="font-medium">{uiMessage("ui-message-1bc4c74f43a0")}</span> {describePolicy(settings.minimum_login_policy)}</p>
+          <p><span className="font-medium">{uiMessage("ui-message-903994ebe080")}</span> {describePolicy(settings.minimum_sensitive_policy)}</p>
+          <p><span className="font-medium">{uiMessage("ui-message-3f66ea8bc3c1")}</span> {describePolicy(settings.effective_login_policy)}</p>
+          <p><span className="font-medium">{uiMessage("ui-message-2b305a9c076e")}</span> {describePolicy(settings.effective_sensitive_policy)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium">Configured methods:</span>
+          <span className="font-medium">{uiMessage("ui-message-d0c6e0cf478d")}</span>
           {availableMethods.length === 0
-            ? <span className="text-muted-foreground">None</span>
-            : availableMethods.map(method => <Badge key={method} variant="secondary">{methodLabels[method]}</Badge>)}
+            ? <span className="text-muted-foreground">{uiMessage("reports-none")}</span>
+            : availableMethods.map(method => <Badge key={method} variant="secondary">{methodLabel(method)}</Badge>)}
           <Badge variant={settings.login_satisfied ? "secondary" : "outline"}>
-            {settings.effective_login_policy.groups.length === 0 ? "Everyday: no requirement" : settings.login_satisfied ? "Everyday verified" : "Everyday unverified"}
+            {settings.effective_login_policy.groups.length === 0 ? "Everyday: no requirement" : settings.login_satisfied ? uiMessage("ui-message-5f466b77d013") : uiMessage("ui-message-7b3b7b997c6b")}
           </Badge>
           <Badge variant={settings.sensitive_satisfied ? "secondary" : "outline"}>
-            {settings.effective_sensitive_policy.groups.length === 0 ? "Sensitive: no requirement" : settings.sensitive_satisfied ? "Sensitive verified" : "Sensitive unverified"}
+            {settings.effective_sensitive_policy.groups.length === 0 ? "Sensitive: no requirement" : settings.sensitive_satisfied ? uiMessage("ui-message-ef160d32aff1") : uiMessage("ui-message-53cfc0067201")}
           </Badge>
         </div>
-        {invalid && <ErrorAlert>Check the session limits and method groups. Groups must be nonempty and distinct, and every everyday group must include a password or SSH key.</ErrorAlert>}
+        {invalid && <ErrorAlert>{uiMessage("ui-message-c7acd1139708")}</ErrorAlert>}
         {!invalid && unsatisfiable && <div className="rounded border border-warning/30 bg-warning-surface p-3 text-sm text-warning-surface-foreground">
-          The combined rules include methods not configured on your account. Set up the missing method or choose another accepted group before saving.
-        </div>}
+           {uiMessage("ui-message-37f147f3cfab")} </div>}
 
         <PersonalPolicyEditor
           id={`${id}-login`}
-          title="Everyday access"
-          description="Extra requirements for normal use of the app."
+          title={uiMessage("ui-message-109356d2cabc")}
+          description={uiMessage("ui-message-0261a2b02558")}
           value={draft.login_policy}
           minimum={settings.minimum_login_policy}
           disabled={busy}
@@ -247,8 +251,8 @@ export function SecurityPolicyPanel() {
         />
         <PersonalPolicyEditor
           id={`${id}-sensitive`}
-          title="Sensitive actions"
-          description="Extra requirements for dangerous operations. Recent verification lasts five minutes."
+          title={uiMessage("ui-message-cc783a211e2a")}
+          description={uiMessage("ui-message-bbdaa9fbc9bd")}
           value={draft.sensitive_policy}
           minimum={settings.minimum_sensitive_policy}
           disabled={busy}
@@ -257,8 +261,8 @@ export function SecurityPolicyPanel() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Session limits</CardTitle>
-            <CardDescription>Blank optional fields use the server default. Personal values can shorten limits only.</CardDescription>
+            <CardTitle>{uiMessage("ui-message-0746102f0db8")}</CardTitle>
+            <CardDescription>{uiMessage("ui-message-07dd1bd0b639")}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <div className="flex items-center gap-2 sm:col-span-2">
@@ -268,35 +272,35 @@ export function SecurityPolicyPanel() {
                 disabled={busy}
                 onCheckedChange={checked => setDraft({ ...draft, allow_persistent_sign_in: checked === true })}
               />
-              <Label htmlFor={`${id}-persistent`}>Allow staying signed in</Label>
+              <Label htmlFor={`${id}-persistent`}>{uiMessage("ui-message-c88507238a29")}</Label>
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${id}-idle`}>Ask again after inactivity (minutes)</Label>
+              <Label htmlFor={`${id}-idle`}>{uiMessage("ui-message-202bf2fff1d3")}</Label>
               <Input
                 id={`${id}-idle`}
                 data-testid="policy-idle"
                 type="number"
                 min={1}
-                placeholder="Server default"
+                placeholder={uiMessage("ui-message-42b998374988")}
                 value={draft.idle_timeout_seconds === null ? "" : draft.idle_timeout_seconds / 60}
                 disabled={busy}
                 onChange={event => setDraft({ ...draft, idle_timeout_seconds: event.target.value ? Number(event.target.value) * 60 : null })}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${id}-session`}>Require sign-in again (hours)</Label>
+              <Label htmlFor={`${id}-session`}>{uiMessage("ui-message-4c29c1c1bb57")}</Label>
               <Input
                 id={`${id}-session`}
                 type="number"
                 min={1}
-                placeholder="Server default"
+                placeholder={uiMessage("ui-message-42b998374988")}
                 value={draft.reauthenticate_after_seconds === null ? "" : draft.reauthenticate_after_seconds / 3600}
                 disabled={busy}
                 onChange={event => setDraft({ ...draft, reauthenticate_after_seconds: event.target.value ? Number(event.target.value) * 3600 : null })}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${id}-unused`}>Expire unused access (days)</Label>
+              <Label htmlFor={`${id}-unused`}>{uiMessage("ui-message-01e9b6076e5a")}</Label>
               <Input
                 id={`${id}-unused`}
                 type="number"
@@ -311,12 +315,12 @@ export function SecurityPolicyPanel() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Verify your identity</CardTitle>
-            <CardDescription>Use this to satisfy current access rules or prepare for sensitive actions.</CardDescription>
+            <CardTitle>{uiMessage("ui-message-ed32a9b23512")}</CardTitle>
+            <CardDescription>{uiMessage("ui-message-3978b6d67674")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {settings.available_methods.includes(AuthenticationMethod.Password) && <div className="space-y-2">
-              <Label htmlFor={`${id}-password`}>Current password</Label>
+              <Label htmlFor={`${id}-password`}>{uiMessage("field-current-password")}</Label>
               <Input
                 data-testid="policy-password"
                 id={`${id}-password`}
@@ -328,7 +332,7 @@ export function SecurityPolicyPanel() {
               />
             </div>}
             {settings.available_methods.includes(AuthenticationMethod.Totp) && <div className="space-y-2">
-              <Label htmlFor={`${id}-code`}>{kind === "recovery" ? "Recovery code" : "Authenticator code"}</Label>
+              <Label htmlFor={`${id}-code`}>{kind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
               <Input
                 id={`${id}-code`}
                 autoComplete="one-time-code"
@@ -344,7 +348,7 @@ export function SecurityPolicyPanel() {
                   disabled={busy}
                   onCheckedChange={checked => { setKind(checked === true ? "recovery" : "authenticator"); setCode(""); }}
                 />
-                <Label htmlFor={`${id}-recovery`}>Use a recovery code</Label>
+                <Label htmlFor={`${id}-recovery`}>{uiMessage("ui-message-883b556c7c47")}</Label>
               </div>
             </div>}
             {(settings.available_methods.includes(AuthenticationMethod.Password) || settings.available_methods.includes(AuthenticationMethod.Totp)) && (
@@ -352,8 +356,7 @@ export function SecurityPolicyPanel() {
                 disabled={busy || (!password && !code.trim())}
                 onClick={() => void verify(async () => { await twoFactor.verifyAction(password, code, kind); })}
               >
-                Verify password or code
-              </Button>
+                 {uiMessage("ui-message-3dea8fb31e5c")} </Button>
             )}
             {settings.available_methods.includes(AuthenticationMethod.Ssh) && <div className="space-y-2 border-t pt-4">
               <AgentSelector id={`${id}-ssh`} value={selection} onChange={setSelection} disabled={busy} />
@@ -362,18 +365,17 @@ export function SecurityPolicyPanel() {
                 disabled={busy || !selection.fingerprint}
                 onClick={() => void verify(async () => { await sshAuth.verify(selection.fingerprint, selection.agent); })}
               >
-                Verify SSH key
-              </Button>
+                 {uiMessage("ui-message-290b9577225c")} </Button>
             </div>}
             <Button variant="outline" disabled={busy} onClick={() => {
               setBusy(true);
               setError("");
               void twoFactor.settings().then(value => receive(value, false)).catch(e => setError(translateError(e))).finally(() => setBusy(false));
-            }}>Refresh verification status</Button>
+            }}>{uiMessage("ui-message-8b2757aa1e14")}</Button>
             <div className="flex flex-wrap gap-3 text-sm">
-              <Link className="underline" to="/settings?tab=security&section=password">Set or change password</Link>
-              <Link className="underline" to="/settings?tab=security&section=ssh">Manage SSH keys</Link>
-              <Link className="underline" to="/settings?tab=security&section=authenticator">Set up authenticator</Link>
+              <Link className="underline" to="/settings?tab=security&section=password">{uiMessage("ui-message-d728f05c68e8")}</Link>
+              <Link className="underline" to="/settings?tab=security&section=ssh">{uiMessage("ui-message-13d888888d11")}</Link>
+              <Link className="underline" to="/settings?tab=security&section=authenticator">{uiMessage("ui-message-334d116a6c0c")}</Link>
             </div>
           </CardContent>
         </Card>
@@ -384,32 +386,30 @@ export function SecurityPolicyPanel() {
             disabled={busy || invalid || unsatisfiable || !changed}
             onClick={() => { setSaveError(""); setSaveOpen(true); }}
           >
-            Review and save
-          </Button>
+             {uiMessage("ui-message-eef50cc19541")} </Button>
           <Button
             variant="outline"
             disabled={busy || !changed}
             onClick={() => receive(settings, true)}
           >
-            Discard changes
-          </Button>
+             {uiMessage("ui-message-f9bfa3dc7c8f")} </Button>
         </div>
       </>}
 
       <Dialog open={saveOpen} onOpenChange={open => { if (!open) closeSaveDialog(); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Confirm your security rules</DialogTitle>
-            <DialogDescription>The server will apply its minimums and may ask for proof before saving.</DialogDescription>
+            <DialogTitle>{uiMessage("ui-message-bd5322889331")}</DialogTitle>
+            <DialogDescription>{uiMessage("ui-message-1dd730888a9b")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             {saveError && <ErrorAlert>{saveError}</ErrorAlert>}
             <div className="space-y-1 rounded border p-3 text-sm">
-              <p><span className="font-medium">Everyday:</span> {draft && settings ? describePolicy(effectiveLogin) : "—"}</p>
-              <p><span className="font-medium">Sensitive:</span> {draft && settings ? describePolicy(effectiveSensitive) : "—"}</p>
+              <p><span className="font-medium">{uiMessage("ui-message-667ba46dc538")}</span> {draft && settings ? describePolicy(effectiveLogin) : "—"}</p>
+              <p><span className="font-medium">{uiMessage("ui-message-baa1f420ee48")}</span> {draft && settings ? describePolicy(effectiveSensitive) : "—"}</p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${id}-proof-password`}>Current password</Label>
+              <Label htmlFor={`${id}-proof-password`}>{uiMessage("field-current-password")}</Label>
               <Input
                 id={`${id}-proof-password`}
                 type="password"
@@ -420,7 +420,7 @@ export function SecurityPolicyPanel() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${id}-proof-code`}>{kind === "recovery" ? "Recovery code" : "Authenticator code"}</Label>
+              <Label htmlFor={`${id}-proof-code`}>{kind === "recovery" ? uiMessage("ui-message-5bda8302b5ec") : uiMessage("ui-message-eab111732640")}</Label>
               <Input
                 id={`${id}-proof-code`}
                 autoComplete="one-time-code"
@@ -436,14 +436,14 @@ export function SecurityPolicyPanel() {
                   disabled={busy}
                   onCheckedChange={checked => { setKind(checked === true ? "recovery" : "authenticator"); setCode(""); }}
                 />
-                <Label htmlFor={`${id}-proof-recovery`}>Use a recovery code</Label>
+                <Label htmlFor={`${id}-proof-recovery`}>{uiMessage("ui-message-883b556c7c47")}</Label>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground">Leave proof empty if your current sensitive rules require none. For SSH-only rules, verify your SSH key first.</p>
+            <p className="text-sm text-muted-foreground">{uiMessage("ui-message-c1c65e17594a")}</p>
           </div>
           <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={closeSaveDialog}>Cancel</Button>
-            <Button disabled={busy || invalid || unsatisfiable || !changed} onClick={() => void save()}>Save rules</Button>
+            <Button variant="outline" disabled={busy} onClick={closeSaveDialog}>{uiMessage("bank-cancel")}</Button>
+            <Button disabled={busy || invalid || unsatisfiable || !changed} onClick={() => void save()}>{uiMessage("carry-save-rules")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

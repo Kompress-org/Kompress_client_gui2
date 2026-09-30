@@ -1,3 +1,5 @@
+import { useTranslation as useUiLanguage } from "@/i18n";
+import { translate as uiMessage } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +16,7 @@ import { deviceSessionStatus } from "./workflow";
 type Confirmation = { kind: "all" } | { kind: "others" } | { kind: "device"; session: DeviceSession };
 
 export function DevicesPanel() {
+  useUiLanguage();
   const [sessions, setSessions] = useState<DeviceSession[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,29 +50,29 @@ export function DevicesPanel() {
     });
   }
   return <Card>
-    <CardHeader><CardTitle>Signed-in devices</CardTitle><CardDescription>Your sign-ins on this server. Sign out a device you no longer use or recognize.</CardDescription></CardHeader>
+    <CardHeader><CardTitle>{uiMessage("ui-message-d223f894cb67")}</CardTitle><CardDescription>{uiMessage("ui-message-e8515e877987")}</CardDescription></CardHeader>
     <CardContent className="space-y-4">
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={busy} onClick={() => void run(async () => setSessions(await api.sessions()))}>Refresh devices</Button>
-        <Button variant="outline" disabled={busy || !sessions?.some((session) => !session.current && deviceSessionStatus(session) === "active")} onClick={() => { setError(""); setConfirmation({ kind: "others" }); }}>Sign out my other devices</Button>
-        <Button variant="destructive" disabled={busy || !sessions?.some((session) => deviceSessionStatus(session) === "active")} onClick={() => { setError(""); setConfirmation({ kind: "all" }); }}>Sign out all my devices</Button>
+        <Button variant="outline" disabled={busy} onClick={() => void run(async () => setSessions(await api.sessions()))}>{uiMessage("ui-message-67f9239ead4a")}</Button>
+        <Button variant="outline" disabled={busy || !sessions?.some((session) => !session.current && deviceSessionStatus(session) === "active")} onClick={() => { setError(""); setConfirmation({ kind: "others" }); }}>{uiMessage("ui-message-e6a6e8627612")}</Button>
+        <Button variant="destructive" disabled={busy || !sessions?.some((session) => deviceSessionStatus(session) === "active")} onClick={() => { setError(""); setConfirmation({ kind: "all" }); }}>{uiMessage("ui-message-931629414a62")}</Button>
       </div>
-      {!sessions && !error && <p role="status">Loading devices…</p>}
-      {sessions?.length === 0 && <p className="text-sm text-muted-foreground">No signed-in devices.</p>}
+      {!sessions && !error && <p role="status">{uiMessage("ui-message-b3f4c73bd205")}</p>}
+      {sessions?.length === 0 && <p className="text-sm text-muted-foreground">{uiMessage("ui-message-92c03a56917b")}</p>}
       {!!sessions?.length && <Table>
-        <TableHeader><TableRow><TableHead>Device</TableHead><TableHead>Last activity</TableHead><TableHead>Expires</TableHead><TableHead>Status</TableHead><TableHead><span className="sr-only">Action</span></TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>{uiMessage("ui-message-6ba0bdeccb42")}</TableHead><TableHead>{uiMessage("ui-message-06475633ed3e")}</TableHead><TableHead>{uiMessage("ui-message-f6725f3af08a")}</TableHead><TableHead>{uiMessage("bank-status")}</TableHead><TableHead><span className="sr-only">{uiMessage("reports-action-kind")}</span></TableHead></TableRow></TableHeader>
         <TableBody>{sessions.map((session) => <TableRow key={session.id}>
-          <TableCell>{session.device_label}{session.current ? " (this device)" : ""}</TableCell>
+          <TableCell>{session.current ? uiMessage("security-device-current", { name: session.device_label }) : session.device_label}</TableCell>
           <TableCell>{formatLocalDateTime(session.last_activity_at_unix_seconds * 1000)}</TableCell>
           <TableCell>{formatLocalDateTime(session.expires_at_unix_seconds * 1000)}</TableCell>
-          <TableCell>{{ signed_out: "Signed out", expired: "Expired", active: "Active" }[deviceSessionStatus(session)]}</TableCell>
-          <TableCell><Button variant="outline" disabled={busy || deviceSessionStatus(session) !== "active"} onClick={() => { setError(""); setConfirmation({ kind: "device", session }); }}>Sign out</Button></TableCell>
+          <TableCell>{{ signed_out: uiMessage("ui-message-80c6e7caffee"), expired: uiMessage("security-expired"), active: uiMessage("server-active") }[deviceSessionStatus(session)]}</TableCell>
+          <TableCell><Button variant="outline" disabled={busy || deviceSessionStatus(session) !== "active"} onClick={() => { setError(""); setConfirmation({ kind: "device", session }); }}>{uiMessage("nav-sign-out")}</Button></TableCell>
         </TableRow>)}</TableBody>
       </Table>}
-      <ConfirmDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }} title={confirmation?.kind === "all" ? "Sign out all your devices?" : confirmation?.kind === "others" ? "Sign out your other devices?" : "Sign out this device?"}
-        description={confirmation?.kind === "all" ? "This includes this device. You will need to sign in again." : confirmation?.kind === "others" ? "Your other devices will need to sign in again. This device stays signed in." : confirmation?.kind === "device" ? `End the sign-in on ${confirmation.session.device_label}?` : undefined}
-        confirmLabel="Sign out" destructive busy={busy} onConfirm={() => void confirm()}>
+      <ConfirmDialog open={confirmation !== null} onOpenChange={(open) => { if (!open) setConfirmation(null); }} title={confirmation?.kind === "all" ? uiMessage("ui-message-58ecc2d52f73") : confirmation?.kind === "others" ? uiMessage("ui-message-9bc012bc4e30") : uiMessage("ui-message-a837af4cbdc4")}
+        description={confirmation?.kind === "all" ? uiMessage("ui-message-a2c0c52a8ea2") : confirmation?.kind === "others" ? uiMessage("ui-message-0121a78bbffd") : confirmation?.kind === "device" ? uiMessage("security-device-end", { name: confirmation.session.device_label }) : undefined}
+        confirmLabel={uiMessage("nav-sign-out")} destructive busy={busy} onConfirm={() => void confirm()}>
         {error && <ErrorAlert>{error}</ErrorAlert>}
       </ConfirmDialog>
     </CardContent>

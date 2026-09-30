@@ -3323,7 +3323,6 @@ reports-delete-confirm = Na potvrdenie odstránenia napíšte { $report }.
 reports-delete-title = Odstrániť „{ $report }“?
 reports-delete-help = Natrvalo sa odstráni prehľad, všetky uložené verzie a osobné zobrazenia. Odkazy na tento prehľad prestanú fungovať. Zdrojové tabuľky a ich údaje sa neodstránia. Túto akciu nemožno vrátiť späť.
 reports-delete-cancel = Zrušiť
-reports-row-actions = Akcie riadka
 reports-select-row = Vybrať riadok
 reports-previous-page = Predchádzajúca
 reports-next-page = Ďalšia

@@ -1,3 +1,4 @@
+import { translateSystemMessage } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
@@ -66,7 +67,7 @@ export function BankTransactionReview({ profile, item, binding, tables, issues, 
     </div>
     {item.entry.description && <p className="text-sm">{item.entry.description}</p>}
     {conflict && <p className="text-sm text-destructive">{tr("bank-changed-records")}</p>}
-    {issues.map((issue, index) => <p key={index} className="text-sm text-muted-foreground">{issue.message}</p>)}
+    {issues.map((issue, index) => <p key={index} className="text-sm text-muted-foreground">{translateSystemMessage(issue.message)}</p>)}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <fieldset disabled={busy || searching} className="grid gap-4">
       {item.groups.map((group) => <div key={group.kind} className="grid gap-2 rounded-lg bg-muted/30 p-3">

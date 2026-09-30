@@ -42,6 +42,7 @@ where
       "kind": "grpc",
       "code": status.code() as i32,
       "message": status.message(),
+      "i18n_key": status.metadata().get("komp-ac-message-key").and_then(|value| value.to_str().ok()),
     }).to_string();
   }
   format!("{error:#}")

@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "@/i18n";
 import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
 import { invoke as connectionInvoke } from "@tauri-apps/api/core";
 import { currentGeneration, isCurrentGeneration, isSwitching, isSwitchCommitted } from "@/features/connection_management/context";
@@ -112,9 +113,9 @@ function SecurityNotice() {
     <PageLayout>
       <div className="rounded-lg border border-warning/30 bg-warning-surface text-warning-surface-foreground p-4 text-sm">
         <div className="font-semibold">
-          {auth.enrollmentCodes.length > 0 ? "Save your recovery codes before continuing." : "Complete your security requirements to continue."}
+          {auth.enrollmentCodes.length > 0 ? uiMessage("ui-message-2d868e445ee8") : uiMessage("ui-message-f3a817530eff")}
         </div>
-        <div className="text-muted-foreground">This page is unavailable until the security claim is satisfied.</div>
+        <div className="text-muted-foreground">{uiMessage("ui-message-fa5b358d841f")}</div>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button
@@ -123,7 +124,7 @@ function SecurityNotice() {
           className="h-auto p-0"
           onClick={() => nav(auth.enrollmentCodes.length > 0 ? "/settings?tab=security&section=authenticator" : "/settings?tab=security&section=rules")}
         >
-          Open security settings
+          {uiMessage("ui-message-7f16333e7e9e")}
         </Button>
       </div>
     </PageLayout>

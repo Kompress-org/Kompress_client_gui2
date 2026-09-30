@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "@/i18n";
 import { invoke, type AuthSession } from "@/api/tauri";
 
 export type CodeKind = "authenticator" | "recovery";
@@ -16,10 +17,10 @@ export type SecuritySettings = SessionLimits & {
   available_methods: AuthenticationMethod[]; verified_methods: AuthenticationMethod[];
   login_satisfied: boolean; sensitive_satisfied: boolean; server_limits: SessionLimits;
 };
-export const methodLabels: Record<AuthenticationMethod, string> = {
-  [AuthenticationMethod.Password]: "Password", [AuthenticationMethod.Ssh]: "SSH key", [AuthenticationMethod.Totp]: "Authenticator",
-};
-export const describePolicy = (policy: AuthenticationPolicy | null) => !policy ? "Use superadmin minimums" : policy.groups.length === 0 ? "No requirements" : policy.groups.map(group => group.methods.map(method => methodLabels[method]).join(" + ")).join(" OR ");
+export const methodLabel = (method: AuthenticationMethod): string => uiMessage({
+  [AuthenticationMethod.Password]: "login-password", [AuthenticationMethod.Ssh]: "ui-message-911699c76d4a", [AuthenticationMethod.Totp]: "settings-security-authenticator",
+}[method]);
+export const describePolicy = (policy: AuthenticationPolicy | null) => !policy ? uiMessage("ui-message-23080a666f2a") : policy.groups.length === 0 ? uiMessage("ui-message-737a8e2ba66f") : policy.groups.map(group => group.methods.map(methodLabel).join(" + ")).reduce((left, right) => uiMessage("security-policy-or", { left, right }));
 export function proof(code: string, kind: CodeKind): Proof {
   return { value: kind === "recovery" ? { RecoveryCode: code.trim() } : { AuthenticatorCode: code.trim() } };
 }

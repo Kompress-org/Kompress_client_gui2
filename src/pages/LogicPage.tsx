@@ -1,3 +1,4 @@
+import { translateSystemMessage } from "@/i18n";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { CatalogFeature, supportsCatalogFeature, aggregateOperationLabel, ledgerEffectOperationLabel } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
@@ -252,7 +253,7 @@ export default function LogicPage() {
         description: description.trim(),
       });
       if (request !== saveRequest.current || selectedTableRef.current !== selection) return;
-      setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id ?? response.script_id ?? "?", warnings: response.warnings }) : tr("ui-logic-saved-as-script-value1", { value1: response?.id ?? response?.script_id ?? "?" }));
+      setOk(response?.warnings ? tr("ui-logic-saved-as-script-value1-warnings", { value1: response.id ?? response.script_id ?? "?", warnings: translateSystemMessage(response.warnings) }) : tr("ui-logic-saved-as-script-value1", { value1: response?.id ?? response?.script_id ?? "?" }));
       setEditingScriptId(response?.id ?? response?.script_id ?? editingScriptId);
       await loadScripts(selection);
     } catch (cause: any) {

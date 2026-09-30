@@ -3307,7 +3307,6 @@ reports-delete-confirm = Type { $report } to confirm deletion.
 reports-delete-title = Delete “{ $report }”?
 reports-delete-help = This permanently removes the report, all saved versions and personal views. Links to this report will stop working. Source tables and their data are not deleted. This cannot be undone.
 reports-delete-cancel = Cancel
-reports-row-actions = Row actions
 reports-select-row = Select row
 reports-previous-page = Previous
 reports-next-page = Next

@@ -1,3 +1,4 @@
+import { translateSystemMessage } from "@/i18n";
 import { InventoryQuantityTargetPicker } from "@/components/modules/InventoryQuantityTargetPicker";
 import type { InventoryColumnTarget } from "@/lib/inventory";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -260,7 +261,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
     {!workspace && <p role="status">{tr("msg-loading")}</p>}
     {workspace && <>
       {workspace.refresh_state !== InventoryRefreshState.Current && <p role="status">{tr("inventory-refresh-needed")}</p>}
-      {workspace.warnings.map((warning, index) => <div role="alert" key={index} className="rounded-lg border p-4"><p>{warning.problem}</p><p>{warning.correction}</p>{warning.records.map((target, targetIndex) => {
+      {workspace.warnings.map((warning, index) => <div role="alert" key={index} className="rounded-lg border p-4"><p>{translateSystemMessage(warning.problem)}</p><p>{translateSystemMessage(warning.correction)}</p>{warning.records.map((target, targetIndex) => {
         const label = tr(target.role === InventoryWarningTargetRole.FailedDocument ? "inventory-warning-failed-document" : target.role === InventoryWarningTargetRole.QuantityRecord ? "inventory-warning-quantity-record" : target.role === InventoryWarningTargetRole.Configuration ? "inventory-warning-configuration" : "inventory-warning-evidence");
         const record = target.record;
         return <div key={targetIndex}>{record && target.availability === InventoryWarningTargetAvailability.Available

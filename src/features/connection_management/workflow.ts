@@ -47,15 +47,15 @@ export async function openSavedConnection(options: {
       view.setStatus("choose");
       choose?.();
     } else if (reply.state === "unavailable") {
-      view.setStatus("error", reply.message);
+      view.setStatus("error", formatError(reply.message));
     } else if (reply.state === "identity_changed") {
       view.setIdentityChange({ connectionId: reply.connection.id, expected: reply.expected, actual: reply.actual, endpoint: reply.endpoint });
-      view.setStatus("error", reply.connection.managed
+      view.setStatus("error", formatError(reply.connection.managed
         ? "The server at this address no longer matches the saved server. Ask your administrator to verify it. Saved credentials were not sent."
-        : "The server at this address no longer matches the one you connected to before. Saved credentials were not sent.");
+        : "The server at this address no longer matches the one you connected to before. Saved credentials were not sent."));
     } else {
       view.setStatus("ready");
-      if (reply.state === "sign_in") view.setSessionError(reply.session_error ?? "");
+      if (reply.state === "sign_in") view.setSessionError(reply.session_error ? formatError(reply.session_error) : "");
       else {
         view.setSessionError("");
         try { await acceptSession(reply.session); }

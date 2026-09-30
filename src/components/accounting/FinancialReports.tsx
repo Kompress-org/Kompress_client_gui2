@@ -1,3 +1,4 @@
+import { translateSystemMessage } from "@/i18n";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, History, Plus, Save, Trash2 } from "lucide-react";
@@ -264,7 +265,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
           <p>{t(report.source.basis === ReportBasis.IncludeOpen ? "financial-include-open-help" : report.source.basis === ReportBasis.BeforeClosing ? "financial-before-help" : "financial-posted-help")}</p>
           {report.source.periods.map((source) => <p key={source.id}>{formatTemporal(source.period_start)} – {formatTemporal(source.period_end)} · {t(source.status === PERIOD_CLOSED ? "accounting-closed" : "accounting-open")}</p>)}
           {report.source.closing_journals.map((selection) => <p key={selection.journal_id}>#{selection.journal_id} · {t(selection.kind === ClosingKind.Income ? "financial-income-transfer" : "financial-balance-transfer")} · {selection.closing_account}</p>)}
-          {report.issues.filter((issue) => issue.kind !== ReportIssue.OpenPeriod).map((issue, index) => <div key={index} className="space-y-1 border-t pt-2"><p className="font-medium">{issue.account && <>{issue.account}: </>}{t(issueLabels[issue.kind])}</p><p className={uiText.help}>{issue.message}</p></div>)}
+          {report.issues.filter((issue) => issue.kind !== ReportIssue.OpenPeriod).map((issue, index) => <div key={index} className="space-y-1 border-t pt-2"><p className="font-medium">{issue.account && <>{issue.account}: </>}{t(issueLabels[issue.kind])}</p><p className={uiText.help}>{translateSystemMessage(issue.message)}</p></div>)}
           <p className={uiText.help}>{t("financial-save-help")}</p>
         </div>
       </DisclosureContent></Disclosure>

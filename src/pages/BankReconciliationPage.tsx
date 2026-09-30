@@ -1,3 +1,4 @@
+import { translateSystemMessage } from "@/i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, CircleAlert, Upload } from "lucide-react";
 import { api } from "@/api/tauri";
@@ -207,10 +208,10 @@ function BankWorkspaceView({ profile }: { profile: string }) {
     {preview && <section className="grid gap-3 rounded-xl border p-5">
       <h2 className="font-semibold">{preview.existing_import_id ? tr("bank-already-imported") : tr("bank-ready-import")}</h2>
       {binding && <p>{binding.name} · {binding.iban}</p>}
-      {preview.issues.map((issue, index) => <p key={index} className="text-sm">{issue.message}</p>)}
+      {preview.issues.map((issue, index) => <p key={index} className="text-sm">{translateSystemMessage(issue.message)}</p>)}
       {preview.statements.map((statement) => <div key={statement.statement.bank_reference} className="grid gap-2">
         <p>{formatTemporal(statement.statement.from_date)} – {formatTemporal(statement.statement.to_date)} · {statement.entries.length} {tr("bank-transactions")} · {statement.statement.closing_balance} {statement.statement.currency}</p>
-        {statement.issues.filter((issue) => issue.kind !== 4).map((issue, index) => <p key={index} className="text-sm text-muted-foreground">{issue.message}</p>)}
+        {statement.issues.filter((issue) => issue.kind !== 4).map((issue, index) => <p key={index} className="text-sm text-muted-foreground">{translateSystemMessage(issue.message)}</p>)}
         {statement.issues.filter((issue) => issue.kind === 4).map((issue) => {
           const reference = statement.statement.bank_reference;
           const decision = duplicates.find((decision) => decision.statement_reference === reference && String(decision.entry_index) === issue.entry_id);
@@ -243,7 +244,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
         </div>
       </section>
       {periodIssues.length > 0 && <section className="grid gap-3 rounded-xl border p-5"><h3 className="font-medium">{tr("bank-period-attention")}</h3>
-        {periodIssues.map((issue, index) => <div key={index} className="grid gap-2 text-sm"><p>{issue.message}</p>
+        {periodIssues.map((issue, index) => <div key={index} className="grid gap-2 text-sm"><p>{translateSystemMessage(issue.message)}</p>
           {issue.kind === 7 && <Button variant="outline" disabled={busy} className="justify-self-start" onClick={() => uploadInput.current?.click()}>{tr("bank-upload-missing")}</Button>}
           {review.state === ReviewState.Setup && <Button variant="outline" disabled={busy} className="justify-self-start" onClick={() => setSetup(true)}>{tr("bank-setup")}</Button>}
         </div>)}</section>}
