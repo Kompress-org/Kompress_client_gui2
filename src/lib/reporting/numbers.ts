@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../../i18n";
 import { NumberFormat, type Cell, type DatasetColumn } from "./contracts.ts";
 
 type Decimal = { coefficient: bigint; scale: number; negative: boolean };
@@ -71,7 +72,7 @@ export function numericText(cell: Cell): string | null {
       if (!Number.isFinite(cell.value)) throw new Error("Non-finite chart value");
       return String(cell.value);
     }
-    default: throw new Error("A numeric field returned a nonnumeric value");
+    default: throw new Error(uiMessage("ui-final-961939b57c9b"));
   }
 }
 
@@ -97,7 +98,7 @@ export function formatNumericCell(cell: Cell, column: DatasetColumn, locale: str
     percent: column.number_format === NumberFormat.Percent,
   };
   if (column.number_format === NumberFormat.Currency && !options.currency) {
-    throw new Error("A currency value is missing its currency code");
+    throw new Error(uiMessage("ui-final-d2d028333a24"));
   }
   return formatExactDecimal(text, locale, options);
 }

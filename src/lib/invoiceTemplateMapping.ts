@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../i18n";
 import { canonicalTableName, hasValidTableNameSyntax } from "./tableNames.ts";
 import { hasValidColumnDisplayNameBoundary } from "./columnDisplayNames.ts";
 
@@ -171,7 +172,7 @@ export function createSourceMappedInvoiceDraft(
 function parseAliases(value: string): any[] {
   return value.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
     const separator = line.indexOf("=");
-    if (separator < 1 || !line.slice(separator + 1).trim()) throw new Error(`Invalid generated alias '${line}'`);
+    if (separator < 1 || !line.slice(separator + 1).trim()) throw new Error(uiMessage("ui-final-43ff8da10d85"));
     return { generated_name: line.slice(0, separator).trim(), alias: line.slice(separator + 1).trim() };
   });
 }
@@ -181,26 +182,26 @@ export function buildInvoiceTemplateMapping(draft: InvoiceTemplateMappingDraft, 
   if (draft.tables.length === 0 || tableByScope.size !== draft.tables.length || !tableByScope.has("")) throw new Error("Every template scope needs exactly one table");
   const tableNames = new Set<string>();
   for (const table of draft.tables) {
-    if (!hasValidTableNameSyntax(table.tableName)) throw new Error(`Invalid table name '${table.tableName}'`);
+    if (!hasValidTableNameSyntax(table.tableName)) throw new Error(uiMessage("ui-final-b81f0a2db342"));
     if (table.scope === "" && canonicalTableName(table.tableName) !== canonicalTableName(inputTableName)) throw new Error(`The root table must be named '${inputTableName}'`);
     const canonicalName = canonicalTableName(table.tableName);
-    if (tableNames.has(canonicalName)) throw new Error(`Table name '${table.tableName}' is used more than once`);
+    if (tableNames.has(canonicalName)) throw new Error(uiMessage("ui-final-d7b3eb2ec502"));
     tableNames.add(canonicalName);
     const names = new Set<string>();
     for (const column of table.columns) {
-      if (!hasValidColumnDisplayNameBoundary(column.name)) throw new Error(`Invalid column name '${column.name}' in '${table.tableName}'`);
-      if (names.has(column.name)) throw new Error(`Column '${column.name}' is used more than once in '${table.tableName}'`);
+      if (!hasValidColumnDisplayNameBoundary(column.name)) throw new Error(uiMessage("ui-final-2e2ce0fc4e70"));
+      if (names.has(column.name)) throw new Error(uiMessage("ui-final-9c4b272adefe"));
       names.add(column.name);
       const type = column.fieldType.toLocaleLowerCase();
-      if (["accounting", "accounting_transfer"].includes(type) && column.name !== type) throw new Error(`The ${type.toLocaleUpperCase()} definition column must be named '${type}'`);
-      if (["money", "accounting"].includes(type) && !/^[A-Z]{3}$/.test(column.currency)) throw new Error(`Column '${column.name}' requires a three-letter currency`);
-      if (!["money", "accounting"].includes(type) && column.currency) throw new Error(`Column '${column.name}' cannot declare a currency`);
+      if (["accounting", "accounting_transfer"].includes(type) && column.name !== type) throw new Error(uiMessage("ui-final-d2c96d036e18"));
+      if (["money", "accounting"].includes(type) && !/^[A-Z]{3}$/.test(column.currency)) throw new Error(uiMessage("ui-final-6a09daf2c7ff"));
+      if (!["money", "accounting"].includes(type) && column.currency) throw new Error(uiMessage("ui-final-fd9210e6a6b1"));
     }
     if (table.scope) {
       const parent = tableByScope.get(table.parentScope ?? "");
-      if (!parent) throw new Error(`Parent table for '${table.scope}' is missing`);
+      if (!parent) throw new Error(uiMessage("ui-final-ead4d3eb7e2f"));
       const parentLinks = table.columns.filter((column) => column.parentLink);
-      if (parentLinks.length !== 1) throw new Error(`Scope '${table.scope}' needs exactly one parent link`);
+      if (parentLinks.length !== 1) throw new Error(uiMessage("ui-final-ab8358fda93a"));
     }
   }
 
@@ -209,21 +210,21 @@ export function buildInvoiceTemplateMapping(draft: InvoiceTemplateMappingDraft, 
   const usedRoles = new Set<string>();
   const fieldBindings = draft.fieldPaths.map((fieldPath) => {
     const binding = bindings.get(fieldPath);
-    if (!binding || binding.scope !== fieldScope(fieldPath)) throw new Error(`Field '${fieldPath}' is mapped in the wrong scope`);
+    if (!binding || binding.scope !== fieldScope(fieldPath)) throw new Error(uiMessage("ui-final-939da952a3e2"));
     const table = tableByScope.get(binding.scope);
-    if (!table) throw new Error(`Table scope '${binding.scope || "root"}' is missing`);
+    if (!table) throw new Error(uiMessage("ui-final-dea49a4611c3"));
     if (binding.accountingRole) {
-      if (!table.columns.some((column) => column.fieldType.toLocaleLowerCase() === "accounting")) throw new Error(`Field '${fieldPath}' maps to accounting but '${table.tableName}' has no ACCOUNTING column`);
+      if (!table.columns.some((column) => column.fieldType.toLocaleLowerCase() === "accounting")) throw new Error(uiMessage("ui-final-4e217cab9afe"));
       const roleKey = `${binding.scope}:${binding.accountingRole}`;
-      if (usedRoles.has(roleKey)) throw new Error(`An accounting role is mapped more than once in '${table.tableName}'`);
+      if (usedRoles.has(roleKey)) throw new Error(uiMessage("ui-final-8712154a00e8"));
       usedRoles.add(roleKey);
       return { field_path: fieldPath, collection_path: binding.scope, column_name: "", accounting_role: binding.accountingRole, source_table_name: "", source_column_name: "" };
     }
     const column = table.columns.find((candidate) => candidate.id === binding.columnId && !candidate.parentLink && candidate.fieldType.toLocaleLowerCase() !== "accounting");
-    if (!column) throw new Error(`Field '${fieldPath}' needs a column or accounting role`);
-    if (binding.sourceTableName && !binding.sourceColumnName) throw new Error(`Field '${fieldPath}' needs a source column`);
-    if (!binding.sourceTableName && binding.sourceColumnName) throw new Error(`Field '${fieldPath}' needs a source table`);
-    if (binding.sourceTableName && !column.fieldType.toLocaleLowerCase().startsWith(`link(${binding.sourceTableName.toLocaleLowerCase()})`)) throw new Error(`Field '${fieldPath}' must use a link to '${binding.sourceTableName}'`);
+    if (!column) throw new Error(uiMessage("ui-final-54c1cab658b8"));
+    if (binding.sourceTableName && !binding.sourceColumnName) throw new Error(uiMessage("ui-final-6e166afce1f3"));
+    if (!binding.sourceTableName && binding.sourceColumnName) throw new Error(uiMessage("ui-final-3b6f464c20f1"));
+    if (binding.sourceTableName && !column.fieldType.toLocaleLowerCase().startsWith(`link(${binding.sourceTableName.toLocaleLowerCase()})`)) throw new Error(uiMessage("ui-final-a4ee6797832a"));
     return { field_path: fieldPath, collection_path: binding.scope, column_name: column.name, accounting_role: 0, source_table_name: binding.sourceTableName, source_column_name: binding.sourceColumnName };
   });
 

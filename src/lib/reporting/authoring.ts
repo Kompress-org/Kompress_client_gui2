@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../../i18n";
 import { DataType, DefaultKind, FilterControl, NullPolicy, NumberFormat, Orientation, PanelKind, PeriodBoundary, SortOrder, type Definition, type DatasetDefinition, type DatasetSnapshot, type Panel, type Parameter, type Scalar, type DashboardDefinition, type ReportQuery } from "./contracts.ts";
 import { newDataset, newPanel } from "./designer.ts";
 
@@ -8,40 +9,40 @@ export type SourceSection = typeof SourceSection[keyof typeof SourceSection];
 
 type ObjectValue = Record<string, unknown>;
 function object(value: unknown, path: string, fields?: string[]): ObjectValue {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${path}: expected an object`);
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(uiMessage("ui-final-639238c713a5"));
   const unknown = fields && Object.keys(value).find((key) => !fields.includes(key));
-  if (unknown) throw new Error(`${path}.${unknown}: unknown field`);
+  if (unknown) throw new Error(uiMessage("ui-final-58b47482d217"));
   return value as ObjectValue;
 }
 function text(value: unknown, path: string, fallback = ""): string {
   if (value === undefined) return fallback;
-  if (typeof value !== "string") throw new Error(`${path}: expected text`);
+  if (typeof value !== "string") throw new Error(uiMessage("ui-final-babf115f1ce6"));
   return value;
 }
 function number(value: unknown, path: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${path}: expected a finite number`);
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(uiMessage("ui-final-6d7a49caa505"));
   return value;
 }
 function unsigned(value: unknown, path: string, fallback: number): number {
   const parsed = number(value, path, fallback);
-  if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 4294967295) throw new Error(`${path}: expected a nonnegative 32-bit integer`);
+  if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 4294967295) throw new Error(uiMessage("ui-final-31ad9934fc5f"));
   return parsed;
 }
 function boolean(value: unknown, path: string, fallback = false): boolean {
   if (value === undefined) return fallback;
-  if (typeof value !== "boolean") throw new Error(`${path}: expected true or false`);
+  if (typeof value !== "boolean") throw new Error(uiMessage("ui-final-9b82c4bfc53b"));
   return value;
 }
 function list<T>(value: unknown, path: string, decode: (value: unknown, path: string) => T): T[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value)) throw new Error(`${path}: expected an array`);
+  if (!Array.isArray(value)) throw new Error(uiMessage("ui-final-a651d8a744f5"));
   return value.map((item, index) => decode(item, `${path}[${index}]`));
 }
 function enumeration<T extends number>(value: unknown, values: Record<string, T>, path: string, fallback: T): T {
   if (value === undefined) return fallback;
   const parsed = Object.entries(values).find(([name, code]) => name === value || code === value)?.[1];
-  if (parsed === undefined) throw new Error(`${path}: choose ${Object.keys(values).join(", ")}`);
+  if (parsed === undefined) throw new Error(uiMessage("ui-final-b7246dc7b430"));
   return parsed;
 }
 function optionalNumber(value: unknown, path: string): number | null {
@@ -49,14 +50,14 @@ function optionalNumber(value: unknown, path: string): number | null {
 }
 function variant(value: unknown, path: string, names: string[]): [string, unknown] {
   const entries = Object.entries(object(value, path));
-  if (entries.length !== 1 || !names.includes(entries[0][0])) throw new Error(`${path}: expected one of ${names.join(", ")}`);
+  if (entries.length !== 1 || !names.includes(entries[0][0])) throw new Error(uiMessage("ui-final-a03051a563d8"));
   return entries[0];
 }
 function scalar(value: unknown, path: string): Scalar {
   const [kind, raw] = variant(object(value, path, ["value"]).value, `${path}.value`, ["NullValue", "Text", "Integer", "Decimal", "Date", "Timestamp", "Boolean"]);
-  if (kind === "NullValue") { if (raw !== 0) throw new Error(`${path}: NullValue must be 0`); return { value: { NullValue: 0 } }; }
+  if (kind === "NullValue") { if (raw !== 0) throw new Error(uiMessage("ui-final-0d1304eaff39")); return { value: { NullValue: 0 } }; }
   if (kind === "Boolean") return { value: { Boolean: boolean(raw, path) } };
-  if (typeof raw !== "string") throw new Error(`${path}: ${kind} requires text (including exact numbers)`);
+  if (typeof raw !== "string") throw new Error(uiMessage("ui-final-bba235071952"));
   return { value: { [kind]: raw } } as Scalar;
 }
 function parameter(value: unknown, path: string): Parameter {
@@ -114,7 +115,7 @@ export function parsePanels(value: unknown): Panel[] {
 export function parseDefinition(source: string): Definition {
   if (new TextEncoder().encode(source).length > 1024 * 1024) throw new Error("Report definition exceeds 1 MiB");
   const root = object(JSON.parse(source), "report", ["schema_version", "content"]);
-  if (root.schema_version !== 1) throw new Error("schema_version must be 1");
+  if (root.schema_version !== 1) throw new Error(uiMessage("ui-final-e19606b40c92"));
   const [kind, value] = variant(root.content, "content", ["Dataset", "Dashboard"]);
   if (kind === "Dataset") return { schema_version: 1, content: { Dataset: dataset(value, "SQL") } };
   const d = object(value, "report", ["title", "description", "queries", "panels", "refresh_seconds", "period", "dataset_versions", "filters"]);
@@ -157,7 +158,7 @@ export function completeDefinition(definition: Definition, snapshots: DatasetSna
   for (const id of ids) {
     if (d.queries.some((q) => q.key === id)) continue;
     const snapshot = snapshots.find((s) => s.dataset_id === id);
-    if (!snapshot) { if (strict) throw new Error(`SQL · ${id}: query definition is unavailable`); continue; }
+    if (!snapshot) { if (strict) throw new Error(uiMessage("ui-final-ef10d9fd0f56")); continue; }
     d.queries.push({ key: id, definition: structuredClone(snapshot.definition) });
   }
   d.dataset_versions = d.dataset_versions.filter((reference) => !d.queries.some((q) => q.key === reference.dataset_id));

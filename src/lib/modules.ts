@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../i18n";
 export type ModuleScope = { kind: "defaults" } | { kind: "profile"; profile_name: string };
 
 export const COMPANIES_MODULE = "companies";
@@ -68,7 +69,7 @@ export function parseModuleConfiguration(value: unknown): ModuleConfiguration {
   const list = (key: string): string[] => {
     const values = raw[key];
     if (!Array.isArray(values) || values.some((id) => typeof id !== "string" || !/^[a-z][a-z0-9_]*$/.test(id))
-      || new Set(values).size !== values.length) throw new Error(`Invalid ${key}`);
+      || new Set(values).size !== values.length) throw new Error(uiMessage("ui-final-90961c9deea7"));
     return [...values];
   };
   const available_modules = list("available_modules");

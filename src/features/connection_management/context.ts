@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../../i18n";
 let generation = 0;
 let pending = 0;
 let switching = false;
@@ -16,7 +17,7 @@ export function beginRequest() {
   } };
 }
 export async function beginSwitch(timeoutMs = 15_000) {
-  if (switching) throw new Error("A connection switch is already in progress");
+  if (switching) throw new Error(uiMessage("ui-final-cd756611e37e"));
   switching = true;
   try {
     if (pending > 0) await new Promise<void>((resolve, reject) => {

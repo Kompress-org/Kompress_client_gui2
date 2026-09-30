@@ -1,10 +1,11 @@
+import { translate as uiMessage } from "../i18n";
 export type DateOrder = "year-month-day" | "day-month-year";
 
 let dateOrder: DateOrder = "day-month-year";
 const listeners = new Set<() => void>();
 
 export function configureDateOrder(value: unknown): void {
-  if (value !== "year-month-day" && value !== "day-month-year") throw new Error("Invalid i18n.date_order");
+  if (value !== "year-month-day" && value !== "day-month-year") throw new Error(uiMessage("ui-final-92f69fabeb9c"));
   if (dateOrder === value) return;
   dateOrder = value;
   listeners.forEach((listener) => listener());

@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../../i18n";
 import { incrementTrailingNumber, midnightDateTime, todayDateString, todayForField, type FieldBehaviour } from "./behaviour.ts";
 import { diagnosticsFor, semanticKindFor } from "./semantics.ts";
 import type { FieldDefinition, FormStateShape } from "./state.ts";
@@ -30,7 +31,7 @@ export function carrySourceValues(source: FormStateShape, mappings: CarryMapping
   const values: Record<string, string> = {};
   for (const mapping of Object.values(mappings)) {
     if (mapping.rule !== "copy" && mapping.rule !== "+1") continue;
-    if (!mapping.source || !allowed.has(mapping.source)) throw new Error(`Invalid carry source: ${mapping.source ?? ""}`);
+    if (!mapping.source || !allowed.has(mapping.source)) throw new Error(uiMessage("ui-final-1df05fe25e4b"));
     const index = source.fields.findIndex((field) => field.dataKey === mapping.source);
     const value = source.values[index] ?? "";
     const error = diagnosticsFor(semanticKindFor(source.fields[index].dataType), value).find((item) => item.level === "error");

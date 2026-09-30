@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../../i18n";
 import { hasCompanyDraft } from "./companies.ts";
 // Port of `client/src/pages/forms/state.rs` core + `behaviour.rs` glue.
 // Browser-friendly FormState shape that `RecordPage` can own via React state.
@@ -264,15 +265,15 @@ export function applyCarryMappings(state: FormStateShape, mappings: CarryMapping
   const updates: Array<[number, string]> = [];
   for (const [key, mapping] of Object.entries(mappings).sort(([left], [right]) => left.localeCompare(right))) {
     const index = state.fields.findIndex((field) => field.dataKey === key);
-    if (!isCarryWritable(state, index)) throw new Error(`Carry destination is locked or computed: ${key}`);
+    if (!isCarryWritable(state, index)) throw new Error(uiMessage("ui-final-5c9aaba2e08c"));
     const field = state.fields[index];
     if ((mapping.rule === "copy" || mapping.rule === "+1") && !mapping.source) throw new Error(`Carry rule for ${key} needs a source field`);
     const value = carryMappingValue(mapping, field, sources, state.stickyValues, state.userTimezone);
     if (value === undefined) continue;
-    if (field.isLink && value && !normalizeRecordId(value)) throw new Error(`Invalid linked record ID for ${key}`);
+    if (field.isLink && value && !normalizeRecordId(value)) throw new Error(uiMessage("ui-final-26192c2db7fb"));
     const type = field.dataType.toLowerCase();
-    if (["integer", "bigint", "smallint", "int", "int4", "int8"].includes(type) && value && !/^-?\d+$/.test(value)) throw new Error(`Invalid integer for ${key}`);
-    if (["boolean", "bool"].includes(type) && value && !["true", "false"].includes(value)) throw new Error(`Invalid boolean for ${key}`);
+    if (["integer", "bigint", "smallint", "int", "int4", "int8"].includes(type) && value && !/^-?\d+$/.test(value)) throw new Error(uiMessage("ui-final-5c2cc4a842f0"));
+    if (["boolean", "bool"].includes(type) && value && !["true", "false"].includes(value)) throw new Error(uiMessage("ui-final-cefa4fda3c33"));
     const error = diagnosticsFor(semanticKindFor(field.dataType), value).find((item) => item.level === "error");
     if (error) throw new Error(`${key}: ${error.message}`);
     updates.push([index, value]);

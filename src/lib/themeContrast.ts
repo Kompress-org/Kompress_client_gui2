@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../i18n";
 type Color = [number, number, number];
 type Palette = Record<string, string>;
 
@@ -21,7 +22,7 @@ export function themePalette(source: Palette): Palette {
   for (const [key, value] of Object.entries(source)) {
     const match = /^(-?\d+(?:\.\d+)?) (\d+(?:\.\d+)?)% (\d+(?:\.\d+)?)%$/.exec(value);
     if (!match || !match.slice(1).every((part) => Number.isFinite(Number(part)))
-      || Number(match[2]) > 100 + 1e-9 || Number(match[3]) > 100 + 1e-9) throw new Error(`Invalid theme color: ${key}`);
+      || Number(match[2]) > 100 + 1e-9 || Number(match[3]) > 100 + 1e-9) throw new Error(uiMessage("ui-final-a29d70f489a7"));
   }
   const palette = { ...source };
   if (!Object.keys(source).length) throw new Error("Theme does not provide any colors");

@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../i18n";
 import { themePalette, paletteIsDark, paletteBackgroundRgb } from "./themeContrast.ts";
 
 export type ThemeVars = Record<string, string>;
@@ -65,7 +66,7 @@ export async function loadTheme(name: string, resolve: (name: string) => Promise
   try {
     const resolved = await resolve(name);
     if (request !== themeRequest) return { status: "superseded" };
-    if (resolved.name !== name) throw new Error(`Resolved theme "${resolved.name}" does not match "${name}"`);
+    if (resolved.name !== name) throw new Error(uiMessage("ui-final-2f7c38877466"));
     applyResolvedTheme(resolved);
     return { status: "applied" };
   } catch (error) {

@@ -11,7 +11,7 @@ import { lintGutter } from "@codemirror/lint";
 import { LSPClient, serverCompletionSource, hoverTooltips, signatureHelp, serverDiagnostics } from "@codemirror/lsp-client";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { api } from "@/api/tauri";
-import { translate as tr } from "@/i18n";
+import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { completeSteelReference } from "@/lib/forms/steelReferences";
 import { connectSchemeLsp } from "@/lib/forms/schemeLspTransport";
@@ -122,7 +122,7 @@ export function SteelEditor(props: SteelEditorProps) {
         }
         return lspReady ? await serverCompletionSource(context) : null;
       } catch (cause) {
-        if (!context.aborted && !disposed) setError(String(cause));
+        if (!context.aborted && !disposed) setError(translateError(cause));
         return null;
       }
     };

@@ -743,7 +743,7 @@ export default function SettingsPage() {
             onSwitch={(section) => setSearchParams({ tab: "security", section })}
             label={t("nav-security")}
             sections={[
-              { value: "rules", label: "My security rules" },
+              { value: "rules", label: t("ui-message-4a5a4b5690c9") },
               { value: "devices", label: t("settings-security-devices") },
               { value: "authenticator", label: t("settings-security-authenticator") },
               { value: "password", label: t("nav-password") },

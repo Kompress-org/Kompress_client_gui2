@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../../i18n";
 import { DataType, NumberFormat, type Asset, type Definition, type DatasetColumn, type DatasetDefinition, type ResultColumn } from "./contracts.ts";
 import { newColumn } from "./designer.ts";
 
@@ -27,7 +28,7 @@ export function restylePreview(asset: Asset, definition: Definition): Asset | nu
 export function inferColumns(result: ResultColumn[], previous: DatasetColumn[]): DatasetColumn[] {
   const names = new Set<string>();
   return result.map(({ name, data_type }) => {
-    if (names.has(name)) throw new Error(`Column '${name}' appears twice. Give each SQL column a unique alias.`);
+    if (names.has(name)) throw new Error(uiMessage("ui-final-3661ab792c26"));
     names.add(name);
     let type: DataType;
     if (/^(?:Utf8|LargeUtf8|Utf8View)$/.test(data_type)) type = DataType.Text;
@@ -36,7 +37,7 @@ export function inferColumns(result: ResultColumn[], previous: DatasetColumn[]):
     else if (/^Date(?:32|64)$/.test(data_type)) type = DataType.Date;
     else if (/^Timestamp\(/.test(data_type)) type = DataType.Timestamp;
     else if (data_type === "Boolean") type = DataType.Boolean;
-    else throw new Error(`Column '${name}' uses ${data_type}. Cast it in SQL to a supported report type, such as DECIMAL(28, 2) for numbers or TEXT for text.`);
+    else throw new Error(uiMessage("ui-final-906ad4b5dbcf"));
     const existing = previous.find((column) => column.key === name);
     const compatible = existing?.data_type === type || existing?.data_type === DataType.Decimal && type === DataType.Integer;
     const column = existing && compatible ? { ...existing } : { ...newColumn(name), label: existing?.label ?? name, data_type: type };

@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../i18n";
 export const ManagedTableKind = {
   Dynamic: 1,
   System: 2,
@@ -72,7 +73,7 @@ export function parseScriptDependencyKind(value: unknown): ScriptDependencyKind 
     case ScriptDependencyKind.LedgerEffect:
       return value;
     default:
-      throw new Error(`Invalid ScriptDependencyKind: ${String(value)}`);
+      throw new Error(uiMessage("ui-final-370569bd608d"));
   }
 }
 
@@ -103,7 +104,7 @@ export function parseAggregateOperation(value: unknown): AggregateOperation {
     case AggregateOperation.Exists:
       return value;
     default:
-      throw new Error(`Invalid AggregateOperation: ${String(value)}`);
+      throw new Error(uiMessage("ui-final-b9b67538352b"));
   }
 }
 
@@ -122,7 +123,7 @@ export function parseLedgerEffectOperation(value: unknown): LedgerEffectOperatio
     case LedgerEffectOperation.Boolean:
       return value;
     default:
-      throw new Error(`Invalid LedgerEffectOperation: ${String(value)}`);
+      throw new Error(uiMessage("ui-final-62966b7b4caf"));
   }
 }
 
@@ -157,7 +158,7 @@ export function parseMoneyRounding(value: unknown): MoneyRounding {
     case MoneyRounding.HalfUp:
       return value;
     default:
-      throw new Error(`Invalid money rounding: ${String(value)}`);
+      throw new Error(uiMessage("ui-final-9bb9a3402724"));
   }
 }
 

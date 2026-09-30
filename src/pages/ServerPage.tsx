@@ -1,8 +1,9 @@
+import { translate as uiMessage } from "../i18n";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type PgBackRestSettings } from "@/api/tauri";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { canManageBackup } from "@/lib/authz";
 import { useAuth } from "@/stores/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -149,7 +150,7 @@ function OperationCard({ operation }: { operation: Operation }) {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">{tr("server-latest-operation")}</CardTitle>
-        <CardDescription>{operation.message}</CardDescription>
+        <CardDescription>{translateSystemMessage(operation.message)}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <Badge variant={operation.status === 3 ? "destructive" : operation.status === 2 ? "default" : "secondary"}>
@@ -169,7 +170,7 @@ function OperationCard({ operation }: { operation: Operation }) {
         )}
         {operation.output && (
           <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">
-            {operation.output}
+            {translateSystemMessage(operation.output)}
           </pre>
         )}
       </CardContent>
@@ -731,7 +732,7 @@ export default function ServerPage() {
             {health?.pgbackrest_enabled && health.backup_output && (
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">pgBackRest info</CardTitle>
+                  <CardTitle className="text-base">{uiMessage("ui-final-3879165d72a5")}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">

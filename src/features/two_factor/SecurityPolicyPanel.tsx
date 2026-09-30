@@ -230,10 +230,10 @@ export function SecurityPolicyPanel() {
             ? <span className="text-muted-foreground">{uiMessage("reports-none")}</span>
             : availableMethods.map(method => <Badge key={method} variant="secondary">{methodLabel(method)}</Badge>)}
           <Badge variant={settings.login_satisfied ? "secondary" : "outline"}>
-            {settings.effective_login_policy.groups.length === 0 ? "Everyday: no requirement" : settings.login_satisfied ? uiMessage("ui-message-5f466b77d013") : uiMessage("ui-message-7b3b7b997c6b")}
+            {settings.effective_login_policy.groups.length === 0 ? uiMessage("security-everyday-no-requirement") : settings.login_satisfied ? uiMessage("ui-message-5f466b77d013") : uiMessage("ui-message-7b3b7b997c6b")}
           </Badge>
           <Badge variant={settings.sensitive_satisfied ? "secondary" : "outline"}>
-            {settings.effective_sensitive_policy.groups.length === 0 ? "Sensitive: no requirement" : settings.sensitive_satisfied ? uiMessage("ui-message-ef160d32aff1") : uiMessage("ui-message-53cfc0067201")}
+            {settings.effective_sensitive_policy.groups.length === 0 ? uiMessage("security-sensitive-no-requirement") : settings.sensitive_satisfied ? uiMessage("ui-message-ef160d32aff1") : uiMessage("ui-message-53cfc0067201")}
           </Badge>
         </div>
         {invalid && <ErrorAlert>{uiMessage("ui-message-c7acd1139708")}</ErrorAlert>}

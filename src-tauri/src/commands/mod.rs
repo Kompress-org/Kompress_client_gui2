@@ -43,6 +43,9 @@ where
       "code": status.code() as i32,
       "message": status.message(),
       "i18n_key": status.metadata().get("komp-ac-message-key").and_then(|value| value.to_str().ok()),
+      "args": status.metadata().get_bin("komp-ac-message-args-bin")
+        .and_then(|value| value.to_bytes().ok())
+        .and_then(|value| serde_json::from_slice::<serde_json::Value>(&value).ok()),
     }).to_string();
   }
   format!("{error:#}")

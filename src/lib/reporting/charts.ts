@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../../i18n";
 import { formatTemporal } from "../temporal.ts";
 import type { EChartsOption, SeriesOption } from "echarts";
 import { DataType, NullPolicy, Orientation, PanelKind, SortOrder, cellText, type Cell, type DatasetDefinition, type Panel, type QueryResult } from "./contracts.ts";
@@ -100,7 +101,7 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
   const metadata = new Map(dataset.columns.map((column) => [column.key, column]));
   const cell = (row: ChartRow, key: string): Cell => {
     const index = indices.get(key);
-    if (index === undefined) throw new Error(`Unknown chart field: ${key}`);
+    if (index === undefined) throw new Error(uiMessage("ui-final-2ecf9373895b"));
     return row.cells[index];
   };
   const label = (key: string) => metadata.get(key)?.label ?? key;
@@ -116,7 +117,7 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
   const colors = panel.colors.length ? panel.colors : theme.colors;
   const point = <T extends number | null | (number | null)[]>(row: ChartRow, value: T, name?: string) => ({ value, reportRow: row.sourceIndex, name });
   const measure = panel.y_fields[0];
-  if (!measure) throw new Error("A chart needs a measure");
+  if (!measure) throw new Error(uiMessage("ui-final-f83dc8c90712"));
   const horizontal = panel.orientation === Orientation.Horizontal;
   const tooltip = (data: unknown): string => {
     const entries = Array.isArray(data) ? data : [data];
@@ -319,7 +320,7 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
         data: shapeData() });
       break;
     case PanelKind.Gauge:
-      if (rows.length > 1 || result.truncated) throw new Error("A gauge needs a complete dataset with one row");
+      if (rows.length > 1 || result.truncated) throw new Error(uiMessage("ui-final-113544a62d66"));
       series.push({ type: "gauge", radius: Math.max(font * 2, Math.min(width, plotHeight) / 2 - font * 3), center: ["50%", "50%"],
         splitNumber: Math.max(2, Math.min(10, Math.floor(Math.min(width, plotHeight) / (font * 4)))), min: panel.axis_min ?? 0, max: panel.axis_max ?? 100,
         axisLine: { lineStyle: { color: [[1, theme.grid]], width: 6 * fontScale } },

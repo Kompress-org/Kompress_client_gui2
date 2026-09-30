@@ -3,7 +3,7 @@ import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/l
 import { formatTemporal } from "@/lib/temporal";
 import { normalizeDeleteConfirmation } from "@/lib/deleteConfirmation";
 import { CatalogFeature, supportsCatalogFeature, ManagedTableKind, parseManagedTableKind } from "@/lib/protocolEnums";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
@@ -1403,7 +1403,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (!json) throw new Error(tr("blueprint-empty-response"));
       const path = await save({
         defaultPath: `${profile}${tableNames.length > 0 ? `-${tableNames[0]}` : ""}.komp-ac-profile.json`,
-        filters: [{ name: "Komp AC profile blueprint", extensions: ["json"] }],
+        filters: [{ name: tr("blueprint-file-filter"), extensions: ["json"] }],
       });
       if (!path) return;
       await writeTextFile(path, json);
@@ -1465,7 +1465,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     try {
       await api.logBlueprintImportStage("opening-picker");
-      const selected = await open({ multiple: false, filters: [{ name: "Komp AC profile blueprint", extensions: ["json"] }] });
+      const selected = await open({ multiple: false, filters: [{ name: tr("blueprint-file-filter"), extensions: ["json"] }] });
       if (!selected || Array.isArray(selected)) {
         await api.logBlueprintImportStage("cancelled");
         return;
@@ -3128,7 +3128,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                 <span className="mb-1 block font-medium text-warning-surface-foreground">
                   {tr("copy-success-warnings-title")}
                 </span>
-                {copySuccess.warnings}
+                {copySuccess.warnings.split("; ").map((warning) => translateSystemMessage(warning)).join("; ")}
               </AlertDescription>
             </Alert>
         )}

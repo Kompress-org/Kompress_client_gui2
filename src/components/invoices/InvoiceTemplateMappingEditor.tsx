@@ -1,3 +1,4 @@
+import { translate as uiMessage } from "../../i18n";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { X } from "lucide-react";
 import { mappingStyles } from "@/lib/mappingStyles";
@@ -475,8 +476,8 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="0">—</SelectItem>
-                                <SelectItem value="1">ANY</SelectItem>
-                                <SelectItem value="2">ALL</SelectItem>
+                                <SelectItem value="1">{uiMessage("ui-final-618c79503a3d")}</SelectItem>
+                                <SelectItem value="2">{uiMessage("ui-final-b5c7aed7cd2a")}</SelectItem>
                               </SelectContent>
                             </Select>
                           )}
