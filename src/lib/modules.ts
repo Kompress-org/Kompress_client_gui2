@@ -37,7 +37,12 @@ export type ModuleDataAccessUpdate = {
   decision: ModuleDataAccessDecision;
 };
 
+export const ModuleRole = { AccountingEngine: 1 } as const;
+export type ModuleRole = typeof ModuleRole[keyof typeof ModuleRole];
+export type ModuleDescriptor = { id: string; exclusive_roles: ModuleRole[]; field_types: string[] };
+
 export type ModuleConfiguration = {
+  modules: ModuleDescriptor[];
   scope: ModuleScope;
   available_modules: string[];
   selected_modules: string[];
@@ -73,8 +78,23 @@ export function parseModuleConfiguration(value: unknown): ModuleConfiguration {
     return [...values];
   };
   const available_modules = list("available_modules");
+  if (!Array.isArray(raw.modules)) throw new Error("Missing module descriptors");
+  const modules: ModuleDescriptor[] = raw.modules.map((module: any) => {
+    if (!module || !available_modules.includes(module.id) || !Array.isArray(module.exclusive_roles)
+      || module.exclusive_roles.some((role: unknown) => role !== ModuleRole.AccountingEngine)
+      || new Set(module.exclusive_roles).size !== module.exclusive_roles.length
+      || !Array.isArray(module.field_types) || module.field_types.some((type: unknown) => typeof type !== "string" || !/^[a-z][a-z0-9_]*$/.test(type))) {
+      throw new Error("Invalid module descriptor");
+    }
+    return { id: module.id, exclusive_roles: [...module.exclusive_roles], field_types: [...module.field_types] };
+  });
+  if (modules.length !== available_modules.length || new Set(modules.map((module) => module.id)).size !== modules.length) {
+    throw new Error("Incomplete module descriptors");
+  }
   const selected_modules = list("selected_modules");
   const effective_modules = list("effective_modules");
+  const roles = modules.filter((module) => selected_modules.includes(module.id)).flatMap((module) => module.exclusive_roles);
+  if (new Set(roles).size !== roles.length) throw new Error("Conflicting module providers");
   const union = new Set(selected_modules);
   if ([...union, ...effective_modules].some((id) => !available_modules.includes(id))
     || union.size !== effective_modules.length || effective_modules.some((id) => !union.has(id))) throw new Error("Inconsistent module configuration");
@@ -97,7 +117,7 @@ export function parseModuleConfiguration(value: unknown): ModuleConfiguration {
     seen.add(key);
     return { requesting_module: request.requesting_module, data_export, granted: request.granted };
   });
-  return { scope, available_modules, selected_modules, effective_modules, accounting_currency: raw.accounting_currency, data_access_requests };
+  return { scope, modules, available_modules, selected_modules, effective_modules, accounting_currency: raw.accounting_currency, data_access_requests };
 }
 
 function parseModuleDataExport(value: unknown, modules: readonly string[]): ModuleDataExport {
@@ -132,21 +152,22 @@ export function sameModuleSelection(left: readonly string[], right: readonly str
   return left.length === right.length && left.every((id) => right.includes(id));
 }
 
-const ACCOUNTING_FIELD_TYPES = new Set([
-  "account", "accounting", "accounting_transfer", "account_group", "account_balance_side", "account_statement_class",
-  "account_currency", "account_revaluation_mode", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss",
-  "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period",
-]);
+export function selectModule(configuration: ModuleConfiguration, selected: readonly string[], id: string, enabled: boolean): string[] {
+  const module = configuration.modules.find((module) => module.id === id);
+  if (!module) throw new Error("Unknown module");
+  const retained = selected.filter((candidate) => candidate !== id && (!enabled || !configuration.modules
+    .find((module) => module.id === candidate)?.exclusive_roles.some((role) => module.exclusive_roles.includes(role))));
+  return enabled ? [...retained, id] : retained;
+}
 
-export function fieldTypeModule(fieldType: string): string | null {
-  return ACCOUNTING_FIELD_TYPES.has(fieldType.trim().toLowerCase()) ? ACCOUNTING_MODULE : null;
+export function accountingEngine(configuration: ModuleConfiguration): string | null {
+  return configuration.modules.find((module) => module.exclusive_roles.includes(ModuleRole.AccountingEngine)
+    && configuration.effective_modules.includes(module.id))?.id ?? null;
 }
 
 export function moduleAllowsFieldType(configuration: ModuleConfiguration | null, fieldType: string): boolean {
-  const required = fieldTypeModule(fieldType);
   if (!configuration) return true;
   const normalized = fieldType.trim().toLowerCase();
-  const needsConversion = normalized === "account_currency" || normalized.startsWith("account_revaluation_");
-  return (!required || configuration.effective_modules.includes(required))
-    && (!needsConversion || configuration.effective_modules.includes(EXCHANGE_RATES_MODULE));
+  const providers = configuration.modules.filter((module) => module.field_types.includes(normalized));
+  return providers.length === 0 || providers.some((module) => configuration.effective_modules.includes(module.id));
 }

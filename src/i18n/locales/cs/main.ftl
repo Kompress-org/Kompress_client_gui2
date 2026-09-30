@@ -4396,3 +4396,6 @@ inventory-warning-no-record = Není dostupný záznam k otevření. Postupujte p
 inventory-warning-unavailable = Záznam není dostupný. Obnovte zásoby a zkontrolujte zdroj v ERP.
 inventory-warning-configuration = Konfigurace zásob
 inventory-warning-configuration-deleted = Záznam konfigurace byl odstraněn. Zkontrolujte konfiguraci zásob a obnovte zásoby.
+
+import-reference-match-mode = Párování odkazu
+import-reference-match-key = Párovat klíč odkazu

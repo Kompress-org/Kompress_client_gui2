@@ -47,7 +47,7 @@ const mappingPayload = (destinations: ImportDestinationColumn[], mapping: Mappin
   destinationKey: destination.key,
   sourcePosition: mapping[destination.key] ?? null,
   defaultValue: defaults[destination.key] || null,
-  linkMatch: destination.accountReference ? linkMatches[destination.key] ?? "path"
+  linkMatch: destination.moduleReference ? linkMatches[destination.key] ?? "key"
     : destination.link ? linkMatches[destination.key] ?? "id" : null,
 }));
 const comparableColumnName = (value: string) => value.trim().normalize("NFKC").toLowerCase();
@@ -183,7 +183,7 @@ export default function ImportPage() {
       setInspection(inspected);
       setDefaults({});
       setMapping(mapSourcesByNameThenPosition(inspected.destinations, inspected.sources, false));
-      setLinkMatches(Object.fromEntries(inspected.destinations.filter((destination) => destination.link || destination.accountReference).map((destination) => [destination.key, destination.accountReference ? "path" : "id"])));
+      setLinkMatches(Object.fromEntries(inspected.destinations.filter((destination) => destination.link || destination.moduleReference).map((destination) => [destination.key, destination.moduleReference ? "key" : "id"])));
       setSelectedSources(new Set());
       setSelectionAnchor(null);
       setPreview(null);
@@ -302,7 +302,7 @@ export default function ImportPage() {
   }
 
   function changeLinkMatch(destinationKey: string, value: string) {
-    if (value !== "id" && value !== "display" && value !== "path") return;
+    if (value !== "id" && value !== "display" && value !== "key") return;
     setLinkMatches((current) => ({ ...current, [destinationKey]: value }));
     setPreview(null);
   }
@@ -708,21 +708,21 @@ export default function ImportPage() {
                                 setPreview(null);
                               }}
                             />}
-                            {(destination.link || destination.accountReference) && (
+                            {(destination.link || destination.moduleReference) && (
                               <Select
-                                value={linkMatches[destination.key] ?? (destination.accountReference ? "path" : "id")}
+                                value={linkMatches[destination.key] ?? (destination.moduleReference ? "key" : "id")}
                                 onValueChange={(value) => changeLinkMatch(destination.key, value)}
                               >
                                 <SelectTrigger
                                   className={`${mappingStyles.select} basis-40`}
-                                  aria-label={tr(destination.accountReference ? "import-account-match-mode" : "import-link-match-mode")}
+                                  aria-label={tr(destination.moduleReference ? "import-reference-match-mode" : "import-link-match-mode")}
                                 >
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {destination.accountReference ? <>
-                                    <SelectItem value="path">{tr("import-account-match-path")}</SelectItem>
-                                    <SelectItem value="id">{tr("import-account-match-id")}</SelectItem>
+                                  {destination.moduleReference ? <>
+                                    <SelectItem value="key">{tr("import-reference-match-key")}</SelectItem>
+                                    <SelectItem value="id">{tr("import-link-match-id")}</SelectItem>
                                   </> : <>
                                     <SelectItem value="id">{tr("import-link-match-id")}</SelectItem>
                                     <SelectItem value="display">

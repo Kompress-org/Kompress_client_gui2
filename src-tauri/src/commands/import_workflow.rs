@@ -2,7 +2,7 @@ use crate::state::AppState;
 use common::proto::komp_ac::table_structure::{
     GetTableImportDescriptorResponse, ImportFieldDescriptor,
 };
-use common::proto::komp_ac::tables_data::{ImportAccountMatch, TableDataImportRow};
+use common::proto::komp_ac::tables_data::{ImportReferenceMatch, TableDataImportRow};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
@@ -204,7 +204,7 @@ pub struct ImportMapping {
 pub enum LinkMatch {
     Id,
     Display,
-    Path,
+    Key,
 }
 
 #[derive(Serialize)]
@@ -223,7 +223,7 @@ struct ImportDestinationColumn {
     logical_type: String,
     required: bool,
     link: bool,
-    account_reference: bool,
+    module_reference: bool,
     link_target: String,
     link_display_columns: Vec<String>,
     verification: bool,
@@ -266,7 +266,7 @@ struct PreparedImport {
     missing_required: Vec<String>,
     fields: HashMap<String, ImportFieldDescriptor>,
     link_display_columns: HashSet<String>,
-    account_match: ImportAccountMatch,
+    reference_match: ImportReferenceMatch,
     projection_verification_columns: HashSet<String>,
 }
 
@@ -301,7 +301,7 @@ pub async fn inspect_import_csv(
         logical_type: field.logical_type.clone(),
         required: field.required,
         link: field.link.is_some(),
-        account_reference: field.account_reference,
+        module_reference: field.module_reference,
         link_target: field.link.as_ref().map(|link| link.target_table_name.clone()).unwrap_or_default(),
         link_display_columns: field.link.as_ref().map(|link| link.target_row_display_columns.clone()).unwrap_or_default(),
         verification: is_projection_verification(field, &descriptor.fields),
@@ -439,7 +439,7 @@ fn strict_csv_error() -> String {
 }
 
 fn is_projection_verification(field: &ImportFieldDescriptor, fields: &[ImportFieldDescriptor]) -> bool {
-    !field.writable && fields.iter().filter(|candidate| candidate.link.is_some() || candidate.account_reference)
+    !field.writable && fields.iter().filter(|candidate| candidate.link.is_some() || candidate.module_reference)
         .any(|link| field.generated_from.starts_with(&format!("{}.", link.name)))
 }
 
@@ -470,7 +470,7 @@ async fn prepare_import(
     let mut sources_by_key = HashMap::new();
     let mut defaults_by_key = HashMap::new();
     let mut link_display_columns = HashSet::new();
-    let mut account_match = ImportAccountMatch::Path;
+    let mut reference_match = ImportReferenceMatch::Key;
     for mapping in mappings {
         if !used_destinations.insert(mapping.destination_key.as_str()) {
             return Err("A table column is mapped more than once.".into());
@@ -490,15 +490,15 @@ async fn prepare_import(
         } else if !defaults_by_key.contains_key(&mapping.destination_key) {
             continue;
         }
-        if field.account_reference {
-            account_match = match mapping.link_match {
-                None | Some(LinkMatch::Path) => ImportAccountMatch::Path,
-                Some(LinkMatch::Id) => ImportAccountMatch::Id,
+        if field.module_reference {
+            reference_match = match mapping.link_match {
+                None | Some(LinkMatch::Key) => ImportReferenceMatch::Key,
+                Some(LinkMatch::Id) => ImportReferenceMatch::Id,
                 Some(LinkMatch::Display) => return Err(format!("Account '{}' must be matched by account path or account ID.", field.name)),
             };
             continue;
         }
-        if mapping.link_match == Some(LinkMatch::Path) {
+        if mapping.link_match == Some(LinkMatch::Key) {
             return Err(format!("Column '{}' is not an account reference.", field.name));
         }
         if mapping.link_match == Some(LinkMatch::Display) {
@@ -549,7 +549,7 @@ async fn prepare_import(
         missing_required,
         fields,
         link_display_columns,
-        account_match,
+        reference_match,
         projection_verification_columns,
     })
 }
@@ -581,7 +581,7 @@ fn convert_import_rows(prepared: &PreparedImport) -> Result<Vec<TableDataImportR
                     .map_err(|error| (row_index + 2, column.clone(), error));
             }
             let raw = raw.trim();
-            let data_type = if field.account_reference && prepared.account_match == ImportAccountMatch::Id {
+            let data_type = if field.module_reference && prepared.reference_match == ImportReferenceMatch::Id {
                 if !raw.parse::<i64>().ok().is_some_and(|id| id > 0) {
                     return Err((row_index + 2, column.clone(), format!("Column '{}' must contain a positive account ID.", column)));
                 }
@@ -594,7 +594,7 @@ fn convert_import_rows(prepared: &PreparedImport) -> Result<Vec<TableDataImportR
         Ok(TableDataImportRow {
             data,
             link_display_columns: prepared.link_display_columns.iter().cloned().collect(),
-            account_match: prepared.account_match as i32,
+            reference_match: prepared.reference_match as i32,
         })
     }).collect::<Result<Vec<_>, _>>()
         .map_err(|(csv_row, column, error)| ImportValidationError {
@@ -716,7 +716,7 @@ mod tests {
                 },
             )]),
             link_display_columns: display.then_some(name).into_iter().collect(),
-            account_match: ImportAccountMatch::Path,
+            reference_match: ImportReferenceMatch::Key,
             projection_verification_columns: HashSet::new(),
         }
     }
@@ -747,13 +747,13 @@ mod tests {
             let field = prepared.fields.get_mut("category").unwrap();
             field.storage_type = "TEXT".to_string();
             field.link = None;
-            field.account_reference = true;
+            field.module_reference = true;
 
             let rows = convert_import_rows(&prepared)
                 .unwrap_or_else(|error| panic!("{}", error.message));
 
             assert!(rows[0].link_display_columns.is_empty());
-            assert_eq!(rows[0].account_match, ImportAccountMatch::Path as i32);
+            assert_eq!(rows[0].reference_match, ImportReferenceMatch::Key as i32);
             assert_eq!(rows[0].data["category"],
                 komp_app::value::convert_input_value(account, "TEXT", "category").unwrap());
         }
@@ -765,11 +765,11 @@ mod tests {
         let field = prepared.fields.get_mut("category").unwrap();
         field.storage_type = "TEXT".into();
         field.link = None;
-        field.account_reference = true;
-        prepared.account_match = ImportAccountMatch::Id;
+        field.module_reference = true;
+        prepared.reference_match = ImportReferenceMatch::Id;
 
         let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
-        assert_eq!(rows[0].account_match, ImportAccountMatch::Id as i32);
+        assert_eq!(rows[0].reference_match, ImportReferenceMatch::Id as i32);
         assert!(rows[0].link_display_columns.is_empty());
         assert_eq!(format!("{:?}", rows[0].data["category"].kind), "Some(StringValue(\"9007199254740993\"))");
 

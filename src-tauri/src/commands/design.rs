@@ -28,6 +28,7 @@ fn module_configuration_json(response: common::proto::komp_ac::table_definition:
   Ok(serde_json::json!({
     "scope": scope,
     "available_modules": response.available_modules,
+    "modules": response.modules,
     "selected_modules": response.selected_modules,
     "effective_modules": response.effective_modules,
     "accounting_currency": response.accounting_currency,
@@ -46,6 +47,7 @@ mod module_tests {
     assert!(matches!(global.into_proto().target, Some(Target::Defaults(_))));
     let profile: ModuleScopeInput = serde_json::from_value(serde_json::json!({ "kind": "profile", "profile_name": "books" })).unwrap();
     let value = module_configuration_json(ModuleConfiguration {
+      modules: vec![],
       data_access_requests: vec![],
       accounting_currency: String::new(),
       scope: Some(profile.into_proto()), available_modules: vec!["accounting".into()],

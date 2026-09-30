@@ -52,7 +52,11 @@ function journalSide(input: unknown): JournalPreviewLine["side"] {
 
 export function journalIdFromRecordResponse(response: any): string | null {
   const row = response?.row ?? response;
-  const raw = value(response, "journal_id", "journalId") ?? value(row, "journal_id", "journalId");
+  const records = row?.module_records;
+  if (!Array.isArray(records)) return null;
+  const posting = records.find((record: any) => record.module_id === "accounting" && record.table_name === "general_ledger");
+  const raw = posting?.record_id;
+  if (typeof raw === "number" && !Number.isSafeInteger(raw)) return null;
   const normalized = text(raw).trim();
   return /^[1-9]\d*$/.test(normalized) ? normalized : null;
 }

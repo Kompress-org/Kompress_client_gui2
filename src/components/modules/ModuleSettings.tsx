@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
-import { BANK_RECONCILIATION_MODULE, COMPANIES_MODULE, COMPANIES_SK_CZ_MODULE, ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, PRICING_MODULE, INVENTORY_VALUATION_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleDataDescription, moduleDataExportKey, moduleScopeKey, sameModuleSelection, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/lib/modules";
+import { BANK_RECONCILIATION_MODULE, COMPANIES_MODULE, COMPANIES_SK_CZ_MODULE, ACCOUNTING_MODULE, EXCHANGE_RATES_MODULE, PRICING_MODULE, INVENTORY_VALUATION_MODULE, FINANCIAL_REPORTS_MODULE, ModuleDataAccessDecision, moduleDataDescription, moduleDataExportKey, moduleScopeKey, sameModuleSelection, selectModule, validModuleScope, type ModuleDataAccessUpdate, type ModuleScope } from "@/lib/modules";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
@@ -113,7 +113,7 @@ function ModuleSettingsScope({ scope, onSaved, suggestedCurrency }: { scope: Mod
             <TableCell className="font-medium"><Label htmlFor={`module-${moduleScopeKey(scope)}-${id}`}>{moduleLabel(id)}</Label></TableCell>
             <TableCell><Checkbox id={`module-${moduleScopeKey(scope)}-${id}`} checked={selected.includes(id)} disabled={saving || modules.loading}
               onCheckedChange={(checked) => {
-                setSelected((current) => checked === true ? [...current, id] : current.filter((candidate) => candidate !== id));
+                setSelected((current) => selectModule(configuration, current, id, checked === true));
                 setSaved(false);
                 setError("");
               }} /></TableCell>

@@ -4394,3 +4394,6 @@ inventory-warning-no-record = Nie je dostupný záznam na otvorenie. Postupujte 
 inventory-warning-unavailable = Záznam nie je dostupný. Obnovte zásoby a skontrolujte zdroj v ERP.
 inventory-warning-configuration = Konfigurácia zásob
 inventory-warning-configuration-deleted = Záznam konfigurácie bol odstránený. Skontrolujte konfiguráciu zásob a obnovte zásoby.
+
+import-reference-match-mode = Párovanie odkazu
+import-reference-match-key = Párovať kľúč odkazu

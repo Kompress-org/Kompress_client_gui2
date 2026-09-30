@@ -46,6 +46,13 @@ fn json_with_string_field<T: serde::Serialize>(response: T, field: &str) -> Resu
 fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
   let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
   let row = if value.get("row").is_some() { value.get_mut("row").unwrap() } else { &mut value };
+  if let Some(records) = row.get_mut("module_records").and_then(serde_json::Value::as_array_mut) {
+    for record in records {
+      if let Some(id) = record.get("record_id").and_then(serde_json::Value::as_i64) {
+        record["record_id"] = id.to_string().into();
+      }
+    }
+  }
   if let Some(links) = row.get_mut("resolved_links").and_then(serde_json::Value::as_object_mut) {
     for link in links.values_mut() {
       if let Some(id) = link.get("id").and_then(serde_json::Value::as_i64) {

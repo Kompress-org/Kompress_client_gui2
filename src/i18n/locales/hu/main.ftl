@@ -4086,3 +4086,6 @@ reports-axis_max = Tengely legnagyobb értéke
 bank-action-binding_saved = Hozzárendelések mentve
 bank-action-duplicate_resolved = Lehetséges ismétlődés áttekintve
 gui-magyar = Magyar
+
+import-reference-match-mode = Hivatkozás egyeztetése
+import-reference-match-key = Egyeztetés hivatkozási kulcs alapján

@@ -4378,3 +4378,6 @@ inventory-warning-no-record = No record is available to open. Follow the correct
 inventory-warning-unavailable = Record unavailable. Refresh inventory and check the source in ERP.
 inventory-warning-configuration = Inventory configuration
 inventory-warning-configuration-deleted = Configuration record deleted. Review inventory configuration, then refresh inventory.
+
+import-reference-match-mode = Reference matching
+import-reference-match-key = Match reference key
