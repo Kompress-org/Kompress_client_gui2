@@ -312,6 +312,14 @@ export function translateSystemMessage(message: string, depth = 0): string {
   return message;
 }
 
+export function translateAccountingDescription(description: string): string {
+  if (/^(?:Annual profit\/loss transfer|Reversal of profit\/loss transfer|Closing currency revaluation|Reversal of currency revaluation), run \d+$/.test(description)
+    || /^(?:Closing|Reverse) revaluation of .+ at \d{4}-\d{2}-\d{2}$/.test(description)) {
+    return translateSystemMessage(description);
+  }
+  return description;
+}
+
 /** Formats structured backend errors in the UI's active language. */
 export function translateError(error: unknown): string {
   const value = errorRecord(error);

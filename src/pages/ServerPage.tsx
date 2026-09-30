@@ -481,7 +481,7 @@ export default function ServerPage() {
               <div className="rounded-md border p-3">
                 <div className="mb-2 text-sm font-medium">{tr("server-ecb")}</div>
                 <HealthBadge healthy={health?.ecb_healthy} />
-                <div className="mt-1 text-xs text-muted-foreground">{health?.ecb_status || "—"}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{health?.ecb_status ? translateSystemMessage(health.ecb_status) : "—"}</div>
               </div>
               <div className="rounded-md border p-3">
                 <div className="mb-2 text-sm font-medium">{tr("server-pgbackrest")}</div>
@@ -736,7 +736,7 @@ export default function ServerPage() {
                 </CardHeader>
                 <CardContent>
                   <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">
-                    {health.backup_output}
+                    {translateSystemMessage(health.backup_output)}
                   </pre>
                 </CardContent>
               </Card>

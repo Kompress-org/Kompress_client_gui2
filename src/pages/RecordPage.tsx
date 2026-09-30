@@ -11,7 +11,7 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getDateOrder, subscribeDateOrder, formatFieldValue, temporalInputType, formatTemporal } from "@/lib/temporal";
-import { translate as tr, translateError } from "@/i18n";
+import { translate as tr, translateError, translateAccountingDescription } from "@/i18n";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -2573,9 +2573,9 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                                     {line.description && (
                                       <div
                                         className="truncate text-xs text-muted-foreground"
-                                        title={line.description}
+                                        title={translateAccountingDescription(line.description)}
                                       >
-                                        {line.description}
+                                        {translateAccountingDescription(line.description)}
                                       </div>
                                     )}
                                     {/^[1-9]\d*$/.test(line.conversionEvidenceId) && /^[1-9]\d*$/.test(line.conversionTableDefinitionId) && <Button

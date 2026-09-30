@@ -1,7 +1,7 @@
 import { formatTemporal } from "@/lib/temporal";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api } from "@/api/tauri";
-import { useTranslation, translateError } from "@/i18n";
+import { useTranslation, translateError, translateAccountingDescription } from "@/i18n";
 import { normalizeJournalResponse, type JournalPreview } from "@/lib/forms/journalPreview";
 import { accountContains, isBalanced, journalSources, type AccountingSourceRecord } from "@/lib/accountingWorkspace";
 import type { AccountingPeriod, JournalSummary } from "@/lib/accounting";
@@ -52,8 +52,8 @@ export function AccountingJournal({ profile, period, journals, account, closing,
     if ((filter === "open" || filter === "closing") && journal.closed) return false;
     if (filter === "closed" && !journal.closed) return false;
     if (filter === "unbalanced" && isBalanced(journal.balance)) return false;
-    return `${journal.journal_name} ${journal.description}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  }).sort((a, b) => b.period_start.localeCompare(a.period_start) || a.journal_name.localeCompare(b.journal_name)), [journals, period, filter, query]);
+    return `${journal.journal_name} ${translateAccountingDescription(journal.description)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+  }).sort((a, b) => b.period_start.localeCompare(a.period_start) || a.journal_name.localeCompare(b.journal_name)), [journals, period, filter, query, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,7 +97,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
       {detailLoading && <LoadingStatus label={t("accounting-loading")} />}
       {detailError && <ErrorAlert>{detailError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={detailLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>}
       {detail?.id === selected && <>
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className={uiText.help}>{detail.periodStart} – {detail.periodEnd} · {detail.description}</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className={uiText.help}>{detail.periodStart} – {detail.periodEnd} · {translateAccountingDescription(detail.description)}</p></div>
           {readableSources.length > 0 && <Button variant="outline" onClick={() => onOpenRecords(detail.id, readableSources)}>{t("accounting-open-document-records")}</Button>}
         </div>
         {!isBalanced(detail.balance) && <ErrorAlert>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</ErrorAlert>}
@@ -135,7 +135,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
             {visible.slice(page * 25, (page + 1) * 25).map((journal) => <Fragment key={journal.journal_id}><TableRow className={selected === journal.journal_id ? "bg-muted" : undefined}>
               <TableCell className="whitespace-nowrap">{formatTemporal(journal.period_start)} – {formatTemporal(journal.period_end)}</TableCell>
               <TableCell><Button variant="link" className="h-auto px-0" aria-expanded={selected === journal.journal_id} onClick={() => setSelected(journal.journal_id)}>{journal.journal_name}</Button></TableCell>
-              <TableCell>{journal.description}</TableCell><TableCell className={uiTable.numericCell}>{journal.total_debit} {journal.currency}</TableCell><TableCell className={uiTable.numericCell}>{journal.total_credit} {journal.currency}</TableCell>
+              <TableCell>{translateAccountingDescription(journal.description)}</TableCell><TableCell className={uiTable.numericCell}>{journal.total_debit} {journal.currency}</TableCell><TableCell className={uiTable.numericCell}>{journal.total_credit} {journal.currency}</TableCell>
               <TableCell><Badge variant={!isBalanced(journal.balance) ? "destructive" : "outline"}>{t(journal.closed ? "accounting-closed" : isBalanced(journal.balance) ? "accounting-balanced-open" : "accounting-unbalanced")}</Badge></TableCell>
             </TableRow>
               {selected === journal.journal_id && <TableRow><TableCell colSpan={6} className="p-4 whitespace-normal">{detailPanel}</TableCell></TableRow>}
