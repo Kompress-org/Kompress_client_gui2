@@ -4383,3 +4383,27 @@ import-reference-match-mode = Reference matching
 import-reference-match-key = Match reference key
 
 blueprint-detail-module-role = Module field role
+
+transfer-policy-profile = Profile
+transfer-policy-choose-profile = Choose a profile
+transfer-policy-title = Accounting transfer policy
+transfer-policy-description = The superadmin controls which closing and opening-balance operations accountants may use.
+transfer-policy-scope = Closing uses this profile’s policy. Incoming opening balances use the new profile’s policy. Reopen closed periods before changing the policy; approved profiles are locked.
+transfer-policy-superadmin = Only the superadmin can change these settings.
+transfer-policy-automatic_closing = Automatic closing transfer
+transfer-policy-allow_same_account = Allow opening balances in the same account
+transfer-policy-allow_different_account = Allow opening balances in a different account
+transfer-policy-class = Account class
+transfer-policy-close = Close from
+transfer-policy-destination = Close into
+transfer-policy-carry_source = Carry from
+transfer-policy-carry_destination = Carry into
+transfer-policy-assets = A — Assets
+transfer-policy-liabilities = P — Equity and liabilities
+transfer-policy-expenses = N — Expenses
+transfer-policy-revenue = V — Revenue
+transfer-policy-unclassified = Unclassified
+transfer-policy-rules = Choose the closing destination in profit_loss_transfer_rules and opening destinations in the existing account mappings or transfer records. Automatic closing still uses one destination. Unclassified nonzero balances block automatic closing unless enabled here. Policy changes are recorded in accounting_transfer_policy_history.
+transfer-policy-invalid-response = The accounting transfer settings returned by the server are incomplete.
+transfer-policy-reload = Reload policy
+transfer-policy-saved = Transfer policy saved.

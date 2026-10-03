@@ -1,4 +1,5 @@
 import { translate as uiMessage } from "@/i18n";
+import { AccountingTransferSettings } from "@/components/modules/AccountingTransferSettings";
 import { SecurityPolicyPanel } from "@/features/two_factor/SecurityPolicyPanel";
 import { SshKeysPanel } from "@/features/ssh_auth/SshKeysPanel";
 import { AuthenticatorPanel } from "@/features/two_factor/AuthenticatorPanel";
@@ -36,7 +37,7 @@ const unsavedToastId = "settings-unsaved";
 const themeToastId = "settings-theme-preview";
 const sessionDraftKey = "settings:session-draft";
 const fontSizeOptions = Array.from({ length: 15 }, (_, index) => 24 - index);
-const settingsTabs = ["appearance", "record", "connection", "language", "account", "security"] as const;
+const settingsTabs = ["appearance", "record", "connection", "language", "account", "security", "accounting"] as const;
 type SettingsTab = typeof settingsTabs[number];
 const securityTabs = ["rules", "devices", "authenticator", "password", "ssh"] as const;
 type SecurityTab = typeof securityTabs[number];
@@ -444,8 +445,11 @@ export default function SettingsPage() {
           { value: "language", label: t("settings-tab-language") },
           { value: "account", label: t("settings-tab-account") },
           { value: "security", label: t("nav-security") },
+          { value: "accounting", label: t("modules-accounting") },
         ]}
       >
+
+        <TabsContent value="accounting" forceMount hidden={activeTab !== "accounting"} className="space-y-4"><AccountingTransferSettings /></TabsContent>
 
         <TabsContent value="appearance" className="space-y-4">
           <Card>

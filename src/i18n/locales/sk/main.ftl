@@ -4399,3 +4399,27 @@ import-reference-match-mode = Párovanie odkazu
 import-reference-match-key = Párovať kľúč odkazu
 
 blueprint-detail-module-role = Rola poľa modulu
+
+transfer-policy-profile = Profil
+transfer-policy-choose-profile = Vyberte profil
+transfer-policy-title = Pravidlá účtovných prevodov
+transfer-policy-description = Superadmin určuje, ktoré operácie uzávierky a prenosu počiatočných zostatkov môžu účtovníci používať.
+transfer-policy-scope = Uzávierka používa pravidlá tohto profilu. Prichádzajúce počiatočné zostatky používajú pravidlá nového profilu. Pred zmenou pravidiel znovu otvorte uzavreté obdobia; schválené profily sú uzamknuté.
+transfer-policy-superadmin = Tieto nastavenia môže meniť iba superadmin.
+transfer-policy-automatic_closing = Automatický uzávierkový prevod
+transfer-policy-allow_same_account = Povoliť počiatočné zostatky na rovnakom účte
+transfer-policy-allow_different_account = Povoliť počiatočné zostatky na inom účte
+transfer-policy-class = Trieda účtu
+transfer-policy-close = Uzavrieť z
+transfer-policy-destination = Uzavrieť do
+transfer-policy-carry_source = Preniesť z
+transfer-policy-carry_destination = Preniesť do
+transfer-policy-assets = A — Aktíva
+transfer-policy-liabilities = P — Pasíva
+transfer-policy-expenses = N — Náklady
+transfer-policy-revenue = V — Výnosy
+transfer-policy-unclassified = Nezaradené
+transfer-policy-rules = Cieľ uzávierky vyberte v profit_loss_transfer_rules a ciele počiatočných zostatkov v existujúcich mapovaniach účtov alebo záznamoch prevodu. Automatická uzávierka používa jeden cieľ. Nezaradené nenulové zostatky blokujú automatickú uzávierku, ak ich tu nepovolíte. Zmeny pravidiel sa zaznamenávajú v accounting_transfer_policy_history.
+transfer-policy-invalid-response = Server vrátil neúplné nastavenia účtovných prevodov.
+transfer-policy-reload = Načítať pravidlá znovu
+transfer-policy-saved = Pravidlá prevodov boli uložené.

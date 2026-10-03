@@ -4091,3 +4091,27 @@ import-reference-match-mode = Hivatkozás egyeztetése
 import-reference-match-key = Egyeztetés hivatkozási kulcs alapján
 
 blueprint-detail-module-role = Modulmező szerepe
+
+transfer-policy-profile = Profil
+transfer-policy-choose-profile = Válasszon profilt
+transfer-policy-title = Könyvelési átvezetési szabályok
+transfer-policy-description = A superadmin szabályozza, mely zárási és nyitóegyenleg-átvezetési műveleteket használhatják a könyvelők.
+transfer-policy-scope = A zárás e profil szabályait használja. A beérkező nyitóegyenlegekre az új profil szabályai érvényesek. Módosítás előtt nyissa újra a lezárt időszakokat; a jóváhagyott profilok zároltak.
+transfer-policy-superadmin = Ezeket a beállításokat csak a superadmin módosíthatja.
+transfer-policy-automatic_closing = Automatikus zárási átvezetés
+transfer-policy-allow_same_account = Nyitóegyenleg engedélyezése ugyanazon a számlán
+transfer-policy-allow_different_account = Nyitóegyenleg engedélyezése másik számlán
+transfer-policy-class = Számlaosztály
+transfer-policy-close = Zárás forrása
+transfer-policy-destination = Zárás célszámlája
+transfer-policy-carry_source = Átvitel forrása
+transfer-policy-carry_destination = Átvitel célszámlája
+transfer-policy-assets = A — Eszközök
+transfer-policy-liabilities = P — Saját tőke és kötelezettségek
+transfer-policy-expenses = N — Ráfordítások
+transfer-policy-revenue = V — Bevételek
+transfer-policy-unclassified = Besorolatlan
+transfer-policy-rules = A zárás célszámláját a profit_loss_transfer_rules táblában, a nyitóegyenlegek céljait a meglévő számlaleképezésekben vagy átvezetési rekordokban válassza ki. Az automatikus zárás egy célszámlát használ. A besorolatlan nem nulla egyenlegek blokkolják az automatikus zárást, ha itt nincsenek engedélyezve. A változások az accounting_transfer_policy_history táblába kerülnek.
+transfer-policy-invalid-response = A szerver hiányos könyvelési átvezetési beállításokat adott vissza.
+transfer-policy-reload = Szabályok újratöltése
+transfer-policy-saved = Az átvezetési szabályok mentve.
