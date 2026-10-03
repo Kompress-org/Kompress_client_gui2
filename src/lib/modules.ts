@@ -39,7 +39,10 @@ export type ModuleDataAccessUpdate = {
 
 export const ModuleRole = { AccountingEngine: 1 } as const;
 export type ModuleRole = typeof ModuleRole[keyof typeof ModuleRole];
-export type ModuleDescriptor = { id: string; exclusive_roles: ModuleRole[]; field_types: string[] };
+export type ModuleFieldType = { name: string; required_modules: string[] };
+export type ModuleColumnRole = { module_id: string; name: string };
+export type ModuleDescriptor = { id: string; exclusive_roles: ModuleRole[]; field_types: ModuleFieldType[];
+  column_roles: Array<{ name: string; field_type: string }> };
 
 export type ModuleConfiguration = {
   modules: ModuleDescriptor[];
@@ -83,10 +86,19 @@ export function parseModuleConfiguration(value: unknown): ModuleConfiguration {
     if (!module || !available_modules.includes(module.id) || !Array.isArray(module.exclusive_roles)
       || module.exclusive_roles.some((role: unknown) => role !== ModuleRole.AccountingEngine)
       || new Set(module.exclusive_roles).size !== module.exclusive_roles.length
-      || !Array.isArray(module.field_types) || module.field_types.some((type: unknown) => typeof type !== "string" || !/^[a-z][a-z0-9_]*$/.test(type))) {
+      || !Array.isArray(module.field_types) || module.field_types.some((type: any) => !type
+        || typeof type.name !== "string" || !/^[a-z][a-z0-9_]*$/.test(type.name)
+        || !Array.isArray(type.required_modules) || type.required_modules.some((id: unknown) => typeof id !== "string" || !available_modules.includes(id))
+        || new Set(type.required_modules).size !== type.required_modules.length)
+      || new Set(module.field_types.map((type: ModuleFieldType) => type.name)).size !== module.field_types.length
+      || !Array.isArray(module.column_roles) || module.column_roles.some((role: any) => !role || typeof role.name !== "string"
+        || !/^[a-z][a-z0-9_]*$/.test(role.name) || !module.field_types.some((type: ModuleFieldType) => type.name === role.field_type))
+      || new Set(module.column_roles.map((role: any) => role.name)).size !== module.column_roles.length) {
       throw new Error("Invalid module descriptor");
     }
-    return { id: module.id, exclusive_roles: [...module.exclusive_roles], field_types: [...module.field_types] };
+    return { id: module.id, exclusive_roles: [...module.exclusive_roles],
+      column_roles: module.column_roles.map((role: { name: string; field_type: string }) => ({ ...role })),
+      field_types: module.field_types.map((type: ModuleFieldType) => ({ name: type.name, required_modules: [...type.required_modules] })) };
   });
   if (modules.length !== available_modules.length || new Set(modules.map((module) => module.id)).size !== modules.length) {
     throw new Error("Incomplete module descriptors");
@@ -168,6 +180,7 @@ export function accountingEngine(configuration: ModuleConfiguration): string | n
 export function moduleAllowsFieldType(configuration: ModuleConfiguration | null, fieldType: string): boolean {
   if (!configuration) return true;
   const normalized = fieldType.trim().toLowerCase();
-  const providers = configuration.modules.filter((module) => module.field_types.includes(normalized));
-  return providers.length === 0 || providers.some((module) => configuration.effective_modules.includes(module.id));
+  const providers = configuration.modules.filter((module) => module.field_types.some((type) => type.name === normalized));
+  return providers.length === 0 || providers.some((module) => configuration.effective_modules.includes(module.id)
+    && module.field_types.find((type) => type.name === normalized)!.required_modules.every((id) => configuration.effective_modules.includes(id)));
 }

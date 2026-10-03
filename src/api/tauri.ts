@@ -1,3 +1,4 @@
+import * as singleEntry from "@/lib/singleEntryAccounting";
 import { salesApi } from "@/features/sales/api";
 import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankBinding, parseBankMatch, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
 import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
@@ -270,6 +271,18 @@ export const api = {
     invoke<unknown>("create_pricing_tables", { payload }).then(parseCreatedPricingTables),
   previewPricing: (profileName: string, tableName: string, data: Record<string, unknown>, recordId: string | null = null, expectedRevision: string | null = null, conversions: PricingBindingConversion[] = []) =>
     invoke<unknown>("preview_pricing", { profileName, tableName, data, recordId, expectedRevision, conversions }).then(parsePricingPreview),
+  singleEntryGetWorkspace: (payload: singleEntry.WorkspaceRequest) => invoke<unknown>("single_entry_get_workspace", { payload }).then(singleEntry.parseWorkspace),
+  singleEntryOpenPeriod: (payload: singleEntry.OpenPeriodRequest) => invoke<unknown>("single_entry_open_period", { payload }).then(singleEntry.parsePeriod),
+  singleEntrySaveCashAccount: (payload: singleEntry.SaveCashAccountRequest) => invoke<unknown>("single_entry_save_cash_account", { payload }).then(singleEntry.parseCashAccount),
+  singleEntryPostEntry: (payload: singleEntry.PostEntryRequest) => invoke<unknown>("single_entry_post_entry", { payload }).then(singleEntry.parseJournalEntry),
+  singleEntryReverseEntry: (payload: singleEntry.ReverseEntryRequest) => invoke<unknown>("single_entry_reverse_entry", { payload }).then(singleEntry.parseJournalEntry),
+  singleEntrySaveObligation: (payload: singleEntry.SaveObligationRequest) => invoke<unknown>("single_entry_save_obligation", { payload }).then(singleEntry.parseObligation),
+  singleEntrySettleObligation: (payload: singleEntry.SettleObligationRequest) => invoke<unknown>("single_entry_settle_obligation", { payload }).then(singleEntry.parseJournalEntry),
+  singleEntryRevalueObligation: (payload: singleEntry.RevalueObligationRequest) => invoke<unknown>("single_entry_revalue_obligation", { payload }).then(singleEntry.parseObligation),
+  singleEntrySaveRegisterItem: (payload: singleEntry.SaveRegisterItemRequest) => invoke<unknown>("single_entry_save_register_item", { payload }).then(singleEntry.parseRegisterItem),
+  singleEntryPostRegisterMovement: (payload: singleEntry.PostRegisterMovementRequest) => invoke<unknown>("single_entry_post_register_movement", { payload }).then(singleEntry.parseRegisterMovement),
+  singleEntryGetStatements: (payload: singleEntry.StatementsRequest) => invoke<unknown>("single_entry_get_statements", { payload }).then(singleEntry.parseStatements),
+  singleEntryClosePeriod: (payload: singleEntry.ClosePeriodRequest) => invoke<unknown>("single_entry_close_period", { payload }).then(singleEntry.parseStatements),
   bankCreateSourceRecord: (profileName: string, tableName: string, data: Record<string, unknown>, operationId: string, operationCreatedAt: string) => invoke<string>("bank_create_source_record", { profileName, tableName, data, operationId, operationCreatedAt }),
   bankReviewAccount: (profileName: string, bindingId: string, mode: 1 | 2) => invoke<unknown>("bank_review_account", { payload: { profile_name: profileName, binding_id: bindingId, mode } }).then(parseAccountReview),
   bankResolveTransaction: (profileName: string, entryId: string, groups: ResolutionGroup[], reason: string, operationId: string) => invoke<unknown>("bank_resolve_transaction", { payload: { profile_name: profileName, entry_id: entryId, groups, reason, operation_id: operationId } }).then(parseTransactionResolution),

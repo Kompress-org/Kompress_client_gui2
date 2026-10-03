@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FINANCIAL_REPORTS_MODULE, moduleDataDescription, moduleDataExportKey, moduleAllowsFieldType, moduleScope, moduleScopeKey, parseModuleConfiguration, sameModuleSelection, validModuleScope } from "./modules.ts";
+import { FINANCIAL_REPORTS_MODULE, ModuleRole, accountingEngine, selectModule, moduleDataDescription, moduleDataExportKey, moduleAllowsFieldType, moduleScope, moduleScopeKey, parseModuleConfiguration, sameModuleSelection, validModuleScope } from "./modules.ts";
+
+function descriptors(ids: string[]) {
+  return ids.map((id) => ({ id, column_roles: [], exclusive_roles: id === "accounting" ? [ModuleRole.AccountingEngine] : [],
+    field_types: id === "accounting" ? ["account", "accounting", "accounting_transfer", "account_group", "account_currency", "account_revaluation_gain"]
+      .map((name) => ({ name, required_modules: name === "account_currency" || name.startsWith("account_revaluation_") ? ["exchange_rates"] : [] })) : [] }));
+}
 
 function configuration(selected: string[]) {
-  return parseModuleConfiguration({ scope: moduleScope("books"), available_modules: ["accounting", "exchange_rates"],
+  return parseModuleConfiguration({ scope: moduleScope("books"), available_modules: ["accounting", "exchange_rates"], modules: descriptors(["accounting", "exchange_rates"]),
     selected_modules: selected, accounting_currency: "", effective_modules: selected, data_access_requests: [] });
 }
 
@@ -37,7 +43,7 @@ test("rejects incomplete or inconsistent module state instead of assuming disabl
 });
 
 test("the server catalogue can expose additional named modules", () => {
-  const state = parseModuleConfiguration({ scope: moduleScope("books"), available_modules: ["inventory"],
+  const state = parseModuleConfiguration({ scope: moduleScope("books"), available_modules: ["inventory"], modules: descriptors(["inventory"]),
     selected_modules: ["inventory"], accounting_currency: "", effective_modules: ["inventory"], data_access_requests: [] });
   assert.deepEqual(state.selected_modules, ["inventory"]);
 });
@@ -67,7 +73,7 @@ function dataExport(provider = "accounting", name = "period_balances", version =
 test("module data requests distinguish pending access from an explicit grant", () => {
   const selected = ["accounting", FINANCIAL_REPORTS_MODULE];
   const request = { requesting_module: FINANCIAL_REPORTS_MODULE, data_export: dataExport(), granted: false };
-  const raw = { scope: moduleScope("books"), available_modules: selected, selected_modules: selected,
+  const raw = { scope: moduleScope("books"), available_modules: selected, modules: selected.map((id) => ({ id, column_roles: [], exclusive_roles: [], field_types: [] })), selected_modules: selected,
     effective_modules: selected, accounting_currency: "EUR", data_access_requests: [request] };
   assert.equal(parseModuleConfiguration(raw).data_access_requests[0].granted, false);
   assert.equal(parseModuleConfiguration({ ...raw, data_access_requests: [{ ...request, granted: true }] }).data_access_requests[0].granted, true);
@@ -77,7 +83,7 @@ test("module data requests distinguish pending access from an explicit grant", (
 test("module data grants reject missing, duplicate, and inconsistent requests", () => {
   const selected = ["accounting", FINANCIAL_REPORTS_MODULE];
   const request = { requesting_module: FINANCIAL_REPORTS_MODULE, data_export: dataExport(), granted: true };
-  const raw = { scope: moduleScope("books"), available_modules: selected, selected_modules: selected,
+  const raw = { scope: moduleScope("books"), available_modules: selected, modules: selected.map((id) => ({ id, column_roles: [], exclusive_roles: [], field_types: [] })), selected_modules: selected,
     effective_modules: selected, accounting_currency: "EUR", data_access_requests: [request] };
   for (const data_access_requests of [undefined, {}, [null], [request, request], [{ ...request, data_export: null }],
     [{ ...request, data_export: dataExport("unknown") }], [{ ...request, requesting_module: "unknown" }],
@@ -96,7 +102,7 @@ test("new provider exports and versions render without a client permission catal
     { requesting_module: "planning", data_export: { ...dataExport("staffing", "balances"), description: "Staff leave", translations: {} }, granted: false },
     { requesting_module: "planning", data_export: { ...dataExport("inventory", "balances", 2), description: "Stock quantities and costs" }, granted: false },
   ];
-  const parsed = parseModuleConfiguration({ scope: moduleScope("books"), available_modules: selected,
+  const parsed = parseModuleConfiguration({ scope: moduleScope("books"), available_modules: selected, modules: selected.map((id) => ({ id, column_roles: [], exclusive_roles: [], field_types: [] })),
     selected_modules: selected, effective_modules: selected, accounting_currency: "", data_access_requests: requests });
   assert.deepEqual(parsed.data_access_requests, requests);
   assert.equal(new Set(parsed.data_access_requests.map((request) => moduleDataExportKey(request.data_export.id))).size, 3);
@@ -116,8 +122,40 @@ test("export identities and descriptions must be complete and well typed", () =>
     { ...valid, translations: [] }, { ...valid, translations: { sk: "" } }, { ...valid, translations: { sk: false } },
     { ...valid, translations: { "bad language": "Description" } }];
   for (const data_export of invalid) {
-    assert.throws(() => parseModuleConfiguration({ scope: moduleScope("books"), available_modules: selected,
+    assert.throws(() => parseModuleConfiguration({ scope: moduleScope("books"), available_modules: selected, modules: selected.map((id) => ({ id, column_roles: [], exclusive_roles: [], field_types: [] })),
       selected_modules: selected, effective_modules: selected, accounting_currency: "EUR",
       data_access_requests: [{ requesting_module: FINANCIAL_REPORTS_MODULE, data_export, granted: false }] }));
   }
+});
+
+
+test("exclusive engines replace each other while unrelated modules remain selected", () => {
+  const state = configuration(["accounting", "exchange_rates"]);
+  state.available_modules.push("alternative_books");
+  state.modules.push({ id: "alternative_books", column_roles: [], exclusive_roles: [ModuleRole.AccountingEngine],
+    field_types: [{ name: "cash_entry", required_modules: [] }] });
+  const selected = selectModule(state, state.selected_modules, "alternative_books", true);
+  assert.deepEqual(selected, ["exchange_rates", "alternative_books"]);
+  const alternative = parseModuleConfiguration({ ...state, selected_modules: selected, effective_modules: selected });
+  assert.equal(accountingEngine(alternative), "alternative_books");
+  assert.equal(moduleAllowsFieldType(alternative, "cash_entry"), true);
+  assert.equal(moduleAllowsFieldType(alternative, "accounting"), false);
+  assert.equal(moduleAllowsFieldType(state, "cash_entry"), false);
+  assert.deepEqual(selectModule(alternative, selected, "alternative_books", false), ["exchange_rates"]);
+  assert.equal(accountingEngine(configuration([])), null);
+  assert.throws(() => parseModuleConfiguration({ ...state, selected_modules: [...selected, "accounting"], effective_modules: [...selected, "accounting"] }));
+  assert.throws(() => selectModule(state, selected, "unknown", true));
+});
+
+test("module descriptors reject missing providers, duplicate fields and unknown dependencies", () => {
+  const state = configuration([]);
+  const accounting = state.modules[0];
+  for (const modules of [undefined, [], [accounting, accounting],
+    [{ ...accounting, exclusive_roles: [0] }, state.modules[1]],
+    [{ ...accounting, field_types: [accounting.field_types[0], accounting.field_types[0]] }, state.modules[1]],
+    [{ ...accounting, field_types: [{ name: "account", required_modules: ["missing"] }] }, state.modules[1]]]) {
+    assert.throws(() => parseModuleConfiguration({ ...state, modules }));
+  }
+  assert.equal(moduleAllowsFieldType(configuration(["accounting"]), "account_revaluation_gain"), false);
+  assert.equal(moduleAllowsFieldType(configuration(["accounting", "exchange_rates"]), "account_revaluation_gain"), true);
 });

@@ -12,6 +12,7 @@ Exports use version 3. Imports accept versions 1, 2 and 3 and normalize older fo
 | Version 1 with module settings | Also add an empty `module_tables` list when absent. Preserve explicit module selection. |
 | Version 1 with top-level document settings | Move the document contract into `profile.documents_typst`, rename template `compiler_version` to `renderer_version`, and supply `source_global: false` for legacy bindings that omit it. Legacy binding sources were local to the profile. |
 | Version 1 without module selection | Infer accounting, exchange-rate and document modules from their stored profile settings. |
+| Document bindings with `accounting_role` | Rename it to `module_role` and qualify the five legacy role names with `accounting:`. Preserve column identities and other binding contents. Reject bindings that supply both fields. Current roles use `module_id:role_name`. |
 
 Version 1 had several layouts despite retaining the same version number. Recognize the actual stored fields; do not assume every version 1 file has the same document layout.
 

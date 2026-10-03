@@ -3014,7 +3014,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
               templateVersionLabel={templateMapping.versionLabel}
               heading={templateMapping.candidate ? tr("invoice-mapping-step-heading") : tr("invoice-mapping-heading")}
               fieldPaths={templateMapping.fieldPaths}
-              columnTypes={columnTypes}
+              columnTypes={visibleColumnTypes}
+              moduleMapping={{ modules: modules.configuration?.modules.filter((module) => modules.configuration!.effective_modules.includes(module.id)) ?? [], columnTypes: columnTypeMeta }}
               columnTypeGroups={columnTypeGroups}
               linkTargets={linkTargets}
               sourceTables={invoiceSourceTables}

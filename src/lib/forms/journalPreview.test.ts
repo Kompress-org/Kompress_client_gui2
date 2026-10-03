@@ -22,7 +22,7 @@ test("preserves original foreign currency and conversion evidence", () => {
 
 test("maps absent and invalid journal metadata to not posted", () => {
   assert.equal(journalIdFromRecordResponse({ row: { data: { id: "2" } } }), null);
-  assert.equal(journalIdFromRecordResponse({ row: { journalId: 19 } }), "19");
+  assert.equal(journalIdFromRecordResponse({ row: { module_records: [{ module_id: "accounting", table_name: "general_ledger", record_id: "19" }] } }), "19");
   assert.equal(journalIdFromRecordResponse({ journal_id: 0 }), null);
 });
 
@@ -41,4 +41,14 @@ test("preserves the journal period reference and its display range", () => {
   assert.equal(preview.accountingPeriodId, "9007199254740993");
   assert.equal(preview.periodStart, "2017-12-01");
   assert.equal(preview.periodEnd, "2017-12-31");
+});
+
+
+test("journal previews only consume double-entry references and retain large record IDs", () => {
+  const reference = { module_id: "accounting", table_name: "general_ledger", record_id: "9007199254740993" };
+  assert.equal(journalIdFromRecordResponse({ module_records: [reference] }), reference.record_id);
+  for (const invalid of [{ ...reference, module_id: "single_entry" }, { ...reference, table_name: "journal_lines" },
+    { ...reference, record_id: 9007199254740992 }, { ...reference, record_id: "0" }, { ...reference, record_id: "-1" }]) {
+    assert.equal(journalIdFromRecordResponse({ module_records: [invalid] }), null);
+  }
 });

@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import type { TemplateModuleMapping } from "./invoiceTemplateMapping.ts";
 import { buildInvoiceTemplateMapping, createInvoiceTemplateMapping, createSourceMappedInvoiceDraft } from "./invoiceTemplateMapping.ts";
+
+const accountingMapping: TemplateModuleMapping = {
+  modules: [{ id: "accounting", exclusive_roles: [], field_types: [],
+    column_roles: ["name", "tax_point_date", "account", "debit", "credit"].map((name) => ({ name, field_type: "accounting" })) }],
+  columnTypes: { accounting: { compound: true, requires_currency: true }, money: { requires_currency: true } },
+};
 
 test("creates nested table scopes and stable explicit field bindings", () => {
   const draft = createInvoiceTemplateMapping([
@@ -20,12 +27,12 @@ test("creates nested table scopes and stable explicit field bindings", () => {
 test("maps shuffled invoice paths to semantic accounting roles", () => {
   const draft = createInvoiceTemplateMapping(["invoice.credit", "invoice.account", "invoice.debit"], "invoice");
   draft.tables[0].columns.push({ id: "accounting", name: "accounting", fieldType: "accounting", currency: "EUR", required: false, indexed: false, quantityLedger: false, booleanLedger: 0, rounded: false, parentLink: false });
-  draft.bindings[0] = { ...draft.bindings[0], columnId: null, accountingRole: 5 };
-  draft.bindings[1] = { ...draft.bindings[1], columnId: null, accountingRole: 3 };
-  draft.bindings[2] = { ...draft.bindings[2], columnId: null, accountingRole: 4 };
+  draft.bindings[0] = { ...draft.bindings[0], columnId: null, moduleRole: { module_id: "accounting", name: "credit" } };
+  draft.bindings[1] = { ...draft.bindings[1], columnId: null, moduleRole: { module_id: "accounting", name: "account" } };
+  draft.bindings[2] = { ...draft.bindings[2], columnId: null, moduleRole: { module_id: "accounting", name: "debit" } };
 
-  const payload = buildInvoiceTemplateMapping(draft, "demo", "invoice");
-  assert.deepEqual(payload.fieldBindings.map((binding) => binding.accounting_role), [5, 3, 4]);
+  const payload = buildInvoiceTemplateMapping(draft, "demo", "invoice", accountingMapping);
+  assert.deepEqual(payload.fieldBindings.map((binding) => binding.module_role), ["credit", "account", "debit"].map((name) => ({ module_id: "accounting", name })));
   assert.ok(payload.fieldBindings.every((binding) => binding.column_name === ""));
 });
 
@@ -91,4 +98,20 @@ test("publishes a mix of linked data and accountant-entered header and item fiel
     ["C.Zakazky", ""], ["adresar_adresar", "ICO"], ["PocetMJ", ""], ["PC 10%", ""],
   ]);
   assert.equal(payload.tables[1].definition.columns[0].field_type, "link(Zakazka)");
+});
+
+
+test("document mappings accept declared roles from an alternative engine", () => {
+  const draft = createInvoiceTemplateMapping(["receipt.amount"], "receipt");
+  draft.tables[0].columns[0] = { ...draft.tables[0].columns[0], name: "cash_entry", fieldType: "cash_entry", currency: "EUR" };
+  draft.bindings[0] = { ...draft.bindings[0], columnId: null, moduleRole: { module_id: "alternative_books", name: "amount" } };
+  const metadata: TemplateModuleMapping = {
+    modules: [{ id: "alternative_books", exclusive_roles: [], field_types: [], column_roles: [{ name: "amount", field_type: "cash_entry" }] }],
+    columnTypes: { cash_entry: { compound: true, requires_currency: true } },
+  };
+  const payload = buildInvoiceTemplateMapping(draft, "demo", "receipt", metadata);
+  assert.deepEqual(payload.fieldBindings[0].module_role, { module_id: "alternative_books", name: "amount" });
+  assert.throws(() => buildInvoiceTemplateMapping(draft, "demo", "receipt", { ...metadata, modules: [] }));
+  draft.bindings[0].moduleRole!.module_id = "accounting";
+  assert.throws(() => buildInvoiceTemplateMapping(draft, "demo", "receipt", metadata));
 });

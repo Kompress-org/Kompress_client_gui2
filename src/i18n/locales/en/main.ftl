@@ -4381,3 +4381,5 @@ inventory-warning-configuration-deleted = Configuration record deleted. Review i
 
 import-reference-match-mode = Reference matching
 import-reference-match-key = Match reference key
+
+blueprint-detail-module-role = Module field role

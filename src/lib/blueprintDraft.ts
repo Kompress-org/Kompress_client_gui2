@@ -45,6 +45,23 @@ export function parseBlueprintDraft(json: string): any {
     if (!("reports" in draft)) draft.reports = [];
     draft.version = 3;
   }
+  for (const contract of [draft?.profile?.documents_typst, draft?.profile?.documents_text]) {
+    if (!Array.isArray(contract?.invoice_bindings)) continue;
+    for (const binding of contract.invoice_bindings) {
+      if (!binding || typeof binding !== "object") continue;
+      if ("accounting_role" in binding) {
+        if ("module_role" in binding) throw new Error("blueprint-migration-conflict", { cause: "invoice_bindings.accounting_role / module_role" });
+        binding.module_role = binding.accounting_role;
+        delete binding.accounting_role;
+      }
+      if (binding.module_role != null) {
+        if (["name", "tax_point_date", "account", "debit", "credit"].includes(binding.module_role)) binding.module_role = `accounting:${binding.module_role}`;
+        if (typeof binding.module_role !== "string" || !/^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$/.test(binding.module_role)) {
+          throw new Error("blueprint-migration-conflict", { cause: "invoice_bindings.module_role" });
+        }
+      }
+    }
+  }
   const documents = blueprintDocuments(draft ?? {});
   if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 3
     || !draft.profile || !Array.isArray(draft.tables)

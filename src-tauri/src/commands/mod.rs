@@ -52,5 +52,6 @@ where
 }
 
 pub mod bank_reconciliation;
+pub mod single_entry_accounting;
 
 pub mod sales;

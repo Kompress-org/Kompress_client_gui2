@@ -4399,3 +4399,5 @@ inventory-warning-configuration-deleted = Záznam konfigurace byl odstraněn. Zk
 
 import-reference-match-mode = Párování odkazu
 import-reference-match-key = Párovat klíč odkazu
+
+blueprint-detail-module-role = Role pole modulu

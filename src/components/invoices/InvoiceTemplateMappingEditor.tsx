@@ -13,12 +13,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  ACCOUNTING_ROLES,
   buildInvoiceTemplateMapping,
   createSourceMappedInvoiceDraft,
   type ApplyInvoiceTemplateMapping,
   type InvoiceTemplateMappingDraft,
   type TemplateColumnDraft,
+  type TemplateModuleMapping,
 } from "@/lib/invoiceTemplateMapping";
 import { uiText } from "@/lib/uiText";
 
@@ -30,6 +30,7 @@ type Props = {
   heading: string;
   fieldPaths: string[];
   columnTypes: string[];
+  moduleMapping: TemplateModuleMapping;
   columnTypeGroups: Record<string, string[]>;
   linkTargets: string[];
   sourceTables: InvoiceSourceTable[];
@@ -62,8 +63,8 @@ export function InvoiceTemplateMappingEditor(props: Props) {
   const [draggedSource, setDraggedSource] = useState<{ table: string; column: string } | null>(null);
   const sourceTable = props.sourceTables.find((table) => table.name === sourceTableName);
   const mappedCount = draft.bindings.filter((binding) => binding.sourceTableName && binding.sourceColumnName).length;
-  const localCount = draft.bindings.filter((binding) => !binding.sourceTableName && (binding.columnId || binding.accountingRole)).length;
-  const availableTypes = Array.from(new Set([...props.columnTypes, "text", "accounting", "money", "link"].map((value) => value.toLocaleLowerCase())));
+  const localCount = draft.bindings.filter((binding) => !binding.sourceTableName && (binding.columnId || binding.moduleRole)).length;
+  const availableTypes = Array.from(new Set([...props.columnTypes, "text", "money", "link"].map((value) => value.toLocaleLowerCase())));
   const availableLinkTargets = Array.from(new Set([...props.linkTargets, ...props.sourceTables.map((table) => table.name)])).sort();
 
   function updateTable(scope: string, update: (table: InvoiceTemplateMappingDraft["tables"][number]) => InvoiceTemplateMappingDraft["tables"][number]) {
@@ -77,9 +78,9 @@ export function InvoiceTemplateMappingEditor(props: Props) {
   function changeColumnType(scope: string, column: TemplateColumnDraft, type: string) {
     const normalized = type.toLocaleLowerCase();
     const fieldType = normalized === "link" ? `link(${availableLinkTargets[0] ?? ""})` : normalized;
-    const compound = ["accounting", "accounting_transfer"].includes(normalized);
-    updateColumn(scope, column.id, (current) => ({ ...current, name: compound ? normalized : current.name, fieldType, currency: ["money", "accounting"].includes(normalized) ? current.currency : "", required: compound ? false : current.required, indexed: ["link", "accounting", "accounting_transfer"].includes(normalized) ? false : current.indexed, quantityLedger: compound ? false : current.quantityLedger, booleanLedger: normalized === "boolean" ? current.booleanLedger : 0, rounded: ["money", "accounting"].includes(normalized) && current.rounded }));
-    if (normalized === "accounting") {
+    const compound = !!props.moduleMapping.columnTypes[normalized]?.compound;
+    updateColumn(scope, column.id, (current) => ({ ...current, name: compound ? normalized : current.name, fieldType, currency: (props.moduleMapping.columnTypes[normalized]?.requires_currency ?? normalized === "money") ? current.currency : "", required: compound ? false : current.required, indexed: (normalized === "link" || compound) ? false : current.indexed, quantityLedger: compound ? false : current.quantityLedger, booleanLedger: normalized === "boolean" ? current.booleanLedger : 0, rounded: (props.moduleMapping.columnTypes[normalized]?.requires_currency ?? normalized === "money") && current.rounded }));
+    if (compound) {
       setDraft((current) => ({ ...current, bindings: current.bindings.map((binding) => binding.columnId === column.id ? { ...binding, columnId: null } : binding) }));
     }
   }
@@ -114,9 +115,12 @@ export function InvoiceTemplateMappingEditor(props: Props) {
       ...current,
       bindings: current.bindings.map((binding) => {
         if (binding.fieldPath !== fieldPath) return binding;
-        if (value.startsWith("accounting:")) return { ...binding, columnId: null, accountingRole: Number(value.slice("accounting:".length)), sourceTableName: "", sourceColumnName: "" };
-        if (value.startsWith("column:")) return { ...binding, columnId: value.slice("column:".length), accountingRole: 0, sourceTableName: "", sourceColumnName: "" };
-        return { ...binding, columnId: null, accountingRole: 0, sourceTableName: "", sourceColumnName: "" };
+        if (value.startsWith("module:")) {
+          const [, module_id, name] = value.split(":");
+          return { ...binding, columnId: null, moduleRole: { module_id, name }, sourceTableName: "", sourceColumnName: "" };
+        }
+        if (value.startsWith("column:")) return { ...binding, columnId: value.slice("column:".length), moduleRole: null, sourceTableName: "", sourceColumnName: "" };
+        return { ...binding, columnId: null, moduleRole: null, sourceTableName: "", sourceColumnName: "" };
       }),
     }));
   }
@@ -137,7 +141,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
       const oldColumnId = next.columnId;
       let columns = [...table.columns];
       next.columnId = null;
-      next.accountingRole = 0;
+      next.moduleRole = null;
       next.sourceTableName = "";
       next.sourceColumnName = "";
       const segments = relativeFieldSegments(fieldPath, binding.scope);
@@ -174,7 +178,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
 
   async function submit() {
     try {
-      await props.onSubmit(buildInvoiceTemplateMapping(draft, props.profileName, props.inputTableName));
+      await props.onSubmit(buildInvoiceTemplateMapping(draft, props.profileName, props.inputTableName, props.moduleMapping));
     } catch (cause) {
       showErrorDialog(cause instanceof Error ? cause.message : String(cause));
     }
@@ -206,7 +210,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
             <div className="space-y-1">
               {draft.tables.map((table) => {
                 const allFields = draft.bindings.filter((binding) => binding.scope === table.scope);
-                const hasAccounting = table.columns.some((column) => baseType(column.fieldType) === "accounting");
+                const moduleRoles = props.moduleMapping.modules.flatMap((module) => module.column_roles.filter((role) => table.columns.some((column) => baseType(column.fieldType) === role.field_type)).map((role) => ({ ...role, module_id: module.id })));
                 return (
                   <div key={table.scope || "root"} className="space-y-1">
                     <h4 className="px-2 py-2 text-xs font-semibold text-muted-foreground">
@@ -231,7 +235,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                             if (!props.busy && draggedSource) selectFieldSource(binding.fieldPath, draggedSource.table, draggedSource.column);
                             setDraggedSource(null);
                           }}
-                          className={`${mappingStyles.destinationRow} ${mapped || binding.accountingRole ? "border-primary/50" : ""}`}
+                          className={`${mappingStyles.destinationRow} ${mapped || binding.moduleRole ? "border-primary/50" : ""}`}
                         >
                           <Button
                             type="button"
@@ -247,7 +251,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                           </Button>
                           <div className="flex min-w-0 items-center gap-2">
                             <Select
-                              value={mapped ? `source:${selectedOption}` : binding.accountingRole ? `accounting:${binding.accountingRole}` : ""}
+                              value={mapped ? `source:${selectedOption}` : binding.moduleRole ? `module:${binding.moduleRole.module_id}:${binding.moduleRole.name}` : ""}
                               disabled={props.busy}
                               onValueChange={(value) => {
                                 if (value.startsWith("source:")) {
@@ -263,8 +267,8 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                                 {sourceOptions.map((source, index) => (
                                   <SelectItem key={`${source.table}:${source.column}`} value={`source:${index}`}>{source.table}.{source.column}</SelectItem>
                                 ))}
-                                {hasAccounting && ACCOUNTING_ROLES.map((role) => (
-                                  <SelectItem key={role.value} value={`accounting:${role.value}`}>{`ACCOUNTING · ${role.name}`}</SelectItem>
+                                {moduleRoles.map((role) => (
+                                  <SelectItem key={`${role.module_id}:${role.name}`} value={`module:${role.module_id}:${role.name}`}>{`${role.module_id} · ${role.name}`}</SelectItem>
                                 ))}
                               </SelectContent>
                             </Select>
@@ -276,7 +280,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                             className="h-8 w-8"
                             title={tr("invoice-mapping-clear-field")}
                             aria-label={tr("invoice-mapping-clear-field")}
-                            disabled={props.busy || (!mapped && !binding.accountingRole)}
+                            disabled={props.busy || (!mapped && !binding.moduleRole)}
                             onClick={() => selectFieldSource(binding.fieldPath, "__unassigned__")}
                           >
                             <X />
@@ -335,7 +339,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
           {draft.tables.map((table) => {
             const parentTable = table.parentScope === null ? null : draft.tables.find((candidate) => candidate.scope === table.parentScope);
             const rowDisplayColumns = table.rowDisplayColumns.split(",").map((value) => value.trim()).filter(Boolean);
-            const rowDisplayCandidates = Array.from(new Set(table.columns.filter((column) => !["accounting", "accounting_transfer"].includes(baseType(column.fieldType))).map((column) => column.name.trim()).filter(Boolean)));
+            const rowDisplayCandidates = Array.from(new Set(table.columns.filter((column) => !props.moduleMapping.columnTypes[baseType(column.fieldType)]?.compound).map((column) => column.name.trim()).filter(Boolean)));
             const allFields = draft.bindings.filter((binding) => binding.scope === table.scope);
             const sourceColumnIds = new Set(allFields.filter((binding) => binding.sourceTableName).map((binding) => binding.columnId));
             return (
@@ -423,7 +427,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                               ))}
                             </SelectContent>
                           </Select>
-                        ) : ["money", "accounting"].includes(type) ? (
+                        ) : (props.moduleMapping.columnTypes[type]?.requires_currency ?? type === "money") ? (
                           <Input
                             value={column.currency}
                             maxLength={3}
@@ -435,7 +439,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                           <Label className="flex items-center gap-1 text-xs">
                             <Checkbox
                               checked={column.required}
-                              disabled={column.parentLink || ["accounting", "accounting_transfer"].includes(type)}
+                              disabled={column.parentLink || !!props.moduleMapping.columnTypes[type]?.compound}
                               onCheckedChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, required: !!value }))}
                             />
                             {tr("td-required")}
@@ -443,12 +447,12 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                           <Label className="flex items-center gap-1 text-xs">
                             <Checkbox
                               checked={column.indexed}
-                              disabled={column.parentLink || ["link", "accounting", "accounting_transfer"].includes(type)}
+                              disabled={column.parentLink || (type === "link" || props.moduleMapping.columnTypes[type]?.compound)}
                               onCheckedChange={(value) => updateColumn(table.scope, column.id, (current) => ({ ...current, indexed: !!value }))}
                             />
                             {tr("td-col-indexed")}
                           </Label>
-                          {!column.parentLink && !["accounting", "accounting_transfer"].includes(type) && (
+                          {!column.parentLink && !props.moduleMapping.columnTypes[type]?.compound && (
                             <Label className="flex items-center gap-1 text-xs">
                               <Checkbox
                                 checked={column.quantityLedger}
@@ -457,7 +461,7 @@ export function InvoiceTemplateMappingEditor(props: Props) {
                               {tr("td-quantity-ledger")}
                             </Label>
                           )}
-                          {["money", "accounting"].includes(type) && (
+                          {(props.moduleMapping.columnTypes[type]?.requires_currency ?? type === "money") && (
                             <Label className="flex items-center gap-1 text-xs">
                               <Checkbox
                                 checked={column.rounded}

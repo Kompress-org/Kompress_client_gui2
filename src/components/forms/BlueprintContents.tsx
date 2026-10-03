@@ -30,7 +30,7 @@ const LABELS: Record<string, string> = {
   source_sha256: "blueprint-detail-version", template_source_sha256: "blueprint-detail-version",
   compiler_version: "blueprint-detail-compiler", field_path: "blueprint-detail-field", table: "validation-table",
   column: "validation-column", source_table: "blueprint-detail-source-table", source_column: "builder-from-source-column",
-  accounting_role: "blueprint-detail-accounting-role", min: "validation-minimum", max: "validation-maximum",
+  module_role: "blueprint-detail-module-role", min: "validation-minimum", max: "validation-maximum",
   warn_at: "validation-warning-threshold", count_mode: "validation-count-mode", allowed_values: "validation-allowed-values",
   allow_empty: "validation-allow-empty", case_insensitive: "validation-case-insensitive", external: "validation-external",
 };
@@ -213,7 +213,7 @@ function ExpandedContents({ blueprint, row, category }: { blueprint: any; row: B
         template_name: binding.template_name, field_path: binding.field_path,
         table: binding.table, column: binding.column,
         ...(binding.source_table ? { source_table: binding.source_table, source_column: binding.source_column } : {}),
-        ...(binding.accounting_role ? { accounting_role: binding.accounting_role } : {}),
+        ...(binding.module_role ? { module_role: binding.module_role } : {}),
       }} /></div>)}
     </Section>}
     {category === "definition" && row.kind === "profile" && <Disclosure className="text-sm" open={showJson} onOpenChange={setShowJson}>

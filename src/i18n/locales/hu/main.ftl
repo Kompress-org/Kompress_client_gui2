@@ -4089,3 +4089,5 @@ gui-magyar = Magyar
 
 import-reference-match-mode = Hivatkozás egyeztetése
 import-reference-match-key = Egyeztetés hivatkozási kulcs alapján
+
+blueprint-detail-module-role = Modulmező szerepe

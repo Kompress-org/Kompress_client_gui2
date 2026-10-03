@@ -265,3 +265,20 @@ test("pricing blueprint setup survives client parsing with mapped aliases and po
   assert.deepEqual(parsed, input);
   assert.deepEqual(JSON.parse(JSON.stringify(parsed)).profile.pricing, pricing);
 });
+
+test("legacy document roles migrate without modifying the source blueprint", () => {
+  const legacy = blueprint([]);
+  const binding = { template_name: "Invoice", field_path: "total", table: "invoices", column: "17", accounting_role: "debit" };
+  legacy.profile.documents_typst = { templates: [], enabled_templates: [], invoice_bindings: [binding] };
+  const source = JSON.stringify(legacy);
+  const parsed = parseBlueprintDraft(source);
+  const migrated = parsed.profile.documents_typst.invoice_bindings[0];
+  assert.equal(migrated.module_role, "accounting:debit");
+  assert.equal(migrated.column, "17");
+  assert.equal("accounting_role" in migrated, false);
+  assert.equal(JSON.stringify(legacy), source);
+  assert.deepEqual(parseBlueprintDraft(JSON.stringify(parsed)), parsed);
+  assert.throws(() => parseBlueprintDraft(JSON.stringify({ ...legacy, profile: { documents_typst: {
+    ...legacy.profile.documents_typst, invoice_bindings: [{ ...binding, module_role: "alternative_books:amount" }],
+  } } })), /blueprint-migration-conflict/);
+});
