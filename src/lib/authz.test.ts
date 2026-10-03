@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canListInternalErrors, canManageAccounting, canOpenAccounting, canReadJournal, tableCapabilities, unauthorizedImportTables } from "./authz.ts";
+import { canListInternalErrors, canManageAccounting, canOpenAccounting, canReadJournal, canReadSingleEntry, singleEntryBooks, tableCapabilities, unauthorizedImportTables } from "./authz.ts";
 
 const permissions = [
   { object: "data:books/invoices", action: "read" },
@@ -44,4 +44,16 @@ test("only structural administrators can list internal errors", () => {
   assert.equal(canListInternalErrors("accountant"), false);
   assert.equal(canListInternalErrors("guest"), false);
   assert.equal(canListInternalErrors(""), false);
+});
+
+
+test("single-entry navigation uses book permissions without requiring a double-entry journal grant", () => {
+  const permissions = singleEntryBooks.map(table => ({ object: `data:books/${table}`, action: "read" }));
+  assert.equal(canReadSingleEntry(permissions, "books"), true);
+  assert.equal(canReadSingleEntry(permissions, "other"), false);
+  assert.equal(canOpenAccounting(permissions), true);
+  assert.equal(canReadJournal(permissions, "books"), false);
+  assert.equal(canOpenAccounting([{ object: "data:books/invoices", action: "read" }]), false);
+  assert.equal(canOpenAccounting([{ object: "data:books/*", action: "read" }]), true);
+  assert.equal(canReadSingleEntry(permissions.slice(1), "books"), false);
 });

@@ -292,3 +292,102 @@ pub async fn single_entry_close_period(
         .map_err(command_error)?
         .into_inner())
 }
+
+#[tauri::command]
+pub async fn single_entry_reopen_period(
+    state: State<'_, AppState>,
+    payload: api::ReopenPeriodRequest,
+) -> Result<api::Period, String> {
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "not connected".to_string())?;
+    let mut service = SingleEntryAccountingClient::new(client.channel.clone())
+        .max_decoding_message_size(16 * 1024 * 1024)
+        .max_encoding_message_size(9 * 1024 * 1024);
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .reopen_period(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+
+#[tauri::command]
+pub async fn single_entry_get_table_workflow(
+    state: State<'_, AppState>,
+    payload: api::TableWorkflowRequest,
+) -> Result<api::TableWorkflow, String> {
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "not connected".to_string())?;
+    let mut service = SingleEntryAccountingClient::new(client.channel.clone())
+        .max_decoding_message_size(16 * 1024 * 1024)
+        .max_encoding_message_size(9 * 1024 * 1024);
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .get_table_workflow(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+
+#[tauri::command]
+pub async fn single_entry_save_table_workflow(
+    state: State<'_, AppState>,
+    payload: api::SaveTableWorkflowRequest,
+) -> Result<api::TableWorkflow, String> {
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "not connected".to_string())?;
+    let mut service = SingleEntryAccountingClient::new(client.channel.clone())
+        .max_decoding_message_size(16 * 1024 * 1024)
+        .max_encoding_message_size(9 * 1024 * 1024);
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .save_table_workflow(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+
+#[tauri::command]
+pub async fn single_entry_execute_batch(
+    state: State<'_, AppState>,
+    payload: api::ExecuteBatchRequest,
+) -> Result<api::ExecuteBatchResponse, String> {
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "not connected".to_string())?;
+    let mut service = SingleEntryAccountingClient::new(client.channel.clone())
+        .max_decoding_message_size(16 * 1024 * 1024)
+        .max_encoding_message_size(9 * 1024 * 1024);
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .execute_batch(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}

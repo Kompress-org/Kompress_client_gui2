@@ -10,6 +10,7 @@ import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { CarryEditor } from "@/components/forms/CarryEditor";
 import { BlueprintContents } from "@/components/forms/BlueprintContents";
 import { BlueprintImportPlan } from "@/components/forms/BlueprintImportPlan";
+import { SingleEntryWorkflowEditor } from "@/components/modules/SingleEntryWorkflowEditor";
 import { ModuleSettings } from "@/components/modules/ModuleSettings";
 import { moduleAllowsFieldType, moduleScope } from "@/lib/modules";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
@@ -164,6 +165,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [featureTable, setFeatureTable] = useState<{ key: string; catalog_features?: number[] } | null>(null);
   const [isGlobalTable, setIsGlobalTable] = useState(false);
   const modules = useModuleConfiguration(moduleScope(!profileSettings && isGlobalTable ? "global" : profile));
+  const [singleEntryTable, setSingleEntryTable] = useState<{ profile: string; table: string; id: string } | null>(null);
   const [rowVersion, setRowVersion] = useState(0);
   const [staged, setStaged] = useState<any[]>([]);
   const [physicalRows, setPhysicalRows] = useState<PhysicalEntry[]>([]);
@@ -257,10 +259,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const hasPresentationSettings = canPresentColumns || canSetFormVisibility || canAliasOptions || canSetRowDisplay;
   const hasSettings = hasColumnSettings || hasPresentationSettings || canSetIndexes || canDeleteTable || canSetDataEntry
     || supports(CatalogFeature.Validation) || supports(CatalogFeature.Scripts);
+  const canConfigureSingleEntry = !!singleEntryTable && singleEntryTable.profile === profile && singleEntryTable.table === table && !isSystemTable && !isGlobalTable;
   const visibleTab = profileSettings || tab === "general" || tab === "history"
     || (tab === "columns" && hasColumnSettings)
     || (tab === "physical" && (canReplaceDefinition || canAddColumns))
     || (tab === "presentation" && hasPresentationSettings)
+    || (tab === "single-entry" && canConfigureSingleEntry)
     || (tab === "indexes" && canSetIndexes)
     || (tab === "danger" && canDeleteTable)
     || (tab === "data-entry" && canSetDataEntry) ? tab : "general";
@@ -627,6 +631,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setError(tr("dynamic-table-table-was-not-found-in-profile", { table: table, profile: profile }));
         return;
       }
+      setSingleEntryTable((catalog.tables ?? []).some((candidate: { name: string; global: boolean }) => candidate.name === "single_entry_periods" && !candidate.global)
+        ? { profile, table, id: String(detail.id) } : null);
       setRowVersion(detail.row_version ?? detail.rowVersion ?? detail.row_version ?? detail.rowVersion ?? 0);
       setHasData(!!(detail.has_data ?? detail.hasData));
       setIsSystemTable(parseManagedTableKind(detail.table_kind ?? detail.tableKind) === ManagedTableKind.System);
@@ -854,7 +860,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
 
   async function changeTab(value: string) {
     if (!profileSettings && value !== "data-entry" && !canManageTables) return;
-    if (["data-entry", "modules", "profile"].includes(tab) && !await confirmDiscardUnsavedChanges()) return;
+    if (["data-entry", "modules", "profile", "single-entry"].includes(tab) && !await confirmDiscardUnsavedChanges()) return;
     if (tab === "physical" && value !== tab) {
       if (!await confirmDiscardUnsavedChanges(physicalDirty)) return;
       resetPhysicalDefinition();
@@ -1784,6 +1790,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
             hidden: profileSettings || !canSetDataEntry,
           },
           {
+            value: "single-entry",
+            label: tr("single-entry-workflow-title"),
+            hidden: profileSettings || !canConfigureSingleEntry,
+            disabled: !canManageTables,
+          },
+          {
             value: "indexes",
             label: tr("settings-indexes"),
             hidden: profileSettings || !canSetIndexes,
@@ -1822,6 +1834,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           },
         ]}
       >
+
+        {!profileSettings && canConfigureSingleEntry && <TabsContent value="single-entry">
+          {!busy && singleEntryTable && <SingleEntryWorkflowEditor key={`${profile}/${table}/${singleEntryTable.id}`} profile={profile} tableId={singleEntryTable.id} columns={columns} />}
+        </TabsContent>}
 
         {profileSettings && <TabsContent value="modules">
           <ModuleSettings scope={moduleScope(profile)} onSaved={() => void load()} />

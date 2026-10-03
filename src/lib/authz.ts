@@ -63,8 +63,18 @@ export function canManageAccounting(perms: Permission[]): boolean {
   return canManage(perms, STRUCT_ACCOUNTING);
 }
 
+export const singleEntryBooks = ["single_entry_periods", "single_entry_cash_accounts", "single_entry_journal", "single_entry_obligations", "single_entry_register_items", "single_entry_register_movements", "single_entry_obligation_valuations"] as const;
+
+export function canReadSingleEntry(perms: Permission[], profile: string): boolean {
+  return singleEntryBooks.every(table => permitsTable(perms, profile, table, "read"));
+}
+
 export function canOpenAccounting(perms: Permission[]): boolean {
-  return canReadAnyJournal(perms);
+  return canReadAnyJournal(perms) || perms.some(permission => {
+    if (permission.action !== "read" || !permission.object.startsWith("data:")) return false;
+    const profile = permission.object.slice(5).split("/")[0];
+    return !!profile && canReadSingleEntry(perms, profile);
+  });
 }
 
 export function canListInternalErrors(role: Role): boolean {

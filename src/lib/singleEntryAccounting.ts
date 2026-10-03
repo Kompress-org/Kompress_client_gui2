@@ -3,7 +3,7 @@ export const PeriodState = { Open: 1, Closed: 2 } as const;
 export type PeriodState = typeof PeriodState[keyof typeof PeriodState];
 export const CashAccountKind = { Cash: 1, Bank: 2 } as const;
 export type CashAccountKind = typeof CashAccountKind[keyof typeof CashAccountKind];
-export const EntryKind = { Receipt: 1, Payment: 2, TransferOut: 3, TransferIn: 4, ClosingAdjustment: 5, OpeningBalance: 6, Reversal: 7, CurrencyRevaluation: 8 } as const;
+export const EntryKind = { Receipt: 1, Payment: 2, TransferOut: 3, TransferIn: 4, ClosingAdjustment: 5, OpeningBalance: 6, Reversal: 7, CurrencyRevaluation: 8, NoncashSettlement: 9 } as const;
 export type EntryKind = typeof EntryKind[keyof typeof EntryKind];
 export const TaxCategory = { GoodsSales: 1, ProductsAndServices: 2, OtherTaxableIncome: 3, StockPurchases: 4, Services: 5, Wages: 6, InsuranceAndContributions: 7, SocialFund: 8, OtherDeductibleExpense: 9, NonTaxableIncome: 10, NonDeductibleExpense: 11 } as const;
 export type TaxCategory = typeof TaxCategory[keyof typeof TaxCategory];
@@ -86,6 +86,8 @@ export type Obligation = {
   exchange_rate: string;
   exchange_rate_evidence: string;
   classification: ObligationClass;
+  statement_item: StatementItem | 0;
+  opening_period_id: string;
 };
 
 export type RegisterItem = {
@@ -258,7 +260,7 @@ export const parseSourceRecord = (value: unknown): SourceRecord => parse(value, 
 const validateJournalEntry = object({ id: id, period_id: id, booked_on: date, document_number: text, description: text, kind: enumeration(EntryKind), cash_account_id: optionalId, amount: decimal, amount_eur: euros, exchange_rate: decimal, exchange_rate_evidence: text, allocations: array(validateAllocation), transfer_reference: text, reverses_entry_id: optionalId, obligation_id: optionalId, source: nullable(validateSourceRecord), created_at: timestamp });
 export const parseJournalEntry = (value: unknown): JournalEntry => parse(value, validateJournalEntry);
 
-const validateObligation = object({ id: id, revision: id, kind: enumeration(ObligationKind), document_number: text, counterparty: text, issued_on: date, due_on: date, description: text, currency: text, amount: decimal, amount_eur: euros, outstanding: decimal, outstanding_eur: euros, allocations: array(validateAllocation), source: nullable(validateSourceRecord), exchange_rate: decimal, exchange_rate_evidence: text, classification: enumeration(ObligationClass) });
+const validateObligation = object({ id: id, revision: id, kind: enumeration(ObligationKind), document_number: text, counterparty: text, issued_on: date, due_on: date, description: text, currency: text, amount: decimal, amount_eur: euros, outstanding: decimal, outstanding_eur: euros, allocations: array(validateAllocation), source: nullable(validateSourceRecord), exchange_rate: decimal, exchange_rate_evidence: text, classification: enumeration(ObligationClass), statement_item: enumeration({ Unspecified: 0, ...StatementItem }), opening_period_id: optionalId });
 export const parseObligation = (value: unknown): Obligation => parse(value, validateObligation);
 
 const validateRegisterItem = object({ id: id, kind: enumeration(RegisterKind), name: text, reference: text, description: text, quantity_unit: text, quantity: decimal, value_eur: euros });
@@ -275,3 +277,38 @@ export const parseStatements = (value: unknown): Statements => parse(value, vali
 
 const validateWorkspace = object({ periods: array(validatePeriod), cash_accounts: array(validateCashAccount), entries: array(validateJournalEntry), obligations: array(validateObligation), register_items: array(validateRegisterItem), register_movements: array(validateRegisterMovement) });
 export const parseWorkspace = (value: unknown): Workspace => parse(value, validateWorkspace);
+
+export const WorkflowOperation = { PostEntry: 1, SaveObligation: 2, SettleObligation: 3, PostRegisterMovement: 4, ReverseEntry: 5 } as const;
+export type WorkflowOperation = typeof WorkflowOperation[keyof typeof WorkflowOperation];
+export const WorkflowField = { Period: 1, Date: 2, Document: 3, Description: 4, Kind: 5, CashAccount: 6, Amount: 7, AmountEur: 8, ExchangeRate: 9, RateEvidence: 10, TransferReference: 11, Obligation: 12, Revision: 13, SettledAmount: 14, Counterparty: 15, DueDate: 16, Currency: 17, Classification: 18, StatementItem: 19, OpeningPeriod: 20, RegisterItem: 21, Quantity: 22, OriginalEntry: 23 } as const;
+export type WorkflowField = typeof WorkflowField[keyof typeof WorkflowField];
+export type WorkflowValue = { column_id: string; constant: string };
+export type WorkflowMapping = { field: WorkflowField; value: WorkflowValue | null };
+export type WorkflowAllocation = { category: TaxCategory; value: WorkflowValue | null };
+export type TableWorkflow = { table_id: string; revision: string; enabled: boolean; operation: WorkflowOperation | 0; posting_column_id: string; fields: WorkflowMapping[]; allocations: WorkflowAllocation[] };
+export type TableWorkflowRequest = { profile_name: string; table_id: string };
+export type SaveTableWorkflowRequest = { profile_name: string; workflow: TableWorkflow };
+export type ReopenPeriodRequest = ClosePeriodRequest & { reason: string };
+export type AccountingCommand = { operation:
+  | { PostEntry: PostEntryRequest }
+  | { SaveObligation: SaveObligationRequest }
+  | { SettleObligation: SettleObligationRequest }
+  | { PostRegisterMovement: PostRegisterMovementRequest }
+  | { ReverseEntry: ReverseEntryRequest }
+};
+export type AccountingResult = { result: { Entry: JournalEntry } | { Obligation: Obligation } | { RegisterMovement: RegisterMovement } };
+export type ExecuteBatchRequest = { profile_name: string; request_key: string; commands: AccountingCommand[] };
+export type ExecuteBatchResponse = { results: AccountingResult[] };
+const validateWorkflowValue = object({ column_id: optionalId, constant: text });
+const validateTableWorkflow = object({ table_id: id, revision: optionalId, enabled: boolean, operation: enumeration({ Unspecified: 0, ...WorkflowOperation }), posting_column_id: optionalId,
+  fields: array(object({ field: enumeration(WorkflowField), value: nullable(validateWorkflowValue) })),
+  allocations: array(object({ category: enumeration(TaxCategory), value: nullable(validateWorkflowValue) })) });
+export const parseTableWorkflow = (value: unknown): TableWorkflow => parse(value, validateTableWorkflow);
+const validateResult: Validator = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const entries = Object.entries(value);
+  if (entries.length !== 1) return false;
+  const [key, payload] = entries[0];
+  return key === "Entry" ? validateJournalEntry(payload) : key === "Obligation" ? validateObligation(payload) : key === "RegisterMovement" && validateRegisterMovement(payload);
+};
+export const parseExecuteBatchResponse = (value: unknown): ExecuteBatchResponse => parse(value, object({ results: array(object({ result: validateResult })) }));

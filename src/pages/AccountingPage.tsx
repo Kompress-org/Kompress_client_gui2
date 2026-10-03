@@ -10,6 +10,7 @@ import { ACCOUNTING_MODULE, FINANCIAL_REPORTS_MODULE, moduleScope } from "@/lib/
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { ConversionEvidence } from "@/components/modules/ConversionEvidence";
 import { ProfileAccountingPeriod } from "@/components/accounting/ProfileAccountingPeriod";
+import { SingleEntryWorkspace } from "@/components/accounting/SingleEntryWorkspace";
 import { AccountingJournal } from "@/components/accounting/AccountingJournal";
 import { FinancialReports } from "@/components/accounting/FinancialReports";
 import { OpeningBalanceReview, type TransferReview } from "@/components/accounting/OpeningBalanceReview";
@@ -18,7 +19,7 @@ import { translateError, useTranslation } from "@/i18n";
 import { canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type JournalSummary, type OpeningBalanceResponse, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance } from "@/lib/accounting";
 import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingTables, accountingView, periodLabel, profilePeriod, type AccountingRecordContext, type AccountingSourceRecord, type AccountingTable, type AccountingView } from "@/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/lib/accountingNavigation";
-import { canManage as canManageResource, canManageAccounting, canReadJournal, permitsTable, STRUCT_TABLE } from "@/lib/authz";
+import { canManage as canManageResource, canManageAccounting, canReadJournal, canReadSingleEntry, permitsTable, STRUCT_TABLE } from "@/lib/authz";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
@@ -74,11 +75,30 @@ export default function AccountingPage() {
   const auth = useAuth();
   const ws = useWorkspace();
   const [params] = useSearchParams();
-  const readableProfiles = useMemo(() => ws.profiles.filter((candidate) => canReadJournal(auth.permissions, candidate)), [auth.permissions, ws.profiles]);
+  const readableProfiles = useMemo(() => ws.profiles.filter((candidate) => (canReadJournal(auth.permissions, candidate) || canReadSingleEntry(auth.permissions, candidate))), [auth.permissions, ws.profiles]);
   const requestedProfile = params.get("profile") || ws.selectedProfile;
   const profile = readableProfiles.includes(requestedProfile) ? requestedProfile : "";
   if (!profile) return <PageLayout><Alert><LockKeyhole className="h-4 w-4" /><AlertTitle>{t("accounting-no-access-title")}</AlertTitle><AlertDescription>{t("accounting-no-access-description")}</AlertDescription></Alert></PageLayout>;
-  return <AccountingWorkspace key={profile} profile={profile} readableProfiles={readableProfiles} />;
+  return <AccountingEngineWorkspace key={profile} profile={profile} readableProfiles={readableProfiles} />;
+}
+
+function AccountingEngineWorkspace({ profile, readableProfiles }: { profile: string; readableProfiles: string[] }) {
+  const auth = useAuth();
+  const { t } = useTranslation();
+  const singleEntryAccess = canReadSingleEntry(auth.permissions, profile);
+  const [engine, setEngine] = useState<"single" | "double" | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!singleEntryAccess) { setEngine("double"); return; }
+    let cancelled = false;
+    void api.getTableCatalog(profile).then(catalog => {
+      if (!cancelled) setEngine((catalog.tables ?? []).some((table: { name: string; global: boolean }) => table.name === "single_entry_periods" && !table.global) ? "single" : "double");
+    }).catch(cause => { if (!cancelled) setError(translateError(cause)); });
+    return () => { cancelled = true; };
+  }, [profile, singleEntryAccess]);
+  if (error) return <PageLayout><ErrorAlert>{error}</ErrorAlert></PageLayout>;
+  if (!engine) return <PageLayout><p>{t("single-entry-loading")}</p></PageLayout>;
+  return engine === "single" ? <SingleEntryWorkspace profile={profile} profiles={readableProfiles} /> : <AccountingWorkspace profile={profile} readableProfiles={readableProfiles} />;
 }
 
 function AccountingWorkspace({ profile, readableProfiles }: { profile: string; readableProfiles: string[] }) {
