@@ -6,7 +6,7 @@ import { CatalogFeature, supportsCatalogFeature, ManagedTableKind, parseManagedT
 import { translate as tr, translateError, translateSystemMessage } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api } from "@/api/tauri";
-import { useAuth, useWorkspace } from "@/stores/app";
+import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { CarryEditor } from "@/components/forms/CarryEditor";
 import { BlueprintContents } from "@/components/forms/BlueprintContents";
 import { BlueprintImportPlan } from "@/components/forms/BlueprintImportPlan";
@@ -38,6 +38,7 @@ import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 import { PhysicalDefinitionEditor } from "@/components/forms/PhysicalDefinitionEditor";
+import { CashRoundingSettings } from "@/components/forms/CashRoundingSettings";
 import { initialPhysicalEntries, physicalRoot, physicalReplacement, type PhysicalEntry } from "@/lib/physicalDefinition";
 
 import { expandedRemovalIds } from "@/lib/columnRemoval";
@@ -80,7 +81,7 @@ const TYPE_DISPLAY_ORDER = [
   "iban", "email_address", "credit_card", "gtin", "link", "from",
 ];
 const PROFILE_ONLY_TYPES = ["account", "accounting", "accounting_transfer"];
-const ACCOUNTING_TYPES = ["account", "accounting", "accounting_transfer", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period"];
+const ACCOUNTING_TYPES = ["account", "accounting", "accounting_transfer", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
 const NEW_COPY_PROFILE = "__create_new_profile__";
 
 function expandCopyTableSelection(seed: string[], available: string[], dependencies: Record<string, string[]>, existingTargetTables: string[] = []): string[] {
@@ -136,6 +137,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const confirm = useConfirm();
   const profileSettings = scope === "profile";
   const auth = useAuth();
+  const endpoint = useConnection((state) => state.endpoint);
   const canManageTables = canManage(auth.permissions, STRUCT_TABLE);
   const ws = useWorkspace();
   const profile = profileSettings ? (ws.selectedProfile === "global" ? "" : ws.selectedProfile) : ws.selectedProfileForTable || ws.selectedProfile;
@@ -1534,7 +1536,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                             <SelectContent>
                               {newGroupMembers.map((member) => (
                                 <SelectItem key={member} value={member}>
-                                  {newType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member}
+                                  {newType === "gtin" ? `GTIN-${member.replace(/^gtin_/, "")}` : member === "accounting_payment_method" ? tr("cash-rounding-payment-method-type") : member}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -2061,6 +2063,12 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   </div>
                 </CardContent>
               </Card>
+
+              {featuresLoaded && !isSystemTable && !isGlobalTable && auth.role === "superadmin"
+                && modules.configuration?.effective_modules.includes("accounting") && (
+                <CashRoundingSettings key={JSON.stringify([profile, table, auth.serverId, auth.userId, endpoint])}
+                  profile={profile} table={table} revision={rowVersion} disabled={busy} />
+              )}
 
               <Card hidden={!canRequireColumns}>
                 <CardHeader className="pb-5">
