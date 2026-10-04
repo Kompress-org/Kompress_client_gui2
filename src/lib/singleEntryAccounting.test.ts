@@ -30,6 +30,51 @@ test("single-entry boundaries reject unknown states and incomplete source identi
   assert.throws(() => singleEntry.parseWorkspace({ periods: [], cash_accounts: [], entries: [], obligations: [], register_items: [] }));
 });
 
+test("accounting settings preserve the reopening switch and optimistic revision", () => {
+  assert.deepEqual(singleEntry.parseSettings({ revision: "", allow_reopening: false }), { revision: "", allow_reopening: false });
+  assert.deepEqual(singleEntry.parseSettings({ revision: "4", allow_reopening: true }), { revision: "4", allow_reopening: true });
+  assert.throws(() => singleEntry.parseSettings({ revision: "4", allow_reopening: "false" }));
+  assert.throws(() => singleEntry.parseSettings({ revision: 4, allow_reopening: false }));
+});
+
+test("bank account responses retain the selected statement category", () => {
+  const account = { id: "1", name: "Term deposit", kind: 2, currency: "EUR", iban: "", balance: "10000", balance_eur: "10000", statement_item: singleEntry.StatementItem.FinancialAssets };
+  assert.deepEqual(singleEntry.parseCashAccount(account), account);
+  assert.throws(() => singleEntry.parseCashAccount({ ...account, statement_item: 999 }));
+});
+
+test("comparatives preserve exact amounts and the destination revision when importing a closed statement", () => {
+  const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
+  const current: SingleEntry.Comparatives = { period_id: "8", revision: "2", previous_starts_on: "2025-01-01", previous_ends_on: "2025-12-31", source_reference: "Previous books", balances: [], omitted: false };
+  const line = { item: singleEntry.StatementItem.Cash, amount_eur: "123456789.01", previous_amount_eur: "7", form_row: 10 };
+  const statement: SingleEntry.Statements = { period: { id: "3", starts_on: "2025-01-01", ends_on: "2025-12-31", state: 2, closed_at: "2026-03-01T00:00:00Z" }, final: true, income_and_expenses: [], assets_and_liabilities: [line, { ...line, item: singleEntry.StatementItem.TotalAssets, form_row: 15 }], tax_categories: [], cash_balance_eur: "123456789.01", bank_balance_eur: "0", transfers_in_transit_eur: "0", fingerprint: "closed", generated_at: "2026-03-01T00:00:00Z" };
+  const result = drafts.importedComparatives(current, statement, "2025 books");
+  assert.equal(result.period_id, "8");
+  assert.equal(result.revision, "2");
+  assert.deepEqual(result.balances, [{ ...line, previous_amount_eur: "" }]);
+  assert.deepEqual(singleEntry.parseComparatives(result), result);
+  assert.throws(() => drafts.importedComparatives(current, { ...statement, final: false }, "2025 books"));
+  assert.throws(() => singleEntry.parseComparatives({ ...result, previous_ends_on: "31-12-2025" }));
+  const omitted = drafts.preparedComparatives({ ...result, omitted: true });
+  assert.equal(omitted.period_id, "8");
+  assert.equal(omitted.revision, "2");
+  assert.equal(omitted.previous_starts_on, "");
+  assert.equal(omitted.previous_ends_on, "");
+  assert.deepEqual(omitted.balances, []);
+  assert.deepEqual(singleEntry.parseComparatives(omitted), omitted);
+  assert.throws(() => singleEntry.parseComparatives({ ...result, omitted: true }));
+  assert.throws(() => singleEntry.parseComparatives({ ...omitted, omitted: false }));
+  assert.equal(drafts.importedComparatives(omitted, statement, "2025 books").omitted, false);
+  assert.equal(result.balances[0].amount_eur, "123456789.01");
+});
+
+test("opening and correcting money in transit retain signed EUR values without a cash account", () => {
+  for (const kind of [singleEntry.EntryKind.OpeningTransfer, singleEntry.EntryKind.TransferAdjustment]) {
+    const value = { ...entry, kind, cash_account_id: "", booked_on: kind === singleEntry.EntryKind.OpeningTransfer ? "2026-01-01" : "2026-10-01", amount: "-100.01", amount_eur: "-100.01", allocations: [], transfer_reference: "TRANSFER/2025/9" };
+    assert.deepEqual(singleEntry.parseJournalEntry(value), value);
+  }
+});
+
 test("single-entry dates stay canonical at the response boundary", () => {
   for (const booked_on of ["01-10-2026", "2026-02-30", "2026-13-01"]) {
     assert.throws(() => singleEntry.parseJournalEntry({ ...entry, booked_on }));
@@ -115,4 +160,15 @@ test("changing a table operation clears incompatible mappings and never selects 
     assert.deepEqual(draft.fields.map(value => value.field), workflow.requiredWorkflowFields[operation]);
     assert.ok(draft.fields.every(value => !value.value?.column_id));
   }
+});
+
+test("company table workflows can post opening transit and later corrections without settling a debt", () => {
+  const workflow = loadSource("lib/singleEntryWorkflows.ts") as typeof import("./singleEntryWorkflows");
+  const choices = workflow.workflowChoices(singleEntry.WorkflowOperation.PostEntry, singleEntry.WorkflowField.Kind)!;
+  assert.equal(choices.choices.OpeningTransfer, singleEntry.EntryKind.OpeningTransfer);
+  assert.equal(choices.choices.TransferAdjustment, singleEntry.EntryKind.TransferAdjustment);
+  assert.ok(workflow.workflowFields[singleEntry.WorkflowOperation.PostEntry].includes(singleEntry.WorkflowField.TransferReference));
+  const settlement = workflow.workflowChoices(singleEntry.WorkflowOperation.SettleObligation, singleEntry.WorkflowField.Kind)!;
+  assert.equal(settlement.choices.OpeningTransfer, undefined);
+  assert.equal(settlement.choices.TransferAdjustment, undefined);
 });

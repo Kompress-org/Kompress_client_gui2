@@ -6,6 +6,32 @@ use tauri::State;
 use crate::{commands::command_error, state::AppState};
 
 #[tauri::command]
+pub async fn single_entry_save_comparatives(
+    state: State<'_, AppState>,
+    payload: api::SaveComparativesRequest,
+) -> Result<api::Comparatives, String> {
+    let client = state.grpc.lock().unwrap().as_ref().cloned()
+        .ok_or_else(|| "not connected".to_string())?;
+    let mut service = SingleEntryAccountingClient::new(client.channel.clone());
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service.save_comparatives(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
+pub async fn single_entry_save_settings(
+    state: State<'_, AppState>,
+    payload: api::SaveSettingsRequest,
+) -> Result<api::Settings, String> {
+    let client = state.grpc.lock().unwrap().as_ref().cloned()
+        .ok_or_else(|| "not connected".to_string())?;
+    let mut service = SingleEntryAccountingClient::new(client.channel.clone());
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service.save_settings(request).await.map_err(command_error)?.into_inner())
+}
+
+#[tauri::command]
 pub async fn single_entry_get_workspace(
     state: State<'_, AppState>,
     payload: api::WorkspaceRequest,

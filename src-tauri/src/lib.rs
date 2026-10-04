@@ -246,6 +246,8 @@ pub fn run() {
       commands::single_entry_accounting::single_entry_get_statements,
       commands::single_entry_accounting::single_entry_close_period,
       commands::single_entry_accounting::single_entry_reopen_period,
+      commands::single_entry_accounting::single_entry_save_settings,
+      commands::single_entry_accounting::single_entry_save_comparatives,
       commands::single_entry_accounting::single_entry_get_table_workflow,
       commands::single_entry_accounting::single_entry_save_table_workflow,
       commands::single_entry_accounting::single_entry_execute_batch,

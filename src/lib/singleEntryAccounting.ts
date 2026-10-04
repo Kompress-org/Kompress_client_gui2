@@ -3,7 +3,7 @@ export const PeriodState = { Open: 1, Closed: 2 } as const;
 export type PeriodState = typeof PeriodState[keyof typeof PeriodState];
 export const CashAccountKind = { Cash: 1, Bank: 2 } as const;
 export type CashAccountKind = typeof CashAccountKind[keyof typeof CashAccountKind];
-export const EntryKind = { Receipt: 1, Payment: 2, TransferOut: 3, TransferIn: 4, ClosingAdjustment: 5, OpeningBalance: 6, Reversal: 7, CurrencyRevaluation: 8, NoncashSettlement: 9 } as const;
+export const EntryKind = { Receipt: 1, Payment: 2, TransferOut: 3, TransferIn: 4, ClosingAdjustment: 5, OpeningBalance: 6, Reversal: 7, CurrencyRevaluation: 8, NoncashSettlement: 9, OpeningTransfer: 10, TransferAdjustment: 11 } as const;
 export type EntryKind = typeof EntryKind[keyof typeof EntryKind];
 export const TaxCategory = { GoodsSales: 1, ProductsAndServices: 2, OtherTaxableIncome: 3, StockPurchases: 4, Services: 5, Wages: 6, InsuranceAndContributions: 7, SocialFund: 8, OtherDeductibleExpense: 9, NonTaxableIncome: 10, NonDeductibleExpense: 11 } as const;
 export type TaxCategory = typeof TaxCategory[keyof typeof TaxCategory];
@@ -34,6 +34,7 @@ export type CashAccount = {
   iban: string;
   balance: string;
   balance_eur: string;
+  statement_item: StatementItem | 0;
 };
 
 export type Allocation = {
@@ -141,6 +142,8 @@ export type WorkspaceRequest = {
 };
 
 export type Workspace = {
+  settings: Settings | null;
+  comparatives: Comparatives | null;
   periods: Period[];
   cash_accounts: CashAccount[];
   entries: JournalEntry[];
@@ -148,6 +151,11 @@ export type Workspace = {
   register_items: RegisterItem[];
   register_movements: RegisterMovement[];
 };
+
+export type Settings = { revision: string; allow_reopening: boolean };
+export type SaveSettingsRequest = { profile_name: string; settings: Settings };
+export type Comparatives = { period_id: string; revision: string; previous_starts_on: string; previous_ends_on: string; source_reference: string; balances: StatementLine[]; omitted: boolean };
+export type SaveComparativesRequest = { profile_name: string; comparatives: Comparatives };
 
 export type OpenPeriodRequest = {
   profile_name: string;
@@ -248,7 +256,7 @@ function parse<T>(value: unknown, validate: Validator): T {
 const validatePeriod = object({ id: id, starts_on: date, ends_on: date, state: enumeration(PeriodState), closed_at: optionalTimestamp });
 export const parsePeriod = (value: unknown): Period => parse(value, validatePeriod);
 
-const validateCashAccount = object({ id: id, name: text, kind: enumeration(CashAccountKind), currency: text, iban: text, balance: decimal, balance_eur: euros });
+const validateCashAccount = object({ id: id, name: text, kind: enumeration(CashAccountKind), currency: text, iban: text, balance: decimal, balance_eur: euros, statement_item: enumeration({ Unspecified: 0, ...StatementItem }) });
 export const parseCashAccount = (value: unknown): CashAccount => parse(value, validateCashAccount);
 
 const validateAllocation = object({ category: enumeration(TaxCategory), amount_eur: euros });
@@ -275,7 +283,15 @@ export const parseStatementLine = (value: unknown): StatementLine => parse(value
 const validateStatements = object({ period: nullable(validatePeriod), income_and_expenses: array(validateStatementLine), assets_and_liabilities: array(validateStatementLine), tax_categories: array(validateAllocation), cash_balance_eur: euros, bank_balance_eur: euros, transfers_in_transit_eur: euros, generated_at: timestamp, final: boolean, fingerprint: text });
 export const parseStatements = (value: unknown): Statements => parse(value, validateStatements);
 
-const validateWorkspace = object({ periods: array(validatePeriod), cash_accounts: array(validateCashAccount), entries: array(validateJournalEntry), obligations: array(validateObligation), register_items: array(validateRegisterItem), register_movements: array(validateRegisterMovement) });
+const validateSettings = object({ revision: optionalId, allow_reopening: boolean });
+export const parseSettings = (value: unknown): Settings => parse(value, validateSettings);
+const validateComparatives: Validator = (value) => {
+  if (!object({ period_id: id, revision: optionalId, previous_starts_on: text, previous_ends_on: text, source_reference: text, balances: array(validateStatementLine), omitted: boolean })(value)) return false;
+  const input = value as Comparatives;
+  return input.omitted ? input.previous_starts_on === "" && input.previous_ends_on === "" && input.balances.length === 0 : date(input.previous_starts_on) && date(input.previous_ends_on);
+};
+export const parseComparatives = (value: unknown): Comparatives => parse(value, validateComparatives);
+const validateWorkspace = object({ settings: nullable(validateSettings), comparatives: nullable(validateComparatives), periods: array(validatePeriod), cash_accounts: array(validateCashAccount), entries: array(validateJournalEntry), obligations: array(validateObligation), register_items: array(validateRegisterItem), register_movements: array(validateRegisterMovement) });
 export const parseWorkspace = (value: unknown): Workspace => parse(value, validateWorkspace);
 
 export const WorkflowOperation = { PostEntry: 1, SaveObligation: 2, SettleObligation: 3, PostRegisterMovement: 4, ReverseEntry: 5 } as const;

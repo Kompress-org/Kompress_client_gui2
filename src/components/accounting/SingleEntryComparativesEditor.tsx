@@ -1,0 +1,88 @@
+import { useEffect, useRef, useState } from "react";
+import { api } from "@/api/tauri";
+import { translate as tr, translateError } from "@/i18n";
+import * as book from "@/lib/singleEntryAccounting";
+import { comparativeItems, importedComparatives, preparedComparatives } from "@/lib/singleEntryDrafts";
+import { formatTemporal } from "@/lib/temporal";
+import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+
+const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
+export function SingleEntryComparativesEditor({ profile, profiles, period, current, busy, onSave, onCancel }: {
+  profile: string; profiles: string[]; period: book.Period; current: book.Comparatives | null; busy: boolean;
+  onSave: (operation: () => Promise<unknown>) => Promise<void>; onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<book.Comparatives>(() => current ?? { period_id: period.id, revision: "", previous_starts_on: "", previous_ends_on: "", source_reference: "", balances: [], omitted: false });
+  const [sourceProfile, setSourceProfile] = useState("");
+  const [periods, setPeriods] = useState<book.Period[]>([]);
+  const [sourcePeriod, setSourcePeriod] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const sequence = useRef(0);
+  useEffect(() => registerUnsavedDiscardHandler(onCancel), [onCancel]);
+  useEffect(() => () => { sequence.current++; }, []);
+  async function selectProfile(value: string) {
+    const request = ++sequence.current;
+    setSourceProfile(value); setPeriods([]); setSourcePeriod(""); setError("");
+    if (!value) { setLoading(false); return; }
+    setLoading(true);
+    try {
+      const workspace = await api.singleEntryGetWorkspace({ profile_name: value, period_id: "" });
+      if (request !== sequence.current) return;
+      const closed = workspace.periods.filter(value => value.state === book.PeriodState.Closed);
+      setPeriods(closed); setSourcePeriod(closed.at(-1)?.id ?? "");
+    } catch (cause) { if (request === sequence.current) setError(translateError(cause)); }
+    finally { if (request === sequence.current) setLoading(false); }
+  }
+  async function load() {
+    if (!sourceProfile || !sourcePeriod || loading) return;
+    const selection = sequence.current;
+    if (!await confirmUnsavedChanges(dirty)) return;
+    if (selection !== sequence.current) return;
+    const request = ++sequence.current;
+    setLoading(true); setError("");
+    try {
+      const statement = await api.singleEntryGetStatements({ profile_name: sourceProfile, period_id: sourcePeriod });
+      if (request !== sequence.current) return;
+      setDraft(importedComparatives(draft, statement, sourceProfile)); setDirty(true);
+    } catch (cause) { if (request === sequence.current) setError(translateError(cause)); }
+    finally { if (request === sequence.current) setLoading(false); }
+  }
+  function amount(item: book.StatementItem): string { return draft.balances.find(value => value.item === item)?.amount_eur ?? "0"; }
+  function setAmount(item: book.StatementItem, amount_eur: string) {
+    setDirty(true);
+    setDraft(value => ({ ...value, balances: [...value.balances.filter(line => line.item !== item), { item, amount_eur, form_row: 0, previous_amount_eur: "" }] }));
+  }
+  return <form className="space-y-3 rounded border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={event => {
+    event.preventDefault();
+    void onSave(() => api.singleEntrySaveComparatives({ profile_name: profile, comparatives: preparedComparatives(draft) }));
+  }}>
+    <h2 className="font-semibold">{tr("single-entry-comparatives")}</h2>
+    <p className="text-sm text-muted-foreground">{tr("single-entry-comparatives-help")}</p>
+    {error && <ErrorAlert>{error}</ErrorAlert>}
+    <fieldset disabled={busy || loading} className="space-y-3">
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.omitted} onChange={event => { setDirty(true); setDraft(value => ({ ...value, omitted: event.target.checked })); }} />{tr("single-entry-omit-comparatives")}</label>
+      {!draft.omitted && <>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="grid gap-1 text-sm">{tr("single-entry-source-profile")}<select className={selectClass} value={sourceProfile} onChange={event => void selectProfile(event.target.value)}>
+          <option value="">{tr("single-entry-select")}</option>{profiles.filter(value => value !== profile).map(value => <option key={value} value={value}>{value}</option>)}
+        </select></label>
+        <label className="grid gap-1 text-sm">{tr("single-entry-period")}<select className={selectClass} value={sourcePeriod} onChange={event => setSourcePeriod(event.target.value)}>
+          <option value="">{tr("single-entry-select")}</option>{periods.map(value => <option key={value.id} value={value.id}>{formatTemporal(value.starts_on)} – {formatTemporal(value.ends_on)}</option>)}
+        </select></label>
+        <Button type="button" variant="outline" disabled={!sourcePeriod} onClick={() => void load()}>{tr("single-entry-load-comparatives")}</Button>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <label className="grid gap-1 text-sm">{tr("single-entry-previous-start")}<Input required type="date" value={draft.previous_starts_on} onChange={event => { setDirty(true); setDraft(value => ({ ...value, previous_starts_on: event.target.value })); }} /></label>
+        <label className="grid gap-1 text-sm">{tr("single-entry-previous-end")}<Input required type="date" value={draft.previous_ends_on} onChange={event => { setDirty(true); setDraft(value => ({ ...value, previous_ends_on: event.target.value })); }} /></label>
+        {comparativeItems.map(item => <label key={item} className="grid gap-1 text-sm">{tr(`single-entry-statement-${item}`)} · EUR<Input required inputMode="decimal" value={amount(item)} onChange={event => setAmount(item, event.target.value)} /></label>)}
+      </div>
+      </>}
+      <label className="grid gap-1 text-sm">{tr(draft.omitted ? "single-entry-reason" : "single-entry-source-reference")}<Input required={!draft.omitted} value={draft.source_reference} onChange={event => { setDirty(true); setDraft(value => ({ ...value, source_reference: event.target.value })); }} /></label>
+      <div className="flex gap-2"><Button type="submit">{tr("single-entry-save")}</Button><Button type="button" variant="outline" onClick={() => { void confirmUnsavedChanges(dirty).then(proceed => { if (proceed) onCancel(); }); }}>{tr("common-cancel")}</Button></div>
+    </fieldset>
+  </form>;
+}

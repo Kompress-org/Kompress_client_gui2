@@ -27,7 +27,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
   const [accountKind, setAccountKind] = useState<book.CashAccountKind>(editor.kind === "account" ? editor.account?.kind ?? book.CashAccountKind.Bank : book.CashAccountKind.Bank);
   const [obligationKind, setObligationKind] = useState<book.ObligationKind>(editor.kind === "obligation" ? editor.obligation?.kind ?? book.ObligationKind.Receivable : book.ObligationKind.Receivable);
   const [classification, setClassification] = useState<book.ObligationClass>(editor.kind === "obligation" ? editor.obligation?.classification ?? book.ObligationClass.Trade : book.ObligationClass.Trade);
-  const [statementItem, setStatementItem] = useState<book.StatementItem | 0>(editor.kind === "obligation" ? editor.obligation?.statement_item ?? 0 : 0);
+  const [statementItem, setStatementItem] = useState<book.StatementItem | 0>(editor.kind === "obligation" ? editor.obligation?.statement_item ?? 0 : editor.kind === "account" ? editor.account?.statement_item ?? 0 : 0);
   const [registerKind, setRegisterKind] = useState<book.RegisterKind>(editor.kind === "register" ? editor.item?.kind ?? book.RegisterKind.TangibleAsset : book.RegisterKind.TangibleAsset);
   const [movementKind, setMovementKind] = useState<book.RegisterMovementKind>(book.RegisterMovementKind.Acquisition);
   const [entryKind, setEntryKind] = useState<book.EntryKind>(editor.kind === "settle" && editor.obligation.kind === book.ObligationKind.Payable ? book.EntryKind.Payment : book.EntryKind.Receipt);
@@ -40,6 +40,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
       onChange={(event) => set(name, event.target.value)} />
   </label>;
   const account = workspace.cash_accounts.find((account) => account.id === fields.cash_account_id);
+  const transitBalance = entryKind === book.EntryKind.OpeningTransfer || entryKind === book.EntryKind.TransferAdjustment;
   const foreign = editor.kind === "obligation" ? fields.currency !== "EUR" : account?.currency !== undefined && account.currency !== "EUR";
   const rateFields = <>{field("exchange_rate", "single-entry-exchange-rate")}{field("exchange_rate_evidence", "single-entry-rate-evidence", { required: foreign || editor.kind === "revalue" })}</>;
   const allocationFields = <div className="grid gap-2 md:col-span-2">
@@ -62,6 +63,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
     const input = { ...newEntry(period?.id ?? ""), booked_on: fields.booked_on ?? "", document_number: fields.document_number ?? "", description: fields.description ?? "", kind: entryKind,
       cash_account_id: fields.cash_account_id ?? "", exchange_rate: foreign ? fields.exchange_rate : "1", exchange_rate_evidence: fields.exchange_rate_evidence ?? "", allocations };
     if (entryKind === book.EntryKind.ClosingAdjustment || entryKind === book.EntryKind.NoncashSettlement) return { ...input, cash_account_id: "", amount: "0", amount_eur: "0", exchange_rate: "1" };
+    if (transitBalance) return { ...input, cash_account_id: "", amount: fields.amount ?? "", amount_eur: fields.amount ?? "", exchange_rate: "1", allocations: [], transfer_reference: fields.transfer_reference ?? "" };
     if (!account) throw new Error(tr("single-entry-select-account"));
     if (entryKind === book.EntryKind.CurrencyRevaluation) {
       const amount_eur = revaluationAmount(account, input.exchange_rate);
@@ -77,7 +79,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
     switch (editor.kind) {
       case "period": return api.singleEntryOpenPeriod({ ...base, starts_on: fields.starts_on ?? "", ends_on: fields.ends_on ?? "" });
       case "account": return api.singleEntrySaveCashAccount({ ...base, account: { id: editor.account?.id ?? "", name: fields.name ?? "", kind: accountKind,
-        currency: fields.currency ?? "EUR", iban: fields.iban ?? "", balance: "0", balance_eur: "0" } });
+        currency: fields.currency ?? "EUR", iban: fields.iban ?? "", balance: "0", balance_eur: "0", statement_item: accountKind === book.CashAccountKind.Cash ? 0 : statementItem } });
       case "entry": {
         const body = { ...base, entry: journal() }; return api.singleEntryPostEntry({ ...body, request_key: key(body) });
       }
@@ -115,18 +117,22 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
     <fieldset disabled={busy} className="grid gap-4 md:grid-cols-2">
       {editor.kind === "period" && <>{field("starts_on", "single-entry-start", { type: "date" })}{field("ends_on", "single-entry-end", { type: "date" })}</>}
       {editor.kind === "account" && <>{field("name", "single-entry-name")}<BookChoice label="single-entry-kind" choices={book.CashAccountKind} prefix="single-entry-account-kind" value={accountKind} onChange={setAccountKind} />
-        {field("currency", "single-entry-currency")}{accountKind === book.CashAccountKind.Bank && field("iban", "single-entry-iban", { required: false })}</>}
+        {field("currency", "single-entry-currency")}{accountKind === book.CashAccountKind.Bank && <>{field("iban", "single-entry-iban", { required: false })}
+          <BookChoice label="single-entry-statement-classification" choices={{ Bank: book.StatementItem.BankBalances, LongTerm: book.StatementItem.FinancialAssets, ShortTerm: book.StatementItem.OtherShortTermFinancialAssets }} prefix="single-entry-statement" value={statementItem || book.StatementItem.BankBalances} onChange={setStatementItem} />
+        </>}</>}
       {entryFields && <>
-        {editor.kind === "entry" && <BookChoice label="single-entry-kind" choices={{ Receipt: 1, Payment: 2, TransferOut: 3, TransferIn: 4, ClosingAdjustment: 5, OpeningBalance: 6, CurrencyRevaluation: 8 }} prefix="single-entry-entry-kind" value={entryKind} onChange={(value) => {
-          setEntryKind(value); if (value === book.EntryKind.OpeningBalance) set("booked_on", period?.starts_on ?? "");
+        {editor.kind === "entry" && <BookChoice label="single-entry-kind" choices={{ Receipt: 1, Payment: 2, TransferOut: 3, TransferIn: 4, ClosingAdjustment: 5, OpeningBalance: 6, CurrencyRevaluation: 8, OpeningTransfer: 10, TransferAdjustment: 11 }} prefix="single-entry-entry-kind" value={entryKind} onChange={(value) => {
+          setEntryKind(value); if (value === book.EntryKind.OpeningBalance || value === book.EntryKind.OpeningTransfer) set("booked_on", period?.starts_on ?? "");
           if (value === book.EntryKind.ClosingAdjustment || value === book.EntryKind.CurrencyRevaluation) set("booked_on", period?.ends_on ?? "");
         }} />}
         {editor.kind === "settle" && <BookChoice label="single-entry-kind" choices={editor.obligation.kind === book.ObligationKind.Payable ? { Payment: book.EntryKind.Payment, NoncashSettlement: book.EntryKind.NoncashSettlement } : { Receipt: book.EntryKind.Receipt, NoncashSettlement: book.EntryKind.NoncashSettlement }} prefix="single-entry-entry-kind" value={entryKind} onChange={setEntryKind} />}
         {field("booked_on", "single-entry-date", { type: "date" })}{field("document_number", "single-entry-document")}{field("description", "single-entry-description")}
-        {entryKind !== book.EntryKind.ClosingAdjustment && entryKind !== book.EntryKind.NoncashSettlement && cashPicker}
+        {entryKind !== book.EntryKind.ClosingAdjustment && entryKind !== book.EntryKind.NoncashSettlement && !transitBalance && cashPicker}
         {entryKind !== book.EntryKind.ClosingAdjustment && entryKind !== book.EntryKind.NoncashSettlement && entryKind !== book.EntryKind.CurrencyRevaluation && field("amount", "single-entry-amount")}
-        {foreign && entryKind !== book.EntryKind.ClosingAdjustment && entryKind !== book.EntryKind.NoncashSettlement && rateFields}
-        {(entryKind === book.EntryKind.TransferIn || entryKind === book.EntryKind.TransferOut) && field("transfer_reference", "single-entry-transfer-reference")}
+        {foreign && entryKind !== book.EntryKind.ClosingAdjustment && entryKind !== book.EntryKind.NoncashSettlement && !transitBalance && rateFields}
+        {(entryKind === book.EntryKind.TransferIn || entryKind === book.EntryKind.TransferOut || transitBalance) && field("transfer_reference", "single-entry-transfer-reference")}
+        {entryKind === book.EntryKind.OpeningTransfer && <p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-opening-transfer-help")}</p>}
+        {entryKind === book.EntryKind.TransferAdjustment && <p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-transfer-adjustment-help")}</p>}
         {editor.kind === "settle" && <>{field("obligation_amount", "single-entry-settled-amount")}<p className="text-sm text-muted-foreground">{editor.obligation.document_number} · {editor.obligation.currency}</p></>}
         {classified && allocationFields}
       </>}

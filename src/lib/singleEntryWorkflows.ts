@@ -22,7 +22,7 @@ export function workflowChoices(operation: WorkflowOperation, field: WorkflowFie
   if (operation === O.SaveObligation) return { choices: ObligationKind, prefix: "single-entry-obligation-kind" };
   if (operation === O.PostRegisterMovement) return { choices: RegisterMovementKind, prefix: "single-entry-movement-kind" };
   if (operation === O.SettleObligation) return { choices: { Receipt: EntryKind.Receipt, Payment: EntryKind.Payment, NoncashSettlement: EntryKind.NoncashSettlement }, prefix: "single-entry-entry-kind" };
-  return { choices: { Receipt: EntryKind.Receipt, Payment: EntryKind.Payment, TransferOut: EntryKind.TransferOut, TransferIn: EntryKind.TransferIn, ClosingAdjustment: EntryKind.ClosingAdjustment, OpeningBalance: EntryKind.OpeningBalance, CurrencyRevaluation: EntryKind.CurrencyRevaluation }, prefix: "single-entry-entry-kind" };
+  return { choices: { Receipt: EntryKind.Receipt, Payment: EntryKind.Payment, TransferOut: EntryKind.TransferOut, TransferIn: EntryKind.TransferIn, ClosingAdjustment: EntryKind.ClosingAdjustment, OpeningBalance: EntryKind.OpeningBalance, CurrencyRevaluation: EntryKind.CurrencyRevaluation, OpeningTransfer: EntryKind.OpeningTransfer, TransferAdjustment: EntryKind.TransferAdjustment }, prefix: "single-entry-entry-kind" };
 }
 export function newWorkflow(table: string, operation: WorkflowOperation): TableWorkflow {
   return { table_id: table, revision: "", enabled: false, operation, posting_column_id: "", fields: requiredWorkflowFields[operation].map(field => ({ field, value: { column_id: "", constant: field === F.ExchangeRate ? "1" : field === F.Currency ? "EUR" : "" } })), allocations: [] };

@@ -1,4 +1,21 @@
-import { EntryKind, TaxCategory, type CashAccount, type JournalEntry, type Obligation, type RegisterItem } from "./singleEntryAccounting";
+import { EntryKind, TaxCategory, StatementItem, type Comparatives, type Statements, type CashAccount, type JournalEntry, type Obligation, type RegisterItem } from "./singleEntryAccounting";
+
+export const comparativeItems = [StatementItem.IntangibleAssets, StatementItem.TangibleAssets, StatementItem.FinancialAssets,
+  StatementItem.InventoryMaterials, StatementItem.InventoryGoods, StatementItem.InventoryOther, StatementItem.Receivables,
+  StatementItem.Cash, StatementItem.BankBalances, StatementItem.OtherShortTermFinancialAssets, StatementItem.TransfersInTransit,
+  StatementItem.ActiveValuationAdjustment, StatementItem.Provisions, StatementItem.Payables, StatementItem.Loans, StatementItem.PassiveValuationAdjustment];
+
+export function importedComparatives(current: Comparatives, statement: Statements, profile: string): Comparatives {
+  if (!statement.final || !statement.period) throw new Error("Choose a closed statement for comparative balances");
+  return { ...current, omitted: false, previous_starts_on: statement.period.starts_on, previous_ends_on: statement.period.ends_on,
+    source_reference: `${profile} / ${statement.period.starts_on} – ${statement.period.ends_on}`,
+    balances: statement.assets_and_liabilities.filter(line => comparativeItems.includes(line.item)).map(line => ({ ...line, previous_amount_eur: "" })) };
+}
+
+export function preparedComparatives(draft: Comparatives): Comparatives {
+  if (draft.omitted) return { ...draft, previous_starts_on: "", previous_ends_on: "", balances: [] };
+  return { ...draft, balances: comparativeItems.map(item => ({ item, amount_eur: draft.balances.find(line => line.item === item)?.amount_eur ?? "0", form_row: 0, previous_amount_eur: "" })) };
+}
 
 export type BookEditor =
   | { kind: "period" }
