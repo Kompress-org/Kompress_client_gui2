@@ -4395,3 +4395,7 @@ eshop-toast-sent = A változások szinkronizálva a webáruházzal ({ $count }).
 eshop-toast-retrying = Mentve, de még nincs szinkronizálva a webáruházzal ({ $count }). Következő próbálkozás: { $time }.
 eshop-toast-waiting = A webáruház nem érhető el; { $count } változás vár. Próbálja újra a Szinkronizálás gombbal.
 eshop-toast-attention = Ellenőrzést igénylő webáruházi változások: { $count }.
+eshop-field = Mező
+eshop-erp-value = ERP érték
+eshop-shop-value = Webáruházi érték
+eshop-apply-choices = Választás alkalmazása

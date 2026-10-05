@@ -13,7 +13,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { Binding, SyncResult, Workspace } from "./api";
+import { Resolution, type Binding, type Conflict, type SyncResult, type Workspace } from "./api";
 
 export default function EshopPage() {
   const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
@@ -148,13 +148,8 @@ function EshopScope({ profile }: { profile: string }) {
           })}>{tr("eshop-save")}</Button><Button variant="outline" onClick={() => setDraft(null)}>{tr("eshop-close")}</Button></div>
         </fieldset>}
         {workspace.conflicts.length > 0 && <div className="space-y-3"><h2 className="text-lg font-medium">{tr("eshop-review")}</h2>
-          {workspace.conflicts.map(conflict => <div key={conflict.id} className="space-y-2 rounded-md border p-3">
-            <p>{conflict.resource.replaceAll("_", " ")} #{conflict.shop_key}</p><p>{translateError(conflict.explanation)}</p>
-            <div className="flex gap-3">
-              <Button disabled={busy} onClick={() => void run(async () => { accept((await api.eshopResolve(profile, conflict, 1)).workspace); })}>{tr("eshop-use-erp")}</Button>
-              <Button variant="outline" disabled={busy} onClick={() => void run(async () => { accept((await api.eshopResolve(profile, conflict, 2)).workspace); })}>{tr("eshop-use-shop")}</Button>
-            </div>
-          </div>)}
+          {workspace.conflicts.map(conflict => <ConflictCard key={conflict.id} conflict={conflict} busy={busy}
+            resolve={(resolution, fields) => void run(async () => { accept((await api.eshopResolve(profile, conflict, resolution, fields)).workspace); })} />)}
         </div>}
         {workspace.records.some(record => record.resource === "orders") && <section className="space-y-3">
           <h2 className="text-lg font-medium">{tr("eshop-orders")}</h2>
@@ -181,4 +176,37 @@ function EshopScope({ profile }: { profile: string }) {
       </>}
     </>}
   </PageLayout>;
+}
+
+
+type Choice = 1 | 2;
+
+/** One conflict: the fields both sides changed, side by side, decided one by one. */
+function ConflictCard({ conflict, busy, resolve }: { conflict: Conflict; busy: boolean;
+  resolve: (resolution: Choice, fields: { name: string; resolution: Choice }[]) => void }) {
+  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const shown = (value: string, empty: boolean) => empty ? "—" : value;
+  const decided = conflict.fields.every(field => choices[field.name]);
+  return <div className="space-y-2 rounded-md border p-3">
+    <p>{conflict.resource.replaceAll("_", " ")} #{conflict.shop_key}</p>
+    {conflict.fields.length === 0 && <p>{translateError(conflict.explanation)}</p>}
+    {conflict.fields.length > 0 && <table className="w-full text-sm">
+      <thead><tr><th className="text-left">{tr("eshop-field")}</th><th className="text-left">{tr("eshop-erp-value")}</th><th className="text-left">{tr("eshop-shop-value")}</th></tr></thead>
+      <tbody>{conflict.fields.map(field => <tr key={field.name}>
+        <td>{field.name}</td>
+        {([[Resolution.UseErp, field.erp, field.erp_empty], [Resolution.UseShop, field.shop, field.shop_empty]] as const).map(([choice, value, empty]) =>
+          <td key={choice}><label className="flex items-center gap-2">
+            <input type="radio" name={`${conflict.id}-${field.name}`} checked={choices[field.name] === choice} disabled={busy}
+              onChange={() => setChoices({ ...choices, [field.name]: choice })} />
+            <span className="break-all">{shown(value, empty)}</span>
+          </label></td>)}
+      </tr>)}</tbody>
+    </table>}
+    <div className="flex flex-wrap gap-3">
+      {conflict.fields.length > 0 && <Button disabled={busy || !decided}
+        onClick={() => resolve(Resolution.UseErp, conflict.fields.map(field => ({ name: field.name, resolution: choices[field.name] })))}>{tr("eshop-apply-choices")}</Button>}
+      <Button variant="outline" disabled={busy} onClick={() => resolve(Resolution.UseErp, [])}>{tr("eshop-use-erp")}</Button>
+      <Button variant="outline" disabled={busy} onClick={() => resolve(Resolution.UseShop, [])}>{tr("eshop-use-shop")}</Button>
+    </div>
+  </div>;
 }

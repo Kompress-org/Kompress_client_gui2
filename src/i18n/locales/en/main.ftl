@@ -4687,3 +4687,7 @@ eshop-toast-sent = Changes synced to the eshop ({ $count }).
 eshop-toast-retrying = Saved, but not yet synced to the eshop ({ $count }). Retrying at { $time }.
 eshop-toast-waiting = The eshop is unreachable; { $count } changes are waiting. Press Synchronize to try again.
 eshop-toast-attention = { $count } eshop changes need review.
+eshop-field = Field
+eshop-erp-value = ERP value
+eshop-shop-value = Shop value
+eshop-apply-choices = Apply choices

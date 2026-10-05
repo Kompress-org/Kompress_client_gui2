@@ -4,7 +4,10 @@ export type FieldBinding = { field: string; column_id: string; conversion: numbe
 export type Binding = { resource: string; table_id: string; revision: string; fields: FieldBinding[] };
 export type Column = { id: string; name: string; field_type: string; currency: string; linked_table_id: string };
 export type Table = { id: string; name: string; columns: Column[] };
-export type Conflict = { id: string; resource: string; shop_key: string; table_id: string; row_id: string; explanation: string; shop_revision: string };
+export type ConflictField = { name: string; erp: string; shop: string; erp_empty: boolean; shop_empty: boolean };
+export type Conflict = { id: string; resource: string; shop_key: string; table_id: string; row_id: string; explanation: string; shop_revision: string; fields: ConflictField[] };
+/** Resolution values, as in `Resolution` of eshop.proto. */
+export const Resolution = { UseErp: 1, UseShop: 2 } as const;
 export type LinkedRecord = { resource: string; shop_key: string; table_id: string; row_id: string; shop_revision: string; label: string; status: string; shipment_state: string };
 export type Rejection = { resource: string; table_id: string; row_id: string; explanation: string };
 export type Workspace = { enabled: boolean; endpoint: string; credential_configured: boolean; instance_id: string; cursor: string; revision: string;
@@ -24,7 +27,9 @@ export function eshopApi(invoke: <T>(command: string, args?: Record<string, unkn
     eshopRefreshTable: (profile_name: string, table_name: string) => invoke<{ bound: boolean; received: number }>("eshop_refresh_table", { payload: { profile_name, table_name } }),
     eshopWatchSync: (profile_name: string) => invoke<void>("eshop_watch_sync", { payload: { profile_name } }),
     eshopPublish: (profile_name: string, resource: string, row_ids: string[]) => invoke<SyncResult>("eshop_publish", { payload: { profile_name, resource, row_ids } }),
-    eshopResolve: (profile_name: string, conflict: Conflict, resolution: 1 | 2) => invoke<SyncResult>("eshop_resolve", { payload: { profile_name, conflict_id: conflict.id, expected_shop_revision: conflict.shop_revision, resolution } }),
+    /** Decide the whole record, or with `fields` each listed field on its own. */
+    eshopResolve: (profile_name: string, conflict: Conflict, resolution: 1 | 2, fields: { name: string; resolution: 1 | 2 }[] = []) =>
+      invoke<SyncResult>("eshop_resolve", { payload: { profile_name, conflict_id: conflict.id, expected_shop_revision: conflict.shop_revision, resolution, fields } }),
     eshopUploadImage: (profile_name: string, data: number[]) => invoke<{ filename: string; url: string }>("eshop_upload_image", { payload: { profile_name, data } }),
     eshopOrderAction: (profile_name: string, shop_key: string, expected_revision: string, operation: number, request_id: string) => invoke<SyncResult>("eshop_order_action", { payload: { profile_name, shop_key, expected_revision, operation, request_id } }),
   };

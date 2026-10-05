@@ -4703,3 +4703,7 @@ eshop-toast-sent = Zmeny sú zosynchronizované s e-shopom ({ $count }).
 eshop-toast-retrying = Uložené, ale ešte nezosynchronizované s e-shopom ({ $count }). Ďalší pokus o { $time }.
 eshop-toast-waiting = E-shop je nedostupný; čaká { $count } zmien. Skúste znova tlačidlom Synchronizovať.
 eshop-toast-attention = Zmeny e-shopu vyžadujúce kontrolu: { $count }.
+eshop-field = Pole
+eshop-erp-value = Hodnota v ERP
+eshop-shop-value = Hodnota v e-shope
+eshop-apply-choices = Použiť výber
