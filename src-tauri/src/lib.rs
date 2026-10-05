@@ -33,6 +33,7 @@ pub fn run() {
     })
     .invoke_handler(tauri::generate_handler![
       two_factor::complete_second_factor,
+      commands::custom_eshop_enabled,
       two_factor::cancel_second_factor,
       two_factor::totp_status,
       two_factor::totp_begin,
@@ -229,6 +230,24 @@ pub fn run() {
       commands::rates::list_rate_sources,
       commands::rates::preview_conversion,
       commands::rates::list_evidence,
+      #[cfg(feature = "custom_eshop")]
+      commands::eshop::eshop_get_workspace,
+      #[cfg(feature = "custom_eshop")]
+      commands::eshop::eshop_connect,
+      #[cfg(feature = "custom_eshop")]
+      commands::eshop::eshop_save_binding,
+      #[cfg(feature = "custom_eshop")]
+      commands::eshop::eshop_create_tables,
+      #[cfg(feature = "custom_eshop")]
+      commands::eshop::eshop_synchronize,
+      #[cfg(feature = "custom_eshop")]
+      commands::eshop::eshop_publish,
+      #[cfg(feature = "custom_eshop")]
+      commands::eshop::eshop_resolve,
+      #[cfg(feature = "custom_eshop")]
+      commands::eshop::eshop_upload_image,
+      #[cfg(feature = "custom_eshop")]
+      commands::eshop::eshop_order_action,
       commands::sales::sales_setup,
       commands::sales::sales_save_binding,
       commands::sales::sales_remove_binding,

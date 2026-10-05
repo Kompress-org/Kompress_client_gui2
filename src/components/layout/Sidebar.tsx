@@ -1,4 +1,5 @@
 import { useSalesAvailability } from "@/features/sales/useSalesAvailability";
+import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
 import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { initials } from "@/lib/utils";
 import { useAuth, useWorkspace } from "@/stores/app";
@@ -62,6 +63,7 @@ const tools: NavItem[] = [
 ];
 
 const accountantTools: NavItem[] = [
+  { to: "/eshop", labelKey: "eshop-title", icon: Tags },
   { to: "/sales", labelKey: "sales-title", icon: Tags },
   { to: "/accounting", labelKey: "nav-accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },
   { to: "/bank-reconciliation", labelKey: "bank-title", icon: ArrowLeftRight },
@@ -196,10 +198,13 @@ export function Sidebar() {
   const { t } = useTranslation();
 
   const salesAvailable = useSalesAvailability();
+  const customEshopAvailable = useCustomEshopAvailability();
   const visibleTools = useMemo(() => tools, []);
   const visibleAccountant = useMemo(
-    () => accountantTools.filter((i) => (i.to !== "/sales" || salesAvailable) && (!i.needPerm || i.needPerm(auth.permissions))),
-    [auth.permissions, salesAvailable],
+    () => accountantTools.filter((i) => (i.to !== "/sales" || salesAvailable)
+      && (i.to !== "/eshop" || customEshopAvailable)
+      && (!i.needPerm || i.needPerm(auth.permissions))),
+    [auth.permissions, salesAvailable, customEshopAvailable],
   );
   const visibleAdmin = useMemo(
     () => admin.filter((i) => (!i.superadmin || auth.role === "superadmin") && (!i.needPerm || (i.to === "/permissions" && auth.role === "superadmin") || i.needPerm(auth.permissions))),

@@ -29,6 +29,11 @@ pub mod auth;
 pub mod validation;
 pub mod ux;
 
+#[tauri::command]
+pub fn custom_eshop_enabled() -> bool {
+  cfg!(feature = "custom_eshop")
+}
+
 pub fn command_error<E>(error: E) -> String
 where
   E: std::fmt::Display + 'static,
@@ -55,3 +60,6 @@ pub mod bank_reconciliation;
 pub mod single_entry_accounting;
 
 pub mod sales;
+
+#[cfg(feature = "custom_eshop")]
+pub mod eshop;

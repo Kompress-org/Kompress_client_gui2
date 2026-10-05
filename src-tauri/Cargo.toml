@@ -8,6 +8,7 @@ repository = "https://gitlab.com/filipriec/komp_ac"
 rust-version = "1.89"
 
 [features]
+custom_eshop = ["common/custom_eshop"]
 full-embed = []
 
 [lib]

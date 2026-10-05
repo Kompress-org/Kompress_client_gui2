@@ -7,6 +7,7 @@ import { openSavedConnection } from "@/features/connection_management/workflow";
 import { PageLayout, PageViewport } from "@/components/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { useSyncExternalStore } from "react";
+import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
 import { translate as tr, translateError } from "@/i18n";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -70,6 +71,7 @@ const pageLoaders = {
   LogicPage: () => import("@/pages/LogicPage"),
   ValidationPage: () => import("@/pages/ValidationPage"),
   RatesPage: () => import("@/pages/RatesPage"),
+  EshopPage: () => import("@/features/eshop/EshopPage"),
   SalesPage: () => import("@/features/sales/SalesPage"),
   BankReconciliationPage: () => import("@/pages/BankReconciliationPage"),
   PricingPage: () => import("@/pages/PricingPage"),
@@ -97,6 +99,7 @@ const LogicPage = lazy(pageLoaders.LogicPage);
 const ValidationPage = lazy(pageLoaders.ValidationPage);
 const RatesPage = lazy(pageLoaders.RatesPage);
 const SalesPage = lazy(pageLoaders.SalesPage);
+const EshopPage = lazy(pageLoaders.EshopPage);
 const BankReconciliationPage = lazy(pageLoaders.BankReconciliationPage);
 const PricingPage = lazy(pageLoaders.PricingPage);
 const InventoryPage = lazy(pageLoaders.InventoryPage);
@@ -193,6 +196,7 @@ function SidebarSearch() {
 
 export default function App() {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
+  const customEshopAvailable = useCustomEshopAvailability();
   const auth = useAuth();
   const ui = useUi();
   const nav = useNavigate();
@@ -500,6 +504,7 @@ export default function App() {
                 <Route path="/validation" element={<Require allowWhileSecurityPending check={(p) => canManage(p, STRUCT_VALIDATION)}><ValidationPage /></Require>} />
                 <Route path="/exchange-rates" element={<Require allowWhileSecurityPending check={canReadExchangeRates}><RatesPage /></Require>} />
                 <Route path="/sales" element={<Protected><SalesPage /></Protected>} />
+                {customEshopAvailable && <Route path="/eshop" element={<Protected><EshopPage /></Protected>} />}
                 <Route path="/bank-reconciliation" element={<Protected><BankReconciliationPage /></Protected>} />
                 <Route path="/pricing" element={<Protected><PricingPage /></Protected>} />
                 <Route path="/inventory" element={<Protected><InventoryPage /></Protected>} />
