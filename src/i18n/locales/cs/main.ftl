@@ -4701,7 +4701,6 @@ eshop-order-5 = Odeslat dopravci
 eshop-pending = Změn z ERP čekajících na e-shop: { $count }.
 eshop-next-retry = Další pokus v { $time }.
 eshop-rejected = Záznamy, které e-shop odmítl
-eshop-ledger = Množstevní kniha (pohyby)
 eshop-toast-sent = Změny jsou synchronizované s e-shopem ({ $count }).
 eshop-toast-retrying = Uloženo, ale ještě nesynchronizováno s e-shopem ({ $count }). Další pokus v { $time }.
 eshop-toast-waiting = E-shop je nedostupný; čeká { $count } změn. Zkuste znovu tlačítkem Synchronizovat.

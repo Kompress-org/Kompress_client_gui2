@@ -140,7 +140,6 @@ function EshopScope({ profile }: { profile: string }) {
                 fields: draft.fields.map(f => f.field === field.name ? { ...f, conversion: Number(event.target.value) } : f) })}>
                 <option value={1}>{tr("eshop-direct")}</option>{field.name.endsWith("_cents") && <option value={2}>{tr("eshop-money")}</option>}
                 {field.reference && <option value={3}>{tr("eshop-link")}</option>}
-                {draft.resource === "product_variants" && field.name === "stock" && <option value={4}>{tr("eshop-ledger")}</option>}
               </select>
             </div>;
           })}

@@ -4391,7 +4391,6 @@ eshop-order-5 = Átadás a szállítónak
 eshop-pending = A webáruházra váró ERP változások: { $count }.
 eshop-next-retry = Következő próbálkozás: { $time }.
 eshop-rejected = A webáruház által elutasított rekordok
-eshop-ledger = Mennyiségi napló (mozgások)
 eshop-toast-sent = A változások szinkronizálva a webáruházzal ({ $count }).
 eshop-toast-retrying = Mentve, de még nincs szinkronizálva a webáruházzal ({ $count }). Következő próbálkozás: { $time }.
 eshop-toast-waiting = A webáruház nem érhető el; { $count } változás vár. Próbálja újra a Szinkronizálás gombbal.

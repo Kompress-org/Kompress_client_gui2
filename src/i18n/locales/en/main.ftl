@@ -4683,7 +4683,6 @@ eshop-order-5 = Send to carrier
 eshop-pending = { $count } ERP changes are waiting to reach the shop.
 eshop-next-retry = Next attempt at { $time }.
 eshop-rejected = Records the shop refused
-eshop-ledger = Quantity ledger (movements)
 eshop-toast-sent = Changes synced to the eshop ({ $count }).
 eshop-toast-retrying = Saved, but not yet synced to the eshop ({ $count }). Retrying at { $time }.
 eshop-toast-waiting = The eshop is unreachable; { $count } changes are waiting. Press Synchronize to try again.
