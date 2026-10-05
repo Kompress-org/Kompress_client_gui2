@@ -46,6 +46,8 @@ function EshopScope({ profile }: { profile: string }) {
     } catch (error) { if (alive.current && sequence.current === serial) setError(translateError(error)); }
   }
   useEffect(() => { void load(); return () => { sequence.current++; }; }, [profile, blocked, modules.revision]);
+  // Receives the shop's changes; queued ERP changes are sent in the
+  // background and reported by the eshop toast.
   async function synchronize() {
     let result: SyncResult;
     let received = 0;
@@ -54,13 +56,8 @@ function EshopScope({ profile }: { profile: string }) {
       if (!alive.current) return;
       accept(result.workspace);
     } while (result.has_more);
-    setMessage(tr("eshop-received", { count: received }));
+    setMessage(tr(result.workspace.conflicts.length > 0 ? "eshop-synced-review" : "eshop-synced", { received }));
   }
-  useEffect(() => {
-    if (!workspace?.credential_configured || blocked) return;
-    const timer = window.setInterval(() => { if (!running.current) void run(synchronize); }, 60_000);
-    return () => window.clearInterval(timer);
-  }, [profile, workspace?.credential_configured, blocked]);
   async function open(table: string) {
     if (await confirmDiscardUnsavedChanges() && alive.current && useWorkspace.getState().openRecordBuffer(profile, table)) navigate("/record?view=grid");
   }
@@ -84,7 +81,7 @@ function EshopScope({ profile }: { profile: string }) {
       </fieldset>}
       {workspace.credential_configured && <>
         <div className="flex flex-wrap gap-3">
-          <Button disabled={busy} onClick={() => void run(synchronize)}>{tr("eshop-receive")}</Button>
+          <Button disabled={busy} onClick={() => void run(synchronize)}>{tr("eshop-sync")}</Button>
           <Button variant="outline" disabled={busy} onClick={() => void load()}>{tr("msg-refresh")}</Button>
           <a className="underline self-center" href={workspace.endpoint} target="_blank" rel="noreferrer">{tr("eshop-open")}</a>
           {manage && workspace.bindings.length < workspace.resources.length && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
@@ -92,16 +89,30 @@ function EshopScope({ profile }: { profile: string }) {
           })}>{tr("eshop-starter")}</Button>}
         </div>
         <p className="text-sm text-muted-foreground">{tr("eshop-offline-help")}</p>
+        {(workspace.pending > 0 || workspace.next_retry_at) && <FeedbackAlert tone="warning">
+          {tr("eshop-pending", { count: workspace.pending })}
+          {workspace.next_retry_at && ` ${tr("eshop-next-retry", { time: new Date(workspace.next_retry_at).toLocaleTimeString() })}`}
+        </FeedbackAlert>}
+        {workspace.rejections.length > 0 && <div className="space-y-2"><h2 className="text-lg font-medium">{tr("eshop-rejected")}</h2>
+          {workspace.rejections.map(rejection => {
+            const table = workspace.tables.find(t => t.id === rejection.table_id);
+            return <div key={`${rejection.table_id}-${rejection.row_id}`} className="space-y-1 rounded-md border p-3">
+              <p>{rejection.resource.replaceAll("_", " ")} — {table && <Button variant="link" className="h-auto p-0" disabled={busy} onClick={() => void open(table.name)}>{table.name} #{rejection.row_id}</Button>}</p>
+              <p className="text-sm">{translateError(rejection.explanation)}</p>
+            </div>;
+          })}
+        </div>}
         <div className="space-y-2">{workspace.resources.map(resource => {
           const binding = workspace.bindings.find(b => b.resource === resource.name);
           const table = workspace.tables.find(t => t.id === binding?.table_id);
           return <div key={resource.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
             <span className="min-w-48">{resource.name.replaceAll("_", " ")}</span>
             {table && <Button variant="link" disabled={busy} onClick={() => void open(table.name)}>{table.name}</Button>}
-            {table && resource.fields.some(f => f.writable) && <Button disabled={busy} onClick={() => void run(async () => {
-              let result: SyncResult; let published = 0;
-              do { result = await api.eshopPublish(profile, resource.name, []); if (!alive.current) return; published += result.published; accept(result.workspace); } while (result.has_more);
-              setMessage(tr("eshop-published", { count: published }));
+            {table && resource.fields.some(f => f.writable) && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
+              const result = await api.eshopPublish(profile, resource.name, []);
+              if (!alive.current) return;
+              accept(result.workspace);
+              setMessage(tr("eshop-published", { count: result.published }));
             })}>{tr("eshop-publish")}</Button>}
             {manage && <Button variant="outline" disabled={busy} onClick={async () => {
               if (await confirmDiscardUnsavedChanges() && alive.current) setDraft(binding ? { ...binding, fields: binding.fields.map(f => ({ ...f })) }
@@ -129,6 +140,7 @@ function EshopScope({ profile }: { profile: string }) {
                 fields: draft.fields.map(f => f.field === field.name ? { ...f, conversion: Number(event.target.value) } : f) })}>
                 <option value={1}>{tr("eshop-direct")}</option>{field.name.endsWith("_cents") && <option value={2}>{tr("eshop-money")}</option>}
                 {field.reference && <option value={3}>{tr("eshop-link")}</option>}
+                {draft.resource === "product_variants" && field.name === "stock" && <option value={4}>{tr("eshop-ledger")}</option>}
               </select>
             </div>;
           })}
@@ -150,8 +162,8 @@ function EshopScope({ profile }: { profile: string }) {
           {workspace.records.filter(record => record.resource === "orders").map(order => <div key={order.shop_key} className="space-y-2 rounded-md border p-3">
             <p>{order.label || order.shop_key} — {order.status}{order.shipment_state ? ` (${order.shipment_state})` : ""}</p>
             <div className="flex flex-wrap gap-2">{([1, 2, 3, 4, 5] as const).map(operation => <Button key={operation} variant="outline" disabled={busy} onClick={() => void run(async () => {
-              await api.eshopOrderAction(profile, order.shop_key, order.shop_revision, operation, crypto.randomUUID());
-              await synchronize();
+              const result = await api.eshopOrderAction(profile, order.shop_key, order.shop_revision, operation, crypto.randomUUID());
+              accept(result.workspace);
             })}>{tr(`eshop-order-${operation}`)}</Button>)}</div>
           </div>)}
         </section>}

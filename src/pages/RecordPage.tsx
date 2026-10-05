@@ -15,6 +15,7 @@ import { translate as tr, translateError, translateAccountingDescription } from 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
+import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
 import { useAuth, useWorkspace, type RecordBuffer } from "@/stores/app";
 import { LinkPicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
@@ -676,6 +677,21 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     loadRecord(initialTarget ?? undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [table, profile, navigationMode, navigationConfigPath]);
+
+  // A table bound to the eshop first receives the shop's changes, so editing
+  // starts from current data. Saving is still guarded by the shop's version.
+  const eshopAvailable = useCustomEshopAvailability();
+  useEffect(() => {
+    if (!eshopAvailable || !table || !profile) return;
+    let cancelled = false;
+    void api.eshopRefreshTable(profile, table).then((result) => {
+      const current = formRef.current;
+      if (cancelled || !result.bound || result.received === 0 || current?.hasUnsavedChanges) return;
+      void loadRecord(current?.id ? exactRecordTarget(profile, table, current.id) ?? undefined : undefined);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eshopAvailable, profile, table]);
 
   const fieldViews: FieldView[] = useMemo(() => {
     if (!form) return [];

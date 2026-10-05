@@ -241,6 +241,10 @@ pub fn run() {
       #[cfg(feature = "custom_eshop")]
       commands::eshop::eshop_synchronize,
       #[cfg(feature = "custom_eshop")]
+      commands::eshop::eshop_refresh_table,
+      #[cfg(feature = "custom_eshop")]
+      commands::eshop::eshop_watch_sync,
+      #[cfg(feature = "custom_eshop")]
       commands::eshop::eshop_publish,
       #[cfg(feature = "custom_eshop")]
       commands::eshop::eshop_resolve,

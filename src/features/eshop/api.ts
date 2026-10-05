@@ -6,8 +6,13 @@ export type Column = { id: string; name: string; field_type: string; currency: s
 export type Table = { id: string; name: string; columns: Column[] };
 export type Conflict = { id: string; resource: string; shop_key: string; table_id: string; row_id: string; explanation: string; shop_revision: string };
 export type LinkedRecord = { resource: string; shop_key: string; table_id: string; row_id: string; shop_revision: string; label: string; status: string; shipment_state: string };
+export type Rejection = { resource: string; table_id: string; row_id: string; explanation: string };
 export type Workspace = { enabled: boolean; endpoint: string; credential_configured: boolean; instance_id: string; cursor: string; revision: string;
-  resources: Resource[]; bindings: Binding[]; tables: Table[]; conflicts: Conflict[]; records: LinkedRecord[] };
+  resources: Resource[]; bindings: Binding[]; tables: Table[]; conflicts: Conflict[]; records: LinkedRecord[];
+  pending: number; last_error: string; next_retry_at: string; rejections: Rejection[] };
+/** Background sending states, as in `SyncState` of eshop.proto. */
+export const SyncState = { Sent: 1, Retrying: 2, Waiting: 3, Attention: 4 } as const;
+export type SyncStatus = { profile_name: string; state: number; pending: number; sent: number; attention: number; next_retry_at: string; message: string };
 export type SyncResult = { received: number; published: number; has_more: boolean; workspace: Workspace };
 export function eshopApi(invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T>) {
   return {
@@ -16,6 +21,8 @@ export function eshopApi(invoke: <T>(command: string, args?: Record<string, unkn
     eshopSaveBinding: (profile_name: string, binding: Binding) => invoke<Workspace>("eshop_save_binding", { payload: { profile_name, binding } }),
     eshopCreateTables: (profile_name: string) => invoke<Workspace>("eshop_create_tables", { payload: { profile_name } }),
     eshopSynchronize: (profile_name: string) => invoke<SyncResult>("eshop_synchronize", { payload: { profile_name } }),
+    eshopRefreshTable: (profile_name: string, table_name: string) => invoke<{ bound: boolean; received: number }>("eshop_refresh_table", { payload: { profile_name, table_name } }),
+    eshopWatchSync: (profile_name: string) => invoke<void>("eshop_watch_sync", { payload: { profile_name } }),
     eshopPublish: (profile_name: string, resource: string, row_ids: string[]) => invoke<SyncResult>("eshop_publish", { payload: { profile_name, resource, row_ids } }),
     eshopResolve: (profile_name: string, conflict: Conflict, resolution: 1 | 2) => invoke<SyncResult>("eshop_resolve", { payload: { profile_name, conflict_id: conflict.id, expected_shop_revision: conflict.shop_revision, resolution } }),
     eshopUploadImage: (profile_name: string, data: number[]) => invoke<{ filename: string; url: string }>("eshop_upload_image", { payload: { profile_name, data } }),

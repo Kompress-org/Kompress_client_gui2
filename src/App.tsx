@@ -8,6 +8,7 @@ import { PageLayout, PageViewport } from "@/components/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { useSyncExternalStore } from "react";
 import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
+import { useEshopSyncNotices } from "@/features/eshop/useEshopSyncNotices";
 import { translate as tr, translateError } from "@/i18n";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -197,6 +198,7 @@ function SidebarSearch() {
 export default function App() {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const customEshopAvailable = useCustomEshopAvailability();
+  useEshopSyncNotices();
   const auth = useAuth();
   const ui = useUi();
   const nav = useNavigate();
