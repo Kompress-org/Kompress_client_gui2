@@ -4709,3 +4709,14 @@ eshop-field = Pole
 eshop-erp-value = Hodnota v ERP
 eshop-shop-value = Hodnota v e-shopu
 eshop-apply-choices = Použít výběr
+
+posting-template = Předkontace
+posting-template-apply = Použít předkontaci
+posting-template-help = Vyplňte hodnoty předkontace. Vytvořené řádky se přidají do { $table } a zaúčtují se společně pod jedním číslem dokladu.
+posting-template-select = Vyberte předkontaci
+posting-template-none = Pro tuto tabulku nejsou aktivní předkontace
+posting-template-document = Číslo dokladu
+posting-template-date = Datum zdanitelného plnění
+posting-template-preview = Náhled
+posting-template-fill-required = Vyplňte povinné hodnoty, aby se zobrazily řádky.
+posting-template-post = Zaúčtovat řádky

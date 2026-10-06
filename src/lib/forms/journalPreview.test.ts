@@ -9,7 +9,7 @@ test("normalizes sides, active lines, totals, and signed balance", () => {
     { id: "3", side: 1, deleted: true },
   ] });
   assert.deepEqual(preview.lines.map(({ side, account }) => ({ side, account })), [
-    { side: "Debit", account: "311" }, { side: "Credit", account: "604" },
+    { side: "debit", account: "311" }, { side: "credit", account: "604" },
   ]);
   assert.deepEqual([preview.totalDebit, preview.totalCredit, preview.balance], ["12.50", "10.00", "-2.50"]);
 });

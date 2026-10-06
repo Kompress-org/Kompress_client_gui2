@@ -69,12 +69,13 @@ import { revaluationChoices } from "@/lib/forms/revaluation";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { SalesRecordTools } from "@/features/sales/SalesRecordTools";
 import { AccountingRecordTools } from "@/components/records/AccountingRecordTools";
+import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/components/accounting/LedgerLines";
+import { PostingTemplateDialog } from "@/components/accounting/PostingTemplateDialog";
 import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
 import { PERIOD_OPEN } from "@/lib/accounting";
 import { accountingTables, postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
 import { tableCapabilities } from "@/lib/authz";
 import { uiText } from "@/lib/uiText";
-import { uiTable } from "@/lib/uiTable";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
@@ -798,13 +799,27 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
 
   const ledgerBalanced = !!journalPreview && /^-?0(?:\.0+)?$/.test(journalPreview.balance.trim());
   const normalizedLedgerSearch = ledgerFullscreen ? ledgerSearch.trim().toLocaleLowerCase() : "";
-  const visibleJournalLines = journalPreview?.lines.filter((line) => !normalizedLedgerSearch || [
+  const journalCurrency = journalPreview?.currency.toUpperCase() ?? "";
+  const visibleJournalLines: LedgerLine[] = journalPreview?.lines.filter((line) => !normalizedLedgerSearch || [
     line.account,
     line.description,
     line.amount,
     line.originalAmount,
     line.originalCurrency,
-  ].some((value) => value.toLocaleLowerCase().includes(normalizedLedgerSearch))) ?? [];
+  ].some((value) => value.toLocaleLowerCase().includes(normalizedLedgerSearch))).map((line) => ({
+    key: line.id || String(line.lineNumber),
+    account: line.account,
+    side: line.side,
+    amount: line.amount,
+    description: line.description ? translateAccountingDescription(line.description) : "",
+    original: line.originalCurrency && line.originalCurrency.toUpperCase() !== journalCurrency
+      ? { amount: line.originalAmount, currency: line.originalCurrency } : undefined,
+    extra: /^[1-9]\d*$/.test(line.conversionEvidenceId) && /^[1-9]\d*$/.test(line.conversionTableDefinitionId) ? <Button
+      variant="link" size="sm" className="h-auto p-0 text-xs" disabled={evidenceOpening}
+      onClick={() => void openConversionEvidence(line.conversionTableDefinitionId, line.conversionEvidenceId)}>
+      {tr("conversion-open-evidence", { id: line.conversionEvidenceId })}
+    </Button> : undefined,
+  })) ?? [];
 
   function beginFieldEdit(field: FieldView | undefined) {
     const current = formRef.current;
@@ -1921,6 +1936,12 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         </div>
       </div>
 
+      {accountingTable?.kind === "posting" && !viewingArchived && <div className="flex justify-end">
+        <PostingTemplateDialog profile={profile} table={table}
+          disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
+          onApplied={async (id) => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }} />
+      </div>}
+
       {tableHasLedger && editing && !viewingArchived && <div className="flex justify-end">
         <RecordConversionDialog key={`${form.id}:${form.rowRevision}`} profile={profile} table={table} recordId={form.id}
           disabled={busy || !!mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
@@ -2554,84 +2575,16 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                           </div>
                         )}
 
-                        <div className="border-y">
-                          <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] gap-3 border-b bg-muted px-2 py-1.5 font-medium text-muted-foreground">
-                            <span>{tr("record-ledger-account")}</span>
-                            <span className="text-right">{tr("gui-debit")}</span>
-                            <span className="text-right">{tr("gui-credit")}</span>
-                          </div>
-                          <div className="divide-y">
-                            {visibleJournalLines.map((line) => {
-                              const debit = line.side === tr("gui-debit");
-                              const foreignCurrency = !!line.originalCurrency
-                              && line.originalCurrency.toUpperCase() !== journalPreview.currency.toUpperCase();
-                              const amount = (
-                                <div className={`whitespace-nowrap ${uiTable.numericCell}`}>
-                                  <div className="font-medium">{line.amount}</div>
-                                  {foreignCurrency && (
-                                    <div className="text-xs text-muted-foreground">
-                                      {line.originalAmount || "—"}
-                                      {" "}
-                                      {line.originalCurrency}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                              return (
-                                <div
-                                  key={line.id || line.lineNumber}
-                                  className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3 px-2 py-1.5"
-                                >
-                                  <div className="min-w-0">
-                                    <div className="truncate font-medium" title={line.account}>
-                                      {line.account || tr("msg-no-account")}
-                                    </div>
-                                    {line.description && (
-                                      <div
-                                        className="truncate text-xs text-muted-foreground"
-                                        title={translateAccountingDescription(line.description)}
-                                      >
-                                        {translateAccountingDescription(line.description)}
-                                      </div>
-                                    )}
-                                    {/^[1-9]\d*$/.test(line.conversionEvidenceId) && /^[1-9]\d*$/.test(line.conversionTableDefinitionId) && <Button
-                                      variant="link" size="sm" className="h-auto p-0 text-xs" disabled={evidenceOpening}
-                                      onClick={() => void openConversionEvidence(line.conversionTableDefinitionId, line.conversionEvidenceId)}>
-                                      {tr("conversion-open-evidence", { id: line.conversionEvidenceId })}
-                                    </Button>}
-                                  </div>
-                                  <div>{debit ? amount : null}</div>
-                                  <div>{debit ? null : amount}</div>
-                                </div>
-                              );
-                            })}
-                            {visibleJournalLines.length === 0 && (
-                              <div className="py-8 text-center text-muted-foreground">
-                                {normalizedLedgerSearch ? tr("record-ledger-no-search-results") : tr("gui-no-active-lines")}
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                        <LedgerLineTable
+                          lines={visibleJournalLines}
+                          emptyLabel={normalizedLedgerSearch ? tr("record-ledger-no-search-results") : tr("gui-no-active-lines")}
+                        />
                       </div>
                     )}
                   </div>
 
                   {journalPreview && ledgerMatchesCurrent && !journalLoading && !journalError && (
-                    <div className="border-t bg-muted px-6 py-2.5 text-xs tabular-nums">
-                      <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)_minmax(6.5rem,auto)] items-center gap-3">
-                        <div className="font-semibold">{tr("record-ledger-total")}</div>
-                        <div className="whitespace-nowrap text-right font-semibold">
-                          {journalPreview.totalDebit}
-                        </div>
-                        <div className="whitespace-nowrap text-right font-semibold">
-                          {journalPreview.totalCredit}
-                        </div>
-                      </div>
-                      <div className="mt-2 flex items-center justify-between border-t pt-2">
-                        <span className="text-muted-foreground">{tr("gui-balance-cd")}</span>
-                        <span className="font-semibold">{journalPreview.balance}</span>
-                      </div>
-                    </div>
+                    <LedgerTotals totalDebit={journalPreview.totalDebit} totalCredit={journalPreview.totalCredit} balance={journalPreview.balance} />
                   )}
                 </aside>
               )}

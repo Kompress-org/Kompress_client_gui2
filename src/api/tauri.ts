@@ -10,6 +10,7 @@ import type * as Reports from "@/lib/reporting/contracts";
 import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/lib/financialReports";
 import type { CarryTransfers } from "@/lib/forms/carryMappings";
 import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/lib/modules";
+import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePostingTemplatePreview, type PostingTemplateRequest } from "@/lib/postingTemplates";
 import type { CurrencyConversionOptions, ConversionPreviewRequest, ConversionPreviewResult } from "@/lib/currencyConversion";
 import { parsePricingSetup, parsePricingPreview, parsePricingHistory, parseCreatedPricingTables, parsePricingCatalog, type PricingChoice, type PricingBindingConversion, type CreatePricingTables } from "@/lib/pricing";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
@@ -293,6 +294,10 @@ export const api = {
   singleEntrySaveTableWorkflow: (payload: singleEntry.SaveTableWorkflowRequest) => invoke<unknown>("single_entry_save_table_workflow", { payload }).then(singleEntry.parseTableWorkflow),
   singleEntryExecuteBatch: (payload: singleEntry.ExecuteBatchRequest) => invoke<unknown>("single_entry_execute_batch", { payload }).then(singleEntry.parseExecuteBatchResponse),
   bankCreateSourceRecord: (profileName: string, tableName: string, data: Record<string, unknown>, operationId: string, operationCreatedAt: string) => invoke<string>("bank_create_source_record", { profileName, tableName, data, operationId, operationCreatedAt }),
+  describePostingTemplate: (profileName: string, templateId: string) => invoke<unknown>("describe_posting_template", { profileName, templateId }).then(parsePostingTemplateDescription),
+  previewPostingTemplate: (profileName: string, templateId: string, request: PostingTemplateRequest) => invoke<unknown>("preview_posting_template", { profileName, templateId, ...request }).then(parsePostingTemplatePreview),
+  applyPostingTemplate: (profileName: string, templateId: string, request: PostingTemplateRequest, operationId: string, operationCreatedAt: string) =>
+    invoke<unknown>("apply_posting_template", { profileName, templateId, ...request, operationId, operationCreatedAt }).then(parsePostingTemplateApplied),
   bankReviewAccount: (profileName: string, bindingId: string, mode: 1 | 2) => invoke<unknown>("bank_review_account", { payload: { profile_name: profileName, binding_id: bindingId, mode } }).then(parseAccountReview),
   bankResolveTransaction: (profileName: string, entryId: string, groups: ResolutionGroup[], reason: string, operationId: string) => invoke<unknown>("bank_resolve_transaction", { payload: { profile_name: profileName, entry_id: entryId, groups, reason, operation_id: operationId } }).then(parseTransactionResolution),
   bankWorkspace: (profileName: string) => invoke<unknown>("bank_workspace", { payload: { profile_name: profileName } }).then(parseBankWorkspace),

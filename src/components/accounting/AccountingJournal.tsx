@@ -2,7 +2,7 @@ import { formatTemporal } from "@/lib/temporal";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError, translateAccountingDescription } from "@/i18n";
-import { normalizeJournalResponse, type JournalPreview } from "@/lib/forms/journalPreview";
+import { journalSideLabel, normalizeJournalResponse, type JournalPreview } from "@/lib/forms/journalPreview";
 import { accountContains, isBalanced, journalSources, type AccountingSourceRecord } from "@/lib/accountingWorkspace";
 import type { AccountingPeriod, JournalSummary } from "@/lib/accounting";
 import { permitsTable } from "@/lib/authz";
@@ -103,7 +103,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
         {!isBalanced(detail.balance) && <ErrorAlert>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</ErrorAlert>}
         <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
           {detail.lines.map((line) => <TableRow key={line.id} className={account && accountContains(account, line.account) ? "bg-muted" : undefined}>
-            <TableCell>{line.account}</TableCell><TableCell>{line.side}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>
+            <TableCell>{line.account}</TableCell><TableCell>{journalSideLabel(line.side)}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>
             <TableCell>{line.sourceTableName && /^[1-9]\d*$/.test(line.sourceRecordId)
               ? <Button variant="link" className="h-auto px-0" disabled={!permitsTable(auth.permissions, profile, line.sourceTableName, "read")} onClick={() => onOpenRecords(detail.id, readableSources, { table: line.sourceTableName, id: line.sourceRecordId })}>{t("accounting-open-source", { table: line.sourceTableName, id: line.sourceRecordId })}</Button>
               : <span className={uiText.help}>{t("accounting-generated-entry")}</span>}</TableCell>

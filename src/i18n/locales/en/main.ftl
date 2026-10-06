@@ -4691,3 +4691,14 @@ eshop-field = Field
 eshop-erp-value = ERP value
 eshop-shop-value = Shop value
 eshop-apply-choices = Apply choices
+
+posting-template = Posting template
+posting-template-apply = Use posting template
+posting-template-help = Fill in the template's values. The generated rows are added to { $table } and posted together under one document number.
+posting-template-select = Choose a template
+posting-template-none = No active templates for this table
+posting-template-document = Document number
+posting-template-date = Tax point date
+posting-template-preview = Preview
+posting-template-fill-required = Fill in the required values to see the rows.
+posting-template-post = Post rows

@@ -4399,3 +4399,14 @@ eshop-field = Mező
 eshop-erp-value = ERP érték
 eshop-shop-value = Webáruházi érték
 eshop-apply-choices = Választás alkalmazása
+
+posting-template = Kontírozási sablon
+posting-template-apply = Kontírozási sablon használata
+posting-template-help = Töltse ki a sablon értékeit. A létrehozott sorok a(z) { $table } táblába kerülnek, és egy bizonylatszám alatt együtt könyvelődnek.
+posting-template-select = Válasszon sablont
+posting-template-none = Ehhez a táblához nincs aktív sablon
+posting-template-document = Bizonylatszám
+posting-template-date = Teljesítés dátuma
+posting-template-preview = Előnézet
+posting-template-fill-required = A sorok megjelenítéséhez töltse ki a kötelező értékeket.
+posting-template-post = Sorok könyvelése

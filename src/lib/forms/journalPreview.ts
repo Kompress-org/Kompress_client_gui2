@@ -7,10 +7,12 @@ export type RecordLedgerIdentity = {
   journalId: string | null;
 };
 
+export type JournalSide = "debit" | "credit" | "unknown";
+
 export type JournalPreviewLine = {
   id: string;
   lineNumber: number;
-  side: string;
+  side: JournalSide;
   account: string;
   amount: string;
   description: string;
@@ -41,13 +43,17 @@ export type JournalPreview = {
 const value = (object: any, snake: string, camel: string = snake) => object?.[snake] ?? object?.[camel];
 const text = (input: unknown) => input == null ? "" : String(input);
 
-function journalSide(input: unknown): JournalPreviewLine["side"] {
-  if (input === 1) return tr("gui-debit");
-  if (input === 2) return tr("gui-credit");
+function journalSide(input: unknown): JournalSide {
+  if (input === 1) return "debit";
+  if (input === 2) return "credit";
   const normalized = text(input).trim().toUpperCase();
-  if (normalized === "1" || normalized === "DEBIT" || normalized === "JOURNAL_SIDE_DEBIT" || normalized === "JOURNALSIDEDEBIT") return tr("gui-debit");
-  if (normalized === "2" || normalized === "CREDIT" || normalized === "JOURNAL_SIDE_CREDIT" || normalized === "JOURNALSIDECREDIT") return tr("gui-credit");
-  return tr("ui-unknown");
+  if (normalized === "1" || normalized === "DEBIT" || normalized === "JOURNAL_SIDE_DEBIT" || normalized === "JOURNALSIDEDEBIT") return "debit";
+  if (normalized === "2" || normalized === "CREDIT" || normalized === "JOURNAL_SIDE_CREDIT" || normalized === "JOURNALSIDECREDIT") return "credit";
+  return "unknown";
+}
+
+export function journalSideLabel(side: JournalSide): string {
+  return side === "debit" ? tr("gui-debit") : side === "credit" ? tr("gui-credit") : tr("ui-unknown");
 }
 
 export function journalIdFromRecordResponse(response: any): string | null {

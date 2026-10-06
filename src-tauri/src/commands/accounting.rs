@@ -22,7 +22,7 @@ fn client(state: &State<'_, AppState>) -> Result<crate::grpc::GrpcClient, String
   Ok(client)
 }
 
-fn json_with_string_ids<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
+pub(crate) fn json_with_string_ids<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
   fn visit(value: &mut serde_json::Value) {
     match value {
       serde_json::Value::Object(object) => {
