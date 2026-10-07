@@ -7,6 +7,8 @@ export const OPENING_PROVISIONAL = 1;
 export const OPENING_FINAL = 2;
 export const CARRY_BALANCE = 1;
 export const CARRY_MANUAL = 2;
+export const CARRY_RESULT = 3;
+export const STATEMENT_CLASSES = [{ value: 1, code: "A" }, { value: 2, code: "P" }, { value: 3, code: "N" }, { value: 4, code: "V" }] as const;
 
 export type AccountingPeriod = {
   id: string;
@@ -132,6 +134,8 @@ export type CarryForwardLine = {
   inputs: CarryForwardInput[];
   created_at: string;
   created_by_user_id: string;
+  result_classes: number[];
+  result_accounts: string[];
 };
 
 export type LeftBehindBalance = {
@@ -163,41 +167,12 @@ export type CarryForward = {
 export type CarryForwardRuleInput = {
   kind: number;
   sourceAccount: string;
+  resultClasses: number[];
+  resultAccounts: string[];
   manualAmount: string;
   manualQuantity: string;
   targetAccount: string;
 };
-
-export type AccountingTransferResult = {
-  table_definition_id: string;
-  generated_row_count: number;
-};
-
-export type AccountingTransferTable = {
-  name: string;
-  profile: string;
-  canRead: boolean;
-  canUpdate: boolean;
-};
-
-export function accountingTransferTableNames(profileDetails: unknown, profile: string): string[] {
-  const details = profileDetails && typeof profileDetails === "object" ? profileDetails as Record<string, unknown> : {};
-  const tables = Array.isArray(details.tables) ? details.tables : [];
-  return tables.flatMap((candidate) => {
-    if (!candidate || typeof candidate !== "object") return [];
-    const table = candidate as Record<string, unknown>;
-    const owner = String(table.profile_name ?? table.profileName ?? profile);
-    const columns = Array.isArray(table.columns) ? table.columns : [];
-    const carries = columns.some((column) => {
-      if (!column || typeof column !== "object") return false;
-      const value = column as Record<string, unknown>;
-      const type = String(value.field_type ?? value.fieldType ?? "").toLowerCase();
-      const generatedFrom = String(value.generated_from ?? value.generatedFrom ?? "").toLowerCase();
-      return type === "accounting_transfer" || type.startsWith("accounting_transfer_") || generatedFrom === "accounting_transfer";
-    });
-    return carries && owner === profile && typeof table.name === "string" ? [table.name] : [];
-  }).sort((left, right) => left.localeCompare(right));
-}
 
 export function periodTypeLabel(type: number): string {
   if (type === PERIOD_MONTH) return "Month";

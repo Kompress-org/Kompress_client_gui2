@@ -13,13 +13,13 @@ import { ProfileAccountingPeriod } from "@/components/accounting/ProfileAccounti
 import { SingleEntryWorkspace } from "@/components/accounting/SingleEntryWorkspace";
 import { AccountingJournal } from "@/components/accounting/AccountingJournal";
 import { FinancialReports } from "@/components/accounting/FinancialReports";
-import { OpeningBalanceReview, type TransferReview } from "@/components/accounting/OpeningBalanceReview";
+import { OpeningBalanceReview } from "@/components/accounting/OpeningBalanceReview";
 import { revaluationEntries, type Revaluation } from "@/lib/forms/revaluation";
 import { translateError, useTranslation } from "@/i18n";
 import { canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type CarryForward, type JournalSummary, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance } from "@/lib/accounting";
 import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingTables, accountingView, periodLabel, profilePeriod, type AccountingRecordContext, type AccountingSourceRecord, type AccountingTable, type AccountingView } from "@/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/lib/accountingNavigation";
-import { canManage as canManageResource, canManageAccounting, canReadJournal, canReadSingleEntry, permitsTable, STRUCT_TABLE } from "@/lib/authz";
+import { canManageAccounting, canReadJournal, canReadSingleEntry, permitsTable } from "@/lib/authz";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
@@ -51,13 +51,12 @@ type PeriodData = {
   denominations: PeriodDenominationBalance[];
   opening?: CarryForward;
   previous?: AccountingPeriod;
-  transfers: TransferReview[];
   trialError: string;
   balancesError: string;
   openingError: string;
   previousError: string;
 };
-const emptyData: PeriodData = { trial: null, book: [], denominations: [], transfers: [], trialError: "", balancesError: "", openingError: "", previousError: "" };
+const emptyData: PeriodData = { trial: null, book: [], denominations: [], trialError: "", balancesError: "", openingError: "", previousError: "" };
 const emptyApproval: ProfileApproval = { profile_name: "", approved: false, approved_at: "", approved_by_user_id: "" };
 
 function formatDateTime(value: string, locale: string): string {
@@ -178,29 +177,19 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     if (!selectedPeriod || moduleBlocked || loading) { setReportLoading(false); return; }
     setReportLoading(true);
     const previousId = selectedPeriod.previous_period_id;
-    const transferTables = tables.filter((table) => table.kind === "transfer");
     void (async () => {
-      const [trial, balances, opening, previous, transfers] = await Promise.all([
+      const [trial, balances, opening, previous] = await Promise.all([
         reportModuleBlocked ? Promise.resolve(null) : api.getTrialBalance(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
         api.listPeriodBalances(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
         api.listCarryForward(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
         !previousId || previousId === "0" ? Promise.resolve(null) : api.getAccountingPeriod(previousId).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
-        Promise.all(transferTables.map(async (table): Promise<TransferReview> => {
-          if (!permitsTable(auth.permissions, profile, table.name, "read")) return { table, rows: [], count: 0, canRead: false, error: t("accounting-transfer-no-read") };
-          if (!table.targetPeriodColumn) return { table, rows: [], count: 0, canRead: true, error: t("accounting-transfer-metadata-missing") };
-          try {
-            const result = await api.searchTableByColumn(profile, table.name, table.targetPeriodColumn, selectedPeriod.id, 100);
-            const rows = (result.hits ?? []).map((hit) => ({ id: String(hit.id), data: JSON.parse(String(hit.content_json ?? "{}")) as Record<string, unknown> }));
-            return { table, rows, count: result.total_count ?? rows.length, canRead: true, error: "" };
-          } catch (cause) { return { table, rows: [], count: 0, canRead: true, error: accountingError(cause) }; }
-        })),
       ]);
       if (cancelled) return;
       setData({
         trial: trial && "value" in trial ? trial.value : null, trialError: trial && "error" in trial ? trial.error : "",
         book: "value" in balances ? balances.value.balances ?? [] : [], denominations: "value" in balances ? balances.value.denomination_balances ?? [] : [], balancesError: "error" in balances ? balances.error : "",
         opening: "value" in opening ? opening.value : undefined, openingError: "error" in opening ? opening.error : "",
-        previous: previous && "value" in previous ? previous.value : undefined, previousError: previous && "error" in previous ? previous.error : "", transfers,
+        previous: previous && "value" in previous ? previous.value : undefined, previousError: previous && "error" in previous ? previous.error : "",
       });
     })().catch((cause) => { if (!cancelled) setError(accountingError(cause)); }).finally(() => { if (!cancelled) setReportLoading(false); });
     return () => { cancelled = true; };
@@ -341,10 +330,8 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
         <TabsContent value="opening" className="space-y-3">
           {!selectedPeriod ? <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /> : reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
             {data.openingError && <ErrorAlert>{data.openingError}</ErrorAlert>}{data.balancesError && <ErrorAlert>{data.balancesError}</ErrorAlert>}{data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
-            <OpeningBalanceReview period={selectedPeriod} previous={data.previous} opening={data.opening} balances={data.book} transfers={data.transfers} canOpenAssignments={!!catalog}
-              onAssignments={(sourceAccount) => { if (catalog) openRecords(catalog.name, { kind: "assignments", returnProfile: profile, periodId: selectedPeriodId, view: "opening", sourceAccount }); }}
-              onTransfer={(table, id) => openRecords(table.name, { kind: "transfer", returnProfile: profile, periodId: selectedPeriodId, view: "opening" }, id ?? data.transfers.find((transfer) => transfer.table.name === table.name)?.rows[0]?.id)}
-              onSetup={canManageResource(auth.permissions, STRUCT_TABLE) ? () => { ws.setSelectedProfile(profile); navigate("/create-table"); } : undefined} />
+            <OpeningBalanceReview period={selectedPeriod} previous={data.previous} opening={data.opening} balances={data.book} canOpenAssignments={!!catalog}
+              onAssignments={(sourceAccount) => { if (catalog) openRecords(catalog.name, { kind: "assignments", returnProfile: profile, periodId: selectedPeriodId, view: "opening", sourceAccount }); }} />
           </>}
         </TabsContent>
         <TabsContent value="periods" className="space-y-4">

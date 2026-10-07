@@ -1,17 +1,15 @@
 import { formatTemporal } from "./temporal.ts";
-import { PERIOD_CLOSED, PERIOD_OPEN, PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "./accounting.ts";
+import { PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "./accounting.ts";
 import { normalizeRecordId } from "./forms/openExactRecord.ts";
 
 export type AccountingView = "balances" | "reports" | "journal" | "opening" | "periods";
-export type AccountingTableKind = "catalog" | "posting" | "transfer";
+export type AccountingTableKind = "catalog" | "posting";
 export type AccountingTable = {
   name: string;
   profile: string;
   kind: AccountingTableKind;
   accountColumn?: string;
   accountingDateColumn?: string;
-  targetPeriodColumn?: string;
-  sourcePeriodColumn?: string;
 };
 export type AccountingSourceRecord = { table: string; id: string };
 export type AccountingRecordContext = {
@@ -22,7 +20,6 @@ export type AccountingRecordContext = {
   closing?: boolean;
 } & (
   | { kind: "journal"; journalId: string; sources: AccountingSourceRecord[] }
-  | { kind: "transfer" }
   | { kind: "assignments"; sourceAccount?: string }
   | { kind: "catalog" }
 );
@@ -61,11 +58,6 @@ export function accountingTables(details: unknown, profile: string): AccountingT
     };
     const account = columns.find((column) => type(column) === "account");
     if (account) return [{ name: table.name, profile, kind: "catalog", accountColumn: String(account.name) }];
-    if (columns.some((column) => type(column) === "accounting_transfer" || type(column).startsWith("accounting_transfer_") || generated(column) === "accounting_transfer")) {
-      const target = columns.find((column) => type(column) === "accounting_transfer_target_period");
-      const source = columns.find((column) => type(column) === "accounting_transfer_source_period");
-      return [{ name: table.name, profile, kind: "transfer", targetPeriodColumn: target ? String(target.name) : undefined, ...(source ? { sourcePeriodColumn: String(source.name) } : {}) }];
-    }
     if (columns.some((column) => type(column) === "accounting" || generated(column) === "accounting")) {
       const account = columns.find((column) => type(column) === "link(ledger_accounts)" && generated(column) === "accounting");
       const date = columns.find((column) => type(column) === "date" && generated(column) === "accounting");
@@ -93,17 +85,6 @@ export function accountContains(parent: string, account: string): boolean {
 
 export function isBalanced(value: string): boolean {
   return /^-?0(?:\.0+)?$/.test(value.trim());
-}
-
-export type TransferBlock = "no-predecessor" | "target-closed" | "source-unavailable" | "source-open" | "already-generated" | "permission" | null;
-export function transferBlock(target: AccountingPeriod | undefined, source: AccountingPeriod | undefined, generated: boolean, canGenerate: boolean): TransferBlock {
-  if (!target?.previous_period_id || target.previous_period_id === "0") return "no-predecessor";
-  if (target.status !== PERIOD_OPEN) return "target-closed";
-  if (!source || source.id !== target.previous_period_id) return "source-unavailable";
-  if (source.status !== PERIOD_CLOSED) return "source-open";
-  if (generated) return "already-generated";
-  if (!canGenerate) return "permission";
-  return null;
 }
 
 export function periodLabel(period: AccountingPeriod): string {

@@ -77,12 +77,12 @@ type DetailColumn = {
 };
 
 const TYPE_DISPLAY_ORDER = [
-  "text", "boolean", "money", "account", "accounting", "accounting_transfer",
+  "text", "boolean", "money", "account", "accounting",
   "int", "bigint", "numeric", "temporal", "duration", "period", "phone",
   "iban", "email_address", "credit_card", "gtin", "link", "from",
 ];
-const PROFILE_ONLY_TYPES = ["account", "accounting", "accounting_transfer"];
-const ACCOUNTING_TYPES = ["account", "accounting", "accounting_transfer", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
+const PROFILE_ONLY_TYPES = ["account", "accounting"];
+const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
 const NEW_COPY_PROFILE = "__create_new_profile__";
 
 function expandCopyTableSelection(seed: string[], available: string[], dependencies: Record<string, string[]>, existingTargetTables: string[] = []): string[] {
@@ -1489,7 +1489,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     } catch (error: any) {
       await api.logBlueprintImportStage("failed");
       setBlueprintImportError(error instanceof Error && error.message === "blueprint-unsupported-version"
-        ? tr("blueprint-unsupported-version", { version: String((error.cause as { version: unknown }).version ?? "?"), supported: 3 })
+        ? tr("blueprint-unsupported-version", { version: String((error.cause as { version: unknown }).version ?? "?"), supported: 4 })
         : error instanceof Error && error.message === "blueprint-migration-conflict" ? tr("blueprint-migration-conflict", { detail: String(error.cause) })
         : error instanceof Error && error.message === "blueprint-invalid-draft" ? tr("blueprint-invalid-draft") : blueprintErrorMessage(error));
     } finally {

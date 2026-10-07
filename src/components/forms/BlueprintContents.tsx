@@ -23,7 +23,7 @@ const LABELS: Record<string, string> = {
   option_aliases: "blueprint-detail-option-aliases", canonical_value: "blueprint-detail-value", display_alias: "td-col-name",
   global: "gui-shared-globally", create: "blueprint-detail-create", root_table: "blueprint-detail-root",
   indexes: "blueprint-detail-indexes", row_display_columns: "builder-row-display",
-  accounting: "blueprint-detail-accounting", accounting_transfer: "blueprint-detail-transfer",
+  accounting: "blueprint-detail-accounting",
   name: "td-col-name", account: "blueprint-detail-account", tax_point_date: "blueprint-detail-tax-date",
   debit: "blueprint-detail-debit", credit: "blueprint-detail-credit", ordinal: "blueprint-detail-position",
   template_name: "blueprint-detail-template", input_table_name: "blueprint-detail-input-table",
@@ -76,7 +76,6 @@ function TableDefinition({ table }: { table: any }) {
     <div className="flex flex-wrap gap-2">
       {table.global && <Badge variant="secondary">{tr("gui-shared-globally")}</Badge>}
       {table.accounting && <Badge variant="secondary">{tr("blueprint-detail-accounting")}</Badge>}
-      {table.accounting_transfer && <Badge variant="secondary">{tr("blueprint-detail-transfer")}</Badge>}
     </div>
     {table.root_table && <Values value={{ root_table: table.root_table }} />}
     {!!table.row_display_columns.length && <Values value={{ row_display_columns: table.row_display_columns }} />}

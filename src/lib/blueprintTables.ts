@@ -5,7 +5,6 @@ export type BlueprintTable = {
   global: boolean;
   columns: Array<{ field_type: string }>;
   accounting?: unknown;
-  accounting_transfer?: unknown;
   root_table?: string | null;
   links: Array<{ target_table: string; target_global: boolean }>;
   scripts: Array<{ script: string }>;
@@ -72,7 +71,7 @@ export function blueprintTableRemovalBlockers(blueprint: Blueprint, target: Blue
   const isAccountCatalog = !target.global && target.columns.some((column) => column.field_type.toLowerCase() === "account");
   for (const table of blueprint.tables) {
     if (table === target) continue;
-    if (isAccountCatalog && !table.global && (table.accounting != null || table.accounting_transfer != null
+    if (isAccountCatalog && !table.global && (table.accounting != null
       || table.links.some((link) => !link.target_global && link.target_table.toLowerCase() === "ledger_accounts")
       || table.scripts.some(({ script }) => /(^|[^a-z0-9_-])ledger_accounts($|[^a-z0-9_-])/i.test(script)))) {
       blockers.add(table.name);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { accountingTransferTableNames, canClosePeriod, canReopenPeriod, newestPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, validPeriodInput, type AccountingPeriod } from "./accounting.ts";
+import { canClosePeriod, canReopenPeriod, newestPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, validPeriodInput, type AccountingPeriod } from "./accounting.ts";
 
 function period(id: string, start: string, status: number, previous = "0"): AccountingPeriod {
   return {
@@ -44,13 +44,4 @@ test("whole periods start on a month boundary while partial periods may not", ()
   assert.equal(validPeriodInput(PERIOD_MONTH, "2027-02-03", ""), false);
   assert.equal(validPeriodInput(PERIOD_PARTIAL, "2027-02-03", "2027-02-28"), true);
   assert.equal(validPeriodInput(PERIOD_PARTIAL, "2027-02-03", "2027-02-02"), false);
-});
-
-test("accounting transfer tables are discovered from expanded connector columns", () => {
-  const details = { tables: [
-    { name: "carry", profile_name: "books", columns: [{ name: "source_period_id", field_type: "accounting_transfer_source_period" }] },
-    { name: "ordinary", profile_name: "books", columns: [{ name: "note", field_type: "text" }] },
-    { name: "shared_carry", profile_name: "shared", columns: [{ name: "target_period_id", generated_from: "accounting_transfer" }] },
-  ] };
-  assert.deepEqual(accountingTransferTableNames(details, "books"), ["carry"]);
 });

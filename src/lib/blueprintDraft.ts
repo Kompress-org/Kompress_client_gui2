@@ -37,13 +37,17 @@ export function blueprintDocuments(blueprint: any) {
 
 export function parseBlueprintDraft(json: string): any {
   const draft = JSON.parse(json);
-  if (draft?.format === "komp-ac-profile-blueprint" && ![1, 2, 3].includes(draft.version)) {
-    throw new Error("blueprint-unsupported-version", { cause: { version: draft.version, supported: 3 } });
+  if (draft?.format === "komp-ac-profile-blueprint" && ![1, 2, 3, 4].includes(draft.version)) {
+    throw new Error("blueprint-unsupported-version", { cause: { version: draft.version, supported: 4 } });
   }
   if (draft?.format === "komp-ac-profile-blueprint" && [1, 2].includes(draft.version)) {
     if (draft.version === 1) migrateVersionOne(draft);
     if (!("reports" in draft)) draft.reports = [];
     draft.version = 3;
+  }
+  if (draft?.format === "komp-ac-profile-blueprint" && draft.version === 3) {
+    migrateAccountingTransfer(draft);
+    draft.version = 4;
   }
   for (const contract of [draft?.profile?.documents_typst, draft?.profile?.documents_text]) {
     if (!Array.isArray(contract?.invoice_bindings)) continue;
@@ -63,7 +67,7 @@ export function parseBlueprintDraft(json: string): any {
     }
   }
   const documents = blueprintDocuments(draft ?? {});
-  if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 3
+  if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 4
     || !draft.profile || !Array.isArray(draft.tables)
     || !Array.isArray(draft.reports) || draft.reports.some((report: any) => !report || typeof report.id !== "string" || !report.definition)
     || !Array.isArray(draft.modules) || !Array.isArray(draft.module_tables)
@@ -82,7 +86,6 @@ export function parseBlueprintDraft(json: string): any {
       || !Array.isArray(table.links) || !Array.isArray(table.scripts) || !Array.isArray(table.projections)
       || table.scripts.some((script: any) => !script || typeof script.target_column !== "string" || typeof script.script !== "string")
       || (table.validations !== undefined && (!Array.isArray(table.validations) || table.validations.some((validation: any) => !validation || typeof validation.data_key !== "string")))
-      || (table.accounting_transfer != null && (!Array.isArray(table.accounting_transfer.columns) || table.accounting_transfer.columns.some((name: any) => typeof name !== "string")))
       || table.links.some((link: any) => !link || typeof link.physical_column !== "string" || typeof link.target_table !== "string" || typeof link.target_global !== "boolean")
       || table.projections.some((projection: any) => !projection || [projection.output_physical_column, projection.link_physical_column, projection.source_physical_column].some((name) => typeof name !== "string"))
       || table.columns.some((column: any, index: number) => !column
@@ -91,6 +94,30 @@ export function parseBlueprintDraft(json: string): any {
     throw new Error("blueprint-invalid-draft");
   }
   return draft;
+}
+
+/** Plain type of a removed ACCOUNTING_TRANSFER connector, matching the server. */
+function plainTransferType(fieldType: unknown): string | null {
+  if (typeof fieldType !== "string") return null;
+  const type = fieldType.toLowerCase();
+  if (!type.startsWith("accounting_transfer_")) return null;
+  return type.endsWith("_period") ? "bigint" : type.endsWith("_number") ? "numeric" : "text";
+}
+
+/** Version 4 removed ACCOUNTING_TRANSFER; its connectors become plain columns with their contents. */
+function migrateAccountingTransfer(draft: any) {
+  for (const table of Array.isArray(draft.tables) ? draft.tables : []) {
+    if (!table || typeof table !== "object") continue;
+    delete table.accounting_transfer;
+    for (const column of [...(Array.isArray(table.columns) ? table.columns : []), ...(Array.isArray(table.columns_json) ? table.columns_json : [])]) {
+      const plain = plainTransferType(column?.field_type);
+      if (plain) column.field_type = plain;
+    }
+    for (const script of Array.isArray(table.scripts) ? table.scripts : []) {
+      const plain = plainTransferType(script?.target_column_type);
+      if (plain) script.target_column_type = plain;
+    }
+  }
 }
 
 function migrateVersionOne(draft: any) {
@@ -186,11 +213,6 @@ export function blueprintTableDraft(blueprint: any, tableIndex: number, typeMeta
       if (debit.currency !== credit.currency || debit.rounding !== credit.rounding) unsupported("accounting");
       add("accounting", "accounting", { currency: debit.currency, rounding: debit.rounding });
       for (const [role, source] of Object.entries(table.accounting)) alias(role, mapping(String(source)));
-      continue;
-    }
-    if (table.accounting_transfer?.columns.includes(physical)) {
-      add("accounting_transfer", "accounting_transfer", {});
-      for (const source of table.accounting_transfer.columns) consumed.add(source);
       continue;
     }
     if (column.generated_from_physical_column) continue;

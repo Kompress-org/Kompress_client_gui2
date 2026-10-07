@@ -16,7 +16,7 @@ import { parsePricingSetup, parsePricingPreview, parsePricingHistory, parseCreat
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
 import type {
-  AccountingPeriod, AccountingStatus, AccountingTransferResult, CarryForward, CarryForwardLine, CarryForwardRuleInput, JournalSummary,
+  AccountingPeriod, AccountingStatus, CarryForward, CarryForwardLine, CarryForwardRuleInput, JournalSummary,
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
 } from "@/lib/accounting";
 
@@ -356,8 +356,6 @@ export const api = {
   finalizeFinancialReports: (request: FinancialReportRequest) => invoke<unknown>("finalize_financial_reports", { request }).then(parseSavedFinancialReport),
   getFinancialReport: (profileName: string, reportId: string) => invoke<unknown>("get_financial_report", { profileName, reportId }).then(parseSavedFinancialReport),
   listFinancialReports: (profileName: string, beforeId = "0") => invoke<unknown>("list_financial_reports", { profileName, beforeId }).then(parseFinancialReportPage),
-  generateAccountingTransfer: (profileName: string, tableName: string, sourcePeriodId: string, targetPeriodId: string) =>
-    invoke<AccountingTransferResult>("generate_accounting_transfer", { profileName, tableName, sourcePeriodId, targetPeriodId }),
   saveCarryForwardRule: (targetPeriodId: string, rule: CarryForwardRuleInput) =>
     invoke<CarryForwardLine>("save_carry_forward_rule", { targetPeriodId, ...rule }),
   deleteCarryForwardRule: (targetPeriodId: string, ruleId: string) =>

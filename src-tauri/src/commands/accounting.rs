@@ -1,7 +1,7 @@
 use crate::state::AppState;
 use common::proto::komp_ac::accounting::{
-  ConfigureAccountingPeriodRequest, DeleteCarryForwardRuleRequest, GenerateAccountingTransferRequest,
-  ListUnbalancedJournalsRequest, SaveCarryForwardRuleRequest,
+  ConfigureAccountingPeriodRequest, DeleteCarryForwardRuleRequest, ListUnbalancedJournalsRequest,
+  SaveCarryForwardRuleRequest,
 };
 use tauri::State;
 
@@ -143,20 +143,8 @@ pub async fn get_trial_balance(state: State<'_, AppState>, period_id: String) ->
 }
 
 #[tauri::command]
-pub async fn generate_accounting_transfer(state: State<'_, AppState>, profile_name: String, table_name: String, source_period_id: String, target_period_id: String) -> Result<serde_json::Value, String> {
-  let request = GenerateAccountingTransferRequest {
-    profile_name,
-    table_name,
-    source_period_id: positive_id(&source_period_id, "source period id")?,
-    target_period_id: positive_id(&target_period_id, "target period id")?,
-  };
-  let response = client(&state)?.generate_accounting_transfer(request).await.map_err(crate::commands::command_error)?;
-  json_with_string_ids(response)
-}
-
-#[tauri::command]
-pub async fn save_carry_forward_rule(state: State<'_, AppState>, target_period_id: String, kind: i32, source_account: String, manual_amount: String, manual_quantity: String, target_account: String) -> Result<serde_json::Value, String> {
-  let request = SaveCarryForwardRuleRequest { target_period_id: positive_id(&target_period_id, "target period id")?, kind, source_account, manual_amount, manual_quantity, target_account };
+pub async fn save_carry_forward_rule(state: State<'_, AppState>, target_period_id: String, kind: i32, source_account: String, result_classes: Vec<i32>, result_accounts: Vec<String>, manual_amount: String, manual_quantity: String, target_account: String) -> Result<serde_json::Value, String> {
+  let request = SaveCarryForwardRuleRequest { target_period_id: positive_id(&target_period_id, "target period id")?, kind, source_account, result_classes, result_accounts, manual_amount, manual_quantity, target_account };
   let response = client(&state)?.save_carry_forward_rule(request).await.map_err(crate::commands::command_error)?;
   json_with_string_ids(response)
 }

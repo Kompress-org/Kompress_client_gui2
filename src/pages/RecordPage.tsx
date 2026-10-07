@@ -513,10 +513,10 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
       const tableDetail = (details?.tables ?? []).find((t: any) => t.name === table);
       const metadataHasLedger = (tableDetail?.columns ?? []).some((column: any) => {
         const fieldType = String(column.field_type ?? column.fieldType ?? "").trim().toUpperCase();
-        return fieldType === "ACCOUNTING" || fieldType === "ACCOUNTING_TRANSFER";
+        return fieldType === "ACCOUNTING";
       });
       const accountingBehavior = Object.values(tableDetail?.column_behaviors ?? {}).some((behavior: any) =>
-        ["accounting", "accounting_transfer"].includes(String(behavior.generated_from ?? "").toLowerCase()));
+        String(behavior.generated_from ?? "").toLowerCase() === "accounting");
       setTableHasLedger(metadataHasLedger || accountingBehavior || journalIdFromRecordResponse(loaded) !== null);
       if (tableDetail?.global) {
         next.isGlobal = true;
@@ -572,7 +572,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         setEditing(recordAccess.canInsert);
       } else if (!next.id) {
         beginNewRow(next);
-        setEditing(recordAccess.canInsert && nextAccountingTable?.kind !== "transfer");
+        setEditing(recordAccess.canInsert);
       } else {
         next.resolvedLinks = recordResolvedLinks(loaded);
         syncBaseline(next);
@@ -1200,7 +1200,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
       return;
     }
     if (mutationGuard) { showSaveError(mutationGuard); return; }
-    if (accountingTable?.kind === "posting" || accountingTable?.kind === "transfer") {
+    if (accountingTable?.kind === "posting") {
       if (!accountingPeriod) { showSaveError(tr(accountingPeriodState?.kind === "conflict" ? "accounting-period-conflict" : "accounting-dates-required")); return; }
       if (accountingPeriod.status !== PERIOD_OPEN) { showSaveError(tr("accounting-closed-for-posting")); return; }
       const dateIndex = form.fields.findIndex((field) => field.dataKey === accountingTable.accountingDateColumn);
@@ -1672,7 +1672,6 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
     onReload={async (id) => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
     onProfilePeriod={setAccountingPeriodState}
-    onNewOpening={() => { const current = formRef.current; if (current && !current.hasUnsavedChanges && !gridDirty) { setViewMode("form"); startNewRow(current); } }}
     onReturn={leaveRecord}
   />;
 
@@ -1682,16 +1681,6 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         <div className="text-sm text-muted-foreground">{tr("msg-no-table-selected")}<Button variant="link" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button></div>
       </PageLayout>
     );
-  }
-
-  if (form && buffer.accountingContext?.kind === "transfer" && !editing && !dirty && !gridDirty) {
-    const targetIndex = form.fields.findIndex((field) => field.dataKey === accountingTable?.targetPeriodColumn);
-    const targetPeriodId = targetIndex >= 0 ? form.values[targetIndex] : "";
-    if (!form.id || targetPeriodId !== (accountingPeriod?.id ?? buffer.accountingContext.periodId)) return <PageLayout>
-      <PageHeader title={table} />
-      {accountingTools}
-      <p className={uiText.help}>{tr("accounting-select-matching-transfer")}</p>
-    </PageLayout>;
   }
 
   if (viewMode === "grid") {
@@ -1743,8 +1732,8 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
           openedRecordId={recordId}
           onDirtyChange={setGridDirty}
           onSaveStateChange={handleSaveStateChange}
-          canInsert={recordAccess.canInsert && !busy && (!(accountingTable?.kind === "posting" || accountingTable?.kind === "transfer") || accountingPeriod?.status === PERIOD_OPEN)}
-          canUpdate={recordAccess.canUpdate && !busy && (!(accountingTable?.kind === "posting" || accountingTable?.kind === "transfer") || accountingPeriod?.status === PERIOD_OPEN)}
+          canInsert={recordAccess.canInsert && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
+          canUpdate={recordAccess.canUpdate && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
           bufferKey={buffer.key}
           onOpenForm={(id) => {
             setViewMode("form");

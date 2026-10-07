@@ -17,7 +17,7 @@ test("bindings retain exact column identities and reject ambiguous roles", () =>
   assert.throws(() => parseSetup({ enabled: true, bindings: [], tables: [{ id: "1", name: "quotes", columns: [{ id: "2", name: "state", field_type: "text", linked_table_id: 1 }] }] }));
 });
 test("existing and Sales blueprints retain all profile configuration", () => {
-  const original = { format: "komp-ac-profile-blueprint", version: 3, modules: ["sales"], module_tables: [], reports: [], tables: [],
+  const original = { format: "komp-ac-profile-blueprint", version: 4, modules: ["sales"], module_tables: [], reports: [], tables: [],
     profile: { sales_bindings: [{ table: "Quotes", state_column: "Approval", kind: "Quote", lines: [{ table: "Items", parent_column: "Quote" }] }] } };
   assert.deepEqual(parseBlueprintDraft(JSON.stringify(original)), original);
   const configured = structuredClone(original);

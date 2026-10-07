@@ -43,14 +43,13 @@ test("invalid files do not crash the table list", () => {
   }
 });
 
-test("ACCOUNT ownership is required by accounting, transfers, ledger links and ledger scripts", () => {
+test("ACCOUNT ownership is required by accounting, ledger links and ledger scripts", () => {
   const catalog = { ...table("Uc_Osnova"), columns: [{ field_type: "ACCOUNT" }] };
   const accounting = { ...table("Uctovnictvo"), accounting: {} };
-  const transfer = { ...table("Transfers"), accounting_transfer: {} };
   const linked = { ...table("Balances"), links: [{ target_table: "LEDGER_ACCOUNTS", target_global: false }] };
   const scripted = { ...table("Report"), scripts: [{ script: '(steel_get_column "ledger_accounts" "id")' }] };
-  assert.deepEqual(rows([catalog, accounting, transfer, linked, scripted])[0].blockers,
-    ["Uctovnictvo", "Transfers", "Balances", "Report"]);
+  assert.deepEqual(rows([catalog, accounting, linked, scripted])[0].blockers,
+    ["Uctovnictvo", "Balances", "Report"]);
   assert.deepEqual(rows([catalog])[0].blockers, []);
 });
 

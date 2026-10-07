@@ -4,7 +4,7 @@ import { FINANCIAL_REPORTS_MODULE, ModuleRole, accountingEngine, selectModule, m
 
 function descriptors(ids: string[]) {
   return ids.map((id) => ({ id, column_roles: [], exclusive_roles: id === "accounting" ? [ModuleRole.AccountingEngine] : [],
-    field_types: id === "accounting" ? ["account", "accounting", "accounting_transfer", "account_group", "account_currency", "account_revaluation_gain"]
+    field_types: id === "accounting" ? ["account", "accounting", "account_group", "account_currency", "account_revaluation_gain"]
       .map((name) => ({ name, required_modules: name === "account_currency" || name.startsWith("account_revaluation_") ? ["exchange_rates"] : [] })) : [] }));
 }
 
@@ -51,7 +51,7 @@ test("the server catalogue can expose additional named modules", () => {
 test("plain types work without accounting and conversion fields require both modules", () => {
   const plain = configuration([]);
   for (const type of ["text", "money", "numeric", "link(customers)"]) assert.equal(moduleAllowsFieldType(plain, type), true);
-  for (const type of ["ACCOUNT", "Accounting", "accounting_transfer", "account_group"]) assert.equal(moduleAllowsFieldType(plain, type), false);
+  for (const type of ["ACCOUNT", "Accounting", "account_group"]) assert.equal(moduleAllowsFieldType(plain, type), false);
   assert.equal(moduleAllowsFieldType(configuration(["accounting"]), "accounting"), true);
   assert.equal(moduleAllowsFieldType(configuration(["accounting"]), "account_currency"), false);
   assert.equal(moduleAllowsFieldType(configuration(["accounting", "exchange_rates"]), "account_currency"), true);

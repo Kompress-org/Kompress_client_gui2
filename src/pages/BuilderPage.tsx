@@ -34,7 +34,6 @@ const TYPE_DISPLAY_ORDER = [
   "money",
   "account",
   "accounting",
-  "accounting_transfer",
   "int",
   "bigint",
   "numeric",
@@ -50,8 +49,8 @@ const TYPE_DISPLAY_ORDER = [
   "from",
 ];
 
-const PROFILE_ONLY_TYPES = ["account", "accounting", "accounting_transfer"];
-const ACCOUNTING_TYPES = ["account", "accounting", "accounting_transfer", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
+const PROFILE_ONLY_TYPES = ["account", "accounting"];
+const ACCOUNTING_TYPES = ["account", "accounting", "account_group", "account_balance_side", "account_statement_class", "account_currency", "account_revaluation_adjustment", "account_revaluation_gain", "account_revaluation_loss", "account_revaluation_policy", "account_revaluation_source", "account_revaluation_period", "accounting_payment_method"];
 
 function isAutomaticallyIndexedFieldType(fieldType: unknown) {
   const normalized = String(fieldType ?? "").trim().toLowerCase();
@@ -279,7 +278,6 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   }
 
   function aliasableGeneratedColumnsFor(column: any) {
-    if (String(column.field_type).toLowerCase() === "accounting_transfer") return [];
     const generated = generatedColumnsFor(column).map((candidate) => ({
       source: candidate.source_name ?? candidate.name,
       fieldType: candidate.field_type ?? candidate.fieldType ?? "",
@@ -349,7 +347,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     if (columns.some((column) => !moduleAllowsFieldType(modules.configuration, String(column.field_type ?? "")))) {
       showErrorDialog(tr("modules-type-unavailable")); return;
     }
-    if (global && columns.some((c) => ["account","accounting","accounting_transfer"].includes((c.field_type ?? "").toLowerCase()))) { showErrorDialog(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
+    if (global && columns.some((c) => ["account","accounting"].includes((c.field_type ?? "").toLowerCase()))) { showErrorDialog(tr("msg-shared-tables-cannot-contain-profile-accounting-column-")); return; }
     const generatedAliasRows = columns.flatMap(aliasableGeneratedColumnsFor);
     const aliases = generatedAliasRows.flatMap(({ source }) => {
       const alias = generatedAliases[source] ?? "";
