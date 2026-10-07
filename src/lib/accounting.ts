@@ -5,6 +5,8 @@ export const PERIOD_YEAR = 2;
 export const PERIOD_PARTIAL = 3;
 export const OPENING_PROVISIONAL = 1;
 export const OPENING_FINAL = 2;
+export const CARRY_BALANCE = 1;
+export const CARRY_MANUAL = 2;
 
 export type AccountingPeriod = {
   id: string;
@@ -108,50 +110,62 @@ export type PeriodDenominationBalance = {
   closing_quantity: string;
 };
 
-export type OpeningBalanceMapping = {
+export type CarryForwardInput = {
+  account: string;
+  balance: string;
+  denomination_currency: string;
+  quantity: string;
+};
+
+export type CarryForwardLine = {
+  rule_id: string;
+  target_period_id: string;
+  kind: number;
+  source_account: string;
+  manual_amount: string;
+  manual_quantity: string;
+  target_account: string;
+  currency: string;
+  amount: string;
+  denomination_currency: string;
+  quantity: string;
+  inputs: CarryForwardInput[];
+  created_at: string;
+  created_by_user_id: string;
+};
+
+export type LeftBehindBalance = {
+  source_account: string;
+  currency: string;
+  balance: string;
+};
+
+export type LeftBehindQuantity = {
+  source_account: string;
+  denomination_currency: string;
+  quantity: string;
+};
+
+export type CarryForward = {
   target_period_id: string;
   source_period_id: string;
   source_profile_name: string;
-  source_account: string;
-  target_profile_name: string;
-  target_account: string;
   currency: string;
-  opening_balance: string;
-  period_debit: string;
-  period_credit: string;
-  current_balance: string;
   status: number;
-  created_at: string;
-  created_by_user_id: string;
-  denomination_currency: string;
-  denomination_opening_quantity: string;
-  denomination_period_debit_quantity: string;
-  denomination_period_credit_quantity: string;
-  denomination_current_quantity: string;
+  lines: CarryForwardLine[];
+  opening_total: string;
+  left_behind_balances: LeftBehindBalance[];
+  left_behind_quantities: LeftBehindQuantity[];
+  accounts_used_twice: string[];
+  missing_target_accounts: string[];
 };
 
-export type UnmappedSourceBalance = {
-  source_period_id: string;
-  source_profile_name: string;
-  source_account: string;
-  currency: string;
-  unmapped_balance: string;
-  status: number;
-};
-
-export type UnmappedSourceDenominationBalance = {
-  source_period_id: string;
-  source_profile_name: string;
-  source_account: string;
-  denomination_currency: string;
-  unmapped_quantity: string;
-  status: number;
-};
-
-export type OpeningBalanceResponse = {
-  mappings: OpeningBalanceMapping[];
-  unmapped_source_balances: UnmappedSourceBalance[];
-  unmapped_source_denomination_balances: UnmappedSourceDenominationBalance[];
+export type CarryForwardRuleInput = {
+  kind: number;
+  sourceAccount: string;
+  manualAmount: string;
+  manualQuantity: string;
+  targetAccount: string;
 };
 
 export type AccountingTransferResult = {

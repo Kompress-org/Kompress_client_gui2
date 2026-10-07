@@ -4,12 +4,14 @@ import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError } from "@/i18n";
 import { canManageAccounting, permissionsPermit, permitsTable } from "@/lib/authz";
-import { PERIOD_OPEN, type AccountingPeriod, type OpeningBalanceResponse, type ProfileApproval } from "@/lib/accounting";
+import { CARRY_BALANCE, CARRY_MANUAL, PERIOD_OPEN, type AccountingPeriod, type CarryForward, type ProfileApproval } from "@/lib/accounting";
 import { accountingLocation, isBalanced, journalSources, periodLabel, profilePeriod, transferBlock, type ProfilePeriodState, type AccountingRecordContext, type AccountingTable } from "@/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/lib/accountingNavigation";
 import { normalizeJournalResponse, type JournalPreview } from "@/lib/forms/journalPreview";
 import { useAuth } from "@/stores/app";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
+import { CarryValue } from "@/components/accounting/OpeningBalanceReview";
+import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
@@ -20,8 +22,11 @@ import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
-type Action = { kind: "generate" } | { kind: "close-journal" } | { kind: "reopen-journal" } | { kind: "remove-assignment"; account: string };
-const emptyOpening: OpeningBalanceResponse = { mappings: [], unmapped_source_balances: [], unmapped_source_denomination_balances: [] };
+type Action = { kind: "generate" } | { kind: "close-journal" } | { kind: "reopen-journal" } | { kind: "remove-rule"; ruleId: string; account: string };
+const emptyOpening: CarryForward = {
+  target_period_id: "0", source_period_id: "0", source_profile_name: "", currency: "", status: 0, lines: [], opening_total: "0",
+  left_behind_balances: [], left_behind_quantities: [], accounts_used_twice: [], missing_target_accounts: [],
+};
 
 export function AccountingRecordTools({ profile, table, role, context, journalId, rowRevision, disabled, onBusyChange, onReload, onProfilePeriod, onNewOpening, onReturn }: {
   profile: string;
@@ -42,7 +47,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
   const navigate = useNavigate();
   const [periodState, setPeriodState] = useState<ProfilePeriodState | null>(null);
   const [previous, setPrevious] = useState<AccountingPeriod>();
-  const [opening, setOpening] = useState<OpeningBalanceResponse>(emptyOpening);
+  const [opening, setOpening] = useState<CarryForward>(emptyOpening);
   const [approval, setApproval] = useState<ProfileApproval>();
   const [journal, setJournal] = useState<JournalPreview | null>(null);
   const [rowIds, setRowIds] = useState<string[]>([]);
@@ -55,6 +60,9 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
   const [refresh, setRefresh] = useState(0);
   const [sourceAccount, setSourceAccount] = useState(context?.kind === "assignments" ? context.sourceAccount ?? "" : "");
   const [targetAccount, setTargetAccount] = useState("");
+  const [valueKind, setValueKind] = useState<number>(CARRY_BALANCE);
+  const [manualAmount, setManualAmount] = useState("");
+  const [manualQuantity, setManualQuantity] = useState("");
   const [action, setAction] = useState<Action | null>(null);
   const hasPeriodTools = role?.kind === "transfer" || role?.kind === "catalog";
   const period = periodState?.kind === "configured" ? periodState.period : undefined;
@@ -88,7 +96,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       const target = nextState.period;
       const [nextPrevious, nextOpening, transfer] = await Promise.all([
         target.previous_period_id && target.previous_period_id !== "0" ? api.getAccountingPeriod(target.previous_period_id) : Promise.resolve(undefined),
-        role?.kind === "catalog" ? api.listOpeningBalanceAccounts(target.id) : Promise.resolve(emptyOpening),
+        role?.kind === "catalog" ? api.listCarryForward(target.id) : Promise.resolve(emptyOpening),
         role?.kind === "transfer" && role.targetPeriodColumn ? api.searchTableByColumn(profile, table, role.targetPeriodColumn, target.id, 500) : Promise.resolve(null),
       ]);
       if (cancelled) return;
@@ -117,9 +125,9 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
         setNotice(t("accounting-transfer-generated", { count: result.generated_row_count }));
         const response = await api.searchTableByColumn(profile, table, role.targetPeriodColumn, period.id, 1);
         await onReload(response.hits?.[0] ? String(response.hits[0].id) : undefined);
-      } else if (action.kind === "remove-assignment") {
+      } else if (action.kind === "remove-rule") {
         if (!period || !canEditAssignments) return;
-        await api.unmapOpeningBalanceAccount(period.id, action.account);
+        await api.deleteCarryForwardRule(period.id, action.ruleId);
         setNotice(t("accounting-mapping-removed"));
       } else {
         if (!journal) return;
@@ -130,12 +138,17 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       setAction(null); setRefresh((value) => value + 1);
     } catch (cause) { setError(translateError(cause)); } finally { onBusyChange(false); }
   }
+  const balanceValue = valueKind === CARRY_BALANCE;
+  const ruleReady = !!targetAccount.trim() && (balanceValue ? !!sourceAccount.trim() : !!manualAmount.trim());
   async function assign() {
-    if (!period || !canEditAssignments || disabled || !sourceAccount.trim() || !targetAccount.trim()) return;
+    if (!period || !canEditAssignments || disabled || !ruleReady) return;
     onBusyChange(true); setError("");
     try {
-      await api.mapOpeningBalanceAccount(period.id, sourceAccount.trim(), targetAccount.trim());
-      setSourceAccount(""); setTargetAccount(""); setNotice(t("accounting-mapping-saved")); setRefresh((value) => value + 1);
+      await api.saveCarryForwardRule(period.id, {
+        kind: valueKind, sourceAccount: balanceValue ? sourceAccount.trim() : "", manualAmount: balanceValue ? "" : manualAmount.trim(),
+        manualQuantity: balanceValue ? "" : manualQuantity.trim(), targetAccount: targetAccount.trim(),
+      });
+      setSourceAccount(""); setManualAmount(""); setManualQuantity(""); setTargetAccount(""); setNotice(t("accounting-mapping-saved")); setRefresh((value) => value + 1);
     } catch (cause) { setError(translateError(cause)); } finally { onBusyChange(false); }
   }
   function openSource(source: { table: string; id: string }) {
@@ -188,8 +201,14 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
               {rowIds.length > 0 && <div className="flex flex-wrap items-center gap-2"><Label>{t("accounting-transfer-records")}</Label><Select value="" onValueChange={(id) => void onReload(id)} disabled={disabled}><SelectTrigger className="w-52"><SelectValue placeholder={t("accounting-select-transfer-record")} /></SelectTrigger><SelectContent>{rowIds.map((id) => <SelectItem key={id} value={id}>{t("accounting-record-number", { id })}</SelectItem>)}</SelectContent></Select><span className={uiText.hint}>{t("accounting-preview-limit", { shown: rowIds.length, total: rowCount })}</span></div>}
             </> : <>
               <p className={uiText.help}>{t("accounting-record-assignments-help")}</p>
-              {opening.mappings.map((mapping) => <div key={mapping.target_account} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"><span>{mapping.source_profile_name} / {mapping.source_account} → {mapping.target_account} · {mapping.opening_balance} {mapping.currency}</span>{canEditAssignments && <Button variant="ghost" size="sm" disabled={disabled || !!error} onClick={() => setAction({ kind: "remove-assignment", account: mapping.target_account })}>{t("common-remove")}</Button>}</div>)}
-              {canEditAssignments ? <div className="flex flex-wrap items-end gap-3"><div className="grid gap-1"><Label>{t("accounting-source-account")}</Label><AccountPathInput profile={previous!.profile_name} value={sourceAccount} onChange={setSourceAccount} /></div><div className="grid gap-1"><Label>{t("accounting-target-account")}</Label><AccountPathInput profile={profile} value={targetAccount} onChange={setTargetAccount} /></div><Button disabled={disabled || !!error || !sourceAccount.trim() || !targetAccount.trim()} onClick={() => void assign()}>{t("common-save")}</Button></div>
+              {opening.lines.map((line) => <div key={line.rule_id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"><span><CarryValue line={line} sourceProfile={opening.source_profile_name} /> → {line.target_account} · {line.amount} {line.currency}</span>{canEditAssignments && <Button variant="ghost" size="sm" disabled={disabled || !!error} onClick={() => setAction({ kind: "remove-rule", ruleId: line.rule_id, account: line.target_account })}>{t("common-remove")}</Button>}</div>)}
+              {canEditAssignments ? <div className="flex flex-wrap items-end gap-3">
+                <div className="grid gap-1"><Label>{t("accounting-carry-value-kind")}</Label><Select value={String(valueKind)} onValueChange={(value) => setValueKind(Number(value))}><SelectTrigger className="w-44"><SelectValue /></SelectTrigger><SelectContent><SelectItem value={String(CARRY_BALANCE)}>{t("accounting-carry-balance-option")}</SelectItem><SelectItem value={String(CARRY_MANUAL)}>{t("accounting-carry-kind-manual")}</SelectItem></SelectContent></Select></div>
+                {balanceValue ? <div className="grid gap-1"><Label>{t("accounting-source-account")}</Label><AccountPathInput profile={previous!.profile_name} value={sourceAccount} onChange={setSourceAccount} /></div>
+                  : <><div className="grid gap-1"><Label>{t("accounting-manual-amount")}</Label><Input className="w-36" inputMode="decimal" value={manualAmount} onChange={(event) => setManualAmount(event.target.value)} /></div><div className="grid gap-1"><Label>{t("accounting-manual-quantity")}</Label><Input className="w-36" inputMode="decimal" value={manualQuantity} onChange={(event) => setManualQuantity(event.target.value)} /></div></>}
+                <div className="grid gap-1"><Label>{t("accounting-target-account")}</Label><AccountPathInput profile={profile} value={targetAccount} onChange={setTargetAccount} /></div>
+                <Button disabled={disabled || !!error || !ruleReady} onClick={() => void assign()}>{t("common-save")}</Button>
+              </div>
                 : <p className={uiText.help}>{t(!period ? "accounting-select-period" : !previous ? "accounting-transfer-no-predecessor" : !canManage ? "accounting-manage-permission" : "accounting-transfer-target-closed")}</p>}
             </>}
           </>}
@@ -200,8 +219,8 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
     <ConfirmDialog
       open={action !== null}
       onOpenChange={(open) => { if (!open && !disabled) setAction(null); }}
-      title={t(action?.kind === "generate" ? "accounting-generate-confirm-title" : action?.kind === "remove-assignment" ? "accounting-unmap-confirm-title" : action?.kind === "reopen-journal" ? "accounting-reopen-journal" : "accounting-close-journal")}
-      description={action?.kind === "generate" ? t("accounting-generate-confirm", { table }) : action?.kind === "remove-assignment" ? t("accounting-unmap-confirm", { account: action.account }) : t("accounting-journal-operation-help")}
+      title={t(action?.kind === "generate" ? "accounting-generate-confirm-title" : action?.kind === "remove-rule" ? "accounting-unmap-confirm-title" : action?.kind === "reopen-journal" ? "accounting-reopen-journal" : "accounting-close-journal")}
+      description={action?.kind === "generate" ? t("accounting-generate-confirm", { table }) : action?.kind === "remove-rule" ? t("accounting-unmap-confirm", { account: action.account }) : t("accounting-journal-operation-help")}
       confirmLabel={t("accounting-confirm-action")}
       busy={loading}
       disabled={disabled}

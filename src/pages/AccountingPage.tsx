@@ -16,7 +16,7 @@ import { FinancialReports } from "@/components/accounting/FinancialReports";
 import { OpeningBalanceReview, type TransferReview } from "@/components/accounting/OpeningBalanceReview";
 import { revaluationEntries, type Revaluation } from "@/lib/forms/revaluation";
 import { translateError, useTranslation } from "@/i18n";
-import { canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type JournalSummary, type OpeningBalanceResponse, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance } from "@/lib/accounting";
+import { canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type CarryForward, type JournalSummary, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance } from "@/lib/accounting";
 import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingTables, accountingView, periodLabel, profilePeriod, type AccountingRecordContext, type AccountingSourceRecord, type AccountingTable, type AccountingView } from "@/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/lib/accountingNavigation";
 import { canManage as canManageResource, canManageAccounting, canReadJournal, canReadSingleEntry, permitsTable, STRUCT_TABLE } from "@/lib/authz";
@@ -49,7 +49,7 @@ type PeriodData = {
   trial: TrialBalance | null;
   book: PeriodBalance[];
   denominations: PeriodDenominationBalance[];
-  opening?: OpeningBalanceResponse;
+  opening?: CarryForward;
   previous?: AccountingPeriod;
   transfers: TransferReview[];
   trialError: string;
@@ -183,7 +183,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
       const [trial, balances, opening, previous, transfers] = await Promise.all([
         reportModuleBlocked ? Promise.resolve(null) : api.getTrialBalance(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
         api.listPeriodBalances(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
-        api.listOpeningBalanceAccounts(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
+        api.listCarryForward(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
         !previousId || previousId === "0" ? Promise.resolve(null) : api.getAccountingPeriod(previousId).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
         Promise.all(transferTables.map(async (table): Promise<TransferReview> => {
           if (!permitsTable(auth.permissions, profile, table.name, "read")) return { table, rows: [], count: 0, canRead: false, error: t("accounting-transfer-no-read") };

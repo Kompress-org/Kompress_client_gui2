@@ -16,7 +16,7 @@ import { parsePricingSetup, parsePricingPreview, parsePricingHistory, parseCreat
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
 import type {
-  AccountingPeriod, AccountingStatus, AccountingTransferResult, JournalSummary, OpeningBalanceMapping, OpeningBalanceResponse,
+  AccountingPeriod, AccountingStatus, AccountingTransferResult, CarryForward, CarryForwardLine, CarryForwardRuleInput, JournalSummary,
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
 } from "@/lib/accounting";
 
@@ -358,12 +358,12 @@ export const api = {
   listFinancialReports: (profileName: string, beforeId = "0") => invoke<unknown>("list_financial_reports", { profileName, beforeId }).then(parseFinancialReportPage),
   generateAccountingTransfer: (profileName: string, tableName: string, sourcePeriodId: string, targetPeriodId: string) =>
     invoke<AccountingTransferResult>("generate_accounting_transfer", { profileName, tableName, sourcePeriodId, targetPeriodId }),
-  mapOpeningBalanceAccount: (targetPeriodId: string, sourceAccount: string, targetAccount: string) =>
-    invoke<OpeningBalanceMapping>("map_opening_balance_account", { targetPeriodId, sourceAccount, targetAccount }),
-  unmapOpeningBalanceAccount: (targetPeriodId: string, targetAccount: string) =>
-    invoke<{ removed: boolean }>("unmap_opening_balance_account", { targetPeriodId, targetAccount }),
-  listOpeningBalanceAccounts: (targetPeriodId: string) =>
-    invoke<OpeningBalanceResponse>("list_opening_balance_accounts", { targetPeriodId }),
+  saveCarryForwardRule: (targetPeriodId: string, rule: CarryForwardRuleInput) =>
+    invoke<CarryForwardLine>("save_carry_forward_rule", { targetPeriodId, ...rule }),
+  deleteCarryForwardRule: (targetPeriodId: string, ruleId: string) =>
+    invoke<{ removed: boolean }>("delete_carry_forward_rule", { targetPeriodId, ruleId }),
+  listCarryForward: (targetPeriodId: string) =>
+    invoke<CarryForward>("list_carry_forward", { targetPeriodId }),
 
   readImportCsv: (path: string) => invoke<string>("read_import_csv", { path }),
   inspectImportCsv: (profileName: string, tableName: string, csvData: string) =>

@@ -1,7 +1,7 @@
 use crate::state::AppState;
 use common::proto::komp_ac::accounting::{
-  ConfigureAccountingPeriodRequest, GenerateAccountingTransferRequest, ListUnbalancedJournalsRequest,
-  MapOpeningBalanceAccountRequest, UnmapOpeningBalanceAccountRequest,
+  ConfigureAccountingPeriodRequest, DeleteCarryForwardRuleRequest, GenerateAccountingTransferRequest,
+  ListUnbalancedJournalsRequest, SaveCarryForwardRuleRequest,
 };
 use tauri::State;
 
@@ -155,22 +155,22 @@ pub async fn generate_accounting_transfer(state: State<'_, AppState>, profile_na
 }
 
 #[tauri::command]
-pub async fn map_opening_balance_account(state: State<'_, AppState>, target_period_id: String, source_account: String, target_account: String) -> Result<serde_json::Value, String> {
-  let request = MapOpeningBalanceAccountRequest { target_period_id: positive_id(&target_period_id, "target period id")?, source_account, target_account };
-  let response = client(&state)?.map_opening_balance_account(request).await.map_err(crate::commands::command_error)?;
+pub async fn save_carry_forward_rule(state: State<'_, AppState>, target_period_id: String, kind: i32, source_account: String, manual_amount: String, manual_quantity: String, target_account: String) -> Result<serde_json::Value, String> {
+  let request = SaveCarryForwardRuleRequest { target_period_id: positive_id(&target_period_id, "target period id")?, kind, source_account, manual_amount, manual_quantity, target_account };
+  let response = client(&state)?.save_carry_forward_rule(request).await.map_err(crate::commands::command_error)?;
   json_with_string_ids(response)
 }
 
 #[tauri::command]
-pub async fn unmap_opening_balance_account(state: State<'_, AppState>, target_period_id: String, target_account: String) -> Result<serde_json::Value, String> {
-  let request = UnmapOpeningBalanceAccountRequest { target_period_id: positive_id(&target_period_id, "target period id")?, target_account };
-  let response = client(&state)?.unmap_opening_balance_account(request).await.map_err(crate::commands::command_error)?;
+pub async fn delete_carry_forward_rule(state: State<'_, AppState>, target_period_id: String, rule_id: String) -> Result<serde_json::Value, String> {
+  let request = DeleteCarryForwardRuleRequest { target_period_id: positive_id(&target_period_id, "target period id")?, rule_id: positive_id(&rule_id, "rule id")? };
+  let response = client(&state)?.delete_carry_forward_rule(request).await.map_err(crate::commands::command_error)?;
   json_with_string_ids(response)
 }
 
 #[tauri::command]
-pub async fn list_opening_balance_accounts(state: State<'_, AppState>, target_period_id: String) -> Result<serde_json::Value, String> {
-  let response = client(&state)?.list_opening_balance_accounts(positive_id(&target_period_id, "target period id")?).await.map_err(crate::commands::command_error)?;
+pub async fn list_carry_forward(state: State<'_, AppState>, target_period_id: String) -> Result<serde_json::Value, String> {
+  let response = client(&state)?.list_carry_forward(positive_id(&target_period_id, "target period id")?).await.map_err(crate::commands::command_error)?;
   json_with_string_ids(response)
 }
 

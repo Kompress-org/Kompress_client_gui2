@@ -1,7 +1,7 @@
 import { useTranslation } from "@/i18n";
-import type { AccountingPeriod, OpeningBalanceResponse, PeriodBalance } from "@/lib/accounting";
-import { OPENING_FINAL, PERIOD_OPEN } from "@/lib/accounting";
-import { periodLabel, type AccountingTable } from "@/lib/accountingWorkspace";
+import type { AccountingPeriod, CarryForward, CarryForwardLine, PeriodBalance } from "@/lib/accounting";
+import { CARRY_BALANCE, OPENING_FINAL, PERIOD_OPEN } from "@/lib/accounting";
+import { isBalanced, periodLabel, type AccountingTable } from "@/lib/accountingWorkspace";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
@@ -27,10 +27,16 @@ function display(value: unknown): string {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
+export function CarryValue({ line, sourceProfile }: { line: CarryForwardLine; sourceProfile: string }) {
+  const { t } = useTranslation();
+  if (line.kind === CARRY_BALANCE) return <>{t("accounting-carry-kind-balance", { account: `${sourceProfile} / ${line.source_account}` })}</>;
+  return <>{t("accounting-carry-kind-manual")}: {line.manual_amount} {line.currency}{line.manual_quantity && ` · ${line.manual_quantity} ${line.denomination_currency}`}</>;
+}
+
 export function OpeningBalanceReview({ period, previous, opening, balances, transfers, canOpenAssignments, onAssignments, onTransfer, onSetup }: {
   period: AccountingPeriod;
   previous?: AccountingPeriod;
-  opening?: OpeningBalanceResponse;
+  opening?: CarryForward;
   balances: PeriodBalance[];
   transfers: TransferReview[];
   canOpenAssignments: boolean;
@@ -65,15 +71,18 @@ export function OpeningBalanceReview({ period, previous, opening, balances, tran
       {hasPrevious && opening && !generated && <>
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{t("accounting-mappings")}</h3>{canOpenAssignments && <Button variant="outline" onClick={() => onAssignments()}>{t("accounting-edit-assignments-records")}</Button>}</div>
-          {opening.mappings.length > 0 ? <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead>{t("accounting-source-account")}</TableHead><TableHead>{t("accounting-target-account")}</TableHead><TableHead className="text-right">{t("accounting-opening")}</TableHead><TableHead>{t("accounting-state")}</TableHead></TableRow></TableHeader><TableBody>
-            {opening.mappings.map((mapping) => <TableRow key={mapping.target_account}><TableCell>{mapping.source_profile_name} / {mapping.source_account}</TableCell><TableCell>{mapping.target_account}</TableCell><TableCell className={uiTable.numericCell}>{mapping.opening_balance} {mapping.currency}</TableCell><TableCell><Badge variant="outline">{t(mapping.status === OPENING_FINAL ? "accounting-final" : "accounting-provisional")}</Badge></TableCell></TableRow>)}
+          {opening.lines.length > 0 ? <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead>{t("accounting-carry-value")}</TableHead><TableHead>{t("accounting-target-account")}</TableHead><TableHead className="text-right">{t("accounting-opening")}</TableHead><TableHead>{t("accounting-state")}</TableHead></TableRow></TableHeader><TableBody>
+            {opening.lines.map((line) => <TableRow key={line.rule_id}><TableCell><CarryValue line={line} sourceProfile={opening.source_profile_name} /></TableCell><TableCell>{line.target_account}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {line.currency}{line.quantity && ` · ${line.quantity} ${line.denomination_currency}`}</TableCell><TableCell><Badge variant="outline">{t(opening.status === OPENING_FINAL ? "accounting-final" : "accounting-provisional")}</Badge></TableCell></TableRow>)}
           </TableBody></Table></div> : <p className={uiText.help}>{t("accounting-no-explicit-assignments")}</p>}
         </section>
-        {(opening.unmapped_source_balances.length > 0 || opening.unmapped_source_denomination_balances.length > 0) && <section className="space-y-3">
+        {!isBalanced(opening.opening_total) && <FeedbackAlert tone="warning">{t("accounting-carry-not-balanced", { amount: opening.opening_total, currency: opening.currency })}</FeedbackAlert>}
+        {opening.accounts_used_twice.length > 0 && <FeedbackAlert tone="warning">{t("accounting-carry-used-twice", { accounts: opening.accounts_used_twice.join(", ") })}</FeedbackAlert>}
+        {opening.missing_target_accounts.length > 0 && <ErrorAlert>{t("accounting-carry-missing-target", { accounts: opening.missing_target_accounts.join(", ") })}</ErrorAlert>}
+        {(opening.left_behind_balances.length > 0 || opening.left_behind_quantities.length > 0) && <section className="space-y-3">
           <h3 className="font-semibold">{t("accounting-unassigned-balances")}</h3>
           <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead>{t("accounting-source-account")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("common-actions")}</TableHead></TableRow></TableHeader><TableBody>
-            {opening.unmapped_source_balances.map((row) => <TableRow key={`${row.source_account}:${row.currency}`}><TableCell>{row.source_account}</TableCell><TableCell className={uiTable.numericCell}>{row.unmapped_balance} {row.currency}</TableCell><TableCell>{canOpenAssignments && <Button variant="link" onClick={() => onAssignments(row.source_account)}>{t("accounting-resolve-records")}</Button>}</TableCell></TableRow>)}
-            {opening.unmapped_source_denomination_balances.map((row) => <TableRow key={`${row.source_account}:${row.denomination_currency}`}><TableCell>{row.source_account}</TableCell><TableCell className={uiTable.numericCell}>{row.unmapped_quantity} {row.denomination_currency}</TableCell><TableCell>{canOpenAssignments && <Button variant="link" onClick={() => onAssignments(row.source_account)}>{t("accounting-resolve-records")}</Button>}</TableCell></TableRow>)}
+            {opening.left_behind_balances.map((row) => <TableRow key={`${row.source_account}:${row.currency}`}><TableCell>{row.source_account}</TableCell><TableCell className={uiTable.numericCell}>{row.balance} {row.currency}</TableCell><TableCell>{canOpenAssignments && <Button variant="link" onClick={() => onAssignments(row.source_account)}>{t("accounting-resolve-records")}</Button>}</TableCell></TableRow>)}
+            {opening.left_behind_quantities.map((row) => <TableRow key={`${row.source_account}:${row.denomination_currency}`}><TableCell>{row.source_account}</TableCell><TableCell className={uiTable.numericCell}>{row.quantity} {row.denomination_currency}</TableCell><TableCell>{canOpenAssignments && <Button variant="link" onClick={() => onAssignments(row.source_account)}>{t("accounting-resolve-records")}</Button>}</TableCell></TableRow>)}
           </TableBody></Table></div>
         </section>}
       </>}
