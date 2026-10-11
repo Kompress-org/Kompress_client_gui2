@@ -1,4 +1,4 @@
-import { LineTarget, TaxCategory, StatementItem, type Comparatives, type Statements, type CashAccount, type Obligation, type Posting, type PostingKind, type PostingLine, type RegisterItem, type Workspace } from "./singleEntryAccounting";
+import { CategoryKind, LineTarget, StatementItem, type Category, type Comparatives, type Statements, type CashAccount, type Obligation, type Posting, type PostingKind, type PostingLine, type RegisterItem, type Workspace } from "./singleEntryAccounting";
 
 export const comparativeItems = [StatementItem.IntangibleAssets, StatementItem.TangibleAssets, StatementItem.FinancialAssets,
   StatementItem.InventoryMaterials, StatementItem.InventoryGoods, StatementItem.InventoryOther, StatementItem.Receivables,
@@ -20,6 +20,7 @@ export function preparedComparatives(draft: Comparatives): Comparatives {
 export type BookEditor =
   | { kind: "period" }
   | { kind: "account"; account?: CashAccount }
+  | { kind: "category"; category?: Category }
   | { kind: "posting"; lines?: PostingLine[] }
   | { kind: "reverse"; posting: Posting }
   | { kind: "obligation"; obligation?: Obligation }
@@ -44,18 +45,42 @@ function euros(value: bigint): string {
   return `${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`.replace(/\.00$/, "");
 }
 
-const income: number[] = [TaxCategory.GoodsSales, TaxCategory.ProductsAndServices, TaxCategory.OtherTaxableIncome, TaxCategory.NonTaxableIncome];
-
-/** Money change less income plus expense in EUR; zero when an ordinary posting is fully classified. */
-export function unclassified(lines: PostingLine[]): string {
+/** Money change less income plus expense in EUR; zero when an ordinary posting is fully classified.
+ * A line without a known category classifies nothing. */
+export function unclassified(lines: PostingLine[], categories: Category[]): string {
   let difference = 0n;
   for (const line of lines) {
     const amount = line.amount_eur ? cents(line.amount_eur) : 0n;
+    const kind = line.target === LineTarget.Category ? categories.find(category => category.id === line.category_id)?.kind : undefined;
     if (line.target === LineTarget.CashAccount || line.target === LineTarget.Transit) difference += amount;
-    else if (line.target === LineTarget.TaxCategory) difference += income.includes(line.category) ? -amount : amount;
+    else if (kind === CategoryKind.Income) difference -= amount;
+    else if (kind === CategoryKind.Expense) difference += amount;
   }
   return euros(difference);
 }
+
+/** The categories offered as a starting set, named by `single-entry-default-category-N` in the user's language.
+ * The profile owns them once created; the server knows no preset. */
+export const standardCategories: { label: string; kind: CategoryKind; statement_item: StatementItem | 0 }[] = [
+  { label: "single-entry-default-category-1", kind: CategoryKind.Income, statement_item: StatementItem.GoodsSales },
+  { label: "single-entry-default-category-2", kind: CategoryKind.Income, statement_item: StatementItem.ProductsAndServices },
+  { label: "single-entry-default-category-3", kind: CategoryKind.Income, statement_item: StatementItem.OtherIncome },
+  { label: "single-entry-default-category-4", kind: CategoryKind.Expense, statement_item: StatementItem.StockPurchases },
+  { label: "single-entry-default-category-5", kind: CategoryKind.Expense, statement_item: StatementItem.Services },
+  { label: "single-entry-default-category-6", kind: CategoryKind.Expense, statement_item: StatementItem.Wages },
+  { label: "single-entry-default-category-7", kind: CategoryKind.Expense, statement_item: StatementItem.InsuranceAndContributions },
+  { label: "single-entry-default-category-8", kind: CategoryKind.Expense, statement_item: StatementItem.SocialFundExpense },
+  { label: "single-entry-default-category-9", kind: CategoryKind.Expense, statement_item: StatementItem.OtherExpense },
+  { label: "single-entry-default-category-10", kind: CategoryKind.Income, statement_item: 0 },
+  { label: "single-entry-default-category-11", kind: CategoryKind.Expense, statement_item: 0 },
+];
+
+/** Statement lines an income or expense category may feed; mirrors the server's validation. */
+export const categoryStatementItems: Record<CategoryKind, StatementItem[]> = {
+  [CategoryKind.Income]: [StatementItem.GoodsSales, StatementItem.ProductsAndServices, StatementItem.OtherIncome],
+  [CategoryKind.Expense]: [StatementItem.StockPurchases, StatementItem.Services, StatementItem.Wages, StatementItem.InsuranceAndContributions,
+    StatementItem.SocialFundExpense, StatementItem.OtherExpense],
+};
 
 /** The currency of a line's book item; categories, transit and registers are kept in EUR.
  * An obligation line without an item refers to the obligation being saved, in `newObligation`. */
@@ -67,7 +92,7 @@ export function lineCurrency(line: PostingLine, workspace: Workspace, newObligat
 }
 
 export function newLine(target: LineTarget): PostingLine {
-  return { target, item_id: "", transfer_reference: "", category: target === LineTarget.TaxCategory ? TaxCategory.ProductsAndServices : 0, amount_eur: "", amount: "", quantity: "" };
+  return { target, item_id: "", transfer_reference: "", category_id: "", amount_eur: "", amount: "", quantity: "" };
 }
 
 export function newPosting(period: string, kind: PostingKind, lines: PostingLine[]): Posting {

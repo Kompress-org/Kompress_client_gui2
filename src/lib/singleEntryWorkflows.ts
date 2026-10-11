@@ -1,4 +1,4 @@
-import { LineTarget, ObligationClass, ObligationKind, PostingKind, StatementItem, TaxCategory, WorkflowField as F, WorkflowOperation as O, type TableWorkflow, type WorkflowField, type WorkflowLine, type WorkflowOperation } from "./singleEntryAccounting";
+import { LineTarget, ObligationClass, ObligationKind, PostingKind, StatementItem, WorkflowField as F, WorkflowOperation as O, type TableWorkflow, type WorkflowField, type WorkflowLine, type WorkflowOperation } from "./singleEntryAccounting";
 
 const posting = [F.Period, F.Date, F.Document, F.Description, F.Kind, F.RateEvidence];
 const requiredPosting = [F.Period, F.Date, F.Document, F.Kind];
@@ -24,12 +24,12 @@ export function workflowChoices(field: WorkflowField): { choices: Record<string,
 }
 /** A line bound to row values. Obligation lines of a saved obligation default to that obligation, so they leave the item unset. */
 export function newWorkflowLine(operation: WorkflowOperation, target: LineTarget): WorkflowLine {
-  const own = target === LineTarget.TaxCategory || (operation === O.SaveObligation && target === LineTarget.Obligation);
-  return { target, item: own ? null : { column_id: "", constant: "" }, category: target === LineTarget.TaxCategory ? TaxCategory.ProductsAndServices : 0,
+  const own = target === LineTarget.Category || (operation === O.SaveObligation && target === LineTarget.Obligation);
+  return { target, item: own ? null : { column_id: "", constant: "" }, category_id: "",
     amount_eur: { column_id: "", constant: "" }, amount: null, quantity: null, negate: false };
 }
 export function newWorkflow(table: string, operation: WorkflowOperation): TableWorkflow {
-  const lines = operation === O.Post ? [newWorkflowLine(operation, LineTarget.CashAccount), newWorkflowLine(operation, LineTarget.TaxCategory)] : [];
+  const lines = operation === O.Post ? [newWorkflowLine(operation, LineTarget.CashAccount), newWorkflowLine(operation, LineTarget.Category)] : [];
   return { table_id: table, revision: "", enabled: false, operation, posting_column_id: "", lines,
     fields: requiredWorkflowFields(operation, lines.length > 0).map(field => ({ field, value: { column_id: "", constant: field === F.Currency ? "EUR" : field === F.Kind ? String(PostingKind.Ordinary) : "" } })) };
 }

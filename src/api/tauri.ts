@@ -278,6 +278,7 @@ export const api = {
   singleEntryGetWorkspace: (payload: singleEntry.WorkspaceRequest) => invoke<unknown>("single_entry_get_workspace", { payload }).then(singleEntry.parseWorkspace),
   singleEntryOpenPeriod: (payload: singleEntry.OpenPeriodRequest) => invoke<unknown>("single_entry_open_period", { payload }).then(singleEntry.parsePeriod),
   singleEntrySaveCashAccount: (payload: singleEntry.SaveCashAccountRequest) => invoke<unknown>("single_entry_save_cash_account", { payload }).then(singleEntry.parseCashAccount),
+  singleEntrySaveCategory: (payload: singleEntry.SaveCategoryRequest) => invoke<unknown>("single_entry_save_category", { payload }).then(singleEntry.parseCategory),
   singleEntryPost: (payload: singleEntry.PostRequest) => invoke<unknown>("single_entry_post", { payload }).then(singleEntry.parsePosting),
   singleEntryReverse: (payload: singleEntry.ReverseRequest) => invoke<unknown>("single_entry_reverse", { payload }).then(singleEntry.parsePosting),
   singleEntrySaveObligation: (payload: singleEntry.SaveObligationRequest) => invoke<unknown>("single_entry_save_obligation", { payload }).then(singleEntry.parseObligation),

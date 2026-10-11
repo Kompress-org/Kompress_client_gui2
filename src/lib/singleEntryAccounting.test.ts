@@ -5,8 +5,8 @@ import type * as SingleEntry from "./singleEntryAccounting.ts";
 import { loadSource } from "../test/loadSource.ts";
 const singleEntry = loadSource("lib/singleEntryAccounting.ts") as typeof SingleEntry;
 
-const cash = { target: singleEntry.LineTarget.CashAccount, item_id: "2", transfer_reference: "", category: 0, amount_eur: "100.01", amount: "", quantity: "" } as const;
-const sale = { ...cash, target: singleEntry.LineTarget.TaxCategory, item_id: "", category: singleEntry.TaxCategory.ProductsAndServices } as const;
+const cash = { target: singleEntry.LineTarget.CashAccount, item_id: "2", transfer_reference: "", category_id: "", amount_eur: "100.01", amount: "", quantity: "" } as const;
+const sale = { ...cash, target: singleEntry.LineTarget.Category, item_id: "", category_id: "9007199254740997" } as const;
 const posting: SingleEntry.Posting = {
   id: "9007199254740993", period_id: "1", booked_on: "2026-10-01", document_number: "0000123", description: "Payment",
   kind: singleEntry.PostingKind.Ordinary, lines: [cash, sale], exchange_rate: "", exchange_rate_evidence: "",
@@ -28,7 +28,9 @@ test("single-entry boundaries reject unknown states and incomplete source identi
   for (const kind of [0, 999, "1"]) assert.throws(() => singleEntry.parsePosting({ ...posting, kind }));
   for (const target of [0, 999]) assert.throws(() => singleEntry.parsePosting({ ...posting, lines: [{ ...cash, target }] }));
   assert.throws(() => singleEntry.parsePosting({ ...posting, source: { table_id: "1", record_id: "2" } }));
-  assert.throws(() => singleEntry.parsePosting({ ...posting, lines: [{ ...sale, category: 999 }] }));
+  assert.equal(singleEntry.parsePosting(posting).lines[1].category_id, "9007199254740997");
+  assert.throws(() => singleEntry.parsePosting({ ...posting, lines: [{ ...sale, category_id: 999 }] }));
+  assert.throws(() => singleEntry.parsePosting({ ...posting, lines: [{ ...sale, category_id: "services" }] }));
   assert.throws(() => singleEntry.parseWorkspace({ periods: [], cash_accounts: [], entries: [], obligations: [], register_items: [] }));
 });
 
@@ -37,6 +39,15 @@ test("accounting settings preserve the reopening switch and optimistic revision"
   assert.deepEqual(singleEntry.parseSettings({ revision: "4", allow_reopening: true }), { revision: "4", allow_reopening: true });
   assert.throws(() => singleEntry.parseSettings({ revision: "4", allow_reopening: "false" }));
   assert.throws(() => singleEntry.parseSettings({ revision: 4, allow_reopening: false }));
+});
+
+test("categories retain their kind, statement line and archive flag", () => {
+  const category: SingleEntry.Category = { id: "7", name: "Consulting", kind: singleEntry.CategoryKind.Income, statement_item: singleEntry.StatementItem.ProductsAndServices, archived: false };
+  assert.deepEqual(singleEntry.parseCategory(category), category);
+  assert.deepEqual(singleEntry.parseCategory({ ...category, statement_item: 0, archived: true }), { ...category, statement_item: 0, archived: true });
+  assert.throws(() => singleEntry.parseCategory({ ...category, kind: 0 }));
+  assert.throws(() => singleEntry.parseCategory({ ...category, kind: 3 }));
+  assert.throws(() => singleEntry.parseCategory({ ...category, archived: "false" }));
 });
 
 test("bank account responses retain the selected statement category", () => {
@@ -49,7 +60,7 @@ test("comparatives preserve exact amounts and the destination revision when impo
   const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
   const current: SingleEntry.Comparatives = { period_id: "8", revision: "2", previous_starts_on: "2025-01-01", previous_ends_on: "2025-12-31", source_reference: "Previous books", balances: [], omitted: false };
   const line = { item: singleEntry.StatementItem.Cash, amount_eur: "123456789.01", previous_amount_eur: "7", form_row: 10 };
-  const statement: SingleEntry.Statements = { period: { id: "3", starts_on: "2025-01-01", ends_on: "2025-12-31", state: 2, closed_at: "2026-03-01T00:00:00Z" }, final: true, income_and_expenses: [], assets_and_liabilities: [line, { ...line, item: singleEntry.StatementItem.TotalAssets, form_row: 15 }], tax_categories: [], cash_balance_eur: "123456789.01", bank_balance_eur: "0", transfers_in_transit_eur: "0", fingerprint: "closed", generated_at: "2026-03-01T00:00:00Z" };
+  const statement: SingleEntry.Statements = { period: { id: "3", starts_on: "2025-01-01", ends_on: "2025-12-31", state: 2, closed_at: "2026-03-01T00:00:00Z" }, final: true, income_and_expenses: [], assets_and_liabilities: [line, { ...line, item: singleEntry.StatementItem.TotalAssets, form_row: 15 }], categories: [], cash_balance_eur: "123456789.01", bank_balance_eur: "0", transfers_in_transit_eur: "0", fingerprint: "closed", generated_at: "2026-03-01T00:00:00Z" };
   const result = drafts.importedComparatives(current, statement, "2025 books");
   assert.equal(result.period_id, "8");
   assert.equal(result.revision, "2");
@@ -153,13 +164,14 @@ test("offsets are ordinary postings and batch results name their kind", () => {
 });
 
 test("workflow contracts retain column identity and exact constants", () => {
-  const line = { target: singleEntry.LineTarget.TaxCategory, item: null, category: singleEntry.TaxCategory.Services, amount_eur: { column_id: "", constant: "123456789.01" }, amount: null, quantity: null, negate: true };
+  const line = { target: singleEntry.LineTarget.Category, item: null, category_id: "9007199254740996", amount_eur: { column_id: "", constant: "123456789.01" }, amount: null, quantity: null, negate: true };
   const workflow: SingleEntry.TableWorkflow = { table_id: "9007199254740993", revision: "2", enabled: true, operation: singleEntry.WorkflowOperation.Post,
     posting_column_id: "9007199254740994", fields: [{ field: singleEntry.WorkflowField.Document, value: { column_id: "9007199254740995", constant: "" } }], lines: [line] };
   assert.deepEqual(singleEntry.parseTableWorkflow(workflow), workflow);
   assert.throws(() => singleEntry.parseTableWorkflow({ ...workflow, operation: 999 }));
   assert.throws(() => singleEntry.parseTableWorkflow({ ...workflow, fields: [{ field: 999, value: { column_id: "1", constant: "" } }] }));
   assert.throws(() => singleEntry.parseTableWorkflow({ ...workflow, lines: [{ ...line, target: 999 }] }));
+  assert.throws(() => singleEntry.parseTableWorkflow({ ...workflow, lines: [{ ...line, category_id: 5 }] }));
   assert.throws(() => singleEntry.parseTableWorkflow({ ...workflow, lines: [{ ...line, negate: "true" }] }));
   assert.throws(() => singleEntry.parseTableWorkflow({ ...workflow, posting_column_id: 9007199254740994 }));
   const unset = { ...workflow, revision: "", enabled: false, operation: 0, posting_column_id: "", fields: [], lines: [] };
@@ -196,10 +208,11 @@ test("changing a table operation clears incompatible mappings and never selects 
 test("workflow lines follow the server's binding rules", () => {
   const workflow = loadSource("lib/singleEntryWorkflows.ts") as typeof import("./singleEntryWorkflows");
   const { LineTarget, WorkflowField: F, WorkflowOperation: O } = singleEntry;
-  assert.equal(workflow.newWorkflowLine(O.Post, LineTarget.TaxCategory).item, null);
+  assert.equal(workflow.newWorkflowLine(O.Post, LineTarget.Category).item, null);
   assert.equal(workflow.newWorkflowLine(O.SaveObligation, LineTarget.Obligation).item, null);
   assert.deepEqual(workflow.newWorkflowLine(O.Post, LineTarget.Obligation).item, { column_id: "", constant: "" });
-  assert.equal(workflow.newWorkflowLine(O.Post, LineTarget.CashAccount).category, 0);
+  assert.equal(workflow.newWorkflowLine(O.Post, LineTarget.CashAccount).category_id, "");
+  assert.equal(workflow.newWorkflow("1", O.Post).lines[1].category_id, "", "the user chooses the profile's category");
   assert.ok(!workflow.requiredWorkflowFields(O.SaveObligation, false).includes(F.Period));
   assert.ok(workflow.requiredWorkflowFields(O.SaveObligation, true).includes(F.Kind));
   assert.equal(workflow.workflowChoices(F.Kind)!.choices.Reversal, undefined);
@@ -209,11 +222,26 @@ test("workflow lines follow the server's binding rules", () => {
 
 test("the unclassified difference is money less income plus expense in exact cents", () => {
   const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
-  const { LineTarget, TaxCategory } = singleEntry;
-  const line = (target: SingleEntry.LineTarget, amount_eur: string, category: SingleEntry.PostingLine["category"] = 0) => ({ ...drafts.newLine(target), category, amount_eur });
-  assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "120"), line(LineTarget.TaxCategory, "100", TaxCategory.ProductsAndServices)]), "20");
-  assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "-0.1"), line(LineTarget.TaxCategory, "0.10", TaxCategory.Services)]), "0");
-  assert.equal(drafts.unclassified([line(LineTarget.Obligation, "100"), line(LineTarget.TaxCategory, "100", TaxCategory.GoodsSales)]), "-100");
-  assert.equal(drafts.unclassified([line(LineTarget.Transit, "-0.05")]), "-0.05");
-  assert.throws(() => drafts.unclassified([line(LineTarget.CashAccount, "1.001")]));
+  const { CategoryKind, LineTarget } = singleEntry;
+  const categories: SingleEntry.Category[] = [
+    { id: "1", name: "Sales", kind: CategoryKind.Income, statement_item: 0, archived: false },
+    { id: "2", name: "Services", kind: CategoryKind.Expense, statement_item: 0, archived: false },
+  ];
+  const line = (target: SingleEntry.LineTarget, amount_eur: string, category_id = "") => ({ ...drafts.newLine(target), category_id, amount_eur });
+  assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "120"), line(LineTarget.Category, "100", "1")], categories), "20");
+  assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "-0.1"), line(LineTarget.Category, "0.10", "2")], categories), "0");
+  assert.equal(drafts.unclassified([line(LineTarget.Obligation, "100"), line(LineTarget.Category, "100", "1")], categories), "-100");
+  assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "50"), line(LineTarget.Category, "50")], categories), "50", "a line without a category classifies nothing");
+  assert.equal(drafts.unclassified([line(LineTarget.Transit, "-0.05")], categories), "-0.05");
+  assert.throws(() => drafts.unclassified([line(LineTarget.CashAccount, "1.001")], categories));
+});
+
+test("standard categories feed only statement lines the server accepts for their kind", () => {
+  const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
+  assert.equal(drafts.standardCategories.length, 11);
+  assert.equal(new Set(drafts.standardCategories.map(value => value.label)).size, 11);
+  for (const value of drafts.standardCategories) {
+    assert.ok(value.statement_item === 0 || drafts.categoryStatementItems[value.kind].includes(value.statement_item), value.label);
+  }
+  assert.deepEqual(drafts.standardCategories.filter(value => value.statement_item === 0).map(value => value.kind), [singleEntry.CategoryKind.Income, singleEntry.CategoryKind.Expense]);
 });

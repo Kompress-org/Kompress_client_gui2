@@ -104,6 +104,30 @@ pub async fn single_entry_save_cash_account(
 }
 
 #[tauri::command]
+pub async fn single_entry_save_category(
+    state: State<'_, AppState>,
+    payload: api::SaveCategoryRequest,
+) -> Result<api::Category, String> {
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "not connected".to_string())?;
+    let mut service = SingleEntryAccountingClient::new(client.channel.clone())
+        .max_decoding_message_size(16 * 1024 * 1024)
+        .max_encoding_message_size(9 * 1024 * 1024);
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .save_category(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
 pub async fn single_entry_post(
     state: State<'_, AppState>,
     payload: api::PostRequest,

@@ -5,10 +5,10 @@ export const CashAccountKind = { Cash: 1, Bank: 2 } as const;
 export type CashAccountKind = typeof CashAccountKind[keyof typeof CashAccountKind];
 export const PostingKind = { Ordinary: 1, Opening: 2, Closing: 3, Revaluation: 4, Reversal: 5 } as const;
 export type PostingKind = typeof PostingKind[keyof typeof PostingKind];
-export const LineTarget = { CashAccount: 1, Transit: 2, Obligation: 3, RegisterItem: 4, TaxCategory: 5 } as const;
+export const LineTarget = { CashAccount: 1, Transit: 2, Obligation: 3, RegisterItem: 4, Category: 5 } as const;
 export type LineTarget = typeof LineTarget[keyof typeof LineTarget];
-export const TaxCategory = { GoodsSales: 1, ProductsAndServices: 2, OtherTaxableIncome: 3, StockPurchases: 4, Services: 5, Wages: 6, InsuranceAndContributions: 7, SocialFund: 8, OtherDeductibleExpense: 9, NonTaxableIncome: 10, NonDeductibleExpense: 11 } as const;
-export type TaxCategory = typeof TaxCategory[keyof typeof TaxCategory];
+export const CategoryKind = { Income: 1, Expense: 2 } as const;
+export type CategoryKind = typeof CategoryKind[keyof typeof CategoryKind];
 export const ObligationKind = { Receivable: 1, Payable: 2 } as const;
 export type ObligationKind = typeof ObligationKind[keyof typeof ObligationKind];
 export const ObligationClass = { Trade: 1, Loan: 2, Advance: 3, Employment: 4, Tax: 5, Other: 6 } as const;
@@ -41,8 +41,21 @@ export type CashAccount = {
   statement_item: StatementItem | 0;
 };
 
-export type Allocation = {
-  category: TaxCategory;
+/** An income or expense category of the profile; without a statement item it is outside the tax base. */
+export type Category = {
+  id: string;
+  name: string;
+  kind: CategoryKind;
+  statement_item: StatementItem | 0;
+  archived: boolean;
+};
+
+/** A category's period total, with the category as it was when the statement was produced. */
+export type CategoryTotal = {
+  category_id: string;
+  name: string;
+  kind: CategoryKind;
+  statement_item: StatementItem | 0;
   amount_eur: string;
 };
 
@@ -52,12 +65,12 @@ export type SourceRecord = {
   revision: string;
 };
 
-/** One signed change of a book item or tax category; a positive amount increases it. */
+/** One signed change of a book item or category; a positive amount increases it. */
 export type PostingLine = {
   target: LineTarget;
   item_id: string;
   transfer_reference: string;
-  category: TaxCategory | 0;
+  category_id: string;
   amount_eur: string;
   amount: string;
   quantity: string;
@@ -118,7 +131,7 @@ export type Statements = {
   period: Period | null;
   income_and_expenses: StatementLine[];
   assets_and_liabilities: StatementLine[];
-  tax_categories: Allocation[];
+  categories: CategoryTotal[];
   cash_balance_eur: string;
   bank_balance_eur: string;
   transfers_in_transit_eur: string;
@@ -141,6 +154,7 @@ export type Workspace = {
   obligations: Obligation[];
   register_items: RegisterItem[];
   inventory_counts: InventoryCount[];
+  categories: Category[];
 };
 
 export type BookLine = {
@@ -187,6 +201,11 @@ export type SaveCashAccountRequest = {
   account: CashAccount | null;
 };
 
+export type SaveCategoryRequest = {
+  profile_name: string;
+  category: Category | null;
+};
+
 export type PostRequest = {
   profile_name: string;
   request_key: string;
@@ -219,6 +238,9 @@ export type RevalueRequest = {
   exchange_rate_evidence: string;
   document_number: string;
   description: string;
+  /** The categories of a cash exchange gain or loss. */
+  gain_category_id: string;
+  loss_category_id: string;
 };
 
 export type SaveRegisterItemRequest = {
@@ -266,13 +288,15 @@ export const parsePeriod = (value: unknown): Period => parse(value, validatePeri
 const validateCashAccount = object({ id: id, name: text, kind: enumeration(CashAccountKind), currency: text, iban: text, balance: decimal, balance_eur: euros, statement_item: enumeration({ Unspecified: 0, ...StatementItem }) });
 export const parseCashAccount = (value: unknown): CashAccount => parse(value, validateCashAccount);
 
-const validateAllocation = object({ category: enumeration(TaxCategory), amount_eur: euros });
-export const parseAllocation = (value: unknown): Allocation => parse(value, validateAllocation);
+const validateCategory = object({ id: id, name: text, kind: enumeration(CategoryKind), statement_item: enumeration({ Unspecified: 0, ...StatementItem }), archived: boolean });
+export const parseCategory = (value: unknown): Category => parse(value, validateCategory);
+
+const validateCategoryTotal = object({ category_id: id, name: text, kind: enumeration(CategoryKind), statement_item: enumeration({ Unspecified: 0, ...StatementItem }), amount_eur: euros });
 
 const validateSourceRecord = object({ table_id: id, record_id: id, revision: id });
 export const parseSourceRecord = (value: unknown): SourceRecord => parse(value, validateSourceRecord);
 
-const validatePostingLine = object({ target: enumeration(LineTarget), item_id: optionalId, transfer_reference: text, category: enumeration({ Unspecified: 0, ...TaxCategory }), amount_eur: euros, amount: optionalDecimal, quantity: optionalDecimal });
+const validatePostingLine = object({ target: enumeration(LineTarget), item_id: optionalId, transfer_reference: text, category_id: optionalId, amount_eur: euros, amount: optionalDecimal, quantity: optionalDecimal });
 const validatePosting = object({ id: id, period_id: id, booked_on: date, document_number: text, description: text, kind: enumeration(PostingKind), lines: array(validatePostingLine), exchange_rate: optionalDecimal, exchange_rate_evidence: text, reverses_posting_id: optionalId, closes_posting_id: optionalId, source: nullable(validateSourceRecord), created_at: timestamp });
 export const parsePosting = (value: unknown): Posting => parse(value, validatePosting);
 
@@ -285,7 +309,7 @@ export const parseRegisterItem = (value: unknown): RegisterItem => parse(value, 
 const validateStatementLine = object({ item: enumeration(StatementItem), amount_eur: euros, previous_amount_eur: optionalEuros, form_row: rowNumber });
 export const parseStatementLine = (value: unknown): StatementLine => parse(value, validateStatementLine);
 
-const validateStatements = object({ period: nullable(validatePeriod), income_and_expenses: array(validateStatementLine), assets_and_liabilities: array(validateStatementLine), tax_categories: array(validateAllocation), cash_balance_eur: euros, bank_balance_eur: euros, transfers_in_transit_eur: euros, generated_at: timestamp, final: boolean, fingerprint: text });
+const validateStatements = object({ period: nullable(validatePeriod), income_and_expenses: array(validateStatementLine), assets_and_liabilities: array(validateStatementLine), categories: array(validateCategoryTotal), cash_balance_eur: euros, bank_balance_eur: euros, transfers_in_transit_eur: euros, generated_at: timestamp, final: boolean, fingerprint: text });
 export const parseStatements = (value: unknown): Statements => parse(value, validateStatements);
 
 const validateSettings = object({ revision: optionalId, allow_reopening: boolean });
@@ -304,7 +328,7 @@ const validateBookLine = object({ book: enumeration(BookKind), item_id: text, la
   register_kind: enumeration({ Unspecified: 0, ...RegisterKind }), obligation_class: enumeration({ Unspecified: 0, ...ObligationClass }), counterparty: text, statement_item: enumeration({ Unspecified: 0, ...StatementItem }) });
 export const parseBookSummary = (value: unknown): BookSummary => parse(value, object({ period: nullable(validatePeriod), lines: array(validateBookLine) }));
 export const parseClosingChecklist = (value: unknown): ClosingChecklist => parse(value, object({ checks: array(object({ kind: enumeration(ClosingCheckKind), blocking: boolean, passed: boolean, items: array(text) })) }));
-const validateWorkspace = object({ settings: nullable(validateSettings), comparatives: nullable(validateComparatives), periods: array(validatePeriod), cash_accounts: array(validateCashAccount), postings: array(validatePosting), obligations: array(validateObligation), register_items: array(validateRegisterItem), inventory_counts: array(validateInventoryCount) });
+const validateWorkspace = object({ settings: nullable(validateSettings), comparatives: nullable(validateComparatives), periods: array(validatePeriod), cash_accounts: array(validateCashAccount), postings: array(validatePosting), obligations: array(validateObligation), register_items: array(validateRegisterItem), inventory_counts: array(validateInventoryCount), categories: array(validateCategory) });
 export const parseWorkspace = (value: unknown): Workspace => parse(value, validateWorkspace);
 
 export const WorkflowOperation = { Post: 1, SaveObligation: 2, Reverse: 3 } as const;
@@ -314,7 +338,7 @@ export type WorkflowField = typeof WorkflowField[keyof typeof WorkflowField];
 export type WorkflowValue = { column_id: string; constant: string };
 export type WorkflowMapping = { field: WorkflowField; value: WorkflowValue | null };
 /** One posting line bound to row values; lines whose amounts are empty or zero are left out. */
-export type WorkflowLine = { target: LineTarget; item: WorkflowValue | null; category: TaxCategory | 0; amount_eur: WorkflowValue | null; amount: WorkflowValue | null; quantity: WorkflowValue | null; negate: boolean };
+export type WorkflowLine = { target: LineTarget; item: WorkflowValue | null; category_id: string; amount_eur: WorkflowValue | null; amount: WorkflowValue | null; quantity: WorkflowValue | null; negate: boolean };
 export type TableWorkflow = { table_id: string; revision: string; enabled: boolean; operation: WorkflowOperation | 0; posting_column_id: string; fields: WorkflowMapping[]; lines: WorkflowLine[] };
 export type TableWorkflowRequest = { profile_name: string; table_id: string };
 export type SaveTableWorkflowRequest = { profile_name: string; workflow: TableWorkflow };
@@ -330,7 +354,7 @@ export type ExecuteBatchResponse = { results: AccountingResult[] };
 const validateWorkflowValue = object({ column_id: optionalId, constant: text });
 const validateTableWorkflow = object({ table_id: id, revision: optionalId, enabled: boolean, operation: enumeration({ Unspecified: 0, ...WorkflowOperation }), posting_column_id: optionalId,
   fields: array(object({ field: enumeration(WorkflowField), value: nullable(validateWorkflowValue) })),
-  lines: array(object({ target: enumeration(LineTarget), item: nullable(validateWorkflowValue), category: enumeration({ Unspecified: 0, ...TaxCategory }), amount_eur: nullable(validateWorkflowValue),
+  lines: array(object({ target: enumeration(LineTarget), item: nullable(validateWorkflowValue), category_id: optionalId, amount_eur: nullable(validateWorkflowValue),
     amount: nullable(validateWorkflowValue), quantity: nullable(validateWorkflowValue), negate: boolean })) });
 export const parseTableWorkflow = (value: unknown): TableWorkflow => parse(value, validateTableWorkflow);
 const validateResult: Validator = (value) => {

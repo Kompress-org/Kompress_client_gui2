@@ -16,8 +16,10 @@ const period: Period = { id: "1", starts_on: "2026-01-01", ends_on: "2026-12-31"
 const obligation: Obligation = { id: "2", revision: "3", kind: 1, classification: 2, document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", outstanding: "100", outstanding_eur: "90", source: null, statement_item: 15 };
 const payable: Obligation = { ...obligation, id: "4", kind: 2, classification: 1, document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR", statement_item: 0 };
 const account = { id: "5", name: "Bank", kind: 2, currency: "EUR", iban: "", balance: "500", balance_eur: "500", statement_item: 0 };
-const workspace: Workspace = { comparatives: null, settings: { revision: "", allow_reopening: false }, periods: [period], cash_accounts: [account], postings: [], obligations: [obligation, payable], register_items: [], inventory_counts: [] };
-const line = (target: number, item_id: string, amount_eur: string, category = 0) => ({ target, item_id, transfer_reference: "", category, amount_eur, amount: "", quantity: "" }) as PostingLine;
+const workspace: Workspace = { comparatives: null, settings: { revision: "", allow_reopening: false }, periods: [period], cash_accounts: [account], postings: [], obligations: [obligation, payable], register_items: [], inventory_counts: [],
+  categories: [{ id: "6", name: "Consulting", kind: 1, statement_item: 2, archived: false }, { id: "7", name: "Bank fees", kind: 2, statement_item: 6, archived: false },
+    { id: "8", name: "Old sales", kind: 1, statement_item: 3, archived: true }] };
+const line = (target: number, item_id: string, amount_eur: string, category_id = "") => ({ target, item_id, transfer_reference: "", category_id, amount_eur, amount: "", quantity: "" }) as PostingLine;
 const base = { profile: "books", period, workspace, busy: false, onSave: async () => {}, onCancel() {} };
 
 test("existing obligation form shows the original date using the configured order and selected reporting class", () => {
@@ -50,9 +52,11 @@ test("an offset is a posting with one line per obligation and shows the foreign 
 });
 
 test("posting form shows the unclassified money difference and only user posting kinds", () => {
-  const editor = { kind: "posting" as const, lines: [line(1, "5", "120"), line(5, "", "100", 2)] };
+  const editor = { kind: "posting" as const, lines: [line(1, "5", "120"), line(5, "", "100", "6")] };
   const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor }));
   assert.ok(html.includes("Unclassified difference: 20"));
+  assert.match(html, /value="6" selected="">Consulting · Income/);
+  assert.ok(!html.includes("Old sales"), "archived categories are not offered");
   assert.match(html, /value="2">Opening/);
   assert.ok(!html.includes('value="5">Reversal'));
   assert.ok(!html.includes("Exchange-rate evidence"));
@@ -63,6 +67,27 @@ test("revaluation asks only for the closing rate and its evidence", () => {
   const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "revalue", target: 3, id: "2", label: "2025/1 · USD" } }));
   assert.ok(html.includes("2025/1 · USD"));
   assert.ok(html.includes("EUR per unit of currency"));
+  assert.ok(!html.includes("Exchange gain category"), "an obligation changes its EUR value only");
+  assert.ok(!html.includes("⟪"));
+});
+
+test("cash revaluation selects an income category for a gain and an expense category for a loss", () => {
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "revalue", target: 1, id: "5", label: "Bank · USD" } }));
+  assert.ok(html.includes("Exchange gain category"));
+  assert.ok(html.includes("Exchange loss category"));
+  assert.equal((html.match(/value="6">Consulting/g) ?? []).length, 1);
+  assert.equal((html.match(/value="7">Bank fees/g) ?? []).length, 1);
+  assert.ok(!html.includes("Old sales"));
+  assert.ok(!html.includes("⟪"));
+});
+
+test("category form offers only statement lines of the selected kind and outside the tax base", () => {
+  const category = { id: "7", name: "Bank fees", kind: 2 as const, statement_item: 6 as const, archived: false };
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "category", category } }));
+  assert.ok(html.includes('value="Bank fees"'));
+  assert.match(html, /value="6" selected="">Services/);
+  assert.ok(html.includes("Outside the tax base"));
+  assert.ok(!html.includes(">Goods sales<"), "income lines are not offered for an expense category");
   assert.ok(!html.includes("⟪"));
 });
 

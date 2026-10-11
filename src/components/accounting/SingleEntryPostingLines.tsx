@@ -1,19 +1,19 @@
 import { translate as tr } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { LineTarget, TaxCategory, type PostingLine, type Workspace } from "@/lib/singleEntryAccounting";
+import { LineTarget, type PostingLine, type Workspace } from "@/lib/singleEntryAccounting";
 import { lineCurrency, newLine, selectedChoice, unclassified } from "@/lib/singleEntryDrafts";
 
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
 
-/** Signed lines of one posting. A positive amount increases the book item or tax category.
+/** Signed lines of one posting. A positive amount increases the book item or category.
  * `newObligation` is the currency of an obligation saved with the posting; its lines leave the item empty. */
 export function SingleEntryPostingLines({ lines, workspace, newObligation, onChange }: {
   lines: PostingLine[]; workspace: Workspace; newObligation?: string; onChange: (lines: PostingLine[]) => void;
 }) {
   const update = (index: number, patch: Partial<PostingLine>) => onChange(lines.map((line, i) => i === index ? { ...line, ...patch } : line));
   let difference = "";
-  try { difference = unclassified(lines); } catch { difference = ""; }
+  try { difference = unclassified(lines, workspace.categories); } catch { difference = ""; }
   function item(line: PostingLine, index: number) {
     const select = (options: { id: string; label: string }[], empty?: string) => <select required={!empty} className={selectClass} aria-label={tr("single-entry-book-item")} value={line.item_id}
       onChange={event => update(index, { item_id: event.target.value })}>
@@ -27,9 +27,11 @@ export function SingleEntryPostingLines({ lines, workspace, newObligation, onCha
       case LineTarget.RegisterItem: return select(workspace.register_items.map(value => ({ id: value.id, label: `${value.reference} ${value.name}`.trim() })));
       case LineTarget.Transit: return <Input required className="w-48" aria-label={tr("single-entry-transfer-reference")} placeholder={tr("single-entry-transfer-reference")}
         value={line.transfer_reference} onChange={event => update(index, { transfer_reference: event.target.value })} />;
-      case LineTarget.TaxCategory: return <select className={selectClass} aria-label={tr("single-entry-tax-category")} value={line.category}
-        onChange={event => update(index, { category: selectedChoice(event.target.value, TaxCategory) })}>
-        {Object.values(TaxCategory).map(value => <option key={value} value={value}>{tr(`single-entry-tax-${value}`)}</option>)}
+      case LineTarget.Category: return <select required className={selectClass} aria-label={tr("single-entry-category")} value={line.category_id}
+        onChange={event => update(index, { category_id: event.target.value })}>
+        <option value="" disabled>{tr("single-entry-select")}</option>
+        {workspace.categories.filter(category => !category.archived || category.id === line.category_id).map(category =>
+          <option key={category.id} value={category.id}>{`${category.name} · ${tr(`single-entry-category-kind-${category.kind}`)}`}</option>)}
       </select>;
     }
   }

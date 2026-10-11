@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { LineTarget, TaxCategory, WorkflowField as F, WorkflowOperation as O, type Workspace, type TableWorkflow, type WorkflowLine, type WorkflowValue } from "@/lib/singleEntryAccounting";
+import { LineTarget, WorkflowField as F, WorkflowOperation as O, type Workspace, type TableWorkflow, type WorkflowLine, type WorkflowValue } from "@/lib/singleEntryAccounting";
 import { changeWorkflowOperation, newWorkflow, newWorkflowLine, requiredWorkflowFields, workflowChoices, workflowFields } from "@/lib/singleEntryWorkflows";
 
 type Column = { column_id: string; name: string; field_type: string };
@@ -111,8 +111,9 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
             <select className={selectClass} aria-label={t("single-entry-kind")} value={line.target} onChange={event => setLine(index, newWorkflowLine(operation, Number(event.target.value) as LineTarget))}>
               {Object.values(LineTarget).map(value => <option key={value} value={value}>{t(`single-entry-line-target-${value}`)}</option>)}
             </select>
-            {line.target === LineTarget.TaxCategory ? <select className={selectClass} aria-label={t("single-entry-tax-category")} value={line.category} onChange={event => setLine(index, { category: Number(event.target.value) as TaxCategory })}>
-              {Object.values(TaxCategory).map(value => <option key={value} value={value}>{t(`single-entry-tax-${value}`)}</option>)}
+            {line.target === LineTarget.Category ? <select required className={selectClass} aria-label={t("single-entry-category")} value={line.category_id} onChange={event => setLine(index, { category_id: event.target.value })}>
+              <option value="" disabled>{t("single-entry-select")}</option>
+              {books?.categories.filter(value => !value.archived || value.id === line.category_id).map(value => <option key={value.id} value={value.id}>{`${value.name} · ${t(`single-entry-category-kind-${value.kind}`)}`}</option>)}
             </select> : operation === O.SaveObligation && line.target === LineTarget.Obligation && !line.item
               ? <Button variant="outline" type="button" onClick={() => setLine(index, { item: { column_id: "", constant: "" } })}>{t("single-entry-this-obligation")}</Button>
               : valueEditor(line.item, item => setLine(index, { item }), undefined, itemReferences(line.target))}
