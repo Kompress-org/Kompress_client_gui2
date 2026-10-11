@@ -72,7 +72,7 @@ export function classifyRevaluation(amount: string) {
 export function newEntry(period: string): JournalEntry {
   return { id: "", period_id: period, booked_on: "", document_number: "", description: "", kind: EntryKind.Receipt,
     cash_account_id: "", amount: "", amount_eur: "", exchange_rate: "1", exchange_rate_evidence: "", allocations: [],
-    transfer_reference: "", reverses_entry_id: "", obligation_id: "", source: null, created_at: "", closing_case: 0, closes_entry_id: "" };
+    transfer_reference: "", reverses_entry_id: "", obligation_id: "", source: null, created_at: "", closes_entry_id: "" };
 }
 
 export function selectedChoice<T extends number>(value: string, choices: Record<string, T>): T {

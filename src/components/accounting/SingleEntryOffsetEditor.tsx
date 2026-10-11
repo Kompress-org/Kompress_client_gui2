@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { BookChoice } from "@/components/modules/SingleEntryEditor";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { ClosingCase, EntryKind, ObligationKind, TaxCategory, type Allocation, type Obligation, type Period, type AccountingCommand } from "@/lib/singleEntryAccounting";
+import { EntryKind, ObligationKind, TaxCategory, type Allocation, type Obligation, type Period, type AccountingCommand } from "@/lib/singleEntryAccounting";
 import { newEntry, retryKey } from "@/lib/singleEntryDrafts";
 
 export function SingleEntryOffsetEditor({ profile, period, obligations, busy, onSave, onCancel }: {
@@ -26,7 +26,7 @@ export function SingleEntryOffsetEditor({ profile, period, obligations, busy, on
       const obligation = obligations.find(value => value.id === side.id);
       if (!obligation) throw new Error(t("single-entry-select"));
       return { operation: { SettleObligation: { profile_name: profile, request_key: "", obligation_id: obligation.id, expected_revision: obligation.revision, obligation_amount: side.amount,
-        entry: { ...newEntry(period.id), kind: EntryKind.NoncashSettlement, booked_on: date, document_number: document, description: reason, amount: "0", amount_eur: "0", allocations: side.allocations, closing_case: ClosingCase.Offset },
+        entry: { ...newEntry(period.id), kind: EntryKind.NoncashSettlement, booked_on: date, document_number: document, description: reason, amount: "0", amount_eur: "0", allocations: side.allocations },
       } } };
     });
     const input = { profile_name: profile, commands };

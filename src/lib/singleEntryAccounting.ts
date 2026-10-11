@@ -17,32 +17,10 @@ export const RegisterMovementKind = { Acquisition: 1, Disposal: 2, Depreciation:
 export type RegisterMovementKind = typeof RegisterMovementKind[keyof typeof RegisterMovementKind];
 export const StatementItem = { GoodsSales: 1, ProductsAndServices: 2, OtherIncome: 3, TotalIncome: 4, StockPurchases: 5, Services: 6, Wages: 7, InsuranceAndContributions: 8, SocialFundExpense: 9, OtherExpense: 10, TotalExpense: 11, IncomeLessExpense: 12, IntangibleAssets: 13, TangibleAssets: 14, FinancialAssets: 15, Inventory: 16, Receivables: 17, Cash: 18, BankBalances: 19, CashEquivalents: 20, TransfersInTransit: 21, TotalAssets: 22, Payables: 23, SocialFundLiability: 24, TotalLiabilities: 25, AssetsLessLiabilities: 26, InventoryMaterials: 27, InventoryGoods: 28, InventoryOther: 29, ShortTermFinancialAssets: 30, OtherShortTermFinancialAssets: 31, ActiveValuationAdjustment: 32, PassiveValuationAdjustment: 33, Provisions: 34, Loans: 35 } as const;
 export type StatementItem = typeof StatementItem[keyof typeof StatementItem];
-export const ClosingCase = { Depreciation: 1, FoundAssetDepreciation: 2, FundedAssetDepreciation: 3, AdjustmentWriteOff: 4, ProvisionCreation: 5, ProvisionUse: 6, SocialFundCreation: 7, SocialFundRelease: 8, InventoryShortage: 9, ReceivableWriteOff: 10, TaxWriteOff: 11, Offset: 12, SubsidyUsed: 13, ErrorCorrection: 14, Other: 15 } as const;
-export type ClosingCase = typeof ClosingCase[keyof typeof ClosingCase];
 export const BookKind = { CashAccount: 1, Transit: 2, Receivable: 3, Payable: 4, Register: 5 } as const;
 export type BookKind = typeof BookKind[keyof typeof BookKind];
-export const ClosingCheckKind = { ForeignCashRevalued: 1, ForeignObligationsRevalued: 2, InventoryCounted: 3, InventoryAgrees: 4, TransitCleared: 5, OverdueReceivables: 6, FundedDepreciationContinues: 7 } as const;
+export const ClosingCheckKind = { ForeignCashRevalued: 1, ForeignObligationsRevalued: 2, InventoryCounted: 3, InventoryAgrees: 4, TransitCleared: 5, OverdueReceivables: 6 } as const;
 export type ClosingCheckKind = typeof ClosingCheckKind[keyof typeof ClosingCheckKind];
-
-/** Closing cases offered for a book event. The server keeps the legal rules; this only narrows the choice. */
-export function closingCasesForRegister(register: RegisterKind, movement: RegisterMovementKind): ClosingCase[] {
-  const asset = register === RegisterKind.TangibleAsset || register === RegisterKind.IntangibleAsset;
-  const inventory = register === RegisterKind.InventoryMaterials || register === RegisterKind.InventoryGoods || register === RegisterKind.InventoryOther;
-  const cases: ClosingCase[] = [];
-  if (asset && movement === RegisterMovementKind.Depreciation) cases.push(ClosingCase.Depreciation, ClosingCase.FoundAssetDepreciation, ClosingCase.FundedAssetDepreciation);
-  if (asset && movement === RegisterMovementKind.Adjustment) cases.push(ClosingCase.Depreciation);
-  if ((register === RegisterKind.ActiveValuationAdjustment || register === RegisterKind.PassiveValuationAdjustment) && movement === RegisterMovementKind.Depreciation) cases.push(ClosingCase.AdjustmentWriteOff);
-  if (register === RegisterKind.Provision && movement === RegisterMovementKind.Acquisition) cases.push(ClosingCase.ProvisionCreation);
-  if (register === RegisterKind.Provision && movement === RegisterMovementKind.Disposal) cases.push(ClosingCase.ProvisionUse);
-  if (register === RegisterKind.SocialFund && movement === RegisterMovementKind.Acquisition) cases.push(ClosingCase.SocialFundCreation);
-  if (register === RegisterKind.SocialFund && movement === RegisterMovementKind.Disposal) cases.push(ClosingCase.SocialFundRelease);
-  if (inventory && movement === RegisterMovementKind.Disposal) cases.push(ClosingCase.InventoryShortage);
-  return [...cases, ClosingCase.Other];
-}
-export const closingCasesForObligation = (kind: ObligationKind): ClosingCase[] => kind === ObligationKind.Receivable
-  ? [ClosingCase.Offset, ClosingCase.ReceivableWriteOff, ClosingCase.TaxWriteOff, ClosingCase.Other]
-  : [ClosingCase.Offset, ClosingCase.Other];
-export const journalClosingCases: ClosingCase[] = [ClosingCase.SubsidyUsed, ClosingCase.ErrorCorrection, ClosingCase.Other];
 
 export type Period = {
   id: string;
@@ -92,7 +70,6 @@ export type JournalEntry = {
   obligation_id: string;
   source: SourceRecord | null;
   created_at: string;
-  closing_case: ClosingCase | 0;
   closes_entry_id: string;
 };
 
@@ -142,7 +119,6 @@ export type RegisterMovement = {
   reason: string;
   journal_entry_id: string;
   source: SourceRecord | null;
-  closing_case: ClosingCase | 0;
 };
 
 export type StatementLine = {
@@ -323,7 +299,7 @@ export const parseAllocation = (value: unknown): Allocation => parse(value, vali
 const validateSourceRecord = object({ table_id: id, record_id: id, revision: id });
 export const parseSourceRecord = (value: unknown): SourceRecord => parse(value, validateSourceRecord);
 
-const validateJournalEntry = object({ id: id, period_id: id, booked_on: date, document_number: text, description: text, kind: enumeration(EntryKind), cash_account_id: optionalId, amount: decimal, amount_eur: euros, exchange_rate: decimal, exchange_rate_evidence: text, allocations: array(validateAllocation), transfer_reference: text, reverses_entry_id: optionalId, obligation_id: optionalId, source: nullable(validateSourceRecord), created_at: timestamp, closing_case: enumeration({ Unspecified: 0, ...ClosingCase }), closes_entry_id: optionalId });
+const validateJournalEntry = object({ id: id, period_id: id, booked_on: date, document_number: text, description: text, kind: enumeration(EntryKind), cash_account_id: optionalId, amount: decimal, amount_eur: euros, exchange_rate: decimal, exchange_rate_evidence: text, allocations: array(validateAllocation), transfer_reference: text, reverses_entry_id: optionalId, obligation_id: optionalId, source: nullable(validateSourceRecord), created_at: timestamp, closes_entry_id: optionalId });
 export const parseJournalEntry = (value: unknown): JournalEntry => parse(value, validateJournalEntry);
 
 const validateObligation = object({ id: id, revision: id, kind: enumeration(ObligationKind), document_number: text, counterparty: text, issued_on: date, due_on: date, description: text, currency: text, amount: decimal, amount_eur: euros, outstanding: decimal, outstanding_eur: euros, allocations: array(validateAllocation), source: nullable(validateSourceRecord), exchange_rate: decimal, exchange_rate_evidence: text, classification: enumeration(ObligationClass), statement_item: enumeration({ Unspecified: 0, ...StatementItem }), opening_period_id: optionalId });
@@ -332,7 +308,7 @@ export const parseObligation = (value: unknown): Obligation => parse(value, vali
 const validateRegisterItem = object({ id: id, kind: enumeration(RegisterKind), name: text, reference: text, description: text, quantity_unit: text, quantity: decimal, value_eur: euros });
 export const parseRegisterItem = (value: unknown): RegisterItem => parse(value, validateRegisterItem);
 
-const validateRegisterMovement = object({ id: id, item_id: id, period_id: id, effective_on: date, kind: enumeration(RegisterMovementKind), quantity_change: decimal, value_change_eur: euros, document_number: text, reason: text, journal_entry_id: optionalId, source: nullable(validateSourceRecord), closing_case: enumeration({ Unspecified: 0, ...ClosingCase }) });
+const validateRegisterMovement = object({ id: id, item_id: id, period_id: id, effective_on: date, kind: enumeration(RegisterMovementKind), quantity_change: decimal, value_change_eur: euros, document_number: text, reason: text, journal_entry_id: optionalId, source: nullable(validateSourceRecord) });
 export const parseRegisterMovement = (value: unknown): RegisterMovement => parse(value, validateRegisterMovement);
 
 const validateStatementLine = object({ item: enumeration(StatementItem), amount_eur: euros, previous_amount_eur: optionalEuros, form_row: rowNumber });
@@ -363,7 +339,7 @@ export const parseWorkspace = (value: unknown): Workspace => parse(value, valida
 
 export const WorkflowOperation = { PostEntry: 1, SaveObligation: 2, SettleObligation: 3, PostRegisterMovement: 4, ReverseEntry: 5 } as const;
 export type WorkflowOperation = typeof WorkflowOperation[keyof typeof WorkflowOperation];
-export const WorkflowField = { Period: 1, Date: 2, Document: 3, Description: 4, Kind: 5, CashAccount: 6, Amount: 7, AmountEur: 8, ExchangeRate: 9, RateEvidence: 10, TransferReference: 11, Obligation: 12, Revision: 13, SettledAmount: 14, Counterparty: 15, DueDate: 16, Currency: 17, Classification: 18, StatementItem: 19, OpeningPeriod: 20, RegisterItem: 21, Quantity: 22, OriginalEntry: 23, ClosingCase: 24 } as const;
+export const WorkflowField = { Period: 1, Date: 2, Document: 3, Description: 4, Kind: 5, CashAccount: 6, Amount: 7, AmountEur: 8, ExchangeRate: 9, RateEvidence: 10, TransferReference: 11, Obligation: 12, Revision: 13, SettledAmount: 14, Counterparty: 15, DueDate: 16, Currency: 17, Classification: 18, StatementItem: 19, OpeningPeriod: 20, RegisterItem: 21, Quantity: 22, OriginalEntry: 23 } as const;
 export type WorkflowField = typeof WorkflowField[keyof typeof WorkflowField];
 export type WorkflowValue = { column_id: string; constant: string };
 export type WorkflowMapping = { field: WorkflowField; value: WorkflowValue | null };

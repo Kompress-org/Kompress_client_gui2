@@ -10,7 +10,7 @@ const entry: SingleEntry.JournalEntry = {
   kind: singleEntry.EntryKind.Receipt, cash_account_id: "2", amount: "100.01", amount_eur: "100.01",
   exchange_rate: "1", exchange_rate_evidence: "", allocations: [{ category: singleEntry.TaxCategory.ProductsAndServices, amount_eur: "100.01" }],
   transfer_reference: "", reverses_entry_id: "", obligation_id: "", source: null, created_at: "2026-10-01T12:00:00Z",
-  closing_case: 0, closes_entry_id: "",
+  closes_entry_id: "",
 };
 
 test("single-entry contracts preserve exact identifiers, decimals and document references", () => {
@@ -114,15 +114,10 @@ test("every single-entry RPC has a typed Tauri command and a client API call", (
   }
 });
 
-test("closing operations keep their legal case and the settlement they close", () => {
-  const closing = { ...entry, kind: singleEntry.EntryKind.ClosingAdjustment, cash_account_id: "", amount: "0", amount_eur: "0", booked_on: "2026-12-31",
-    closing_case: singleEntry.ClosingCase.Offset, closes_entry_id: "41" };
+test("closing operations keep the settlement they close", () => {
+  const closing = { ...entry, kind: singleEntry.EntryKind.ClosingAdjustment, cash_account_id: "", amount: "0", amount_eur: "0", booked_on: "2026-12-31", closes_entry_id: "41" };
   assert.deepEqual(singleEntry.parseJournalEntry(closing), closing);
-  assert.throws(() => singleEntry.parseJournalEntry({ ...closing, closing_case: 99 }));
   assert.throws(() => singleEntry.parseJournalEntry({ ...closing, closes_entry_id: 41 }));
-  assert.deepEqual(singleEntry.closingCasesForObligation(singleEntry.ObligationKind.Payable), [singleEntry.ClosingCase.Offset, singleEntry.ClosingCase.Other]);
-  assert.ok(singleEntry.closingCasesForRegister(singleEntry.RegisterKind.TangibleAsset, singleEntry.RegisterMovementKind.Depreciation).includes(singleEntry.ClosingCase.FundedAssetDepreciation));
-  assert.deepEqual(singleEntry.closingCasesForRegister(singleEntry.RegisterKind.InventoryGoods, singleEntry.RegisterMovementKind.Acquisition), [singleEntry.ClosingCase.Other]);
 });
 
 test("book summaries, checklists and counts keep exact amounts", () => {

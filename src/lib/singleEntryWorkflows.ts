@@ -1,11 +1,11 @@
-import { ClosingCase, EntryKind, ObligationClass, ObligationKind, RegisterMovementKind, StatementItem, WorkflowField as F, WorkflowOperation as O, type TableWorkflow, type WorkflowField, type WorkflowOperation } from "./singleEntryAccounting";
+import { EntryKind, ObligationClass, ObligationKind, RegisterMovementKind, StatementItem, WorkflowField as F, WorkflowOperation as O, type TableWorkflow, type WorkflowField, type WorkflowOperation } from "./singleEntryAccounting";
 
-const entry = [F.Period, F.Date, F.Document, F.Description, F.Kind, F.CashAccount, F.Amount, F.AmountEur, F.ExchangeRate, F.RateEvidence, F.TransferReference, F.ClosingCase];
+const entry = [F.Period, F.Date, F.Document, F.Description, F.Kind, F.CashAccount, F.Amount, F.AmountEur, F.ExchangeRate, F.RateEvidence, F.TransferReference];
 export const workflowFields: Record<WorkflowOperation, WorkflowField[]> = {
   [O.PostEntry]: entry,
   [O.SaveObligation]: [F.Date, F.DueDate, F.Document, F.Description, F.Kind, F.Counterparty, F.Currency, F.Amount, F.AmountEur, F.ExchangeRate, F.RateEvidence, F.Classification, F.StatementItem, F.OpeningPeriod],
   [O.SettleObligation]: [...entry, F.Obligation, F.Revision, F.SettledAmount],
-  [O.PostRegisterMovement]: [F.Period, F.Date, F.Document, F.Description, F.Kind, F.RegisterItem, F.Quantity, F.AmountEur, F.ClosingCase],
+  [O.PostRegisterMovement]: [F.Period, F.Date, F.Document, F.Description, F.Kind, F.RegisterItem, F.Quantity, F.AmountEur],
   [O.ReverseEntry]: [F.Date, F.Document, F.Description, F.OriginalEntry],
 };
 export const requiredWorkflowFields: Record<WorkflowOperation, WorkflowField[]> = {
@@ -18,7 +18,6 @@ export const requiredWorkflowFields: Record<WorkflowOperation, WorkflowField[]> 
 export function workflowChoices(operation: WorkflowOperation, field: WorkflowField): { choices: Record<string, number>; prefix: string } | null {
   if (field === F.Classification) return { choices: ObligationClass, prefix: "single-entry-obligation-class" };
   if (field === F.StatementItem) return { choices: { Receivables: StatementItem.Receivables, FinancialAssets: StatementItem.FinancialAssets, OtherShortTermFinancialAssets: StatementItem.OtherShortTermFinancialAssets, Payables: StatementItem.Payables, Loans: StatementItem.Loans }, prefix: "single-entry-statement" };
-  if (field === F.ClosingCase) return { choices: ClosingCase, prefix: "single-entry-closing-case" };
   if (field !== F.Kind) return null;
   if (operation === O.SaveObligation) return { choices: ObligationKind, prefix: "single-entry-obligation-kind" };
   if (operation === O.PostRegisterMovement) return { choices: RegisterMovementKind, prefix: "single-entry-movement-kind" };
