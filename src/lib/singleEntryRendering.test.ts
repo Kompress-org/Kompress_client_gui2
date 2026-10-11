@@ -15,7 +15,7 @@ const { SingleEntryComparativesEditor } = loadSource("components/accounting/Sing
 const { configureDateOrder } = loadSource("lib/temporal.ts") as typeof import("./temporal");
 const period: Period = { id: "1", starts_on: "2026-01-01", ends_on: "2026-12-31", state: 1, closed_at: "" };
 const obligation: Obligation = { id: "2", revision: "3", kind: 1, classification: 2, document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", amount: "100", amount_eur: "90", outstanding: "100", outstanding_eur: "90", exchange_rate: "0.9", exchange_rate_evidence: "Opening valuation", allocations: [], source: null, statement_item: 15, opening_period_id: "1" };
-const workspace: Workspace = { comparatives: null, settings: { revision: "", allow_reopening: false }, periods: [period], cash_accounts: [], entries: [], obligations: [obligation], register_items: [], register_movements: [] };
+const workspace: Workspace = { comparatives: null, settings: { revision: "", allow_reopening: false }, periods: [period], cash_accounts: [], entries: [], obligations: [obligation], register_items: [], register_movements: [], inventory_counts: [] };
 const base = { profile: "books", period, workspace, busy: false, onSave: async () => {}, onCancel() {} };
 
 test("opening obligation form shows the original date using the configured order and selected reporting class", () => {

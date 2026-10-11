@@ -11,6 +11,7 @@ import type { BookEditor } from "@/lib/singleEntryDrafts";
 import { SingleEntryEditor } from "@/components/modules/SingleEntryEditor";
 import { SingleEntryOffsetEditor } from "./SingleEntryOffsetEditor";
 import { SingleEntryComparativesEditor } from "./SingleEntryComparativesEditor";
+import { SingleEntryCountEditor } from "./SingleEntryCountEditor";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
@@ -18,9 +19,9 @@ import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const empty: book.Workspace = { settings: null, comparatives: null, periods: [], cash_accounts: [], entries: [], obligations: [], register_items: [], register_movements: [] };
+const empty: book.Workspace = { settings: null, comparatives: null, periods: [], cash_accounts: [], entries: [], obligations: [], register_items: [], register_movements: [], inventory_counts: [] };
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
-type Section = "journal" | "obligations" | "accounts" | "registers" | "statements";
+type Section = "journal" | "obligations" | "accounts" | "registers" | "books" | "statements";
 function Grid({ headings, rows }: { headings: string[]; rows: { key: string; cells: ReactNode[] }[] }) {
   return <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{headings.map((heading, i) => <th className="border-b p-2" key={i}>{heading}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.key}>{row.cells.map((cell, i) => <td className="border-b p-2 align-top" key={i}>{cell}</td>)}</tr>)}</tbody></table></div>;
 }
@@ -36,6 +37,9 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   const [offset, setOffset] = useState(false);
   const [comparatives, setComparatives] = useState(false);
   const [statements, setStatements] = useState<book.Statements | null>(null);
+  const [summary, setSummary] = useState<book.BookSummary | null>(null);
+  const [checklist, setChecklist] = useState<book.ClosingChecklist | null>(null);
+  const [counting, setCounting] = useState(false);
   const [reopen, setReopen] = useState(false);
   const [reason, setReason] = useState("");
   const [tables, setTables] = useState<{ id: string; name: string }[]>([]);
@@ -51,12 +55,12 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   const may = (table: string, action: string) => permitsTable(auth.permissions, profile, `single_entry_${table}`, action);
   const canPost = may("journal", "insert");
   const canSettle = canPost && may("obligations", "update");
-  const changed = () => { setStatements(null); setRevision(value => value + 1); };
+  const changed = () => { setStatements(null); setSummary(null); setChecklist(null); setRevision(value => value + 1); };
   useEffect(() => { alive.current = true; return () => { alive.current = false; sequence.current++; }; }, []);
   useEffect(() => registerUnsavedDiscardHandler(() => { setReopen(false); setReason(""); }), []);
   useEffect(() => {
     const request = ++sequence.current;
-    setLoading(true); setError(""); setStatements(null);
+    setLoading(true); setError(""); setStatements(null); setSummary(null); setChecklist(null);
     void Promise.all([api.singleEntryGetWorkspace({ profile_name: profile, period_id: periodId }), api.getTableCatalog(profile)]).then(([workspace, catalog]) => {
       if (request !== sequence.current) return;
       setWorkspace(workspace);
@@ -72,20 +76,21 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
       await operation();
       if (!alive.current) return;
       if (editor?.kind === "period") setPeriodId("");
-      setEditor(null); setOffset(false); setComparatives(false); setReopen(false); setReason(""); changed();
+      setEditor(null); setOffset(false); setComparatives(false); setCounting(false); setReopen(false); setReason(""); changed();
     } catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { saving.current = false; if (alive.current) setBusy(false); }
   }
   async function edit(value: BookEditor) {
     if (!await confirmDiscardUnsavedChanges()) return;
-    setOffset(false); setComparatives(false); setReopen(false); setEditor(value); setError("");
+    setOffset(false); setComparatives(false); setCounting(false); setReopen(false); setEditor(value); setError("");
   }
   async function preview() {
     if (!period || saving.current || !await confirmDiscardUnsavedChanges()) return;
     saving.current = true; setBusy(true); setError("");
     try {
-      const result = await api.singleEntryGetStatements({ profile_name: profile, period_id: period.id });
-      if (alive.current) { setStatements(result); setSection("statements"); }
+      const request = { profile_name: profile, period_id: period.id };
+      const [result, books, checks] = await Promise.all([api.singleEntryGetStatements(request), api.singleEntryGetBookSummary(request), api.singleEntryGetClosingChecklist(request)]);
+      if (alive.current) { setStatements(result); setSummary(books); setChecklist(checks); setSection(section === "books" ? "books" : "statements"); }
     } catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { saving.current = false; if (alive.current) setBusy(false); }
   }
@@ -100,6 +105,12 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
     }}>{table.name} / {value.record_id} · {t("single-entry-revision")} {value.revision}</Button>;
   }
   const actions = (children: ReactNode) => <div className="flex flex-wrap gap-2">{children}</div>;
+  const blocked = checklist?.checks.some(check => check.blocking && !check.passed) ?? false;
+  const latestCount = workspace.inventory_counts.at(-1);
+  const bookGrid = (lines: book.BookLine[]) => <Grid headings={[t("single-entry-book-item"), t("single-entry-book-opening"), t("single-entry-book-increases"), t("single-entry-book-decreases"), t("single-entry-book-closing"), t("single-entry-quantity")]}
+    rows={lines.map(line => ({ key: `${line.book}-${line.item_id}`, cells: [<>{line.label}<div className="text-muted-foreground">{line.counterparty || (line.statement_item ? t(`single-entry-statement-${line.statement_item}`) : "")}</div></>,
+      ...([["opening", "opening_eur"], ["increases", "increases_eur"], ["decreases", "decreases_eur"], ["closing", "closing_eur"]] as const).map(([amount, eur]) => line.currency === "EUR" ? line[eur] : <>{line[amount]} {line.currency}<div>{line[eur]} EUR</div></>),
+      line.opening_quantity ? `${line.opening_quantity} → ${line.closing_quantity} ${line.quantity_unit}` : "—"] }))} />;
   const statementGrid = (lines: book.StatementLine[]) => <Grid headings={[t("single-entry-statement-line"), t("single-entry-eur"), t("single-entry-previous-eur")]} rows={lines.map(line => ({ key: String(line.item), cells: [t(`single-entry-statement-${line.item}`), line.amount_eur, line.previous_amount_eur || "—"] }))} />;
   return <PageLayout>
     <PageHeader title={t("single-entry-title")} description={t("single-entry-workspace-help")} />
@@ -124,13 +135,14 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
       {!period && <p>{t("single-entry-no-period")}</p>}
       {editor && <SingleEntryEditor key={JSON.stringify(editor)} editor={editor} profile={profile} period={period} workspace={workspace} busy={busy} onSave={save} onCancel={() => setEditor(null)} />}
       {offset && period && <SingleEntryOffsetEditor profile={profile} period={period} obligations={workspace.obligations} busy={busy} onSave={save} onCancel={() => setOffset(false)} />}
+      {counting && period && <SingleEntryCountEditor profile={profile} period={period} items={workspace.register_items} busy={busy} onSave={save} onCancel={() => setCounting(false)} />}
       {comparatives && period && <SingleEntryComparativesEditor key={period.id} profile={profile} profiles={profiles} period={period} current={workspace.comparatives} busy={busy} onSave={save} onCancel={() => setComparatives(false)} />}
       <fieldset disabled={busy} className="space-y-4">
-        <nav className="flex flex-wrap gap-2" aria-label={t("single-entry-title")}>{(["journal", "obligations", "accounts", "registers", "statements"] as const).map(value => <Button key={value} variant={section === value ? "default" : "outline"} onClick={() => setSection(value)}>{t(`single-entry-section-${value}`)}</Button>)}</nav>
+        <nav className="flex flex-wrap gap-2" aria-label={t("single-entry-title")}>{(["journal", "obligations", "accounts", "registers", "books", "statements"] as const).map(value => <Button key={value} variant={section === value ? "default" : "outline"} onClick={() => setSection(value)}>{t(`single-entry-section-${value}`)}</Button>)}</nav>
         {section === "journal" && <>
           {open && canPost && <Button onClick={() => void edit({ kind: "entry" })}>{t("single-entry-editor-entry")}</Button>}
-          <Grid headings={[t("single-entry-date"), t("single-entry-document"), t("single-entry-kind"), t("single-entry-amount"), t("single-entry-eur"), t("single-entry-classification"), t("single-entry-source"), t("single-entry-actions")]} rows={workspace.entries.map(entry => ({ key: entry.id, cells: [formatTemporal(entry.booked_on), <>{entry.document_number}<div>{entry.description}</div></>, t(`single-entry-entry-kind-${entry.kind}`), `${entry.amount} ${workspace.cash_accounts.find(account => account.id === entry.cash_account_id)?.currency ?? ""}`, entry.amount_eur,
-            entry.allocations.map(value => <div key={value.category}>{t(`single-entry-tax-${value.category}`)}: {value.amount_eur}</div>), source(entry.source), open && canPost && entry.kind !== book.EntryKind.Reversal && !workspace.entries.some(value => value.reverses_entry_id === entry.id) ? <Button variant="outline" onClick={() => void edit({ kind: "reverse", entry })}>{t("single-entry-editor-reverse")}</Button> : null] }))} />
+          <Grid headings={[t("single-entry-date"), t("single-entry-document"), t("single-entry-kind"), t("single-entry-amount"), t("single-entry-eur"), t("single-entry-classification"), t("single-entry-source"), t("single-entry-actions")]} rows={workspace.entries.map(entry => ({ key: entry.id, cells: [formatTemporal(entry.booked_on), <>{entry.document_number}<div>{entry.description}</div></>, <>{t(`single-entry-entry-kind-${entry.kind}`)}{entry.closing_case !== 0 && <div className="text-muted-foreground">{t(`single-entry-closing-case-${entry.closing_case}`)}</div>}</>, `${entry.amount} ${workspace.cash_accounts.find(account => account.id === entry.cash_account_id)?.currency ?? ""}`, entry.amount_eur,
+            entry.allocations.map(value => <div key={value.category}>{t(`single-entry-tax-${value.category}`)}: {value.amount_eur}</div>), source(entry.source), open && canPost && entry.kind !== book.EntryKind.Reversal && !entry.closes_entry_id && !workspace.entries.some(value => value.reverses_entry_id === entry.id) ? <Button variant="outline" onClick={() => void edit({ kind: "reverse", entry })}>{t("single-entry-editor-reverse")}</Button> : null] }))} />
         </>}
         {section === "obligations" && <>
           {actions(<>{open && may("obligations", "insert") && <Button onClick={() => void edit({ kind: "obligation" })}>{t("single-entry-editor-obligation")}</Button>}{open && canSettle && <Button variant="outline" onClick={() => { void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) { setEditor(null); setComparatives(false); setOffset(true); } }); }}>{t("single-entry-offset")}</Button>}</>)}
@@ -145,12 +157,30 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
           <Grid headings={[t("single-entry-name"), t("single-entry-kind"), t("single-entry-amount"), t("single-entry-eur"), t("single-entry-actions")]} rows={workspace.cash_accounts.map(account => ({ key: account.id, cells: [account.name, t(`single-entry-account-kind-${account.kind}`), `${account.balance} ${account.currency}`, account.balance_eur, may("cash_accounts", "update") && <Button variant="outline" onClick={() => void edit({ kind: "account", account })}>{t("single-entry-edit")}</Button>] }))} />
         </>}
         {section === "registers" && <>
-          {may("register_items", "insert") && <Button onClick={() => void edit({ kind: "register" })}>{t("single-entry-editor-register")}</Button>}
+          {actions(<>{may("register_items", "insert") && <Button onClick={() => void edit({ kind: "register" })}>{t("single-entry-editor-register")}</Button>}
+            {open && may("inventory_counts", "insert") && workspace.register_items.length > 0 && <Button variant="outline" onClick={() => {
+              void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) { setEditor(null); setOffset(false); setComparatives(false); setCounting(true); } });
+            }}>{t("single-entry-count")}</Button>}</>)}
           <Grid headings={[t("single-entry-name"), t("single-entry-kind"), t("single-entry-quantity"), t("single-entry-eur"), t("single-entry-actions")]} rows={workspace.register_items.map(item => ({ key: item.id, cells: [item.name, t(`single-entry-register-kind-${item.kind}`), `${item.quantity} ${item.quantity_unit}`, item.value_eur, actions(<>
             {open && may("register_movements", "insert") && <Button variant="outline" onClick={() => void edit({ kind: "movement", item })}>{t("single-entry-editor-movement")}</Button>}
             {may("register_items", "update") && <Button variant="outline" onClick={() => void edit({ kind: "register", item })}>{t("single-entry-edit")}</Button>}
           </>)] }))} />
-          <Grid headings={[t("single-entry-date"), t("single-entry-document"), t("single-entry-kind"), t("single-entry-quantity-change"), t("single-entry-value-change"), t("single-entry-source")]} rows={workspace.register_movements.map(movement => ({ key: movement.id, cells: [formatTemporal(movement.effective_on), <>{movement.document_number}<div>{movement.reason}</div></>, t(`single-entry-movement-kind-${movement.kind}`), movement.quantity_change, movement.value_change_eur, source(movement.source)] }))} />
+          <Grid headings={[t("single-entry-date"), t("single-entry-document"), t("single-entry-kind"), t("single-entry-quantity-change"), t("single-entry-value-change"), t("single-entry-source")]} rows={workspace.register_movements.map(movement => ({ key: movement.id, cells: [formatTemporal(movement.effective_on), <>{movement.document_number}<div>{movement.reason}</div></>, <>{t(`single-entry-movement-kind-${movement.kind}`)}{movement.closing_case !== 0 && <div className="text-muted-foreground">{t(`single-entry-closing-case-${movement.closing_case}`)}</div>}</>, movement.quantity_change, movement.value_change_eur, source(movement.source)] }))} />
+          {latestCount && <>
+            <h2 className="font-semibold">{t("single-entry-count-latest")} · {latestCount.document_number} · {formatTemporal(latestCount.counted_on)} · {latestCount.responsible}</h2>
+            <Grid headings={[t("single-entry-name"), t("single-entry-count-book"), t("single-entry-count-counted")]} rows={latestCount.lines.map(line => {
+              const item = workspace.register_items.find(value => value.id === line.item_id);
+              return { key: line.item_id, cells: [item ? `${item.reference} ${item.name}` : line.item_id, `${line.book_quantity} ${item?.quantity_unit ?? ""} · ${line.book_value_eur}`, `${line.counted_quantity} ${item?.quantity_unit ?? ""} · ${line.counted_value_eur}`] };
+            })} />
+          </>}
+        </>}
+        {section === "books" && <>
+          <p className="text-sm text-muted-foreground">{t("single-entry-books-help")}</p>
+          {!summary && <p>{t("single-entry-preview-help")}</p>}
+          {summary && ([book.BookKind.CashAccount, book.BookKind.Transit, book.BookKind.Receivable, book.BookKind.Payable, book.BookKind.Register] as const).map(kind => {
+            const lines = summary.lines.filter(line => line.book === kind);
+            return lines.length > 0 && <div key={kind} className="space-y-2"><h2 className="font-semibold">{t(`single-entry-book-kind-${kind}`)}</h2>{bookGrid(lines)}</div>;
+          })}
         </>}
         {section === "statements" && <>
           {open && period?.id === workspace.periods[0]?.id && may("periods", "update") && <Button variant="outline" onClick={() => {
@@ -162,7 +192,14 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
             <p>{t(statements.final ? "single-entry-statement-final" : "single-entry-statement-preview")} · {formatTemporal(statements.generated_at)}</p>
             <h2 className="font-semibold">{t("single-entry-income-expenses")}</h2>{statementGrid(statements.income_and_expenses)}
             <h2 className="font-semibold">{t("single-entry-assets-liabilities")}</h2>{statementGrid(statements.assets_and_liabilities)}
-            {period && may("periods", "update") && (!statements.final || workspace.settings?.allow_reopening) && <Button onClick={() => {
+            {checklist && !statements.final && <>
+              <h2 className="font-semibold">{t("single-entry-checklist")}</h2>
+              <ul className="space-y-1 text-sm">{checklist.checks.map(check => <li key={check.kind}>
+                {check.passed ? "✓" : check.blocking ? "✗" : "!"} {t(`single-entry-check-${check.kind}`)}{!check.passed && !check.blocking && ` (${t("single-entry-check-warning")})`}
+                {check.items.length > 0 && <div className="text-muted-foreground">{check.items.join(", ")}</div>}
+              </li>)}</ul>
+            </>}
+            {period && may("periods", "update") && (!statements.final || workspace.settings?.allow_reopening) && <Button disabled={!statements.final && blocked} onClick={() => {
               void (async () => {
                 if (!await confirmDiscardUnsavedChanges()) return;
                 if (statements.final) { setReopen(true); return; }

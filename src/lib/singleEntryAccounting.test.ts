@@ -10,6 +10,7 @@ const entry: SingleEntry.JournalEntry = {
   kind: singleEntry.EntryKind.Receipt, cash_account_id: "2", amount: "100.01", amount_eur: "100.01",
   exchange_rate: "1", exchange_rate_evidence: "", allocations: [{ category: singleEntry.TaxCategory.ProductsAndServices, amount_eur: "100.01" }],
   transfer_reference: "", reverses_entry_id: "", obligation_id: "", source: null, created_at: "2026-10-01T12:00:00Z",
+  closing_case: 0, closes_entry_id: "",
 };
 
 test("single-entry contracts preserve exact identifiers, decimals and document references", () => {
@@ -113,6 +114,32 @@ test("every single-entry RPC has a typed Tauri command and a client API call", (
   }
 });
 
+test("closing operations keep their legal case and the settlement they close", () => {
+  const closing = { ...entry, kind: singleEntry.EntryKind.ClosingAdjustment, cash_account_id: "", amount: "0", amount_eur: "0", booked_on: "2026-12-31",
+    closing_case: singleEntry.ClosingCase.Offset, closes_entry_id: "41" };
+  assert.deepEqual(singleEntry.parseJournalEntry(closing), closing);
+  assert.throws(() => singleEntry.parseJournalEntry({ ...closing, closing_case: 99 }));
+  assert.throws(() => singleEntry.parseJournalEntry({ ...closing, closes_entry_id: 41 }));
+  assert.deepEqual(singleEntry.closingCasesForObligation(singleEntry.ObligationKind.Payable), [singleEntry.ClosingCase.Offset, singleEntry.ClosingCase.Other]);
+  assert.ok(singleEntry.closingCasesForRegister(singleEntry.RegisterKind.TangibleAsset, singleEntry.RegisterMovementKind.Depreciation).includes(singleEntry.ClosingCase.FundedAssetDepreciation));
+  assert.deepEqual(singleEntry.closingCasesForRegister(singleEntry.RegisterKind.InventoryGoods, singleEntry.RegisterMovementKind.Acquisition), [singleEntry.ClosingCase.Other]);
+});
+
+test("book summaries, checklists and counts keep exact amounts", () => {
+  const line = { book: singleEntry.BookKind.Register, item_id: "7", label: "STOCK Goods", currency: "EUR", opening: "50", increases: "5", decreases: "10", closing: "45",
+    opening_eur: "50", increases_eur: "5", decreases_eur: "10", closing_eur: "45", quantity_unit: "pcs", opening_quantity: "10", closing_quantity: "9",
+    register_kind: singleEntry.RegisterKind.InventoryGoods, obligation_class: 0, counterparty: "", statement_item: singleEntry.StatementItem.InventoryGoods };
+  assert.deepEqual(singleEntry.parseBookSummary({ period: null, lines: [line] }).lines[0], line);
+  assert.deepEqual(singleEntry.parseBookSummary({ period: null, lines: [{ ...line, book: singleEntry.BookKind.CashAccount, opening_quantity: "", closing_quantity: "" }] }).lines[0].opening_quantity, "");
+  assert.throws(() => singleEntry.parseBookSummary({ period: null, lines: [{ ...line, closing_eur: 45 }] }));
+  const checklist = { checks: [{ kind: singleEntry.ClosingCheckKind.InventoryAgrees, blocking: true, passed: false, items: ["STOCK Goods"] }] };
+  assert.deepEqual(singleEntry.parseClosingChecklist(checklist), checklist);
+  assert.throws(() => singleEntry.parseClosingChecklist({ checks: [{ ...checklist.checks[0], kind: 0 }] }));
+  const count = { id: "3", period_id: "1", counted_on: "2026-12-31", document_number: "INV-1", responsible: "Store keeper", note: "", created_at: "2026-12-31T10:00:00Z",
+    lines: [{ item_id: "7", book_quantity: "9", book_value_eur: "45", counted_quantity: "8", counted_value_eur: "40" }] };
+  assert.deepEqual(singleEntry.parseInventoryCount(count), count);
+  assert.throws(() => singleEntry.parseInventoryCount({ ...count, lines: [{ ...count.lines[0], counted_value_eur: "40.001" }] }));
+});
 
 test("noncash settlement responses retain zero cash and explicit tax effects", () => {
   const value = { ...entry, kind: singleEntry.EntryKind.NoncashSettlement, cash_account_id: "", amount: "0", amount_eur: "0", obligation_id: "9007199254740993" };
