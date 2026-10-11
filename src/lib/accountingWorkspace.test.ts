@@ -64,7 +64,7 @@ test("readiness never rounds a small nonzero difference to zero", () => {
 });
 
 test("accounting record tabs keep different target periods separate from ordinary Records", () => {
-  const context = { kind: "assignments" as const, returnProfile: "2027", periodId: "20", view: "opening" as const };
+  const context = { kind: "catalog" as const, returnProfile: "2027", periodId: "20", view: "opening" as const };
   assert.notEqual(accountingRecordScope(context), accountingRecordScope());
   assert.notEqual(accountingRecordScope(context), accountingRecordScope({ ...context, periodId: "21" }));
   assert.equal(accountingRecordScope(context), accountingRecordScope({ ...context, view: "periods" }));

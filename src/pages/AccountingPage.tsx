@@ -16,7 +16,7 @@ import { FinancialReports } from "@/components/accounting/FinancialReports";
 import { OpeningBalanceReview } from "@/components/accounting/OpeningBalanceReview";
 import { revaluationEntries, type Revaluation } from "@/lib/forms/revaluation";
 import { translateError, useTranslation } from "@/i18n";
-import { canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type CarryForward, type JournalSummary, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance } from "@/lib/accounting";
+import { CARRY_FORWARD_TABLES, canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type CarryForward, type JournalSummary, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance } from "@/lib/accounting";
 import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingTables, accountingView, periodLabel, profilePeriod, type AccountingRecordContext, type AccountingSourceRecord, type AccountingTable, type AccountingView } from "@/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/lib/accountingNavigation";
 import { canManageAccounting, canReadJournal, canReadSingleEntry, permitsTable } from "@/lib/authz";
@@ -330,8 +330,9 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
         <TabsContent value="opening" className="space-y-3">
           {!selectedPeriod ? <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /> : reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
             {data.openingError && <ErrorAlert>{data.openingError}</ErrorAlert>}{data.balancesError && <ErrorAlert>{data.balancesError}</ErrorAlert>}{data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}
-            <OpeningBalanceReview period={selectedPeriod} previous={data.previous} opening={data.opening} balances={data.book} canOpenAssignments={!!catalog}
-              onAssignments={(sourceAccount) => { if (catalog) openRecords(catalog.name, { kind: "assignments", returnProfile: profile, periodId: selectedPeriodId, view: "opening", sourceAccount }); }} />
+            <OpeningBalanceReview period={selectedPeriod} previous={data.previous} opening={data.opening} balances={data.book}
+              canEdit={CARRY_FORWARD_TABLES.every((table) => permitsTable(auth.permissions, profile, table, "read"))}
+              onEdit={(table) => openRecords(table, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "opening" })} />
           </>}
         </TabsContent>
         <TabsContent value="periods" className="space-y-4">

@@ -144,8 +144,6 @@ pub fn run() {
       commands::accounting::finalize_financial_reports,
       commands::accounting::get_financial_report,
       commands::accounting::list_financial_reports,
-      commands::accounting::save_carry_forward_rule,
-      commands::accounting::delete_carry_forward_rule,
       commands::accounting::list_carry_forward,
       commands::import_workflow::read_import_csv,
       commands::import_workflow::inspect_import_csv,

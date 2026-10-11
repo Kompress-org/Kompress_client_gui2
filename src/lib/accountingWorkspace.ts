@@ -20,7 +20,6 @@ export type AccountingRecordContext = {
   closing?: boolean;
 } & (
   | { kind: "journal"; journalId: string; sources: AccountingSourceRecord[] }
-  | { kind: "assignments"; sourceAccount?: string }
   | { kind: "catalog" }
 );
 
