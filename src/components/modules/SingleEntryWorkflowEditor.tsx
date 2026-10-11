@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { TaxCategory, WorkflowField as F, WorkflowOperation as O, type Workspace, type TableWorkflow, type WorkflowAllocation, type WorkflowValue } from "@/lib/singleEntryAccounting";
-import { changeWorkflowOperation, newWorkflow, requiredWorkflowFields, workflowChoices, workflowFields } from "@/lib/singleEntryWorkflows";
+import { LineTarget, TaxCategory, WorkflowField as F, WorkflowOperation as O, type Workspace, type TableWorkflow, type WorkflowLine, type WorkflowValue } from "@/lib/singleEntryAccounting";
+import { changeWorkflowOperation, newWorkflow, newWorkflowLine, requiredWorkflowFields, workflowChoices, workflowFields } from "@/lib/singleEntryWorkflows";
 
 type Column = { column_id: string; name: string; field_type: string };
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
@@ -27,7 +27,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
     void api.singleEntryGetWorkspace({ profile_name: profile, period_id: "" }).then(value => { if (alive.current) setBooks(value); }).catch(() => {});
     void api.singleEntryGetTableWorkflow({ profile_name: profile, table_id: tableId }).then(value => {
       if (!alive.current) return;
-      const initial = value.operation ? value : newWorkflow(tableId, O.PostEntry);
+      const initial = value.operation ? value : newWorkflow(tableId, O.Post);
       setSaved(initial); setDraft(initial);
     }).catch(cause => { if (alive.current) setError(translateError(cause)); });
     return () => { alive.current = false; };
@@ -37,13 +37,20 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
   const columnOptions = (boolean = false) => columns.filter(column => !boolean || column.field_type.toLowerCase() === "boolean").map(column => <option key={column.column_id} value={column.column_id}>{column.name}</option>);
   if (!draft || !draft.operation) return <div>{error ? <ErrorAlert>{error}</ErrorAlert> : t("single-entry-loading")}</div>;
   const operation = draft.operation;
-  function valueEditor(value: WorkflowValue | null, onChange: (value: WorkflowValue) => void, field?: F) {
-    const choices = field ? workflowChoices(operation, field) : null;
-    const references = field === F.Period || field === F.OpeningPeriod ? books?.periods.map(value => ({ id: value.id, label: `${formatTemporal(value.starts_on)} – ${formatTemporal(value.ends_on)}` }))
-      : field === F.CashAccount ? books?.cash_accounts.map(value => ({ id: value.id, label: `${value.name} · ${value.currency}` }))
-      : field === F.Obligation ? books?.obligations.map(value => ({ id: value.id, label: `${value.document_number} · ${value.counterparty}` }))
-      : field === F.RegisterItem ? books?.register_items.map(value => ({ id: value.id, label: value.name }))
-      : field === F.OriginalEntry ? books?.entries.map(value => ({ id: value.id, label: `${value.document_number} · ${value.description}` })) : undefined;
+  const required = requiredWorkflowFields(operation, draft.lines.length > 0);
+  type Reference = { id: string; label: string };
+  function itemReferences(target: LineTarget): Reference[] | undefined {
+    switch (target) {
+      case LineTarget.CashAccount: return books?.cash_accounts.map(value => ({ id: value.id, label: `${value.name} · ${value.currency}` }));
+      case LineTarget.Obligation: return books?.obligations.map(value => ({ id: value.id, label: `${value.document_number} · ${value.counterparty}` }));
+      case LineTarget.RegisterItem: return books?.register_items.map(value => ({ id: value.id, label: `${value.reference} ${value.name}`.trim() }));
+      default: return undefined;
+    }
+  }
+  function valueEditor(value: WorkflowValue | null, onChange: (value: WorkflowValue) => void, field?: F, fieldReferences?: Reference[]) {
+    const choices = field ? workflowChoices(field) : null;
+    const references = fieldReferences ?? (field === F.Period ? books?.periods.map(value => ({ id: value.id, label: `${formatTemporal(value.starts_on)} – ${formatTemporal(value.ends_on)}` }))
+      : field === F.OriginalPosting ? books?.postings.map(value => ({ id: value.id, label: `${value.document_number} · ${value.description}` })) : undefined);
     const current = value ?? { column_id: "", constant: "" };
     return <div className="flex flex-wrap gap-2">
       <select className={selectClass} aria-label={t("single-entry-workflow-source")} value={current.column_id || "constant"} onChange={event => onChange({ column_id: event.target.value === "constant" ? "" : event.target.value, constant: "" })}>
@@ -54,7 +61,20 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
         <option value="">{t("single-entry-select")}</option>{Object.values(choices.choices).map(value => <option key={value} value={value}>{t(`${choices.prefix}-${value}`)}</option>)}
       </select> : references ? <select className={selectClass} required aria-label={t("single-entry-workflow-constant")} value={current.constant} onChange={event => onChange({ ...current, constant: event.target.value })}>
         <option value="">{t("single-entry-select")}</option>{current.constant && !references.some(value => value.id === current.constant) && <option value={current.constant}>{current.constant}</option>}{references.map(value => <option key={value.id} value={value.id}>{value.label}</option>)}
-      </select> : <Input required={field !== undefined && requiredWorkflowFields[operation].includes(field)} className="w-56" aria-label={t("single-entry-workflow-constant")} type={field === F.Date || field === F.DueDate ? "date" : "text"} value={current.constant} onChange={event => onChange({ ...current, constant: event.target.value })} />)}
+      </select> : <Input required={field !== undefined && required.includes(field)} className="w-56" aria-label={t("single-entry-workflow-constant")} type={field === F.Date || field === F.DueDate ? "date" : "text"} value={current.constant} onChange={event => onChange({ ...current, constant: event.target.value })} />)}
+    </div>;
+  }
+  const setLine = (index: number, patch: Partial<WorkflowLine>) => update({ lines: draft.lines.map((line, i) => i === index ? { ...line, ...patch } : line) });
+  function addLine() {
+    const lines = [...draft.lines, newWorkflowLine(operation, LineTarget.CashAccount)];
+    const missing = requiredWorkflowFields(operation, true).filter(field => !draft.fields.some(mapping => mapping.field === field));
+    update({ lines, fields: [...draft.fields, ...missing.map(field => ({ field, value: { column_id: "", constant: "" } }))] });
+  }
+  function optional(line: WorkflowLine, index: number, name: "amount_eur" | "amount" | "quantity", label: string) {
+    const value = line[name];
+    return <div className="flex flex-wrap items-center gap-2">
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!value} onChange={event => setLine(index, { [name]: event.target.checked ? { column_id: "", constant: "" } : null })} />{t(label)}</label>
+      {value && valueEditor(value, value => setLine(index, { [name]: value }))}
     </div>;
   }
   async function save() {
@@ -78,20 +98,32 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
       <label className="grid gap-1 text-sm">{t("single-entry-workflow-posting-flag")}<select required className={selectClass} value={draft.posting_column_id} onChange={event => update({ posting_column_id: event.target.value })}><option value="">{t("single-entry-select")}</option>{columnOptions(true)}</select></label>
       {workflowFields[operation].map(field => {
         const mapping = draft.fields.find(mapping => mapping.field === field);
-        const required = requiredWorkflowFields[operation].includes(field);
+        const mandatory = required.includes(field);
         return <div key={field} className="grid gap-2 border-t pt-3 md:grid-cols-2">
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={required} checked={!!mapping} onChange={event => update({ fields: event.target.checked ? [...draft.fields, { field, value: { column_id: "", constant: "" } }] : draft.fields.filter(mapping => mapping.field !== field) })} />{t(`single-entry-workflow-field-${field}`)}{required && " *"}</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={mandatory} checked={!!mapping} onChange={event => update({ fields: event.target.checked ? [...draft.fields, { field, value: { column_id: "", constant: "" } }] : draft.fields.filter(mapping => mapping.field !== field) })} />{t(`single-entry-workflow-field-${field}`)}{mandatory && " *"}</label>
           {mapping && valueEditor(mapping.value, value => update({ fields: draft.fields.map(mapping => mapping.field === field ? { ...mapping, value } : mapping) }), field)}
         </div>;
       })}
-      {operation !== O.ReverseEntry && <div className="space-y-3 border-t pt-3">
-        <h3 className="font-medium">{t("single-entry-classification")}</h3><p className="text-sm text-muted-foreground">{t("single-entry-workflow-allocation-help")}</p>
-        {draft.allocations.map((allocation, index) => <div key={index} className="flex flex-wrap items-center gap-2">
-          <select className={selectClass} aria-label={t("single-entry-tax-category")} value={allocation.category} onChange={event => update({ allocations: draft.allocations.map((value, i) => i === index ? { ...value, category: Number(event.target.value) as WorkflowAllocation["category"] } : value) })}>{Object.values(TaxCategory).map(value => <option key={value} value={value}>{t(`single-entry-tax-${value}`)}</option>)}</select>
-          {valueEditor(allocation.value, value => update({ allocations: draft.allocations.map((allocation, i) => i === index ? { ...allocation, value } : allocation) }))}
-          <Button variant="outline" type="button" onClick={() => update({ allocations: draft.allocations.filter((_, i) => i !== index) })}>{t("single-entry-remove")}</Button>
+      {operation !== O.Reverse && <div className="space-y-3 border-t pt-3">
+        <h3 className="font-medium">{t("single-entry-lines")}</h3><p className="text-sm text-muted-foreground">{t("single-entry-workflow-lines-help")}</p>
+        {draft.lines.map((line, index) => <div key={index} className="grid gap-2 rounded border p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <select className={selectClass} aria-label={t("single-entry-kind")} value={line.target} onChange={event => setLine(index, newWorkflowLine(operation, Number(event.target.value) as LineTarget))}>
+              {Object.values(LineTarget).map(value => <option key={value} value={value}>{t(`single-entry-line-target-${value}`)}</option>)}
+            </select>
+            {line.target === LineTarget.TaxCategory ? <select className={selectClass} aria-label={t("single-entry-tax-category")} value={line.category} onChange={event => setLine(index, { category: Number(event.target.value) as TaxCategory })}>
+              {Object.values(TaxCategory).map(value => <option key={value} value={value}>{t(`single-entry-tax-${value}`)}</option>)}
+            </select> : operation === O.SaveObligation && line.target === LineTarget.Obligation && !line.item
+              ? <Button variant="outline" type="button" onClick={() => setLine(index, { item: { column_id: "", constant: "" } })}>{t("single-entry-this-obligation")}</Button>
+              : valueEditor(line.item, item => setLine(index, { item }), undefined, itemReferences(line.target))}
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={line.negate} onChange={event => setLine(index, { negate: event.target.checked })} />{t("single-entry-workflow-negate")}</label>
+            <Button variant="outline" type="button" onClick={() => update({ lines: draft.lines.filter((_, i) => i !== index) })}>{t("single-entry-remove")}</Button>
+          </div>
+          {optional(line, index, "amount_eur", "single-entry-eur")}
+          {(line.target === LineTarget.CashAccount || line.target === LineTarget.Obligation) && optional(line, index, "amount", "single-entry-amount")}
+          {line.target === LineTarget.RegisterItem && optional(line, index, "quantity", "single-entry-quantity")}
         </div>)}
-        <Button variant="outline" type="button" disabled={operation === O.PostRegisterMovement && draft.allocations.length > 0} onClick={() => update({ allocations: [...draft.allocations, { category: TaxCategory.ProductsAndServices, value: { column_id: "", constant: "" } }] })}>{t("single-entry-add-classification")}</Button>
+        <Button variant="outline" type="button" onClick={addLine}>{t("single-entry-add-line")}</Button>
       </div>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.enabled} onChange={event => update({ enabled: event.target.checked })} />{t("single-entry-workflow-enabled")}</label>
       <div className="flex gap-2"><Button type="submit" disabled={!dirty && !!saved?.revision}>{t("single-entry-save")}</Button><Button type="button" variant="outline" onClick={() => { void confirmUnsavedChanges(dirty).then(proceed => { if (proceed && alive.current) setDraft(saved); }); }}>{t("common-cancel")}</Button></div>

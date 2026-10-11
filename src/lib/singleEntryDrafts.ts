@@ -1,4 +1,4 @@
-import { EntryKind, TaxCategory, StatementItem, type Comparatives, type Statements, type CashAccount, type JournalEntry, type Obligation, type RegisterItem } from "./singleEntryAccounting";
+import { LineTarget, TaxCategory, StatementItem, type Comparatives, type Statements, type CashAccount, type Obligation, type Posting, type PostingKind, type PostingLine, type RegisterItem, type Workspace } from "./singleEntryAccounting";
 
 export const comparativeItems = [StatementItem.IntangibleAssets, StatementItem.TangibleAssets, StatementItem.FinancialAssets,
   StatementItem.InventoryMaterials, StatementItem.InventoryGoods, StatementItem.InventoryOther, StatementItem.Receivables,
@@ -20,13 +20,11 @@ export function preparedComparatives(draft: Comparatives): Comparatives {
 export type BookEditor =
   | { kind: "period" }
   | { kind: "account"; account?: CashAccount }
-  | { kind: "entry" }
-  | { kind: "reverse"; entry: JournalEntry }
+  | { kind: "posting"; lines?: PostingLine[] }
+  | { kind: "reverse"; posting: Posting }
   | { kind: "obligation"; obligation?: Obligation }
-  | { kind: "settle"; obligation: Obligation }
-  | { kind: "revalue"; obligation: Obligation }
-  | { kind: "register"; item?: RegisterItem }
-  | { kind: "movement"; item: RegisterItem };
+  | { kind: "revalue"; target: typeof LineTarget.CashAccount | typeof LineTarget.Obligation; id: string; label: string }
+  | { kind: "register"; item?: RegisterItem };
 
 function parts(value: string): { coefficient: bigint; scale: number } {
   if (value.length > 64 || !/^-?\d+(?:\.\d{1,28})?$/.test(value)) throw new Error("Enter a decimal amount using a dot");
@@ -34,45 +32,47 @@ function parts(value: string): { coefficient: bigint; scale: number } {
   return { coefficient: BigInt(whole + fraction), scale: fraction.length };
 }
 
-function cents(value: bigint): string {
+function cents(value: string): bigint {
+  const parsed = parts(value);
+  if (parsed.scale > 2) throw new Error("Enter at most two decimal places in EUR");
+  return parsed.coefficient * 10n ** BigInt(2 - parsed.scale);
+}
+
+function euros(value: bigint): string {
   const sign = value < 0n ? "-" : "";
   const digits = (value < 0n ? -value : value).toString().padStart(3, "0");
-  return `${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`;
+  return `${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`.replace(/\.00$/, "");
 }
 
-export function convertedAmount(amount: string, rate: string): string {
-  const left = parts(amount), right = parts(rate);
-  if (right.coefficient <= 0n) throw new Error("The exchange rate must be positive");
-  const numerator = left.coefficient * right.coefficient * 100n;
-  const denominator = 10n ** BigInt(left.scale + right.scale);
-  const magnitude = numerator < 0n ? -numerator : numerator;
-  const rounded = magnitude / denominator + (2n * (magnitude % denominator) >= denominator ? 1n : 0n);
-  return cents(numerator < 0n ? -rounded : rounded);
+const income: number[] = [TaxCategory.GoodsSales, TaxCategory.ProductsAndServices, TaxCategory.OtherTaxableIncome, TaxCategory.NonTaxableIncome];
+
+/** Money change less income plus expense in EUR; zero when an ordinary posting is fully classified. */
+export function unclassified(lines: PostingLine[]): string {
+  let difference = 0n;
+  for (const line of lines) {
+    const amount = line.amount_eur ? cents(line.amount_eur) : 0n;
+    if (line.target === LineTarget.CashAccount || line.target === LineTarget.Transit) difference += amount;
+    else if (line.target === LineTarget.TaxCategory) difference += income.includes(line.category) ? -amount : amount;
+  }
+  return euros(difference);
 }
 
-export function signedAmount(amount: string, outgoing: boolean): string {
-  const parsed = parts(amount);
-  if (parsed.coefficient < 0n) throw new Error("Enter the payment amount as a positive value");
-  return outgoing && parsed.coefficient !== 0n ? `-${amount}` : amount;
+/** The currency of a line's book item; categories, transit and registers are kept in EUR.
+ * An obligation line without an item refers to the obligation being saved, in `newObligation`. */
+export function lineCurrency(line: PostingLine, workspace: Workspace, newObligation?: string): string {
+  if (line.target === LineTarget.CashAccount) return workspace.cash_accounts.find(account => account.id === line.item_id)?.currency ?? "EUR";
+  if (line.target === LineTarget.Obligation && !line.item_id && newObligation) return newObligation;
+  if (line.target === LineTarget.Obligation) return workspace.obligations.find(obligation => obligation.id === line.item_id)?.currency ?? "EUR";
+  return "EUR";
 }
 
-export function revaluationAmount(account: CashAccount, rate: string): string {
-  const target = parts(convertedAmount(account.balance, rate));
-  const recorded = parts(account.balance_eur);
-  if (recorded.scale > 2) throw new Error("Invalid recorded EUR balance");
-  return cents(target.coefficient - recorded.coefficient * 10n ** BigInt(2 - recorded.scale));
+export function newLine(target: LineTarget): PostingLine {
+  return { target, item_id: "", transfer_reference: "", category: target === LineTarget.TaxCategory ? TaxCategory.ProductsAndServices : 0, amount_eur: "", amount: "", quantity: "" };
 }
 
-export function classifyRevaluation(amount: string) {
-  const parsed = parts(amount);
-  return parsed.coefficient === 0n ? [] : [{ category: parsed.coefficient < 0n ? TaxCategory.OtherDeductibleExpense : TaxCategory.OtherTaxableIncome,
-    amount_eur: amount.replace(/^-/, "") }];
-}
-
-export function newEntry(period: string): JournalEntry {
-  return { id: "", period_id: period, booked_on: "", document_number: "", description: "", kind: EntryKind.Receipt,
-    cash_account_id: "", amount: "", amount_eur: "", exchange_rate: "1", exchange_rate_evidence: "", allocations: [],
-    transfer_reference: "", reverses_entry_id: "", obligation_id: "", source: null, created_at: "", closes_entry_id: "" };
+export function newPosting(period: string, kind: PostingKind, lines: PostingLine[]): Posting {
+  return { id: "", period_id: period, booked_on: "", document_number: "", description: "", kind, lines, exchange_rate: "", exchange_rate_evidence: "",
+    reverses_posting_id: "", closes_posting_id: "", source: null, created_at: "" };
 }
 
 export function selectedChoice<T extends number>(value: string, choices: Record<string, T>): T {

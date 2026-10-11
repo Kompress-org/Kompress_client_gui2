@@ -1,0 +1,58 @@
+import { translate as tr } from "@/i18n";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { LineTarget, TaxCategory, type PostingLine, type Workspace } from "@/lib/singleEntryAccounting";
+import { lineCurrency, newLine, selectedChoice, unclassified } from "@/lib/singleEntryDrafts";
+
+const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
+
+/** Signed lines of one posting. A positive amount increases the book item or tax category.
+ * `newObligation` is the currency of an obligation saved with the posting; its lines leave the item empty. */
+export function SingleEntryPostingLines({ lines, workspace, newObligation, onChange }: {
+  lines: PostingLine[]; workspace: Workspace; newObligation?: string; onChange: (lines: PostingLine[]) => void;
+}) {
+  const update = (index: number, patch: Partial<PostingLine>) => onChange(lines.map((line, i) => i === index ? { ...line, ...patch } : line));
+  let difference = "";
+  try { difference = unclassified(lines); } catch { difference = ""; }
+  function item(line: PostingLine, index: number) {
+    const select = (options: { id: string; label: string }[], empty?: string) => <select required={!empty} className={selectClass} aria-label={tr("single-entry-book-item")} value={line.item_id}
+      onChange={event => update(index, { item_id: event.target.value })}>
+      <option value="" disabled={!empty}>{empty ?? tr("single-entry-select")}</option>
+      {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+    </select>;
+    switch (line.target) {
+      case LineTarget.CashAccount: return select(workspace.cash_accounts.map(account => ({ id: account.id, label: `${account.name} · ${account.currency}` })));
+      case LineTarget.Obligation: return select(workspace.obligations.map(obligation => ({ id: obligation.id, label: `${obligation.document_number} · ${obligation.counterparty} · ${obligation.outstanding} ${obligation.currency}` })),
+        newObligation ? tr("single-entry-this-obligation") : undefined);
+      case LineTarget.RegisterItem: return select(workspace.register_items.map(value => ({ id: value.id, label: `${value.reference} ${value.name}`.trim() })));
+      case LineTarget.Transit: return <Input required className="w-48" aria-label={tr("single-entry-transfer-reference")} placeholder={tr("single-entry-transfer-reference")}
+        value={line.transfer_reference} onChange={event => update(index, { transfer_reference: event.target.value })} />;
+      case LineTarget.TaxCategory: return <select className={selectClass} aria-label={tr("single-entry-tax-category")} value={line.category}
+        onChange={event => update(index, { category: selectedChoice(event.target.value, TaxCategory) })}>
+        {Object.values(TaxCategory).map(value => <option key={value} value={value}>{tr(`single-entry-tax-${value}`)}</option>)}
+      </select>;
+    }
+  }
+  return <div className="grid gap-2 md:col-span-2">
+    <h3 className="font-medium">{tr("single-entry-lines")}</h3>
+    <p className="text-sm text-muted-foreground">{tr("single-entry-lines-help")}</p>
+    {lines.map((line, index) => {
+      const currency = lineCurrency(line, workspace, newObligation);
+      const unit = line.target === LineTarget.RegisterItem ? workspace.register_items.find(value => value.id === line.item_id)?.quantity_unit ?? "" : "";
+      return <div className="flex flex-wrap items-end gap-2" key={index}>
+        <select className={selectClass} aria-label={tr("single-entry-kind")} value={line.target} onChange={event => update(index, newLine(selectedChoice(event.target.value, LineTarget)))}>
+          {Object.values(LineTarget).map(value => <option key={value} value={value}>{tr(`single-entry-line-target-${value}`)}</option>)}
+        </select>
+        {item(line, index)}
+        <label className="grid gap-1 text-sm">{tr("single-entry-eur")}<Input required className="w-36" inputMode="decimal" value={line.amount_eur} onChange={event => update(index, { amount_eur: event.target.value })} /></label>
+        {currency !== "EUR" && <label className="grid gap-1 text-sm">{`${tr("single-entry-amount")} ${currency}`}<Input required className="w-36" inputMode="decimal" value={line.amount} onChange={event => update(index, { amount: event.target.value })} /></label>}
+        {unit && <label className="grid gap-1 text-sm">{`${tr("single-entry-quantity")} ${unit}`}<Input className="w-28" inputMode="decimal" value={line.quantity} onChange={event => update(index, { quantity: event.target.value })} /></label>}
+        <Button type="button" variant="outline" onClick={() => onChange(lines.filter((_, i) => i !== index))}>{tr("single-entry-remove")}</Button>
+      </div>;
+    })}
+    <div className="flex flex-wrap items-center gap-3">
+      <Button type="button" variant="outline" onClick={() => onChange([...lines, newLine(LineTarget.CashAccount)])}>{tr("single-entry-add-line")}</Button>
+      {difference && <span className="text-sm text-muted-foreground">{`${tr("single-entry-unclassified")}: ${difference}`}</span>}
+    </div>
+  </div>;
+}

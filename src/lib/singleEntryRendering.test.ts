@@ -4,46 +4,65 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { loadSource } from "../test/loadSource.ts";
-import type { Obligation, Workspace, Period } from "./singleEntryAccounting";
+import type { Obligation, Workspace, Period, PostingLine } from "./singleEntryAccounting";
 
 const require = createRequire(import.meta.url);
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { SingleEntryEditor } = loadSource("components/modules/SingleEntryEditor.tsx") as typeof import("../components/modules/SingleEntryEditor");
-const { SingleEntryOffsetEditor } = loadSource("components/accounting/SingleEntryOffsetEditor.tsx") as typeof import("../components/accounting/SingleEntryOffsetEditor");
 const { SingleEntryComparativesEditor } = loadSource("components/accounting/SingleEntryComparativesEditor.tsx") as typeof import("../components/accounting/SingleEntryComparativesEditor");
 const { configureDateOrder } = loadSource("lib/temporal.ts") as typeof import("./temporal");
 const period: Period = { id: "1", starts_on: "2026-01-01", ends_on: "2026-12-31", state: 1, closed_at: "" };
-const obligation: Obligation = { id: "2", revision: "3", kind: 1, classification: 2, document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", amount: "100", amount_eur: "90", outstanding: "100", outstanding_eur: "90", exchange_rate: "0.9", exchange_rate_evidence: "Opening valuation", allocations: [], source: null, statement_item: 15, opening_period_id: "1" };
-const workspace: Workspace = { comparatives: null, settings: { revision: "", allow_reopening: false }, periods: [period], cash_accounts: [], entries: [], obligations: [obligation], register_items: [], register_movements: [], inventory_counts: [] };
+const obligation: Obligation = { id: "2", revision: "3", kind: 1, classification: 2, document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", outstanding: "100", outstanding_eur: "90", source: null, statement_item: 15 };
+const payable: Obligation = { ...obligation, id: "4", kind: 2, classification: 1, document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR", statement_item: 0 };
+const account = { id: "5", name: "Bank", kind: 2, currency: "EUR", iban: "", balance: "500", balance_eur: "500", statement_item: 0 };
+const workspace: Workspace = { comparatives: null, settings: { revision: "", allow_reopening: false }, periods: [period], cash_accounts: [account], postings: [], obligations: [obligation, payable], register_items: [], inventory_counts: [] };
+const line = (target: number, item_id: string, amount_eur: string, category = 0) => ({ target, item_id, transfer_reference: "", category, amount_eur, amount: "", quantity: "" }) as PostingLine;
 const base = { profile: "books", period, workspace, busy: false, onSave: async () => {}, onCancel() {} };
 
-test("opening obligation form shows the original date using the configured order and selected reporting class", () => {
+test("existing obligation form shows the original date using the configured order and selected reporting class", () => {
   for (const order of ["year-month-day", "day-month-year"] as const) {
     configureDateOrder(order);
     const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "obligation", obligation } }));
     assert.ok(html.includes(`value="${order === "year-month-day" ? "2025-10-01" : "01-10-2025"}"`));
     assert.match(html, /value="15" selected=""/);
-    assert.ok(html.includes("Opening receivable or payable"));
+    assert.ok(!html.includes("Lines"), "an existing obligation changes only through separate postings");
     assert.ok(!html.includes("⟪"));
   }
 });
 
-test("settlement offers noncash operations and leaves tax classification to the accountant", () => {
-  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "settle", obligation } }));
-  assert.match(html, /value="9">Noncash settlement/);
-  assert.ok(html.includes("Choose the categories and amounts yourself"));
-  assert.ok(!html.includes("proportional"));
+test("a new obligation can be saved with the posting of its document", () => {
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "obligation" } }));
+  assert.ok(html.includes("Lines"));
+  assert.ok(html.includes("Add line"));
   assert.ok(!html.includes("⟪"));
 });
 
-test("offset form exposes separate currency amounts and tax effects for both sides", () => {
-  const payable = { ...obligation, id: "4", kind: 2, document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR" };
-  const html = renderToStaticMarkup(React.createElement(SingleEntryOffsetEditor, { ...base, obligations: [obligation, payable] }));
-  assert.ok(html.includes("Customer · 100 USD"));
-  assert.ok(html.includes("Supplier · 100 EUR"));
-  assert.equal((html.match(/Debt amount being settled/g) ?? []).length, 2);
-  assert.equal((html.match(/Optional tax effect in EUR/g) ?? []).length, 2);
+test("an offset is a posting with one line per obligation and shows the foreign amount", () => {
+  const editor = { kind: "posting" as const, lines: [line(3, "2", "-90"), line(3, "4", "-90")] };
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor }));
+  assert.ok(html.includes("2025/1 · Customer · 100 USD"));
+  assert.ok(html.includes("SUPPLIER/2 · Supplier · 100 EUR"));
+  assert.equal((html.match(/Amount in original currency USD/g) ?? []).length, 1);
+  assert.ok(!html.includes("Amount in original currency EUR"));
+  assert.ok(html.includes("Exchange-rate evidence"));
+  assert.ok(!html.includes("⟪"));
+});
+
+test("posting form shows the unclassified money difference and only user posting kinds", () => {
+  const editor = { kind: "posting" as const, lines: [line(1, "5", "120"), line(5, "", "100", 2)] };
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor }));
+  assert.ok(html.includes("Unclassified difference: 20"));
+  assert.match(html, /value="2">Opening/);
+  assert.ok(!html.includes('value="5">Reversal'));
+  assert.ok(!html.includes("Exchange-rate evidence"));
+  assert.ok(!html.includes("⟪"));
+});
+
+test("revaluation asks only for the closing rate and its evidence", () => {
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "revalue", target: 3, id: "2", label: "2025/1 · USD" } }));
+  assert.ok(html.includes("2025/1 · USD"));
+  assert.ok(html.includes("EUR per unit of currency"));
   assert.ok(!html.includes("⟪"));
 });
 
@@ -52,13 +71,6 @@ test("bank account form shows the selected reporting category without missing la
   const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "account", account } }));
   assert.match(html, /value="15" selected=""/);
   assert.ok(html.includes("Financial assets"));
-  assert.ok(!html.includes("⟪"));
-});
-
-test("journal form offers opening transit and subsequent corrections with translated labels", () => {
-  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "entry" } }));
-  assert.match(html, /value="10">Opening money in transit/);
-  assert.match(html, /value="11">Adjust money in transit/);
   assert.ok(!html.includes("⟪"));
 });
 

@@ -104,10 +104,10 @@ pub async fn single_entry_save_cash_account(
 }
 
 #[tauri::command]
-pub async fn single_entry_post_entry(
+pub async fn single_entry_post(
     state: State<'_, AppState>,
-    payload: api::PostEntryRequest,
-) -> Result<api::JournalEntry, String> {
+    payload: api::PostRequest,
+) -> Result<api::Posting, String> {
     let client = state
         .grpc
         .lock()
@@ -121,17 +121,17 @@ pub async fn single_entry_post_entry(
     let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
-        .post_entry(request)
+        .post(request)
         .await
         .map_err(command_error)?
         .into_inner())
 }
 
 #[tauri::command]
-pub async fn single_entry_reverse_entry(
+pub async fn single_entry_reverse(
     state: State<'_, AppState>,
-    payload: api::ReverseEntryRequest,
-) -> Result<api::JournalEntry, String> {
+    payload: api::ReverseRequest,
+) -> Result<api::Posting, String> {
     let client = state
         .grpc
         .lock()
@@ -145,7 +145,7 @@ pub async fn single_entry_reverse_entry(
     let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
-        .reverse_entry(request)
+        .reverse(request)
         .await
         .map_err(command_error)?
         .into_inner())
@@ -176,10 +176,10 @@ pub async fn single_entry_save_obligation(
 }
 
 #[tauri::command]
-pub async fn single_entry_settle_obligation(
+pub async fn single_entry_revalue(
     state: State<'_, AppState>,
-    payload: api::SettleObligationRequest,
-) -> Result<api::JournalEntry, String> {
+    payload: api::RevalueRequest,
+) -> Result<api::Posting, String> {
     let client = state
         .grpc
         .lock()
@@ -193,31 +193,7 @@ pub async fn single_entry_settle_obligation(
     let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service
-        .settle_obligation(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
-}
-
-#[tauri::command]
-pub async fn single_entry_revalue_obligation(
-    state: State<'_, AppState>,
-    payload: api::RevalueObligationRequest,
-) -> Result<api::Obligation, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
-        .as_ref()
-        .cloned()
-        .ok_or_else(|| "not connected".to_string())?;
-    let mut service = SingleEntryAccountingClient::new(client.channel.clone())
-        .max_decoding_message_size(16 * 1024 * 1024)
-        .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service
-        .revalue_obligation(request)
+        .revalue(request)
         .await
         .map_err(command_error)?
         .into_inner())
@@ -242,30 +218,6 @@ pub async fn single_entry_save_register_item(
         .map_err(command_error)?;
     Ok(service
         .save_register_item(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
-}
-
-#[tauri::command]
-pub async fn single_entry_post_register_movement(
-    state: State<'_, AppState>,
-    payload: api::PostRegisterMovementRequest,
-) -> Result<api::RegisterMovement, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
-        .as_ref()
-        .cloned()
-        .ok_or_else(|| "not connected".to_string())?;
-    let mut service = SingleEntryAccountingClient::new(client.channel.clone())
-        .max_decoding_message_size(16 * 1024 * 1024)
-        .max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service
-        .post_register_movement(request)
         .await
         .map_err(command_error)?
         .into_inner())
