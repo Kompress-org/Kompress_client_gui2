@@ -4668,6 +4668,7 @@ single-entry-workflow-field-10 = Dátum splatnosti
 single-entry-workflow-field-11 = Mena
 single-entry-workflow-field-12 = Členenie
 single-entry-workflow-field-13 = Zaradenie do výkazu
+single-entry-workflow-field-14 = Dátum vystavenia, ak nie je dátumom zápisu
 single-entry-section-categories = Kategórie príjmov a výdavkov
 single-entry-editor-category = Kategória
 single-entry-category-kind-1 = Príjem

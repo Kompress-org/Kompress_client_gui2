@@ -333,7 +333,7 @@ export const parseWorkspace = (value: unknown): Workspace => parse(value, valida
 
 export const WorkflowOperation = { Post: 1, SaveObligation: 2, Reverse: 3 } as const;
 export type WorkflowOperation = typeof WorkflowOperation[keyof typeof WorkflowOperation];
-export const WorkflowField = { Period: 1, Date: 2, Document: 3, Description: 4, Kind: 5, RateEvidence: 6, OriginalPosting: 7, ObligationKind: 8, Counterparty: 9, DueDate: 10, Currency: 11, Classification: 12, StatementItem: 13 } as const;
+export const WorkflowField = { Period: 1, Date: 2, Document: 3, Description: 4, Kind: 5, RateEvidence: 6, OriginalPosting: 7, ObligationKind: 8, Counterparty: 9, DueDate: 10, Currency: 11, Classification: 12, StatementItem: 13, IssueDate: 14 } as const;
 export type WorkflowField = typeof WorkflowField[keyof typeof WorkflowField];
 export type WorkflowValue = { column_id: string; constant: string };
 export type WorkflowMapping = { field: WorkflowField; value: WorkflowValue | null };

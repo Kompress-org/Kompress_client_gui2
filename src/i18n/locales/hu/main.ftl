@@ -4360,6 +4360,7 @@ single-entry-workflow-field-10 = Esedékesség
 single-entry-workflow-field-11 = Pénznem
 single-entry-workflow-field-12 = Besorolás
 single-entry-workflow-field-13 = Kimutatásbeli besorolás
+single-entry-workflow-field-14 = Kiállítás dátuma, ha eltér a könyvelés dátumától
 single-entry-section-categories = Bevételi és kiadási kategóriák
 single-entry-editor-category = Kategória
 single-entry-category-kind-1 = Bevétel

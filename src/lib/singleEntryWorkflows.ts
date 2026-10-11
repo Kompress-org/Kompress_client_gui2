@@ -4,7 +4,7 @@ const posting = [F.Period, F.Date, F.Document, F.Description, F.Kind, F.RateEvid
 const requiredPosting = [F.Period, F.Date, F.Document, F.Kind];
 export const workflowFields: Record<WorkflowOperation, WorkflowField[]> = {
   [O.Post]: posting,
-  [O.SaveObligation]: [...posting, F.ObligationKind, F.Counterparty, F.DueDate, F.Currency, F.Classification, F.StatementItem],
+  [O.SaveObligation]: [...posting, F.ObligationKind, F.Counterparty, F.DueDate, F.Currency, F.Classification, F.StatementItem, F.IssueDate],
   [O.Reverse]: [F.Date, F.Document, F.Description, F.OriginalPosting],
 };
 /** Fields the server requires; an obligation saved with posting lines also needs the posting fields. */

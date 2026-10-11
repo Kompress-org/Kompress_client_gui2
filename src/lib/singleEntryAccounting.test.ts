@@ -215,6 +215,9 @@ test("workflow lines follow the server's binding rules", () => {
   assert.equal(workflow.newWorkflow("1", O.Post).lines[1].category_id, "", "the user chooses the profile's category");
   assert.ok(!workflow.requiredWorkflowFields(O.SaveObligation, false).includes(F.Period));
   assert.ok(workflow.requiredWorkflowFields(O.SaveObligation, true).includes(F.Kind));
+  assert.ok(workflow.workflowFields[O.SaveObligation].includes(F.IssueDate));
+  assert.ok(!workflow.workflowFields[O.Post].includes(F.IssueDate));
+  assert.ok(!workflow.requiredWorkflowFields(O.SaveObligation, true).includes(F.IssueDate), "the posting date is the issue date unless bound separately");
   assert.equal(workflow.workflowChoices(F.Kind)!.choices.Reversal, undefined);
   assert.equal(workflow.workflowChoices(F.Kind)!.choices.Revaluation, undefined);
   assert.equal(workflow.workflowChoices(F.ObligationKind)!.choices.Payable, singleEntry.ObligationKind.Payable);

@@ -61,7 +61,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
         <option value="">{t("single-entry-select")}</option>{Object.values(choices.choices).map(value => <option key={value} value={value}>{t(`${choices.prefix}-${value}`)}</option>)}
       </select> : references ? <select className={selectClass} required aria-label={t("single-entry-workflow-constant")} value={current.constant} onChange={event => onChange({ ...current, constant: event.target.value })}>
         <option value="">{t("single-entry-select")}</option>{current.constant && !references.some(value => value.id === current.constant) && <option value={current.constant}>{current.constant}</option>}{references.map(value => <option key={value.id} value={value.id}>{value.label}</option>)}
-      </select> : <Input required={field !== undefined && required.includes(field)} className="w-56" aria-label={t("single-entry-workflow-constant")} type={field === F.Date || field === F.DueDate ? "date" : "text"} value={current.constant} onChange={event => onChange({ ...current, constant: event.target.value })} />)}
+      </select> : <Input required={field !== undefined && required.includes(field)} className="w-56" aria-label={t("single-entry-workflow-constant")} type={field === F.Date || field === F.DueDate || field === F.IssueDate ? "date" : "text"} value={current.constant} onChange={event => onChange({ ...current, constant: event.target.value })} />)}
     </div>;
   }
   const setLine = (index: number, patch: Partial<WorkflowLine>) => update({ lines: draft.lines.map((line, i) => i === index ? { ...line, ...patch } : line) });

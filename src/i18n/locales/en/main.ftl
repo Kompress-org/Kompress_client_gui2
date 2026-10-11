@@ -4652,6 +4652,7 @@ single-entry-workflow-field-10 = Due date
 single-entry-workflow-field-11 = Currency
 single-entry-workflow-field-12 = Classification
 single-entry-workflow-field-13 = Statement classification
+single-entry-workflow-field-14 = Issue date, if not the posting date
 single-entry-section-categories = Income and expense categories
 single-entry-editor-category = Category
 single-entry-category-kind-1 = Income
