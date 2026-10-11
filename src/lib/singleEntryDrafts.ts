@@ -1,4 +1,4 @@
-import { CategoryKind, LineTarget, StatementItem, type Category, type Comparatives, type Statements, type CashAccount, type Obligation, type Posting, type PostingKind, type PostingLine, type RegisterItem, type Workspace } from "./singleEntryAccounting";
+import { CategoryKind, ClassBook, LineTarget, StatementItem, type BookClass, type Category, type Comparatives, type Statements, type CashAccount, type Obligation, type Posting, type PostingKind, type PostingLine, type RegisterItem, type RevaluationRule, type Workspace } from "./singleEntryAccounting";
 
 export const comparativeItems = [StatementItem.IntangibleAssets, StatementItem.TangibleAssets, StatementItem.FinancialAssets,
   StatementItem.InventoryMaterials, StatementItem.InventoryGoods, StatementItem.InventoryOther, StatementItem.Receivables,
@@ -21,6 +21,8 @@ export type BookEditor =
   | { kind: "period" }
   | { kind: "account"; account?: CashAccount }
   | { kind: "category"; category?: Category }
+  | { kind: "class"; bookClass?: BookClass }
+  | { kind: "rule"; rule?: RevaluationRule; cash_account_id: string; class_id: string; label: string }
   | { kind: "posting"; lines?: PostingLine[] }
   | { kind: "reverse"; posting: Posting }
   | { kind: "obligation"; obligation?: Obligation }
@@ -81,6 +83,49 @@ export const categoryStatementItems: Record<CategoryKind, StatementItem[]> = {
   [CategoryKind.Expense]: [StatementItem.StockPurchases, StatementItem.Services, StatementItem.Wages, StatementItem.InsuranceAndContributions,
     StatementItem.SocialFundExpense, StatementItem.OtherExpense],
 };
+
+/** Statement lines a class of each book may feed; mirrors the server's validation. */
+export const classStatementItems: Record<ClassBook, StatementItem[]> = {
+  [ClassBook.Register]: [StatementItem.TangibleAssets, StatementItem.IntangibleAssets, StatementItem.FinancialAssets, StatementItem.InventoryMaterials,
+    StatementItem.InventoryGoods, StatementItem.InventoryOther, StatementItem.Cash, StatementItem.OtherShortTermFinancialAssets, StatementItem.Receivables,
+    StatementItem.Payables, StatementItem.ActiveValuationAdjustment, StatementItem.PassiveValuationAdjustment, StatementItem.Provisions],
+  [ClassBook.Receivable]: [StatementItem.Receivables, StatementItem.FinancialAssets, StatementItem.OtherShortTermFinancialAssets],
+  [ClassBook.Payable]: [StatementItem.Payables, StatementItem.Loans],
+};
+
+/** The classes offered as a starting set, named by `single-entry-default-class-N` in the user's language.
+ * Advances are settled by delivery, so their classes come with a rule that keeps their recorded valuation. */
+export const standardClasses: { label: string; book: ClassBook; statement_item: StatementItem; advance?: true }[] = [
+  { label: "single-entry-default-class-1", book: ClassBook.Register, statement_item: StatementItem.TangibleAssets },
+  { label: "single-entry-default-class-2", book: ClassBook.Register, statement_item: StatementItem.IntangibleAssets },
+  { label: "single-entry-default-class-3", book: ClassBook.Register, statement_item: StatementItem.FinancialAssets },
+  { label: "single-entry-default-class-4", book: ClassBook.Register, statement_item: StatementItem.InventoryMaterials },
+  { label: "single-entry-default-class-5", book: ClassBook.Register, statement_item: StatementItem.InventoryGoods },
+  { label: "single-entry-default-class-6", book: ClassBook.Register, statement_item: StatementItem.InventoryOther },
+  { label: "single-entry-default-class-7", book: ClassBook.Register, statement_item: StatementItem.Cash },
+  { label: "single-entry-default-class-8", book: ClassBook.Register, statement_item: StatementItem.OtherShortTermFinancialAssets },
+  { label: "single-entry-default-class-9", book: ClassBook.Register, statement_item: StatementItem.Payables },
+  { label: "single-entry-default-class-10", book: ClassBook.Register, statement_item: StatementItem.Receivables },
+  { label: "single-entry-default-class-11", book: ClassBook.Register, statement_item: StatementItem.Payables },
+  { label: "single-entry-default-class-12", book: ClassBook.Register, statement_item: StatementItem.ActiveValuationAdjustment },
+  { label: "single-entry-default-class-13", book: ClassBook.Register, statement_item: StatementItem.PassiveValuationAdjustment },
+  { label: "single-entry-default-class-14", book: ClassBook.Register, statement_item: StatementItem.Provisions },
+  { label: "single-entry-default-class-15", book: ClassBook.Receivable, statement_item: StatementItem.Receivables },
+  { label: "single-entry-default-class-16", book: ClassBook.Receivable, statement_item: StatementItem.OtherShortTermFinancialAssets },
+  { label: "single-entry-default-class-17", book: ClassBook.Receivable, statement_item: StatementItem.Receivables, advance: true },
+  { label: "single-entry-default-class-18", book: ClassBook.Receivable, statement_item: StatementItem.Receivables },
+  { label: "single-entry-default-class-19", book: ClassBook.Payable, statement_item: StatementItem.Payables },
+  { label: "single-entry-default-class-20", book: ClassBook.Payable, statement_item: StatementItem.Loans },
+  { label: "single-entry-default-class-21", book: ClassBook.Payable, statement_item: StatementItem.Payables, advance: true },
+  { label: "single-entry-default-class-22", book: ClassBook.Payable, statement_item: StatementItem.Payables },
+  { label: "single-entry-default-class-23", book: ClassBook.Payable, statement_item: StatementItem.Payables },
+  { label: "single-entry-default-class-24", book: ClassBook.Payable, statement_item: StatementItem.Payables },
+];
+
+/** The revaluation rule of a foreign cash account or a receivable or payable class, if it has one. */
+export function revaluationRule(workspace: Workspace, target: { cash_account_id?: string; class_id?: string }): RevaluationRule | undefined {
+  return workspace.revaluation_rules.find(rule => target.cash_account_id ? rule.cash_account_id === target.cash_account_id : !!target.class_id && rule.class_id === target.class_id);
+}
 
 /** The currency of a line's book item; categories, transit and registers are kept in EUR.
  * An obligation line without an item refers to the obligation being saved, in `newObligation`. */

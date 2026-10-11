@@ -42,12 +42,34 @@ test("accounting settings preserve the reopening switch and optimistic revision"
 });
 
 test("categories retain their kind, statement line and archive flag", () => {
-  const category: SingleEntry.Category = { id: "7", name: "Consulting", kind: singleEntry.CategoryKind.Income, statement_item: singleEntry.StatementItem.ProductsAndServices, archived: false };
+  const category: SingleEntry.Category = { id: "7", name: "Consulting", kind: singleEntry.CategoryKind.Income, statement_item: singleEntry.StatementItem.ProductsAndServices, archived: false, revision: "2" };
   assert.deepEqual(singleEntry.parseCategory(category), category);
+  assert.throws(() => singleEntry.parseCategory({ ...category, revision: 2 }));
+  assert.throws(() => singleEntry.parseCategory({ ...category, revision: "" }));
   assert.deepEqual(singleEntry.parseCategory({ ...category, statement_item: 0, archived: true }), { ...category, statement_item: 0, archived: true });
   assert.throws(() => singleEntry.parseCategory({ ...category, kind: 0 }));
   assert.throws(() => singleEntry.parseCategory({ ...category, kind: 3 }));
   assert.throws(() => singleEntry.parseCategory({ ...category, archived: "false" }));
+});
+
+test("classes retain their book and statement line", () => {
+  const value: SingleEntry.BookClass = { id: "4", name: "Goods", book: singleEntry.ClassBook.Register, statement_item: singleEntry.StatementItem.InventoryGoods, archived: false, revision: "1" };
+  assert.deepEqual(singleEntry.parseBookClass(value), value);
+  assert.throws(() => singleEntry.parseBookClass({ ...value, book: 0 }));
+  assert.throws(() => singleEntry.parseBookClass({ ...value, statement_item: 0 }), "a class always feeds a statement line");
+  assert.throws(() => singleEntry.parseBookClass({ ...value, revision: "" }));
+});
+
+test("revaluation rules name exactly one foreign account or class", () => {
+  const rule: SingleEntry.RevaluationRule = { id: "3", revision: "1", cash_account_id: "5", class_id: "", mode: singleEntry.RevaluationMode.Automatic, reason: "",
+    rate_policy: singleEntry.RatePolicy.Published, rate_source: "ecb", gain_category_id: "6", loss_category_id: "7" };
+  assert.deepEqual(singleEntry.parseRevaluationRule(rule), rule);
+  const advance = { ...rule, cash_account_id: "", class_id: "9", mode: singleEntry.RevaluationMode.NotApplicable, reason: "Settled by delivery", rate_policy: 0, rate_source: "", gain_category_id: "", loss_category_id: "" };
+  assert.deepEqual(singleEntry.parseRevaluationRule(advance), advance);
+  assert.throws(() => singleEntry.parseRevaluationRule({ ...rule, class_id: "9" }));
+  assert.throws(() => singleEntry.parseRevaluationRule({ ...rule, cash_account_id: "" }));
+  assert.throws(() => singleEntry.parseRevaluationRule({ ...rule, mode: 0 }));
+  assert.throws(() => singleEntry.parseRevaluationRule({ ...rule, rate_policy: 3 }));
 });
 
 test("bank account responses retain the selected statement category", () => {
@@ -137,7 +159,7 @@ test("closing operations keep the posting they complete", () => {
 test("book summaries, checklists and counts keep exact amounts", () => {
   const line = { book: singleEntry.BookKind.Register, item_id: "7", label: "STOCK Goods", currency: "EUR", opening: "50", increases: "5", decreases: "10", closing: "45",
     opening_eur: "50", increases_eur: "5", decreases_eur: "10", closing_eur: "45", quantity_unit: "pcs", opening_quantity: "10", closing_quantity: "9",
-    register_kind: singleEntry.RegisterKind.InventoryGoods, obligation_class: 0, counterparty: "", statement_item: singleEntry.StatementItem.InventoryGoods };
+    class_id: "4", counterparty: "", statement_item: singleEntry.StatementItem.InventoryGoods };
   assert.deepEqual(singleEntry.parseBookSummary({ period: null, lines: [line] }).lines[0], line);
   assert.deepEqual(singleEntry.parseBookSummary({ period: null, lines: [{ ...line, book: singleEntry.BookKind.CashAccount, opening_quantity: "", closing_quantity: "" }] }).lines[0].opening_quantity, "");
   assert.throws(() => singleEntry.parseBookSummary({ period: null, lines: [{ ...line, closing_eur: 45 }] }));
@@ -179,7 +201,7 @@ test("workflow contracts retain column identity and exact constants", () => {
 });
 
 test("obligations retain the original date and selected statement item", () => {
-  const obligation: SingleEntry.Obligation = { id: "1", revision: "1", kind: singleEntry.ObligationKind.Receivable, document_number: "2025/001", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2025-11-01", description: "", currency: "EUR", outstanding: "100", outstanding_eur: "100", source: null, classification: singleEntry.ObligationClass.Loan, statement_item: singleEntry.StatementItem.FinancialAssets };
+  const obligation: SingleEntry.Obligation = { id: "1", revision: "1", kind: singleEntry.ObligationKind.Receivable, document_number: "2025/001", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2025-11-01", description: "", currency: "EUR", outstanding: "100", outstanding_eur: "100", source: null, class_id: "2", statement_item: singleEntry.StatementItem.FinancialAssets };
   assert.deepEqual(singleEntry.parseObligation(obligation), obligation);
   assert.throws(() => singleEntry.parseObligation({ ...obligation, statement_item: 999 }));
   assert.throws(() => singleEntry.parseObligation({ ...obligation, outstanding: 100 }));
@@ -215,6 +237,9 @@ test("workflow lines follow the server's binding rules", () => {
   assert.equal(workflow.newWorkflow("1", O.Post).lines[1].category_id, "", "the user chooses the profile's category");
   assert.ok(!workflow.requiredWorkflowFields(O.SaveObligation, false).includes(F.Period));
   assert.ok(workflow.requiredWorkflowFields(O.SaveObligation, true).includes(F.Kind));
+  assert.ok(workflow.requiredWorkflowFields(O.Post, true).includes(F.Description), "every posting needs a description");
+  assert.ok(workflow.requiredWorkflowFields(O.SaveObligation, true).includes(F.Description));
+  assert.ok(!workflow.requiredWorkflowFields(O.SaveObligation, false).includes(F.Description));
   assert.ok(workflow.workflowFields[O.SaveObligation].includes(F.IssueDate));
   assert.ok(!workflow.workflowFields[O.Post].includes(F.IssueDate));
   assert.ok(!workflow.requiredWorkflowFields(O.SaveObligation, true).includes(F.IssueDate), "the posting date is the issue date unless bound separately");
@@ -227,8 +252,8 @@ test("the unclassified difference is money less income plus expense in exact cen
   const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
   const { CategoryKind, LineTarget } = singleEntry;
   const categories: SingleEntry.Category[] = [
-    { id: "1", name: "Sales", kind: CategoryKind.Income, statement_item: 0, archived: false },
-    { id: "2", name: "Services", kind: CategoryKind.Expense, statement_item: 0, archived: false },
+    { id: "1", name: "Sales", kind: CategoryKind.Income, statement_item: 0, archived: false, revision: "1" },
+    { id: "2", name: "Services", kind: CategoryKind.Expense, statement_item: 0, archived: false, revision: "1" },
   ];
   const line = (target: SingleEntry.LineTarget, amount_eur: string, category_id = "") => ({ ...drafts.newLine(target), category_id, amount_eur });
   assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "120"), line(LineTarget.Category, "100", "1")], categories), "20");

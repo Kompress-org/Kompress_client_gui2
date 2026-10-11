@@ -257,6 +257,8 @@ pub fn run() {
       commands::single_entry_accounting::single_entry_open_period,
       commands::single_entry_accounting::single_entry_save_cash_account,
       commands::single_entry_accounting::single_entry_save_category,
+      commands::single_entry_accounting::single_entry_save_book_class,
+      commands::single_entry_accounting::single_entry_save_revaluation_rule,
       commands::single_entry_accounting::single_entry_post,
       commands::single_entry_accounting::single_entry_reverse,
       commands::single_entry_accounting::single_entry_save_obligation,

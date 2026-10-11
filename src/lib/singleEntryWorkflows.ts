@@ -1,7 +1,7 @@
-import { LineTarget, ObligationClass, ObligationKind, PostingKind, StatementItem, WorkflowField as F, WorkflowOperation as O, type TableWorkflow, type WorkflowField, type WorkflowLine, type WorkflowOperation } from "./singleEntryAccounting";
+import { LineTarget, ObligationKind, PostingKind, StatementItem, WorkflowField as F, WorkflowOperation as O, type TableWorkflow, type WorkflowField, type WorkflowLine, type WorkflowOperation } from "./singleEntryAccounting";
 
 const posting = [F.Period, F.Date, F.Document, F.Description, F.Kind, F.RateEvidence];
-const requiredPosting = [F.Period, F.Date, F.Document, F.Kind];
+const requiredPosting = [F.Period, F.Date, F.Document, F.Description, F.Kind];
 export const workflowFields: Record<WorkflowOperation, WorkflowField[]> = {
   [O.Post]: posting,
   [O.SaveObligation]: [...posting, F.ObligationKind, F.Counterparty, F.DueDate, F.Currency, F.Classification, F.StatementItem, F.IssueDate],
@@ -11,14 +11,13 @@ export const workflowFields: Record<WorkflowOperation, WorkflowField[]> = {
 export function requiredWorkflowFields(operation: WorkflowOperation, lines: boolean): WorkflowField[] {
   switch (operation) {
     case O.Post: return requiredPosting;
-    case O.SaveObligation: return [F.Date, F.DueDate, F.Document, F.ObligationKind, F.Counterparty, F.Currency, F.Classification, ...(lines ? [F.Period, F.Kind] : [])];
+    case O.SaveObligation: return [F.Date, F.DueDate, F.Document, F.ObligationKind, F.Counterparty, F.Currency, F.Classification, ...(lines ? [F.Period, F.Description, F.Kind] : [])];
     case O.Reverse: return [F.Date, F.Document, F.Description, F.OriginalPosting];
   }
 }
 export function workflowChoices(field: WorkflowField): { choices: Record<string, number>; prefix: string } | null {
   if (field === F.Kind) return { choices: { Ordinary: PostingKind.Ordinary, Opening: PostingKind.Opening, Closing: PostingKind.Closing }, prefix: "single-entry-posting-kind" };
   if (field === F.ObligationKind) return { choices: ObligationKind, prefix: "single-entry-obligation-kind" };
-  if (field === F.Classification) return { choices: ObligationClass, prefix: "single-entry-obligation-class" };
   if (field === F.StatementItem) return { choices: { Receivables: StatementItem.Receivables, FinancialAssets: StatementItem.FinancialAssets, OtherShortTermFinancialAssets: StatementItem.OtherShortTermFinancialAssets, Payables: StatementItem.Payables, Loans: StatementItem.Loans }, prefix: "single-entry-statement" };
   return null;
 }

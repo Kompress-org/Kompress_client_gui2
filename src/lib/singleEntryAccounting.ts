@@ -11,10 +11,12 @@ export const CategoryKind = { Income: 1, Expense: 2 } as const;
 export type CategoryKind = typeof CategoryKind[keyof typeof CategoryKind];
 export const ObligationKind = { Receivable: 1, Payable: 2 } as const;
 export type ObligationKind = typeof ObligationKind[keyof typeof ObligationKind];
-export const ObligationClass = { Trade: 1, Loan: 2, Advance: 3, Employment: 4, Tax: 5, Other: 6 } as const;
-export type ObligationClass = typeof ObligationClass[keyof typeof ObligationClass];
-export const RegisterKind = { TangibleAsset: 1, IntangibleAsset: 2, FinancialAsset: 3, InventoryOther: 4, CashEquivalent: 5, SocialFund: 6, VatReceivable: 7, VatPayable: 8, InventoryMaterials: 9, InventoryGoods: 10, ShortTermFinancialAsset: 11, ActiveValuationAdjustment: 12, PassiveValuationAdjustment: 13, Provision: 14 } as const;
-export type RegisterKind = typeof RegisterKind[keyof typeof RegisterKind];
+export const ClassBook = { Register: 1, Receivable: 2, Payable: 3 } as const;
+export type ClassBook = typeof ClassBook[keyof typeof ClassBook];
+export const RevaluationMode = { Manual: 1, Automatic: 2, NotApplicable: 3 } as const;
+export type RevaluationMode = typeof RevaluationMode[keyof typeof RevaluationMode];
+export const RatePolicy = { Published: 1, Saved: 2 } as const;
+export type RatePolicy = typeof RatePolicy[keyof typeof RatePolicy];
 export const StatementItem = { GoodsSales: 1, ProductsAndServices: 2, OtherIncome: 3, TotalIncome: 4, StockPurchases: 5, Services: 6, Wages: 7, InsuranceAndContributions: 8, SocialFundExpense: 9, OtherExpense: 10, TotalExpense: 11, IncomeLessExpense: 12, IntangibleAssets: 13, TangibleAssets: 14, FinancialAssets: 15, Inventory: 16, Receivables: 17, Cash: 18, BankBalances: 19, CashEquivalents: 20, TransfersInTransit: 21, TotalAssets: 22, Payables: 23, SocialFundLiability: 24, TotalLiabilities: 25, AssetsLessLiabilities: 26, InventoryMaterials: 27, InventoryGoods: 28, InventoryOther: 29, ShortTermFinancialAssets: 30, OtherShortTermFinancialAssets: 31, ActiveValuationAdjustment: 32, PassiveValuationAdjustment: 33, Provisions: 34, Loans: 35 } as const;
 export type StatementItem = typeof StatementItem[keyof typeof StatementItem];
 export const BookKind = { CashAccount: 1, Transit: 2, Receivable: 3, Payable: 4, Register: 5 } as const;
@@ -48,6 +50,36 @@ export type Category = {
   kind: CategoryKind;
   statement_item: StatementItem | 0;
   archived: boolean;
+  /** The revision a save is based on; empty for a new category. */
+  revision: string;
+};
+
+/** A profile class of register items, receivables or payables; its items feed its statement item. */
+export type BookClass = {
+  id: string;
+  name: string;
+  book: ClassBook;
+  statement_item: StatementItem;
+  archived: boolean;
+  /** The revision a save is based on; empty for a new class. */
+  revision: string;
+};
+
+/** How a foreign cash account or the obligations of a class are valued at the closing rate; it names one of the two. */
+export type RevaluationRule = {
+  id: string;
+  revision: string;
+  cash_account_id: string;
+  class_id: string;
+  mode: RevaluationMode;
+  /** Why the items keep their recorded valuation; only when not applicable. */
+  reason: string;
+  /** Rate selection; only for automatic valuation. */
+  rate_policy: RatePolicy | 0;
+  rate_source: string;
+  /** Where a cash exchange difference goes. */
+  gain_category_id: string;
+  loss_category_id: string;
 };
 
 /** A category's period total, with the category as it was when the statement was produced. */
@@ -105,13 +137,14 @@ export type Obligation = {
   outstanding: string;
   outstanding_eur: string;
   source: SourceRecord | null;
-  classification: ObligationClass;
+  class_id: string;
+  /** Zero follows the class's statement item. */
   statement_item: StatementItem | 0;
 };
 
 export type RegisterItem = {
   id: string;
-  kind: RegisterKind;
+  class_id: string;
   name: string;
   reference: string;
   description: string;
@@ -155,6 +188,8 @@ export type Workspace = {
   register_items: RegisterItem[];
   inventory_counts: InventoryCount[];
   categories: Category[];
+  classes: BookClass[];
+  revaluation_rules: RevaluationRule[];
 };
 
 export type BookLine = {
@@ -173,8 +208,7 @@ export type BookLine = {
   quantity_unit: string;
   opening_quantity: string;
   closing_quantity: string;
-  register_kind: RegisterKind | 0;
-  obligation_class: ObligationClass | 0;
+  class_id: string;
   counterparty: string;
   statement_item: StatementItem | 0;
 };
@@ -204,6 +238,16 @@ export type SaveCashAccountRequest = {
 export type SaveCategoryRequest = {
   profile_name: string;
   category: Category | null;
+};
+
+export type SaveBookClassRequest = {
+  profile_name: string;
+  book_class: BookClass | null;
+};
+
+export type SaveRevaluationRuleRequest = {
+  profile_name: string;
+  rule: RevaluationRule | null;
 };
 
 export type PostRequest = {
@@ -238,9 +282,6 @@ export type RevalueRequest = {
   exchange_rate_evidence: string;
   document_number: string;
   description: string;
-  /** The categories of a cash exchange gain or loss. */
-  gain_category_id: string;
-  loss_category_id: string;
 };
 
 export type SaveRegisterItemRequest = {
@@ -288,8 +329,19 @@ export const parsePeriod = (value: unknown): Period => parse(value, validatePeri
 const validateCashAccount = object({ id: id, name: text, kind: enumeration(CashAccountKind), currency: text, iban: text, balance: decimal, balance_eur: euros, statement_item: enumeration({ Unspecified: 0, ...StatementItem }) });
 export const parseCashAccount = (value: unknown): CashAccount => parse(value, validateCashAccount);
 
-const validateCategory = object({ id: id, name: text, kind: enumeration(CategoryKind), statement_item: enumeration({ Unspecified: 0, ...StatementItem }), archived: boolean });
+const validateCategory = object({ id: id, name: text, kind: enumeration(CategoryKind), statement_item: enumeration({ Unspecified: 0, ...StatementItem }), archived: boolean, revision: id });
 export const parseCategory = (value: unknown): Category => parse(value, validateCategory);
+
+const validateBookClass = object({ id: id, name: text, book: enumeration(ClassBook), statement_item: enumeration(StatementItem), archived: boolean, revision: id });
+export const parseBookClass = (value: unknown): BookClass => parse(value, validateBookClass);
+
+const validateRevaluationRule: Validator = (value) => {
+  if (!object({ id: id, revision: id, cash_account_id: optionalId, class_id: optionalId, mode: enumeration(RevaluationMode), reason: text,
+    rate_policy: enumeration({ Unspecified: 0, ...RatePolicy }), rate_source: text, gain_category_id: optionalId, loss_category_id: optionalId })(value)) return false;
+  const rule = value as RevaluationRule;
+  return (rule.cash_account_id === "") !== (rule.class_id === "");
+};
+export const parseRevaluationRule = (value: unknown): RevaluationRule => parse(value, validateRevaluationRule);
 
 const validateCategoryTotal = object({ category_id: id, name: text, kind: enumeration(CategoryKind), statement_item: enumeration({ Unspecified: 0, ...StatementItem }), amount_eur: euros });
 
@@ -300,10 +352,10 @@ const validatePostingLine = object({ target: enumeration(LineTarget), item_id: o
 const validatePosting = object({ id: id, period_id: id, booked_on: date, document_number: text, description: text, kind: enumeration(PostingKind), lines: array(validatePostingLine), exchange_rate: optionalDecimal, exchange_rate_evidence: text, reverses_posting_id: optionalId, closes_posting_id: optionalId, source: nullable(validateSourceRecord), created_at: timestamp });
 export const parsePosting = (value: unknown): Posting => parse(value, validatePosting);
 
-const validateObligation = object({ id: id, revision: id, kind: enumeration(ObligationKind), document_number: text, counterparty: text, issued_on: date, due_on: date, description: text, currency: text, outstanding: decimal, outstanding_eur: euros, source: nullable(validateSourceRecord), classification: enumeration(ObligationClass), statement_item: enumeration({ Unspecified: 0, ...StatementItem }) });
+const validateObligation = object({ id: id, revision: id, kind: enumeration(ObligationKind), document_number: text, counterparty: text, issued_on: date, due_on: date, description: text, currency: text, outstanding: decimal, outstanding_eur: euros, source: nullable(validateSourceRecord), class_id: id, statement_item: enumeration({ Unspecified: 0, ...StatementItem }) });
 export const parseObligation = (value: unknown): Obligation => parse(value, validateObligation);
 
-const validateRegisterItem = object({ id: id, kind: enumeration(RegisterKind), name: text, reference: text, description: text, quantity_unit: text, quantity: decimal, value_eur: euros });
+const validateRegisterItem = object({ id: id, class_id: id, name: text, reference: text, description: text, quantity_unit: text, quantity: decimal, value_eur: euros });
 export const parseRegisterItem = (value: unknown): RegisterItem => parse(value, validateRegisterItem);
 
 const validateStatementLine = object({ item: enumeration(StatementItem), amount_eur: euros, previous_amount_eur: optionalEuros, form_row: rowNumber });
@@ -325,10 +377,11 @@ const validateInventoryCount = object({ id: id, period_id: id, counted_on: date,
 export const parseInventoryCount = (value: unknown): InventoryCount => parse(value, validateInventoryCount);
 const validateBookLine = object({ book: enumeration(BookKind), item_id: text, label: text, currency: text, opening: decimal, increases: decimal, decreases: decimal, closing: decimal,
   opening_eur: euros, increases_eur: euros, decreases_eur: euros, closing_eur: euros, quantity_unit: text, opening_quantity: optionalDecimal, closing_quantity: optionalDecimal,
-  register_kind: enumeration({ Unspecified: 0, ...RegisterKind }), obligation_class: enumeration({ Unspecified: 0, ...ObligationClass }), counterparty: text, statement_item: enumeration({ Unspecified: 0, ...StatementItem }) });
+  class_id: optionalId, counterparty: text, statement_item: enumeration({ Unspecified: 0, ...StatementItem }) });
 export const parseBookSummary = (value: unknown): BookSummary => parse(value, object({ period: nullable(validatePeriod), lines: array(validateBookLine) }));
 export const parseClosingChecklist = (value: unknown): ClosingChecklist => parse(value, object({ checks: array(object({ kind: enumeration(ClosingCheckKind), blocking: boolean, passed: boolean, items: array(text) })) }));
-const validateWorkspace = object({ settings: nullable(validateSettings), comparatives: nullable(validateComparatives), periods: array(validatePeriod), cash_accounts: array(validateCashAccount), postings: array(validatePosting), obligations: array(validateObligation), register_items: array(validateRegisterItem), inventory_counts: array(validateInventoryCount), categories: array(validateCategory) });
+const validateWorkspace = object({ settings: nullable(validateSettings), comparatives: nullable(validateComparatives), periods: array(validatePeriod), cash_accounts: array(validateCashAccount), postings: array(validatePosting), obligations: array(validateObligation), register_items: array(validateRegisterItem), inventory_counts: array(validateInventoryCount), categories: array(validateCategory),
+  classes: array(validateBookClass), revaluation_rules: array(validateRevaluationRule) });
 export const parseWorkspace = (value: unknown): Workspace => parse(value, validateWorkspace);
 
 export const WorkflowOperation = { Post: 1, SaveObligation: 2, Reverse: 3 } as const;

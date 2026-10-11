@@ -13,12 +13,15 @@ const { SingleEntryEditor } = loadSource("components/modules/SingleEntryEditor.t
 const { SingleEntryComparativesEditor } = loadSource("components/accounting/SingleEntryComparativesEditor.tsx") as typeof import("../components/accounting/SingleEntryComparativesEditor");
 const { configureDateOrder } = loadSource("lib/temporal.ts") as typeof import("./temporal");
 const period: Period = { id: "1", starts_on: "2026-01-01", ends_on: "2026-12-31", state: 1, closed_at: "" };
-const obligation: Obligation = { id: "2", revision: "3", kind: 1, classification: 2, document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", outstanding: "100", outstanding_eur: "90", source: null, statement_item: 15 };
-const payable: Obligation = { ...obligation, id: "4", kind: 2, classification: 1, document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR", statement_item: 0 };
+const obligation: Obligation = { id: "2", revision: "3", kind: 1, class_id: "9", document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", outstanding: "100", outstanding_eur: "90", source: null, statement_item: 15 };
+const payable: Obligation = { ...obligation, id: "4", kind: 2, class_id: "10", document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR", statement_item: 0 };
 const account = { id: "5", name: "Bank", kind: 2, currency: "EUR", iban: "", balance: "500", balance_eur: "500", statement_item: 0 };
 const workspace: Workspace = { comparatives: null, settings: { revision: "", allow_reopening: false }, periods: [period], cash_accounts: [account], postings: [], obligations: [obligation, payable], register_items: [], inventory_counts: [],
-  categories: [{ id: "6", name: "Consulting", kind: 1, statement_item: 2, archived: false }, { id: "7", name: "Bank fees", kind: 2, statement_item: 6, archived: false },
-    { id: "8", name: "Old sales", kind: 1, statement_item: 3, archived: true }] };
+  categories: [{ id: "6", name: "Consulting", kind: 1, statement_item: 2, archived: false, revision: "1" }, { id: "7", name: "Bank fees", kind: 2, statement_item: 6, archived: false, revision: "1" },
+    { id: "8", name: "Old sales", kind: 1, statement_item: 3, archived: true, revision: "1" }],
+  classes: [{ id: "9", name: "Loans provided", book: 2, statement_item: 15, archived: false, revision: "1" }, { id: "10", name: "Trade payables", book: 3, statement_item: 23, archived: false, revision: "1" },
+    { id: "11", name: "Old receivables", book: 2, statement_item: 17, archived: true, revision: "1" }, { id: "12", name: "Goods", book: 1, statement_item: 28, archived: false, revision: "1" }],
+  revaluation_rules: [{ id: "13", revision: "1", cash_account_id: "", class_id: "9", mode: 2, reason: "", rate_policy: 1, rate_source: "", gain_category_id: "", loss_category_id: "" }] };
 const line = (target: number, item_id: string, amount_eur: string, category_id = "") => ({ target, item_id, transfer_reference: "", category_id, amount_eur, amount: "", quantity: "" }) as PostingLine;
 const base = { profile: "books", period, workspace, busy: false, onSave: async () => {}, onCancel() {} };
 
@@ -28,6 +31,9 @@ test("existing obligation form shows the original date using the configured orde
     const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "obligation", obligation } }));
     assert.ok(html.includes(`value="${order === "year-month-day" ? "2025-10-01" : "01-10-2025"}"`));
     assert.match(html, /value="15" selected=""/);
+    assert.match(html, /value="9" selected="">Loans provided/);
+    assert.ok(!html.includes("Trade payables"), "only classes of the obligation's book are offered");
+    assert.ok(!html.includes("Old receivables"), "archived classes are not offered");
     assert.ok(!html.includes("Lines"), "an existing obligation changes only through separate postings");
     assert.ok(!html.includes("⟪"));
   }
@@ -63,26 +69,60 @@ test("posting form shows the unclassified money difference and only user posting
   assert.ok(!html.includes("⟪"));
 });
 
-test("revaluation asks only for the closing rate and its evidence", () => {
+test("an automatically valued obligation takes its closing rate from the rule's source", () => {
   const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "revalue", target: 3, id: "2", label: "2025/1 · USD" } }));
   assert.ok(html.includes("2025/1 · USD"));
-  assert.ok(html.includes("EUR per unit of currency"));
-  assert.ok(!html.includes("Exchange gain category"), "an obligation changes its EUR value only");
+  assert.ok(!html.includes("EUR per unit of currency"));
+  assert.ok(!html.includes("Exchange-rate evidence"));
+  assert.ok(html.includes("rule&#x27;s rate source"));
   assert.ok(!html.includes("⟪"));
 });
 
-test("cash revaluation selects an income category for a gain and an expense category for a loss", () => {
+test("cash revaluation without an automatic rule asks only for the rate; its categories belong to the rule", () => {
   const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "revalue", target: 1, id: "5", label: "Bank · USD" } }));
-  assert.ok(html.includes("Exchange gain category"));
-  assert.ok(html.includes("Exchange loss category"));
-  assert.equal((html.match(/value="6">Consulting/g) ?? []).length, 1);
-  assert.equal((html.match(/value="7">Bank fees/g) ?? []).length, 1);
+  assert.ok(html.includes("EUR per unit of currency"));
+  assert.ok(html.includes("Exchange-rate evidence"));
+  assert.ok(!html.includes("Exchange gain category"));
+  assert.ok(!html.includes("⟪"));
+});
+
+test("a cash revaluation rule requires a current income category for gains and expense category for losses", () => {
+  const rule = { id: "14", revision: "2", cash_account_id: "5", class_id: "", mode: 1 as const, reason: "", rate_policy: 0 as const, rate_source: "", gain_category_id: "6", loss_category_id: "7" };
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "rule", rule, cash_account_id: "5", class_id: "", label: "Bank · USD" } }));
+  assert.match(html, /value="1" selected="">Manual rate/);
+  assert.match(html, /<select class="[^"]*" required=""><option value="" disabled="">Select…<\/option><option value="6" selected="">Consulting/);
+  assert.match(html, /<select class="[^"]*" required=""><option value="" disabled="">Select…<\/option><option value="7" selected="">Bank fees/);
   assert.ok(!html.includes("Old sales"));
+  assert.ok(!html.includes("Rate source"), "only automatic valuation selects a source");
+  assert.ok(!html.includes("⟪"));
+});
+
+test("a class rule names no exchange categories and an automatic one selects its rate", () => {
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "rule", rule: workspace.revaluation_rules[0], cash_account_id: "", class_id: "9", label: "Loans provided" } }));
+  assert.match(html, /value="1" selected="">Published rate/);
+  assert.ok(html.includes("Rate source"));
+  assert.ok(!html.includes("Exchange gain category"));
+  assert.ok(!html.includes("⟪"));
+});
+
+test("class form offers only statement lines of its book", () => {
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "class", bookClass: workspace.classes[1] } }));
+  assert.ok(html.includes('value="Trade payables"'));
+  assert.match(html, /value="23" selected="">Payables/);
+  assert.match(html, /value="35">/);
+  assert.ok(!html.includes('value="17"'), "a payable class feeds no asset line");
+  assert.ok(!html.includes("⟪"));
+});
+
+test("register item form offers register classes only", () => {
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "register" } }));
+  assert.ok(html.includes('value="12">Goods'));
+  assert.ok(!html.includes("Loans provided"));
   assert.ok(!html.includes("⟪"));
 });
 
 test("category form offers only statement lines of the selected kind and outside the tax base", () => {
-  const category = { id: "7", name: "Bank fees", kind: 2 as const, statement_item: 6 as const, archived: false };
+  const category = { id: "7", name: "Bank fees", kind: 2 as const, statement_item: 6 as const, archived: false, revision: "1" };
   const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "category", category } }));
   assert.ok(html.includes('value="Bank fees"'));
   assert.match(html, /value="6" selected="">Services/);
