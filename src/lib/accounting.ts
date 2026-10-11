@@ -5,13 +5,13 @@ export const PERIOD_YEAR = 2;
 export const PERIOD_PARTIAL = 3;
 export const OPENING_PROVISIONAL = 1;
 export const OPENING_FINAL = 2;
-export const CARRY_BALANCE = 1;
-export const CARRY_MANUAL = 2;
-export const CARRY_RESULT = 3;
-export const SHARE_FIXED = 2;
-export const SHARE_PERCENT = 3;
-export const SHARE_REST = 4;
-export const STATEMENT_CLASSES = [{ value: 1, code: "A" }, { value: 2, code: "P" }, { value: 3, code: "N" }, { value: 4, code: "V" }] as const;
+export const CARRY_ISSUE_LEFT_BEHIND = 1;
+export const CARRY_ISSUE_USED_TWICE = 2;
+export const CARRY_ISSUE_REST_CONFLICT = 3;
+export const CARRY_ISSUE_MISSING_TARGET = 4;
+export const CARRY_ISSUE_QUANTITY_NOT_CARRIED = 5;
+export const CARRY_ISSUE_FIXED_FROM_ZERO = 6;
+export const CARRY_ISSUE_MATCHES_NOTHING = 7;
 
 export type AccountingPeriod = {
   id: string;
@@ -115,43 +115,29 @@ export type PeriodDenominationBalance = {
   closing_quantity: string;
 };
 
-export type CarryForwardInput = {
-  account: string;
-  balance: string;
-  denomination_currency: string;
-  quantity: string;
-};
-
-export type CarryForwardLine = {
+/** Which part of which predecessor account one line carries to one account. */
+export type CarryForwardAllocation = {
   transfer_id: string;
-  value_id: string;
-  destination_id: string;
-  kind: number;
+  line_id: string;
+  line_label: string;
+  /** Empty for an amount typed on the line. */
   source_account: string;
-  result_classes: number[];
-  manual_amount: string;
-  manual_quantity: string;
-  share: number;
-  share_amount: string;
+  source_amount: string;
+  share: string;
   target_account: string;
-  currency: string;
   amount: string;
   denomination_currency: string;
   quantity: string;
-  inputs: CarryForwardInput[];
-  stored_at: string;
 };
 
-export type LeftBehindBalance = {
-  source_account: string;
-  currency: string;
+export type CarryForwardSourceAccount = {
+  account: string;
   balance: string;
-};
-
-export type LeftBehindQuantity = {
-  source_account: string;
+  converted: string;
+  taken: string;
   denomination_currency: string;
   quantity: string;
+  taken_quantity: string;
 };
 
 export type CarryForwardSource = {
@@ -160,28 +146,32 @@ export type CarryForwardSource = {
   source_profile_name: string;
   status: number;
   conversion_rate: string;
-  left_behind_balances: LeftBehindBalance[];
-  left_behind_quantities: LeftBehindQuantity[];
-  accounts_used_twice: string[];
+  stored_at: string;
+  accounts: CarryForwardSourceAccount[];
 };
 
-export type CarryForwardSplitIssue = {
-  value_id: string;
-  value: string;
-  unassigned: string;
+export type CarryForwardIssue = {
+  kind: number;
+  transfer_id: string;
+  line_ids: number[];
+  account: string;
+  amount: string;
+  currency: string;
+  denomination_currency: string;
+  quantity: string;
 };
 
 export type CarryForward = {
   target_period_id: string;
   currency: string;
   sources: CarryForwardSource[];
-  lines: CarryForwardLine[];
+  allocations: CarryForwardAllocation[];
   opening_total: string;
-  split_issues: CarryForwardSplitIssue[];
+  issues: CarryForwardIssue[];
 };
 
 /** Tables a new year's carry-forward is edited in, in their natural order. */
-export const CARRY_FORWARD_TABLES = ["accounting_carry_forward_transfers", "accounting_carry_forward_values", "accounting_carry_forward_destinations"] as const;
+export const CARRY_FORWARD_TABLES = ["accounting_carry_forward_transfers", "accounting_carry_forward_lines", "accounting_carry_forward_conditions"] as const;
 
 export function periodTypeLabel(type: number): string {
   if (type === PERIOD_MONTH) return "Month";
