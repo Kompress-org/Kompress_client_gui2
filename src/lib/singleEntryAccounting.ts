@@ -17,8 +17,10 @@ export const RevaluationMode = { Manual: 1, Automatic: 2, NotApplicable: 3 } as 
 export type RevaluationMode = typeof RevaluationMode[keyof typeof RevaluationMode];
 export const RatePolicy = { Published: 1, Saved: 2 } as const;
 export type RatePolicy = typeof RatePolicy[keyof typeof RatePolicy];
-export const StatementItem = { GoodsSales: 1, ProductsAndServices: 2, OtherIncome: 3, TotalIncome: 4, StockPurchases: 5, Services: 6, Wages: 7, InsuranceAndContributions: 8, SocialFundExpense: 9, OtherExpense: 10, TotalExpense: 11, IncomeLessExpense: 12, IntangibleAssets: 13, TangibleAssets: 14, FinancialAssets: 15, Inventory: 16, Receivables: 17, Cash: 18, BankBalances: 19, CashEquivalents: 20, TransfersInTransit: 21, TotalAssets: 22, Payables: 23, SocialFundLiability: 24, TotalLiabilities: 25, AssetsLessLiabilities: 26, InventoryMaterials: 27, InventoryGoods: 28, InventoryOther: 29, ShortTermFinancialAssets: 30, OtherShortTermFinancialAssets: 31, ActiveValuationAdjustment: 32, PassiveValuationAdjustment: 33, Provisions: 34, Loans: 35 } as const;
-export type StatementItem = typeof StatementItem[keyof typeof StatementItem];
+export const Statement = { IncomeAndExpenses: 1, AssetsAndLiabilities: 2 } as const;
+export type Statement = typeof Statement[keyof typeof Statement];
+export const LineSection = { Income: 1, Expense: 2, Asset: 3, Liability: 4 } as const;
+export type LineSection = typeof LineSection[keyof typeof LineSection];
 export const BookKind = { CashAccount: 1, Transit: 2, Receivable: 3, Payable: 4, Register: 5 } as const;
 export type BookKind = typeof BookKind[keyof typeof BookKind];
 export const ClosingCheckKind = { ForeignCashRevalued: 1, ForeignObligationsRevalued: 2, InventoryCounted: 3, InventoryAgrees: 4, TransitCleared: 5, OverdueReceivables: 6 } as const;
@@ -40,29 +42,47 @@ export type CashAccount = {
   iban: string;
   balance: string;
   balance_eur: string;
-  statement_item: StatementItem | 0;
+  /** The asset line the account feeds. */
+  line_id: string;
+  /** The liability line of an overdrawn bank account; empty when it is not used. */
+  overdraft_line_id: string;
 };
 
-/** An income or expense category of the profile; without a statement item it is outside the tax base. */
+/** An income or expense category of the profile; without a statement line it is outside the tax base. */
 export type Category = {
   id: string;
   name: string;
   kind: CategoryKind;
-  statement_item: StatementItem | 0;
+  line_id: string;
   archived: boolean;
   /** The revision a save is based on; empty for a new category. */
   revision: string;
 };
 
-/** A profile class of register items, receivables or payables; its items feed its statement item. */
+/** A profile class of register items, receivables or payables; its items feed its statement line. */
 export type BookClass = {
   id: string;
   name: string;
   book: ClassBook;
-  statement_item: StatementItem;
+  line_id: string;
   archived: boolean;
   /** The revision a save is based on; empty for a new class. */
   revision: string;
+};
+
+/** One line of a total, added or subtracted. */
+export type FormLinePart = { line_id: string; subtract: boolean };
+
+/** A line of the profile's statement form: a detail line has a section and collects items; a total has parts. */
+export type FormLine = {
+  id: string;
+  revision: string;
+  statement: Statement;
+  form_row: number;
+  label: string;
+  section: LineSection | 0;
+  parts: FormLinePart[];
+  archived: boolean;
 };
 
 /** How a foreign cash account or the obligations of a class are valued at the closing rate; it names one of the two. */
@@ -87,7 +107,7 @@ export type CategoryTotal = {
   category_id: string;
   name: string;
   kind: CategoryKind;
-  statement_item: StatementItem | 0;
+  line_id: string;
   amount_eur: string;
 };
 
@@ -138,8 +158,8 @@ export type Obligation = {
   outstanding_eur: string;
   source: SourceRecord | null;
   class_id: string;
-  /** Zero follows the class's statement item. */
-  statement_item: StatementItem | 0;
+  /** Empty follows the class's statement line. */
+  line_id: string;
 };
 
 export type RegisterItem = {
@@ -153,8 +173,11 @@ export type RegisterItem = {
   value_eur: string;
 };
 
+/** A line of a produced statement, carrying the label and position it had on the form. */
 export type StatementLine = {
-  item: StatementItem;
+  line_id: string;
+  label: string;
+  total: boolean;
   amount_eur: string;
   previous_amount_eur: string;
   form_row: number;
@@ -190,6 +213,7 @@ export type Workspace = {
   categories: Category[];
   classes: BookClass[];
   revaluation_rules: RevaluationRule[];
+  form_lines: FormLine[];
 };
 
 export type BookLine = {
@@ -210,7 +234,7 @@ export type BookLine = {
   closing_quantity: string;
   class_id: string;
   counterparty: string;
-  statement_item: StatementItem | 0;
+  line_id: string;
 };
 export type BookSummary = { period: Period | null; lines: BookLine[] };
 export type ClosingCheck = { kind: ClosingCheckKind; blocking: boolean; passed: boolean; items: string[] };
@@ -219,7 +243,8 @@ export type InventoryCountLine = { item_id: string; book_quantity: string; book_
 export type InventoryCount = { id: string; period_id: string; counted_on: string; document_number: string; responsible: string; note: string; lines: InventoryCountLine[]; created_at: string };
 export type SaveInventoryCountRequest = { profile_name: string; request_key: string; count: InventoryCount };
 
-export type Settings = { revision: string; allow_reopening: boolean };
+/** `transit_line_id` is the asset line of money in transit. */
+export type Settings = { revision: string; allow_reopening: boolean; transit_line_id: string };
 export type SaveSettingsRequest = { profile_name: string; settings: Settings };
 export type Comparatives = { period_id: string; revision: string; previous_starts_on: string; previous_ends_on: string; source_reference: string; balances: StatementLine[]; omitted: boolean };
 export type SaveComparativesRequest = { profile_name: string; comparatives: Comparatives };
@@ -243,6 +268,11 @@ export type SaveCategoryRequest = {
 export type SaveBookClassRequest = {
   profile_name: string;
   book_class: BookClass | null;
+};
+
+export type SaveFormLineRequest = {
+  profile_name: string;
+  line: FormLine | null;
 };
 
 export type SaveRevaluationRuleRequest = {
@@ -312,7 +342,7 @@ const date: Validator = (value) => typeof value === "string" && isCanonicalDate(
 const timestamp: Validator = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value);
 const optionalTimestamp: Validator = (value) => value === "" || timestamp(value);
 const boolean: Validator = (value) => typeof value === "boolean";
-const rowNumber: Validator = (value) => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 21;
+const rowNumber: Validator = (value) => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 2147483647;
 const enumeration = (choices: Record<string, number>): Validator => (value) => typeof value === "number" && Object.values(choices).includes(value);
 const array = (item: Validator): Validator => (value) => Array.isArray(value) && value.every(item);
 const nullable = (item: Validator): Validator => (value) => value === null || item(value);
@@ -326,14 +356,22 @@ function parse<T>(value: unknown, validate: Validator): T {
 const validatePeriod = object({ id: id, starts_on: date, ends_on: date, state: enumeration(PeriodState), closed_at: optionalTimestamp });
 export const parsePeriod = (value: unknown): Period => parse(value, validatePeriod);
 
-const validateCashAccount = object({ id: id, name: text, kind: enumeration(CashAccountKind), currency: text, iban: text, balance: decimal, balance_eur: euros, statement_item: enumeration({ Unspecified: 0, ...StatementItem }) });
+const validateCashAccount = object({ id: id, name: text, kind: enumeration(CashAccountKind), currency: text, iban: text, balance: decimal, balance_eur: euros, line_id: id, overdraft_line_id: optionalId });
 export const parseCashAccount = (value: unknown): CashAccount => parse(value, validateCashAccount);
 
-const validateCategory = object({ id: id, name: text, kind: enumeration(CategoryKind), statement_item: enumeration({ Unspecified: 0, ...StatementItem }), archived: boolean, revision: id });
+const validateCategory = object({ id: id, name: text, kind: enumeration(CategoryKind), line_id: optionalId, archived: boolean, revision: id });
 export const parseCategory = (value: unknown): Category => parse(value, validateCategory);
 
-const validateBookClass = object({ id: id, name: text, book: enumeration(ClassBook), statement_item: enumeration(StatementItem), archived: boolean, revision: id });
+const validateBookClass = object({ id: id, name: text, book: enumeration(ClassBook), line_id: id, archived: boolean, revision: id });
 export const parseBookClass = (value: unknown): BookClass => parse(value, validateBookClass);
+
+const validateFormLine: Validator = (value) => {
+  if (!object({ id: id, revision: id, statement: enumeration(Statement), form_row: rowNumber, label: text, section: enumeration({ Unspecified: 0, ...LineSection }),
+    parts: array(object({ line_id: id, subtract: boolean })), archived: boolean })(value)) return false;
+  const line = value as FormLine;
+  return (line.section === 0) === (line.parts.length > 0);
+};
+export const parseFormLine = (value: unknown): FormLine => parse(value, validateFormLine);
 
 const validateRevaluationRule: Validator = (value) => {
   if (!object({ id: id, revision: id, cash_account_id: optionalId, class_id: optionalId, mode: enumeration(RevaluationMode), reason: text,
@@ -343,7 +381,7 @@ const validateRevaluationRule: Validator = (value) => {
 };
 export const parseRevaluationRule = (value: unknown): RevaluationRule => parse(value, validateRevaluationRule);
 
-const validateCategoryTotal = object({ category_id: id, name: text, kind: enumeration(CategoryKind), statement_item: enumeration({ Unspecified: 0, ...StatementItem }), amount_eur: euros });
+const validateCategoryTotal = object({ category_id: id, name: text, kind: enumeration(CategoryKind), line_id: optionalId, amount_eur: euros });
 
 const validateSourceRecord = object({ table_id: id, record_id: id, revision: id });
 export const parseSourceRecord = (value: unknown): SourceRecord => parse(value, validateSourceRecord);
@@ -352,19 +390,19 @@ const validatePostingLine = object({ target: enumeration(LineTarget), item_id: o
 const validatePosting = object({ id: id, period_id: id, booked_on: date, document_number: text, description: text, kind: enumeration(PostingKind), lines: array(validatePostingLine), exchange_rate: optionalDecimal, exchange_rate_evidence: text, reverses_posting_id: optionalId, closes_posting_id: optionalId, source: nullable(validateSourceRecord), created_at: timestamp });
 export const parsePosting = (value: unknown): Posting => parse(value, validatePosting);
 
-const validateObligation = object({ id: id, revision: id, kind: enumeration(ObligationKind), document_number: text, counterparty: text, issued_on: date, due_on: date, description: text, currency: text, outstanding: decimal, outstanding_eur: euros, source: nullable(validateSourceRecord), class_id: id, statement_item: enumeration({ Unspecified: 0, ...StatementItem }) });
+const validateObligation = object({ id: id, revision: id, kind: enumeration(ObligationKind), document_number: text, counterparty: text, issued_on: date, due_on: date, description: text, currency: text, outstanding: decimal, outstanding_eur: euros, source: nullable(validateSourceRecord), class_id: id, line_id: optionalId });
 export const parseObligation = (value: unknown): Obligation => parse(value, validateObligation);
 
 const validateRegisterItem = object({ id: id, class_id: id, name: text, reference: text, description: text, quantity_unit: text, quantity: decimal, value_eur: euros });
 export const parseRegisterItem = (value: unknown): RegisterItem => parse(value, validateRegisterItem);
 
-const validateStatementLine = object({ item: enumeration(StatementItem), amount_eur: euros, previous_amount_eur: optionalEuros, form_row: rowNumber });
+const validateStatementLine = object({ line_id: id, label: text, total: boolean, amount_eur: euros, previous_amount_eur: optionalEuros, form_row: rowNumber });
 export const parseStatementLine = (value: unknown): StatementLine => parse(value, validateStatementLine);
 
 const validateStatements = object({ period: nullable(validatePeriod), income_and_expenses: array(validateStatementLine), assets_and_liabilities: array(validateStatementLine), categories: array(validateCategoryTotal), cash_balance_eur: euros, bank_balance_eur: euros, transfers_in_transit_eur: euros, generated_at: timestamp, final: boolean, fingerprint: text });
 export const parseStatements = (value: unknown): Statements => parse(value, validateStatements);
 
-const validateSettings = object({ revision: optionalId, allow_reopening: boolean });
+const validateSettings = object({ revision: optionalId, allow_reopening: boolean, transit_line_id: optionalId });
 export const parseSettings = (value: unknown): Settings => parse(value, validateSettings);
 const validateComparatives: Validator = (value) => {
   if (!object({ period_id: id, revision: optionalId, previous_starts_on: text, previous_ends_on: text, source_reference: text, balances: array(validateStatementLine), omitted: boolean })(value)) return false;
@@ -377,16 +415,16 @@ const validateInventoryCount = object({ id: id, period_id: id, counted_on: date,
 export const parseInventoryCount = (value: unknown): InventoryCount => parse(value, validateInventoryCount);
 const validateBookLine = object({ book: enumeration(BookKind), item_id: text, label: text, currency: text, opening: decimal, increases: decimal, decreases: decimal, closing: decimal,
   opening_eur: euros, increases_eur: euros, decreases_eur: euros, closing_eur: euros, quantity_unit: text, opening_quantity: optionalDecimal, closing_quantity: optionalDecimal,
-  class_id: optionalId, counterparty: text, statement_item: enumeration({ Unspecified: 0, ...StatementItem }) });
+  class_id: optionalId, counterparty: text, line_id: optionalId });
 export const parseBookSummary = (value: unknown): BookSummary => parse(value, object({ period: nullable(validatePeriod), lines: array(validateBookLine) }));
 export const parseClosingChecklist = (value: unknown): ClosingChecklist => parse(value, object({ checks: array(object({ kind: enumeration(ClosingCheckKind), blocking: boolean, passed: boolean, items: array(text) })) }));
 const validateWorkspace = object({ settings: nullable(validateSettings), comparatives: nullable(validateComparatives), periods: array(validatePeriod), cash_accounts: array(validateCashAccount), postings: array(validatePosting), obligations: array(validateObligation), register_items: array(validateRegisterItem), inventory_counts: array(validateInventoryCount), categories: array(validateCategory),
-  classes: array(validateBookClass), revaluation_rules: array(validateRevaluationRule) });
+  classes: array(validateBookClass), revaluation_rules: array(validateRevaluationRule), form_lines: array(validateFormLine) });
 export const parseWorkspace = (value: unknown): Workspace => parse(value, validateWorkspace);
 
 export const WorkflowOperation = { Post: 1, SaveObligation: 2, Reverse: 3 } as const;
 export type WorkflowOperation = typeof WorkflowOperation[keyof typeof WorkflowOperation];
-export const WorkflowField = { Period: 1, Date: 2, Document: 3, Description: 4, Kind: 5, RateEvidence: 6, OriginalPosting: 7, ObligationKind: 8, Counterparty: 9, DueDate: 10, Currency: 11, Classification: 12, StatementItem: 13, IssueDate: 14 } as const;
+export const WorkflowField = { Period: 1, Date: 2, Document: 3, Description: 4, Kind: 5, RateEvidence: 6, OriginalPosting: 7, ObligationKind: 8, Counterparty: 9, DueDate: 10, Currency: 11, Classification: 12, StatementLine: 13, IssueDate: 14 } as const;
 export type WorkflowField = typeof WorkflowField[keyof typeof WorkflowField];
 export type WorkflowValue = { column_id: string; constant: string };
 export type WorkflowMapping = { field: WorkflowField; value: WorkflowValue | null };

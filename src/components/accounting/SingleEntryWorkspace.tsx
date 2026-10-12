@@ -7,7 +7,7 @@ import { permitsTable } from "@/lib/authz";
 import { formatTemporal } from "@/lib/temporal";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import * as book from "@/lib/singleEntryAccounting";
-import { newLine, revaluationRule, standardCategories, standardClasses, type BookEditor } from "@/lib/singleEntryDrafts";
+import { addStandardLines, newLine, revaluationRule, sectionLines, standardCategories, standardClasses, standardLineId, standardLineLabel, standardLines, standardTransitLine, type BookEditor } from "@/lib/singleEntryDrafts";
 import { SingleEntryEditor } from "@/components/modules/SingleEntryEditor";
 import { SingleEntryComparativesEditor } from "./SingleEntryComparativesEditor";
 import { SingleEntryCountEditor } from "./SingleEntryCountEditor";
@@ -18,9 +18,9 @@ import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const empty: book.Workspace = { settings: null, comparatives: null, periods: [], cash_accounts: [], postings: [], obligations: [], register_items: [], inventory_counts: [], categories: [], classes: [], revaluation_rules: [] };
+const empty: book.Workspace = { settings: null, comparatives: null, periods: [], cash_accounts: [], postings: [], obligations: [], register_items: [], inventory_counts: [], categories: [], classes: [], revaluation_rules: [], form_lines: [] };
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
-type Section = "journal" | "obligations" | "accounts" | "categories" | "classes" | "registers" | "books" | "statements";
+type Section = "journal" | "obligations" | "accounts" | "categories" | "classes" | "form" | "registers" | "books" | "statements";
 function Grid({ headings, rows }: { headings: string[]; rows: { key: string; cells: ReactNode[] }[] }) {
   return <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{headings.map((heading, i) => <th className="border-b p-2" key={i}>{heading}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.key}>{row.cells.map((cell, i) => <td className="border-b p-2 align-top" key={i}>{cell}</td>)}</tr>)}</tbody></table></div>;
 }
@@ -115,21 +115,36 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   const blocked = checklist?.checks.some(check => check.blocking && !check.passed) ?? false;
   const latestCount = workspace.inventory_counts.at(-1);
   const bookGrid = (lines: book.BookLine[]) => <Grid headings={[t("single-entry-book-item"), t("single-entry-book-opening"), t("single-entry-book-increases"), t("single-entry-book-decreases"), t("single-entry-book-closing"), t("single-entry-quantity")]}
-    rows={lines.map(line => ({ key: `${line.book}-${line.item_id}`, cells: [<>{line.label}<div className="text-muted-foreground">{line.counterparty || (line.statement_item ? t(`single-entry-statement-${line.statement_item}`) : "")}</div></>,
+    rows={lines.map(line => ({ key: `${line.book}-${line.item_id}`, cells: [<>{line.label}<div className="text-muted-foreground">{line.counterparty || lineLabel(line.line_id)}</div></>,
       ...([["opening", "opening_eur"], ["increases", "increases_eur"], ["decreases", "decreases_eur"], ["closing", "closing_eur"]] as const).map(([amount, eur]) => line.currency === "EUR" ? line[eur] : <>{line[amount]} {line.currency}<div>{line[eur]} EUR</div></>),
       line.opening_quantity ? `${line.opening_quantity} → ${line.closing_quantity} ${line.quantity_unit}` : "—"] }))} />;
+  const lineLabel = (id: string) => workspace.form_lines.find(line => line.id === id)?.label ?? id;
+  const standardLabel = (key: number) => t(standardLineLabel(key));
+  const missingLines = standardLines.filter(value => !standardLineId(workspace.form_lines, value.key, standardLabel));
+  /** Creates the missing standard lines under the user's language and selects the standard line of money in transit
+   * when none is selected; returns the line of every standard key. */
+  const addForm = async () => {
+    const ids = await addStandardLines(workspace.form_lines, standardLabel, line => api.singleEntrySaveFormLine({ profile_name: profile, line }));
+    const transit = ids.get(standardTransitLine);
+    if (workspace.settings && !workspace.settings.transit_line_id && transit && may("periods", "update")) {
+      await api.singleEntrySaveSettings({ profile_name: profile, settings: { ...workspace.settings, transit_line_id: transit } });
+    }
+    return ids;
+  };
   const missingStandard = standardCategories.filter(value => !workspace.categories.some(category => category.name === t(value.label)));
-  /** Creates the standard set under the user's language; existing names are kept. */
+  /** Creates the standard set under the user's language, with the standard lines it feeds; existing names are kept. */
   const addStandard = () => save(async () => {
+    const lines = await addForm();
     for (const value of missingStandard) {
-      await api.singleEntrySaveCategory({ profile_name: profile, category: { id: "", revision: "", name: t(value.label), kind: value.kind, statement_item: value.statement_item, archived: false } });
+      await api.singleEntrySaveCategory({ profile_name: profile, category: { id: "", revision: "", name: t(value.label), kind: value.kind, line_id: value.line ? lines.get(value.line)! : "", archived: false } });
     }
   });
   const missingClasses = standardClasses.filter(value => !workspace.classes.some(bookClass => bookClass.name === t(value.label)));
   /** Creates the standard classes under the user's language; advance classes keep their recorded valuation. */
   const addClasses = () => save(async () => {
+    const lines = await addForm();
     for (const value of missingClasses) {
-      const created = await api.singleEntrySaveBookClass({ profile_name: profile, book_class: { id: "", revision: "", name: t(value.label), book: value.book, statement_item: value.statement_item, archived: false } });
+      const created = await api.singleEntrySaveBookClass({ profile_name: profile, book_class: { id: "", revision: "", name: t(value.label), book: value.book, line_id: lines.get(value.line)!, archived: false } });
       if (value.advance && may("revaluation_rules", "insert")) await api.singleEntrySaveRevaluationRule({ profile_name: profile, rule: { id: "", revision: "", cash_account_id: "", class_id: created.id,
         mode: book.RevaluationMode.NotApplicable, reason: t("single-entry-advance-reason"), rate_policy: 0, rate_source: "", gain_category_id: "", loss_category_id: "" } });
     }
@@ -141,8 +156,15 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
     return may("revaluation_rules", rule ? "update" : "insert") && <Button variant="outline" onClick={() => void edit({ kind: "rule", rule, cash_account_id: target.cash_account_id ?? "", class_id: target.class_id ?? "", label })}>
       {t("single-entry-editor-rule")}{rule && ` · ${t(`single-entry-revaluation-mode-${rule.mode}`)}`}</Button>;
   };
-  const statementItem = (item: book.StatementItem | 0) => item ? t(`single-entry-statement-${item}`) : t("single-entry-outside-tax-base");
-  const statementGrid = (lines: book.StatementLine[]) => <Grid headings={[t("single-entry-statement-line"), t("single-entry-eur"), t("single-entry-previous-eur")]} rows={lines.map(line => ({ key: String(line.item), cells: [t(`single-entry-statement-${line.item}`), line.amount_eur, line.previous_amount_eur || "—"] }))} />;
+  const categoryLine = (id: string) => id ? lineLabel(id) : t("single-entry-outside-tax-base");
+  /** A produced statement shows the labels it was produced with; totals are emphasized. */
+  const statementGrid = (lines: book.StatementLine[]) => <Grid headings={[t("single-entry-form-row"), t("single-entry-statement-line"), t("single-entry-eur"), t("single-entry-previous-eur")]} rows={lines.map(line => ({ key: line.line_id,
+    cells: [line.form_row, line.total ? <strong>{line.label}</strong> : line.label, line.amount_eur, line.previous_amount_eur || "—"] }))} />;
+  const formGrid = (statement: book.Statement) => <Grid headings={[t("single-entry-form-row"), t("single-entry-label"), t("single-entry-line-section"), t("single-entry-actions")]}
+    rows={workspace.form_lines.filter(line => line.statement === statement).sort((a, b) => Number(a.archived) - Number(b.archived) || a.form_row - b.form_row).map(line => ({ key: line.id, cells: [
+      line.form_row, line.archived ? <>{line.label}<div className="text-muted-foreground">{t("single-entry-archived")}</div></> : line.label,
+      line.section ? t(`single-entry-line-section-${line.section}`) : <>{t("single-entry-line-total")}<div className="text-muted-foreground">{line.parts.map(part => `${part.subtract ? "−" : "+"} ${lineLabel(part.line_id)}`).join(" ")}</div></>,
+      actions(may("form_lines", "update") && <Button variant="outline" onClick={() => void edit({ kind: "line", line })}>{t("single-entry-edit")}</Button>)] }))} />;
   return <PageLayout>
     <PageHeader title={t("single-entry-title")} description={t("single-entry-workspace-help")} />
     <fieldset disabled={busy || loading} className="flex flex-wrap items-end gap-3">
@@ -162,13 +184,18 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
           void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) void save(() => api.singleEntrySaveSettings({ profile_name: profile, settings })); });
         }} />{t("single-entry-allow-reopening")}</label>
         <p className="mt-2 text-sm text-muted-foreground">{t("single-entry-allow-reopening-help")}</p>
+        <label className="mt-3 grid gap-1 text-sm">{t("single-entry-transit-line")}<select className={selectClass} disabled={busy} value={workspace.settings.transit_line_id} onChange={event => {
+          const settings = { ...workspace.settings!, transit_line_id: event.target.value };
+          void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) void save(() => api.singleEntrySaveSettings({ profile_name: profile, settings })); });
+        }}><option value="">{t("single-entry-not-selected")}</option>
+          {sectionLines(workspace.form_lines, [book.LineSection.Asset], workspace.settings.transit_line_id).map(line => <option key={line.id} value={line.id}>{line.label}</option>)}</select></label>
       </details>}
       {!period && <p>{t("single-entry-no-period")}</p>}
       {editor && <SingleEntryEditor key={JSON.stringify(editor)} editor={editor} profile={profile} period={period} workspace={workspace} busy={busy} onSave={save} onCancel={() => setEditor(null)} />}
       {counting && period && <SingleEntryCountEditor profile={profile} period={period} items={workspace.register_items} busy={busy} onSave={save} onCancel={() => setCounting(false)} />}
-      {comparatives && period && <SingleEntryComparativesEditor key={period.id} profile={profile} profiles={profiles} period={period} current={workspace.comparatives} busy={busy} onSave={save} onCancel={() => setComparatives(false)} />}
+      {comparatives && period && <SingleEntryComparativesEditor key={period.id} profile={profile} profiles={profiles} period={period} current={workspace.comparatives} lines={workspace.form_lines} busy={busy} onSave={save} onCancel={() => setComparatives(false)} />}
       <fieldset disabled={busy} className="space-y-4">
-        <nav className="flex flex-wrap gap-2" aria-label={t("single-entry-title")}>{(["journal", "obligations", "accounts", "categories", "classes", "registers", "books", "statements"] as const).map(value => <Button key={value} variant={section === value ? "default" : "outline"} onClick={() => setSection(value)}>{t(`single-entry-section-${value}`)}</Button>)}</nav>
+        <nav className="flex flex-wrap gap-2" aria-label={t("single-entry-title")}>{(["journal", "obligations", "accounts", "categories", "classes", "form", "registers", "books", "statements"] as const).map(value => <Button key={value} variant={section === value ? "default" : "outline"} onClick={() => setSection(value)}>{t(`single-entry-section-${value}`)}</Button>)}</nav>
         {section === "journal" && <>
           {open && canPost && <Button onClick={() => void edit({ kind: "posting" })}>{t("single-entry-editor-posting")}</Button>}
           <Grid headings={[t("single-entry-date"), t("single-entry-document"), t("single-entry-kind"), t("single-entry-lines"), t("single-entry-source"), t("single-entry-actions")]} rows={workspace.postings.map(posting => ({ key: posting.id, cells: [formatTemporal(posting.booked_on), <>{posting.document_number}<div>{posting.description}</div></>, t(`single-entry-posting-kind-${posting.kind}`),
@@ -197,7 +224,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
           <p className="text-sm text-muted-foreground">{t("single-entry-categories-help")}</p>
           <Grid headings={[t("single-entry-name"), t("single-entry-kind"), t("single-entry-statement-line"), t("single-entry-actions")]} rows={workspace.categories.map(category => ({ key: category.id, cells: [
             category.archived ? <>{category.name}<div className="text-muted-foreground">{t("single-entry-archived")}</div></> : category.name,
-            t(`single-entry-category-kind-${category.kind}`), statementItem(category.statement_item),
+            t(`single-entry-category-kind-${category.kind}`), categoryLine(category.line_id),
             actions(may("categories", "update") && <Button variant="outline" onClick={() => void edit({ kind: "category", category })}>{t("single-entry-edit")}</Button>)] }))} />
         </>}
         {section === "classes" && <>
@@ -206,9 +233,16 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
           <p className="text-sm text-muted-foreground">{t("single-entry-classes-help")}</p>
           <Grid headings={[t("single-entry-name"), t("single-entry-class-book"), t("single-entry-statement-line"), t("single-entry-actions")]} rows={workspace.classes.map(bookClass => ({ key: bookClass.id, cells: [
             bookClass.archived ? <>{bookClass.name}<div className="text-muted-foreground">{t("single-entry-archived")}</div></> : bookClass.name,
-            t(`single-entry-class-book-${bookClass.book}`), t(`single-entry-statement-${bookClass.statement_item}`),
+            t(`single-entry-class-book-${bookClass.book}`), lineLabel(bookClass.line_id),
             actions(<>{may("book_classes", "update") && <Button variant="outline" onClick={() => void edit({ kind: "class", bookClass })}>{t("single-entry-edit")}</Button>}
               {bookClass.book !== book.ClassBook.Register && ruleAction({ class_id: bookClass.id }, bookClass.name)}</>)] }))} />
+        </>}
+        {section === "form" && <>
+          {actions(<>{may("form_lines", "insert") && <Button onClick={() => void edit({ kind: "line" })}>{t("single-entry-editor-line")}</Button>}
+            {may("form_lines", "insert") && missingLines.length > 0 && <Button variant="outline" onClick={() => void save(addForm)}>{t("single-entry-add-standard-form")}</Button>}</>)}
+          <p className="text-sm text-muted-foreground">{t("single-entry-form-help")}</p>
+          <h2 className="font-semibold">{t("single-entry-income-expenses")}</h2>{formGrid(book.Statement.IncomeAndExpenses)}
+          <h2 className="font-semibold">{t("single-entry-assets-liabilities")}</h2>{formGrid(book.Statement.AssetsAndLiabilities)}
         </>}
         {section === "registers" && <>
           {actions(<>{may("register_items", "insert") && <Button onClick={() => void edit({ kind: "register" })}>{t("single-entry-editor-register")}</Button>}
@@ -247,7 +281,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
             <h2 className="font-semibold">{t("single-entry-assets-liabilities")}</h2>{statementGrid(statements.assets_and_liabilities)}
             <h2 className="font-semibold">{t("single-entry-section-categories")}</h2>
             <Grid headings={[t("single-entry-name"), t("single-entry-kind"), t("single-entry-statement-line"), t("single-entry-eur")]} rows={statements.categories.map(total => ({ key: total.category_id,
-              cells: [total.name, t(`single-entry-category-kind-${total.kind}`), statementItem(total.statement_item), total.amount_eur] }))} />
+              cells: [total.name, t(`single-entry-category-kind-${total.kind}`), categoryLine(total.line_id), total.amount_eur] }))} />
             {checklist && !statements.final && <>
               <h2 className="font-semibold">{t("single-entry-checklist")}</h2>
               <ul className="space-y-1 text-sm">{checklist.checks.map(check => <li key={check.kind}>

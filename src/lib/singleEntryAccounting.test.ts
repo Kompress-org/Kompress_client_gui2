@@ -34,29 +34,46 @@ test("single-entry boundaries reject unknown states and incomplete source identi
   assert.throws(() => singleEntry.parseWorkspace({ periods: [], cash_accounts: [], entries: [], obligations: [], register_items: [] }));
 });
 
-test("accounting settings preserve the reopening switch and optimistic revision", () => {
-  assert.deepEqual(singleEntry.parseSettings({ revision: "", allow_reopening: false }), { revision: "", allow_reopening: false });
-  assert.deepEqual(singleEntry.parseSettings({ revision: "4", allow_reopening: true }), { revision: "4", allow_reopening: true });
-  assert.throws(() => singleEntry.parseSettings({ revision: "4", allow_reopening: "false" }));
-  assert.throws(() => singleEntry.parseSettings({ revision: 4, allow_reopening: false }));
+test("accounting settings preserve the reopening switch, transit line and optimistic revision", () => {
+  assert.deepEqual(singleEntry.parseSettings({ revision: "", allow_reopening: false, transit_line_id: "" }), { revision: "", allow_reopening: false, transit_line_id: "" });
+  assert.deepEqual(singleEntry.parseSettings({ revision: "4", allow_reopening: true, transit_line_id: "21" }), { revision: "4", allow_reopening: true, transit_line_id: "21" });
+  assert.throws(() => singleEntry.parseSettings({ revision: "4", allow_reopening: "false", transit_line_id: "" }));
+  assert.throws(() => singleEntry.parseSettings({ revision: 4, allow_reopening: false, transit_line_id: "" }));
+  assert.throws(() => singleEntry.parseSettings({ revision: "4", allow_reopening: false, transit_line_id: 21 }));
+  assert.throws(() => singleEntry.parseSettings({ revision: "4", allow_reopening: false }));
+});
+
+test("form lines are either detail lines with a section or totals with parts", () => {
+  const detail: SingleEntry.FormLine = { id: "3", revision: "1", statement: singleEntry.Statement.IncomeAndExpenses, form_row: 3, label: "Other taxable income",
+    section: singleEntry.LineSection.Income, parts: [], archived: false };
+  const total: SingleEntry.FormLine = { ...detail, id: "4", form_row: 4, label: "Total income", section: 0, parts: [{ line_id: "3", subtract: false }, { line_id: "9007199254740993", subtract: true }] };
+  assert.deepEqual(singleEntry.parseFormLine(detail), detail);
+  assert.deepEqual(singleEntry.parseFormLine(total), total);
+  assert.throws(() => singleEntry.parseFormLine({ ...detail, parts: total.parts }), "a detail line has no parts");
+  assert.throws(() => singleEntry.parseFormLine({ ...total, parts: [] }), "a total has parts");
+  assert.throws(() => singleEntry.parseFormLine({ ...detail, statement: 0 }));
+  assert.throws(() => singleEntry.parseFormLine({ ...detail, section: 5 }));
+  assert.throws(() => singleEntry.parseFormLine({ ...detail, form_row: 0 }));
+  assert.throws(() => singleEntry.parseFormLine({ ...total, parts: [{ line_id: 3, subtract: false }] }));
 });
 
 test("categories retain their kind, statement line and archive flag", () => {
-  const category: SingleEntry.Category = { id: "7", name: "Consulting", kind: singleEntry.CategoryKind.Income, statement_item: singleEntry.StatementItem.ProductsAndServices, archived: false, revision: "2" };
+  const category: SingleEntry.Category = { id: "7", name: "Consulting", kind: singleEntry.CategoryKind.Income, line_id: "2", archived: false, revision: "2" };
   assert.deepEqual(singleEntry.parseCategory(category), category);
   assert.throws(() => singleEntry.parseCategory({ ...category, revision: 2 }));
   assert.throws(() => singleEntry.parseCategory({ ...category, revision: "" }));
-  assert.deepEqual(singleEntry.parseCategory({ ...category, statement_item: 0, archived: true }), { ...category, statement_item: 0, archived: true });
+  assert.deepEqual(singleEntry.parseCategory({ ...category, line_id: "", archived: true }), { ...category, line_id: "", archived: true });
+  assert.throws(() => singleEntry.parseCategory({ ...category, line_id: 2 }));
   assert.throws(() => singleEntry.parseCategory({ ...category, kind: 0 }));
   assert.throws(() => singleEntry.parseCategory({ ...category, kind: 3 }));
   assert.throws(() => singleEntry.parseCategory({ ...category, archived: "false" }));
 });
 
 test("classes retain their book and statement line", () => {
-  const value: SingleEntry.BookClass = { id: "4", name: "Goods", book: singleEntry.ClassBook.Register, statement_item: singleEntry.StatementItem.InventoryGoods, archived: false, revision: "1" };
+  const value: SingleEntry.BookClass = { id: "4", name: "Goods", book: singleEntry.ClassBook.Register, line_id: "28", archived: false, revision: "1" };
   assert.deepEqual(singleEntry.parseBookClass(value), value);
   assert.throws(() => singleEntry.parseBookClass({ ...value, book: 0 }));
-  assert.throws(() => singleEntry.parseBookClass({ ...value, statement_item: 0 }), "a class always feeds a statement line");
+  assert.throws(() => singleEntry.parseBookClass({ ...value, line_id: "" }), "a class always feeds a statement line");
   assert.throws(() => singleEntry.parseBookClass({ ...value, revision: "" }));
 });
 
@@ -72,25 +89,42 @@ test("revaluation rules name exactly one foreign account or class", () => {
   assert.throws(() => singleEntry.parseRevaluationRule({ ...rule, rate_policy: 3 }));
 });
 
-test("bank account responses retain the selected statement category", () => {
-  const account = { id: "1", name: "Term deposit", kind: 2, currency: "EUR", iban: "", balance: "10000", balance_eur: "10000", statement_item: singleEntry.StatementItem.FinancialAssets };
+test("bank account responses retain the selected statement and overdraft lines", () => {
+  const account = { id: "1", name: "Term deposit", kind: 2, currency: "EUR", iban: "", balance: "10000", balance_eur: "10000", line_id: "15", overdraft_line_id: "" };
   assert.deepEqual(singleEntry.parseCashAccount(account), account);
-  assert.throws(() => singleEntry.parseCashAccount({ ...account, statement_item: 999 }));
+  assert.deepEqual(singleEntry.parseCashAccount({ ...account, overdraft_line_id: "35" }).overdraft_line_id, "35");
+  assert.throws(() => singleEntry.parseCashAccount({ ...account, line_id: "" }), "an account always feeds a statement line");
+  assert.throws(() => singleEntry.parseCashAccount({ ...account, line_id: 15 }));
 });
 
 test("comparatives preserve exact amounts and the destination revision when importing a closed statement", () => {
   const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
   const current: SingleEntry.Comparatives = { period_id: "8", revision: "2", previous_starts_on: "2025-01-01", previous_ends_on: "2025-12-31", source_reference: "Previous books", balances: [], omitted: false };
-  const line = { item: singleEntry.StatementItem.Cash, amount_eur: "123456789.01", previous_amount_eur: "7", form_row: 10 };
-  const statement: SingleEntry.Statements = { period: { id: "3", starts_on: "2025-01-01", ends_on: "2025-12-31", state: 2, closed_at: "2026-03-01T00:00:00Z" }, final: true, income_and_expenses: [], assets_and_liabilities: [line, { ...line, item: singleEntry.StatementItem.TotalAssets, form_row: 15 }], categories: [], cash_balance_eur: "123456789.01", bank_balance_eur: "0", transfers_in_transit_eur: "0", fingerprint: "closed", generated_at: "2026-03-01T00:00:00Z" };
-  const result = drafts.importedComparatives(current, statement, "2025 books");
+  const { Statement, LineSection } = singleEntry;
+  // The other profile's lines have their own identifiers; balances follow the label onto this profile's form.
+  const lines: SingleEntry.FormLine[] = [
+    { id: "50", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 2, label: "Cash", section: LineSection.Asset, parts: [], archived: false },
+    { id: "51", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 1, label: "Loans", section: LineSection.Liability, parts: [], archived: false },
+    { id: "52", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 3, label: "Total assets", section: 0, parts: [{ line_id: "50", subtract: false }], archived: false },
+    { id: "53", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 4, label: "Old line", section: LineSection.Asset, parts: [], archived: true },
+  ];
+  const line = { line_id: "18", label: "Cash", total: false, amount_eur: "123456789.01", previous_amount_eur: "7", form_row: 10 };
+  const statement: SingleEntry.Statements = { period: { id: "3", starts_on: "2025-01-01", ends_on: "2025-12-31", state: 2, closed_at: "2026-03-01T00:00:00Z" }, final: true, income_and_expenses: [],
+    assets_and_liabilities: [line, { ...line, line_id: "35", label: "Loans", amount_eur: "0" }, { ...line, line_id: "22", label: "Total assets", total: true, form_row: 15 }],
+    categories: [], cash_balance_eur: "123456789.01", bank_balance_eur: "0", transfers_in_transit_eur: "0", fingerprint: "closed", generated_at: "2026-03-01T00:00:00Z" };
+  assert.deepEqual(drafts.comparativeLines(lines).map(value => value.id), ["51", "50"], "current detail lines in form order");
+  const result = drafts.importedComparatives(current, statement, "2025 books", lines);
   assert.equal(result.period_id, "8");
   assert.equal(result.revision, "2");
-  assert.deepEqual(result.balances, [{ ...line, previous_amount_eur: "" }]);
+  assert.deepEqual(result.balances, [{ ...line, line_id: "50", form_row: 2, previous_amount_eur: "" }, { ...line, line_id: "51", label: "Loans", amount_eur: "0", form_row: 1, previous_amount_eur: "" }]);
   assert.deepEqual(singleEntry.parseComparatives(result), result);
-  assert.throws(() => drafts.importedComparatives(current, { ...statement, final: false }, "2025 books"));
+  assert.throws(() => drafts.importedComparatives(current, { ...statement, final: false }, "2025 books", lines));
+  assert.throws(() => drafts.importedComparatives(current, statement, "2025 books", lines.slice(1)), "a nonzero balance without a line is not dropped");
+  assert.equal(drafts.importedComparatives(current, statement, "2025 books", lines.filter(value => value.id !== "51")).balances.length, 1, "a zero balance may be left out");
   assert.throws(() => singleEntry.parseComparatives({ ...result, previous_ends_on: "31-12-2025" }));
-  const omitted = drafts.preparedComparatives({ ...result, omitted: true });
+  const prepared = drafts.preparedComparatives({ ...result, balances: [result.balances[0]] }, lines);
+  assert.deepEqual(prepared.balances.map(value => [value.line_id, value.amount_eur]), [["51", "0"], ["50", "123456789.01"]]);
+  const omitted = drafts.preparedComparatives({ ...result, omitted: true }, lines);
   assert.equal(omitted.period_id, "8");
   assert.equal(omitted.revision, "2");
   assert.equal(omitted.previous_starts_on, "");
@@ -99,7 +133,7 @@ test("comparatives preserve exact amounts and the destination revision when impo
   assert.deepEqual(singleEntry.parseComparatives(omitted), omitted);
   assert.throws(() => singleEntry.parseComparatives({ ...result, omitted: true }));
   assert.throws(() => singleEntry.parseComparatives({ ...omitted, omitted: false }));
-  assert.equal(drafts.importedComparatives(omitted, statement, "2025 books").omitted, false);
+  assert.equal(drafts.importedComparatives(omitted, statement, "2025 books", lines).omitted, false);
   assert.equal(result.balances[0].amount_eur, "123456789.01");
 });
 
@@ -159,7 +193,7 @@ test("closing operations keep the posting they complete", () => {
 test("book summaries, checklists and counts keep exact amounts", () => {
   const line = { book: singleEntry.BookKind.Register, item_id: "7", label: "STOCK Goods", currency: "EUR", opening: "50", increases: "5", decreases: "10", closing: "45",
     opening_eur: "50", increases_eur: "5", decreases_eur: "10", closing_eur: "45", quantity_unit: "pcs", opening_quantity: "10", closing_quantity: "9",
-    class_id: "4", counterparty: "", statement_item: singleEntry.StatementItem.InventoryGoods };
+    class_id: "4", counterparty: "", line_id: "28" };
   assert.deepEqual(singleEntry.parseBookSummary({ period: null, lines: [line] }).lines[0], line);
   assert.deepEqual(singleEntry.parseBookSummary({ period: null, lines: [{ ...line, book: singleEntry.BookKind.CashAccount, opening_quantity: "", closing_quantity: "" }] }).lines[0].opening_quantity, "");
   assert.throws(() => singleEntry.parseBookSummary({ period: null, lines: [{ ...line, closing_eur: 45 }] }));
@@ -200,10 +234,11 @@ test("workflow contracts retain column identity and exact constants", () => {
   assert.deepEqual(singleEntry.parseTableWorkflow(unset), unset);
 });
 
-test("obligations retain the original date and selected statement item", () => {
-  const obligation: SingleEntry.Obligation = { id: "1", revision: "1", kind: singleEntry.ObligationKind.Receivable, document_number: "2025/001", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2025-11-01", description: "", currency: "EUR", outstanding: "100", outstanding_eur: "100", source: null, class_id: "2", statement_item: singleEntry.StatementItem.FinancialAssets };
+test("obligations retain the original date and selected statement line", () => {
+  const obligation: SingleEntry.Obligation = { id: "1", revision: "1", kind: singleEntry.ObligationKind.Receivable, document_number: "2025/001", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2025-11-01", description: "", currency: "EUR", outstanding: "100", outstanding_eur: "100", source: null, class_id: "2", line_id: "15" };
   assert.deepEqual(singleEntry.parseObligation(obligation), obligation);
-  assert.throws(() => singleEntry.parseObligation({ ...obligation, statement_item: 999 }));
+  assert.deepEqual(singleEntry.parseObligation({ ...obligation, line_id: "" }).line_id, "", "an empty line follows the class");
+  assert.throws(() => singleEntry.parseObligation({ ...obligation, line_id: 15 }));
   assert.throws(() => singleEntry.parseObligation({ ...obligation, outstanding: 100 }));
   assert.throws(() => singleEntry.parseObligation({ ...obligation, issued_on: "01-10-2025" }));
 });
@@ -246,14 +281,16 @@ test("workflow lines follow the server's binding rules", () => {
   assert.equal(workflow.workflowChoices(F.Kind)!.choices.Reversal, undefined);
   assert.equal(workflow.workflowChoices(F.Kind)!.choices.Revaluation, undefined);
   assert.equal(workflow.workflowChoices(F.ObligationKind)!.choices.Payable, singleEntry.ObligationKind.Payable);
+  assert.equal(workflow.workflowChoices(F.StatementLine), null, "a statement line is chosen from the profile's form");
+  assert.ok(workflow.workflowFields[O.SaveObligation].includes(F.StatementLine));
 });
 
 test("the unclassified difference is money less income plus expense in exact cents", () => {
   const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
   const { CategoryKind, LineTarget } = singleEntry;
   const categories: SingleEntry.Category[] = [
-    { id: "1", name: "Sales", kind: CategoryKind.Income, statement_item: 0, archived: false, revision: "1" },
-    { id: "2", name: "Services", kind: CategoryKind.Expense, statement_item: 0, archived: false, revision: "1" },
+    { id: "1", name: "Sales", kind: CategoryKind.Income, line_id: "", archived: false, revision: "1" },
+    { id: "2", name: "Services", kind: CategoryKind.Expense, line_id: "", archived: false, revision: "1" },
   ];
   const line = (target: SingleEntry.LineTarget, amount_eur: string, category_id = "") => ({ ...drafts.newLine(target), category_id, amount_eur });
   assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "120"), line(LineTarget.Category, "100", "1")], categories), "20");
@@ -264,12 +301,65 @@ test("the unclassified difference is money less income plus expense in exact cen
   assert.throws(() => drafts.unclassified([line(LineTarget.CashAccount, "1.001")], categories));
 });
 
-test("standard categories feed only statement lines the server accepts for their kind", () => {
+test("standard categories and classes feed standard lines the server accepts for them", () => {
   const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
+  const section = (key: number) => drafts.standardLines.find(line => line.key === key)?.section;
   assert.equal(drafts.standardCategories.length, 11);
   assert.equal(new Set(drafts.standardCategories.map(value => value.label)).size, 11);
   for (const value of drafts.standardCategories) {
-    assert.ok(value.statement_item === 0 || drafts.categoryStatementItems[value.kind].includes(value.statement_item), value.label);
+    assert.ok(value.line === 0 || drafts.categorySections[value.kind].includes(section(value.line) as SingleEntry.LineSection), value.label);
   }
-  assert.deepEqual(drafts.standardCategories.filter(value => value.statement_item === 0).map(value => value.kind), [singleEntry.CategoryKind.Income, singleEntry.CategoryKind.Expense]);
+  assert.deepEqual(drafts.standardCategories.filter(value => value.line === 0).map(value => value.kind), [singleEntry.CategoryKind.Income, singleEntry.CategoryKind.Expense]);
+  for (const value of drafts.standardClasses) assert.ok(drafts.classSections[value.book].includes(section(value.line) as SingleEntry.LineSection), value.label);
+  for (const key of [drafts.standardTransitLine, drafts.standardCashLine, drafts.standardBankLine]) assert.equal(section(key), singleEntry.LineSection.Asset);
+  assert.equal(section(drafts.standardOverdraftLine), singleEntry.LineSection.Liability);
+});
+
+test("the standard form is complete, ordered and translated", () => {
+  const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
+  const { Statement, LineSection } = singleEntry;
+  const lines = drafts.standardLines;
+  assert.equal(new Set(lines.map(line => line.key)).size, lines.length);
+  assert.equal(lines.filter(line => line.statement === Statement.IncomeAndExpenses).length, 12);
+  assert.equal(lines.filter(line => line.statement === Statement.AssetsAndLiabilities).length, 21);
+  for (const line of lines) {
+    const own = line.section === LineSection.Income || line.section === LineSection.Expense ? Statement.IncomeAndExpenses : Statement.AssetsAndLiabilities;
+    assert.ok(line.section === 0 ? line.parts.length > 0 : line.parts.length === 0 && line.statement === own, String(line.key));
+    for (const part of line.parts) assert.equal(lines.find(value => value.key === part.key)?.statement, line.statement, `${line.key} adds ${part.key}`);
+  }
+  for (const locale of ["en", "sk", "cs", "hu"]) {
+    const messages = readFileSync(new URL(`../i18n/locales/${locale}/main.ftl`, import.meta.url), "utf8");
+    for (const line of lines) assert.match(messages, new RegExp(`^${drafts.standardLineLabel(line.key)} = .+$`, "m"), `${locale} ${line.key}`);
+  }
+});
+
+test("adding the standard form keeps existing lines and creates parts before their totals", async () => {
+  const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
+  const { Statement, LineSection } = singleEntry;
+  const label = (key: number) => `Line ${key}`;
+  const existing: SingleEntry.FormLine[] = [
+    { id: "100", revision: "1", statement: Statement.IncomeAndExpenses, form_row: 1, label: "Line 1", section: LineSection.Income, parts: [], archived: false },
+    { id: "101", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 7, label: "Own line", section: LineSection.Asset, parts: [], archived: false },
+    { id: "102", revision: "2", statement: Statement.IncomeAndExpenses, form_row: 40, label: "Line 2", section: LineSection.Income, parts: [], archived: true },
+  ];
+  const saved: SingleEntry.FormLine[] = [];
+  const ids = await drafts.addStandardLines(existing, label, async line => {
+    for (const part of line.parts) assert.ok(existing.some(value => value.id === part.line_id) || saved.some(value => value.id === part.line_id), `${line.label} adds a saved line`);
+    const value = { ...line, id: String(200 + saved.length), revision: "1" };
+    saved.push(value);
+    return value;
+  });
+  assert.equal(saved.length, drafts.standardLines.length - 1, "the current standard line is kept; an archived one is replaced");
+  assert.equal(ids.get(1), "100");
+  assert.equal(ids.size, drafts.standardLines.length);
+  const row = (key: number) => saved.find(value => value.label === label(key))!.form_row;
+  assert.equal(row(2), 1 + 2, "rows follow the current lines of the statement");
+  assert.equal(row(12), 1 + 12);
+  assert.equal(row(13), 7 + 1);
+  assert.equal(row(26), 7 + 21);
+  const total = saved.find(value => value.label === label(12))!;
+  assert.deepEqual(total.parts, [{ line_id: ids.get(4), subtract: false }, { line_id: ids.get(11), subtract: true }]);
+  assert.equal(drafts.standardLineId([...existing, ...saved], 21, label), ids.get(21));
+  const again = await drafts.addStandardLines([...existing, ...saved], label, async () => { throw new Error("nothing is missing"); });
+  assert.deepEqual(again, ids);
 });

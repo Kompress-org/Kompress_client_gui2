@@ -280,6 +280,7 @@ export const api = {
   singleEntrySaveCashAccount: (payload: singleEntry.SaveCashAccountRequest) => invoke<unknown>("single_entry_save_cash_account", { payload }).then(singleEntry.parseCashAccount),
   singleEntrySaveCategory: (payload: singleEntry.SaveCategoryRequest) => invoke<unknown>("single_entry_save_category", { payload }).then(singleEntry.parseCategory),
   singleEntrySaveBookClass: (payload: singleEntry.SaveBookClassRequest) => invoke<unknown>("single_entry_save_book_class", { payload }).then(singleEntry.parseBookClass),
+  singleEntrySaveFormLine: (payload: singleEntry.SaveFormLineRequest) => invoke<unknown>("single_entry_save_form_line", { payload }).then(singleEntry.parseFormLine),
   singleEntrySaveRevaluationRule: (payload: singleEntry.SaveRevaluationRuleRequest) => invoke<unknown>("single_entry_save_revaluation_rule", { payload }).then(singleEntry.parseRevaluationRule),
   singleEntryPost: (payload: singleEntry.PostRequest) => invoke<unknown>("single_entry_post", { payload }).then(singleEntry.parsePosting),
   singleEntryReverse: (payload: singleEntry.ReverseRequest) => invoke<unknown>("single_entry_reverse", { payload }).then(singleEntry.parsePosting),

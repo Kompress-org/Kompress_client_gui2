@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { loadSource } from "../test/loadSource.ts";
-import type { Obligation, Workspace, Period, PostingLine } from "./singleEntryAccounting";
+import type { FormLine, Obligation, Workspace, Period, PostingLine } from "./singleEntryAccounting";
 
 const require = createRequire(import.meta.url);
 const React = require("react");
@@ -13,14 +13,19 @@ const { SingleEntryEditor } = loadSource("components/modules/SingleEntryEditor.t
 const { SingleEntryComparativesEditor } = loadSource("components/accounting/SingleEntryComparativesEditor.tsx") as typeof import("../components/accounting/SingleEntryComparativesEditor");
 const { configureDateOrder } = loadSource("lib/temporal.ts") as typeof import("./temporal");
 const period: Period = { id: "1", starts_on: "2026-01-01", ends_on: "2026-12-31", state: 1, closed_at: "" };
-const obligation: Obligation = { id: "2", revision: "3", kind: 1, class_id: "9", document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", outstanding: "100", outstanding_eur: "90", source: null, statement_item: 15 };
-const payable: Obligation = { ...obligation, id: "4", kind: 2, class_id: "10", document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR", statement_item: 0 };
-const account = { id: "5", name: "Bank", kind: 2, currency: "EUR", iban: "", balance: "500", balance_eur: "500", statement_item: 0 };
-const workspace: Workspace = { comparatives: null, settings: { revision: "", allow_reopening: false }, periods: [period], cash_accounts: [account], postings: [], obligations: [obligation, payable], register_items: [], inventory_counts: [],
-  categories: [{ id: "6", name: "Consulting", kind: 1, statement_item: 2, archived: false, revision: "1" }, { id: "7", name: "Bank fees", kind: 2, statement_item: 6, archived: false, revision: "1" },
-    { id: "8", name: "Old sales", kind: 1, statement_item: 3, archived: true, revision: "1" }],
-  classes: [{ id: "9", name: "Loans provided", book: 2, statement_item: 15, archived: false, revision: "1" }, { id: "10", name: "Trade payables", book: 3, statement_item: 23, archived: false, revision: "1" },
-    { id: "11", name: "Old receivables", book: 2, statement_item: 17, archived: true, revision: "1" }, { id: "12", name: "Goods", book: 1, statement_item: 28, archived: false, revision: "1" }],
+const obligation: Obligation = { id: "2", revision: "3", kind: 1, class_id: "9", document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", outstanding: "100", outstanding_eur: "90", source: null, line_id: "15" };
+const payable: Obligation = { ...obligation, id: "4", kind: 2, class_id: "10", document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR", line_id: "" };
+const account = { id: "5", name: "Bank", kind: 2, currency: "EUR", iban: "", balance: "500", balance_eur: "500", line_id: "19", overdraft_line_id: "" };
+const formLine = (id: string, statement: 1 | 2, form_row: number, label: string, section: 0 | 1 | 2 | 3 | 4, parts: string[] = [], archived = false): FormLine =>
+  ({ id, revision: "1", statement, form_row, label, section, parts: parts.map(line_id => ({ line_id, subtract: false })), archived });
+const formLines = [formLine("1", 1, 1, "Goods sales", 1), formLine("2", 1, 2, "Products and services", 1), formLine("3", 1, 3, "Other taxable income", 1), formLine("6", 1, 6, "Services", 2),
+  formLine("15", 2, 3, "Financial assets", 3), formLine("28", 2, 6, "Goods", 3), formLine("17", 2, 8, "Receivables", 3), formLine("19", 2, 11, "Bank balances", 3),
+  formLine("22", 2, 15, "Total assets", 0, ["15", "28", "17", "19"]), formLine("23", 2, 17, "Payables", 4), formLine("35", 2, 18, "Loans", 4), formLine("40", 2, 30, "Retired line", 3, [], true)];
+const workspace: Workspace = { comparatives: null, settings: { revision: "", allow_reopening: false, transit_line_id: "" }, form_lines: formLines, periods: [period], cash_accounts: [account], postings: [], obligations: [obligation, payable], register_items: [], inventory_counts: [],
+  categories: [{ id: "6", name: "Consulting", kind: 1, line_id: "2", archived: false, revision: "1" }, { id: "7", name: "Bank fees", kind: 2, line_id: "6", archived: false, revision: "1" },
+    { id: "8", name: "Old sales", kind: 1, line_id: "3", archived: true, revision: "1" }],
+  classes: [{ id: "9", name: "Loans provided", book: 2, line_id: "15", archived: false, revision: "1" }, { id: "10", name: "Trade payables", book: 3, line_id: "23", archived: false, revision: "1" },
+    { id: "11", name: "Old receivables", book: 2, line_id: "17", archived: true, revision: "1" }, { id: "12", name: "Goods", book: 1, line_id: "28", archived: false, revision: "1" }],
   revaluation_rules: [{ id: "13", revision: "1", cash_account_id: "", class_id: "9", mode: 2, reason: "", rate_policy: 1, rate_source: "", gain_category_id: "", loss_category_id: "" }] };
 const line = (target: number, item_id: string, amount_eur: string, category_id = "") => ({ target, item_id, transfer_reference: "", category_id, amount_eur, amount: "", quantity: "" }) as PostingLine;
 const base = { profile: "books", period, workspace, busy: false, onSave: async () => {}, onCancel() {} };
@@ -122,7 +127,7 @@ test("register item form offers register classes only", () => {
 });
 
 test("category form offers only statement lines of the selected kind and outside the tax base", () => {
-  const category = { id: "7", name: "Bank fees", kind: 2 as const, statement_item: 6 as const, archived: false, revision: "1" };
+  const category = { id: "7", name: "Bank fees", kind: 2 as const, line_id: "6", archived: false, revision: "1" };
   const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "category", category } }));
   assert.ok(html.includes('value="Bank fees"'));
   assert.match(html, /value="6" selected="">Services/);
@@ -131,28 +136,63 @@ test("category form offers only statement lines of the selected kind and outside
   assert.ok(!html.includes("⟪"));
 });
 
-test("bank account form shows the selected reporting category without missing labels", () => {
-  const account = { id: "1", name: "Term deposit", kind: 2, currency: "EUR", iban: "", balance: "10000", balance_eur: "10000", statement_item: 15 };
+test("bank account form shows the selected statement line without missing labels", () => {
+  const account = { id: "1", name: "Term deposit", kind: 2, currency: "EUR", iban: "", balance: "10000", balance_eur: "10000", line_id: "15", overdraft_line_id: "" };
   const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "account", account } }));
-  assert.match(html, /value="15" selected=""/);
-  assert.ok(html.includes("Financial assets"));
+  assert.match(html, /value="15" selected="">Financial assets/);
+  assert.match(html, /<option value="" selected="">Not used<\/option><option value="23">Payables/, "an overdraft line is optional and a liability");
+  assert.ok(!html.includes("Total assets"), "totals collect no items");
+  assert.ok(!html.includes("Retired line"), "archived lines are not offered");
+  assert.ok(!html.includes("⟪"));
+});
+
+test("a new bank account starts on the standard bank and overdraft lines of the form", () => {
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "account" } }));
+  assert.match(html, /value="19" selected="">Bank balances/);
+  assert.match(html, /value="35" selected="">Loans/);
+  assert.ok(!html.includes("⟪"));
+});
+
+test("a total form line adds current lines of its own statement", () => {
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "line", line: formLines[8] } }));
+  assert.ok(html.includes('value="Total assets"'));
+  assert.ok(html.includes('value="15"'));
+  assert.match(html, /type="checkbox" checked=""\/>Total of other lines/);
+  assert.match(html, /value="15" selected="">3 · Financial assets/);
+  assert.equal((html.match(/>Subtract</g) ?? []).length, 4);
+  assert.ok(!html.includes("Services"), "lines of the other statement are not offered");
+  assert.ok(!html.includes("Retired line"));
+  assert.ok(!html.includes(">Section<"), "a total has no section");
+  assert.ok(!html.includes("⟪"));
+});
+
+test("a detail form line chooses a section of its statement", () => {
+  const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "line", line: formLines[9] } }));
+  assert.match(html, /value="4" selected="">Liabilities/);
+  assert.match(html, /value="3">Assets/);
+  assert.ok(!html.includes(">Expenses<"));
+  assert.ok(!html.includes(">Lines of the total<"));
   assert.ok(!html.includes("⟪"));
 });
 
 test("comparative editor offers previous profiles and exact EUR values without subtotal inputs", () => {
-  const current = { period_id: "1", revision: "2", previous_starts_on: "2025-01-01", previous_ends_on: "2025-12-31", source_reference: "Closed 2025 books", balances: [{ item: 18, amount_eur: "123456789.01", previous_amount_eur: "", form_row: 10 }], omitted: false };
-  const html = renderToStaticMarkup(React.createElement(SingleEntryComparativesEditor, { ...base, profiles: ["books", "books-2025"], current }));
+  const current = { period_id: "1", revision: "2", previous_starts_on: "2025-01-01", previous_ends_on: "2025-12-31", source_reference: "Closed 2025 books", balances: [{ line_id: "19", label: "Bank balances", total: false, amount_eur: "123456789.01", previous_amount_eur: "", form_row: 11 }], omitted: false };
+  const html = renderToStaticMarkup(React.createElement(SingleEntryComparativesEditor, { ...base, lines: formLines, profiles: ["books", "books-2025"], current }));
   assert.ok(html.includes('value="books-2025"'));
   assert.ok(html.includes('value="123456789.01"'));
   assert.ok(html.includes("Closed 2025 books"));
   assert.ok(html.includes("Load closing figures"));
   assert.ok(!html.includes("Total assets"));
+  assert.ok(html.includes("Bank balances · EUR"));
+  assert.ok(html.includes("Loans · EUR"));
+  assert.ok(!html.includes("Retired line"));
+  assert.ok(!html.includes("Services"), "only the statement of assets and liabilities has comparative balances");
   assert.ok(!html.includes("⟪"));
 });
 
 test("omitted comparatives can be saved without entering fictional dates or balances", () => {
   const current = { period_id: "1", revision: "3", previous_starts_on: "", previous_ends_on: "", source_reference: "New business", balances: [], omitted: true };
-  const html = renderToStaticMarkup(React.createElement(SingleEntryComparativesEditor, { ...base, profiles: ["books"], current }));
+  const html = renderToStaticMarkup(React.createElement(SingleEntryComparativesEditor, { ...base, lines: formLines, profiles: ["books"], current }));
   assert.match(html, /type="checkbox" checked=""/);
   assert.ok(html.includes("No comparative figures for this initial period"));
   assert.ok(html.includes("New business"));

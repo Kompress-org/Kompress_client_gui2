@@ -1,20 +1,29 @@
-import { CategoryKind, ClassBook, LineTarget, StatementItem, type BookClass, type Category, type Comparatives, type Statements, type CashAccount, type Obligation, type Posting, type PostingKind, type PostingLine, type RegisterItem, type RevaluationRule, type Workspace } from "./singleEntryAccounting";
+import { CategoryKind, ClassBook, LineSection, LineTarget, Statement, type BookClass, type Category, type Comparatives, type FormLine, type Statements, type CashAccount, type Obligation, type Posting, type PostingKind, type PostingLine, type RegisterItem, type RevaluationRule, type Workspace } from "./singleEntryAccounting";
 
-export const comparativeItems = [StatementItem.IntangibleAssets, StatementItem.TangibleAssets, StatementItem.FinancialAssets,
-  StatementItem.InventoryMaterials, StatementItem.InventoryGoods, StatementItem.InventoryOther, StatementItem.Receivables,
-  StatementItem.Cash, StatementItem.BankBalances, StatementItem.OtherShortTermFinancialAssets, StatementItem.TransfersInTransit,
-  StatementItem.ActiveValuationAdjustment, StatementItem.Provisions, StatementItem.Payables, StatementItem.Loans, StatementItem.PassiveValuationAdjustment];
-
-export function importedComparatives(current: Comparatives, statement: Statements, profile: string): Comparatives {
-  if (!statement.final || !statement.period) throw new Error("Choose a closed statement for comparative balances");
-  return { ...current, omitted: false, previous_starts_on: statement.period.starts_on, previous_ends_on: statement.period.ends_on,
-    source_reference: `${profile} / ${statement.period.starts_on} – ${statement.period.ends_on}`,
-    balances: statement.assets_and_liabilities.filter(line => comparativeItems.includes(line.item)).map(line => ({ ...line, previous_amount_eur: "" })) };
+/** The current detail lines of the statement of assets and liabilities, in form order; comparative balances are entered for these. */
+export function comparativeLines(lines: FormLine[]): FormLine[] {
+  return lines.filter(line => !line.archived && line.statement === Statement.AssetsAndLiabilities && line.section !== 0).sort((a, b) => a.form_row - b.form_row);
 }
 
-export function preparedComparatives(draft: Comparatives): Comparatives {
+/** Balances of another profile's closed statement, matched to this profile's lines by label. Totals are calculated again;
+ * a nonzero balance without a matching line is not silently dropped. */
+export function importedComparatives(current: Comparatives, statement: Statements, profile: string, lines: FormLine[]): Comparatives {
+  if (!statement.final || !statement.period) throw new Error("Choose a closed statement for comparative balances");
+  const targets = comparativeLines(lines);
+  const balances = [];
+  for (const line of statement.assets_and_liabilities.filter(line => !line.total)) {
+    const target = targets.find(value => value.label === line.label);
+    if (target) balances.push({ line_id: target.id, label: target.label, total: false, amount_eur: line.amount_eur, form_row: target.form_row, previous_amount_eur: "" });
+    else if (!/^-?0(?:\.0+)?$/.test(line.amount_eur)) throw new Error(`The statement line ${line.label} has no line of the same name on this profile's form`);
+  }
+  return { ...current, omitted: false, previous_starts_on: statement.period.starts_on, previous_ends_on: statement.period.ends_on,
+    source_reference: `${profile} / ${statement.period.starts_on} – ${statement.period.ends_on}`, balances };
+}
+
+export function preparedComparatives(draft: Comparatives, lines: FormLine[]): Comparatives {
   if (draft.omitted) return { ...draft, previous_starts_on: "", previous_ends_on: "", balances: [] };
-  return { ...draft, balances: comparativeItems.map(item => ({ item, amount_eur: draft.balances.find(line => line.item === item)?.amount_eur ?? "0", form_row: 0, previous_amount_eur: "" })) };
+  return { ...draft, balances: comparativeLines(lines).map(line => ({ line_id: line.id, label: line.label, total: false,
+    amount_eur: draft.balances.find(value => value.line_id === line.id)?.amount_eur ?? "0", form_row: line.form_row, previous_amount_eur: "" })) };
 }
 
 export type BookEditor =
@@ -22,6 +31,7 @@ export type BookEditor =
   | { kind: "account"; account?: CashAccount }
   | { kind: "category"; category?: Category }
   | { kind: "class"; bookClass?: BookClass }
+  | { kind: "line"; line?: FormLine }
   | { kind: "rule"; rule?: RevaluationRule; cash_account_id: string; class_id: string; label: string }
   | { kind: "posting"; lines?: PostingLine[] }
   | { kind: "reverse"; posting: Posting }
@@ -61,65 +71,127 @@ export function unclassified(lines: PostingLine[], categories: Category[]): stri
   return euros(difference);
 }
 
+type StandardPart = { key: number; subtract: boolean };
+/** A line of the standard Slovak form; `key` names it within the preset and its label is `single-entry-default-line-N`.
+ * A detail line has a section; a total names the keys of its parts. */
+export type StandardLine = { key: number; statement: Statement; section: LineSection | 0; parts: StandardPart[] };
+const detail = (key: number, section: LineSection): StandardLine => ({ key, section, parts: [],
+  statement: section === LineSection.Income || section === LineSection.Expense ? Statement.IncomeAndExpenses : Statement.AssetsAndLiabilities });
+const total = (key: number, statement: Statement, parts: number[], subtracted: number[] = []): StandardLine => ({ key, statement, section: 0,
+  parts: [...parts.map(key => ({ key, subtract: false })), ...subtracted.map(key => ({ key, subtract: true }))] });
+const { Income, Expense, Asset, Liability } = LineSection;
+
+/** The standard Slovak form in form order. The profile owns the lines once created; the server knows no preset. */
+export const standardLines: StandardLine[] = [
+  detail(1, Income), detail(2, Income), detail(3, Income), total(4, Statement.IncomeAndExpenses, [1, 2, 3]),
+  detail(5, Expense), detail(6, Expense), detail(7, Expense), detail(8, Expense), detail(9, Expense), detail(10, Expense),
+  total(11, Statement.IncomeAndExpenses, [5, 6, 7, 8, 9, 10]), total(12, Statement.IncomeAndExpenses, [4], [11]),
+  detail(13, Asset), detail(14, Asset), detail(15, Asset), total(16, Statement.AssetsAndLiabilities, [27, 28, 29]),
+  detail(27, Asset), detail(28, Asset), detail(29, Asset), detail(17, Asset), total(30, Statement.AssetsAndLiabilities, [18, 19, 31]),
+  detail(18, Asset), detail(19, Asset), detail(31, Asset), detail(21, Asset), detail(32, Asset),
+  total(22, Statement.AssetsAndLiabilities, [13, 14, 15, 16, 17, 30, 21, 32]),
+  detail(34, Liability), detail(23, Liability), detail(35, Liability), detail(33, Liability),
+  total(25, Statement.AssetsAndLiabilities, [34, 23, 35, 33]), total(26, Statement.AssetsAndLiabilities, [22], [25]),
+];
+export const standardLineLabel = (key: number) => `single-entry-default-line-${key}`;
+/** Standard lines of money in transit, cash, bank balances and bank overdrafts. */
+export const standardTransitLine = 21;
+export const standardCashLine = 18;
+export const standardBankLine = 19;
+export const standardOverdraftLine = 35;
+
+/** The current line a standard line was created as, found by its statement and its label in the user's language. */
+export function standardLineId(lines: FormLine[], key: number, label: (key: number) => string): string | undefined {
+  const value = standardLines.find(line => line.key === key);
+  return value && lines.find(line => !line.archived && line.statement === value.statement && line.label === label(key))?.id;
+}
+
+/** Creates the standard lines the form lacks, parts before the totals that add them, placed after the current lines of
+ * each statement in standard order. Returns the line of every standard key. */
+export async function addStandardLines(lines: FormLine[], label: (key: number) => string, save: (line: FormLine) => Promise<FormLine>): Promise<Map<number, string>> {
+  const ids = new Map<number, string>();
+  for (const value of standardLines) {
+    const id = standardLineId(lines, value.key, label);
+    if (id) ids.set(value.key, id);
+  }
+  const base = new Map([Statement.IncomeAndExpenses, Statement.AssetsAndLiabilities].map(statement =>
+    [statement, Math.max(0, ...lines.filter(line => !line.archived && line.statement === statement).map(line => line.form_row))]));
+  const position = (value: StandardLine) => standardLines.filter(line => line.statement === value.statement).indexOf(value) + 1;
+  let pending = standardLines.filter(value => !ids.has(value.key));
+  while (pending.length > 0) {
+    const ready = pending.filter(value => value.parts.every(part => ids.has(part.key)));
+    if (ready.length === 0) throw new Error("The standard form names a line it does not define");
+    for (const value of ready) {
+      const saved = await save({ id: "", revision: "", statement: value.statement, form_row: base.get(value.statement)! + position(value), label: label(value.key),
+        section: value.section, parts: value.parts.map(part => ({ line_id: ids.get(part.key)!, subtract: part.subtract })), archived: false });
+      ids.set(value.key, saved.id);
+    }
+    pending = pending.filter(value => !ready.includes(value));
+  }
+  return ids;
+}
+
 /** The categories offered as a starting set, named by `single-entry-default-category-N` in the user's language.
- * The profile owns them once created; the server knows no preset. */
-export const standardCategories: { label: string; kind: CategoryKind; statement_item: StatementItem | 0 }[] = [
-  { label: "single-entry-default-category-1", kind: CategoryKind.Income, statement_item: StatementItem.GoodsSales },
-  { label: "single-entry-default-category-2", kind: CategoryKind.Income, statement_item: StatementItem.ProductsAndServices },
-  { label: "single-entry-default-category-3", kind: CategoryKind.Income, statement_item: StatementItem.OtherIncome },
-  { label: "single-entry-default-category-4", kind: CategoryKind.Expense, statement_item: StatementItem.StockPurchases },
-  { label: "single-entry-default-category-5", kind: CategoryKind.Expense, statement_item: StatementItem.Services },
-  { label: "single-entry-default-category-6", kind: CategoryKind.Expense, statement_item: StatementItem.Wages },
-  { label: "single-entry-default-category-7", kind: CategoryKind.Expense, statement_item: StatementItem.InsuranceAndContributions },
-  { label: "single-entry-default-category-8", kind: CategoryKind.Expense, statement_item: StatementItem.SocialFundExpense },
-  { label: "single-entry-default-category-9", kind: CategoryKind.Expense, statement_item: StatementItem.OtherExpense },
-  { label: "single-entry-default-category-10", kind: CategoryKind.Income, statement_item: 0 },
-  { label: "single-entry-default-category-11", kind: CategoryKind.Expense, statement_item: 0 },
+ * They feed standard lines by key; zero keeps a category outside the tax base. */
+export const standardCategories: { label: string; kind: CategoryKind; line: number }[] = [
+  { label: "single-entry-default-category-1", kind: CategoryKind.Income, line: 1 },
+  { label: "single-entry-default-category-2", kind: CategoryKind.Income, line: 2 },
+  { label: "single-entry-default-category-3", kind: CategoryKind.Income, line: 3 },
+  { label: "single-entry-default-category-4", kind: CategoryKind.Expense, line: 5 },
+  { label: "single-entry-default-category-5", kind: CategoryKind.Expense, line: 6 },
+  { label: "single-entry-default-category-6", kind: CategoryKind.Expense, line: 7 },
+  { label: "single-entry-default-category-7", kind: CategoryKind.Expense, line: 8 },
+  { label: "single-entry-default-category-8", kind: CategoryKind.Expense, line: 9 },
+  { label: "single-entry-default-category-9", kind: CategoryKind.Expense, line: 10 },
+  { label: "single-entry-default-category-10", kind: CategoryKind.Income, line: 0 },
+  { label: "single-entry-default-category-11", kind: CategoryKind.Expense, line: 0 },
 ];
 
-/** Statement lines an income or expense category may feed; mirrors the server's validation. */
-export const categoryStatementItems: Record<CategoryKind, StatementItem[]> = {
-  [CategoryKind.Income]: [StatementItem.GoodsSales, StatementItem.ProductsAndServices, StatementItem.OtherIncome],
-  [CategoryKind.Expense]: [StatementItem.StockPurchases, StatementItem.Services, StatementItem.Wages, StatementItem.InsuranceAndContributions,
-    StatementItem.SocialFundExpense, StatementItem.OtherExpense],
+/** Sections whose lines an income or expense category may feed; mirrors the server's validation. */
+export const categorySections: Record<CategoryKind, LineSection[]> = {
+  [CategoryKind.Income]: [LineSection.Income],
+  [CategoryKind.Expense]: [LineSection.Expense],
 };
 
-/** Statement lines a class of each book may feed; mirrors the server's validation. */
-export const classStatementItems: Record<ClassBook, StatementItem[]> = {
-  [ClassBook.Register]: [StatementItem.TangibleAssets, StatementItem.IntangibleAssets, StatementItem.FinancialAssets, StatementItem.InventoryMaterials,
-    StatementItem.InventoryGoods, StatementItem.InventoryOther, StatementItem.Cash, StatementItem.OtherShortTermFinancialAssets, StatementItem.Receivables,
-    StatementItem.Payables, StatementItem.ActiveValuationAdjustment, StatementItem.PassiveValuationAdjustment, StatementItem.Provisions],
-  [ClassBook.Receivable]: [StatementItem.Receivables, StatementItem.FinancialAssets, StatementItem.OtherShortTermFinancialAssets],
-  [ClassBook.Payable]: [StatementItem.Payables, StatementItem.Loans],
+/** Sections whose lines the items of a class may feed; mirrors the server's validation. */
+export const classSections: Record<ClassBook, LineSection[]> = {
+  [ClassBook.Register]: [LineSection.Asset, LineSection.Liability],
+  [ClassBook.Receivable]: [LineSection.Asset],
+  [ClassBook.Payable]: [LineSection.Liability],
 };
+
+/** Current detail lines of the sections; an archived line stays selectable only where it is already chosen. */
+export function sectionLines(lines: FormLine[], sections: LineSection[], current = ""): FormLine[] {
+  return lines.filter(line => sections.includes(line.section as LineSection) && (!line.archived || line.id === current)).sort((a, b) => a.statement - b.statement || a.form_row - b.form_row);
+}
 
 /** The classes offered as a starting set, named by `single-entry-default-class-N` in the user's language.
  * Advances are settled by delivery, so their classes come with a rule that keeps their recorded valuation. */
-export const standardClasses: { label: string; book: ClassBook; statement_item: StatementItem; advance?: true }[] = [
-  { label: "single-entry-default-class-1", book: ClassBook.Register, statement_item: StatementItem.TangibleAssets },
-  { label: "single-entry-default-class-2", book: ClassBook.Register, statement_item: StatementItem.IntangibleAssets },
-  { label: "single-entry-default-class-3", book: ClassBook.Register, statement_item: StatementItem.FinancialAssets },
-  { label: "single-entry-default-class-4", book: ClassBook.Register, statement_item: StatementItem.InventoryMaterials },
-  { label: "single-entry-default-class-5", book: ClassBook.Register, statement_item: StatementItem.InventoryGoods },
-  { label: "single-entry-default-class-6", book: ClassBook.Register, statement_item: StatementItem.InventoryOther },
-  { label: "single-entry-default-class-7", book: ClassBook.Register, statement_item: StatementItem.Cash },
-  { label: "single-entry-default-class-8", book: ClassBook.Register, statement_item: StatementItem.OtherShortTermFinancialAssets },
-  { label: "single-entry-default-class-9", book: ClassBook.Register, statement_item: StatementItem.Payables },
-  { label: "single-entry-default-class-10", book: ClassBook.Register, statement_item: StatementItem.Receivables },
-  { label: "single-entry-default-class-11", book: ClassBook.Register, statement_item: StatementItem.Payables },
-  { label: "single-entry-default-class-12", book: ClassBook.Register, statement_item: StatementItem.ActiveValuationAdjustment },
-  { label: "single-entry-default-class-13", book: ClassBook.Register, statement_item: StatementItem.PassiveValuationAdjustment },
-  { label: "single-entry-default-class-14", book: ClassBook.Register, statement_item: StatementItem.Provisions },
-  { label: "single-entry-default-class-15", book: ClassBook.Receivable, statement_item: StatementItem.Receivables },
-  { label: "single-entry-default-class-16", book: ClassBook.Receivable, statement_item: StatementItem.OtherShortTermFinancialAssets },
-  { label: "single-entry-default-class-17", book: ClassBook.Receivable, statement_item: StatementItem.Receivables, advance: true },
-  { label: "single-entry-default-class-18", book: ClassBook.Receivable, statement_item: StatementItem.Receivables },
-  { label: "single-entry-default-class-19", book: ClassBook.Payable, statement_item: StatementItem.Payables },
-  { label: "single-entry-default-class-20", book: ClassBook.Payable, statement_item: StatementItem.Loans },
-  { label: "single-entry-default-class-21", book: ClassBook.Payable, statement_item: StatementItem.Payables, advance: true },
-  { label: "single-entry-default-class-22", book: ClassBook.Payable, statement_item: StatementItem.Payables },
-  { label: "single-entry-default-class-23", book: ClassBook.Payable, statement_item: StatementItem.Payables },
-  { label: "single-entry-default-class-24", book: ClassBook.Payable, statement_item: StatementItem.Payables },
+export const standardClasses: { label: string; book: ClassBook; line: number; advance?: true }[] = [
+  { label: "single-entry-default-class-1", book: ClassBook.Register, line: 14 },
+  { label: "single-entry-default-class-2", book: ClassBook.Register, line: 13 },
+  { label: "single-entry-default-class-3", book: ClassBook.Register, line: 15 },
+  { label: "single-entry-default-class-4", book: ClassBook.Register, line: 27 },
+  { label: "single-entry-default-class-5", book: ClassBook.Register, line: 28 },
+  { label: "single-entry-default-class-6", book: ClassBook.Register, line: 29 },
+  { label: "single-entry-default-class-7", book: ClassBook.Register, line: 18 },
+  { label: "single-entry-default-class-8", book: ClassBook.Register, line: 31 },
+  { label: "single-entry-default-class-9", book: ClassBook.Register, line: 23 },
+  { label: "single-entry-default-class-10", book: ClassBook.Register, line: 17 },
+  { label: "single-entry-default-class-11", book: ClassBook.Register, line: 23 },
+  { label: "single-entry-default-class-12", book: ClassBook.Register, line: 32 },
+  { label: "single-entry-default-class-13", book: ClassBook.Register, line: 33 },
+  { label: "single-entry-default-class-14", book: ClassBook.Register, line: 34 },
+  { label: "single-entry-default-class-15", book: ClassBook.Receivable, line: 17 },
+  { label: "single-entry-default-class-16", book: ClassBook.Receivable, line: 31 },
+  { label: "single-entry-default-class-17", book: ClassBook.Receivable, line: 17, advance: true },
+  { label: "single-entry-default-class-18", book: ClassBook.Receivable, line: 17 },
+  { label: "single-entry-default-class-19", book: ClassBook.Payable, line: 23 },
+  { label: "single-entry-default-class-20", book: ClassBook.Payable, line: 35 },
+  { label: "single-entry-default-class-21", book: ClassBook.Payable, line: 23, advance: true },
+  { label: "single-entry-default-class-22", book: ClassBook.Payable, line: 23 },
+  { label: "single-entry-default-class-23", book: ClassBook.Payable, line: 23 },
+  { label: "single-entry-default-class-24", book: ClassBook.Payable, line: 23 },
 ];
 
 /** The revaluation rule of a foreign cash account or a receivable or payable class, if it has one. */

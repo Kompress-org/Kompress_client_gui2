@@ -1,10 +1,10 @@
-import { LineTarget, ObligationKind, PostingKind, StatementItem, WorkflowField as F, WorkflowOperation as O, type TableWorkflow, type WorkflowField, type WorkflowLine, type WorkflowOperation } from "./singleEntryAccounting";
+import { LineTarget, ObligationKind, PostingKind, WorkflowField as F, WorkflowOperation as O, type TableWorkflow, type WorkflowField, type WorkflowLine, type WorkflowOperation } from "./singleEntryAccounting";
 
 const posting = [F.Period, F.Date, F.Document, F.Description, F.Kind, F.RateEvidence];
 const requiredPosting = [F.Period, F.Date, F.Document, F.Description, F.Kind];
 export const workflowFields: Record<WorkflowOperation, WorkflowField[]> = {
   [O.Post]: posting,
-  [O.SaveObligation]: [...posting, F.ObligationKind, F.Counterparty, F.DueDate, F.Currency, F.Classification, F.StatementItem, F.IssueDate],
+  [O.SaveObligation]: [...posting, F.ObligationKind, F.Counterparty, F.DueDate, F.Currency, F.Classification, F.StatementLine, F.IssueDate],
   [O.Reverse]: [F.Date, F.Document, F.Description, F.OriginalPosting],
 };
 /** Fields the server requires; an obligation saved with posting lines also needs the posting fields. */
@@ -18,7 +18,6 @@ export function requiredWorkflowFields(operation: WorkflowOperation, lines: bool
 export function workflowChoices(field: WorkflowField): { choices: Record<string, number>; prefix: string } | null {
   if (field === F.Kind) return { choices: { Ordinary: PostingKind.Ordinary, Opening: PostingKind.Opening, Closing: PostingKind.Closing }, prefix: "single-entry-posting-kind" };
   if (field === F.ObligationKind) return { choices: ObligationKind, prefix: "single-entry-obligation-kind" };
-  if (field === F.StatementItem) return { choices: { Receivables: StatementItem.Receivables, FinancialAssets: StatementItem.FinancialAssets, OtherShortTermFinancialAssets: StatementItem.OtherShortTermFinancialAssets, Payables: StatementItem.Payables, Loans: StatementItem.Loans }, prefix: "single-entry-statement" };
   return null;
 }
 /** A line bound to row values. Obligation lines of a saved obligation default to that obligation, so they leave the item unset. */

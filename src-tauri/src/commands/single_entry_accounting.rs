@@ -152,6 +152,30 @@ pub async fn single_entry_save_book_class(
 }
 
 #[tauri::command]
+pub async fn single_entry_save_form_line(
+    state: State<'_, AppState>,
+    payload: api::SaveFormLineRequest,
+) -> Result<api::FormLine, String> {
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "not connected".to_string())?;
+    let mut service = SingleEntryAccountingClient::new(client.channel.clone())
+        .max_decoding_message_size(16 * 1024 * 1024)
+        .max_encoding_message_size(9 * 1024 * 1024);
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .save_form_line(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
 pub async fn single_entry_save_revaluation_rule(
     state: State<'_, AppState>,
     payload: api::SaveRevaluationRuleRequest,

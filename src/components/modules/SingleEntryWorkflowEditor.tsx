@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { ClassBook, LineTarget, WorkflowField as F, WorkflowOperation as O, type Workspace, type TableWorkflow, type WorkflowLine, type WorkflowValue } from "@/lib/singleEntryAccounting";
+import { ClassBook, LineSection, LineTarget, WorkflowField as F, WorkflowOperation as O, type Workspace, type TableWorkflow, type WorkflowLine, type WorkflowValue } from "@/lib/singleEntryAccounting";
 import { changeWorkflowOperation, newWorkflow, newWorkflowLine, requiredWorkflowFields, workflowChoices, workflowFields } from "@/lib/singleEntryWorkflows";
+import { sectionLines } from "@/lib/singleEntryDrafts";
 
 type Column = { column_id: string; name: string; field_type: string };
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
@@ -51,7 +52,8 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
     const choices = field ? workflowChoices(field) : null;
     const references = fieldReferences ?? (field === F.Period ? books?.periods.map(value => ({ id: value.id, label: `${formatTemporal(value.starts_on)} – ${formatTemporal(value.ends_on)}` }))
       : field === F.OriginalPosting ? books?.postings.map(value => ({ id: value.id, label: `${value.document_number} · ${value.description}` }))
-      : field === F.Classification ? books?.classes.filter(value => value.book !== ClassBook.Register && !value.archived).map(value => ({ id: value.id, label: `${value.name} · ${t(`single-entry-class-book-${value.book}`)}` })) : undefined);
+      : field === F.Classification ? books?.classes.filter(value => value.book !== ClassBook.Register && !value.archived).map(value => ({ id: value.id, label: `${value.name} · ${t(`single-entry-class-book-${value.book}`)}` }))
+      : field === F.StatementLine ? books && sectionLines(books.form_lines, [LineSection.Asset, LineSection.Liability]).map(value => ({ id: value.id, label: `${value.label} · ${t(`single-entry-line-section-${value.section}`)}` })) : undefined);
     const current = value ?? { column_id: "", constant: "" };
     return <div className="flex flex-wrap gap-2">
       <select className={selectClass} aria-label={t("single-entry-workflow-source")} value={current.column_id || "constant"} onChange={event => onChange({ column_id: event.target.value === "constant" ? "" : event.target.value, constant: "" })}>

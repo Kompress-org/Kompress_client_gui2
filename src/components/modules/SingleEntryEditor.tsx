@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
 import * as book from "@/lib/singleEntryAccounting";
-import { categoryStatementItems, classStatementItems, lineCurrency, newPosting, retryKey, revaluationRule, selectedChoice, type BookEditor } from "@/lib/singleEntryDrafts";
+import { categorySections, classSections, lineCurrency, newPosting, retryKey, revaluationRule, sectionLines, selectedChoice, standardBankLine, standardCashLine, standardLineId, standardLineLabel, standardOverdraftLine, type BookEditor } from "@/lib/singleEntryDrafts";
 import { SingleEntryPostingLines } from "@/components/accounting/SingleEntryPostingLines";
 import { Button } from "@/components/ui/button";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
@@ -25,17 +25,23 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
   onSave: (operation: () => Promise<unknown>) => Promise<void>; onCancel: () => void;
 }) {
   const prior = editor.kind === "account" ? editor.account : editor.kind === "obligation" ? editor.obligation : editor.kind === "register" ? editor.item
-    : editor.kind === "category" ? editor.category : editor.kind === "class" ? editor.bookClass : editor.kind === "rule" ? editor.rule : undefined;
+    : editor.kind === "category" ? editor.category : editor.kind === "class" ? editor.bookClass : editor.kind === "rule" ? editor.rule : editor.kind === "line" ? editor.line : undefined;
   const [fields, setFields] = useState<Record<string, string>>(() => ({ currency: "EUR",
     ...Object.fromEntries(Object.entries(prior ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string")) }));
   const [dirty, setDirty] = useState(false);
   const [accountKind, setAccountKind] = useState<book.CashAccountKind>(editor.kind === "account" ? editor.account?.kind ?? book.CashAccountKind.Bank : book.CashAccountKind.Bank);
   const [obligationKind, setObligationKind] = useState<book.ObligationKind>(editor.kind === "obligation" ? editor.obligation?.kind ?? book.ObligationKind.Receivable : book.ObligationKind.Receivable);
   const [classId, setClassId] = useState(editor.kind === "obligation" ? editor.obligation?.class_id ?? "" : editor.kind === "register" ? editor.item?.class_id ?? "" : "");
-  const [statementItem, setStatementItem] = useState<book.StatementItem | 0>(editor.kind === "obligation" ? editor.obligation?.statement_item ?? 0 : editor.kind === "account" ? editor.account?.statement_item ?? 0
-    : editor.kind === "category" ? editor.category?.statement_item ?? 0 : editor.kind === "class" ? editor.bookClass?.statement_item ?? 0 : 0);
+  /** The statement line an account, category, class or obligation feeds; empty where none is chosen. */
+  const [lineId, setLineId] = useState(editor.kind === "obligation" ? editor.obligation?.line_id ?? "" : editor.kind === "account" ? editor.account?.line_id ?? ""
+    : editor.kind === "category" ? editor.category?.line_id ?? "" : editor.kind === "class" ? editor.bookClass?.line_id ?? "" : "");
+  const [overdraftId, setOverdraftId] = useState(editor.kind === "account" ? editor.account?.overdraft_line_id ?? "" : "");
+  const [statement, setStatement] = useState<book.Statement>(editor.kind === "line" ? editor.line?.statement ?? book.Statement.IncomeAndExpenses : book.Statement.IncomeAndExpenses);
+  const [lineSection, setLineSection] = useState<book.LineSection | 0>(editor.kind === "line" ? editor.line?.section ?? book.LineSection.Income : book.LineSection.Income);
+  const [parts, setParts] = useState<book.FormLinePart[]>(editor.kind === "line" ? editor.line?.parts ?? [] : []);
+  const [formRow, setFormRow] = useState(editor.kind === "line" ? String(editor.line?.form_row ?? "") : "");
   const [categoryKind, setCategoryKind] = useState<book.CategoryKind>(editor.kind === "category" ? editor.category?.kind ?? book.CategoryKind.Income : book.CategoryKind.Income);
-  const [archived, setArchived] = useState(editor.kind === "category" ? !!editor.category?.archived : editor.kind === "class" && !!editor.bookClass?.archived);
+  const [archived, setArchived] = useState(editor.kind === "category" ? !!editor.category?.archived : editor.kind === "class" ? !!editor.bookClass?.archived : editor.kind === "line" && !!editor.line?.archived);
   const [classBook, setClassBook] = useState<book.ClassBook>(editor.kind === "class" ? editor.bookClass?.book ?? book.ClassBook.Register : book.ClassBook.Register);
   const [mode, setMode] = useState<book.RevaluationMode>(editor.kind === "rule" ? editor.rule?.mode ?? book.RevaluationMode.Manual : book.RevaluationMode.Manual);
   const [ratePolicy, setRatePolicy] = useState<book.RatePolicy>(editor.kind === "rule" && editor.rule?.rate_policy || book.RatePolicy.Published);
@@ -74,6 +80,18 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
       {workspace.classes.filter(value => value.book === classes && (!value.archived || value.id === current)).map(value => <option key={value.id} value={value.id}>{value.name}</option>)}
     </select>
   </label>;
+  /** A select of current detail lines of the sections; `none` labels the empty choice where a line is optional. */
+  const lineSelect = (label: string, sections: book.LineSection[], value: string, onChange: (value: string) => void, current: string, none?: string) => <label className="grid gap-1 text-sm">{tr(label)}
+    <select className={selectClass} required={!none} value={value} onChange={event => onChange(event.target.value)}>
+      <option value="" disabled={!none}>{tr(none ?? "single-entry-select")}</option>
+      {sectionLines(workspace.form_lines, sections, current).map(line => <option key={line.id} value={line.id}>{line.label}</option>)}
+    </select>
+  </label>;
+  const defaultLine = (key: number) => standardLineId(workspace.form_lines, key, value => tr(standardLineLabel(value))) ?? "";
+  const accountLine = lineId || (editor.kind === "account" && !editor.account ? defaultLine(accountKind === book.CashAccountKind.Cash ? standardCashLine : standardBankLine) : "");
+  const accountOverdraft = editor.kind === "account" && !editor.account && !overdraftId && accountKind === book.CashAccountKind.Bank ? defaultLine(standardOverdraftLine) : overdraftId;
+  const statementLines = workspace.form_lines.filter(line => line.statement === statement && !line.archived && line.id !== (editor.kind === "line" ? editor.line?.id : undefined)).sort((a, b) => a.form_row - b.form_row);
+  const sectionChoices: Record<string, book.LineSection> = statement === book.Statement.IncomeAndExpenses ? { Income: book.LineSection.Income, Expense: book.LineSection.Expense } : { Asset: book.LineSection.Asset, Liability: book.LineSection.Liability };
   const obligationBook = obligationKind === book.ObligationKind.Receivable ? book.ClassBook.Receivable : book.ClassBook.Payable;
   const ruleCash = editor.kind === "rule" && !!editor.cash_account_id;
   const revalued = editor.kind === "revalue" ? revaluationRule(workspace, editor.target === book.LineTarget.CashAccount ? { cash_account_id: editor.id }
@@ -89,10 +107,17 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
     switch (editor.kind) {
       case "period": return api.singleEntryOpenPeriod({ ...base, starts_on: fields.starts_on ?? "", ends_on: fields.ends_on ?? "" });
       case "account": return api.singleEntrySaveCashAccount({ ...base, account: { id: editor.account?.id ?? "", name: fields.name ?? "", kind: accountKind,
-        currency: fields.currency ?? "EUR", iban: fields.iban ?? "", balance: "0", balance_eur: "0", statement_item: accountKind === book.CashAccountKind.Cash ? 0 : statementItem } });
-      case "category": return api.singleEntrySaveCategory({ ...base, category: { id: editor.category?.id ?? "", revision: editor.category?.revision ?? "", name: fields.name ?? "", kind: categoryKind, statement_item: statementItem, archived } });
+        currency: fields.currency ?? "EUR", iban: fields.iban ?? "", balance: "0", balance_eur: "0", line_id: accountLine,
+        overdraft_line_id: accountKind === book.CashAccountKind.Cash ? "" : accountOverdraft } });
+      case "category": return api.singleEntrySaveCategory({ ...base, category: { id: editor.category?.id ?? "", revision: editor.category?.revision ?? "", name: fields.name ?? "", kind: categoryKind, line_id: lineId, archived } });
       case "class": return api.singleEntrySaveBookClass({ ...base, book_class: { id: editor.bookClass?.id ?? "", revision: editor.bookClass?.revision ?? "", name: fields.name ?? "", book: classBook,
-        statement_item: statementItem || classStatementItems[classBook][0], archived } });
+        line_id: lineId, archived } });
+      case "line": {
+        const row = Number(formRow);
+        if (!Number.isInteger(row) || row < 1) throw new Error("A form row is a positive number");
+        return api.singleEntrySaveFormLine({ ...base, line: { id: editor.line?.id ?? "", revision: editor.line?.revision ?? "", statement, form_row: row, label: fields.label ?? "",
+          section: lineSection, parts: lineSection ? [] : parts, archived } });
+      }
       case "rule": {
         const applies = mode !== book.RevaluationMode.NotApplicable;
         return api.singleEntrySaveRevaluationRule({ ...base, rule: { id: editor.rule?.id ?? "", revision: editor.rule?.revision ?? "", cash_account_id: editor.cash_account_id, class_id: editor.class_id, mode,
@@ -107,7 +132,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
         return api.singleEntryReverse({ ...body, request_key: key(body) });
       }
       case "obligation": return api.singleEntrySaveObligation({ ...base, obligation: { id: editor.obligation?.id ?? "", revision: editor.obligation?.revision ?? "", kind: obligationKind,
-        class_id: classId, statement_item: statementItem, document_number: fields.document_number ?? "", counterparty: fields.counterparty ?? "", issued_on: fields.issued_on ?? "", due_on: fields.due_on ?? "",
+        class_id: classId, line_id: lineId, document_number: fields.document_number ?? "", counterparty: fields.counterparty ?? "", issued_on: fields.issued_on ?? "", due_on: fields.due_on ?? "",
         description: fields.description ?? "", currency: fields.currency ?? "EUR", outstanding: "0", outstanding_eur: "0", source: editor.obligation?.source ?? null },
         posting: !editor.obligation && lines.length > 0 ? posting(fields.description || fields.counterparty || "") : null });
       case "revalue": {
@@ -124,25 +149,45 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
     <fieldset disabled={busy} className="grid gap-4 md:grid-cols-2">
       {editor.kind === "period" && <>{field("starts_on", "single-entry-start", { type: "date" })}{field("ends_on", "single-entry-end", { type: "date" })}</>}
       {editor.kind === "account" && <>{field("name", "single-entry-name")}<BookChoice label="single-entry-kind" choices={book.CashAccountKind} prefix="single-entry-account-kind" value={accountKind} onChange={setAccountKind} />
-        {field("currency", "single-entry-currency")}{accountKind === book.CashAccountKind.Bank && <>{field("iban", "single-entry-iban", { required: false })}
-          <BookChoice label="single-entry-statement-classification" choices={{ Bank: book.StatementItem.BankBalances, LongTerm: book.StatementItem.FinancialAssets, ShortTerm: book.StatementItem.OtherShortTermFinancialAssets }} prefix="single-entry-statement" value={statementItem || book.StatementItem.BankBalances} onChange={setStatementItem} />
+        {field("currency", "single-entry-currency")}
+        {lineSelect("single-entry-statement-classification", [book.LineSection.Asset], accountLine, setLineId, editor.account?.line_id ?? "")}
+        {accountKind === book.CashAccountKind.Bank && <>{field("iban", "single-entry-iban", { required: false })}
+          {lineSelect("single-entry-overdraft-line", [book.LineSection.Liability], accountOverdraft, setOverdraftId, editor.account?.overdraft_line_id ?? "", "single-entry-not-used")}
         </>}</>}
       {editor.kind === "category" && <>{field("name", "single-entry-name")}
-        <BookChoice label="single-entry-kind" choices={book.CategoryKind} prefix="single-entry-category-kind" value={categoryKind} onChange={value => { setCategoryKind(value); setStatementItem(0); }} />
-        <label className="grid gap-1 text-sm">{tr("single-entry-statement-line")}<select className={selectClass} value={statementItem} onChange={event => setStatementItem(Number(event.target.value) as book.StatementItem | 0)}>
-          <option value={0}>{tr("single-entry-outside-tax-base")}</option>
-          {categoryStatementItems[categoryKind].map(value => <option key={value} value={value}>{tr(`single-entry-statement-${value}`)}</option>)}
-        </select></label>
+        <BookChoice label="single-entry-kind" choices={book.CategoryKind} prefix="single-entry-category-kind" value={categoryKind} onChange={value => { setCategoryKind(value); setLineId(""); }} />
+        {lineSelect("single-entry-statement-line", categorySections[categoryKind], lineId, setLineId, editor.category?.line_id ?? "", "single-entry-outside-tax-base")}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />{tr("single-entry-archived")}</label>
         <p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-category-help")}</p>
       </>}
       {editor.kind === "class" && <>{field("name", "single-entry-name")}
-        <BookChoice label="single-entry-class-book" choices={book.ClassBook} prefix="single-entry-class-book" value={classBook} onChange={value => { setClassBook(value); setStatementItem(0); }} />
-        <label className="grid gap-1 text-sm">{tr("single-entry-statement-line")}<select className={selectClass} value={statementItem || classStatementItems[classBook][0]} onChange={event => setStatementItem(Number(event.target.value) as book.StatementItem)}>
-          {classStatementItems[classBook].map(value => <option key={value} value={value}>{tr(`single-entry-statement-${value}`)}</option>)}
-        </select></label>
+        <BookChoice label="single-entry-class-book" choices={book.ClassBook} prefix="single-entry-class-book" value={classBook} onChange={value => { setClassBook(value); setLineId(""); }} />
+        {lineSelect("single-entry-statement-line", classSections[classBook], lineId, setLineId, editor.bookClass?.line_id ?? "")}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />{tr("single-entry-archived")}</label>
         <p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-class-help")}</p>
+      </>}
+      {editor.kind === "line" && <>{field("label", "single-entry-label")}
+        <BookChoice label="single-entry-form-statement" choices={book.Statement} prefix="single-entry-form-statement" value={statement} onChange={value => {
+          setStatement(value); setParts([]); setLineSection(lineSection && (value === book.Statement.IncomeAndExpenses ? book.LineSection.Income : book.LineSection.Asset));
+        }} />
+        <label className="grid gap-1 text-sm">{tr("single-entry-form-row")}<Input required type="number" min={1} step={1} value={formRow} onChange={event => setFormRow(event.target.value)} /></label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={lineSection === 0} onChange={event => {
+          setLineSection(event.target.checked ? 0 : Object.values(sectionChoices)[0]); setParts([]);
+        }} />{tr("single-entry-line-total")}</label>
+        {lineSection !== 0 && <BookChoice label="single-entry-line-section" choices={sectionChoices} prefix="single-entry-line-section" value={lineSection} onChange={setLineSection} />}
+        {lineSection === 0 && <fieldset className="grid gap-2 md:col-span-2"><legend className="text-sm">{tr("single-entry-line-parts")}</legend>
+          {parts.map((part, index) => <div key={index} className="flex flex-wrap items-center gap-2">
+            <select className={selectClass} required aria-label={tr("single-entry-line-parts")} value={part.line_id} onChange={event => setParts(parts.map((value, i) => i === index ? { ...value, line_id: event.target.value } : value))}>
+              <option value="" disabled>{tr("single-entry-select")}</option>
+              {statementLines.filter(line => line.id === part.line_id || !parts.some(value => value.line_id === line.id)).map(line => <option key={line.id} value={line.id}>{line.form_row} · {line.label}</option>)}
+            </select>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={part.subtract} onChange={event => setParts(parts.map((value, i) => i === index ? { ...value, subtract: event.target.checked } : value))} />{tr("single-entry-line-subtract")}</label>
+            <Button type="button" variant="outline" onClick={() => { setDirty(true); setParts(parts.filter((_, i) => i !== index)); }}>{tr("single-entry-line-remove-part")}</Button>
+          </div>)}
+          <div><Button type="button" variant="outline" onClick={() => { setDirty(true); setParts([...parts, { line_id: "", subtract: false }]); }}>{tr("single-entry-line-add-part")}</Button></div>
+        </fieldset>}
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />{tr("single-entry-archived")}</label>
+        <p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-line-help")}</p>
       </>}
       {editor.kind === "rule" && <><p className="md:col-span-2">{editor.label}</p>
         <BookChoice label="single-entry-revaluation-mode" choices={book.RevaluationMode} prefix="single-entry-revaluation-mode" value={mode} onChange={setMode} />
@@ -155,12 +200,9 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
       {editor.kind === "posting" && <>{field("document_number", "single-entry-document")}{field("description", "single-entry-description")}{postingFields}</>}
       {editor.kind === "reverse" && <><p className="md:col-span-2">{editor.posting.document_number} · {editor.posting.description}</p>{field("booked_on", "single-entry-correction-date", { type: "date" })}{field("document_number", "single-entry-document")}{field("reason", "single-entry-reason")}</>}
       {editor.kind === "obligation" && <>
-        <BookChoice label="single-entry-kind" choices={book.ObligationKind} prefix="single-entry-obligation-kind" value={obligationKind} onChange={value => { setObligationKind(value); setStatementItem(0); setClassId(""); }} />
+        <BookChoice label="single-entry-kind" choices={book.ObligationKind} prefix="single-entry-obligation-kind" value={obligationKind} onChange={value => { setObligationKind(value); setLineId(""); setClassId(""); }} />
         {classSelect(obligationBook, editor.obligation?.class_id ?? "")}
-        <label className="grid gap-1 text-sm">{tr("single-entry-statement-classification")}<select className={selectClass} value={statementItem || ""} onChange={event => setStatementItem(Number(event.target.value) as book.StatementItem | 0)}>
-          <option value="">{tr("single-entry-statement-default")}</option>
-          {classStatementItems[obligationBook].map(value => <option key={value} value={value}>{tr(`single-entry-statement-${value}`)}</option>)}
-        </select></label>
+        {lineSelect("single-entry-statement-classification", classSections[obligationBook], lineId, setLineId, editor.obligation?.line_id ?? "", "single-entry-statement-default")}
         {field("document_number", "single-entry-document")}{field("counterparty", "single-entry-counterparty")}{field("issued_on", "single-entry-issued", { type: "date" })}{field("due_on", "single-entry-due", { type: "date" })}
         {field("description", "single-entry-description", { required: false })}{field("currency", "single-entry-currency")}
         {!editor.obligation && <><p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-obligation-posting-help")}</p>{postingFields}</>}
