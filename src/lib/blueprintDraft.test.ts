@@ -270,9 +270,9 @@ test("pricing blueprint setup survives client parsing with mapped aliases and po
 });
 
 test("legacy document roles migrate without modifying the source blueprint", () => {
-  const legacy = blueprint([]);
   const binding = { template_name: "Invoice", field_path: "total", table: "invoices", column: "17", accounting_role: "debit" };
-  legacy.profile.documents_typst = { templates: [], enabled_templates: [], invoice_bindings: [binding] };
+  const base = blueprint([]);
+  const legacy = { ...base, profile: { ...base.profile, documents_typst: { templates: [], enabled_templates: [], invoice_bindings: [binding] } } };
   const source = JSON.stringify(legacy);
   const parsed = parseBlueprintDraft(source);
   const migrated = parsed.profile.documents_typst.invoice_bindings[0];

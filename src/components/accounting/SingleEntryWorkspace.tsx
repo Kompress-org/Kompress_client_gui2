@@ -18,7 +18,7 @@ import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const empty: book.Workspace = { settings: null, comparatives: null, periods: [], cash_accounts: [], postings: [], obligations: [], register_items: [], inventory_counts: [], categories: [], classes: [], revaluation_rules: [], form_lines: [] };
+const empty: book.Workspace = { accounting_currency: "", settings: null, comparatives: null, periods: [], cash_accounts: [], postings: [], obligations: [], register_items: [], inventory_counts: [], categories: [], classes: [], revaluation_rules: [], form_lines: [] };
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
 type Section = "journal" | "obligations" | "accounts" | "categories" | "classes" | "form" | "registers" | "books" | "statements";
 function Grid({ headings, rows }: { headings: string[]; rows: { key: string; cells: ReactNode[] }[] }) {

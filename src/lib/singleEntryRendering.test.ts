@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { loadSource } from "../test/loadSource.ts";
-import type { FormLine, Obligation, Workspace, Period, PostingLine } from "./singleEntryAccounting";
+import type { CashAccount, FormLine, Obligation, Workspace, Period, PostingLine } from "./singleEntryAccounting";
 
 const require = createRequire(import.meta.url);
 const React = require("react");
@@ -15,7 +15,7 @@ const { configureDateOrder } = loadSource("lib/temporal.ts") as typeof import(".
 const period: Period = { id: "1", starts_on: "2026-01-01", ends_on: "2026-12-31", state: 1, closed_at: "" };
 const obligation: Obligation = { id: "2", revision: "3", kind: 1, class_id: "9", document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", outstanding: "100", outstanding_accounting: "90", source: null, line_id: "15" };
 const payable: Obligation = { ...obligation, id: "4", kind: 2, class_id: "10", document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR", line_id: "" };
-const account = { id: "5", name: "Bank", kind: 2, currency: "EUR", iban: "", balance: "500", balance_accounting: "500", line_id: "19", overdraft_line_id: "" };
+const account: CashAccount = { id: "5", name: "Bank", kind: 2, currency: "EUR", iban: "", balance: "500", balance_accounting: "500", line_id: "19", overdraft_line_id: "" };
 const formLine = (id: string, statement: 1 | 2, form_row: number, label: string, section: 0 | 1 | 2 | 3 | 4, parts: string[] = [], archived = false): FormLine =>
   ({ id, revision: "1", statement, form_row, label, section, parts: parts.map(line_id => ({ line_id, subtract: false })), archived });
 const formLines = [formLine("1", 1, 1, "Goods sales", 1), formLine("2", 1, 2, "Products and services", 1), formLine("3", 1, 3, "Other taxable income", 1), formLine("6", 1, 6, "Services", 2),

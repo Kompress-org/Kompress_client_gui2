@@ -69,7 +69,6 @@ export function buildRecordFieldDefinitions(
         : logicalType.toLowerCase() === "pricing_column_ref" ? { catalogReference: "column" as const } : {}),
       isLink: isLink && !isAccountPath,
       isAccountPath,
-      ...(transferAccount ? { accountPathEncoding: "segments" as const } : {}),
       isComputed,
       linkTargetTable,
       ...(linkedValue ? { linkedValue } : {}),

@@ -69,6 +69,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
   }
   const setLine = (index: number, patch: Partial<WorkflowLine>) => update({ lines: draft.lines.map((line, i) => i === index ? { ...line, ...patch } : line) });
   function addLine() {
+    if (!draft) return;
     const lines = [...draft.lines, newWorkflowLine(operation, LineTarget.CashAccount)];
     const missing = requiredWorkflowFields(operation, true).filter(field => !draft.fields.some(mapping => mapping.field === field));
     update({ lines, fields: [...draft.fields, ...missing.map(field => ({ field, value: { column_id: "", constant: "" } }))] });
