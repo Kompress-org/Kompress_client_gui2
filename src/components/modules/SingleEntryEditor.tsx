@@ -26,7 +26,8 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
 }) {
   const prior = editor.kind === "account" ? editor.account : editor.kind === "obligation" ? editor.obligation : editor.kind === "register" ? editor.item
     : editor.kind === "category" ? editor.category : editor.kind === "class" ? editor.bookClass : editor.kind === "rule" ? editor.rule : editor.kind === "line" ? editor.line : undefined;
-  const [fields, setFields] = useState<Record<string, string>>(() => ({ currency: "EUR",
+  const accounting = workspace.accounting_currency;
+  const [fields, setFields] = useState<Record<string, string>>(() => ({ currency: accounting,
     ...Object.fromEntries(Object.entries(prior ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string")) }));
   const [dirty, setDirty] = useState(false);
   const [accountKind, setAccountKind] = useState<book.CashAccountKind>(editor.kind === "account" ? editor.account?.kind ?? book.CashAccountKind.Bank : book.CashAccountKind.Bank);
@@ -50,12 +51,12 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
   useEffect(() => registerUnsavedDiscardHandler(onCancel), [onCancel]);
   const operation = useRef<{ body: string; key: string } | null>(null);
   const set = (name: string, value: string) => setFields((fields) => ({ ...fields, [name]: value }));
-  const field = (name: string, label: string, options: { type?: "date" | "text"; required?: boolean } = {}) => <label className="grid gap-1 text-sm">{tr(label)}
+  const field = (name: string, label: string, options: { type?: "date" | "text"; required?: boolean; args?: Record<string, string> } = {}) => <label className="grid gap-1 text-sm">{tr(label, options.args)}
     <Input type={options.type ?? "text"} required={options.required ?? true} value={fields[name] ?? ""}
       onChange={(event) => set(name, event.target.value)} />
   </label>;
-  const newObligation = editor.kind === "obligation" && !editor.obligation ? fields.currency || "EUR" : undefined;
-  const foreign = lines.some((line) => lineCurrency(line, workspace, newObligation) !== "EUR");
+  const newObligation = editor.kind === "obligation" && !editor.obligation ? fields.currency || accounting : undefined;
+  const foreign = lines.some((line) => lineCurrency(line, workspace, newObligation) !== accounting);
   const postingFields = <>
     <BookChoice label="single-entry-kind" choices={userKinds} prefix="single-entry-posting-kind" value={postingKind} onChange={(value) => {
       setPostingKind(value);
@@ -107,7 +108,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
     switch (editor.kind) {
       case "period": return api.singleEntryOpenPeriod({ ...base, starts_on: fields.starts_on ?? "", ends_on: fields.ends_on ?? "" });
       case "account": return api.singleEntrySaveCashAccount({ ...base, account: { id: editor.account?.id ?? "", name: fields.name ?? "", kind: accountKind,
-        currency: fields.currency ?? "EUR", iban: fields.iban ?? "", balance: "0", balance_eur: "0", line_id: accountLine,
+        currency: fields.currency ?? accounting, iban: fields.iban ?? "", balance: "0", balance_accounting: "0", line_id: accountLine,
         overdraft_line_id: accountKind === book.CashAccountKind.Cash ? "" : accountOverdraft } });
       case "category": return api.singleEntrySaveCategory({ ...base, category: { id: editor.category?.id ?? "", revision: editor.category?.revision ?? "", name: fields.name ?? "", kind: categoryKind, line_id: lineId, archived } });
       case "class": return api.singleEntrySaveBookClass({ ...base, book_class: { id: editor.bookClass?.id ?? "", revision: editor.bookClass?.revision ?? "", name: fields.name ?? "", book: classBook,
@@ -133,7 +134,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
       }
       case "obligation": return api.singleEntrySaveObligation({ ...base, obligation: { id: editor.obligation?.id ?? "", revision: editor.obligation?.revision ?? "", kind: obligationKind,
         class_id: classId, line_id: lineId, document_number: fields.document_number ?? "", counterparty: fields.counterparty ?? "", issued_on: fields.issued_on ?? "", due_on: fields.due_on ?? "",
-        description: fields.description ?? "", currency: fields.currency ?? "EUR", outstanding: "0", outstanding_eur: "0", source: editor.obligation?.source ?? null },
+        description: fields.description ?? "", currency: fields.currency ?? accounting, outstanding: "0", outstanding_accounting: "0", source: editor.obligation?.source ?? null },
         posting: !editor.obligation && lines.length > 0 ? posting(fields.description || fields.counterparty || "") : null });
       case "revalue": {
         const body = { ...base, period_id: period?.id ?? "", target: editor.target, item_id: editor.id, exchange_rate: automatic ? "" : fields.exchange_rate ?? "",
@@ -141,7 +142,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
         return api.singleEntryRevalue({ ...body, request_key: key(body) });
       }
       case "register": return api.singleEntrySaveRegisterItem({ ...base, item: { id: editor.item?.id ?? "", class_id: classId, name: fields.name ?? "", reference: fields.reference ?? "",
-        description: fields.description ?? "", quantity_unit: fields.quantity_unit ?? "", quantity: "0", value_eur: "0" } });
+        description: fields.description ?? "", quantity_unit: fields.quantity_unit ?? "", quantity: "0", value_accounting: "0" } });
     }
   }
   return <form className="rounded-lg border p-4" data-dirty={dirty ? "true" : "false"} onChange={() => setDirty(true)} onSubmit={(event) => { event.preventDefault(); void onSave(submit); }}>
@@ -208,7 +209,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
         {!editor.obligation && <><p className="text-sm text-muted-foreground md:col-span-2">{tr("single-entry-obligation-posting-help")}</p>{postingFields}</>}
       </>}
       {editor.kind === "revalue" && <><p className="md:col-span-2">{editor.label}</p>{field("document_number", "single-entry-document")}{field("description", "single-entry-description")}
-        {!automatic && <>{field("exchange_rate", "single-entry-exchange-rate")}{field("exchange_rate_evidence", "single-entry-rate-evidence")}</>}
+        {!automatic && <>{field("exchange_rate", "single-entry-exchange-rate", { args: { currency: accounting } })}{field("exchange_rate_evidence", "single-entry-rate-evidence")}</>}
         <p className="text-sm text-muted-foreground md:col-span-2">{tr(automatic ? "single-entry-revalue-automatic-help" : "single-entry-revalue-help")}</p></>}
       {editor.kind === "register" && <>{classSelect(book.ClassBook.Register, editor.item?.class_id ?? "")}
         {field("name", "single-entry-name")}{field("reference", "single-entry-reference")}{field("description", "single-entry-description", { required: false })}{field("quantity_unit", "single-entry-unit", { required: false })}</>}

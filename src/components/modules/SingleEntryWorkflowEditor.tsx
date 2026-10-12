@@ -73,10 +73,10 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
     const missing = requiredWorkflowFields(operation, true).filter(field => !draft.fields.some(mapping => mapping.field === field));
     update({ lines, fields: [...draft.fields, ...missing.map(field => ({ field, value: { column_id: "", constant: "" } }))] });
   }
-  function optional(line: WorkflowLine, index: number, name: "amount_eur" | "amount" | "quantity", label: string) {
+  function optional(line: WorkflowLine, index: number, name: "amount_accounting" | "amount" | "quantity", label: string) {
     const value = line[name];
     return <div className="flex flex-wrap items-center gap-2">
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!value} onChange={event => setLine(index, { [name]: event.target.checked ? { column_id: "", constant: "" } : null })} />{t(label)}</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!value} onChange={event => setLine(index, { [name]: event.target.checked ? { column_id: "", constant: "" } : null })} />{t(label, { currency: books?.accounting_currency ?? "" })}</label>
       {value && valueEditor(value, value => setLine(index, { [name]: value }))}
     </div>;
   }
@@ -96,7 +96,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
     <fieldset disabled={busy} className="space-y-4">
       <label className="grid gap-1 text-sm">{t("single-entry-workflow-operation")}<select className={selectClass} value={operation} onChange={event => {
         const next = Number(event.target.value) as O;
-        void confirmUnsavedChanges(dirty).then(proceed => { if (proceed && alive.current) setDraft(changeWorkflowOperation(draft, next)); });
+        void confirmUnsavedChanges(dirty).then(proceed => { if (proceed && alive.current) setDraft(changeWorkflowOperation(draft, next, books?.accounting_currency)); });
       }}>{Object.values(O).map(value => <option key={value} value={value}>{t(`single-entry-workflow-operation-${value}`)}</option>)}</select></label>
       <label className="grid gap-1 text-sm">{t("single-entry-workflow-posting-flag")}<select required className={selectClass} value={draft.posting_column_id} onChange={event => update({ posting_column_id: event.target.value })}><option value="">{t("single-entry-select")}</option>{columnOptions(true)}</select></label>
       {workflowFields[operation].map(field => {
@@ -123,7 +123,7 @@ export function SingleEntryWorkflowEditor({ profile, tableId, columns }: { profi
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={line.negate} onChange={event => setLine(index, { negate: event.target.checked })} />{t("single-entry-workflow-negate")}</label>
             <Button variant="outline" type="button" onClick={() => update({ lines: draft.lines.filter((_, i) => i !== index) })}>{t("single-entry-remove")}</Button>
           </div>
-          {optional(line, index, "amount_eur", "single-entry-eur")}
+          {optional(line, index, "amount_accounting", "single-entry-accounting-amount")}
           {(line.target === LineTarget.CashAccount || line.target === LineTarget.Obligation) && optional(line, index, "amount", "single-entry-amount")}
           {line.target === LineTarget.RegisterItem && optional(line, index, "quantity", "single-entry-quantity")}
         </div>)}

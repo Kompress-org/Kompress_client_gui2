@@ -24,14 +24,15 @@ export function workflowChoices(field: WorkflowField): { choices: Record<string,
 export function newWorkflowLine(operation: WorkflowOperation, target: LineTarget): WorkflowLine {
   const own = target === LineTarget.Category || (operation === O.SaveObligation && target === LineTarget.Obligation);
   return { target, item: own ? null : { column_id: "", constant: "" }, category_id: "",
-    amount_eur: { column_id: "", constant: "" }, amount: null, quantity: null, negate: false };
+    amount_accounting: { column_id: "", constant: "" }, amount: null, quantity: null, negate: false };
 }
-export function newWorkflow(table: string, operation: WorkflowOperation): TableWorkflow {
+/** A new workflow of a table; a saved obligation defaults to `currency`, the profile accounting currency. */
+export function newWorkflow(table: string, operation: WorkflowOperation, currency = ""): TableWorkflow {
   const lines = operation === O.Post ? [newWorkflowLine(operation, LineTarget.CashAccount), newWorkflowLine(operation, LineTarget.Category)] : [];
   return { table_id: table, revision: "", enabled: false, operation, posting_column_id: "", lines,
-    fields: requiredWorkflowFields(operation, lines.length > 0).map(field => ({ field, value: { column_id: "", constant: field === F.Currency ? "EUR" : field === F.Kind ? String(PostingKind.Ordinary) : "" } })) };
+    fields: requiredWorkflowFields(operation, lines.length > 0).map(field => ({ field, value: { column_id: "", constant: field === F.Currency ? currency : field === F.Kind ? String(PostingKind.Ordinary) : "" } })) };
 }
-export function changeWorkflowOperation(workflow: TableWorkflow, operation: WorkflowOperation): TableWorkflow {
-  const draft = newWorkflow(workflow.table_id, operation);
+export function changeWorkflowOperation(workflow: TableWorkflow, operation: WorkflowOperation, currency = ""): TableWorkflow {
+  const draft = newWorkflow(workflow.table_id, operation, currency);
   return { ...draft, revision: workflow.revision, posting_column_id: workflow.posting_column_id, enabled: workflow.enabled };
 }

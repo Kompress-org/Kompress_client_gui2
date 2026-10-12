@@ -13,7 +13,8 @@ export function SingleEntryPostingLines({ lines, workspace, newObligation, onCha
 }) {
   const update = (index: number, patch: Partial<PostingLine>) => onChange(lines.map((line, i) => i === index ? { ...line, ...patch } : line));
   let difference = "";
-  try { difference = unclassified(lines, workspace.categories); } catch { difference = ""; }
+  const accounting = workspace.accounting_currency;
+  try { difference = unclassified(lines, workspace.categories, accounting); } catch { difference = ""; }
   function item(line: PostingLine, index: number) {
     const select = (options: { id: string; label: string }[], empty?: string) => <select required={!empty} className={selectClass} aria-label={tr("single-entry-book-item")} value={line.item_id}
       onChange={event => update(index, { item_id: event.target.value })}>
@@ -46,8 +47,8 @@ export function SingleEntryPostingLines({ lines, workspace, newObligation, onCha
           {Object.values(LineTarget).map(value => <option key={value} value={value}>{tr(`single-entry-line-target-${value}`)}</option>)}
         </select>
         {item(line, index)}
-        <label className="grid gap-1 text-sm">{tr("single-entry-eur")}<Input required className="w-36" inputMode="decimal" value={line.amount_eur} onChange={event => update(index, { amount_eur: event.target.value })} /></label>
-        {currency !== "EUR" && <label className="grid gap-1 text-sm">{`${tr("single-entry-amount")} ${currency}`}<Input required className="w-36" inputMode="decimal" value={line.amount} onChange={event => update(index, { amount: event.target.value })} /></label>}
+        <label className="grid gap-1 text-sm">{tr("single-entry-accounting-amount", { currency: accounting })}<Input required className="w-36" inputMode="decimal" value={line.amount_accounting} onChange={event => update(index, { amount_accounting: event.target.value })} /></label>
+        {currency !== accounting && <label className="grid gap-1 text-sm">{`${tr("single-entry-amount")} ${currency}`}<Input required className="w-36" inputMode="decimal" value={line.amount} onChange={event => update(index, { amount: event.target.value })} /></label>}
         {unit && <label className="grid gap-1 text-sm">{`${tr("single-entry-quantity")} ${unit}`}<Input className="w-28" inputMode="decimal" value={line.quantity} onChange={event => update(index, { quantity: event.target.value })} /></label>}
         <Button type="button" variant="outline" onClick={() => onChange(lines.filter((_, i) => i !== index))}>{tr("single-entry-remove")}</Button>
       </div>;

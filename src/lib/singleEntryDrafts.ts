@@ -6,15 +6,16 @@ export function comparativeLines(lines: FormLine[]): FormLine[] {
 }
 
 /** Balances of another profile's closed statement, matched to this profile's lines by label. Totals are calculated again;
- * a nonzero balance without a matching line is not silently dropped. */
-export function importedComparatives(current: Comparatives, statement: Statements, profile: string, lines: FormLine[]): Comparatives {
+ * a nonzero balance without a matching line is not silently dropped. The statement must be in this profile's `currency`. */
+export function importedComparatives(current: Comparatives, statement: Statements, profile: string, lines: FormLine[], currency: string): Comparatives {
   if (!statement.final || !statement.period) throw new Error("Choose a closed statement for comparative balances");
+  if (statement.accounting_currency !== currency) throw new Error(`The statement is in ${statement.accounting_currency}; this profile keeps its books in ${currency}`);
   const targets = comparativeLines(lines);
   const balances = [];
   for (const line of statement.assets_and_liabilities.filter(line => !line.total)) {
     const target = targets.find(value => value.label === line.label);
-    if (target) balances.push({ line_id: target.id, label: target.label, total: false, amount_eur: line.amount_eur, form_row: target.form_row, previous_amount_eur: "" });
-    else if (!/^-?0(?:\.0+)?$/.test(line.amount_eur)) throw new Error(`The statement line ${line.label} has no line of the same name on this profile's form`);
+    if (target) balances.push({ line_id: target.id, label: target.label, total: false, amount_accounting: line.amount_accounting, form_row: target.form_row, previous_amount_accounting: "" });
+    else if (!/^-?0(?:\.0+)?$/.test(line.amount_accounting)) throw new Error(`The statement line ${line.label} has no line of the same name on this profile's form`);
   }
   return { ...current, omitted: false, previous_starts_on: statement.period.starts_on, previous_ends_on: statement.period.ends_on,
     source_reference: `${profile} / ${statement.period.starts_on} – ${statement.period.ends_on}`, balances };
@@ -23,7 +24,7 @@ export function importedComparatives(current: Comparatives, statement: Statement
 export function preparedComparatives(draft: Comparatives, lines: FormLine[]): Comparatives {
   if (draft.omitted) return { ...draft, previous_starts_on: "", previous_ends_on: "", balances: [] };
   return { ...draft, balances: comparativeLines(lines).map(line => ({ line_id: line.id, label: line.label, total: false,
-    amount_eur: draft.balances.find(value => value.line_id === line.id)?.amount_eur ?? "0", form_row: line.form_row, previous_amount_eur: "" })) };
+    amount_accounting: draft.balances.find(value => value.line_id === line.id)?.amount_accounting ?? "0", form_row: line.form_row, previous_amount_accounting: "" })) };
 }
 
 export type BookEditor =
@@ -45,30 +46,38 @@ function parts(value: string): { coefficient: bigint; scale: number } {
   return { coefficient: BigInt(whole + fraction), scale: fraction.length };
 }
 
-function cents(value: string): bigint {
+/** The decimal places of a currency, such as 2 for EUR and 0 for JPY. */
+function minorUnits(currency: string): number {
+  return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+}
+
+function minor(value: string, digits: number, currency: string): bigint {
   const parsed = parts(value);
-  if (parsed.scale > 2) throw new Error("Enter at most two decimal places in EUR");
-  return parsed.coefficient * 10n ** BigInt(2 - parsed.scale);
+  if (parsed.scale > digits) throw new Error(`Enter at most ${digits} decimal places in ${currency}`);
+  return parsed.coefficient * 10n ** BigInt(digits - parsed.scale);
 }
 
-function euros(value: bigint): string {
+function major(value: bigint, digits: number): string {
   const sign = value < 0n ? "-" : "";
-  const digits = (value < 0n ? -value : value).toString().padStart(3, "0");
-  return `${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`.replace(/\.00$/, "");
+  const text = (value < 0n ? -value : value).toString().padStart(digits + 1, "0");
+  if (digits === 0) return `${sign}${text}`;
+  const fraction = text.slice(-digits);
+  return `${sign}${text.slice(0, -digits)}${/^0+$/.test(fraction) ? "" : `.${fraction}`}`;
 }
 
-/** Money change less income plus expense in EUR; zero when an ordinary posting is fully classified.
+/** Money change less income plus expense in the accounting currency; zero when an ordinary posting is fully classified.
  * A line without a known category classifies nothing. */
-export function unclassified(lines: PostingLine[], categories: Category[]): string {
+export function unclassified(lines: PostingLine[], categories: Category[], currency: string): string {
+  const digits = minorUnits(currency);
   let difference = 0n;
   for (const line of lines) {
-    const amount = line.amount_eur ? cents(line.amount_eur) : 0n;
+    const amount = line.amount_accounting ? minor(line.amount_accounting, digits, currency) : 0n;
     const kind = line.target === LineTarget.Category ? categories.find(category => category.id === line.category_id)?.kind : undefined;
     if (line.target === LineTarget.CashAccount || line.target === LineTarget.Transit) difference += amount;
     else if (kind === CategoryKind.Income) difference -= amount;
     else if (kind === CategoryKind.Expense) difference += amount;
   }
-  return euros(difference);
+  return major(difference, digits);
 }
 
 type StandardPart = { key: number; subtract: boolean };
@@ -199,17 +208,17 @@ export function revaluationRule(workspace: Workspace, target: { cash_account_id?
   return workspace.revaluation_rules.find(rule => target.cash_account_id ? rule.cash_account_id === target.cash_account_id : !!target.class_id && rule.class_id === target.class_id);
 }
 
-/** The currency of a line's book item; categories, transit and registers are kept in EUR.
+/** The currency of a line's book item; categories, transit and registers are kept in the accounting currency.
  * An obligation line without an item refers to the obligation being saved, in `newObligation`. */
 export function lineCurrency(line: PostingLine, workspace: Workspace, newObligation?: string): string {
-  if (line.target === LineTarget.CashAccount) return workspace.cash_accounts.find(account => account.id === line.item_id)?.currency ?? "EUR";
+  if (line.target === LineTarget.CashAccount) return workspace.cash_accounts.find(account => account.id === line.item_id)?.currency ?? workspace.accounting_currency;
   if (line.target === LineTarget.Obligation && !line.item_id && newObligation) return newObligation;
-  if (line.target === LineTarget.Obligation) return workspace.obligations.find(obligation => obligation.id === line.item_id)?.currency ?? "EUR";
-  return "EUR";
+  if (line.target === LineTarget.Obligation) return workspace.obligations.find(obligation => obligation.id === line.item_id)?.currency ?? workspace.accounting_currency;
+  return workspace.accounting_currency;
 }
 
 export function newLine(target: LineTarget): PostingLine {
-  return { target, item_id: "", transfer_reference: "", category_id: "", amount_eur: "", amount: "", quantity: "" };
+  return { target, item_id: "", transfer_reference: "", category_id: "", amount_accounting: "", amount: "", quantity: "" };
 }
 
 export function newPosting(period: string, kind: PostingKind, lines: PostingLine[]): Posting {

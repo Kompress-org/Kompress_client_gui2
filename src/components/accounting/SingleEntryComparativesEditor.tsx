@@ -10,8 +10,8 @@ import { Input } from "@/components/ui/input";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
-export function SingleEntryComparativesEditor({ profile, profiles, period, current, lines, busy, onSave, onCancel }: {
-  profile: string; profiles: string[]; period: book.Period; current: book.Comparatives | null; lines: book.FormLine[]; busy: boolean;
+export function SingleEntryComparativesEditor({ profile, profiles, period, current, lines, currency, busy, onSave, onCancel }: {
+  profile: string; profiles: string[]; period: book.Period; current: book.Comparatives | null; lines: book.FormLine[]; currency: string; busy: boolean;
   onSave: (operation: () => Promise<unknown>) => Promise<void>; onCancel: () => void;
 }) {
   const [draft, setDraft] = useState<book.Comparatives>(() => current ?? { period_id: period.id, revision: "", previous_starts_on: "", previous_ends_on: "", source_reference: "", balances: [], omitted: false });
@@ -47,15 +47,15 @@ export function SingleEntryComparativesEditor({ profile, profiles, period, curre
     try {
       const statement = await api.singleEntryGetStatements({ profile_name: sourceProfile, period_id: sourcePeriod });
       if (request !== sequence.current) return;
-      setDraft(importedComparatives(draft, statement, sourceProfile, lines)); setDirty(true);
+      setDraft(importedComparatives(draft, statement, sourceProfile, lines, currency)); setDirty(true);
     } catch (cause) { if (request === sequence.current) setError(translateError(cause)); }
     finally { if (request === sequence.current) setLoading(false); }
   }
-  function amount(line: book.FormLine): string { return draft.balances.find(value => value.line_id === line.id)?.amount_eur ?? "0"; }
-  function setAmount(line: book.FormLine, amount_eur: string) {
+  function amount(line: book.FormLine): string { return draft.balances.find(value => value.line_id === line.id)?.amount_accounting ?? "0"; }
+  function setAmount(line: book.FormLine, amount_accounting: string) {
     setDirty(true);
     setDraft(value => ({ ...value, balances: [...value.balances.filter(balance => balance.line_id !== line.id),
-      { line_id: line.id, label: line.label, total: false, amount_eur, form_row: line.form_row, previous_amount_eur: "" }] }));
+      { line_id: line.id, label: line.label, total: false, amount_accounting, form_row: line.form_row, previous_amount_accounting: "" }] }));
   }
   return <form className="space-y-3 rounded border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={event => {
     event.preventDefault();
@@ -79,7 +79,7 @@ export function SingleEntryComparativesEditor({ profile, profiles, period, curre
       <div className="grid gap-3 md:grid-cols-2">
         <label className="grid gap-1 text-sm">{tr("single-entry-previous-start")}<Input required type="date" value={draft.previous_starts_on} onChange={event => { setDirty(true); setDraft(value => ({ ...value, previous_starts_on: event.target.value })); }} /></label>
         <label className="grid gap-1 text-sm">{tr("single-entry-previous-end")}<Input required type="date" value={draft.previous_ends_on} onChange={event => { setDirty(true); setDraft(value => ({ ...value, previous_ends_on: event.target.value })); }} /></label>
-        {comparativeLines(lines).map(line => <label key={line.id} className="grid gap-1 text-sm">{line.label} · EUR<Input required inputMode="decimal" value={amount(line)} onChange={event => setAmount(line, event.target.value)} /></label>)}
+        {comparativeLines(lines).map(line => <label key={line.id} className="grid gap-1 text-sm">{line.label} · {currency}<Input required inputMode="decimal" value={amount(line)} onChange={event => setAmount(line, event.target.value)} /></label>)}
       </div>
       </>}
       <label className="grid gap-1 text-sm">{tr(draft.omitted ? "single-entry-reason" : "single-entry-source-reference")}<Input required={!draft.omitted} value={draft.source_reference} onChange={event => { setDirty(true); setDraft(value => ({ ...value, source_reference: event.target.value })); }} /></label>
