@@ -4,371 +4,580 @@ use tauri::State;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ModuleScopeInput {
-  Defaults,
-  Profile { profile_name: String },
+    Defaults,
+    Profile { profile_name: String },
 }
 
 impl ModuleScopeInput {
-  fn into_proto(self) -> common::proto::komp_ac::table_definition::ModuleScope {
-    use common::proto::komp_ac::table_definition::{ModuleScope, module_scope::Target};
-    ModuleScope { target: Some(match self {
-      Self::Defaults => Target::Defaults(common::proto::komp_ac::common::Empty {}),
-      Self::Profile { profile_name } => Target::ProfileName(profile_name),
-    }) }
-  }
+    fn into_proto(self) -> common::proto::komp_ac::table_definition::ModuleScope {
+        use common::proto::komp_ac::table_definition::{ModuleScope, module_scope::Target};
+        ModuleScope {
+            target: Some(match self {
+                Self::Defaults => Target::Defaults(common::proto::komp_ac::common::Empty {}),
+                Self::Profile { profile_name } => Target::ProfileName(profile_name),
+            }),
+        }
+    }
 }
 
-fn module_configuration_json(response: common::proto::komp_ac::table_definition::ModuleConfiguration) -> Result<serde_json::Value, String> {
-  use common::proto::komp_ac::table_definition::module_scope::Target;
-  let scope = match response.scope.and_then(|scope| scope.target) {
-    Some(Target::Defaults(_)) => ModuleScopeInput::Defaults,
-    Some(Target::ProfileName(profile_name)) => ModuleScopeInput::Profile { profile_name },
-    None => return Err("Server omitted the module scope".into()),
-  };
-  Ok(serde_json::json!({
-    "scope": scope,
-    "available_modules": response.available_modules,
-    "modules": response.modules,
-    "selected_modules": response.selected_modules,
-    "effective_modules": response.effective_modules,
-    "accounting_currency": response.accounting_currency,
-    "data_access_requests": response.data_access_requests,
-  }))
+fn module_configuration_json(
+    response: common::proto::komp_ac::table_definition::ModuleConfiguration,
+) -> Result<serde_json::Value, String> {
+    use common::proto::komp_ac::table_definition::module_scope::Target;
+    let scope = match response.scope.and_then(|scope| scope.target) {
+        Some(Target::Defaults(_)) => ModuleScopeInput::Defaults,
+        Some(Target::ProfileName(profile_name)) => ModuleScopeInput::Profile { profile_name },
+        None => return Err("Server omitted the module scope".into()),
+    };
+    Ok(serde_json::json!({
+      "scope": scope,
+      "available_modules": response.available_modules,
+      "modules": response.modules,
+      "selected_modules": response.selected_modules,
+      "effective_modules": response.effective_modules,
+      "accounting_currency": response.accounting_currency,
+      "data_access_requests": response.data_access_requests,
+    }))
 }
 
 #[cfg(test)]
 mod module_tests {
-  use super::*;
-  use common::proto::komp_ac::table_definition::{ModuleConfiguration, module_scope::Target};
+    use super::*;
+    use common::proto::komp_ac::table_definition::{ModuleConfiguration, module_scope::Target};
 
-  #[test]
-  fn module_scopes_preserve_defaults_and_profile_oneof_targets() {
-    let global: ModuleScopeInput = serde_json::from_value(serde_json::json!({ "kind": "defaults" })).unwrap();
-    assert!(matches!(global.into_proto().target, Some(Target::Defaults(_))));
-    let profile: ModuleScopeInput = serde_json::from_value(serde_json::json!({ "kind": "profile", "profile_name": "books" })).unwrap();
-    let value = module_configuration_json(ModuleConfiguration {
-      modules: vec![],
-      data_access_requests: vec![],
-      accounting_currency: String::new(),
-      scope: Some(profile.into_proto()), available_modules: vec!["accounting".into()],
-      selected_modules: vec!["accounting".into()], effective_modules: vec!["accounting".into()],
-    }).unwrap();
-    assert_eq!(value["scope"], serde_json::json!({ "kind": "profile", "profile_name": "books" }));
-    assert_eq!(value["selected_modules"], serde_json::json!(["accounting"]));
-    assert_eq!(value["selected_modules"], value["effective_modules"]);
-    assert!(serde_json::from_value::<ModuleScopeInput>(serde_json::json!({ "kind": "defaults", "profile_name": "books" })).is_err());
-    assert!(serde_json::from_value::<ModuleScopeInput>(serde_json::json!({ "kind": "profile" })).is_err());
-  }
+    #[test]
+    fn module_scopes_preserve_defaults_and_profile_oneof_targets() {
+        let global: ModuleScopeInput =
+            serde_json::from_value(serde_json::json!({ "kind": "defaults" })).unwrap();
+        assert!(matches!(
+            global.into_proto().target,
+            Some(Target::Defaults(_))
+        ));
+        let profile: ModuleScopeInput = serde_json::from_value(
+            serde_json::json!({ "kind": "profile", "profile_name": "books" }),
+        )
+        .unwrap();
+        let value = module_configuration_json(ModuleConfiguration {
+            modules: vec![],
+            data_access_requests: vec![],
+            accounting_currency: String::new(),
+            scope: Some(profile.into_proto()),
+            available_modules: vec!["accounting".into()],
+            selected_modules: vec!["accounting".into()],
+            effective_modules: vec!["accounting".into()],
+        })
+        .unwrap();
+        assert_eq!(
+            value["scope"],
+            serde_json::json!({ "kind": "profile", "profile_name": "books" })
+        );
+        assert_eq!(value["selected_modules"], serde_json::json!(["accounting"]));
+        assert_eq!(value["selected_modules"], value["effective_modules"]);
+        assert!(
+            serde_json::from_value::<ModuleScopeInput>(
+                serde_json::json!({ "kind": "defaults", "profile_name": "books" })
+            )
+            .is_err()
+        );
+        assert!(
+            serde_json::from_value::<ModuleScopeInput>(serde_json::json!({ "kind": "profile" }))
+                .is_err()
+        );
+    }
 }
 
 #[tauri::command]
-pub async fn get_module_configuration(state: State<'_, AppState>, scope: ModuleScopeInput) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let grpc = state.grpc.lock().unwrap();
-    let client = grpc.as_ref().ok_or("not connected")?;
-    (client.channel.clone(), client.auth_token.clone())
-  };
-  let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
-  let request = komp_app::transport::authenticated_request(token.as_deref(), common::proto::komp_ac::table_definition::GetModuleConfigurationRequest {
-    scope: Some(scope.into_proto()),
-  }).map_err(crate::commands::command_error)?;
-  let response = client.get_module_configuration(request).await.map_err(crate::commands::command_error)?;
-  module_configuration_json(response.into_inner())
+pub async fn get_module_configuration(
+    state: State<'_, AppState>,
+    scope: ModuleScopeInput,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let grpc = state.grpc.lock().unwrap();
+        let client = grpc.as_ref().ok_or("not connected")?;
+        (client.channel.clone(), client.auth_token.clone())
+    };
+    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let request = komp_app::transport::authenticated_request(
+        token.as_deref(),
+        common::proto::komp_ac::table_definition::GetModuleConfigurationRequest {
+            scope: Some(scope.into_proto()),
+        },
+    )
+    .map_err(crate::commands::command_error)?;
+    let response = client
+        .get_module_configuration(request)
+        .await
+        .map_err(crate::commands::command_error)?;
+    module_configuration_json(response.into_inner())
 }
 
 #[tauri::command]
-pub async fn set_module_configuration(state: State<'_, AppState>, scope: ModuleScopeInput, enabled_modules: Vec<String>, accounting_currency: String, data_access_updates: Vec<common::proto::komp_ac::table_definition::ModuleDataAccessUpdate>) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let grpc = state.grpc.lock().unwrap();
-    let client = grpc.as_ref().ok_or("not connected")?;
-    (client.channel.clone(), client.auth_token.clone())
-  };
-  let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
-  let request = komp_app::transport::authenticated_request(token.as_deref(), common::proto::komp_ac::table_definition::SetModuleConfigurationRequest {
-    data_access_updates,
-    accounting_currency,
-    scope: Some(scope.into_proto()), enabled_modules,
-  }).map_err(crate::commands::command_error)?;
-  let response = client.set_module_configuration(request).await.map_err(crate::commands::command_error)?;
-  module_configuration_json(response.into_inner())
+pub async fn set_module_configuration(
+    state: State<'_, AppState>,
+    scope: ModuleScopeInput,
+    enabled_modules: Vec<String>,
+    accounting_currency: String,
+    data_access_updates: Vec<common::proto::komp_ac::table_definition::ModuleDataAccessUpdate>,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let grpc = state.grpc.lock().unwrap();
+        let client = grpc.as_ref().ok_or("not connected")?;
+        (client.channel.clone(), client.auth_token.clone())
+    };
+    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let request = komp_app::transport::authenticated_request(
+        token.as_deref(),
+        common::proto::komp_ac::table_definition::SetModuleConfigurationRequest {
+            data_access_updates,
+            accounting_currency,
+            scope: Some(scope.into_proto()),
+            enabled_modules,
+        },
+    )
+    .map_err(crate::commands::command_error)?;
+    let response = client
+        .set_module_configuration(request)
+        .await
+        .map_err(crate::commands::command_error)?;
+    module_configuration_json(response.into_inner())
 }
 
 #[tauri::command]
 pub fn parse_invoice_template_contract(typst_source: String) -> Result<Vec<String>, String> {
-  komp_app::typst::parse_contract(&typst_source)
-    .map(|contract| contract.field_paths)
-    .map_err(crate::commands::command_error)
+    komp_app::typst::parse_contract(&typst_source)
+        .map(|contract| contract.field_paths)
+        .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn apply_invoice_template_table(
-  state: State<'_, AppState>,
-  profile_name: String,
-  template_name: String,
-  template_version_id: String,
-  tables: serde_json::Value,
-  field_bindings: serde_json::Value,
+    state: State<'_, AppState>,
+    profile_name: String,
+    template_name: String,
+    template_version_id: String,
+    tables: serde_json::Value,
+    field_bindings: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-  let template_version_id = template_version_id.trim().parse::<i64>()
-    .map_err(|_| format!("Invalid template version ID: {template_version_id}"))?;
-  if template_version_id <= 0 { return Err("Template version ID must be greater than zero".into()); }
-  let tables = serde_json::from_value(tables).map_err(crate::commands::command_error)?;
-  let field_bindings = serde_json::from_value(field_bindings).map_err(crate::commands::command_error)?;
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let request = common::proto::komp_ac::table_definition::ApplyInvoiceTemplateTableRequest {
-    profile_name,
-    template_name,
-    tables,
-    field_bindings,
-    template_version_id,
-  };
-  let response = client.apply_invoice_template_table(request).await.map_err(crate::commands::command_error)?;
-  let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-  if let Some(object) = value.as_object_mut() {
-    object.insert("template_version_id".into(), template_version_id.to_string().into());
-  }
-  Ok(value)
+    let template_version_id = template_version_id
+        .trim()
+        .parse::<i64>()
+        .map_err(|_| format!("Invalid template version ID: {template_version_id}"))?;
+    if template_version_id <= 0 {
+        return Err("Template version ID must be greater than zero".into());
+    }
+    let tables = serde_json::from_value(tables).map_err(crate::commands::command_error)?;
+    let field_bindings =
+        serde_json::from_value(field_bindings).map_err(crate::commands::command_error)?;
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let request = common::proto::komp_ac::table_definition::ApplyInvoiceTemplateTableRequest {
+        profile_name,
+        template_name,
+        tables,
+        field_bindings,
+        template_version_id,
+    };
+    let response = client
+        .apply_invoice_template_table(request)
+        .await
+        .map_err(crate::commands::command_error)?;
+    let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
+    if let Some(object) = value.as_object_mut() {
+        object.insert(
+            "template_version_id".into(),
+            template_version_id.to_string().into(),
+        );
+    }
+    Ok(value)
 }
 
 #[tauri::command]
-pub async fn get_table_definition(state: State<'_, AppState>, profile_name: String, table_name: String) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let catalog = client.get_table_catalog(super::catalog::catalog_profile_name(Some(profile_name.clone()))).await.map_err(crate::commands::command_error)?;
-  let table = catalog.tables.into_iter().find(|t| t.name == table_name).ok_or("table not found")?;
-  serde_json::to_value(table).map_err(crate::commands::command_error)
+pub async fn get_table_definition(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let catalog = client
+        .get_table_catalog(super::catalog::catalog_profile_name(Some(
+            profile_name.clone(),
+        )))
+        .await
+        .map_err(crate::commands::command_error)?;
+    let table = catalog
+        .tables
+        .into_iter()
+        .find(|t| t.name == table_name)
+        .ok_or("table not found")?;
+    serde_json::to_value(table).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn put_table_definition(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req: common::proto::komp_ac::table_definition::PutTableDefinitionRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let resp = client.put_table_definition(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn put_table_definition(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req: common::proto::komp_ac::table_definition::PutTableDefinitionRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let resp = client
+        .put_table_definition(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn add_table_columns(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req: common::proto::komp_ac::table_definition::AddTableColumnsRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let resp = client.add_table_columns(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn add_table_columns(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req: common::proto::komp_ac::table_definition::AddTableColumnsRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let resp = client
+        .add_table_columns(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn delete_table(state: State<'_, AppState>, profile_name: String, table_name: String) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req = common::proto::komp_ac::table_definition::DeleteTableRequest { profile_name, table_name };
-  let resp = client.delete_table(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn delete_table(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req = common::proto::komp_ac::table_definition::DeleteTableRequest {
+        profile_name,
+        table_name,
+    };
+    let resp = client
+        .delete_table(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn delete_profile(state: State<'_, AppState>, profile_name: String) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req = common::proto::komp_ac::table_definition::DeleteProfileRequest { profile_name };
-  let resp = client.delete_profile(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn delete_profile(
+    state: State<'_, AppState>,
+    profile_name: String,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req = common::proto::komp_ac::table_definition::DeleteProfileRequest { profile_name };
+    let resp = client
+        .delete_profile(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn copy_profile(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req: common::proto::komp_ac::table_definition::CopyProfileRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let resp = client.copy_profile(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn copy_profile(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req: common::proto::komp_ac::table_definition::CopyProfileRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let resp = client
+        .copy_profile(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn export_profile_blueprint(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req: common::proto::komp_ac::table_definition::ExportProfileBlueprintRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let resp = client.export_profile_blueprint(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn export_profile_blueprint(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req: common::proto::komp_ac::table_definition::ExportProfileBlueprintRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let resp = client
+        .export_profile_blueprint(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn plan_profile_blueprint_import(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req: common::proto::komp_ac::table_definition::PlanProfileBlueprintImportRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let resp = client.plan_profile_blueprint_import(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn plan_profile_blueprint_import(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req: common::proto::komp_ac::table_definition::PlanProfileBlueprintImportRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let resp = client
+        .plan_profile_blueprint_import(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn import_profile_blueprint(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req: common::proto::komp_ac::table_definition::ImportProfileBlueprintRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let resp = client.import_profile_blueprint(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn import_profile_blueprint(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req: common::proto::komp_ac::table_definition::ImportProfileBlueprintRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let resp = client
+        .import_profile_blueprint(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn get_column_history(state: State<'_, AppState>, profile_name: String, table_name: Option<String>) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let table_definition_id = if let Some(table_name) = table_name {
-    let catalog = client.get_table_catalog(super::catalog::catalog_profile_name(Some(profile_name.clone()))).await.map_err(crate::commands::command_error)?;
-    Some(catalog.tables.into_iter().find(|table| table.name == table_name).ok_or("table not found")?.id)
-  } else {
-    None
-  };
-  let req = common::proto::komp_ac::table_definition::GetAliasChangeHistoryRequest {
-    profile_name,
-    table_definition_id,
-    column_id: None,
-    alias_kind: common::proto::komp_ac::table_definition::AliasChangeKind::Column as i32,
-    option_value: None,
-    limit: 0,
-  };
-  let resp = client.get_alias_change_history(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn get_column_history(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let table_definition_id = if let Some(table_name) = table_name {
+        let catalog = client
+            .get_table_catalog(super::catalog::catalog_profile_name(Some(
+                profile_name.clone(),
+            )))
+            .await
+            .map_err(crate::commands::command_error)?;
+        Some(
+            catalog
+                .tables
+                .into_iter()
+                .find(|table| table.name == table_name)
+                .ok_or("table not found")?
+                .id,
+        )
+    } else {
+        None
+    };
+    let req = common::proto::komp_ac::table_definition::GetAliasChangeHistoryRequest {
+        profile_name,
+        table_definition_id,
+        column_id: None,
+        alias_kind: common::proto::komp_ac::table_definition::AliasChangeKind::Column as i32,
+        option_value: None,
+        limit: 0,
+    };
+    let resp = client
+        .get_alias_change_history(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn set_column_presentation(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req: common::proto::komp_ac::table_definition::SetColumnPresentationRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let resp = client.set_column_presentation(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn set_column_presentation(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req: common::proto::komp_ac::table_definition::SetColumnPresentationRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let resp = client
+        .set_column_presentation(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn set_row_display_columns(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let req: common::proto::komp_ac::table_definition::SetRowDisplayColumnsRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let req = komp_app::transport::authenticated_request(token.as_deref(), req).map_err(crate::commands::command_error)?;
-  let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
-  let resp = client.set_row_display_columns(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
+pub async fn set_row_display_columns(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let req: common::proto::komp_ac::table_definition::SetRowDisplayColumnsRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let req = komp_app::transport::authenticated_request(token.as_deref(), req)
+        .map_err(crate::commands::command_error)?;
+    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let resp = client
+        .set_row_display_columns(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn set_table_indexes(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let req: common::proto::komp_ac::table_definition::SetTableIndexesRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let req = komp_app::transport::authenticated_request(token.as_deref(), req).map_err(crate::commands::command_error)?;
-  let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
-  let resp = client.set_table_indexes(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
+pub async fn set_table_indexes(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let req: common::proto::komp_ac::table_definition::SetTableIndexesRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let req = komp_app::transport::authenticated_request(token.as_deref(), req)
+        .map_err(crate::commands::command_error)?;
+    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let resp = client
+        .set_table_indexes(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn set_column_required(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let req: common::proto::komp_ac::table_definition::SetColumnRequiredRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let req = komp_app::transport::authenticated_request(token.as_deref(), req).map_err(crate::commands::command_error)?;
-  let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
-  let resp = client.set_column_required(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
+pub async fn set_column_required(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let req: common::proto::komp_ac::table_definition::SetColumnRequiredRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let req = komp_app::transport::authenticated_request(token.as_deref(), req)
+        .map_err(crate::commands::command_error)?;
+    let mut client = common::proto::komp_ac::table_definition::table_definition_client::TableDefinitionClient::new(channel);
+    let resp = client
+        .set_column_required(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp.into_inner()).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn set_column_option_aliases(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req: common::proto::komp_ac::table_definition::SetColumnOptionAliasesRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let resp = client.set_column_option_aliases(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn set_column_option_aliases(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req: common::proto::komp_ac::table_definition::SetColumnOptionAliasesRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let resp = client
+        .set_column_option_aliases(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn set_column_form_visibility(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req: common::proto::komp_ac::table_definition::SetColumnFormVisibilityRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let resp = client.set_column_form_visibility(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn set_column_form_visibility(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req: common::proto::komp_ac::table_definition::SetColumnFormVisibilityRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let resp = client
+        .set_column_form_visibility(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }

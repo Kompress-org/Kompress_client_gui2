@@ -246,34 +246,77 @@ pub async fn bank_reconcile(
 }
 
 #[tauri::command]
-pub async fn bank_review_account(state: State<'_, AppState>, payload: api::ReviewAccountRequest) -> Result<api::AccountReview, String> {
-    let client = state.grpc.lock().unwrap().as_ref().cloned().ok_or_else(|| "not connected".to_string())?;
+pub async fn bank_review_account(
+    state: State<'_, AppState>,
+    payload: api::ReviewAccountRequest,
+) -> Result<api::AccountReview, String> {
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "not connected".to_string())?;
     let mut service = BankReconciliationClient::new(client.channel.clone())
-        .max_decoding_message_size(16 * 1024 * 1024).max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload).map_err(command_error)?;
-    Ok(service.review_account(request).await.map_err(command_error)?.into_inner())
+        .max_decoding_message_size(16 * 1024 * 1024)
+        .max_encoding_message_size(9 * 1024 * 1024);
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .review_account(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
 }
 
 #[tauri::command]
-pub async fn bank_resolve_transaction(state: State<'_, AppState>, payload: api::ResolveTransactionRequest) -> Result<api::TransactionResolution, String> {
-    let client = state.grpc.lock().unwrap().as_ref().cloned().ok_or_else(|| "not connected".to_string())?;
+pub async fn bank_resolve_transaction(
+    state: State<'_, AppState>,
+    payload: api::ResolveTransactionRequest,
+) -> Result<api::TransactionResolution, String> {
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "not connected".to_string())?;
     let mut service = BankReconciliationClient::new(client.channel.clone())
-        .max_decoding_message_size(16 * 1024 * 1024).max_encoding_message_size(9 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload).map_err(command_error)?;
-    Ok(service.resolve_transaction(request).await.map_err(command_error)?.into_inner())
+        .max_decoding_message_size(16 * 1024 * 1024)
+        .max_encoding_message_size(9 * 1024 * 1024);
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .resolve_transaction(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
 }
 
 #[tauri::command]
 pub async fn bank_create_source_record(
-    state: State<'_, AppState>, profile_name: String, table_name: String,
-    data: serde_json::Value, operation_id: String, operation_created_at: String,
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    data: serde_json::Value,
+    operation_id: String,
+    operation_created_at: String,
 ) -> Result<String, String> {
-    let mut client = state.grpc.lock().unwrap().as_ref().cloned().ok_or_else(|| "not connected".to_string())?;
+    let mut client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "not connected".to_string())?;
     let row = super::record::prepare_record(&mut client, profile_name, table_name, data).await?;
     let operation = komp_app::transport::PostOperation {
         idempotency_key: operation_id.parse().map_err(command_error)?,
         created_at: operation_created_at.parse().map_err(command_error)?,
     };
-    let response = client.post_table_data(row.profile_name, row.table_name, row.data, operation).await.map_err(command_error)?;
+    let response = client
+        .post_table_data(row.profile_name, row.table_name, row.data, operation)
+        .await
+        .map_err(command_error)?;
     Ok(response.inserted_id.to_string())
 }

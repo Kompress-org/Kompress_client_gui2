@@ -3,52 +3,66 @@ use tauri::State;
 
 #[tauri::command]
 pub async fn create_profile(
-  state: State<'_, AppState>,
-  profile_name: String,
-  accounting_currency: Option<String>,
+    state: State<'_, AppState>,
+    profile_name: String,
+    accounting_currency: Option<String>,
 ) -> Result<common::proto::komp_ac::table_definition::CreateProfileResponse, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  client.create_profile(common::proto::komp_ac::table_definition::CreateProfileRequest {
-    profile_name,
-    accounting_currency,
-  }).await.map_err(crate::commands::command_error)
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    client
+        .create_profile(
+            common::proto::komp_ac::table_definition::CreateProfileRequest {
+                profile_name,
+                accounting_currency,
+            },
+        )
+        .await
+        .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
 pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<String>, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let resp = client.get_profile_tree().await.map_err(crate::commands::command_error)?;
-  // profile tree is hierarchical; flatten to names for the Home profile picker
-  let names: Vec<String> = resp.profiles.into_iter().map(|p| p.name).collect();
-  Ok(names)
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let resp = client
+        .get_profile_tree()
+        .await
+        .map_err(crate::commands::command_error)?;
+    // profile tree is hierarchical; flatten to names for the Home profile picker
+    let names: Vec<String> = resp.profiles.into_iter().map(|p| p.name).collect();
+    Ok(names)
 }
 
 #[tauri::command]
 pub async fn get_profile_tree(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let resp = client.get_profile_tree().await.map_err(crate::commands::command_error)?;
-  for profile in &resp.profiles {
-    for table in &profile.tables {
-      super::catalog::parse_managed_table_kind(table.table_kind)?;
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let resp = client
+        .get_profile_tree()
+        .await
+        .map_err(crate::commands::command_error)?;
+    for profile in &resp.profiles {
+        for table in &profile.tables {
+            super::catalog::parse_managed_table_kind(table.table_kind)?;
+        }
     }
-  }
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }

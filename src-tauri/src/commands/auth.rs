@@ -1,1 +1,3 @@
-pub use crate::connection_management::{login, register, logout, change_password, restore_session, recover_session, AuthResponse};
+pub use crate::connection_management::{
+    AuthResponse, change_password, login, logout, recover_session, register, restore_session,
+};

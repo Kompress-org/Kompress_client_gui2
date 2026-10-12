@@ -32,8 +32,18 @@ macro_rules! inventory_command {
     };
 }
 
-inventory_command!(inventory_save_binding, save_binding, api::SaveBindingRequest, api::DocumentBinding);
-inventory_command!(inventory_adopt_location, adopt_location, api::AdoptLocationRequest, api::Pool);
+inventory_command!(
+    inventory_save_binding,
+    save_binding,
+    api::SaveBindingRequest,
+    api::DocumentBinding
+);
+inventory_command!(
+    inventory_adopt_location,
+    adopt_location,
+    api::AdoptLocationRequest,
+    api::Pool
+);
 
 inventory_command!(
     inventory_workspace,
@@ -78,4 +88,9 @@ inventory_command!(
     api::Position
 );
 
-inventory_command!(inventory_refresh, refresh_inventory, api::WorkspaceRequest, api::Workspace);
+inventory_command!(
+    inventory_refresh,
+    refresh_inventory,
+    api::WorkspaceRequest,
+    api::Workspace
+);

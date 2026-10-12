@@ -10,12 +10,21 @@ pub async fn single_entry_save_comparatives(
     state: State<'_, AppState>,
     payload: api::SaveComparativesRequest,
 ) -> Result<api::Comparatives, String> {
-    let client = state.grpc.lock().unwrap().as_ref().cloned()
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let mut service = SingleEntryAccountingClient::new(client.channel.clone());
     let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service.save_comparatives(request).await.map_err(command_error)?.into_inner())
+    Ok(service
+        .save_comparatives(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
 }
 
 #[tauri::command]
@@ -23,12 +32,21 @@ pub async fn single_entry_save_settings(
     state: State<'_, AppState>,
     payload: api::SaveSettingsRequest,
 ) -> Result<api::Settings, String> {
-    let client = state.grpc.lock().unwrap().as_ref().cloned()
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let mut service = SingleEntryAccountingClient::new(client.channel.clone());
     let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service.save_settings(request).await.map_err(command_error)?.into_inner())
+    Ok(service
+        .save_settings(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
 }
 
 #[tauri::command]
@@ -391,7 +409,6 @@ pub async fn single_entry_reopen_period(
         .into_inner())
 }
 
-
 #[tauri::command]
 pub async fn single_entry_get_table_workflow(
     state: State<'_, AppState>,
@@ -416,7 +433,6 @@ pub async fn single_entry_get_table_workflow(
         .into_inner())
 }
 
-
 #[tauri::command]
 pub async fn single_entry_save_table_workflow(
     state: State<'_, AppState>,
@@ -440,7 +456,6 @@ pub async fn single_entry_save_table_workflow(
         .map_err(command_error)?
         .into_inner())
 }
-
 
 #[tauri::command]
 pub async fn single_entry_execute_batch(
@@ -471,13 +486,22 @@ pub async fn single_entry_get_book_summary(
     state: State<'_, AppState>,
     payload: api::StatementsRequest,
 ) -> Result<api::BookSummary, String> {
-    let client = state.grpc.lock().unwrap().as_ref().cloned()
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let mut service = SingleEntryAccountingClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024);
     let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service.get_book_summary(request).await.map_err(command_error)?.into_inner())
+    Ok(service
+        .get_book_summary(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
 }
 
 #[tauri::command]
@@ -485,12 +509,21 @@ pub async fn single_entry_get_closing_checklist(
     state: State<'_, AppState>,
     payload: api::StatementsRequest,
 ) -> Result<api::ClosingChecklist, String> {
-    let client = state.grpc.lock().unwrap().as_ref().cloned()
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let mut service = SingleEntryAccountingClient::new(client.channel.clone());
     let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service.get_closing_checklist(request).await.map_err(command_error)?.into_inner())
+    Ok(service
+        .get_closing_checklist(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
 }
 
 #[tauri::command]
@@ -498,10 +531,19 @@ pub async fn single_entry_save_inventory_count(
     state: State<'_, AppState>,
     payload: api::SaveInventoryCountRequest,
 ) -> Result<api::InventoryCount, String> {
-    let client = state.grpc.lock().unwrap().as_ref().cloned()
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let mut service = SingleEntryAccountingClient::new(client.channel.clone());
     let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
-    Ok(service.save_inventory_count(request).await.map_err(command_error)?.into_inner())
+    Ok(service
+        .save_inventory_count(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
 }

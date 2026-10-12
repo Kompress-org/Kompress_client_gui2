@@ -1,131 +1,180 @@
 #[derive(serde::Serialize)]
 pub struct ReferenceCompletion {
-  query: komp_app::logic::SuggestionQuery,
-  items: Vec<komp_app::logic::SuggestionItem>,
-  awaiting_table: Option<String>,
+    query: komp_app::logic::SuggestionQuery,
+    items: Vec<komp_app::logic::SuggestionItem>,
+    awaiting_table: Option<String>,
 }
 
 #[tauri::command]
-pub fn complete_logic_references(source: String, cursor: usize, context: komp_app::logic::ReferenceContext) -> Option<ReferenceCompletion> {
-  let query = context.suggestion_query(&source, cursor.min(source.chars().count()))?;
-  let items = context.suggestions(&query.query);
-  Some(ReferenceCompletion { query, items, awaiting_table: context.awaiting_column_autocomplete() })
+pub fn complete_logic_references(
+    source: String,
+    cursor: usize,
+    context: komp_app::logic::ReferenceContext,
+) -> Option<ReferenceCompletion> {
+    let query = context.suggestion_query(&source, cursor.min(source.chars().count()))?;
+    let items = context.suggestions(&query.query);
+    Some(ReferenceCompletion {
+        query,
+        items,
+        awaiting_table: context.awaiting_column_autocomplete(),
+    })
 }
 
 #[tauri::command]
 pub fn expand_logic_references(script: String, current_table: String) -> String {
-  komp_app::logic::expand_script_reference_shorthand(&script, &current_table)
+    komp_app::logic::expand_script_reference_shorthand(&script, &current_table)
 }
 
 use crate::state::AppState;
-use common::proto::komp_ac::table_script::{ScriptDependency, ScriptDependencyKind, script_dependency::Operation};
+use common::proto::komp_ac::table_script::{
+    ScriptDependency, ScriptDependencyKind, script_dependency::Operation,
+};
 use common::script_operations::{AggregateOperation, LedgerEffectOperation};
 use tauri::State;
 
 fn validate_script_dependency(dependency: &ScriptDependency) -> Result<(), String> {
-  let kind = ScriptDependencyKind::try_from(dependency.dependency_type)
-    .map_err(crate::commands::command_error)?;
-  match (kind, &dependency.operation) {
-    (ScriptDependencyKind::ColumnAccess, None) => Ok(()),
-    (ScriptDependencyKind::RelatedAggregate, Some(Operation::AggregateOperation(value))) => {
-      let operation = AggregateOperation::try_from(*value).map_err(crate::commands::command_error)?;
-      let row_operation = matches!(operation, AggregateOperation::CountRows | AggregateOperation::Exists);
-      if row_operation != dependency.column.is_empty() {
-        return Err("Aggregate dependency has invalid column arguments".to_string());
-      }
-      Ok(())
+    let kind = ScriptDependencyKind::try_from(dependency.dependency_type)
+        .map_err(crate::commands::command_error)?;
+    match (kind, &dependency.operation) {
+        (ScriptDependencyKind::ColumnAccess, None) => Ok(()),
+        (ScriptDependencyKind::RelatedAggregate, Some(Operation::AggregateOperation(value))) => {
+            let operation =
+                AggregateOperation::try_from(*value).map_err(crate::commands::command_error)?;
+            let row_operation = matches!(
+                operation,
+                AggregateOperation::CountRows | AggregateOperation::Exists
+            );
+            if row_operation != dependency.column.is_empty() {
+                return Err("Aggregate dependency has invalid column arguments".to_string());
+            }
+            Ok(())
+        }
+        (ScriptDependencyKind::LedgerEffect, Some(Operation::LedgerOperation(value))) => {
+            LedgerEffectOperation::try_from(*value).map_err(crate::commands::command_error)?;
+            Ok(())
+        }
+        _ => Err("Script dependency has an invalid kind or operation".to_string()),
     }
-    (ScriptDependencyKind::LedgerEffect, Some(Operation::LedgerOperation(value))) => {
-      LedgerEffectOperation::try_from(*value).map_err(crate::commands::command_error)?;
-      Ok(())
-    }
-    _ => Err("Script dependency has an invalid kind or operation".to_string()),
-  }
 }
 
 #[cfg(test)]
 mod tests {
-  use super::*;
-  use common::proto::komp_ac::table_script::{AggregateOperation as ProtoAggregate, LedgerEffectOperation as ProtoLedger};
-
-  #[test]
-  fn script_dependencies_require_matching_operations() {
-    let mut dependency = ScriptDependency {
-      dependency_type: ScriptDependencyKind::ColumnAccess as i32,
-      column: "amount".to_string(),
-      ..Default::default()
+    use super::*;
+    use common::proto::komp_ac::table_script::{
+        AggregateOperation as ProtoAggregate, LedgerEffectOperation as ProtoLedger,
     };
-    assert!(validate_script_dependency(&dependency).is_ok());
-    dependency.operation = Some(Operation::AggregateOperation(ProtoAggregate::Sum as i32));
-    assert!(validate_script_dependency(&dependency).is_err());
-    dependency.dependency_type = ScriptDependencyKind::RelatedAggregate as i32;
-    assert!(validate_script_dependency(&dependency).is_ok());
-    dependency.operation = Some(Operation::LedgerOperation(ProtoLedger::Add as i32));
-    assert!(validate_script_dependency(&dependency).is_err());
-    dependency.dependency_type = ScriptDependencyKind::LedgerEffect as i32;
-    assert!(validate_script_dependency(&dependency).is_ok());
-    dependency.operation = None;
-    assert!(validate_script_dependency(&dependency).is_err());
-  }
 
-  #[test]
-  fn script_dependencies_reject_unknown_and_unspecified_enums() {
-    for value in [0, -1, 999] {
-      let mut dependency = ScriptDependency { dependency_type: value, ..Default::default() };
-      assert!(validate_script_dependency(&dependency).is_err());
-      dependency.dependency_type = ScriptDependencyKind::RelatedAggregate as i32;
-      dependency.operation = Some(Operation::AggregateOperation(value));
-      assert!(validate_script_dependency(&dependency).is_err());
-      dependency.dependency_type = ScriptDependencyKind::LedgerEffect as i32;
-      dependency.operation = Some(Operation::LedgerOperation(value));
-      assert!(validate_script_dependency(&dependency).is_err());
+    #[test]
+    fn script_dependencies_require_matching_operations() {
+        let mut dependency = ScriptDependency {
+            dependency_type: ScriptDependencyKind::ColumnAccess as i32,
+            column: "amount".to_string(),
+            ..Default::default()
+        };
+        assert!(validate_script_dependency(&dependency).is_ok());
+        dependency.operation = Some(Operation::AggregateOperation(ProtoAggregate::Sum as i32));
+        assert!(validate_script_dependency(&dependency).is_err());
+        dependency.dependency_type = ScriptDependencyKind::RelatedAggregate as i32;
+        assert!(validate_script_dependency(&dependency).is_ok());
+        dependency.operation = Some(Operation::LedgerOperation(ProtoLedger::Add as i32));
+        assert!(validate_script_dependency(&dependency).is_err());
+        dependency.dependency_type = ScriptDependencyKind::LedgerEffect as i32;
+        assert!(validate_script_dependency(&dependency).is_ok());
+        dependency.operation = None;
+        assert!(validate_script_dependency(&dependency).is_err());
     }
-  }
 
-  #[test]
-  fn aggregate_dependencies_distinguish_rows_from_columns() {
-    for operation in [ProtoAggregate::CountRows, ProtoAggregate::Exists, ProtoAggregate::Sum, ProtoAggregate::Count] {
-      let mut dependency = ScriptDependency {
-        dependency_type: ScriptDependencyKind::RelatedAggregate as i32,
-        operation: Some(Operation::AggregateOperation(operation as i32)),
-        ..Default::default()
-      };
-      let row_operation = matches!(operation, ProtoAggregate::CountRows | ProtoAggregate::Exists);
-      assert_eq!(validate_script_dependency(&dependency).is_ok(), row_operation);
-      dependency.column = "amount".to_string();
-      assert_eq!(validate_script_dependency(&dependency).is_ok(), !row_operation);
+    #[test]
+    fn script_dependencies_reject_unknown_and_unspecified_enums() {
+        for value in [0, -1, 999] {
+            let mut dependency = ScriptDependency {
+                dependency_type: value,
+                ..Default::default()
+            };
+            assert!(validate_script_dependency(&dependency).is_err());
+            dependency.dependency_type = ScriptDependencyKind::RelatedAggregate as i32;
+            dependency.operation = Some(Operation::AggregateOperation(value));
+            assert!(validate_script_dependency(&dependency).is_err());
+            dependency.dependency_type = ScriptDependencyKind::LedgerEffect as i32;
+            dependency.operation = Some(Operation::LedgerOperation(value));
+            assert!(validate_script_dependency(&dependency).is_err());
+        }
     }
-  }
+
+    #[test]
+    fn aggregate_dependencies_distinguish_rows_from_columns() {
+        for operation in [
+            ProtoAggregate::CountRows,
+            ProtoAggregate::Exists,
+            ProtoAggregate::Sum,
+            ProtoAggregate::Count,
+        ] {
+            let mut dependency = ScriptDependency {
+                dependency_type: ScriptDependencyKind::RelatedAggregate as i32,
+                operation: Some(Operation::AggregateOperation(operation as i32)),
+                ..Default::default()
+            };
+            let row_operation = matches!(
+                operation,
+                ProtoAggregate::CountRows | ProtoAggregate::Exists
+            );
+            assert_eq!(
+                validate_script_dependency(&dependency).is_ok(),
+                row_operation
+            );
+            dependency.column = "amount".to_string();
+            assert_eq!(
+                validate_script_dependency(&dependency).is_ok(),
+                !row_operation
+            );
+        }
+    }
 }
 
 #[tauri::command]
-pub async fn get_table_scripts(state: State<'_, AppState>, profile_name: String, table_name: String) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let resp = client.get_table_scripts(profile_name, table_name).await.map_err(crate::commands::command_error)?;
-  for script in &resp.scripts {
-    for dependency in &script.dependencies {
-      validate_script_dependency(dependency)?;
+pub async fn get_table_scripts(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let resp = client
+        .get_table_scripts(profile_name, table_name)
+        .await
+        .map_err(crate::commands::command_error)?;
+    for script in &resp.scripts {
+        for dependency in &script.dependencies {
+            validate_script_dependency(dependency)?;
+        }
     }
-  }
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
-pub async fn post_table_script(state: State<'_, AppState>, payload: serde_json::Value) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req: common::proto::komp_ac::table_script::PostTableScriptRequest = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-  let resp = client.post_table_script(req).await.map_err(crate::commands::command_error)?;
-  serde_json::to_value(resp).map_err(crate::commands::command_error)
+pub async fn post_table_script(
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req: common::proto::komp_ac::table_script::PostTableScriptRequest =
+        serde_json::from_value(payload).map_err(crate::commands::command_error)?;
+    let resp = client
+        .post_table_script(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    serde_json::to_value(resp).map_err(crate::commands::command_error)
 }

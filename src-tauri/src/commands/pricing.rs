@@ -135,19 +135,29 @@ fn client(state: &AppState) -> Result<crate::grpc::GrpcClient, String> {
 }
 
 #[tauri::command]
-pub async fn get_pricing_catalog(state: State<'_, AppState>, profile_name: String) -> Result<serde_json::Value, String> {
+pub async fn get_pricing_catalog(
+    state: State<'_, AppState>,
+    profile_name: String,
+) -> Result<serde_json::Value, String> {
     let mut client = client(&state)?;
-    let details = client.get_profile_details(profile_name).await.map_err(command_error)?;
-    let tables: Vec<_> = details.tables.into_iter().map(|table| {
-        let columns: Vec<_> = table.columns.iter().filter_map(|column| {
+    let details = client
+        .get_profile_details(profile_name)
+        .await
+        .map_err(command_error)?;
+    let tables: Vec<_> = details
+        .tables
+        .into_iter()
+        .map(|table| {
+            let columns: Vec<_> = table.columns.iter().filter_map(|column| {
             let behavior = table.column_behaviors.get(&column.name)?;
             if behavior.column_id <= 0 { return None; }
             Some(serde_json::json!({ "id": behavior.column_id.to_string(), "name": column.name,
                 "logical_type": column.field_type, "currency": column.currency }))
         }).collect();
-        serde_json::json!({ "id": table.id.to_string(), "profile_name": table.profile_name,
+            serde_json::json!({ "id": table.id.to_string(), "profile_name": table.profile_name,
             "table_name": table.name, "global": table.global, "columns": columns })
-    }).collect();
+        })
+        .collect();
     Ok(serde_json::json!({ "tables": tables }))
 }
 

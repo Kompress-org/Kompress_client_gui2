@@ -5,7 +5,10 @@ use common::proto::komp_ac::table_structure::{
 use common::proto::komp_ac::tables_data::{ImportReferenceMatch, TableDataImportRow};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
+};
 use std::time::{Duration, Instant};
 use tauri::State;
 
@@ -31,7 +34,11 @@ struct ImportJob {
 
 enum ImportOutcome {
     Succeeded,
-    Failed { message: String, csv_row: Option<usize>, failed_data: Vec<FailedImportValue> },
+    Failed {
+        message: String,
+        csv_row: Option<usize>,
+        failed_data: Vec<FailedImportValue>,
+    },
 }
 
 #[derive(Clone, Serialize)]
@@ -67,32 +74,52 @@ struct ImportValidationError {
 
 impl ImportJobs {
     pub fn has_running(&self) -> bool {
-        self.inner.lock().map(|jobs| jobs.values().any(|job| job.outcome.is_none())).unwrap_or(true)
+        self.inner
+            .lock()
+            .map(|jobs| jobs.values().any(|job| job.outcome.is_none()))
+            .unwrap_or(true)
     }
 
     fn purge_finished(jobs: &mut HashMap<String, ImportJob>) {
-        let latest = jobs.iter().max_by_key(|(_, job)| job.started).map(|(id, _)| id.clone());
-        jobs.retain(|id, job| Some(id) == latest.as_ref() || job.finished.is_none_or(|finished| finished.elapsed() < FINISHED_JOB_RETENTION));
+        let latest = jobs
+            .iter()
+            .max_by_key(|(_, job)| job.started)
+            .map(|(id, _)| id.clone());
+        jobs.retain(|id, job| {
+            Some(id) == latest.as_ref()
+                || job
+                    .finished
+                    .is_none_or(|finished| finished.elapsed() < FINISHED_JOB_RETENTION)
+        });
     }
 
     fn start(&self, table_name: String, total_rows: usize) -> Result<String, String> {
-        let mut jobs = self.inner.lock().map_err(|_| "Import progress state is unavailable".to_string())?;
+        let mut jobs = self
+            .inner
+            .lock()
+            .map_err(|_| "Import progress state is unavailable".to_string())?;
         Self::purge_finished(&mut jobs);
         if jobs.values().any(|job| job.outcome.is_none()) {
-            return Err("An import is already running. Wait for it to finish before starting another one.".into());
+            return Err(
+                "An import is already running. Wait for it to finish before starting another one."
+                    .into(),
+            );
         }
         let timestamp = jiff::Timestamp::now().as_millisecond();
         let sequence = self.sequence.fetch_add(1, Ordering::Relaxed);
         let id = format!("desktop-{timestamp}-{sequence}");
-        jobs.insert(id.clone(), ImportJob {
-            table_name,
-            total_rows,
-            staged_rows: 0,
-            inserted_rows: 0,
-            started: Instant::now(),
-            finished: None,
-            outcome: None,
-        });
+        jobs.insert(
+            id.clone(),
+            ImportJob {
+                table_name,
+                total_rows,
+                staged_rows: 0,
+                inserted_rows: 0,
+                started: Instant::now(),
+                finished: None,
+                outcome: None,
+            },
+        );
         Ok(id)
     }
 
@@ -115,12 +142,22 @@ impl ImportJobs {
         }
     }
 
-    fn fail(&self, id: &str, message: String, csv_row: Option<usize>, failed_data: Vec<FailedImportValue>) {
+    fn fail(
+        &self,
+        id: &str,
+        message: String,
+        csv_row: Option<usize>,
+        failed_data: Vec<FailedImportValue>,
+    ) {
         if let Ok(mut jobs) = self.inner.lock() {
             if let Some(job) = jobs.get_mut(id) {
                 job.staged_rows = 0;
                 job.inserted_rows = 0;
-                job.outcome = Some(ImportOutcome::Failed { message, csv_row, failed_data });
+                job.outcome = Some(ImportOutcome::Failed {
+                    message,
+                    csv_row,
+                    failed_data,
+                });
                 job.finished = Some(Instant::now());
             }
         }
@@ -151,7 +188,16 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
     let (status, error, csv_row, failed_data) = match &job.outcome {
         None => ("running", None, None, Vec::new()),
         Some(ImportOutcome::Succeeded) => ("succeeded", None, None, Vec::new()),
-        Some(ImportOutcome::Failed { message, csv_row, failed_data }) => ("failed", Some(message.clone()), *csv_row, failed_data.clone()),
+        Some(ImportOutcome::Failed {
+            message,
+            csv_row,
+            failed_data,
+        }) => (
+            "failed",
+            Some(message.clone()),
+            *csv_row,
+            failed_data.clone(),
+        ),
     };
     ImportProgress {
         id: id.to_string(),
@@ -159,7 +205,11 @@ fn progress_snapshot(id: &str, job: &ImportJob) -> ImportProgress {
         total_rows: job.total_rows,
         staged_rows: job.staged_rows,
         inserted_rows: job.inserted_rows,
-        percent: if job.total_rows == 0 { 100 } else { ((job.staged_rows * 100) / job.total_rows) as u64 },
+        percent: if job.total_rows == 0 {
+            100
+        } else {
+            ((job.staged_rows * 100) / job.total_rows) as u64
+        },
         elapsed_seconds: elapsed.as_secs(),
         rows_per_second,
         remaining_seconds,
@@ -271,17 +321,24 @@ struct PreparedImport {
 }
 
 fn get_client(state: &State<AppState>) -> Result<crate::grpc::GrpcClient, String> {
-    let guard = state.grpc.lock().map_err(|_| "Connection state is unavailable".to_string())?;
+    let guard = state
+        .grpc
+        .lock()
+        .map_err(|_| "Connection state is unavailable".to_string())?;
     let current = guard.as_ref().ok_or("not connected: run login first")?;
-    let mut client = crate::grpc::GrpcClient::from_channel(current.channel.clone()).map_err(crate::commands::command_error)?;
+    let mut client = crate::grpc::GrpcClient::from_channel(current.channel.clone())
+        .map_err(crate::commands::command_error)?;
     client.auth_token = current.auth_token.clone();
     Ok(client)
 }
 
 #[tauri::command]
 pub fn read_import_csv(path: String) -> Result<String, String> {
-    if path.trim().is_empty() { return Err("CSV path is required".into()); }
-    std::fs::read_to_string(path.trim()).map_err(|error| format!("Failed to read CSV '{}': {error}", path.trim()))
+    if path.trim().is_empty() {
+        return Err("CSV path is required".into());
+    }
+    std::fs::read_to_string(path.trim())
+        .map_err(|error| format!("Failed to read CSV '{}': {error}", path.trim()))
 }
 
 #[tauri::command]
@@ -294,25 +351,54 @@ pub async fn inspect_import_csv(
     require_target(&profile_name, &table_name, &csv_data)?;
     let source = read_import_source(&csv_data)?;
     let mut client = get_client(&state)?;
-    let descriptor = client.get_table_import_descriptor(profile_name, table_name).await.map_err(crate::commands::command_error)?;
-    let destinations = importable_fields(&descriptor).into_iter().map(|field| ImportDestinationColumn {
-        key: destination_key(field),
-        name: field.name.clone(),
-        logical_type: field.logical_type.clone(),
-        required: field.required,
-        link: field.link.is_some(),
-        module_reference: field.module_reference,
-        link_target: field.link.as_ref().map(|link| link.target_table_name.clone()).unwrap_or_default(),
-        link_display_columns: field.link.as_ref().map(|link| link.target_row_display_columns.clone()).unwrap_or_default(),
-        verification: is_projection_verification(field, &descriptor.fields),
-        verification_source: field.generated_from.clone(),
-    }).collect();
-    let sources = source.header.iter().enumerate().map(|(index, name)| ImportSourceColumn {
-        position: index + 1,
-        name: name.clone(),
-        example: source.rows.first().and_then(|row| row.get(index)).cloned().unwrap_or_default(),
-    }).collect();
-    serde_json::to_value(ImportInspection { sources, destinations, source_rows: source.rows.len() }).map_err(crate::commands::command_error)
+    let descriptor = client
+        .get_table_import_descriptor(profile_name, table_name)
+        .await
+        .map_err(crate::commands::command_error)?;
+    let destinations = importable_fields(&descriptor)
+        .into_iter()
+        .map(|field| ImportDestinationColumn {
+            key: destination_key(field),
+            name: field.name.clone(),
+            logical_type: field.logical_type.clone(),
+            required: field.required,
+            link: field.link.is_some(),
+            module_reference: field.module_reference,
+            link_target: field
+                .link
+                .as_ref()
+                .map(|link| link.target_table_name.clone())
+                .unwrap_or_default(),
+            link_display_columns: field
+                .link
+                .as_ref()
+                .map(|link| link.target_row_display_columns.clone())
+                .unwrap_or_default(),
+            verification: is_projection_verification(field, &descriptor.fields),
+            verification_source: field.generated_from.clone(),
+        })
+        .collect();
+    let sources = source
+        .header
+        .iter()
+        .enumerate()
+        .map(|(index, name)| ImportSourceColumn {
+            position: index + 1,
+            name: name.clone(),
+            example: source
+                .rows
+                .first()
+                .and_then(|row| row.get(index))
+                .cloned()
+                .unwrap_or_default(),
+        })
+        .collect();
+    serde_json::to_value(ImportInspection {
+        sources,
+        destinations,
+        source_rows: source.rows.len(),
+    })
+    .map_err(crate::commands::command_error)
 }
 
 #[tauri::command]
@@ -325,11 +411,24 @@ pub async fn preview_import_csv(
     mappings: Vec<ImportMapping>,
 ) -> Result<serde_json::Value, String> {
     let mut client = get_client(&state)?;
-    let prepared = prepare_import(&mut client, &profile_name, &table_name, &csv_data, date_format, &mappings).await?;
+    let prepared = prepare_import(
+        &mut client,
+        &profile_name,
+        &table_name,
+        &csv_data,
+        date_format,
+        &mappings,
+    )
+    .await?;
     let csv = canonical_import_csv(&prepared.columns, &prepared.rows);
     let preview = ImportPreview {
         columns: prepared.columns,
-        rows: prepared.rows.iter().take(IMPORT_PREVIEW_ROWS).cloned().collect(),
+        rows: prepared
+            .rows
+            .iter()
+            .take(IMPORT_PREVIEW_ROWS)
+            .cloned()
+            .collect(),
         source_rows: prepared.rows.len(),
         hidden_rows: prepared.rows.len().saturating_sub(IMPORT_PREVIEW_ROWS),
         ignored_positions: prepared.ignored_positions,
@@ -350,30 +449,70 @@ pub async fn start_import_csv(
     mappings: Vec<ImportMapping>,
 ) -> Result<ImportProgress, String> {
     let mut client = get_client(&state)?;
-    let prepared = prepare_import(&mut client, &profile_name, &table_name, &csv_data, date_format, &mappings).await?;
+    let prepared = prepare_import(
+        &mut client,
+        &profile_name,
+        &table_name,
+        &csv_data,
+        date_format,
+        &mappings,
+    )
+    .await?;
     let converted = match convert_import_rows(&prepared) {
         Ok(converted) => converted,
         Err(validation) => {
             let jobs = state.imports.clone();
             let id = jobs.start(prepared.table_name.clone(), prepared.rows.len())?;
-            jobs.fail(&id, format!("CSV row {}: {}", validation.csv_row, validation.message), Some(validation.csv_row), validation.failed_data);
-            return jobs.snapshot(&id).ok_or_else(|| "Import progress tracking is unavailable".to_string());
+            jobs.fail(
+                &id,
+                format!("CSV row {}: {}", validation.csv_row, validation.message),
+                Some(validation.csv_row),
+                validation.failed_data,
+            );
+            return jobs
+                .snapshot(&id)
+                .ok_or_else(|| "Import progress tracking is unavailable".to_string());
         }
     };
-    let PreparedImport { table_name, table_revision, columns, rows, .. } = prepared;
+    let PreparedImport {
+        table_name,
+        table_revision,
+        columns,
+        rows,
+        ..
+    } = prepared;
     let jobs = state.imports.clone();
     let id = jobs.start(table_name.clone(), converted.len())?;
-    let snapshot = jobs.snapshot(&id).ok_or("Could not start import progress tracking")?;
+    let snapshot = jobs
+        .snapshot(&id)
+        .ok_or("Could not start import progress tracking")?;
     let running_id = id.clone();
     tauri::async_runtime::spawn(async move {
-        run_import_job(jobs, running_id, client, profile_name, table_name, table_revision, columns, rows, converted).await;
+        run_import_job(
+            jobs,
+            running_id,
+            client,
+            profile_name,
+            table_name,
+            table_revision,
+            columns,
+            rows,
+            converted,
+        )
+        .await;
     });
     Ok(snapshot)
 }
 
 #[tauri::command]
-pub fn get_import_progress(state: State<'_, AppState>, id: String) -> Result<ImportProgress, String> {
-    state.imports.snapshot(&id).ok_or_else(|| "This import is no longer being tracked.".into())
+pub fn get_import_progress(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<ImportProgress, String> {
+    state
+        .imports
+        .snapshot(&id)
+        .ok_or_else(|| "This import is no longer being tracked.".into())
 }
 
 #[tauri::command]
@@ -382,26 +521,42 @@ pub fn get_current_import_progress(state: State<'_, AppState>) -> Option<ImportP
 }
 
 fn require_target(profile_name: &str, table_name: &str, csv_data: &str) -> Result<(), String> {
-    if profile_name.trim().is_empty() { return Err("Choose a scope.".into()); }
-    if table_name.trim().is_empty() { return Err("Choose a target table.".into()); }
-    if csv_data.trim().is_empty() { return Err("Choose a CSV file or paste CSV data.".into()); }
+    if profile_name.trim().is_empty() {
+        return Err("Choose a scope.".into());
+    }
+    if table_name.trim().is_empty() {
+        return Err("Choose a target table.".into());
+    }
+    if csv_data.trim().is_empty() {
+        return Err("Choose a CSV file or paste CSV data.".into());
+    }
     Ok(())
 }
 
 fn read_import_source(csv: &str) -> Result<ImportSource, String> {
     let mut rows = parse_strict_csv(csv)?;
-    if rows.len() < 2 { return Err("The file needs a header row and at least one data row beneath it.".into()); }
+    if rows.len() < 2 {
+        return Err("The file needs a header row and at least one data row beneath it.".into());
+    }
     let header = rows.remove(0);
-    if header.is_empty() { return Err("CSV is empty.".into()); }
+    if header.is_empty() {
+        return Err("CSV is empty.".into());
+    }
     if let Some(row) = rows.iter().find(|row| row.len() != header.len()) {
-        return Err(format!("Every row must contain the same number of values as the header. The header has {} and a later row has {}.", header.len(), row.len()));
+        return Err(format!(
+            "Every row must contain the same number of values as the header. The header has {} and a later row has {}.",
+            header.len(),
+            row.len()
+        ));
     }
     Ok(ImportSource { header, rows })
 }
 
 fn parse_strict_csv(input: &str) -> Result<Vec<Vec<String>>, String> {
     let input = input.strip_prefix('\u{feff}').unwrap_or(input);
-    if input.is_empty() { return Err("CSV is empty.".into()); }
+    if input.is_empty() {
+        return Err("CSV is empty.".into());
+    }
     let mut chars = input.chars().peekable();
     let mut rows = Vec::new();
     let mut row = Vec::new();
@@ -415,7 +570,10 @@ fn parse_strict_csv(input: &str) -> Result<Vec<Vec<String>>, String> {
         let mut field = String::new();
         loop {
             match chars.next() {
-                Some('"') if chars.peek() == Some(&'"') => { field.push('"'); let _ = chars.next(); }
+                Some('"') if chars.peek() == Some(&'"') => {
+                    field.push('"');
+                    let _ = chars.next();
+                }
                 Some('"') => break,
                 Some('\n' | '\r') => return Err(strict_csv_error()),
                 Some(character) => field.push(character),
@@ -428,27 +586,48 @@ fn parse_strict_csv(input: &str) -> Result<Vec<Vec<String>>, String> {
             Some('\n') => rows.push(std::mem::take(&mut row)),
             Some('\r') if chars.next() == Some('\n') => rows.push(std::mem::take(&mut row)),
             Some(_) => return Err(strict_csv_error()),
-            None => { rows.push(row); break; }
+            None => {
+                rows.push(row);
+                break;
+            }
         }
     }
-    if rows.is_empty() { Err("CSV is empty.".into()) } else { Ok(rows) }
+    if rows.is_empty() {
+        Err("CSV is empty.".into())
+    } else {
+        Ok(rows)
+    }
 }
 
 fn strict_csv_error() -> String {
     "Invalid CSV. Every field must be enclosed in double quotes, fields separated by commas, and each record kept on one line.".into()
 }
 
-fn is_projection_verification(field: &ImportFieldDescriptor, fields: &[ImportFieldDescriptor]) -> bool {
-    !field.writable && fields.iter().filter(|candidate| candidate.link.is_some() || candidate.module_reference)
-        .any(|link| field.generated_from.starts_with(&format!("{}.", link.name)))
+fn is_projection_verification(
+    field: &ImportFieldDescriptor,
+    fields: &[ImportFieldDescriptor],
+) -> bool {
+    !field.writable
+        && fields
+            .iter()
+            .filter(|candidate| candidate.link.is_some() || candidate.module_reference)
+            .any(|link| field.generated_from.starts_with(&format!("{}.", link.name)))
 }
 
 fn importable_fields(descriptor: &GetTableImportDescriptorResponse) -> Vec<&ImportFieldDescriptor> {
-    descriptor.fields.iter().filter(|field| field.writable || is_projection_verification(field, &descriptor.fields)).collect()
+    descriptor
+        .fields
+        .iter()
+        .filter(|field| field.writable || is_projection_verification(field, &descriptor.fields))
+        .collect()
 }
 
 fn destination_key(field: &ImportFieldDescriptor) -> String {
-    if field.column_id == 0 { format!("system:{}", field.name) } else { format!("id:{}", field.column_id) }
+    if field.column_id == 0 {
+        format!("system:{}", field.name)
+    } else {
+        format!("id:{}", field.column_id)
+    }
 }
 
 async fn prepare_import(
@@ -461,10 +640,21 @@ async fn prepare_import(
 ) -> Result<PreparedImport, String> {
     require_target(profile_name, table_name, csv_data)?;
     let source = read_import_source(csv_data)?;
-    let descriptor = client.get_table_import_descriptor(profile_name.to_string(), table_name.to_string()).await.map_err(crate::commands::command_error)?;
+    let descriptor = client
+        .get_table_import_descriptor(profile_name.to_string(), table_name.to_string())
+        .await
+        .map_err(crate::commands::command_error)?;
     let importable = importable_fields(&descriptor);
-    if importable.is_empty() { return Err(format!("Table '{}' has no columns the import can write or verify.", table_name)); }
-    let fields_by_key = importable.iter().map(|field| (destination_key(field), *field)).collect::<HashMap<_, _>>();
+    if importable.is_empty() {
+        return Err(format!(
+            "Table '{}' has no columns the import can write or verify.",
+            table_name
+        ));
+    }
+    let fields_by_key = importable
+        .iter()
+        .map(|field| (destination_key(field), *field))
+        .collect::<HashMap<_, _>>();
     let mut used_destinations = HashSet::new();
     let mut used_sources = HashSet::new();
     let mut sources_by_key = HashMap::new();
@@ -476,15 +666,28 @@ async fn prepare_import(
             return Err("A table column is mapped more than once.".into());
         }
         let field = fields_by_key.get(&mapping.destination_key).ok_or_else(|| format!("A mapped column no longer exists in table '{}' or is no longer importable. Prepare the mapping again.", table_name))?;
-        if let Some(value) = mapping.default_value.as_ref().filter(|value| !value.is_empty()) {
+        if let Some(value) = mapping
+            .default_value
+            .as_ref()
+            .filter(|value| !value.is_empty())
+        {
             defaults_by_key.insert(mapping.destination_key.clone(), value.clone());
         }
         if let Some(position) = mapping.source_position {
             if position == 0 || position > source.header.len() {
-                return Err(format!("Column '{}' takes source position {}, but the file has only {} positions. Prepare the mapping again.", field.name, position, source.header.len()));
+                return Err(format!(
+                    "Column '{}' takes source position {}, but the file has only {} positions. Prepare the mapping again.",
+                    field.name,
+                    position,
+                    source.header.len()
+                ));
             }
             if !used_sources.insert(position) {
-                return Err(format!("Source column '{}' at position {} is used for two table columns.", source.header[position - 1], position));
+                return Err(format!(
+                    "Source column '{}' at position {} is used for two table columns.",
+                    source.header[position - 1],
+                    position
+                ));
             }
             sources_by_key.insert(mapping.destination_key.clone(), position - 1);
         } else if !defaults_by_key.contains_key(&mapping.destination_key) {
@@ -494,51 +697,125 @@ async fn prepare_import(
             reference_match = match mapping.link_match {
                 None | Some(LinkMatch::Key) => ImportReferenceMatch::Key,
                 Some(LinkMatch::Id) => ImportReferenceMatch::Id,
-                Some(LinkMatch::Display) => return Err(format!("Account '{}' must be matched by account path or account ID.", field.name)),
+                Some(LinkMatch::Display) => {
+                    return Err(format!(
+                        "Account '{}' must be matched by account path or account ID.",
+                        field.name
+                    ));
+                }
             };
             continue;
         }
         if mapping.link_match == Some(LinkMatch::Key) {
-            return Err(format!("Column '{}' is not an account reference.", field.name));
+            return Err(format!(
+                "Column '{}' is not an account reference.",
+                field.name
+            ));
         }
         if mapping.link_match == Some(LinkMatch::Display) {
             let Some(link) = field.link.as_ref() else {
-                return Err(format!("Column '{}' is not a link and cannot be matched by displayed value.", field.name));
+                return Err(format!(
+                    "Column '{}' is not a link and cannot be matched by displayed value.",
+                    field.name
+                ));
             };
             if link.target_row_display_columns.is_empty() {
-                return Err(format!("Link '{}' cannot be matched by displayed value because table '{}' has no row display columns.", field.name, link.target_table_name));
+                return Err(format!(
+                    "Link '{}' cannot be matched by displayed value because table '{}' has no row display columns.",
+                    field.name, link.target_table_name
+                ));
             }
             link_display_columns.insert(field.name.clone());
         }
     }
-    if sources_by_key.is_empty() && defaults_by_key.is_empty() { return Err("No table column is mapped, so there is nothing to import.".into()); }
+    if sources_by_key.is_empty() && defaults_by_key.is_empty() {
+        return Err("No table column is mapped, so there is nothing to import.".into());
+    }
 
-    let selected_fields = importable.iter()
-        .filter(|field| (field.writable && !field.system) || sources_by_key.contains_key(&destination_key(field)) || defaults_by_key.contains_key(&destination_key(field)))
+    let selected_fields = importable
+        .iter()
+        .filter(|field| {
+            (field.writable && !field.system)
+                || sources_by_key.contains_key(&destination_key(field))
+                || defaults_by_key.contains_key(&destination_key(field))
+        })
         .copied()
         .collect::<Vec<_>>();
-    let columns = selected_fields.iter().map(|field| field.name.clone()).collect::<Vec<_>>();
-    let mut rows = source.rows.iter().map(|row| selected_fields.iter().map(|field| {
-        let key = destination_key(field);
-        let value = sources_by_key.get(&key).and_then(|position| row.get(*position));
-        value.filter(|value| !value.trim().is_empty()).or_else(|| defaults_by_key.get(&key)).or(value).cloned().unwrap_or_default()
-    }).collect::<Vec<_>>()).collect::<Vec<_>>();
+    let columns = selected_fields
+        .iter()
+        .map(|field| field.name.clone())
+        .collect::<Vec<_>>();
+    let mut rows = source
+        .rows
+        .iter()
+        .map(|row| {
+            selected_fields
+                .iter()
+                .map(|field| {
+                    let key = destination_key(field);
+                    let value = sources_by_key
+                        .get(&key)
+                        .and_then(|position| row.get(*position));
+                    value
+                        .filter(|value| !value.trim().is_empty())
+                        .or_else(|| defaults_by_key.get(&key))
+                        .or(value)
+                        .cloned()
+                        .unwrap_or_default()
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
 
-    for (column_index, field) in selected_fields.iter().enumerate().filter(|(_, field)| field.writable && field.storage_type.eq_ignore_ascii_case("DATE")) {
+    for (column_index, field) in selected_fields
+        .iter()
+        .enumerate()
+        .filter(|(_, field)| field.writable && field.storage_type.eq_ignore_ascii_case("DATE"))
+    {
         for (row_index, row) in rows.iter_mut().enumerate() {
             let raw = row[column_index].trim();
-            if raw.is_empty() { continue; }
-            let date = jiff::civil::Date::strptime(date_format.pattern(), raw).map_err(|_| format!("CSV row {}, column {}: '{}' is not a valid date for the selected format.", row_index + 2, field.name, raw))?;
+            if raw.is_empty() {
+                continue;
+            }
+            let date = jiff::civil::Date::strptime(date_format.pattern(), raw).map_err(|_| {
+                format!(
+                    "CSV row {}, column {}: '{}' is not a valid date for the selected format.",
+                    row_index + 2,
+                    field.name,
+                    raw
+                )
+            })?;
             row[column_index] = date.to_string();
         }
     }
 
     let taken = sources_by_key.values().copied().collect::<HashSet<_>>();
-    let ignored_positions = (0..source.header.len()).filter(|position| !taken.contains(position)).map(|position| position + 1).collect();
-    let empty_columns = selected_fields.iter().filter(|field| !sources_by_key.contains_key(&destination_key(field)) && !defaults_by_key.contains_key(&destination_key(field))).map(|field| field.name.clone()).collect::<Vec<_>>();
-    let missing_required = selected_fields.iter().filter(|field| field.required && empty_columns.contains(&field.name)).map(|field| field.name.clone()).collect();
-    let projection_verification_columns = selected_fields.iter().filter(|field| is_projection_verification(field, &descriptor.fields)).map(|field| field.name.clone()).collect();
-    let fields = selected_fields.into_iter().map(|field| (field.name.clone(), field.clone())).collect();
+    let ignored_positions = (0..source.header.len())
+        .filter(|position| !taken.contains(position))
+        .map(|position| position + 1)
+        .collect();
+    let empty_columns = selected_fields
+        .iter()
+        .filter(|field| {
+            !sources_by_key.contains_key(&destination_key(field))
+                && !defaults_by_key.contains_key(&destination_key(field))
+        })
+        .map(|field| field.name.clone())
+        .collect::<Vec<_>>();
+    let missing_required = selected_fields
+        .iter()
+        .filter(|field| field.required && empty_columns.contains(&field.name))
+        .map(|field| field.name.clone())
+        .collect();
+    let projection_verification_columns = selected_fields
+        .iter()
+        .filter(|field| is_projection_verification(field, &descriptor.fields))
+        .map(|field| field.name.clone())
+        .collect();
+    let fields = selected_fields
+        .into_iter()
+        .map(|field| (field.name.clone(), field.clone()))
+        .collect();
     Ok(PreparedImport {
         table_name: descriptor.table_name,
         table_revision: descriptor.table_revision,
@@ -557,7 +834,9 @@ async fn prepare_import(
 fn canonical_import_csv(columns: &[String], rows: &[Vec<String>]) -> String {
     fn write_record(output: &mut String, fields: &[String]) {
         for (index, field) in fields.iter().enumerate() {
-            if index > 0 { output.push(','); }
+            if index > 0 {
+                output.push(',');
+            }
             output.push('"');
             output.push_str(&field.replace('"', "\"\""));
             output.push('"');
@@ -566,37 +845,70 @@ fn canonical_import_csv(columns: &[String], rows: &[Vec<String>]) -> String {
     }
     let mut csv = String::new();
     write_record(&mut csv, columns);
-    for row in rows { write_record(&mut csv, row); }
+    for row in rows {
+        write_record(&mut csv, row);
+    }
     csv
 }
 
-fn convert_import_rows(prepared: &PreparedImport) -> Result<Vec<TableDataImportRow>, ImportValidationError> {
-    prepared.rows.iter().enumerate().map(|(row_index, row)| {
-        let data = prepared.columns.iter().enumerate().map(|(column_index, column)| {
-            let field = prepared.fields.get(column).ok_or_else(|| (row_index + 2, column.clone(), format!("Missing type for column '{}'.", column)))?;
-            let raw = row.get(column_index).map(String::as_str).unwrap_or_default();
-            if prepared.projection_verification_columns.contains(column) {
-                return komp_app::value::convert_input_value(raw, "TEXT", column)
-                    .map(|value| (column.clone(), value))
-                    .map_err(|error| (row_index + 2, column.clone(), error));
-            }
-            let raw = raw.trim();
-            let data_type = if field.module_reference && prepared.reference_match == ImportReferenceMatch::Id {
-                if !raw.parse::<i64>().ok().is_some_and(|id| id > 0) {
-                    return Err((row_index + 2, column.clone(), format!("Column '{}' must contain a positive account ID.", column)));
-                }
-                "BIGINT"
-            } else if prepared.link_display_columns.contains(column) && !raw.is_empty() { "TEXT" } else { field.storage_type.as_str() };
-            komp_app::value::convert_input_value(raw, data_type, column)
-                .map(|value| (column.clone(), value))
-                .map_err(|error| (row_index + 2, column.clone(), error))
-        }).collect::<Result<HashMap<_, _>, _>>()?;
-        Ok(TableDataImportRow {
-            data,
-            link_display_columns: prepared.link_display_columns.iter().cloned().collect(),
-            reference_match: prepared.reference_match as i32,
+fn convert_import_rows(
+    prepared: &PreparedImport,
+) -> Result<Vec<TableDataImportRow>, ImportValidationError> {
+    prepared
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(row_index, row)| {
+            let data = prepared
+                .columns
+                .iter()
+                .enumerate()
+                .map(|(column_index, column)| {
+                    let field = prepared.fields.get(column).ok_or_else(|| {
+                        (
+                            row_index + 2,
+                            column.clone(),
+                            format!("Missing type for column '{}'.", column),
+                        )
+                    })?;
+                    let raw = row
+                        .get(column_index)
+                        .map(String::as_str)
+                        .unwrap_or_default();
+                    if prepared.projection_verification_columns.contains(column) {
+                        return komp_app::value::convert_input_value(raw, "TEXT", column)
+                            .map(|value| (column.clone(), value))
+                            .map_err(|error| (row_index + 2, column.clone(), error));
+                    }
+                    let raw = raw.trim();
+                    let data_type = if field.module_reference
+                        && prepared.reference_match == ImportReferenceMatch::Id
+                    {
+                        if !raw.parse::<i64>().ok().is_some_and(|id| id > 0) {
+                            return Err((
+                                row_index + 2,
+                                column.clone(),
+                                format!("Column '{}' must contain a positive account ID.", column),
+                            ));
+                        }
+                        "BIGINT"
+                    } else if prepared.link_display_columns.contains(column) && !raw.is_empty() {
+                        "TEXT"
+                    } else {
+                        field.storage_type.as_str()
+                    };
+                    komp_app::value::convert_input_value(raw, data_type, column)
+                        .map(|value| (column.clone(), value))
+                        .map_err(|error| (row_index + 2, column.clone(), error))
+                })
+                .collect::<Result<HashMap<_, _>, _>>()?;
+            Ok(TableDataImportRow {
+                data,
+                link_display_columns: prepared.link_display_columns.iter().cloned().collect(),
+                reference_match: prepared.reference_match as i32,
+            })
         })
-    }).collect::<Result<Vec<_>, _>>()
+        .collect::<Result<Vec<_>, _>>()
         .map_err(|(csv_row, column, error)| ImportValidationError {
             csv_row,
             message: error,
@@ -629,13 +941,17 @@ async fn run_import_job(
         };
         match client.stage_table_data_import(request).await {
             Ok(response) => {
-                staged = usize::try_from(response.total_staged_rows).unwrap_or(staged + chunk.len());
+                staged =
+                    usize::try_from(response.total_staged_rows).unwrap_or(staged + chunk.len());
                 jobs.advance(&job_id, staged);
             }
             Err(error) => {
                 let failed_index = failed_row_index(&error).map(|index| staged + index);
                 let csv_row = failed_index.map(|index| index + 2);
-                let failed_data = failed_index.and_then(|index| source_rows.get(index)).map(|row| import_row_data(&columns, row)).unwrap_or_default();
+                let failed_data = failed_index
+                    .and_then(|index| source_rows.get(index))
+                    .map(|row| import_row_data(&columns, row))
+                    .unwrap_or_default();
                 let _ = client.abort_table_data_import(import_id.clone()).await;
                 return jobs.fail(&job_id, import_error_message(&error), csv_row, failed_data);
             }
@@ -643,23 +959,38 @@ async fn run_import_job(
     }
     let result = client.commit_table_data_import(import_id.clone()).await;
     match result {
-        Ok(response) if response.success => jobs.succeed(&job_id, usize::try_from(response.inserted_rows).unwrap_or(staged)),
-        Ok(_) => jobs.fail(&job_id, "Import did not complete; no rows were saved".into(), None, Vec::new()),
+        Ok(response) if response.success => jobs.succeed(
+            &job_id,
+            usize::try_from(response.inserted_rows).unwrap_or(staged),
+        ),
+        Ok(_) => jobs.fail(
+            &job_id,
+            "Import did not complete; no rows were saved".into(),
+            None,
+            Vec::new(),
+        ),
         Err(error) => {
             let _ = client.abort_table_data_import(import_id).await;
             let failed_index = failed_row_index(&error);
             let csv_row = failed_index.map(|index| index + 2);
-            let failed_data = failed_index.and_then(|index| source_rows.get(index)).map(|row| import_row_data(&columns, row)).unwrap_or_default();
+            let failed_data = failed_index
+                .and_then(|index| source_rows.get(index))
+                .map(|row| import_row_data(&columns, row))
+                .unwrap_or_default();
             jobs.fail(&job_id, import_error_message(&error), csv_row, failed_data);
         }
     }
 }
 
 fn import_row_data(columns: &[String], row: &[String]) -> Vec<FailedImportValue> {
-    columns.iter().enumerate().map(|(index, column)| FailedImportValue {
-        column: column.clone(),
-        value: row.get(index).cloned().unwrap_or_default(),
-    }).collect()
+    columns
+        .iter()
+        .enumerate()
+        .map(|(index, column)| FailedImportValue {
+            column: column.clone(),
+            value: row.get(index).cloned().unwrap_or_default(),
+        })
+        .collect()
 }
 
 fn import_error_message(error: &anyhow::Error) -> String {
@@ -671,10 +1002,15 @@ fn import_error_message(error: &anyhow::Error) -> String {
 }
 
 fn failed_row_index(error: &anyhow::Error) -> Option<usize> {
-    error.chain().find_map(|cause| cause.downcast_ref::<tonic::Status>())?
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<tonic::Status>())?
         .metadata()
         .get(common::grpc_error::IMPORT_FAILED_ROW_INDEX_METADATA_KEY)?
-        .to_str().ok()?.parse().ok()
+        .to_str()
+        .ok()?
+        .parse()
+        .ok()
 }
 
 #[cfg(test)]
@@ -686,7 +1022,8 @@ mod tests {
         let jobs = ImportJobs::default();
         let id = jobs.start("items".into(), 3).unwrap();
         jobs.succeed(&id, 3);
-        jobs.inner.lock().unwrap().get_mut(&id).unwrap().finished = Some(Instant::now() - FINISHED_JOB_RETENTION - Duration::from_secs(1));
+        jobs.inner.lock().unwrap().get_mut(&id).unwrap().finished =
+            Some(Instant::now() - FINISHED_JOB_RETENTION - Duration::from_secs(1));
         let current = jobs.current().unwrap();
         assert_eq!(current.id, id);
         assert_eq!(current.status, "succeeded");
@@ -727,8 +1064,10 @@ mod tests {
             for blank in ["", "   "] {
                 let rows = convert_import_rows(&link_import(blank, display))
                     .unwrap_or_else(|error| panic!("{}", error.message));
-                assert_eq!(rows[0].data["category"],
-                    komp_app::value::convert_input_value("", "BIGINT", "category").unwrap());
+                assert_eq!(
+                    rows[0].data["category"],
+                    komp_app::value::convert_input_value("", "BIGINT", "category").unwrap()
+                );
             }
         }
     }
@@ -749,13 +1088,15 @@ mod tests {
             field.link = None;
             field.module_reference = true;
 
-            let rows = convert_import_rows(&prepared)
-                .unwrap_or_else(|error| panic!("{}", error.message));
+            let rows =
+                convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
 
             assert!(rows[0].link_display_columns.is_empty());
             assert_eq!(rows[0].reference_match, ImportReferenceMatch::Key as i32);
-            assert_eq!(rows[0].data["category"],
-                komp_app::value::convert_input_value(account, "TEXT", "category").unwrap());
+            assert_eq!(
+                rows[0].data["category"],
+                komp_app::value::convert_input_value(account, "TEXT", "category").unwrap()
+            );
         }
     }
 
@@ -768,14 +1109,20 @@ mod tests {
         field.module_reference = true;
         prepared.reference_match = ImportReferenceMatch::Id;
 
-        let rows = convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
+        let rows =
+            convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
         assert_eq!(rows[0].reference_match, ImportReferenceMatch::Id as i32);
         assert!(rows[0].link_display_columns.is_empty());
-        assert_eq!(format!("{:?}", rows[0].data["category"].kind), "Some(StringValue(\"9007199254740993\"))");
+        assert_eq!(
+            format!("{:?}", rows[0].data["category"].kind),
+            "Some(StringValue(\"9007199254740993\"))"
+        );
 
         for invalid in ["221/20/1", "0", "-1", "1.5", "9223372036854775808"] {
             prepared.rows[0][0] = invalid.into();
-            let error = convert_import_rows(&prepared).err().expect("invalid account ID must fail");
+            let error = convert_import_rows(&prepared)
+                .err()
+                .expect("invalid account ID must fail");
             assert_eq!(error.csv_row, 2);
             assert!(error.message.contains("positive account ID"));
         }
@@ -794,16 +1141,22 @@ mod tests {
         let mut prepared = link_import("  Exact value  ", false);
         prepared.columns = vec![name.clone()];
         prepared.rows = vec![vec!["  Exact value  ".to_string()]];
-        prepared.fields = HashMap::from([(name.clone(), ImportFieldDescriptor {
-            name: name.clone(),
-            storage_type: "TEXT".to_string(),
-            ..Default::default()
-        })]);
+        prepared.fields = HashMap::from([(
+            name.clone(),
+            ImportFieldDescriptor {
+                name: name.clone(),
+                storage_type: "TEXT".to_string(),
+                ..Default::default()
+            },
+        )]);
         prepared.projection_verification_columns = HashSet::from([name.clone()]);
 
         let rows = convert_import_rows(&prepared).unwrap();
 
-        assert_eq!(format!("{:?}", rows[0].data[&name].kind), "Some(StringValue(\"  Exact value  \"))");
+        assert_eq!(
+            format!("{:?}", rows[0].data[&name].kind),
+            "Some(StringValue(\"  Exact value  \"))"
+        );
     }
 
     #[test]

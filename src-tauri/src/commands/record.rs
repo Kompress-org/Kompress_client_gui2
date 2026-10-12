@@ -3,419 +3,792 @@ use common::grpc_error::{ERROR_REASON_METADATA_KEY, ROW_STALE_REASON};
 use tauri::State;
 
 #[tauri::command]
-pub async fn get_record_at_position(state: State<'_, AppState>, profile_name: String, table_name: String, position: i32) -> Result<serde_json::Value, String> {
-  if position <= 0 { return Err("Record position must be positive".into()); }
-  let mut client = state.grpc.lock().unwrap().as_ref().ok_or("not connected")?.clone();
-  let response = client.get_table_data_by_position(profile_name, table_name, position).await.map_err(crate::commands::command_error)?;
-  record_response_json(response)
+pub async fn get_record_at_position(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    position: i32,
+) -> Result<serde_json::Value, String> {
+    if position <= 0 {
+        return Err("Record position must be positive".into());
+    }
+    let mut client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    let response = client
+        .get_table_data_by_position(profile_name, table_name, position)
+        .await
+        .map_err(crate::commands::command_error)?;
+    record_response_json(response)
 }
 
-fn parse_navigation_mode(value: &str) -> Result<common::proto::komp_ac::tables_data::RowNavigationMode, String> {
-  komp_app::navigation::UnfilteredNavigationMode::parse(value)
-    .map(Into::into)
-    .ok_or_else(|| format!("Unknown record navigation mode: {value}"))
+fn parse_navigation_mode(
+    value: &str,
+) -> Result<common::proto::komp_ac::tables_data::RowNavigationMode, String> {
+    komp_app::navigation::UnfilteredNavigationMode::parse(value)
+        .map(Into::into)
+        .ok_or_else(|| format!("Unknown record navigation mode: {value}"))
 }
 
 fn parse_record_id(value: &str) -> Result<i64, String> {
-  value.trim().parse::<i64>().map_err(|_| format!("Invalid record ID: {value}"))
+    value
+        .trim()
+        .parse::<i64>()
+        .map_err(|_| format!("Invalid record ID: {value}"))
 }
 
 fn record_command_error(error: anyhow::Error) -> String {
-  if let Some(status) = error.chain().find_map(|cause| cause.downcast_ref::<tonic::Status>()) {
-    let reason = status.metadata().get(ERROR_REASON_METADATA_KEY).and_then(|value| value.to_str().ok());
-    if reason == Some(ROW_STALE_REASON) {
-      return serde_json::json!({
-        "kind": ROW_STALE_REASON,
-        "code": "FailedPrecondition",
-        "message": status.message(),
-      }).to_string();
+    if let Some(status) = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<tonic::Status>())
+    {
+        let reason = status
+            .metadata()
+            .get(ERROR_REASON_METADATA_KEY)
+            .and_then(|value| value.to_str().ok());
+        if reason == Some(ROW_STALE_REASON) {
+            return serde_json::json!({
+              "kind": ROW_STALE_REASON,
+              "code": "FailedPrecondition",
+              "message": status.message(),
+            })
+            .to_string();
+        }
     }
-  }
-  crate::commands::command_error(error)
+    crate::commands::command_error(error)
 }
 
-fn json_with_string_field<T: serde::Serialize>(response: T, field: &str) -> Result<serde_json::Value, String> {
-  let mut value = record_response_json(response)?;
-  let number = value.get(field).and_then(serde_json::Value::as_i64);
-  if let (Some(number), Some(object)) = (number, value.as_object_mut()) {
-    object.insert(field.to_owned(), serde_json::Value::String(number.to_string()));
-  }
-  Ok(value)
+fn json_with_string_field<T: serde::Serialize>(
+    response: T,
+    field: &str,
+) -> Result<serde_json::Value, String> {
+    let mut value = record_response_json(response)?;
+    let number = value.get(field).and_then(serde_json::Value::as_i64);
+    if let (Some(number), Some(object)) = (number, value.as_object_mut()) {
+        object.insert(
+            field.to_owned(),
+            serde_json::Value::String(number.to_string()),
+        );
+    }
+    Ok(value)
 }
 
 fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
-  let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
-  let row = if value.get("row").is_some() { value.get_mut("row").unwrap() } else { &mut value };
-  if let Some(records) = row.get_mut("module_records").and_then(serde_json::Value::as_array_mut) {
-    for record in records {
-      if let Some(id) = record.get("record_id").and_then(serde_json::Value::as_i64) {
-        record["record_id"] = id.to_string().into();
-      }
-    }
-  }
-  if let Some(links) = row.get_mut("resolved_links").and_then(serde_json::Value::as_object_mut) {
-    for link in links.values_mut() {
-      if let Some(id) = link.get("id").and_then(serde_json::Value::as_i64) {
-        link["id"] = serde_json::Value::String(id.to_string());
-      }
-      for key in ["saved", "newer"] {
-        if let Some(version) = link.get(key).and_then(|item| item.get("version")).and_then(serde_json::Value::as_i64) {
-          link[key]["version"] = serde_json::Value::String(version.to_string());
+    let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
+    let row = if value.get("row").is_some() {
+        value.get_mut("row").unwrap()
+    } else {
+        &mut value
+    };
+    if let Some(records) = row
+        .get_mut("module_records")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for record in records {
+            if let Some(id) = record.get("record_id").and_then(serde_json::Value::as_i64) {
+                record["record_id"] = id.to_string().into();
+            }
         }
-      }
     }
-  }
-  Ok(value)
+    if let Some(links) = row
+        .get_mut("resolved_links")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        for link in links.values_mut() {
+            if let Some(id) = link.get("id").and_then(serde_json::Value::as_i64) {
+                link["id"] = serde_json::Value::String(id.to_string());
+            }
+            for key in ["saved", "newer"] {
+                if let Some(version) = link
+                    .get(key)
+                    .and_then(|item| item.get("version"))
+                    .and_then(serde_json::Value::as_i64)
+                {
+                    link[key]["version"] = serde_json::Value::String(version.to_string());
+                }
+            }
+        }
+    }
+    Ok(value)
 }
 
-fn take_link_selections(data: &mut serde_json::Value) -> Result<std::collections::HashMap<String, (i64, i64)>, String> {
-  let object = data.as_object_mut().ok_or("data must be object")?;
-  let names: Vec<String> = object.iter().filter(|(_, value)| value.is_object()).map(|(name, _)| name.clone()).collect();
-  let mut selections = std::collections::HashMap::new();
-  for name in names {
-    let selection = object.remove(&name).unwrap();
-    let fields = selection.as_object().unwrap();
-    if fields.len() != 2 || !fields.contains_key("id") || !fields.contains_key("version") {
-      return Err(format!("Link '{name}' selection must contain exactly id and version"));
+fn take_link_selections(
+    data: &mut serde_json::Value,
+) -> Result<std::collections::HashMap<String, (i64, i64)>, String> {
+    let object = data.as_object_mut().ok_or("data must be object")?;
+    let names: Vec<String> = object
+        .iter()
+        .filter(|(_, value)| value.is_object())
+        .map(|(name, _)| name.clone())
+        .collect();
+    let mut selections = std::collections::HashMap::new();
+    for name in names {
+        let selection = object.remove(&name).unwrap();
+        let fields = selection.as_object().unwrap();
+        if fields.len() != 2 || !fields.contains_key("id") || !fields.contains_key("version") {
+            return Err(format!(
+                "Link '{name}' selection must contain exactly id and version"
+            ));
+        }
+        let positive = |key: &str| -> Result<i64, String> {
+            let value = fields[key]
+                .as_str()
+                .and_then(|value| value.parse::<i64>().ok())
+                .or_else(|| fields[key].as_i64())
+                .filter(|value| *value > 0);
+            value.ok_or_else(|| format!("Link '{name}' {key} must be a positive integer"))
+        };
+        let selected = (positive("id")?, positive("version")?);
+        selections.insert(name, selected);
     }
-    let positive = |key: &str| -> Result<i64, String> {
-      let value = fields[key].as_str().and_then(|value| value.parse::<i64>().ok())
-        .or_else(|| fields[key].as_i64()).filter(|value| *value > 0);
-      value.ok_or_else(|| format!("Link '{name}' {key} must be a positive integer"))
-    };
-    let selected = (positive("id")?, positive("version")?);
-    selections.insert(name, selected);
-  }
-  Ok(selections)
+    Ok(selections)
 }
 
 pub(super) async fn prepare_record(
-  client: &mut crate::grpc::GrpcClient,
-  profile_name: String,
-  table_name: String,
-  mut data: serde_json::Value,
+    client: &mut crate::grpc::GrpcClient,
+    profile_name: String,
+    table_name: String,
+    mut data: serde_json::Value,
 ) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
-  let schema = client.get_table_structure(profile_name.clone(), table_name.clone()).await.map_err(crate::commands::command_error)?;
-  let selections = take_link_selections(&mut data)?;
-  let raw = json_to_string_map(data)?;
-  let mut map = komp_app::value::convert_and_validate_data(&raw, &schema).map_err(crate::commands::command_error)?;
-  for (name, (id, version)) in selections {
-    map.insert(name, komp_app::value::accepted_link_value(id, version)?);
-  }
-  Ok(common::proto::komp_ac::tables_data::PostTableDataRequest { profile_name, table_name, data: map  })
-}
-
-#[tauri::command]
-pub async fn get_last_record(state: State<'_, AppState>, profile_name: String, table_name: String, navigation_mode: String) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let resp = client.get_last_table_data(profile_name, table_name, parse_navigation_mode(&navigation_mode)?).await.map_err(crate::commands::command_error)?;
-  json_with_string_field(resp, "last_id")
-}
-
-#[tauri::command]
-pub async fn get_record(state: State<'_, AppState>, profile_name: String, table_name: String, id: String) -> Result<serde_json::Value, String> {
-  let id = parse_record_id(&id)?;
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let resp = client.get_table_data(profile_name, table_name, id).await.map_err(crate::commands::command_error)?;
-  record_response_json(resp)
-}
-
-#[tauri::command]
-pub async fn get_filtered_record(state: State<'_, AppState>, profile_name: String, table_name: String, query: String, offset: u32) -> Result<serde_json::Value, String> {
-  let mut client = state.grpc.lock().unwrap().as_ref().ok_or("not connected")?.clone();
-  let response = client.get_filtered_table_row(profile_name, table_name, query, vec![], offset, None).await.map_err(crate::commands::command_error)?;
-  let navigation = response.navigation.as_ref().ok_or("Server omitted filtered form navigation metadata")?;
-  if navigation.mode != common::proto::komp_ac::tables_data::RowNavigationMode::Position as i32
-    || navigation.current != u64::from(offset) + 1 || navigation.current > navigation.total {
-    return Err("Server returned invalid filtered form navigation metadata".into());
-  }
-  record_response_json(response)
-}
-
-#[tauri::command]
-pub async fn count_child_records(state: State<'_, AppState>, profile_name: String, rows: Vec<(String, String, String)>) -> Result<serde_json::Value, String> {
-  let mut client = state.grpc.lock().unwrap().as_ref().ok_or("not connected")?.clone();
-  let counts = client.count_table_rows_batch(profile_name, rows).await;
-  Ok(serde_json::Value::Array(counts.into_iter().map(|count| match count {
-    Ok(count) => serde_json::json!({ "count": count.to_string() }),
-    Err(error) => serde_json::json!({ "error": error }),
-  }).collect()))
-}
-
-#[tauri::command]
-pub async fn get_record_for_navigation(state: State<'_, AppState>, profile_name: String, table_name: String, id: String, navigation_mode: String) -> Result<serde_json::Value, String> {
-  let id = parse_record_id(&id)?;
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let resp = client.get_table_data_for_navigation(profile_name, table_name, id, parse_navigation_mode(&navigation_mode)?).await.map_err(crate::commands::command_error)?;
-  record_response_json(resp)
-}
-
-#[tauri::command]
-pub async fn resolve_record_navigation_number(state: State<'_, AppState>, profile_name: String, table_name: String, number: String) -> Result<serde_json::Value, String> {
-  let navigation_mode = crate::commands::settings::effective_record_navigation(&format!("{profile_name}/{table_name}"))?;
-  let mode = parse_navigation_mode(&navigation_mode)?;
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let resp = if navigation_mode == "id" {
-    let id = parse_record_id(&number)?;
-    if id <= 0 { return Err("Record ID must be greater than zero".into()); }
-    client.get_table_data_for_navigation(profile_name, table_name, id, mode).await
-  } else {
-    let position = number.trim().parse::<i32>().map_err(|_| format!("Invalid record position: {number}"))?;
-    if position <= 0 { return Err("Record position must be greater than zero".into()); }
-    client.get_table_data_by_position(profile_name, table_name, position).await
-  }.map_err(crate::commands::command_error)?;
-  let resolved_id = resp.data.get("id").cloned().ok_or("Navigation lookup returned no record ID")?;
-  let mut value = record_response_json(resp)?;
-  let object = value.as_object_mut().ok_or("Navigation lookup returned an invalid response")?;
-  object.insert("resolved_id".into(), serde_json::Value::String(resolved_id));
-  object.insert("navigation_mode".into(), serde_json::Value::String(navigation_mode));
-  Ok(value)
-}
-
-#[tauri::command]
-pub async fn get_adjacent_record(state: State<'_, AppState>, profile_name: String, table_name: String, anchor_id: String, direction: i32, navigation_mode: String, anchor_position: u64) -> Result<serde_json::Value, String> {
-  let anchor_id = parse_record_id(&anchor_id)?;
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let dir = if direction < 0 { common::proto::komp_ac::tables_data::RowIdDirection::Previous } else { common::proto::komp_ac::tables_data::RowIdDirection::Next };
-  let resp = client.get_adjacent_table_data(profile_name, table_name, anchor_id, dir, parse_navigation_mode(&navigation_mode)?, anchor_position).await.map_err(crate::commands::command_error)?;
-  record_response_json(resp)
-}
-
-#[tauri::command]
-pub async fn get_record_count(state: State<'_, AppState>, profile_name: String, table_name: String) -> Result<u64, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  client.get_table_data_count(profile_name, table_name).await.map_err(crate::commands::command_error)
-}
-
-#[tauri::command]
-pub async fn create_record(state: State<'_, AppState>, profile_name: String, table_name: String, data: serde_json::Value, conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>, pricing_choices: Option<Vec<super::pricing::ChoiceInput>>) -> Result<serde_json::Value, String> {
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let row = prepare_record(&mut client, profile_name, table_name, data).await?;
-  let operation = crate::grpc::PostOperation::new();
-  let resp = if let Some(choices) = pricing_choices {
-    let mut pricing = common::proto::komp_ac::pricing::pricing_client::PricingClient::new(client.channel.clone());
-    let mut request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::pricing::PostPricedRecordRequest {
-      row: Some(row), choices: super::pricing::choices(choices)?, accounting_conversion_options: conversion_options,
-    }).map_err(crate::commands::command_error)?;
-    operation.add_metadata(&mut request).map_err(crate::commands::command_error)?;
-    pricing.post_priced_record(request).await.map_err(crate::commands::command_error)?.into_inner()
-  } else if let Some(conversion_options) = conversion_options {
-    let mut tables = common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(client.channel.clone());
-    let mut request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::tables_data::PostAccountingTableDataRequest {
-      row: Some(row),
-      conversion_options: Some(conversion_options),
-    }).map_err(crate::commands::command_error)?;
-    operation.add_metadata(&mut request).map_err(crate::commands::command_error)?;
-    tables.post_accounting_table_data(request).await.map_err(crate::commands::command_error)?.into_inner()
-  } else {
-    let mut tables = common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(client.channel.clone());
-    let mut request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), row).map_err(crate::commands::command_error)?;
-    operation.add_metadata(&mut request).map_err(crate::commands::command_error)?;
-    tables.post_table_data(request).await.map_err(crate::commands::command_error)?.into_inner()
-  };
-  json_with_string_field(resp, "inserted_id")
-}
-
-#[tauri::command]
-pub async fn update_record(state: State<'_, AppState>, profile_name: String, table_name: String, id: String, data: serde_json::Value, expected_revision: i64, conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>, expected_affected_profiles: Option<Vec<String>>, pricing_choices: Option<Vec<super::pricing::ChoiceInput>>) -> Result<serde_json::Value, String> {
-  let id = parse_record_id(&id)?;
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let row = prepare_record(&mut client, profile_name.clone(), table_name.clone(), data).await?;
-  let map = row.data;
-  let row = common::proto::komp_ac::tables_data::PutTableDataRequest {
-    profile_name, table_name, id, data: map, expected_revision,
-  };
-  let response = if let Some(choices) = pricing_choices {
-    let mut pricing = common::proto::komp_ac::pricing::pricing_client::PricingClient::new(client.channel.clone());
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::pricing::PutPricedRecordRequest {
-      row: Some(row), choices: super::pricing::choices(choices)?, accounting_conversion_options: conversion_options,
-      confirmed: expected_affected_profiles.is_some(), expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
-    }).map_err(crate::commands::command_error)?;
-    pricing.put_priced_record(request).await.map_err(|error| record_command_error(error.into()))?.into_inner()
-  } else {
-    let mut tables = common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(client.channel.clone());
-    if let Some(conversion_options) = conversion_options {
-      let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::tables_data::PutAccountingTableDataRequest {
-        update: Some(row), conversion_options: Some(conversion_options), confirmed: expected_affected_profiles.is_some(),
-        expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
-      }).map_err(crate::commands::command_error)?;
-      tables.put_accounting_table_data(request).await.map_err(|error| record_command_error(error.into()))?.into_inner()
-    } else if let Some(expected_affected_profiles) = expected_affected_profiles {
-      let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::tables_data::PutTableDataConfirmedRequest {
-        update: Some(row), expected_affected_profiles,
-      }).map_err(crate::commands::command_error)?;
-      tables.put_table_data_confirmed(request).await.map_err(|error| record_command_error(error.into()))?.into_inner()
-    } else {
-      let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), row).map_err(crate::commands::command_error)?;
-      tables.put_table_data(request).await.map_err(|error| record_command_error(error.into()))?.into_inner()
+    let schema = client
+        .get_table_structure(profile_name.clone(), table_name.clone())
+        .await
+        .map_err(crate::commands::command_error)?;
+    let selections = take_link_selections(&mut data)?;
+    let raw = json_to_string_map(data)?;
+    let mut map = komp_app::value::convert_and_validate_data(&raw, &schema)
+        .map_err(crate::commands::command_error)?;
+    for (name, (id, version)) in selections {
+        map.insert(name, komp_app::value::accepted_link_value(id, version)?);
     }
-  };
-  record_response_json(response)
+    Ok(common::proto::komp_ac::tables_data::PostTableDataRequest {
+        profile_name,
+        table_name,
+        data: map,
+    })
 }
 
 #[tauri::command]
-pub async fn get_record_update_impact(state: State<'_, AppState>, profile_name: String, table_name: String, id: String) -> Result<Vec<String>, String> {
-  let mut client = state.grpc.lock().unwrap().as_ref().ok_or("not connected")?.clone();
-  let response = client.get_table_update_impact(common::proto::komp_ac::tables_data::TableUpdateImpactRequest {
-    profile_name, table_name, id: parse_record_id(&id)?,
-  }).await.map_err(crate::commands::command_error)?;
-  Ok(response.affected_profiles)
-}
-
-#[tauri::command]
-pub async fn delete_record(state: State<'_, AppState>, profile_name: String, table_name: String, record_id: String, expected_revision: i64) -> Result<serde_json::Value, String> {
-  let record_id = parse_record_id(&record_id)?;
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let mut tables = common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(client.channel.clone());
-  let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), common::proto::komp_ac::tables_data::DeleteTableDataRequest {
-    profile_name, table_name, record_id, expected_revision,
-  }).map_err(crate::commands::command_error)?;
-  let resp = tables.delete_table_data(request).await.map_err(crate::commands::command_error)?.into_inner();
-  record_response_json(resp)
-}
-
-#[tauri::command]
-pub async fn archive_record(state: State<'_, AppState>, profile_name: String, table_name: String, record_id: String, expected_revision: i64) -> Result<serde_json::Value, String> {
-  let record_id = parse_record_id(&record_id)?;
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let req = common::proto::komp_ac::tables_data::ArchiveTableDataRequest { profile_name, table_name, id: record_id, expected_revision };
-  let resp = client.archive_table_data(req).await.map_err(crate::commands::command_error)?;
-  record_response_json(resp)
-}
-
-#[tauri::command]
-pub async fn get_record_version(state: State<'_, AppState>, profile_name: String, table_name: String, id: String, version: i64) -> Result<serde_json::Value, String> {
-  let id = parse_record_id(&id)?;
-  let (channel, token) = {
-    let g = state.grpc.lock().unwrap();
-    let c = g.as_ref().ok_or("not connected")?;
-    (c.channel.clone(), c.auth_token.clone())
-  };
-  let mut client = crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-  client.auth_token = token;
-  let resp = client.get_table_data_version(profile_name, table_name, id, version).await.map_err(crate::commands::command_error)?;
-  record_response_json(resp)
-}
-
-fn json_to_string_map(v: serde_json::Value) -> Result<std::collections::HashMap<String, String>, String> {
-  let obj = v.as_object().ok_or("data must be object")?;
-  let mut out = std::collections::HashMap::new();
-  for (k, val) in obj {
-    let raw = match val {
-      serde_json::Value::String(value) => value.clone(),
-      serde_json::Value::Number(value) => value.to_string(),
-      serde_json::Value::Bool(value) => value.to_string(),
-      serde_json::Value::Null => String::new(),
-      _ => return Err(format!("Record field '{k}' must be a scalar value")),
+pub async fn get_last_record(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    navigation_mode: String,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
     };
-    out.insert(k.clone(), raw);
-  }
-  Ok(out)
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let resp = client
+        .get_last_table_data(
+            profile_name,
+            table_name,
+            parse_navigation_mode(&navigation_mode)?,
+        )
+        .await
+        .map_err(crate::commands::command_error)?;
+    json_with_string_field(resp, "last_id")
+}
+
+#[tauri::command]
+pub async fn get_record(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    id: String,
+) -> Result<serde_json::Value, String> {
+    let id = parse_record_id(&id)?;
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let resp = client
+        .get_table_data(profile_name, table_name, id)
+        .await
+        .map_err(crate::commands::command_error)?;
+    record_response_json(resp)
+}
+
+#[tauri::command]
+pub async fn get_filtered_record(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    query: String,
+    offset: u32,
+) -> Result<serde_json::Value, String> {
+    let mut client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    let response = client
+        .get_filtered_table_row(profile_name, table_name, query, vec![], offset, None)
+        .await
+        .map_err(crate::commands::command_error)?;
+    let navigation = response
+        .navigation
+        .as_ref()
+        .ok_or("Server omitted filtered form navigation metadata")?;
+    if navigation.mode != common::proto::komp_ac::tables_data::RowNavigationMode::Position as i32
+        || navigation.current != u64::from(offset) + 1
+        || navigation.current > navigation.total
+    {
+        return Err("Server returned invalid filtered form navigation metadata".into());
+    }
+    record_response_json(response)
+}
+
+#[tauri::command]
+pub async fn count_child_records(
+    state: State<'_, AppState>,
+    profile_name: String,
+    rows: Vec<(String, String, String)>,
+) -> Result<serde_json::Value, String> {
+    let mut client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    let counts = client.count_table_rows_batch(profile_name, rows).await;
+    Ok(serde_json::Value::Array(
+        counts
+            .into_iter()
+            .map(|count| match count {
+                Ok(count) => serde_json::json!({ "count": count.to_string() }),
+                Err(error) => serde_json::json!({ "error": error }),
+            })
+            .collect(),
+    ))
+}
+
+#[tauri::command]
+pub async fn get_record_for_navigation(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    id: String,
+    navigation_mode: String,
+) -> Result<serde_json::Value, String> {
+    let id = parse_record_id(&id)?;
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let resp = client
+        .get_table_data_for_navigation(
+            profile_name,
+            table_name,
+            id,
+            parse_navigation_mode(&navigation_mode)?,
+        )
+        .await
+        .map_err(crate::commands::command_error)?;
+    record_response_json(resp)
+}
+
+#[tauri::command]
+pub async fn resolve_record_navigation_number(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    number: String,
+) -> Result<serde_json::Value, String> {
+    let navigation_mode = crate::commands::settings::effective_record_navigation(&format!(
+        "{profile_name}/{table_name}"
+    ))?;
+    let mode = parse_navigation_mode(&navigation_mode)?;
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let resp = if navigation_mode == "id" {
+        let id = parse_record_id(&number)?;
+        if id <= 0 {
+            return Err("Record ID must be greater than zero".into());
+        }
+        client
+            .get_table_data_for_navigation(profile_name, table_name, id, mode)
+            .await
+    } else {
+        let position = number
+            .trim()
+            .parse::<i32>()
+            .map_err(|_| format!("Invalid record position: {number}"))?;
+        if position <= 0 {
+            return Err("Record position must be greater than zero".into());
+        }
+        client
+            .get_table_data_by_position(profile_name, table_name, position)
+            .await
+    }
+    .map_err(crate::commands::command_error)?;
+    let resolved_id = resp
+        .data
+        .get("id")
+        .cloned()
+        .ok_or("Navigation lookup returned no record ID")?;
+    let mut value = record_response_json(resp)?;
+    let object = value
+        .as_object_mut()
+        .ok_or("Navigation lookup returned an invalid response")?;
+    object.insert("resolved_id".into(), serde_json::Value::String(resolved_id));
+    object.insert(
+        "navigation_mode".into(),
+        serde_json::Value::String(navigation_mode),
+    );
+    Ok(value)
+}
+
+#[tauri::command]
+pub async fn get_adjacent_record(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    anchor_id: String,
+    direction: i32,
+    navigation_mode: String,
+    anchor_position: u64,
+) -> Result<serde_json::Value, String> {
+    let anchor_id = parse_record_id(&anchor_id)?;
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let dir = if direction < 0 {
+        common::proto::komp_ac::tables_data::RowIdDirection::Previous
+    } else {
+        common::proto::komp_ac::tables_data::RowIdDirection::Next
+    };
+    let resp = client
+        .get_adjacent_table_data(
+            profile_name,
+            table_name,
+            anchor_id,
+            dir,
+            parse_navigation_mode(&navigation_mode)?,
+            anchor_position,
+        )
+        .await
+        .map_err(crate::commands::command_error)?;
+    record_response_json(resp)
+}
+
+#[tauri::command]
+pub async fn get_record_count(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+) -> Result<u64, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    client
+        .get_table_data_count(profile_name, table_name)
+        .await
+        .map_err(crate::commands::command_error)
+}
+
+#[tauri::command]
+pub async fn create_record(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    data: serde_json::Value,
+    conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>,
+    pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
+) -> Result<serde_json::Value, String> {
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let row = prepare_record(&mut client, profile_name, table_name, data).await?;
+    let operation = crate::grpc::PostOperation::new();
+    let resp = if let Some(choices) = pricing_choices {
+        let mut pricing = common::proto::komp_ac::pricing::pricing_client::PricingClient::new(
+            client.channel.clone(),
+        );
+        let mut request = komp_app::transport::authenticated_request(
+            client.auth_token.as_deref(),
+            common::proto::komp_ac::pricing::PostPricedRecordRequest {
+                row: Some(row),
+                choices: super::pricing::choices(choices)?,
+                accounting_conversion_options: conversion_options,
+            },
+        )
+        .map_err(crate::commands::command_error)?;
+        operation
+            .add_metadata(&mut request)
+            .map_err(crate::commands::command_error)?;
+        pricing
+            .post_priced_record(request)
+            .await
+            .map_err(crate::commands::command_error)?
+            .into_inner()
+    } else if let Some(conversion_options) = conversion_options {
+        let mut tables =
+            common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(
+                client.channel.clone(),
+            );
+        let mut request = komp_app::transport::authenticated_request(
+            client.auth_token.as_deref(),
+            common::proto::komp_ac::tables_data::PostAccountingTableDataRequest {
+                row: Some(row),
+                conversion_options: Some(conversion_options),
+            },
+        )
+        .map_err(crate::commands::command_error)?;
+        operation
+            .add_metadata(&mut request)
+            .map_err(crate::commands::command_error)?;
+        tables
+            .post_accounting_table_data(request)
+            .await
+            .map_err(crate::commands::command_error)?
+            .into_inner()
+    } else {
+        let mut tables =
+            common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(
+                client.channel.clone(),
+            );
+        let mut request =
+            komp_app::transport::authenticated_request(client.auth_token.as_deref(), row)
+                .map_err(crate::commands::command_error)?;
+        operation
+            .add_metadata(&mut request)
+            .map_err(crate::commands::command_error)?;
+        tables
+            .post_table_data(request)
+            .await
+            .map_err(crate::commands::command_error)?
+            .into_inner()
+    };
+    json_with_string_field(resp, "inserted_id")
+}
+
+#[tauri::command]
+pub async fn update_record(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    id: String,
+    data: serde_json::Value,
+    expected_revision: i64,
+    conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>,
+    expected_affected_profiles: Option<Vec<String>>,
+    pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
+) -> Result<serde_json::Value, String> {
+    let id = parse_record_id(&id)?;
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let row = prepare_record(&mut client, profile_name.clone(), table_name.clone(), data).await?;
+    let map = row.data;
+    let row = common::proto::komp_ac::tables_data::PutTableDataRequest {
+        profile_name,
+        table_name,
+        id,
+        data: map,
+        expected_revision,
+    };
+    let response = if let Some(choices) = pricing_choices {
+        let mut pricing = common::proto::komp_ac::pricing::pricing_client::PricingClient::new(
+            client.channel.clone(),
+        );
+        let request = komp_app::transport::authenticated_request(
+            client.auth_token.as_deref(),
+            common::proto::komp_ac::pricing::PutPricedRecordRequest {
+                row: Some(row),
+                choices: super::pricing::choices(choices)?,
+                accounting_conversion_options: conversion_options,
+                confirmed: expected_affected_profiles.is_some(),
+                expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
+            },
+        )
+        .map_err(crate::commands::command_error)?;
+        pricing
+            .put_priced_record(request)
+            .await
+            .map_err(|error| record_command_error(error.into()))?
+            .into_inner()
+    } else {
+        let mut tables =
+            common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(
+                client.channel.clone(),
+            );
+        if let Some(conversion_options) = conversion_options {
+            let request = komp_app::transport::authenticated_request(
+                client.auth_token.as_deref(),
+                common::proto::komp_ac::tables_data::PutAccountingTableDataRequest {
+                    update: Some(row),
+                    conversion_options: Some(conversion_options),
+                    confirmed: expected_affected_profiles.is_some(),
+                    expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
+                },
+            )
+            .map_err(crate::commands::command_error)?;
+            tables
+                .put_accounting_table_data(request)
+                .await
+                .map_err(|error| record_command_error(error.into()))?
+                .into_inner()
+        } else if let Some(expected_affected_profiles) = expected_affected_profiles {
+            let request = komp_app::transport::authenticated_request(
+                client.auth_token.as_deref(),
+                common::proto::komp_ac::tables_data::PutTableDataConfirmedRequest {
+                    update: Some(row),
+                    expected_affected_profiles,
+                },
+            )
+            .map_err(crate::commands::command_error)?;
+            tables
+                .put_table_data_confirmed(request)
+                .await
+                .map_err(|error| record_command_error(error.into()))?
+                .into_inner()
+        } else {
+            let request =
+                komp_app::transport::authenticated_request(client.auth_token.as_deref(), row)
+                    .map_err(crate::commands::command_error)?;
+            tables
+                .put_table_data(request)
+                .await
+                .map_err(|error| record_command_error(error.into()))?
+                .into_inner()
+        }
+    };
+    record_response_json(response)
+}
+
+#[tauri::command]
+pub async fn get_record_update_impact(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    id: String,
+) -> Result<Vec<String>, String> {
+    let mut client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .ok_or("not connected")?
+        .clone();
+    let response = client
+        .get_table_update_impact(
+            common::proto::komp_ac::tables_data::TableUpdateImpactRequest {
+                profile_name,
+                table_name,
+                id: parse_record_id(&id)?,
+            },
+        )
+        .await
+        .map_err(crate::commands::command_error)?;
+    Ok(response.affected_profiles)
+}
+
+#[tauri::command]
+pub async fn delete_record(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    record_id: String,
+    expected_revision: i64,
+) -> Result<serde_json::Value, String> {
+    let record_id = parse_record_id(&record_id)?;
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let mut tables = common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(
+        client.channel.clone(),
+    );
+    let request = komp_app::transport::authenticated_request(
+        client.auth_token.as_deref(),
+        common::proto::komp_ac::tables_data::DeleteTableDataRequest {
+            profile_name,
+            table_name,
+            record_id,
+            expected_revision,
+        },
+    )
+    .map_err(crate::commands::command_error)?;
+    let resp = tables
+        .delete_table_data(request)
+        .await
+        .map_err(crate::commands::command_error)?
+        .into_inner();
+    record_response_json(resp)
+}
+
+#[tauri::command]
+pub async fn archive_record(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    record_id: String,
+    expected_revision: i64,
+) -> Result<serde_json::Value, String> {
+    let record_id = parse_record_id(&record_id)?;
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let req = common::proto::komp_ac::tables_data::ArchiveTableDataRequest {
+        profile_name,
+        table_name,
+        id: record_id,
+        expected_revision,
+    };
+    let resp = client
+        .archive_table_data(req)
+        .await
+        .map_err(crate::commands::command_error)?;
+    record_response_json(resp)
+}
+
+#[tauri::command]
+pub async fn get_record_version(
+    state: State<'_, AppState>,
+    profile_name: String,
+    table_name: String,
+    id: String,
+    version: i64,
+) -> Result<serde_json::Value, String> {
+    let id = parse_record_id(&id)?;
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let resp = client
+        .get_table_data_version(profile_name, table_name, id, version)
+        .await
+        .map_err(crate::commands::command_error)?;
+    record_response_json(resp)
+}
+
+fn json_to_string_map(
+    v: serde_json::Value,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let obj = v.as_object().ok_or("data must be object")?;
+    let mut out = std::collections::HashMap::new();
+    for (k, val) in obj {
+        let raw = match val {
+            serde_json::Value::String(value) => value.clone(),
+            serde_json::Value::Number(value) => value.to_string(),
+            serde_json::Value::Bool(value) => value.to_string(),
+            serde_json::Value::Null => String::new(),
+            _ => return Err(format!("Record field '{k}' must be a scalar value")),
+        };
+        out.insert(k.clone(), raw);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
-  use super::{record_command_error, ERROR_REASON_METADATA_KEY, ROW_STALE_REASON};
+    use super::{ERROR_REASON_METADATA_KEY, ROW_STALE_REASON, record_command_error};
 
-  #[test]
-  fn link_selections_are_separate_from_scalar_record_fields() {
-    let mut data = serde_json::json!({
-      "primary.link": { "id": "9223372036854775807", "version": "3" }, "note": "unchanged"
-    });
-    let selections = super::take_link_selections(&mut data).unwrap();
-    assert_eq!(selections["primary.link"], (i64::MAX, 3));
-    assert_eq!(super::json_to_string_map(data).unwrap()["note"], "unchanged");
-    for selection in [
-      serde_json::json!({"id": "42"}),
-      serde_json::json!({"id": "42", "version": 0}),
-      serde_json::json!({"id": "42", "version": 2, "extra": true}),
-    ] {
-      assert!(super::take_link_selections(&mut serde_json::json!({"link": selection})).is_err());
+    #[test]
+    fn link_selections_are_separate_from_scalar_record_fields() {
+        let mut data = serde_json::json!({
+          "primary.link": { "id": "9223372036854775807", "version": "3" }, "note": "unchanged"
+        });
+        let selections = super::take_link_selections(&mut data).unwrap();
+        assert_eq!(selections["primary.link"], (i64::MAX, 3));
+        assert_eq!(
+            super::json_to_string_map(data).unwrap()["note"],
+            "unchanged"
+        );
+        for selection in [
+            serde_json::json!({"id": "42"}),
+            serde_json::json!({"id": "42", "version": 0}),
+            serde_json::json!({"id": "42", "version": 2, "extra": true}),
+        ] {
+            assert!(
+                super::take_link_selections(&mut serde_json::json!({"link": selection})).is_err()
+            );
+        }
     }
-  }
 
-  #[test]
-  fn linked_ids_and_versions_cross_the_browser_boundary_as_strings() {
-    let response = super::record_response_json(serde_json::json!({"row": {"resolved_links": {
-      "link": {"id": i64::MAX, "saved": {"version": 1}, "newer": {"version": 3}}
-    }}})).unwrap();
-    let link = &response["row"]["resolved_links"]["link"];
-    assert_eq!(link["id"], i64::MAX.to_string());
-    assert_eq!(link["saved"]["version"], "1");
-    assert_eq!(link["newer"]["version"], "3");
-  }
+    #[test]
+    fn linked_ids_and_versions_cross_the_browser_boundary_as_strings() {
+        let response = super::record_response_json(serde_json::json!({"row": {"resolved_links": {
+          "link": {"id": i64::MAX, "saved": {"version": 1}, "newer": {"version": 3}}
+        }}}))
+        .unwrap();
+        let link = &response["row"]["resolved_links"]["link"];
+        assert_eq!(link["id"], i64::MAX.to_string());
+        assert_eq!(link["saved"]["version"], "1");
+        assert_eq!(link["newer"]["version"], "3");
+    }
 
-  #[test]
-  fn stale_status_is_serialized_for_the_record_ui() {
-    let mut status = tonic::Status::failed_precondition("row changed");
-    status.metadata_mut().insert(
-      ERROR_REASON_METADATA_KEY,
-      tonic::metadata::MetadataValue::from_static(ROW_STALE_REASON),
-    );
-    let encoded = record_command_error(anyhow::Error::new(status).context("PutTableData failed"));
-    let value: serde_json::Value = serde_json::from_str(&encoded).expect("structured error");
-    assert_eq!(value["kind"], ROW_STALE_REASON);
-    assert_eq!(value["code"], "FailedPrecondition");
-    assert_eq!(value["message"], "row changed");
-  }
+    #[test]
+    fn stale_status_is_serialized_for_the_record_ui() {
+        let mut status = tonic::Status::failed_precondition("row changed");
+        status.metadata_mut().insert(
+            ERROR_REASON_METADATA_KEY,
+            tonic::metadata::MetadataValue::from_static(ROW_STALE_REASON),
+        );
+        let encoded =
+            record_command_error(anyhow::Error::new(status).context("PutTableData failed"));
+        let value: serde_json::Value = serde_json::from_str(&encoded).expect("structured error");
+        assert_eq!(value["kind"], ROW_STALE_REASON);
+        assert_eq!(value["code"], "FailedPrecondition");
+        assert_eq!(value["message"], "row changed");
+    }
 }

@@ -8,28 +8,55 @@ fn error(e: anyhow::Error) -> String {
     crate::commands::command_error(e)
 }
 #[tauri::command]
-pub async fn security_settings(state: State<'_, AppState>) -> Result<common::proto::komp_ac::auth::SecuritySettings, String> {
+pub async fn security_settings(
+    state: State<'_, AppState>,
+) -> Result<common::proto::komp_ac::auth::SecuritySettings, String> {
     let mut manager = state.connections.lock().await;
-    if let Some(session) = &manager.session { return komp_app::two_factor::settings(session).await.map_err(error); }
+    if let Some(session) = &manager.session {
+        return komp_app::two_factor::settings(session).await.map_err(error);
+    }
     let id = manager.selected(&state).map_err(error)?;
-    let endpoint = connections::store().and_then(|store| Ok(store.load()?.get(id)?.endpoint.clone())).map_err(error)?;
-    let channel = komp_app::transport::connect_channel(&endpoint).await.map_err(error)?;
-    komp_app::two_factor::public_settings(channel).await.map_err(error)
+    let endpoint = connections::store()
+        .and_then(|store| Ok(store.load()?.get(id)?.endpoint.clone()))
+        .map_err(error)?;
+    let channel = komp_app::transport::connect_channel(&endpoint)
+        .await
+        .map_err(error)?;
+    komp_app::two_factor::public_settings(channel)
+        .await
+        .map_err(error)
 }
 #[tauri::command]
-pub async fn save_security_settings(state: State<'_, AppState>, request: common::proto::komp_ac::auth::SetSecuritySettingsRequest) -> Result<common::proto::komp_ac::auth::SecuritySettings, String> {
+pub async fn save_security_settings(
+    state: State<'_, AppState>,
+    request: common::proto::komp_ac::auth::SetSecuritySettingsRequest,
+) -> Result<common::proto::komp_ac::auth::SecuritySettings, String> {
     let manager = state.connections.lock().await;
-    komp_app::two_factor::save_settings(manager.session.as_ref().ok_or("Sign in first")?, request).await.map_err(error)
+    komp_app::two_factor::save_settings(manager.session.as_ref().ok_or("Sign in first")?, request)
+        .await
+        .map_err(error)
 }
 #[tauri::command]
 pub async fn revoke_other_sessions(state: State<'_, AppState>) -> Result<(), String> {
     let manager = state.connections.lock().await;
-    komp_app::two_factor::revoke_other_sessions(manager.session.as_ref().ok_or("Sign in first")?).await.map_err(error)
+    komp_app::two_factor::revoke_other_sessions(manager.session.as_ref().ok_or("Sign in first")?)
+        .await
+        .map_err(error)
 }
 #[tauri::command]
-pub async fn verify_sensitive_action(state: State<'_, AppState>, password: String, proof: Option<SecondFactorProof>) -> Result<(), String> {
+pub async fn verify_sensitive_action(
+    state: State<'_, AppState>,
+    password: String,
+    proof: Option<SecondFactorProof>,
+) -> Result<(), String> {
     let manager = state.connections.lock().await;
-    komp_app::two_factor::verify_action(manager.session.as_ref().ok_or("Sign in first")?, password, proof).await.map_err(error)
+    komp_app::two_factor::verify_action(
+        manager.session.as_ref().ok_or("Sign in first")?,
+        password,
+        proof,
+    )
+    .await
+    .map_err(error)
 }
 
 #[tauri::command]
@@ -110,13 +137,20 @@ pub async fn totp_regenerate(
 }
 
 #[tauri::command]
-pub async fn totp_recover_codes(state: State<'_, AppState>, password: String) -> Result<RecoveryCodes, String> {
+pub async fn totp_recover_codes(
+    state: State<'_, AppState>,
+    password: String,
+) -> Result<RecoveryCodes, String> {
     let manager = state.connections.lock().await;
-    komp_app::two_factor::recover_codes(manager.session.as_ref().ok_or("Sign in first")?, password).await.map_err(error)
+    komp_app::two_factor::recover_codes(manager.session.as_ref().ok_or("Sign in first")?, password)
+        .await
+        .map_err(error)
 }
 
 #[tauri::command]
 pub async fn totp_cancel_setup(state: State<'_, AppState>) -> Result<(), String> {
     let manager = state.connections.lock().await;
-    komp_app::two_factor::cancel_setup(manager.session.as_ref().ok_or("Sign in first")?).await.map_err(error)
+    komp_app::two_factor::cancel_setup(manager.session.as_ref().ok_or("Sign in first")?)
+        .await
+        .map_err(error)
 }
