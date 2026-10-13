@@ -315,6 +315,7 @@ pub fn run() {
             commands::einvoicing::einvoicing_test_channel,
             commands::einvoicing::einvoicing_receive,
             commands::einvoicing::einvoicing_list_received,
+            commands::einvoicing::einvoicing_get_received,
             commands::einvoicing::einvoicing_list_providers,
             commands::legal_archive::legal_archive_store_file,
             commands::legal_archive::legal_archive_store_document,

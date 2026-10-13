@@ -43,7 +43,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [mappings, setMappings] = useState<XmlMappingSummary[]>([]); const [channels, setChannels] = useState<Channel[]>([]);
   const [draft, setDraft] = useState<Channel | null>(null); const [headers, setHeaders] = useState("");
   const [providers, setProviders] = useState<Provider[]>([]); const [secrets, setSecrets] = useState<Record<string, string>>({});
-  const [received, setReceived] = useState<ReceivedDocument[]>([]); const [openedXml, setOpenedXml] = useState("");
+  const [received, setReceived] = useState<ReceivedDocument[]>([]); const [olderBefore, setOlderBefore] = useState(0); const [openedXml, setOpenedXml] = useState("");
   const [channel, setChannel] = useState(""); const [recordId, setRecordId] = useState("");
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [archive, setArchive] = useState(false); const [resend, setResend] = useState(false);
@@ -67,8 +67,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const selected = channels.find(item => item.name === channel);
   const receives = selected?.protocol === Protocol.SapiSk;
   useEffect(() => {
-    setReceived([]); setOpenedXml("");
-    if (profile && !blocked && channel && receives) void api.einvoicingReceived(profile, channel).then(value => { if (alive.current) setReceived(value); }).catch(() => {});
+    setReceived([]); setOlderBefore(0); setOpenedXml("");
+    if (profile && !blocked && channel && receives) void api.einvoicingReceived(profile, channel).then(page => { if (alive.current) { setReceived(page.documents); setOlderBefore(page.next_before_id); } }).catch(() => {});
   }, [profile, blocked, channel, receives]);
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
@@ -101,10 +101,16 @@ function EinvoicingScope({ profile }: { profile: string }) {
   }
   async function receiveDocuments() {
     const result = await api.einvoicingReceive(profile, channel, archive && archiveEnabled);
-    setReceived(await api.einvoicingReceived(profile, channel));
+    const page = await api.einvoicingReceived(profile, channel);
+    setReceived(page.documents); setOlderBefore(page.next_before_id);
     setMessage(tr("einvoicing-received-count", { count: String(result.documents.length) }));
     if (result.failures.length) setError(result.failures.map(failure => tr("einvoicing-receive-failed", { id: failure.provider_document_id, error: failure.error })).join("\n"));
   }
+  async function loadOlderReceived() {
+    const page = await api.einvoicingReceived(profile, channel, olderBefore);
+    setReceived(current => [...current, ...page.documents]); setOlderBefore(page.next_before_id);
+  }
+  async function openReceived(id: number) { setOpenedXml(await api.einvoicingReceivedXml(profile, channel, id)); }
   async function deleteChannel(name: string) {
     await api.einvoicingDeleteChannel(profile, name); await load();
   }
@@ -119,7 +125,10 @@ function EinvoicingScope({ profile }: { profile: string }) {
     if (sent.check) setCheck(sent.check);
     setDeliveries(await api.einvoicingDeliveries(profile, channel));
     const delivery = sent.delivery;
-    if (!delivery) { setError(tr("einvoicing-blocked")); return; }
+    // Not sent: either the check found errors, or the record was already sent
+    // and the check's already-sent warning says how to send it again.
+    if (!delivery) { if (!sent.check?.can_send) setError(tr("einvoicing-blocked")); return; }
+    if (delivery.status === DeliveryStatus.Unconfirmed) { setError(tr("einvoicing-unconfirmed-sent", { status: String(delivery.http_status), response: delivery.response })); return; }
     if (delivery.status !== DeliveryStatus.Accepted) { setError(tr("einvoicing-not-accepted", { status: String(delivery.http_status), response: delivery.response })); return; }
     setMessage(sent.archive_id ? tr("einvoicing-sent-archived", { id: String(sent.archive_id) }) : tr("einvoicing-sent"));
     if (!sent.archive_id) toast.warning(tr("legal-archive-not-archived"), { description: tr("legal-archive-not-archived-hint") });
@@ -209,7 +218,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {deliveries.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-deliveries")}</p>}
         {deliveries.map(delivery => <div key={delivery.id} className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
           <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
-          <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive"}>{tr(delivery.status === DeliveryStatus.Accepted ? "einvoicing-accepted" : delivery.status === DeliveryStatus.Rejected ? "einvoicing-rejected" : "einvoicing-failed")} {delivery.http_status || ""}</span>
+          <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive"}>{tr(delivery.status === DeliveryStatus.Accepted ? "einvoicing-accepted" : delivery.status === DeliveryStatus.Rejected ? "einvoicing-rejected" : delivery.status === DeliveryStatus.Unconfirmed ? "einvoicing-unconfirmed" : "einvoicing-failed")} {delivery.http_status || ""}</span>
           {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
           <span className="truncate text-muted-foreground">{delivery.response}</span>
         </div>)}
@@ -219,11 +228,13 @@ function EinvoicingScope({ profile }: { profile: string }) {
         <div className="flex flex-wrap items-center gap-3"><h2 className="text-lg font-semibold">{tr("einvoicing-received")}</h2>
           <Button size="sm" disabled={busy} onClick={() => run(receiveDocuments)}>{tr("einvoicing-receive")}</Button></div>
         {received.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
-        {received.map(document => <button key={document.id} type="button" className="flex flex-wrap gap-3 rounded-md border p-2 text-left text-sm hover:bg-muted" onClick={() => setOpenedXml(document.xml)}>
+        {received.map(document => <button key={document.id} type="button" className="flex flex-wrap gap-3 rounded-md border p-2 text-left text-sm hover:bg-muted" onClick={() => run(() => openReceived(document.id))}>
           <span>{formatLocalDateTime(document.received_at)}</span><span className="font-medium">{document.document_id}</span><span>{document.sender_participant_id}</span>
           {document.record_id != null && <span>#{document.record_id}</span>}
           {document.import_error && <span className="text-amber-600">{tr("einvoicing-import-error", { error: document.import_error })}</span>}
+          {!document.settled && <span className="text-amber-600">{tr("einvoicing-unsettled")}</span>}
         </button>)}
+        {olderBefore > 0 && <Button size="sm" variant="outline" className="justify-self-start" disabled={busy} onClick={() => run(loadOlderReceived)}>{tr("gui-load-more")}</Button>}
         {openedXml && <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-2 text-xs">{openedXml}</pre>}
       </section>}
     </div>}

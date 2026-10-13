@@ -187,6 +187,21 @@ pub async fn einvoicing_list_received(
 }
 
 #[tauri::command]
+pub async fn einvoicing_get_received(
+    state: State<'_, AppState>,
+    payload: api::GetReceivedDocumentRequest,
+) -> Result<api::GetReceivedDocumentResponse, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .get_received_document(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
 pub async fn einvoicing_list_providers(
     state: State<'_, AppState>,
     payload: api::ListProvidersRequest,
