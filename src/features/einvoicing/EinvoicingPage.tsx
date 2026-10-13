@@ -15,10 +15,12 @@ import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { DeliveryStatus, Severity, type Channel, type Check, type Delivery, type Format, type Preset, type XmlMappingSummary } from "./api";
+import { DeliveryStatus, Protocol, protocolCredentials, Severity, type Channel, type Check, type Delivery, type Format, type Preset, type Provider, type ReceivedDocument, type XmlMappingSummary } from "./api";
 
 const selectStyle = "h-9 rounded-md border border-input bg-background px-2";
-const emptyChannel = (profile_name: string): Channel => ({ profile_name, name: "", format: "", mapping: "", endpoint: "", headers: {} });
+const emptyChannel = (profile_name: string): Channel =>
+  ({ profile_name, name: "", format: "", mapping: "", endpoint: "", headers: {}, protocol: Protocol.SapiSk, credentials: {}, participant_id: "", inbound_mapping: "" });
+const protocols = [[Protocol.SapiSk, "einvoicing-protocol-sapi-sk"], [Protocol.HttpPost, "einvoicing-protocol-http-post"]] as const;
 
 export default function EinvoicingPage() {
   const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
@@ -40,6 +42,8 @@ function EinvoicingScope({ profile }: { profile: string }) {
   const [presets, setPresets] = useState<Preset[]>([]); const [formats, setFormats] = useState<Format[]>([]);
   const [mappings, setMappings] = useState<XmlMappingSummary[]>([]); const [channels, setChannels] = useState<Channel[]>([]);
   const [draft, setDraft] = useState<Channel | null>(null); const [headers, setHeaders] = useState("");
+  const [providers, setProviders] = useState<Provider[]>([]); const [secrets, setSecrets] = useState<Record<string, string>>({});
+  const [received, setReceived] = useState<ReceivedDocument[]>([]); const [openedXml, setOpenedXml] = useState("");
   const [channel, setChannel] = useState(""); const [recordId, setRecordId] = useState("");
   const [check, setCheck] = useState<Check | null>(null); const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [archive, setArchive] = useState(false); const [resend, setResend] = useState(false);
@@ -53,13 +57,19 @@ function EinvoicingScope({ profile }: { profile: string }) {
     finally { if (alive.current) setBusy(false); }
   }
   async function load() {
-    const [presets, formats, mappings, channels] = await Promise.all([api.einvoicingPresets(), api.einvoicingFormats(), api.xmlMappings(profile), api.einvoicingChannels(profile)]);
+    const [presets, formats, mappings, channels, providers] = await Promise.all([api.einvoicingPresets(), api.einvoicingFormats(), api.xmlMappings(profile), api.einvoicingChannels(profile), api.einvoicingProviders()]);
     if (!alive.current) return;
-    setPresets(presets); setFormats(formats); setMappings(mappings); setChannels(channels);
+    setPresets(presets); setFormats(formats); setMappings(mappings); setChannels(channels); setProviders(providers);
     setChannel(current => current || channels[0]?.name || "");
   }
   useEffect(() => { if (profile && !blocked) void run(load); }, [profile, blocked, modules.revision]);
   useEffect(() => { if (profile && !blocked && channel) void api.einvoicingDeliveries(profile, channel).then(value => { if (alive.current) setDeliveries(value); }).catch(() => {}); }, [profile, blocked, channel]);
+  const selected = channels.find(item => item.name === channel);
+  const receives = selected?.protocol === Protocol.SapiSk;
+  useEffect(() => {
+    setReceived([]); setOpenedXml("");
+    if (profile && !blocked && channel && receives) void api.einvoicingReceived(profile, channel).then(value => { if (alive.current) setReceived(value); }).catch(() => {});
+  }, [profile, blocked, channel, receives]);
 
   // A preset is a profile blueprint: tables, XML mapping, format and channel.
   async function applyPreset(preset: Preset) {
@@ -68,10 +78,32 @@ function EinvoicingScope({ profile }: { profile: string }) {
     await api.importProfileBlueprint({ target_profile_name: profile, blueprint_json: preset.blueprint_json, expected_plan_sha256: plan.plan_sha256 });
     await load(); setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
   }
+  function editChannel(item: Channel) {
+    setDraft(item); setSecrets({}); setHeaders(Object.keys(item.headers).map(name => `${name}: `).join("\n"));
+  }
+  // A known access point fills the protocol and URL; its test service also
+  // fills the public test credentials.
+  function pickProvider(name: string) {
+    const provider = providers.find(item => item.name === name);
+    if (!draft || !provider) return;
+    setDraft({ ...draft, protocol: provider.protocol, endpoint: provider.endpoint, participant_id: provider.test_participant_id || draft.participant_id });
+    if (Object.keys(provider.test_credentials).length) setSecrets(provider.test_credentials);
+  }
   async function saveChannel() {
     if (!draft) return;
-    await api.einvoicingPutChannel({ ...draft, profile_name: profile, headers: parseHeaders(headers) });
+    const credentials = Object.fromEntries((protocolCredentials[draft.protocol] ?? []).map(name => [name, secrets[name] ?? ""]));
+    await api.einvoicingPutChannel({ ...draft, profile_name: profile, headers: parseHeaders(headers), credentials });
     setDraft(null); await load();
+  }
+  async function testChannel(name: string) {
+    const test = await api.einvoicingTestChannel(profile, name);
+    setMessage(tr(test.inbox_readable ? "einvoicing-test-inbox" : "einvoicing-test-ok", { seconds: String(test.token_seconds) }));
+  }
+  async function receiveDocuments() {
+    const result = await api.einvoicingReceive(profile, channel, archive && archiveEnabled);
+    setReceived(await api.einvoicingReceived(profile, channel));
+    setMessage(tr("einvoicing-received-count", { count: String(result.documents.length) }));
+    if (result.failures.length) setError(result.failures.map(failure => tr("einvoicing-receive-failed", { id: failure.provider_document_id, error: failure.error })).join("\n"));
   }
   async function deleteChannel(name: string) {
     await api.einvoicingDeleteChannel(profile, name); await load();
@@ -115,15 +147,29 @@ function EinvoicingScope({ profile }: { profile: string }) {
 
       <section className="grid gap-2">
         <div className="flex items-center gap-3"><h2 className="text-lg font-semibold">{tr("einvoicing-channels")}</h2>
-          <Button size="sm" variant="outline" onClick={() => { setDraft(emptyChannel(profile)); setHeaders(""); }}>{tr("einvoicing-channel-add")}</Button></div>
+          <Button size="sm" variant="outline" onClick={() => editChannel(emptyChannel(profile))}>{tr("einvoicing-channel-add")}</Button></div>
         {channels.map(item => <div key={item.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3 text-sm">
           <span className="font-medium">{item.name}</span><span>{item.format}</span><span>{item.mapping}</span><span className="truncate text-muted-foreground">{item.endpoint}</span>
-          <Button size="sm" variant="outline" className="ml-auto" onClick={() => { setDraft(item); setHeaders(Object.keys(item.headers).map(name => `${name}: `).join("\n")); }}>{tr("einvoicing-channel-edit")}</Button>
+          {item.protocol === Protocol.SapiSk && <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => run(() => testChannel(item.name))}>{tr("einvoicing-test")}</Button>}
+          <Button size="sm" variant="outline" className={item.protocol === Protocol.SapiSk ? "" : "ml-auto"} onClick={() => editChannel(item)}>{tr("einvoicing-channel-edit")}</Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => deleteChannel(item.name))}>{tr("einvoicing-channel-delete")}</Button>
         </div>)}
         {draft && <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
           <label className="grid gap-1 text-sm">{tr("einvoicing-channel-name")}<Input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
+          <label className="grid gap-1 text-sm">{tr("einvoicing-provider")}<select className={selectStyle} value={providers.find(item => item.endpoint === draft.endpoint)?.name ?? ""} onChange={e => pickProvider(e.target.value)}>
+            <option value="">{tr("einvoicing-provider-custom")}</option>{providers.map(provider => <option key={provider.name} value={provider.name}>{provider.name}</option>)}</select>
+            {(() => { const provider = providers.find(item => item.endpoint === draft.endpoint); return provider && <span className="text-xs text-muted-foreground">{provider.description} <a className="underline" href={provider.documentation_url} target="_blank" rel="noreferrer">{tr("einvoicing-provider-docs")}</a></span>; })()}</label>
+          <label className="grid gap-1 text-sm">{tr("einvoicing-protocol")}<select className={selectStyle} value={draft.protocol} onChange={e => setDraft({ ...draft, protocol: Number(e.target.value), inbound_mapping: "" })}>
+            {protocols.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}</select></label>
           <label className="grid gap-1 text-sm">{tr("einvoicing-endpoint")}<Input value={draft.endpoint} onChange={e => setDraft({ ...draft, endpoint: e.target.value })} /></label>
+          {(protocolCredentials[draft.protocol] ?? []).map(name => <label key={name} className="grid gap-1 text-sm">{name}
+            <Input type={name.includes("secret") ? "password" : "text"} autoComplete="off" placeholder={name in draft.credentials ? tr("einvoicing-credential-keep") : ""}
+              value={secrets[name] ?? ""} onChange={e => setSecrets({ ...secrets, [name]: e.target.value })} /></label>)}
+          {draft.protocol === Protocol.SapiSk && <>
+            <label className="grid gap-1 text-sm">{tr("einvoicing-participant")}<Input value={draft.participant_id} onChange={e => setDraft({ ...draft, participant_id: e.target.value })} /></label>
+            <label className="grid gap-1 text-sm">{tr("einvoicing-inbound-mapping")}<select className={selectStyle} value={draft.inbound_mapping} onChange={e => setDraft({ ...draft, inbound_mapping: e.target.value })}>
+              <option value="">{tr("einvoicing-inbound-none")}</option>{mappings.map(mapping => <option key={mapping.name} value={mapping.name}>{mapping.name}</option>)}</select></label>
+          </>}
           <label className="grid gap-1 text-sm">{tr("einvoicing-format")}<select className={selectStyle} value={draft.format} onChange={e => setDraft({ ...draft, format: e.target.value })}>
             <option value="">—</option>{formats.map(format => <option key={format.name} value={format.name}>{format.name}</option>)}</select></label>
           <label className="grid gap-1 text-sm">{tr("einvoicing-mapping")}<select className={selectStyle} value={draft.mapping} onChange={e => setDraft({ ...draft, mapping: e.target.value })}>
@@ -164,8 +210,21 @@ function EinvoicingScope({ profile }: { profile: string }) {
         {deliveries.map(delivery => <div key={delivery.id} className="flex flex-wrap gap-3 rounded-md border p-2 text-sm">
           <span>{formatLocalDateTime(delivery.created_at)}</span><span>#{delivery.record_id}</span>
           <span className={delivery.status === DeliveryStatus.Accepted ? "" : "text-destructive"}>{tr(delivery.status === DeliveryStatus.Accepted ? "einvoicing-accepted" : delivery.status === DeliveryStatus.Rejected ? "einvoicing-rejected" : "einvoicing-failed")} {delivery.http_status || ""}</span>
+          {delivery.provider_document_id && <span>{delivery.provider_document_id}</span>}
           <span className="truncate text-muted-foreground">{delivery.response}</span>
         </div>)}
+      </section>}
+
+      {channel && receives && <section className="grid gap-2">
+        <div className="flex flex-wrap items-center gap-3"><h2 className="text-lg font-semibold">{tr("einvoicing-received")}</h2>
+          <Button size="sm" disabled={busy} onClick={() => run(receiveDocuments)}>{tr("einvoicing-receive")}</Button></div>
+        {received.length === 0 && <p className="text-sm text-muted-foreground">{tr("einvoicing-no-received")}</p>}
+        {received.map(document => <button key={document.id} type="button" className="flex flex-wrap gap-3 rounded-md border p-2 text-left text-sm hover:bg-muted" onClick={() => setOpenedXml(document.xml)}>
+          <span>{formatLocalDateTime(document.received_at)}</span><span className="font-medium">{document.document_id}</span><span>{document.sender_participant_id}</span>
+          {document.record_id != null && <span>#{document.record_id}</span>}
+          {document.import_error && <span className="text-amber-600">{tr("einvoicing-import-error", { error: document.import_error })}</span>}
+        </button>)}
+        {openedXml && <pre className="max-h-80 overflow-auto rounded-md border bg-muted p-2 text-xs">{openedXml}</pre>}
       </section>}
     </div>}
   </PageLayout>;

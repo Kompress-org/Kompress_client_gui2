@@ -1,4 +1,5 @@
-//! Electronic invoices: formats, channels, checks and deliveries.
+//! Electronic invoices: formats, channels, checks, deliveries and received
+//! documents.
 use common::proto::komp_ac::einvoicing::{self as api, einvoicing_client::EinvoicingClient};
 use tauri::State;
 
@@ -135,6 +136,66 @@ pub async fn einvoicing_list_presets(
         .map_err(command_error)?;
     Ok(service
         .list_presets(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_test_channel(
+    state: State<'_, AppState>,
+    payload: api::TestChannelRequest,
+) -> Result<api::TestChannelResponse, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .test_channel(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_receive(
+    state: State<'_, AppState>,
+    payload: api::ReceiveDocumentsRequest,
+) -> Result<api::ReceiveDocumentsResponse, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .receive_documents(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_list_received(
+    state: State<'_, AppState>,
+    payload: api::ListReceivedDocumentsRequest,
+) -> Result<api::ListReceivedDocumentsResponse, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .list_received_documents(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
+pub async fn einvoicing_list_providers(
+    state: State<'_, AppState>,
+    payload: api::ListProvidersRequest,
+) -> Result<api::ListProvidersResponse, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .list_providers(request)
         .await
         .map_err(command_error)?
         .into_inner())
