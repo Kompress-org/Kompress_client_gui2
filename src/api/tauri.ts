@@ -1,4 +1,6 @@
 import { eshopApi } from "@/features/eshop/api";
+import { einvoicingApi } from "@/features/einvoicing/api";
+import { legalArchiveApi } from "@/features/legal_archive/api";
 import * as singleEntry from "@/lib/singleEntryAccounting";
 import { salesApi } from "@/features/sales/api";
 import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankBinding, parseBankMatch, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
@@ -194,6 +196,8 @@ export const api = {
   customEshopEnabled: () => invoke<boolean>("custom_eshop_enabled"),
   ...salesApi(invoke),
   ...eshopApi(invoke),
+  ...einvoicingApi(invoke),
+  ...legalArchiveApi(invoke),
   searchCompanies: (profileName: string, directory: CompanyDirectory, query: string) => invoke<CompanySearch>("search_companies", { profileName, directory, query }),
   selectCompany: (profileName: string, directory: CompanyDirectory, company: CompanySuggestion) => invoke<CompanySelection>("select_company", { profileName, directory, source: company.key.source, id: company.key.id, preview: company.details }),
   logBlueprintImportStage: (stage: "opening-picker" | "cancelled" | "reading-file" | "parsing-json" | "rendering-preview" | "preview-rendered" | "failed") =>

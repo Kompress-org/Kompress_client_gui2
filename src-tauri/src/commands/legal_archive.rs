@@ -1,0 +1,96 @@
+//! Legal archive: immutable records stored on request.
+use common::proto::komp_ac::legal_archive::{self as api, legal_archive_client::LegalArchiveClient};
+use tauri::State;
+
+use crate::{commands::command_error, state::AppState};
+
+fn service(
+    state: &State<'_, AppState>,
+) -> Result<(LegalArchiveClient<tonic::transport::Channel>, Option<String>), String> {
+    let client = state
+        .grpc
+        .lock()
+        .map_err(|_| "Connection lock unavailable".to_string())?
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "not connected".to_string())?;
+    let service = LegalArchiveClient::new(client.channel.clone())
+        .max_decoding_message_size(40 * 1024 * 1024)
+        .max_encoding_message_size(40 * 1024 * 1024);
+    Ok((service, client.auth_token.clone()))
+}
+
+#[tauri::command]
+pub async fn legal_archive_store_file(
+    state: State<'_, AppState>,
+    payload: api::StoreFileRequest,
+) -> Result<api::Entry, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .store_file(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
+pub async fn legal_archive_store_document(
+    state: State<'_, AppState>,
+    payload: api::StoreDocumentRequest,
+) -> Result<api::Entry, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .store_document(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
+pub async fn legal_archive_store_xml(
+    state: State<'_, AppState>,
+    payload: api::StoreXmlRequest,
+) -> Result<api::Entry, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .store_xml(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
+pub async fn legal_archive_get(
+    state: State<'_, AppState>,
+    payload: api::GetEntryRequest,
+) -> Result<api::Entry, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .get_entry(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
+pub async fn legal_archive_list(
+    state: State<'_, AppState>,
+    payload: api::ListEntriesRequest,
+) -> Result<api::ListEntriesResponse, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .list_entries(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}

@@ -19,7 +19,7 @@ import {
 import {
   House, Table2, Database, FileInput, FileOutput, Files, History, Printer,
   ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined, ServerCog, CircleAlert,
-  Settings, LogOut, ChevronDown, ChevronsUpDown, LayoutDashboard, BookOpenCheck, Tags,
+  Settings, LogOut, ChevronDown, ChevronsUpDown, LayoutDashboard, BookOpenCheck, Tags, Send, Archive,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import {
@@ -65,6 +65,8 @@ const tools: NavItem[] = [
 const accountantTools: NavItem[] = [
   { to: "/eshop", labelKey: "eshop-title", icon: Tags },
   { to: "/sales", labelKey: "sales-title", icon: Tags },
+  { to: "/einvoicing", labelKey: "einvoicing-title", icon: Send },
+  { to: "/legal-archive", labelKey: "legal-archive-title", icon: Archive },
   { to: "/accounting", labelKey: "nav-accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },
   { to: "/bank-reconciliation", labelKey: "bank-title", icon: ArrowLeftRight },
   { to: "/pricing", labelKey: "nav-pricing", icon: Tags },

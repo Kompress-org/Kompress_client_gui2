@@ -20,6 +20,9 @@ import { RefreshButton } from "@/components/layout/RefreshButton";
 export function moduleLabel(id: string): string {
   if (id === "eshop") return tr("eshop-title");
   if (id === "sales") return tr("sales-title");
+  if (id === "xml") return tr("modules-xml");
+  if (id === "einvoicing") return tr("einvoicing-title");
+  if (id === "legal_archive") return tr("legal-archive-title");
   if (id === COMPANIES_SK_CZ_MODULE) return tr("modules-companies-sk-cz");
   if (id === COMPANIES_MODULE) return tr("modules-companies");
   if (id === ACCOUNTING_MODULE) return tr("modules-accounting");

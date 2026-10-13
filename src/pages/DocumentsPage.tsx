@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { save } from "@tauri-apps/plugin-dialog";
+import { toast } from "sonner";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { Files, FileText, Download, Eye, SearchX, ChevronLeft, ChevronRight, FileDown, Save, ExternalLink } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
@@ -41,6 +42,7 @@ export default function DocumentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedDocumentId = searchParams.get("document") ?? "";
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
+  const rendererVersion = useRef("");
   const table = ws.selectedTable;
   const [scope, setScope] = useState<"table" | "profile">(table ? "table" : "profile");
   const [docs, setDocs] = useState<DocumentSnapshot[]>([]);
@@ -211,6 +213,7 @@ export default function DocumentsPage() {
     setPdfBytes(bytes);
     setCompilerVersion(response.compiler_version);
     const expected = String(template?.renderer_version ?? template?.rendererVersion ?? "").trim();
+    rendererVersion.current = expected;
     setCompilerMismatch(expected && !response.compiler_version.includes(expected)
       ? tr("print-invoice-compiler-mismatch", { expected, actual: response.compiler_version })
       : "");
@@ -221,6 +224,15 @@ export default function DocumentsPage() {
     try {
       const path = await save({ defaultPath: `${invoiceFileStem("invoice", selectedId, content)}-v${selectedVersion ?? 1}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
       if (path) await writeFile(path, pdfBytes);
+      // Saving a copy keeps nothing; the user archives when the document is issued.
+      if (path) {
+        const document = { profile, id: Number(selectedId), version: selectedVersion ?? 1, pdf: pdfBytes, renderer: rendererVersion.current };
+        toast.warning(tr("legal-archive-not-archived"), { description: tr("legal-archive-not-archived-hint"), action: { label: tr("legal-archive-store"), onClick: () => {
+          api.archiveStoreDocument(document.profile, document.id, document.version, document.pdf, document.renderer)
+            .then(entry => toast.success(tr("legal-archive-stored", { id: String(entry.id) })))
+            .catch(cause => toast.error(translateError(cause)));
+        } } });
+      }
     } catch(e:any){ setError(translateError(e)); }
   }
 

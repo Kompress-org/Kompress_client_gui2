@@ -73,6 +73,8 @@ const pageLoaders = {
   ValidationPage: () => import("@/pages/ValidationPage"),
   RatesPage: () => import("@/pages/RatesPage"),
   EshopPage: () => import("@/features/eshop/EshopPage"),
+  EinvoicingPage: () => import("@/features/einvoicing/EinvoicingPage"),
+  ArchivePage: () => import("@/features/legal_archive/ArchivePage"),
   SalesPage: () => import("@/features/sales/SalesPage"),
   BankReconciliationPage: () => import("@/pages/BankReconciliationPage"),
   PricingPage: () => import("@/pages/PricingPage"),
@@ -101,6 +103,8 @@ const ValidationPage = lazy(pageLoaders.ValidationPage);
 const RatesPage = lazy(pageLoaders.RatesPage);
 const SalesPage = lazy(pageLoaders.SalesPage);
 const EshopPage = lazy(pageLoaders.EshopPage);
+const EinvoicingPage = lazy(pageLoaders.EinvoicingPage);
+const ArchivePage = lazy(pageLoaders.ArchivePage);
 const BankReconciliationPage = lazy(pageLoaders.BankReconciliationPage);
 const PricingPage = lazy(pageLoaders.PricingPage);
 const InventoryPage = lazy(pageLoaders.InventoryPage);
@@ -509,6 +513,8 @@ export default function App() {
                 {customEshopAvailable && <Route path="/eshop" element={<Protected><EshopPage /></Protected>} />}
                 <Route path="/bank-reconciliation" element={<Protected><BankReconciliationPage /></Protected>} />
                 <Route path="/pricing" element={<Protected><PricingPage /></Protected>} />
+                <Route path="/einvoicing" element={<Protected><EinvoicingPage /></Protected>} />
+                <Route path="/legal-archive" element={<Protected><ArchivePage /></Protected>} />
                 <Route path="/inventory" element={<Protected><InventoryPage /></Protected>} />
                 <Route path="/errors" element={<Protected><ErrorsPage /></Protected>} />
                 <Route path="/analytics" element={<Protected><AnalyticsPage /></Protected>} />

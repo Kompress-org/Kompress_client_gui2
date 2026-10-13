@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { save } from "@tauri-apps/plugin-dialog";
+import { toast } from "sonner";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { Archive, Download, Eye, FileCheck2, FileDown, FileJson, Printer } from "lucide-react";
 import { invoiceCollectionParentColumn, invoiceCollectionScopes, projectInvoiceTemplateData, rowFromSearchHit } from "@/lib/invoiceHydration";
@@ -62,6 +63,11 @@ export default function PrintPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [generatedDocumentId, setGeneratedDocumentId] = useState("");
+  // What a generated document would be archived with; nothing is archived
+  // without the user asking.
+  const lastPdf = useRef<Uint8Array | null>(null);
+  const generated = useRef<{ profile: string; documentId: number; version: number; pdf: Uint8Array; rendererVersion: string } | null>(null);
+  const [archivedEntryId, setArchivedEntryId] = useState("");
   const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [loadingRecord, setLoadingRecord] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -349,10 +355,27 @@ export default function PrintPage() {
       const version = response?.version_number ?? response?.versionNumber;
       setSuccess(tr("print-invoice-generated", { documentId: String(documentId ?? "?"), version: String(version ?? 1) }));
       setGeneratedDocumentId(String(documentId ?? ""));
+      setArchivedEntryId("");
+      generated.current = documentId ? { profile, documentId: Number(documentId), version: Number(version ?? 1), pdf: lastPdf.current ?? new Uint8Array(), rendererVersion: selectedTemplate.compilerVersion } : null;
+      if (generated.current) warnNotArchived();
       setSavedInvoiceJson(invoiceJson);
     } catch (cause: any) {
       setError(translateError(cause));
     } finally { setGenerating(false); }
+  }
+
+  function warnNotArchived() {
+    toast.warning(tr("legal-archive-not-archived"), { description: tr("legal-archive-not-archived-hint"), action: { label: tr("legal-archive-store"), onClick: () => { void archiveDocument(); } } });
+  }
+
+  async function archiveDocument() {
+    const document = generated.current;
+    if (!document) return;
+    try {
+      const entry = await api.archiveStoreDocument(document.profile, document.documentId, document.version, document.pdf, document.rendererVersion);
+      setArchivedEntryId(String(entry.id));
+      toast.success(tr("legal-archive-stored", { id: String(entry.id) }));
+    } catch (cause: any) { setError(translateError(cause)); }
   }
 
   async function exportJson() {
@@ -381,6 +404,7 @@ export default function PrintPage() {
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     setPdfUrl((current) => { if (current) URL.revokeObjectURL(current); return url; });
     setPdfBytes(bytes);
+    lastPdf.current = bytes;
     setCompilerVersion(response.compiler_version);
     setCompilerMismatch(selectedTemplate.compilerVersion && !response.compiler_version.includes(selectedTemplate.compilerVersion)
       ? tr("print-invoice-compiler-mismatch", { expected: selectedTemplate.compilerVersion, actual: response.compiler_version })
@@ -392,6 +416,7 @@ export default function PrintPage() {
     try {
       const path = await save({ defaultPath: `${invoiceFileStem(table || "invoice", loadedRecordId, invoiceJson)}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
       if (path) await writeFile(path, pdfBytes);
+      if (path && generatedDocumentId && generated.current && !archivedEntryId) warnNotArchived();
     } catch (cause: any) { setError(translateError(cause)); }
   }
 
@@ -439,6 +464,9 @@ export default function PrintPage() {
                 {tr("print-invoice-open-archive")}
               </Button>
             )}
+            {generatedDocumentId && (archivedEntryId
+              ? <Badge variant="secondary">{tr("legal-archive-stored", { id: archivedEntryId })}</Badge>
+              : <Button size="sm" onClick={() => { void archiveDocument(); }}><Archive />{tr("legal-archive-store")}</Button>)}
           </AlertDescription>
         </Alert>
       )}
