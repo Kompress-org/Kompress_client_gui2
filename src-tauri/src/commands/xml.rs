@@ -124,3 +124,48 @@ pub async fn xml_create_tables(
         .map_err(command_error)?
         .into_inner())
 }
+
+#[tauri::command]
+pub async fn xml_list_imports(
+    state: State<'_, AppState>,
+    payload: api::ListXmlImportsRequest,
+) -> Result<api::ListXmlImportsResponse, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .list_xml_imports(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
+pub async fn xml_get_import(
+    state: State<'_, AppState>,
+    payload: api::GetXmlImportRequest,
+) -> Result<api::GetXmlImportResponse, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .get_xml_import(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
+pub async fn xml_revise_import(
+    state: State<'_, AppState>,
+    payload: api::ReviseXmlImportRequest,
+) -> Result<api::XmlImport, String> {
+    let (mut service, token) = service(&state)?;
+    let request = komp_app::transport::authenticated_request(token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .revise_xml_import(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
