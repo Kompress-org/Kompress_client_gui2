@@ -10,7 +10,7 @@ export const Bank = { Vub: 1, Slsp: 2, Tatra: 3, Csob: 4, Unicredit: 5, Fio: 6, 
 export const bankNames: Record<number, string> = { 1: "VÚB", 2: "SLSP", 3: "Tatra banka", 4: "ČSOB", 5: "UniCredit", 6: "Fio", 7: "Prima banka" };
 
 export type SourceBinding = {
-  kind: SourceKind; table_id: string; amount_column_id: string; date_column_id: string;
+  id: string; revision: string; kind: SourceKind; table_id: string; amount_column_id: string; date_column_id: string;
   reference_column_id: string; counterparty_column_id: string; account_column_id: string;
   currency_column_id: string; flow: 1 | 2 | 3 | 4; credit_column_id: string;
 };
@@ -62,7 +62,7 @@ const array = (item: Validator): Validator => (value) => Array.isArray(value) &&
 const object = (fields: Record<string, Validator>): Validator => (value) => !!value && typeof value === "object" && !Array.isArray(value)
   && Object.entries(fields).every(([key, validate]) => validate((value as Record<string, unknown>)[key]));
 const kind = enumeration(1, 2, 3);
-const source = object({ kind, table_id: id, amount_column_id: id, date_column_id: id, reference_column_id: optionalId,
+const source = object({ id, revision: id, kind, table_id: id, amount_column_id: id, date_column_id: id, reference_column_id: optionalId,
   counterparty_column_id: optionalId, account_column_id: optionalId, currency_column_id: optionalId, credit_column_id: optionalId, flow: enumeration(1, 2, 3, 4) });
 const binding = object({ id, revision: id, name: text, account_table_id: id, account_row_id: id, iban_column_id: id, currency_column_id: id,
   account_link_column_id: optionalId, sources: array(source), ledger_start_date: date, ledger_opening_balance: amount, iban: text, currency: text, bank: enumeration(1, 2, 3, 4, 5, 6, 7, 8) });
@@ -80,7 +80,6 @@ function parse<T>(value: unknown, validate: Validator): T {
   if (!validate(value)) throw new Error("Invalid bank reconciliation response");
   return value as T;
 }
-export const parseBankBinding = (value: unknown) => parse<BankBinding>(value, binding);
 export const parseBankMatch = (value: unknown) => parse<BankMatch>(value, match);
 export const parseBankWorkspace = (value: unknown) => parse<BankWorkspace>(value, object({
   bindings: array(binding), statements: array(statement),
@@ -99,6 +98,23 @@ export const parseBankReconciliation = (value: unknown) => parse<BankReconciliat
 export function emptyBinding(): BankBinding {
   return { id: "", revision: "", name: "", account_table_id: "", account_row_id: "", iban_column_id: "", currency_column_id: "", account_link_column_id: "",
     sources: [], ledger_start_date: "", ledger_opening_balance: "0", iban: "", currency: "", bank: Bank.Other };
+}
+export const BANK_BINDINGS_TABLE = "bank_bindings";
+export const BANK_BINDING_SOURCES_TABLE = "bank_binding_sources";
+const bankCodes: Record<number, string> = { 1: "vub", 2: "slsp", 3: "tatra", 4: "csob", 5: "unicredit", 6: "fio", 7: "prima", 8: "other" };
+const kindCodes: Record<number, string> = { 1: "payment", 2: "invoice", 3: "ledger" };
+const flowCodes: Record<number, string> = { 1: "signed", 2: "incoming", 3: "outgoing", 4: "debit_credit" };
+/** Record data for the `bank_bindings` row; the server reads IBAN and currency from the account record. */
+export function bindingRecord(binding: BankBinding): Record<string, string> {
+  return { name: binding.name, bank: bankCodes[binding.bank] ?? "", account_table_id: binding.account_table_id, account_row_id: binding.account_row_id,
+    iban_column_id: binding.iban_column_id, currency_column_id: binding.currency_column_id, account_link_column_id: binding.account_link_column_id,
+    ledger_start_date: binding.ledger_start_date, ledger_opening_balance: binding.ledger_opening_balance };
+}
+export function sourceRecord(bindingId: string, source: SourceBinding): Record<string, string> {
+  return { binding_id: bindingId, kind: kindCodes[source.kind] ?? "", table_id: source.table_id, amount_column_id: source.amount_column_id,
+    credit_column_id: source.credit_column_id, date_column_id: source.date_column_id, reference_column_id: source.reference_column_id,
+    counterparty_column_id: source.counterparty_column_id, account_column_id: source.account_column_id, currency_column_id: source.currency_column_id,
+    flow: flowCodes[source.flow] ?? "" };
 }
 export function entryState(entry: BankEntry, kind: SourceKind): number {
   return kind === SourceKind.Payment ? entry.payment_state : kind === SourceKind.Invoice ? entry.invoice_state : entry.ledger_state;

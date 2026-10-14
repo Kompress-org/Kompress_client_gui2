@@ -7,13 +7,13 @@ import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { BANK_RECONCILIATION_MODULE, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
-import { canManage, permissionsPermit, STRUCT_TABLE } from "@/lib/authz";
+import { permissionsPermit } from "@/lib/authz";
 import { formatTemporal, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { confirmDiscardUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
-import { ReviewState, bankNames, emptyBinding, canCommitPreview, needsAttention,
+import { BANK_BINDINGS_TABLE, BANK_BINDING_SOURCES_TABLE, ReviewState, bankNames, emptyBinding, canCommitPreview, needsAttention,
   type DuplicateDecision, type BankWorkspace, type BankBinding, type BankPreview, type BankDetail, type BankEntry,
   type AccountReview, type ResolutionGroup, type SourceBinding } from "@/lib/bankReconciliation";
-import { BankBindingEditor, BankSelect } from "@/components/modules/BankBindingEditor";
+import { BankBindingEditor, BankSelect, saveBankBinding } from "@/components/modules/BankBindingEditor";
 import { BankTransactionReview } from "@/components/modules/BankTransactionReview";
 import { BankRecordDraft } from "@/components/modules/BankRecordDraft";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
@@ -63,7 +63,8 @@ function BankWorkspaceView({ profile }: { profile: string }) {
   const operation = useRef<{ body: string; id: string } | null>(null);
   const binding = workspace?.bindings.find((binding) => binding.id === bindingId);
   const permission = (table: string, action: string) => permissionsPermit(auth.permissions, `data:${profile}/${table}`, action);
-  const manage = canManage(auth.permissions, STRUCT_TABLE);
+  const manage = ["insert", "update"].every((action) => permission(BANK_BINDINGS_TABLE, action))
+    && ["insert", "update", "delete"].every((action) => permission(BANK_BINDING_SOURCES_TABLE, action));
   const canAnalyse = permission("bank_reconciliation_runs", "insert") && permission("bank_matches", "read") && permission("bank_statements", "read");
   const canConfirm = permission("bank_matches", "insert");
   const exceptions = review?.items.filter(needsAttention) ?? [];
@@ -185,7 +186,16 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       {editor && <BankBindingEditor key={`${editor.id}:${editor.revision}`} profile={profile} initial={editor} tables={workspace?.tables ?? []} busy={busy}
         onCancel={() => { void confirmDiscardUnsavedChanges().then((ok) => { if (ok && alive.current) setEditor(null); }); }}
         onSave={(value) => void perform(async () => {
-          const saved = await api.bankSaveBinding(profile, value);
+          const saved = { id: value.id, written: false };
+          try { await saveBankBinding(profile, editor, value, saved); }
+          catch (error) {
+            if (!saved.written) throw error;
+            // Earlier rows are stored; continue editing from the stored binding.
+            const workspace = await api.bankWorkspace(profile);
+            if (!alive.current) return;
+            setWorkspace(workspace); setBindingId(saved.id); setEditor(workspace.bindings.find((binding) => binding.id === saved.id) ?? null);
+            throw error;
+          }
           if (!alive.current) return;
           setEditor(null); setReview(null); setPreview(null); setDuplicates([]);
           const workspace = await api.bankWorkspace(profile);

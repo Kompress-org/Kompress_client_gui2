@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { Bank, Flow, SourceKind, bankNames, type BankBinding, type BankTable, type SourceBinding } from "@/lib/bankReconciliation";
+import { BANK_BINDINGS_TABLE, BANK_BINDING_SOURCES_TABLE, Bank, Flow, SourceKind, bankNames, bindingRecord, sourceRecord,
+  type BankBinding, type BankTable, type SourceBinding } from "@/lib/bankReconciliation";
 import { assessSearchHit } from "@/lib/forms/searchHit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,33 @@ function AccountPicker({ profile, table, selected, onSelect }: { profile: string
   </div>;
 }
 
+/** Writes the edited binding as ordinary `bank_bindings` and `bank_binding_sources` records.
+ * The writes are separate, so `progress` reports the binding id and whether any row was stored before a failure. */
+export async function saveBankBinding(profile: string, initial: BankBinding, draft: BankBinding, progress: { id: string; written: boolean }) {
+  const binding = bindingRecord(draft);
+  if (!draft.id) {
+    const created = await api.createRecord(profile, BANK_BINDINGS_TABLE, binding);
+    progress.id = String(created.inserted_id); progress.written = true;
+  } else if (JSON.stringify(binding) !== JSON.stringify(bindingRecord(initial))) {
+    const affected = await api.getRecordUpdateImpact(profile, BANK_BINDINGS_TABLE, draft.id);
+    await api.updateRecord(profile, BANK_BINDINGS_TABLE, draft.id, binding, Number(draft.revision), null, affected);
+    progress.written = true;
+  }
+  const kept = new Set(draft.sources.map((source) => source.id));
+  for (const source of initial.sources.filter((source) => !kept.has(source.id))) {
+    await api.deleteRecord(profile, BANK_BINDING_SOURCES_TABLE, source.id, Number(source.revision)); progress.written = true;
+  }
+  // Changed sources go before new ones so a source can move to another table and a new one can take its place.
+  for (const source of draft.sources.filter((source) => source.id)) {
+    const data = sourceRecord(progress.id, source), before = initial.sources.find((item) => item.id === source.id);
+    if (before && JSON.stringify(sourceRecord(progress.id, before)) === JSON.stringify(data)) continue;
+    await api.updateRecord(profile, BANK_BINDING_SOURCES_TABLE, source.id, data, Number(source.revision)); progress.written = true;
+  }
+  for (const source of draft.sources.filter((source) => !source.id)) {
+    await api.createRecord(profile, BANK_BINDING_SOURCES_TABLE, sourceRecord(progress.id, source)); progress.written = true;
+  }
+}
+
 export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCancel }: {
   profile: string; initial: BankBinding; tables: BankTable[]; busy: boolean; onSave: (binding: BankBinding) => void; onCancel: () => void;
 }) {
@@ -53,7 +81,7 @@ export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCa
   const tableOptions = tables.map((table) => ({ value: table.id, label: table.name }));
   const columns = (tableId: string) => tables.find((table) => table.id === tableId)?.columns.map((column) => ({ value: column.id, label: `${column.name} (${column.field_type}${column.currency ? `, ${column.currency}` : ""})` })) ?? [];
   const updateSource = (index: number, patch: Partial<SourceBinding>) => update({ sources: draft.sources.map((source, i) => i === index ? { ...source, ...patch } : source) });
-  const addSource = (kind: SourceKind) => update({ sources: [...draft.sources, { kind, table_id: "", amount_column_id: "", date_column_id: "", reference_column_id: "",
+  const addSource = (kind: SourceKind) => update({ sources: [...draft.sources, { id: "", revision: "", kind, table_id: "", amount_column_id: "", date_column_id: "", reference_column_id: "",
     counterparty_column_id: "", account_column_id: "", currency_column_id: "", credit_column_id: "", flow: kind === SourceKind.Invoice ? Flow.Incoming : Flow.Signed }] });
   return <form className="grid gap-4 rounded-md border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={(event) => { event.preventDefault(); onSave(draft); }}>
     <fieldset disabled={busy} className="grid gap-4">

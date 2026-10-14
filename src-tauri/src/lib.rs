@@ -282,7 +282,6 @@ pub fn run() {
             commands::single_entry_accounting::single_entry_get_book_summary,
             commands::single_entry_accounting::single_entry_get_closing_checklist,
             commands::single_entry_accounting::single_entry_save_inventory_count,
-            commands::bank_reconciliation::bank_save_binding,
             commands::bank_reconciliation::bank_preview_import,
             commands::bank_reconciliation::bank_commit_import,
             commands::bank_reconciliation::bank_statement,
