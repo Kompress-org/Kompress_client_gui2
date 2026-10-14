@@ -328,7 +328,6 @@ pub fn run() {
             commands::pricing::get_pricing_setup,
             commands::inventory::inventory_workspace,
             commands::inventory::inventory_refresh,
-            commands::inventory::inventory_save_binding,
             commands::inventory::inventory_create_pool,
             commands::inventory::inventory_adopt_location,
             commands::inventory::inventory_preview,

@@ -7,7 +7,7 @@ import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { confirmUnsavedChanges, registerUnsavedDiscardHandler } from "@/lib/unsaved";
 import {
   InventoryCostBasis, InventoryDocumentEffect as Effect, InventoryDocumentTrigger as Trigger,
-  InventoryFieldKind as Kind, InventoryOwnership, InventoryTimeKind,
+  InventoryFieldKind as Kind, InventoryOwnership, InventoryTimeKind, INVENTORY_BINDINGS, inventoryBindingRecord,
   type InventoryBinding, type InventoryDocumentField, type InventoryDocumentTable,
 } from "@/lib/inventory";
 
@@ -49,10 +49,9 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
   const [error, setError] = useState("");
   const alive = useRef(true);
   const saving = useRef(false);
-  const request = useRef<{ input: string; key: string } | null>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || provisional !== !!initial.provisional_column_id;
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => registerUnsavedDiscardHandler(() => { setDraft(initial); setProvisional(!!initial.provisional_column_id); request.current = null; }), [initial]);
+  useEffect(() => registerUnsavedDiscardHandler(() => { setDraft(initial); setProvisional(!!initial.provisional_column_id); }), [initial]);
   const update = (patch: Partial<InventoryBinding>) => setDraft(current => ({ ...current, ...patch }));
   const documentTables = tables.filter(table => table.table.profile_name === profile);
   const source = documentTables.find(table => table.table.id === draft.source_table_id);
@@ -70,9 +69,12 @@ export function InventoryBindingEditor({ profile, initial, tables, precision, on
   async function save() {
     if (saving.current) return;
     saving.current = true; setBusy(true); setError("");
-    const input = JSON.stringify(draft);
-    if (request.current?.input !== input) request.current = { input, key: crypto.randomUUID() };
-    try { await api.inventorySaveBinding(profile, draft, request.current.key); if (alive.current) onSaved(); }
+    const data = inventoryBindingRecord(draft);
+    try {
+      if (draft.id) await api.updateRecord(profile, INVENTORY_BINDINGS, draft.id, data, Number(draft.revision));
+      else await api.createRecord(profile, INVENTORY_BINDINGS, data);
+      if (alive.current) onSaved();
+    }
     catch (cause) { if (alive.current) setError(translateError(cause)); }
     finally { saving.current = false; if (alive.current) setBusy(false); }
   }
