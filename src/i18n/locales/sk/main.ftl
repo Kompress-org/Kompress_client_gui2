@@ -4875,6 +4875,7 @@ einvoicing-received-count = Prijaté nové doklady: { $count }.
 einvoicing-receive-failed = { $id } zostáva čakať v prístupovom bode: { $error }
 einvoicing-no-received = Zatiaľ nič neprišlo.
 einvoicing-import-error = Neimportované: { $error }
+einvoicing-import-problems = Neimportované hodnoty: { $count }; pozri importy XML
 einvoicing-unsettled = Nedokončené; dokončí ho ďalší príjem
 einvoicing-sent = Faktúra bola prijatá.
 einvoicing-sent-archived = Faktúra bola prijatá a archivovaná ako záznam { $id }.

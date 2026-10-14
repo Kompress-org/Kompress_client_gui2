@@ -38,6 +38,7 @@ export type ReceivedDocument = {
   id: number; channel: string; provider_document_id: string; document_id: string; document_type_id: string; process_id: string;
   sender_participant_id: string; receiver_participant_id: string; xml_sha256: string; xml_bytes: number;
   record_id: number | null; import_error: string; archive_id: number | null; received_at: string; settled: boolean;
+  import_id: number | null; problem_count: number;
 };
 /** One page of received documents; `next_before_id` 0 means there are no older ones. */
 export type ReceivedPage = { documents: ReceivedDocument[]; next_before_id: number };

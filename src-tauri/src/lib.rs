@@ -256,8 +256,6 @@ pub fn run() {
             #[cfg(feature = "custom_eshop")]
             commands::eshop::eshop_order_action,
             commands::sales::sales_setup,
-            commands::sales::sales_save_binding,
-            commands::sales::sales_remove_binding,
             commands::bank_reconciliation::bank_workspace,
             commands::single_entry_accounting::single_entry_get_workspace,
             commands::single_entry_accounting::single_entry_open_period,

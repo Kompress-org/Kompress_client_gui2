@@ -65,8 +65,8 @@ export function buildRecordFieldDefinitions(
       displayName: isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
       dataKey: column.name,
       dataType: logicalType.toLowerCase().startsWith("account_revaluation_") || logicalType.toLowerCase() === "account_currency" ? logicalType.toLowerCase() : column.data_type ?? logicalType ?? "text",
-      ...(logicalType.toLowerCase() === "pricing_table_ref" ? { catalogReference: "table" as const }
-        : logicalType.toLowerCase() === "pricing_column_ref" ? { catalogReference: "column" as const } : {}),
+      ...(["pricing_table_ref", "sales_table_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "table" as const }
+        : ["pricing_column_ref", "sales_column_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "column" as const } : {}),
       isLink: isLink && !isAccountPath,
       isAccountPath,
       isComputed,

@@ -15,8 +15,8 @@ fn service(
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
     let service = LegalArchiveClient::new(client.channel.clone())
-        .max_decoding_message_size(40 * 1024 * 1024)
-        .max_encoding_message_size(40 * 1024 * 1024);
+        .max_decoding_message_size(110 * 1024 * 1024)
+        .max_encoding_message_size(110 * 1024 * 1024);
     Ok((service, client.auth_token.clone()))
 }
 
