@@ -232,6 +232,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
           <span>{formatLocalDateTime(document.received_at)}</span><span className="font-medium">{document.document_id}</span><span>{document.sender_participant_id}</span>
           {document.record_id != null && <span>#{document.record_id}</span>}
           {document.import_error && <span className="text-amber-600">{tr("einvoicing-import-error", { error: document.import_error })}</span>}
+          {document.problem_count > 0 && <span className="text-amber-600">{tr("einvoicing-import-problems", { count: document.problem_count })}</span>}
           {!document.settled && <span className="text-amber-600">{tr("einvoicing-unsettled")}</span>}
         </button>)}
         {olderBefore > 0 && <Button size="sm" variant="outline" className="justify-self-start" disabled={busy} onClick={() => run(loadOlderReceived)}>{tr("gui-load-more")}</Button>}

@@ -4859,6 +4859,7 @@ einvoicing-received-count = { $count } new documents received.
 einvoicing-receive-failed = { $id } stays waiting at the access point: { $error }
 einvoicing-no-received = Nothing received yet.
 einvoicing-import-error = Not imported: { $error }
+einvoicing-import-problems = Values not imported: { $count }; see the XML imports
 einvoicing-unsettled = Not finished; the next receive completes it
 einvoicing-sent = The invoice was accepted.
 einvoicing-sent-archived = The invoice was accepted and archived as record { $id }.

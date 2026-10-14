@@ -4567,6 +4567,7 @@ einvoicing-received-count = Új beérkezett dokumentumok: { $count }.
 einvoicing-receive-failed = { $id } a hozzáférési ponton várakozik: { $error }
 einvoicing-no-received = Még semmi nem érkezett.
 einvoicing-import-error = Nincs importálva: { $error }
+einvoicing-import-problems = Nem importált értékek: { $count }; lásd az XML-importokat
 einvoicing-unsettled = Nincs befejezve; a következő fogadás befejezi
 einvoicing-sent = A számlát elfogadták.
 einvoicing-sent-archived = A számlát elfogadták és { $id } bejegyzésként archiválták.
