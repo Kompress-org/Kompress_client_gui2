@@ -259,6 +259,7 @@ pub fn run() {
             commands::sales::sales_save_binding,
             commands::sales::sales_remove_binding,
             commands::bank_reconciliation::bank_workspace,
+            commands::bank_reconciliation::bank_save_configuration,
             commands::single_entry_accounting::single_entry_get_workspace,
             commands::single_entry_accounting::single_entry_open_period,
             commands::single_entry_accounting::single_entry_save_cash_account,

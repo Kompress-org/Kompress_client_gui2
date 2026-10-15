@@ -186,16 +186,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       {editor && <BankBindingEditor key={`${editor.id}:${editor.revision}`} profile={profile} initial={editor} tables={workspace?.tables ?? []} busy={busy}
         onCancel={() => { void confirmDiscardUnsavedChanges().then((ok) => { if (ok && alive.current) setEditor(null); }); }}
         onSave={(value) => void perform(async () => {
-          const saved = { id: value.id, written: false };
-          try { await saveBankBinding(profile, editor, value, saved); }
-          catch (error) {
-            if (!saved.written) throw error;
-            // Earlier rows are stored; continue editing from the stored binding.
-            const workspace = await api.bankWorkspace(profile);
-            if (!alive.current) return;
-            setWorkspace(workspace); setBindingId(saved.id); setEditor(workspace.bindings.find((binding) => binding.id === saved.id) ?? null);
-            throw error;
-          }
+          const saved = await saveBankBinding(profile, value);
           if (!alive.current) return;
           setEditor(null); setReview(null); setPreview(null); setDuplicates([]);
           const workspace = await api.bankWorkspace(profile);

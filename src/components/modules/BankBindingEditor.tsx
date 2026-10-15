@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { BANK_BINDINGS_TABLE, BANK_BINDING_SOURCES_TABLE, Bank, Flow, SourceKind, bankNames, bindingRecord, sourceRecord,
+import { BANK_BINDINGS_TABLE, Bank, Flow, SourceKind, bankNames,
   type BankBinding, type BankTable, type SourceBinding } from "@/lib/bankReconciliation";
 import { assessSearchHit } from "@/lib/forms/searchHit";
 import { Button } from "@/components/ui/button";
@@ -45,31 +45,9 @@ function AccountPicker({ profile, table, selected, onSelect }: { profile: string
   </div>;
 }
 
-/** Writes the edited binding as ordinary `bank_bindings` and `bank_binding_sources` records.
- * The writes are separate, so `progress` reports the binding id and whether any row was stored before a failure. */
-export async function saveBankBinding(profile: string, initial: BankBinding, draft: BankBinding, progress: { id: string; written: boolean }) {
-  const binding = bindingRecord(draft);
-  if (!draft.id) {
-    const created = await api.createRecord(profile, BANK_BINDINGS_TABLE, binding);
-    progress.id = String(created.inserted_id); progress.written = true;
-  } else if (JSON.stringify(binding) !== JSON.stringify(bindingRecord(initial))) {
-    const affected = await api.getRecordUpdateImpact(profile, BANK_BINDINGS_TABLE, draft.id);
-    await api.updateRecord(profile, BANK_BINDINGS_TABLE, draft.id, binding, Number(draft.revision), null, affected);
-    progress.written = true;
-  }
-  const kept = new Set(draft.sources.map((source) => source.id));
-  for (const source of initial.sources.filter((source) => !kept.has(source.id))) {
-    await api.deleteRecord(profile, BANK_BINDING_SOURCES_TABLE, source.id, Number(source.revision)); progress.written = true;
-  }
-  // Changed sources go before new ones so a source can move to another table and a new one can take its place.
-  for (const source of draft.sources.filter((source) => source.id)) {
-    const data = sourceRecord(progress.id, source), before = initial.sources.find((item) => item.id === source.id);
-    if (before && JSON.stringify(sourceRecord(progress.id, before)) === JSON.stringify(data)) continue;
-    await api.updateRecord(profile, BANK_BINDING_SOURCES_TABLE, source.id, data, Number(source.revision)); progress.written = true;
-  }
-  for (const source of draft.sources.filter((source) => !source.id)) {
-    await api.createRecord(profile, BANK_BINDING_SOURCES_TABLE, sourceRecord(progress.id, source)); progress.written = true;
-  }
+export async function saveBankBinding(profile: string, draft: BankBinding) {
+  const affected = draft.id ? await api.getRecordUpdateImpact(profile, BANK_BINDINGS_TABLE, draft.id) : [];
+  return api.bankSaveConfiguration(profile, draft, affected);
 }
 
 export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCancel }: {

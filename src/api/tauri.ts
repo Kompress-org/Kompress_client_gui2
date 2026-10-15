@@ -3,7 +3,7 @@ import { einvoicingApi } from "@/features/einvoicing/api";
 import { legalArchiveApi } from "@/features/legal_archive/api";
 import * as singleEntry from "@/lib/singleEntryAccounting";
 import { salesApi } from "@/features/sales/api";
-import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankMatch, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
+import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankMatch, parseBankBinding, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
 import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
 import type { InventoryWorkspace, InventoryPool, InventoryPoolRequest, InventoryRequest, InventoryPreview, InventoryApplied, InventoryPosition, InventoryTime, InventoryBinding, InventoryLocationRequest } from "@/lib/inventory";
 import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration } from "@/features/connection_management/context";
@@ -309,6 +309,8 @@ export const api = {
     invoke<unknown>("apply_posting_template", { profileName, templateId, ...request, operationId, operationCreatedAt }).then(parsePostingTemplateApplied),
   bankReviewAccount: (profileName: string, bindingId: string, mode: 1 | 2) => invoke<unknown>("bank_review_account", { payload: { profile_name: profileName, binding_id: bindingId, mode } }).then(parseAccountReview),
   bankResolveTransaction: (profileName: string, entryId: string, groups: ResolutionGroup[], reason: string, operationId: string) => invoke<unknown>("bank_resolve_transaction", { payload: { profile_name: profileName, entry_id: entryId, groups, reason, operation_id: operationId } }).then(parseTransactionResolution),
+  bankSaveConfiguration: (profileName: string, binding: BankBinding, expectedAffectedProfiles: string[]) =>
+    invoke<unknown>("bank_save_configuration", { payload: { profile_name: profileName, binding, expected_affected_profiles: expectedAffectedProfiles } }).then(parseBankBinding),
   bankWorkspace: (profileName: string) => invoke<unknown>("bank_workspace", { payload: { profile_name: profileName } }).then(parseBankWorkspace),
   bankPreviewImport: (profileName: string, bindingId: string, filename: string, contents: number[]) => invoke<unknown>("bank_preview_import", { payload: { profile_name: profileName, binding_id: bindingId, filename, contents, format: 1 } }).then(parseBankPreview),
   bankCommitImport: (profileName: string, token: string, duplicateDecisions: DuplicateDecision[]) => invoke<{ import_id: string; statement_ids: string[] }>("bank_commit_import", { payload: { profile_name: profileName, token, duplicate_decisions: duplicateDecisions } }),

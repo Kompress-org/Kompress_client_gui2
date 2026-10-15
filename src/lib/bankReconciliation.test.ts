@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
-import { minimumAmount, needsAttention, proposedResolution, type ReviewItem, candidateKey, selectedAllocations, parseBankSuggestions, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, bindingRecord, sourceRecord, emptyBinding, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
+import { minimumAmount, needsAttention, proposedResolution, type ReviewItem, candidateKey, selectedAllocations, parseBankSuggestions, parseBankBinding, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, bindingRecord, sourceRecord, emptyBinding, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
 import { configureDateOrder, formatTemporal } from "./temporal.ts";
 
 const record = { kind: SourceKind.Invoice, table_id: "9007199254740993", row_id: "9007199254740995", version: "2" };
@@ -130,4 +130,18 @@ test("a transaction needs review until every configured relationship is resolved
   assert.equal(needsAttention(item), false);
   item.groups[2].state = 4;
   assert.equal(needsAttention(item), true);
+});
+
+
+test("atomic bank save responses retain binding and source revisions as exact strings", () => {
+  const saved = { ...emptyBinding(), id: "9007199254740993", revision: "9007199254740995",
+    account_table_id: "1", account_row_id: "2", iban_column_id: "3", currency_column_id: "4",
+    ledger_start_date: "2026-10-14", sources: [{ id: "9007199254740997", revision: "9007199254740999",
+      kind: 2, table_id: "42", amount_column_id: "5", date_column_id: "6", reference_column_id: "",
+      counterparty_column_id: "", account_column_id: "", currency_column_id: "", credit_column_id: "", flow: 2 }] };
+  const binding = parseBankBinding(saved);
+  assert.equal(binding.revision, "9007199254740995");
+  assert.equal(binding.sources[0].revision, "9007199254740999");
+  assert.throws(() => parseBankBinding({ ...saved, revision: 9007199254740995 }));
+  assert.throws(() => parseBankBinding({ ...saved, sources: [{ ...saved.sources[0], revision: "" }] }));
 });

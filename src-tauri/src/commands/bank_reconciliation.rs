@@ -30,6 +30,30 @@ pub async fn bank_workspace(
 }
 
 #[tauri::command]
+pub async fn bank_save_configuration(
+    state: State<'_, AppState>,
+    payload: api::SaveConfigurationRequest,
+) -> Result<api::Binding, String> {
+    let client = state
+        .grpc
+        .lock()
+        .unwrap()
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| "not connected".to_string())?;
+    let mut service = BankReconciliationClient::new(client.channel.clone())
+        .max_decoding_message_size(16 * 1024 * 1024)
+        .max_encoding_message_size(9 * 1024 * 1024);
+    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
+        .map_err(command_error)?;
+    Ok(service
+        .save_configuration(request)
+        .await
+        .map_err(command_error)?
+        .into_inner())
+}
+
+#[tauri::command]
 pub async fn bank_preview_import(
     state: State<'_, AppState>,
     payload: api::PreviewImportRequest,
