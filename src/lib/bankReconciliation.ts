@@ -81,7 +81,7 @@ function parse<T>(value: unknown, validate: Validator): T {
   return value as T;
 }
 export const parseBankMatch = (value: unknown) => parse<BankMatch>(value, match);
-export const parseBankBinding = (value: unknown) => parse<BankBinding>(value, binding);
+export const parseBankSavedBinding = (value: unknown) => parse<{ binding_id: string }>(value, object({ binding_id: id })).binding_id;
 export const parseBankWorkspace = (value: unknown) => parse<BankWorkspace>(value, object({
   bindings: array(binding), statements: array(statement),
   tables: array(object({ id, name: text, columns: array(object({ id, name: text, field_type: text, currency: text, linked_table_id: optionalId })) })),

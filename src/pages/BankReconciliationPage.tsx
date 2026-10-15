@@ -186,13 +186,13 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       {editor && <BankBindingEditor key={`${editor.id}:${editor.revision}`} profile={profile} initial={editor} tables={workspace?.tables ?? []} busy={busy}
         onCancel={() => { void confirmDiscardUnsavedChanges().then((ok) => { if (ok && alive.current) setEditor(null); }); }}
         onSave={(value) => void perform(async () => {
-          const saved = await saveBankBinding(profile, value);
+          const savedId = await saveBankBinding(profile, value);
           if (!alive.current) return;
           setEditor(null); setReview(null); setPreview(null); setDuplicates([]);
           const workspace = await api.bankWorkspace(profile);
           if (!alive.current) return;
-          setWorkspace(workspace); setBindingId(saved.id); setSetup(false);
-          if (workspace.statements.some((statement) => statement.binding_id === saved.id) && canAnalyse) await analyse(saved.id, false);
+          setWorkspace(workspace); setBindingId(savedId); setSetup(false);
+          if (workspace.statements.some((statement) => statement.binding_id === savedId) && canAnalyse) await analyse(savedId, false);
         }, "bank-saving-setup")} />}
       <details><summary className="cursor-pointer text-sm">{tr("bank-support")}</summary><p className="my-2 text-sm">{tr("bank-support-help")}</p>
         <ul className="text-sm">{workspace?.support.map((support) => <li key={support.bank}>{bankNames[support.bank]} · camt.053 · {tr(support.state === 2 ? "bank-confirmed-support" : "bank-unverified")}</li>)}</ul></details>

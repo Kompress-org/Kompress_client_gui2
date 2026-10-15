@@ -33,7 +33,7 @@ pub async fn bank_workspace(
 pub async fn bank_save_configuration(
     state: State<'_, AppState>,
     payload: api::SaveConfigurationRequest,
-) -> Result<api::Binding, String> {
+) -> Result<api::SaveConfigurationResponse, String> {
     let client = state
         .grpc
         .lock()
