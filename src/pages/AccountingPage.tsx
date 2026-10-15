@@ -1,7 +1,8 @@
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
-import { formatTemporal, formatLocalDateTime } from "@/lib/temporal";
+import { formatTemporal, formatLocalDateTime, isCanonicalDate } from "@/lib/temporal";
+import { shiftCalendarDay } from "@/lib/temporalCalendar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -60,9 +61,7 @@ const emptyData: PeriodData = { trial: null, book: [], denominations: [], trialE
 const emptyApproval: ProfileApproval = { profile_name: "", approved: false, approved_at: "", approved_by_user_id: "" };
 
 function formatDateTime(value: string, locale: string): string {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : formatLocalDateTime(value);
+  return value ? formatLocalDateTime(value) : "—";
 }
 function amount(value: string, currency: string, _locale: string): string { return `${value || "0"}${currency ? ` ${currency}` : ""}`; }
 function accountingError(cause: unknown): string {
@@ -499,10 +498,7 @@ function NoPeriod({ canManage, onConfigure, t }: { canManage: boolean; onConfigu
   return <div className="space-y-3 rounded-lg border border-dashed p-6"><p className="font-medium">{t("accounting-get-started")}</p><p className={uiText.help}>{t("accounting-setup-help")}</p>{canManage ? <Button onClick={onConfigure}>{t("accounting-create-period")}</Button> : <p className="text-sm">{t("accounting-setup-permission")}</p>}</div>;
 }
 function nextDate(value: string): string {
-  const date = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return "";
-  date.setUTCDate(date.getUTCDate() + 1);
-  return date.toISOString().slice(0, 10);
+  return isCanonicalDate(value) ? shiftCalendarDay(value, 1) : "";
 }
 function confirmationCopy(action: ConfirmAction | null, profile: string, t: (key: string, args?: any) => string) {
   if (!action) return { title: "", description: "", button: "" };

@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { formatLocalDateTime } from "@/lib/temporal";
 import { Resolution, type Binding, type Conflict, type SyncResult, type Workspace } from "./api";
 
 export default function EshopPage() {
@@ -91,7 +92,7 @@ function EshopScope({ profile }: { profile: string }) {
         <p className="text-sm text-muted-foreground">{tr("eshop-offline-help")}</p>
         {(workspace.pending > 0 || workspace.next_retry_at) && <FeedbackAlert tone="warning">
           {tr("eshop-pending", { count: workspace.pending })}
-          {workspace.next_retry_at && ` ${tr("eshop-next-retry", { time: new Date(workspace.next_retry_at).toLocaleTimeString() })}`}
+          {workspace.next_retry_at && ` ${tr("eshop-next-retry", { time: formatLocalDateTime(workspace.next_retry_at) })}`}
         </FeedbackAlert>}
         {workspace.rejections.length > 0 && <div className="space-y-2"><h2 className="text-lg font-medium">{tr("eshop-rejected")}</h2>
           {workspace.rejections.map(rejection => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { currencyConversionOptions, defaultRateSelection, exchangeRateSelection, parseRateDateRule, parseRateSource, RateDateRule, RateSource, validConversionDate } from "./currencyConversion.ts";
+import { currencyConversionOptions, defaultRateSelection, exchangeRateSelection, parseRateDateRule, parseRateSource, RateDateRule, RateSource } from "./currencyConversion.ts";
 
 test("ordinary saves omit explicit options so the server chooses its policy", () => {
   assert.equal(currencyConversionOptions(defaultRateSelection()), null);
@@ -31,9 +31,6 @@ test("rejects unspecified or unknown protocol choices", () => {
 });
 
 test("validates real publication dates, audit reasons, and positive manual quotes", () => {
-  assert.equal(validConversionDate("2024-02-29"), true);
-  assert.equal(validConversionDate("2026-02-29"), false);
-  assert.equal(validConversionDate("2026-09-07T12:00:00Z"), false);
   const manual = { ...defaultRateSelection(), mode: "explicit" as const, source: RateSource.Manual,
     dateRule: RateDateRule.SpecificDate, specificDate: "2026-09-07", manualRate: "1.20", reason: "Audited quote" };
   for (const badRate of ["0", "0.000", "-1", "NaN", "Infinity", "1e3", "1,20"]) {

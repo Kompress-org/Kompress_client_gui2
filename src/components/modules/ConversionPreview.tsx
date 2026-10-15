@@ -1,8 +1,8 @@
-import { formatTemporal } from "@/lib/temporal";
+import { formatTemporal, isCanonicalDate } from "@/lib/temporal";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
-import { defaultRateSelection, exchangeRateSelection, validConversionDate, type ConversionPreviewResult } from "@/lib/currencyConversion";
+import { defaultRateSelection, exchangeRateSelection, type ConversionPreviewResult } from "@/lib/currencyConversion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,7 @@ function ProfileConversionPreview({ profile }: { profile: string }) {
     setError("");
     setBusy(true);
     try {
-      if (!/^-?\d+(?:\.\d+)?$/.test(amount.trim()) || !/^[A-Z]{3}$/.test(currency) || !validConversionDate(basisDate)) {
+      if (!/^-?\d+(?:\.\d+)?$/.test(amount.trim()) || !/^[A-Z]{3}$/.test(currency) || !isCanonicalDate(basisDate)) {
         throw new Error("conversion-preview-input-required");
       }
       const response = await api.previewConversion({

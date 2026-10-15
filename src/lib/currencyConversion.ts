@@ -1,3 +1,5 @@
+import { isCanonicalDate } from "./temporalCalendar.ts";
+
 export const RateDateRule = { PreviousPublication: 1, OnOrBefore: 2, SpecificDate: 3 } as const;
 export type RateDateRule = typeof RateDateRule[keyof typeof RateDateRule];
 export const RateSource = { Official: 1, SavedCustom: 2, Manual: 3 } as const;
@@ -61,12 +63,6 @@ export function parseRateSource(value: unknown): RateSource {
   throw new Error("conversion-invalid-source");
 }
 
-export function validConversionDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
 export function exchangeRateSelection(draft: RateSelectionDraft): ExchangeRateSelection | null {
   if (draft.mode === "automatic") return null;
   if (draft.mode !== "explicit") throw new Error("conversion-invalid-mode");
@@ -74,7 +70,7 @@ export function exchangeRateSelection(draft: RateSelectionDraft): ExchangeRateSe
   const source = parseRateSource(draft.source);
   const reason = draft.reason.trim();
   if (Array.from(reason).length > 1000) throw new Error("conversion-reason-too-long");
-  if (date_rule === RateDateRule.SpecificDate && !validConversionDate(draft.specificDate)) throw new Error("conversion-date-required");
+  if (date_rule === RateDateRule.SpecificDate && !isCanonicalDate(draft.specificDate)) throw new Error("conversion-date-required");
   if ((date_rule === RateDateRule.SpecificDate || source === RateSource.Manual) && !reason) throw new Error("conversion-reason-required");
   if (source === RateSource.Manual && date_rule !== RateDateRule.SpecificDate) throw new Error("conversion-manual-date-required");
   const manualRate = draft.manualRate.trim();

@@ -64,8 +64,8 @@ export function DevicesPanel() {
         <TableHeader><TableRow><TableHead>{uiMessage("ui-message-6ba0bdeccb42")}</TableHead><TableHead>{uiMessage("ui-message-06475633ed3e")}</TableHead><TableHead>{uiMessage("ui-message-f6725f3af08a")}</TableHead><TableHead>{uiMessage("bank-status")}</TableHead><TableHead><span className="sr-only">{uiMessage("reports-action-kind")}</span></TableHead></TableRow></TableHeader>
         <TableBody>{sessions.map((session) => <TableRow key={session.id}>
           <TableCell>{session.current ? uiMessage("security-device-current", { name: session.device_label }) : session.device_label}</TableCell>
-          <TableCell>{formatLocalDateTime(session.last_activity_at_unix_seconds * 1000)}</TableCell>
-          <TableCell>{formatLocalDateTime(session.expires_at_unix_seconds * 1000)}</TableCell>
+          <TableCell>{formatLocalDateTime(session.last_activity_at)}</TableCell>
+          <TableCell>{formatLocalDateTime(session.expires_at)}</TableCell>
           <TableCell>{{ signed_out: uiMessage("ui-message-80c6e7caffee"), expired: uiMessage("security-expired"), active: uiMessage("server-active") }[deviceSessionStatus(session)]}</TableCell>
           <TableCell><Button variant="outline" disabled={busy || deviceSessionStatus(session) !== "active"} onClick={() => { setError(""); setConfirmation({ kind: "device", session }); }}>{uiMessage("nav-sign-out")}</Button></TableCell>
         </TableRow>)}</TableBody>

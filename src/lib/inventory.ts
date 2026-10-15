@@ -57,6 +57,35 @@ export type InventoryBinding = {
   base_unit: string; input_unit: string; unit_numerator: string; unit_denominator: string; enabled: boolean;
   provisional_column_id: string; estimate_reason_column_id: string; estimate_date_column_id: string; accounting_date_column_id: string;
 };
+export const INVENTORY_BINDINGS = "inventory_bindings";
+const effectValues: Record<InventoryDocumentEffect, string> = {
+  [InventoryDocumentEffect.Receipt]: "receipt", [InventoryDocumentEffect.Delivery]: "delivery", [InventoryDocumentEffect.Scrap]: "scrap",
+  [InventoryDocumentEffect.CustomerReturn]: "customer_return", [InventoryDocumentEffect.SupplierReturn]: "supplier_return",
+  [InventoryDocumentEffect.Transfer]: "transfer", [InventoryDocumentEffect.Dispatch]: "dispatch", [InventoryDocumentEffect.Arrival]: "arrival",
+  [InventoryDocumentEffect.StockCount]: "stock_count", [InventoryDocumentEffect.AcquisitionInvoice]: "acquisition_invoice",
+  [InventoryDocumentEffect.SalesInvoice]: "sales_invoice", [InventoryDocumentEffect.SalesCredit]: "sales_credit",
+  [InventoryDocumentEffect.NoInventoryEffect]: "no_inventory_effect", [InventoryDocumentEffect.Opening]: "opening",
+};
+const triggerValues: Record<InventoryDocumentTrigger, string> = {
+  [InventoryDocumentTrigger.PostingFlag]: "boolean_transition", [InventoryDocumentTrigger.RowWrite]: "row_write", [InventoryDocumentTrigger.QuantityContribution]: "quantity_contribution",
+};
+const costBasisValues: Record<InventoryCostBasis, string> = { [InventoryCostBasis.LineTotal]: "line_total", [InventoryCostBasis.UnitCost]: "unit_cost" };
+const ownershipValues: Record<InventoryOwnership, string> = { [InventoryOwnership.Profile]: "profile_owned", [InventoryOwnership.Flag]: "require_owned_flag" };
+/** The `inventory_bindings` record for a workflow; empty mappings save as cleared columns. */
+export function inventoryBindingRecord(binding: InventoryBinding): Record<string, string> {
+  return {
+    name: binding.name, source_table_id: binding.source_table_id, header_table_id: binding.header_table_id, header_link_column_id: binding.header_link_column_id,
+    item_column_id: binding.item_column_id, quantity_column_id: binding.quantity_column_id, date_column_id: binding.date_column_id,
+    location_column_id: binding.location_column_id, destination_column_id: binding.destination_column_id, amount_column_id: binding.amount_column_id,
+    original_column_id: binding.original_column_id, posting_column_id: binding.posting_column_id, ownership_column_id: binding.ownership_column_id,
+    provisional_column_id: binding.provisional_column_id, estimate_reason_column_id: binding.estimate_reason_column_id,
+    estimate_date_column_id: binding.estimate_date_column_id, accounting_date_column_id: binding.accounting_date_column_id,
+    effect: effectValues[binding.effect], posting_trigger: triggerValues[binding.trigger],
+    amount_semantics: costBasisValues[binding.cost_basis], ownership: ownershipValues[binding.ownership],
+    base_unit: binding.base_unit, input_unit: binding.input_unit, unit_numerator: binding.unit_numerator, unit_denominator: binding.unit_denominator,
+    enabled: binding.enabled ? "true" : "false",
+  };
+}
 export type InventoryAmounts = { acquisition: string; carrying: string; currency: string; provisional: boolean };
 export type InventorySourceRecord = { table: InventoryTable; row_id: string; accepted_revision: string };
 export type InventoryMovementEvidence = {

@@ -1,4 +1,5 @@
-import { formatTemporal } from "./temporal.ts";
+import { formatTemporal, isCanonicalDate } from "./temporal.ts";
+import { shiftCalendarDay, shiftCalendarMonth } from "./temporalCalendar.ts";
 import { PERIOD_YEAR, PERIOD_MONTH, PERIOD_PARTIAL, type AccountingPeriod } from "./accounting.ts";
 import { normalizeRecordId } from "./forms/openExactRecord.ts";
 
@@ -104,36 +105,22 @@ export function profilePeriod(periods: readonly AccountingPeriod[]): ProfilePeri
 export type PostingDateIssue = "required" | "invalid" | "outside" | null;
 export function postingDateIssue(value: string, period: AccountingPeriod): PostingDateIssue {
   if (!value.trim()) return "required";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "invalid";
-  const parsed = new Date(`${value}T00:00:00Z`);
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) return "invalid";
+  if (!isCanonicalDate(value)) return "invalid";
   return value < period.period_start || value > period.period_end ? "outside" : null;
 }
 
 /** Mirrors the server's whole-month spans without using today's date. */
 export function accountingPeriodEnd(type: number, start: string, explicitEnd = ""): string | null {
-  const validDate = (value: string) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-    const date = new Date(`${value}T00:00:00Z`);
-    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-  };
-  if (!validDate(start)) return null;
-  if (type === PERIOD_PARTIAL) return validDate(explicitEnd) && explicitEnd >= start ? explicitEnd : null;
+  if (!isCanonicalDate(start)) return null;
+  if (type === PERIOD_PARTIAL) return isCanonicalDate(explicitEnd) && explicitEnd >= start ? explicitEnd : null;
   if ((type !== PERIOD_YEAR && type !== PERIOD_MONTH) || !start.endsWith("-01")) return null;
-  const date = new Date(`${start}T00:00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() + (type === PERIOD_YEAR ? 12 : 1), 0);
-  const end = date.toISOString().slice(0, 10);
-  return validDate(end) ? end : null;
+  // The next period's first day is past year 9999 for a period ending in it.
+  const next = shiftCalendarMonth(start, type === PERIOD_YEAR ? 12 : 1);
+  return isCanonicalDate(next) ? shiftCalendarDay(next, -1) : null;
 }
 
 export function accountingRangeLabel(start: string, end: string, locale: string): string {
-  const format = (value: string) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-    const date = new Date(`${value}T00:00:00Z`);
-    return Number.isFinite(date.getTime())
-      ? formatTemporal(value)
-      : value;
-  };
+  const format = (value: string) => isCanonicalDate(value) ? formatTemporal(value) : value;
   return `${format(start)} – ${format(end)}`;
 }
 

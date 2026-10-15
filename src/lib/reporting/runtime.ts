@@ -1,4 +1,5 @@
-import { formatTemporal } from "../temporal.ts";
+import { formatTemporal, isCanonicalDate } from "../temporal.ts";
+import { calendarToday, calendarYearStart, shiftCalendarMonth } from "../temporalCalendar.ts";
 import { DataType, DefaultKind, cellText, type ActionBinding, type Cell, type DashboardDefinition, type Parameter, type ParameterBinding, type ParameterChoice, type QueryResult, type Scalar } from "./contracts.ts";
 
 export function scalarText(scalar: Scalar): string {
@@ -20,7 +21,7 @@ export function inputScalar(type: DataType, text: string): Scalar {
       if (!/^-?\d+(?:\.\d+)?$/.test(text) || text.length > 128) throw new Error("Enter a decimal using a dot as the separator");
       return { value: { Decimal: text } };
     case DataType.Date:
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || !Number.isFinite(Date.parse(text)) || new Date(text).toISOString().slice(0, 10) !== text) throw new Error("Enter a valid date");
+      if (!isCanonicalDate(text)) throw new Error("Enter a valid date");
       return { value: { Date: text } };
     case DataType.Timestamp:
       if (!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(text) || !Number.isFinite(Date.parse(text))) throw new Error("Enter a timestamp including its time zone");
@@ -40,12 +41,10 @@ export function cellScalar(cell: Cell, type: DataType): Scalar {
 
 export function defaultValues(parameter: Parameter, timezone: string, now = new Date()): Scalar[] {
   if (parameter.default_kind === DefaultKind.Literal) return parameter.default_values;
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone || "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
-  const part = (name: string) => parts.find((part) => part.type === name)?.value ?? "";
-  const year = part("year");
-  const month = parameter.default_kind === DefaultKind.YearStart ? "01" : part("month");
-  const day = parameter.default_kind === DefaultKind.Today ? part("day") : "01";
-  return [inputScalar(DataType.Date, `${year}-${month}-${day}`)];
+  const today = calendarToday(timezone || "UTC", now);
+  const value = parameter.default_kind === DefaultKind.Today ? today
+    : parameter.default_kind === DefaultKind.YearStart ? calendarYearStart(today) : shiftCalendarMonth(today, 0);
+  return [inputScalar(DataType.Date, value)];
 }
 
 export function lookupChoices(parameter: Parameter, result: QueryResult): ParameterChoice[] {

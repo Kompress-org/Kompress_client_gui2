@@ -152,8 +152,30 @@ pub(super) async fn prepare_record(
     client: &mut crate::grpc::GrpcClient,
     profile_name: String,
     table_name: String,
-    mut data: serde_json::Value,
+    data: serde_json::Value,
 ) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
+    prepare_record_data(client, profile_name, table_name, data).await.map(|(row, _)| row)
+}
+
+pub(super) async fn prepare_record_for_write(
+    client: &mut crate::grpc::GrpcClient,
+    profile_name: String,
+    table_name: String,
+    data: serde_json::Value,
+    row_id: Option<i64>,
+) -> Result<common::proto::komp_ac::tables_data::PostTableDataRequest, String> {
+    let (mut row, schema) = prepare_record_data(client, profile_name, table_name, data).await?;
+    komp_app::scripts::populate_script_values(client, &mut row, row_id, &schema)
+        .await.map_err(crate::commands::command_error)?;
+    Ok(row)
+}
+
+async fn prepare_record_data(
+    client: &mut crate::grpc::GrpcClient,
+    profile_name: String,
+    table_name: String,
+    mut data: serde_json::Value,
+) -> Result<(common::proto::komp_ac::tables_data::PostTableDataRequest, common::proto::komp_ac::table_structure::TableStructureResponse), String> {
     let schema = client
         .get_table_structure(profile_name.clone(), table_name.clone())
         .await
@@ -165,11 +187,11 @@ pub(super) async fn prepare_record(
     for (name, (id, version)) in selections {
         map.insert(name, komp_app::value::accepted_link_value(id, version)?);
     }
-    Ok(common::proto::komp_ac::tables_data::PostTableDataRequest {
+    Ok((common::proto::komp_ac::tables_data::PostTableDataRequest {
         profile_name,
         table_name,
         data: map,
-    })
+    }, schema))
 }
 
 #[tauri::command]
@@ -439,7 +461,7 @@ pub async fn create_record(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let row = prepare_record(&mut client, profile_name, table_name, data).await?;
+    let row = prepare_record_for_write(&mut client, profile_name, table_name, data, None).await?;
     let operation = crate::grpc::PostOperation::new();
     let resp = if let Some(choices) = pricing_choices {
         let mut pricing = common::proto::komp_ac::pricing::pricing_client::PricingClient::new(
@@ -524,7 +546,7 @@ pub async fn update_record(
     let mut client =
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
-    let row = prepare_record(&mut client, profile_name.clone(), table_name.clone(), data).await?;
+    let row = prepare_record_for_write(&mut client, profile_name.clone(), table_name.clone(), data, Some(id)).await?;
     let map = row.data;
     let row = common::proto::komp_ac::tables_data::PutTableDataRequest {
         profile_name,

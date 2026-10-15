@@ -47,6 +47,8 @@ import {
   isFilterLockedField,
 } from "@/lib/forms/state";
 import { type FormTableScript, formScriptsFromResponse, clearDependentScriptFields } from "@/lib/forms/scripts";
+import { useComputedScripts } from "@/lib/forms/useComputedScripts";
+import { SCRIPT_RECOMPUTE_DELAY } from "@/lib/forms/computedScripts";
 import { carrySourceValues, type CarryTransfers } from "@/lib/forms/carryMappings";
 import { rememberCarryForm } from "@/lib/forms/carryForm";
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
@@ -276,6 +278,11 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   const mutationGuard = recordMutationGuard({ viewingArchived });
   const archiveBlockedReason = archiveGuard({ viewingArchived, dirty });
   const recordAccess = tableCapabilities(auth.permissions, profile, table);
+  const { error: computedScriptError, flush: flushComputedScripts } = useComputedScripts(
+    form, tableScripts, JSON.stringify([auth.serverId, auth.userId, buffer.key, loadGenerationRef.current]),
+    !!form && isActive && viewMode === "form" && !busy && !viewingArchived,
+    fieldEditing === null ? 0 : SCRIPT_RECOMPUTE_DELAY, setForm,
+  );
 
   const handleSaveStateChange = useCallback((saving: boolean, saveError: string) => {
     ws.updateRecordBuffer(buffer.key, { saving, saveError });
@@ -826,6 +833,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     if (!editing || viewingArchived || !current || !field || field.def.isComputed || field.filterLocked
       || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     if (fieldEditing === field.index) return;
+    flushComputedScripts();
     fieldEditBaselineRef.current = {
       index: field.index,
       companyQueries: { ...current.companyQueries },
@@ -838,6 +846,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   }
 
   function finishFieldEdit() {
+    flushComputedScripts();
     fieldEditBaselineRef.current = null;
     setFieldEditing(null);
   }
@@ -1214,7 +1223,8 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     const validationError = validateFormBeforeSave(
       form.fields.map((f) => ({ dataKey: f.dataKey, dataType: f.dataType })),
       form.values,
-      fieldValidationsRef.current.map((validation, index) => form.fields[index]?.linkedValue ? null : validation),
+      fieldValidationsRef.current.map((validation, index) => form.fields[index]?.linkedValue
+        || tableScriptsRef.current.some((script) => script.clientEvaluable && script.targetColumn === form.fields[index]?.dataKey) ? null : validation),
     );
     if (validationError) {
       // Focus the failing field like the TUI does
@@ -1263,7 +1273,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
       form.fields.forEach((f, idx) => {
         if (f.dataKey.startsWith("__link_display_") || f.dataKey.startsWith("__child_")) return;
         if (form.quantityLedgerFields.has(idx) || form.serverOwnedFields.has(idx)) return;
-        // Computed Steel targets are not sent — server derives them
+        // The shared Rust runtime adds computed Steel targets before submission
         if (tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
         data[f.dataKey] = form.values[idx] ?? "";
       });
@@ -2113,8 +2123,8 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         </div>
       )}
 
-      {error && (
-        <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error}</ErrorAlert>
+      {(error || computedScriptError) && (
+        <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error || computedScriptError}</ErrorAlert>
       )}
 
       {conflictReady && !viewingArchived && (

@@ -1,4 +1,5 @@
 import { translate as tr } from "@/i18n";
+import { calendarToday } from "../temporalCalendar.ts";
 // Port of `client/src/pages/forms/behaviour.rs` + `client/src/config/form_navigation.rs`
 // Keeps the same semantics so a new-row carries exactly what the TUI does.
 
@@ -192,23 +193,11 @@ export function isCarryWritable(args: {
 
 /** Today in the user's timezone — caller should supply user timezone if available; falls back to local. */
 export function todayDateString(timezone?: string): string {
-  // Use Intl to get today's date in the requested timezone without extra deps.
-  // Format: YYYY-MM-DD which is what `civil::Date::to_string` produces.
   try {
-    const now = new Date();
-    const fmt = new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone || undefined,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
-    const parts = fmt.formatToParts(now);
-    const part = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-    return `${part("year")}-${part("month")}-${part("day")}`; // en-CA → YYYY-MM-DD
+    return calendarToday(timezone);
   } catch {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return tr("ui-value1-value2-value3-2", { value1: d.getFullYear(), value2: pad(d.getMonth() + 1), value3: pad(d.getDate()) });
+    // An unknown time zone falls back to the device's.
+    return calendarToday();
   }
 }
 

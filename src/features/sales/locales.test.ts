@@ -14,7 +14,7 @@ test("Sales workflow translations parse and cover each state and action", () => 
     for (const state of ["draft", "sent", "accepted", "confirmed", "cancelled"]) {
       assert.ok(bundle.hasMessage(`sales-state-${state}`)); assert.ok(bundle.hasMessage(`sales-action-${state}`));
     }
-    for (const key of ["customer-missing", "customer-required", "total-missing", "total-calculation-warning", "complete-setup", "complete-setup-help", "contact-admin"]) {
+    for (const key of ["customer-missing", "customer-required", "total-missing", "total-calculation-warning", "open-workflows", "open-line-links", "contact-admin"]) {
       assert.ok(bundle.hasMessage(`sales-${key}`));
     }
   }

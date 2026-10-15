@@ -5,7 +5,7 @@ import * as singleEntry from "@/lib/singleEntryAccounting";
 import { salesApi } from "@/features/sales/api";
 import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankMatch, parseBankBinding, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
 import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
-import type { InventoryWorkspace, InventoryPool, InventoryPoolRequest, InventoryRequest, InventoryPreview, InventoryApplied, InventoryPosition, InventoryTime, InventoryBinding, InventoryLocationRequest } from "@/lib/inventory";
+import type { InventoryWorkspace, InventoryPool, InventoryPoolRequest, InventoryRequest, InventoryPreview, InventoryApplied, InventoryPosition, InventoryTime, InventoryLocationRequest } from "@/lib/inventory";
 import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration } from "@/features/connection_management/context";
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type * as Reports from "@/lib/reporting/contracts";
@@ -129,15 +129,15 @@ export type InternalError = {
   username: string;
   grpc_method: string;
   detail: string;
-  occurred_at_unix_milliseconds: number;
+  occurred_at: string;
 };
 export type ListInternalErrorsRequest = {
   reference_id: string;
   user_id: string;
   username: string;
   grpc_method: string;
-  occurred_from_unix_seconds: number;
-  occurred_to_unix_seconds: number;
+  occurred_from: string | null;
+  occurred_to: string | null;
   sort: number;
   descending: boolean;
   limit: number;
@@ -258,6 +258,10 @@ export const api = {
     invoke<Array<{ count?: string; error?: string }>>("count_child_records", { profileName, rows }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   getRecordAtPosition: (profileName: string, tableName: string, position: number) => invoke<any>("get_record_at_position", { profileName, tableName, position }),
+  prepareRecordScriptPreview: (profileName: string, tableName: string, rowId: string | null, rowData: Record<string, string>) =>
+    invoke<string>("prepare_record_script_preview", { profileName, tableName, rowId, rowData }),
+  calculateRecordScriptPreview: (snapshot: string, rowData: Record<string, string>) =>
+    invoke<Record<string, string>>("calculate_record_script_preview", { snapshot, rowData }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>, conversionOptions: CurrencyConversionOptions | null = null, pricingChoices: PricingChoice[] | null = null) => invoke<any>("create_record", { profileName, tableName, data, conversionOptions, pricingChoices }),
   updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) =>
     invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles, pricingChoices }),
@@ -265,7 +269,6 @@ export const api = {
     invoke<unknown>("get_pricing_setup", { profileName, saleTableName }).then(parsePricingSetup),
   inventoryWorkspace: (profileName: string) => invoke<InventoryWorkspace>("inventory_workspace", { payload: { profile_name: profileName } }),
   inventoryRefresh: (profileName: string) => invoke<InventoryWorkspace>("inventory_refresh", { payload: { profile_name: profileName } }),
-  inventorySaveBinding: (profileName: string, binding: InventoryBinding, requestKey: string) => invoke<InventoryBinding>("inventory_save_binding", { payload: { profile_name: profileName, binding, request_key: requestKey } }),
   inventoryCreatePool: (payload: InventoryPoolRequest) => invoke<InventoryPool>("inventory_create_pool", { payload }),
   inventoryAdoptLocation: (payload: InventoryLocationRequest) => invoke<InventoryPool>("inventory_adopt_location", { payload }),
   inventoryPreview: (payload: InventoryRequest) => invoke<InventoryPreview>("inventory_preview", { payload }),
