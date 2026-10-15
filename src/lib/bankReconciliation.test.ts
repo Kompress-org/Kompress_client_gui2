@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
-import { minimumAmount, needsAttention, proposedResolution, type ReviewItem, candidateKey, selectedAllocations, parseBankSuggestions, parseBankBinding, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, bindingRecord, sourceRecord, emptyBinding, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
+import { minimumAmount, needsAttention, proposedResolution, type ReviewItem, candidateKey, selectedAllocations, parseBankSuggestions, parseBankBinding, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, emptyBinding, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
 import { configureDateOrder, formatTemporal } from "./temporal.ts";
 
 const record = { kind: SourceKind.Invoice, table_id: "9007199254740993", row_id: "9007199254740995", version: "2" };
@@ -25,16 +25,6 @@ test("invalid choices never cross the bank allocation boundary", () => {
   assert.deepEqual(selectedAllocations([candidate], { "stale:record": "12" }), []);
   assert.throws(() => parseBankSuggestions({ ambiguous: false, candidates: [{ ...candidate, record: { ...record, kind: 99 } }] }));
   assert.throws(() => parseBankSuggestions({ ambiguous: "false", candidates: [candidate] }));
-});
-
-test("binding edits become typed bank configuration records", () => {
-  const source = { id: "", revision: "", kind: SourceKind.Invoice, table_id: "4", amount_column_id: "5", date_column_id: "6", reference_column_id: "",
-    counterparty_column_id: "", account_column_id: "", currency_column_id: "", credit_column_id: "", flow: 4 as const };
-  assert.deepEqual(sourceRecord("9", source), { binding_id: "9", kind: "invoice", table_id: "4", amount_column_id: "5", credit_column_id: "", date_column_id: "6",
-    reference_column_id: "", counterparty_column_id: "", account_column_id: "", currency_column_id: "", flow: "debit_credit" });
-  const binding = bindingRecord({ ...emptyBinding(), bank: 3, name: "Main", sources: [{ ...source, id: "7", revision: "2" }], iban: "SK00", currency: "EUR" });
-  assert.equal(binding.bank, "tatra");
-  assert.deepEqual(Object.keys(binding).filter((key) => ["id", "revision", "sources", "iban", "currency"].includes(key)), []);
 });
 
 test("unverified bank support remains explicit and rejects unknown protocol states", () => {

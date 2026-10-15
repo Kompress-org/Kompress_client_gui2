@@ -102,21 +102,6 @@ export function emptyBinding(): BankBinding {
 }
 export const BANK_BINDINGS_TABLE = "bank_bindings";
 export const BANK_BINDING_SOURCES_TABLE = "bank_binding_sources";
-const bankCodes: Record<number, string> = { 1: "vub", 2: "slsp", 3: "tatra", 4: "csob", 5: "unicredit", 6: "fio", 7: "prima", 8: "other" };
-const kindCodes: Record<number, string> = { 1: "payment", 2: "invoice", 3: "ledger" };
-const flowCodes: Record<number, string> = { 1: "signed", 2: "incoming", 3: "outgoing", 4: "debit_credit" };
-/** Record data for the `bank_bindings` row; the server reads IBAN and currency from the account record. */
-export function bindingRecord(binding: BankBinding): Record<string, string> {
-  return { name: binding.name, bank: bankCodes[binding.bank] ?? "", account_table_id: binding.account_table_id, account_row_id: binding.account_row_id,
-    iban_column_id: binding.iban_column_id, currency_column_id: binding.currency_column_id, account_link_column_id: binding.account_link_column_id,
-    ledger_start_date: binding.ledger_start_date, ledger_opening_balance: binding.ledger_opening_balance };
-}
-export function sourceRecord(bindingId: string, source: SourceBinding): Record<string, string> {
-  return { binding_id: bindingId, kind: kindCodes[source.kind] ?? "", table_id: source.table_id, amount_column_id: source.amount_column_id,
-    credit_column_id: source.credit_column_id, date_column_id: source.date_column_id, reference_column_id: source.reference_column_id,
-    counterparty_column_id: source.counterparty_column_id, account_column_id: source.account_column_id, currency_column_id: source.currency_column_id,
-    flow: flowCodes[source.flow] ?? "" };
-}
 export function entryState(entry: BankEntry, kind: SourceKind): number {
   return kind === SourceKind.Payment ? entry.payment_state : kind === SourceKind.Invoice ? entry.invoice_state : entry.ledger_state;
 }
