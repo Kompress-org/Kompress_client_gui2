@@ -1,6 +1,6 @@
 // Port of `client/src/pages/forms/scripts.rs` data shapes + dependency helpers.
-// Steel execution itself stays server-side; the browser needs only the metadata
-// to mark computed fields, clear dependents on edit, and surface script info.
+// The Tauri save path evaluates Steel through the shared Rust runtime.
+// The browser uses metadata to mark computed fields and clear dependents on edit.
 
 import type { FormStateShape } from "./state";
 import {
@@ -92,7 +92,7 @@ function scriptDependsOnField(script: FormTableScript, currentTable: string, cha
 
 // Mirrors `clear_dependent_script_fields` — transitively clears computed targets
 // when a dependency changes, without marking them dirty.
-export function clearDependentScriptFields(state: FormStateShape, changedFieldIndex: number, scripts: FormTableScript[]): void {
+export function clearDependentScriptFields(state: Pick<FormStateShape, "fields" | "values" | "tableName">, changedFieldIndex: number, scripts: FormTableScript[]): void {
   if (scripts.length === 0) return;
   const changedField = state.fields[changedFieldIndex];
   if (!changedField) return;

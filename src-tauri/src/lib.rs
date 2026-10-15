@@ -115,6 +115,8 @@ pub fn run() {
             commands::record::resolve_record_navigation_number,
             commands::record::get_adjacent_record,
             commands::record::get_record_count,
+            commands::record_scripts::prepare_record_script_preview,
+            commands::record_scripts::calculate_record_script_preview,
             commands::record::create_record,
             commands::record::update_record,
             commands::record::get_record_update_impact,

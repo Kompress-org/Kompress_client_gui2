@@ -25,6 +25,7 @@ pub mod print;
 pub mod profile;
 pub mod rates;
 pub mod record;
+pub mod record_scripts;
 pub mod reporting;
 pub mod scheme_lsp;
 pub mod search;

@@ -1,0 +1,50 @@
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { api } from "../../api/tauri";
+import { translateError } from "../../i18n";
+import { recomputeUnsavedChanges, type FormStateShape } from "./state";
+import type { FormTableScript } from "./scripts";
+import { applyScriptPreview, ComputedScriptRunner, scriptPreviewInput, type ScriptPreviewBridge } from "./computedScripts";
+
+export const recordScriptPreviewBridge: ScriptPreviewBridge = {
+  prepare: (input) => api.prepareRecordScriptPreview(input.profileName, input.tableName, input.rowId, input.rowData),
+  calculate: (snapshot, rowData) => api.calculateRecordScriptPreview(snapshot, rowData),
+};
+
+export function useComputedScripts(
+  form: FormStateShape | null,
+  scripts: readonly FormTableScript[],
+  scope: string,
+  enabled: boolean,
+  delay: number,
+  setForm: Dispatch<SetStateAction<FormStateShape | null>>,
+): { error: string; flush: () => void } {
+  const runner = useRef<ComputedScriptRunner | null>(null);
+  if (!runner.current) runner.current = new ComputedScriptRunner(recordScriptPreviewBridge);
+  const [error, setError] = useState("");
+  const input = form ? scriptPreviewInput(form, scripts, scope) : null;
+  const key = input?.key;
+  const hydrationKey = input?.hydrationKey;
+  const latestKey = useRef<string | undefined>(undefined);
+  latestKey.current = enabled ? key : undefined;
+
+  useEffect(() => {
+    setError("");
+    const current = runner.current!;
+    if (enabled && input) {
+      current.schedule(input, (updates) => {
+        if (latestKey.current !== input.key) return;
+        setForm((previous) => {
+          if (!previous) return previous;
+          const next = applyScriptPreview(previous, scripts, scope, input, updates);
+          if (next !== previous) recomputeUnsavedChanges(next);
+          return next;
+        });
+      }, (cause) => { if (latestKey.current === input.key) setError(translateError(cause)); }, delay);
+    }
+    return () => current.cancel();
+    // Computed outputs do not change these keys and must not schedule another run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, hydrationKey, scope, enabled, delay, setForm]);
+
+  return { error, flush: () => runner.current?.flush() };
+}

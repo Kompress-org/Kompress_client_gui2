@@ -29,7 +29,9 @@ import { allowedFieldValues } from "@/lib/forms/fieldChoices";
 import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
 import { usePricingCatalog } from "@/hooks/usePricingCatalog";
 import { RefreshButton } from "@/components/layout/RefreshButton";
-import { formScriptsFromResponse } from "@/lib/forms/scripts";
+import { clearDependentScriptFields, formScriptsFromResponse, type FormTableScript } from "@/lib/forms/scripts";
+import { ComputedScriptRunner, scriptPreviewInput } from "@/lib/forms/computedScripts";
+import { recordScriptPreviewBridge } from "@/lib/forms/useComputedScripts";
 import { diagnosticsFor, semanticKindFor } from "@/lib/forms/semantics";
 import type { FieldDefinition } from "@/lib/forms/state";
 import {
@@ -204,10 +206,14 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     complete: boolean;
     fields: FieldDefinition[];
     validations: Array<FieldValidation | null>;
+    scripts: FormTableScript[];
   } | null>(null);
   const discardRef = useRef<() => void>(() => {});
   const [rows, setRows] = useState<GridRow[]>([]);
   const [fields, setFields] = useState<FieldDefinition[]>([]);
+  const [tableScripts, setTableScripts] = useState<FormTableScript[]>([]);
+  const scriptRunners = useRef(new Map<string, { runner: ComputedScriptRunner; key: string }>());
+  const [scriptErrors, setScriptErrors] = useState<Map<string, string>>(new Map());
   const pricingCatalog = usePricingCatalog(profile, fields.some((field) => field.catalogReference));
   const [validations, setValidations] = useState<Array<FieldValidation | null>>([]);
   const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(new Set());
@@ -225,6 +231,57 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
 
   rowsRef.current = rows;
   fieldsRef.current = fields;
+
+  const scriptScope = JSON.stringify([auth.serverId, auth.userId, profile, table, bufferKey]);
+  const scriptForm = (row: GridRow) => ({
+    profileName: profile, tableName: table, id: row.__new === "true" ? "" : row.__id,
+    rowRevision: Number(row.__rowRevision) || 0, fields,
+    values: fields.map((field) => row[field.dataKey] ?? ""),
+  });
+
+  useEffect(() => {
+    const activeKeys = new Set<string>();
+    if (!loading && !saving) for (const row of rows) {
+      if (!dirtyKeys.has(row.__key)) continue;
+      const input = scriptPreviewInput(scriptForm(row), tableScripts, scriptScope);
+      if (!input) continue;
+      activeKeys.add(row.__key);
+      const existing = scriptRunners.current.get(row.__key);
+      if (existing?.key === input.key) continue;
+      const runner = existing?.runner ?? new ComputedScriptRunner(recordScriptPreviewBridge);
+      scriptRunners.current.set(row.__key, { runner, key: input.key });
+      setScriptErrors((before) => {
+        if (!before.has(row.__key)) return before;
+        const next = new Map(before); next.delete(row.__key); return next;
+      });
+      runner.schedule(input, (updates) => {
+        const current = rowsRef.current.find((candidate) => candidate.__key === row.__key);
+        if (fieldsRef.current !== fields || !current || scriptPreviewInput(scriptForm(current), tableScripts, scriptScope)?.key !== input.key) return;
+        setRows((before) => before.map((candidate) => {
+          if (candidate.__key !== row.__key || scriptPreviewInput(scriptForm(candidate), tableScripts, scriptScope)?.key !== input.key) return candidate;
+          return Object.entries(updates).some(([key, value]) => candidate[key] !== value) ? { ...candidate, ...updates } : candidate;
+        }));
+        if (!rowChanged({ ...current, ...updates }, baselineRef.current.get(row.__key))) {
+          setDirtyKeys((before) => { const next = new Set(before); next.delete(row.__key); return next; });
+        }
+      }, (cause) => setScriptErrors((before) => new Map(before).set(row.__key, translateError(cause))));
+    }
+    for (const [key, entry] of scriptRunners.current) if (!activeKeys.has(key)) {
+      entry.runner.cancel();
+      scriptRunners.current.delete(key);
+    }
+    setScriptErrors((before) => {
+      const next = new Map([...before].filter(([key]) => activeKeys.has(key)));
+      return next.size === before.size ? before : next;
+    });
+    // Computed values keep the same input key, so applying them does not reschedule.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, dirtyKeys, tableScripts, fields, scriptScope, loading, saving]);
+
+  useEffect(() => () => {
+    for (const entry of scriptRunners.current.values()) entry.runner.cancel();
+    scriptRunners.current.clear();
+  }, []);
 
   function persistGridDraft(): void {
     gridRef.current?.api.stopEditing();
@@ -265,6 +322,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }), [isDark, density]);
 
   const loadRows = useCallback(async (textQuery = query, refreshMetadata = false) => {
+    for (const entry of scriptRunners.current.values()) entry.runner.cancel();
+    scriptRunners.current.clear();
     setLoading(true);
     setError("");
     try {
@@ -293,7 +352,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           : field);
         const rawValidations: FieldValidation[] = validationResponse?.fields ?? validationResponse?.validations ?? [];
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
-        return { profile, table, complete, fields: nextFields, validations: nextValidations };
+        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts };
       };
       const [metadata, searchResponse] = await Promise.all([
         loadMetadata(),
@@ -326,6 +385,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       metadataRef.current = metadata.complete ? metadata : null;
       baselineRef.current = nextBaselines;
       setFields(nextFields);
+      setTableScripts(metadata.scripts);
+      setScriptErrors(new Map());
       setValidations(nextValidations);
       setRows(nextRows);
       setTotalCount(Number(searchResponse?.total_count ?? (searchResponse as any)?.totalCount ?? nextRows.length));
@@ -452,7 +513,16 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     if (!row || !fieldKey) return;
     const fieldIndex = fieldIndexByKey.get(fieldKey);
     if (fieldIndex === undefined) return;
+    const pending = scriptRunners.current.get(row.__key);
+    if (pending) { pending.runner.cancel(); pending.key = ""; }
     row[fieldKey] = row[fieldKey] == null ? "" : String(row[fieldKey]);
+    const snapshot = scriptForm(row);
+    clearDependentScriptFields(snapshot, fieldIndex, tableScripts);
+    for (const script of tableScripts) {
+      const index = fields.findIndex((field) => field.dataKey === script.targetColumn);
+      if (index >= 0) row[script.targetColumn] = snapshot.values[index];
+    }
+    setRows((before) => before.map((candidate) => candidate.__key === row.__key ? { ...row } : candidate));
     const validation = validations[fieldIndex];
     const validationError = fieldError(fields[fieldIndex], row[fieldKey], validation);
     setCellErrors((previous) => {
@@ -492,6 +562,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   async function saveChanges() {
+    for (const entry of scriptRunners.current.values()) entry.runner.cancel();
+    scriptRunners.current.clear();
     gridRef.current?.api.stopEditing();
     const pending = rowsRef.current.filter((row) => dirtyKeys.has(row.__key));
     if (pending.length === 0) return;
@@ -507,8 +579,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         continue;
       }
       const values = fields.map((field) => row[field.dataKey] ?? "");
-      const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => fields[index]?.linkedValue ? null : validation))
-        ?? fields.map((field, index) => fieldError(field, values[index], validations[index])).find(Boolean)
+      const validationError = validateFormBeforeSave(fields, values, validations.map((validation, index) => fields[index]?.isComputed ? null : validation))
+        ?? fields.map((field, index) => field.isComputed ? null : fieldError(field, values[index], validations[index])).find(Boolean)
         ?? null;
       if (validationError) {
         failed.set(row.__key, validationError);
@@ -555,7 +627,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
-  const selectedError = selectedRow ? rowErrors.get(selectedRow.__key) : undefined;
+  const selectedError = selectedRow ? rowErrors.get(selectedRow.__key) ?? scriptErrors.get(selectedRow.__key) : undefined;
   const loadedLabel = totalCount > rows.length
     ? tr("record-grid-loaded-of", { loaded: rows.length, total: totalCount })
     : tr("record-grid-records", { count: rows.length });

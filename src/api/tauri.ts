@@ -258,6 +258,10 @@ export const api = {
     invoke<Array<{ count?: string; error?: string }>>("count_child_records", { profileName, rows }),
   getRecordCount: (profileName: string, tableName: string) => invoke<number>("get_record_count", { profileName, tableName }),
   getRecordAtPosition: (profileName: string, tableName: string, position: number) => invoke<any>("get_record_at_position", { profileName, tableName, position }),
+  prepareRecordScriptPreview: (profileName: string, tableName: string, rowId: string | null, rowData: Record<string, string>) =>
+    invoke<string>("prepare_record_script_preview", { profileName, tableName, rowId, rowData }),
+  calculateRecordScriptPreview: (snapshot: string, rowData: Record<string, string>) =>
+    invoke<Record<string, string>>("calculate_record_script_preview", { snapshot, rowData }),
   createRecord: (profileName: string, tableName: string, data: Record<string, any>, conversionOptions: CurrencyConversionOptions | null = null, pricingChoices: PricingChoice[] | null = null) => invoke<any>("create_record", { profileName, tableName, data, conversionOptions, pricingChoices }),
   updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) =>
     invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles, pricingChoices }),
