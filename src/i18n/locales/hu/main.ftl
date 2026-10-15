@@ -2302,7 +2302,6 @@ ui-the-copied-value-trailing-number-raised-by-one = a másolt érték, a végén
 ui-today-s-date-written-the-way-the-field-displays-it = a mai dátum, a mező megjelenítési formátumában
 ui-empty-even-where-a-new-row-installs-a-default = üres, akkor is, ha az új sor alapértéket adna
 ui-prefix-next = { $prefix }{ $next }
-ui-value1-value2-value3-2 = { $value1 }-{ $value2 }-{ $value3 }
 ui-todaydate-t00-00-00 = { $todayDate }T00:00:00
 ui-unknown = Ismeretlen
 ui-all-data-tables = Összes adattábla

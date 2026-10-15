@@ -11,7 +11,7 @@ async function invoke<T>(command: string, args?: Record<string, unknown>): Promi
 }
 export type Connection = { id: string; name: string; endpoint: string; server_id: string | null; last_connected_at: number | null; remembered_username: string | null; managed: boolean };
 export type Registry = { version: number; connections: Connection[]; default_connection: string | null; startup: "default_connection" | "ask" };
-export type DeviceSession = { id: string; user_id: string; device_label: string; kind: number; client_version: string; created_at_unix_seconds: number; last_activity_at_unix_seconds: number; expires_at_unix_seconds: number; current: boolean; revoked: boolean };
+export type DeviceSession = { id: string; user_id: string; device_label: string; kind: number; client_version: string; created_at: string; last_activity_at: string; expires_at: string; current: boolean; revoked: boolean };
 export type ConnectReply =
   | { state: "choose" }
   | { state: "unavailable"; connection: Connection | null; message: string }

@@ -43,10 +43,10 @@ const EMPTY_FILTERS: Filters = {
   descending: true,
 };
 
-function unixSeconds(value: string): number {
-  if (!value) return 0;
-  const milliseconds = new Date(value).getTime();
-  return Number.isFinite(milliseconds) ? Math.floor(milliseconds / 1000) : 0;
+function instant(value: string): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
 function requestFor(filters: Filters, page: number): ListInternalErrorsRequest {
@@ -55,8 +55,8 @@ function requestFor(filters: Filters, page: number): ListInternalErrorsRequest {
     user_id: filters.userId.trim(),
     username: filters.username.trim(),
     grpc_method: filters.grpcMethod.trim(),
-    occurred_from_unix_seconds: unixSeconds(filters.occurredFrom),
-    occurred_to_unix_seconds: unixSeconds(filters.occurredTo),
+    occurred_from: instant(filters.occurredFrom),
+    occurred_to: instant(filters.occurredTo),
     sort: Number(filters.sort),
     descending: filters.descending,
     limit: PAGE_SIZE,
@@ -301,7 +301,7 @@ export default function ErrorsPage() {
                           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                         </TableCell>
                         <TableCell>
-                          {formatLocalDateTime(entry.occurred_at_unix_milliseconds)}
+                          {formatLocalDateTime(entry.occurred_at)}
                         </TableCell>
                         <TableCell className="font-mono text-xs">{entry.reference_id}</TableCell>
                         <TableCell>{entry.username || "—"}</TableCell>

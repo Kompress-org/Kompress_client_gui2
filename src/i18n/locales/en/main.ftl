@@ -2536,7 +2536,6 @@ ui-the-copied-value-trailing-number-raised-by-one = the copied value, trailing n
 ui-today-s-date-written-the-way-the-field-displays-it = today's date, written the way the field displays it
 ui-empty-even-where-a-new-row-installs-a-default = empty, even where a new row installs a default
 ui-prefix-next = { $prefix }{ $next }
-ui-value1-value2-value3-2 = { $value1 }-{ $value2 }-{ $value3 }
 ui-todaydate-t00-00-00 = { $todayDate }T00:00:00
 ui-unknown = Unknown
 ui-all-data-tables = All data tables

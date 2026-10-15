@@ -18,8 +18,8 @@ export function createConnectionOpener(connect: () => Promise<ConnectReply>) {
   };
 }
 
-export function deviceSessionStatus(session: Pick<DeviceSession, "revoked" | "expires_at_unix_seconds">, now = Date.now()): "signed_out" | "expired" | "active" {
-  return session.revoked ? "signed_out" : session.expires_at_unix_seconds * 1000 <= now ? "expired" : "active";
+export function deviceSessionStatus(session: Pick<DeviceSession, "revoked" | "expires_at">, now = Date.now()): "signed_out" | "expired" | "active" {
+  return session.revoked ? "signed_out" : Date.parse(session.expires_at) <= now ? "expired" : "active";
 }
 
 export async function openSavedConnection(options: {

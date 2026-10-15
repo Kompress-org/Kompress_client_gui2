@@ -1,4 +1,5 @@
 import { isCanonicalDate } from "../temporal.ts";
+import { calendarDate, calendarDayOfYear } from "../temporalCalendar.ts";
 import { getLanguage, translate as tr } from "@/i18n";
 // Port of `client/src/pages/forms/state.rs` (ClientFieldSemantic) +
 // `client/src/pages/forms/decimal.rs` + `client/src/pages/forms/phone.rs` +
@@ -194,12 +195,10 @@ export function dataFactsFor(
     case "jiff-instant": {
       try {
         const datePart = raw.trim().slice(0, 10);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return [];
-        const d = new Date(`${datePart}T00:00:00Z`);
-        if (isNaN(d.getTime())) return [];
+        if (!isCanonicalDate(datePart)) return [];
         const rows: Array<[string, string]> = [
-          [tr("ui-weekday"), new Intl.DateTimeFormat(getLanguage(), { weekday: "long", timeZone: "UTC" }).format(d)],
-          [tr("ui-day-of-year"), String(dayOfYear(d))],
+          [tr("ui-weekday"), new Intl.DateTimeFormat(getLanguage(), { weekday: "long", timeZone: "UTC" }).format(calendarDate(datePart))],
+          [tr("ui-day-of-year"), String(calendarDayOfYear(datePart))],
         ];
         if (kind === "jiff-instant") rows.unshift([tr("field-timezone"), preferences.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || tr("ui-unavailable")]);
         return rows;
@@ -207,12 +206,6 @@ export function dataFactsFor(
     }
     default: return [];
   }
-}
-
-function dayOfYear(d: Date): number {
-  const start = new Date(Date.UTC(d.getUTCFullYear(), 0, 0));
-  const diff = d.getTime() - start.getTime();
-  return Math.floor(diff / 86400000);
 }
 
 function cardBrand(digits: string): string | null {

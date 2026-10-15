@@ -33,10 +33,11 @@ test("failed native startup attempts can be retried", async () => {
   await assert.rejects(retry, /Storage unavailable/);
 });
 
-test("device expiry uses canonical seconds with an inclusive expiration boundary", () => {
-  assert.equal(deviceSessionStatus({ revoked: false, expires_at_unix_seconds: 100 }, 99_999), "active");
-  assert.equal(deviceSessionStatus({ revoked: false, expires_at_unix_seconds: 100 }, 100_000), "expired");
-  assert.equal(deviceSessionStatus({ revoked: true, expires_at_unix_seconds: 100 }, 1), "signed_out");
+test("device expiry reads RFC 3339 timestamps with an inclusive expiration boundary", () => {
+  assert.equal(deviceSessionStatus({ revoked: false, expires_at: "1970-01-01T00:01:40Z" }, 99_999), "active");
+  assert.equal(deviceSessionStatus({ revoked: false, expires_at: "1970-01-01T01:01:40+01:00" }, 100_000), "expired");
+  assert.equal(deviceSessionStatus({ revoked: false, expires_at: "1970-01-01T00:01:40.123456789Z" }, 100_000), "active");
+  assert.equal(deviceSessionStatus({ revoked: true, expires_at: "1970-01-01T00:01:40Z" }, 1), "signed_out");
 });
 function fixture() {
   const state = { active: null as Connection | null, status: "", error: "", sessionError: "", identityChange: null as { connectionId: string; expected: string; actual: string; endpoint: string } | null, busy: false, chosen: false, session: null as AuthSession | null };

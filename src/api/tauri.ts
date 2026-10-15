@@ -129,15 +129,15 @@ export type InternalError = {
   username: string;
   grpc_method: string;
   detail: string;
-  occurred_at_unix_milliseconds: number;
+  occurred_at: string;
 };
 export type ListInternalErrorsRequest = {
   reference_id: string;
   user_id: string;
   username: string;
   grpc_method: string;
-  occurred_from_unix_seconds: number;
-  occurred_to_unix_seconds: number;
+  occurred_from: string | null;
+  occurred_to: string | null;
   sort: number;
   descending: boolean;
   limit: number;

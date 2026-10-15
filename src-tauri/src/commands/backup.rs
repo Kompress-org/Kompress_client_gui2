@@ -30,8 +30,8 @@ fn operation_json(
       "status": operation.status,
       "message": operation.message,
       "output": operation.output,
-      "started_at_unix_seconds": operation.started_at_unix_seconds,
-      "finished_at_unix_seconds": operation.finished_at_unix_seconds,
+      "started_at": operation.started_at,
+      "finished_at": operation.finished_at,
       "artifact_path": operation.artifact_path,
       "artifact_sha256": operation.artifact_sha256,
     })
@@ -275,7 +275,7 @@ pub async fn list_server_database_dumps(
             .map(|dump| serde_json::json!({
               "file_name": dump.file_name,
               "size_bytes": dump.size_bytes,
-              "modified_at_unix_seconds": dump.modified_at_unix_seconds,
+              "modified_at": dump.modified_at,
               "readable": dump.readable,
               "permissions": dump.permissions,
               "owner": dump.owner,

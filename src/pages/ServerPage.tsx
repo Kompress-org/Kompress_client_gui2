@@ -112,7 +112,7 @@ type DatabaseInfo = {
 type DumpInfo = {
   file_name: string;
   size_bytes: number;
-  modified_at_unix_seconds: number;
+  modified_at: string | null;
   readable: boolean;
   permissions: string;
   owner: string;

@@ -1,5 +1,6 @@
 import { DataType, ExecutionPurpose, PeriodBoundary, type DashboardDefinition, type DateRange, type PanelPreference, type ParameterBinding, type PersonalView, type ReportPeriod, type Scalar } from "./contracts.ts";
 import { defaultValues, inputScalar, scalarText } from "./runtime.ts";
+import { calendarDate, calendarDaysBetween, calendarYearStart, shiftCalendarDay, shiftCalendarMonth } from "../temporalCalendar.ts";
 
 export const CalendarUnit = { Month: 1, Quarter: 2, Year: 3, Custom: 4 } as const;
 export type CalendarUnit = typeof CalendarUnit[keyof typeof CalendarUnit];
@@ -15,29 +16,21 @@ export type ViewerSelection = {
   version: number;
 };
 
-function date(value: string): Date {
+function date(value: string): string {
   inputScalar(DataType.Date, value);
-  return new Date(`${value}T00:00:00Z`);
+  return value;
 }
-function iso(value: Date): string {
-  const result = value.toISOString().slice(0, 10);
-  inputScalar(DataType.Date, result);
-  return result;
+function months(unit: Exclude<CalendarUnit, typeof CalendarUnit.Custom>): number {
+  return unit === CalendarUnit.Year ? 12 : unit === CalendarUnit.Quarter ? 3 : 1;
 }
 export function offsetDate(value: string, days: number): string {
-  const result = date(value);
-  result.setUTCDate(result.getUTCDate() + days);
-  return iso(result);
+  return date(shiftCalendarDay(date(value), days));
 }
 export function calendarRange(anchor: string, unit: Exclude<CalendarUnit, typeof CalendarUnit.Custom>): CalendarRange {
-  const start = date(anchor);
-  const month = start.getUTCMonth();
-  start.setUTCDate(1);
-  start.setUTCMonth(unit === CalendarUnit.Year ? 0 : unit === CalendarUnit.Quarter ? Math.floor(month / 3) * 3 : month);
-  const end = new Date(start);
-  end.setUTCMonth(end.getUTCMonth() + (unit === CalendarUnit.Year ? 12 : unit === CalendarUnit.Quarter ? 3 : 1));
-  end.setUTCDate(end.getUTCDate() - 1);
-  return { start: iso(start), end: iso(end) };
+  const day = date(anchor);
+  const start = unit === CalendarUnit.Year ? calendarYearStart(day)
+    : shiftCalendarMonth(day, unit === CalendarUnit.Quarter ? -(calendarDate(day).getUTCMonth() % 3) : 0);
+  return { start: date(start), end: offsetDate(shiftCalendarMonth(start, months(unit)), -1) };
 }
 export function rangeUnit(range: CalendarRange | null): CalendarUnit {
   if (!range) return CalendarUnit.Month;
@@ -49,13 +42,10 @@ export function rangeUnit(range: CalendarRange | null): CalendarUnit {
 }
 export function shiftRange(range: CalendarRange, unit: CalendarUnit, direction: -1 | 1): CalendarRange {
   if (unit === CalendarUnit.Custom) {
-    const days = (date(range.end).getTime() - date(range.start).getTime()) / 86400000 + 1;
+    const days = calendarDaysBetween(date(range.start), date(range.end)) + 1;
     return { start: offsetDate(range.start, direction * days), end: offsetDate(range.end, direction * days) };
   }
-  const next = date(range.start);
-  next.setUTCDate(1);
-  next.setUTCMonth(next.getUTCMonth() + direction * (unit === CalendarUnit.Year ? 12 : unit === CalendarUnit.Quarter ? 3 : 1));
-  return calendarRange(iso(next), unit);
+  return calendarRange(shiftCalendarMonth(date(range.start), direction * months(unit)), unit);
 }
 export function periodKeys(period: ReportPeriod | null | undefined): string[] {
   const selection = period?.selection;

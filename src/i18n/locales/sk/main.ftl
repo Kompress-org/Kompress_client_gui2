@@ -2552,7 +2552,6 @@ ui-the-copied-value-trailing-number-raised-by-one = skopírovaná hodnota so zv�
 ui-today-s-date-written-the-way-the-field-displays-it = dnešný dátum zapísaný vo formáte poľa
 ui-empty-even-where-a-new-row-installs-a-default = prázdne, aj keď nový riadok nastavuje predvolenú hodnotu
 ui-prefix-next = { $prefix }{ $next }
-ui-value1-value2-value3-2 = { $value1 }-{ $value2 }-{ $value3 }
 ui-todaydate-t00-00-00 = { $todayDate }T00:00:00
 ui-unknown = Neznáme
 ui-all-data-tables = Všetky dátové tabuľky
