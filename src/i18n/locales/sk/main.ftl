@@ -1745,6 +1745,7 @@ rates-coverage = Overené pokrytie
 rates-ready = Pripravené
 rates-importing = Neúplné pokrytie
 rates-make-default = Nastaviť ako predvolené
+rates-edit-currency-sources = Upraviť zdroje mien
 rates-add-binding = Pridať poskytovateľa meny
 rates-append-only-hint = Konfigurácia sa iba rozširuje: pridajte ďalšieho poskytovateľa alebo nastavte existujúceho ako predvoleného. Existujúce väzby sa nenahrádzajú.
 rates-provider = Poskytovateľ

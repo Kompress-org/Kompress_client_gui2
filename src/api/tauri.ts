@@ -463,8 +463,6 @@ export const api = {
   listValidationSets: (profileName: string) => invoke<any>("list_validation_sets", { profileName }),
 
   getProfileRateSettings: (profileName: string) => invoke<any>("get_profile_rate_settings", { profileName }),
-  addCurrencySource: (profileName: string, currency: string, sourceId: string, makeDefault: boolean) =>
-    invoke<any>("add_currency_source", { profileName, currency, sourceId, makeDefault }),
   getEcbStatus: (batchLimit: number) => invoke<any>("get_ecb_status", { batchLimit }),
   listRateSources: () => invoke<any>("list_rate_sources"),
   previewConversion: (payload: ConversionPreviewRequest) => invoke<ConversionPreviewResult>("preview_conversion", { payload }),

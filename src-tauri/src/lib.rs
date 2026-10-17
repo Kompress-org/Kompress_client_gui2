@@ -230,7 +230,6 @@ pub fn run() {
             commands::design::set_column_option_aliases,
             commands::design::set_column_form_visibility,
             commands::rates::get_profile_rate_settings,
-            commands::rates::add_currency_source,
             commands::rates::get_ecb_status,
             commands::rates::list_rate_sources,
             commands::rates::preview_conversion,

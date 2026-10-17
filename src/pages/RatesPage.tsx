@@ -3,6 +3,7 @@ import { formatTemporal } from "@/lib/temporal";
 import { ImportBatchStatus, parseImportBatchStatus } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { canManage, STRUCT_TABLE } from "@/lib/authz";
@@ -24,6 +25,9 @@ import { Label } from "@/components/ui/label";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { RefreshButton } from "@/components/layout/RefreshButton";
+import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+
+const CURRENCY_SOURCES_TABLE = "currency_rate_sources";
 
 type Batch = { batch_id: string; status: ImportBatchStatus; window: string; endpoint: string; started_at: string; finished_at: string; took: string; verified_through: string; observations: string; error: string };
 type CurrencyRow = { currency: string; default_source: string; sources: string };
@@ -78,6 +82,7 @@ function observationsLabel(inserted?: number | null, total?: number | null): str
 
 export default function RatesPage() {
   const ws = useWorkspace();
+  const navigate = useNavigate();
   const profile = ws.selectedProfile;
   const auth = useAuth();
   const modules = useModuleConfiguration(moduleScope(profile));
@@ -120,6 +125,12 @@ export default function RatesPage() {
       ? tr("rates-no-successful-import")
       : tr("rates-days-behind", { days: Number(daysBehind) });
   const healthClass = healthy ? "healthy" : "unhealthy";
+
+  async function openCurrencySources() {
+    const requestedContext = context;
+    if (!await confirmDiscardUnsavedChanges() || currentContext.current !== requestedContext) return;
+    if (useWorkspace.getState().openRecordBuffer(profile, CURRENCY_SOURCES_TABLE)) navigate("/record?view=grid");
+  }
 
   async function load() {
     if (!profile || moduleBlocked) return;
@@ -310,6 +321,9 @@ export default function RatesPage() {
           <div className="flex flex-wrap items-start gap-2 sm:items-center">
             <CardTitle>{tr("gui-profile-currencies")}</CardTitle>
             <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+              <Button variant="outline" disabled={!profile} onClick={() => void openCurrencySources()}>
+                {tr("rates-edit-currency-sources")}
+              </Button>
               <RefreshButton label={tr("msg-refresh")} loading={busy} onRefresh={load} />
             </div>
           </div>
@@ -393,7 +407,11 @@ export default function RatesPage() {
                 }
                 setBusy(true);
                 try {
-                  await api.addCurrencySource(profile, newCurrency, newSource, newMakeDefault);
+                  await api.createRecord(profile, CURRENCY_SOURCES_TABLE, {
+                    foreign_currency: newCurrency,
+                    source_id: newSource,
+                    is_default: newMakeDefault ? "true" : "false",
+                  });
                   if (context !== currentContext.current) return;
                   setNewCurrency("");
                   load();

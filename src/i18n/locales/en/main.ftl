@@ -1730,6 +1730,7 @@ rates-coverage = Verified coverage
 rates-ready = Ready
 rates-importing = Coverage incomplete
 rates-make-default = Make default
+rates-edit-currency-sources = Edit currency sources
 rates-add-binding = Add currency provider
 rates-append-only-hint = Configuration is append-only: add another provider or make an existing provider the default. Existing bindings are not replaced.
 rates-provider = Provider

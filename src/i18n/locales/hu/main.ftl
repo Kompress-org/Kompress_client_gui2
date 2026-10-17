@@ -1584,6 +1584,7 @@ rates-coverage = Ellenőrzött lefedettség
 rates-ready = Kész
 rates-importing = Hiányos lefedettség
 rates-make-default = Beállítás alapértelmezettként
+rates-edit-currency-sources = Pénznemforrások szerkesztése
 rates-add-binding = Pénznemszolgáltató hozzáadása
 rates-append-only-hint = A konfiguráció csak bővíthető: új szolgáltatót adhat hozzá, vagy meglévőt tehet alapértelmezetté. A meglévő hozzárendelések nem cserélődnek le.
 rates-provider = Szolgáltató
