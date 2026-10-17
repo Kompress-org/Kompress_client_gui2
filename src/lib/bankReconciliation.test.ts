@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { FluentBundle, FluentResource } from "@fluent/bundle";
-import { minimumAmount, needsAttention, proposedResolution, type ReviewItem, candidateKey, selectedAllocations, parseBankSuggestions, parseBankSavedBinding, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, emptyBinding, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
+import { needsAttention, proposedResolution, type ReviewItem, candidateKey, selectedAllocations, parseBankSuggestions, parseBankSavedBinding, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, emptyBinding, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
 import { configureDateOrder, formatTemporal } from "./temporal.ts";
 
 const record = { kind: SourceKind.Invoice, table_id: "9007199254740993", row_id: "9007199254740995", version: "2" };
@@ -100,13 +100,6 @@ test("match responses retain the evidence needed to detect changed bindings", ()
   assert.throws(() => parseBankMatch({ ...match, state: 0 }));
 });
 
-
-test("suggested allocations use exact remaining values without floating point rounding", () => {
-  assert.equal(minimumAmount("40.00", "100.00"), "40.00");
-  assert.equal(minimumAmount("9007199254740993.01", "9007199254740993.02"), "9007199254740993.01");
-  assert.equal(minimumAmount("0.00000000000000000000000001", "0.01"), "0.00000000000000000000000001");
-  assert.throws(() => minimumAmount("-1", "1"));
-});
 
 test("a transaction needs review until every configured relationship is resolved", () => {
   const item = { entry: {}, matches: [], groups: [

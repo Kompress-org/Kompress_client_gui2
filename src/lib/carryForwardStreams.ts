@@ -1,4 +1,4 @@
-import { sumDecimals, type CarryForwardAllocation } from "./accounting.ts";
+import type { CarryForwardAllocation } from "./accounting.ts";
 
 /** One stored carry-forward line, as the record API returns it. */
 export type CarryLineRow = {
@@ -138,12 +138,12 @@ export function conditionChanges(existing: CarryConditionRow[], wanted: CarryCon
 export type StreamEntry = { source: string; amount: string; lineId: string; quantity: string; denomination: string };
 
 /** Everything that flows into one target account. */
-export type Stream = { target: string; total: string; entries: StreamEntry[]; lines: CarryLine[] };
+export type Stream = { target: string; entries: StreamEntry[]; lines: CarryLine[] };
 
 export type StreamsView = {
   streams: Stream[];
   /** Accounts carried to the same account, where nothing else flows in. */
-  unchanged: { lines: CarryLine[]; entries: StreamEntry[]; total: string };
+  unchanged: { lines: CarryLine[]; entries: StreamEntry[] };
   /** Lines with many targets that the screen does not edit, such as rewrites. */
   others: CarryLine[];
 };
@@ -163,11 +163,11 @@ export function buildStreams(lines: CarryLine[], allocations: CarryForwardAlloca
   const streams = new Map<string, Stream>();
   const stream = (target: string) => {
     let found = streams.get(target);
-    if (!found) { found = { target, total: "0", entries: [], lines: [] }; streams.set(target, found); }
+    if (!found) { found = { target, entries: [], lines: [] }; streams.set(target, found); }
     return found;
   };
   const byId = new Map(lines.map((line) => [line.row.id, line]));
-  const unchanged: StreamsView["unchanged"] = { lines: [], entries: [], total: "0" };
+  const unchanged: StreamsView["unchanged"] = { lines: [], entries: [] };
   const others: CarryLine[] = [];
   for (const line of lines) {
     if (line.row.targetMode === "fixed" && line.row.targetPath) stream(line.row.targetPath).lines.push(line);
@@ -181,12 +181,8 @@ export function buildStreams(lines: CarryLine[], allocations: CarryForwardAlloca
     const found = streams.get(allocation.target_account);
     (found ? found.entries : unchanged.entries).push(entry(allocation));
   }
-  for (const found of streams.values()) {
-    found.entries.sort((left, right) => byPath(left.source, right.source));
-    found.total = sumDecimals(found.entries.map((item) => item.amount));
-  }
+  for (const found of streams.values()) found.entries.sort((left, right) => byPath(left.source, right.source));
   unchanged.entries.sort((left, right) => byPath(left.source, right.source));
-  unchanged.total = sumDecimals(unchanged.entries.map((item) => item.amount));
   return { streams: [...streams.values()].sort((left, right) => byPath(left.target, right.target)), unchanged, others };
 }
 

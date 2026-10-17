@@ -139,9 +139,3 @@ export function proposedResolution(item: ReviewItem): ResolutionGroup[] {
   return item.groups.filter((group) => group.state !== EntryState.Matched && group.proposed_allocations.length > 0)
     .map((group) => ({ kind: group.kind, purpose: group.proposed_purpose, allocations: group.proposed_allocations }));
 }
-
-export function minimumAmount(left: string, right: string): string {
-  const parts = (value: string) => { if (!amount(value) || value.startsWith("-")) throw new Error("Invalid positive amount"); const [whole, fraction = ""] = value.split("."); return { coefficient: BigInt(whole + fraction), scale: fraction.length }; };
-  const a = parts(left), b = parts(right), scale = Math.max(a.scale, b.scale);
-  return a.coefficient * 10n ** BigInt(scale - a.scale) <= b.coefficient * 10n ** BigInt(scale - b.scale) ? left : right;
-}

@@ -30,7 +30,7 @@ import { ArrowLeft, ArrowRight, Search, TriangleAlert, CircleAlert, ExternalLink
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 
-import { diagnosticsFor, semanticKindFor, dataFactsFor, parseDecimalExact } from "@/lib/forms/semantics";
+import { diagnosticsFor, semanticKindFor, dataFactsFor } from "@/lib/forms/semantics";
 import {
   type FieldDefinition,
   type FormStateShape,
@@ -1248,9 +1248,9 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
       if (kind === "decimal") {
         const raw = form.values[i] ?? "";
         if (raw.trim() !== "") {
-          const r = parseDecimalExact(raw);
-          if (!r.ok) {
-            showSaveError(tr("dynamic-invalid-value-for-originaldisplayname-error", { originalDisplayName: form.fields[i].originalDisplayName, error: translateError(r.error) }));
+          const failure = await api.decimalParse(raw).then(() => null, (error: unknown) => ({ error }));
+          if (failure) {
+            showSaveError(tr("dynamic-invalid-value-for-originaldisplayname-error", { originalDisplayName: form.fields[i].originalDisplayName, error: translateError(failure.error) }));
             setActive(i);
             return;
           }

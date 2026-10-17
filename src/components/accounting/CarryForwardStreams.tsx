@@ -5,8 +5,8 @@ import { CARRY_FORWARD_LINES, CARRY_ISSUE_FIXED_FROM_ZERO, CARRY_ISSUE_LEFT_BEHI
 import { isBalanced } from "@/lib/accountingWorkspace";
 import { assignAccount, buildStreams, type CarryLine, type CarryLineShape, type CarrySign, type SimpleLine, type Stream, type StreamEntry, type TypedLine } from "@/lib/carryForwardStreams";
 import { deleteCarryLine, loadCarryLines, saveCarryLine } from "@/lib/carryForwardRecords";
-import { parseDecimalExact } from "@/lib/forms/semantics";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
+import { MoneySum } from "@/components/accounting/MoneySum";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { Badge } from "@/components/ui/badge";
@@ -84,11 +84,11 @@ function LineEditor({ profile, draft, targetEditable, busy, onSave, onCancel, on
   const target = line.kind === "typed" ? line.target : line.target.kind === "account" ? line.target.path : "";
   const setTarget = (path: string) => setLine(line.kind === "typed" ? { ...line, target: path } : { ...line, target: { kind: "account", path } });
 
-  function save() {
+  async function save() {
     if (targetEditable && !target.trim()) return setError(t("accounting-carry-need-target"));
     if (line.kind === "typed") {
-      const amount = parseDecimalExact(line.amount.replace(/\s/g, "").replace(",", "."));
-      if (!amount.ok || /^-?0+(\.0+)?$/.test(amount.value)) return setError(t("accounting-carry-need-amount"));
+      const amount = await api.decimalParse(line.amount.replace(/\s/g, "").replace(",", ".")).catch(() => null);
+      if (!amount || amount.is_zero) return setError(t("accounting-carry-need-amount"));
       return onSave({ ...line, amount: amount.value, target: target.trim() });
     }
     if (line.source.kind === "accounts" && line.source.accounts.length === 0) return setError(t("accounting-carry-need-account"));
@@ -125,7 +125,7 @@ function LineEditor({ profile, draft, targetEditable, busy, onSave, onCancel, on
     </>}
     {error && <ErrorAlert>{error}</ErrorAlert>}
     <div className="flex flex-wrap gap-2">
-      <Button type="button" size="sm" disabled={busy} onClick={save}>{t("common-save")}</Button>
+      <Button type="button" size="sm" disabled={busy} onClick={() => void save()}>{t("common-save")}</Button>
       <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onCancel}>{t("common-cancel")}</Button>
       {onDelete && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onDelete}>{t("common-remove")}</Button>}
     </div>
@@ -190,7 +190,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
   const box = (stream: Stream, transferId: string) => {
     const key = `stream:${transferId}:${stream.target}`;
     return <div key={key} className="space-y-2 rounded-lg border p-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold">{stream.target}</span><span className="font-medium tabular-nums">{stream.total} {opening.currency}</span></div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold">{stream.target}</span><span className="font-medium tabular-nums"><MoneySum currency={opening.currency} amounts={stream.entries.map((entry) => entry.amount)}>{(total) => `${total} ${opening.currency}`}</MoneySum></span></div>
       {stream.entries.length > 0 ? <table className="w-full text-sm"><tbody>
         {stream.entries.map((entry, index) => <tr key={`${entry.lineId}:${entry.source}:${index}`}><td className="py-0.5">{entry.source || t("accounting-carry-typed")}</td><td className={uiTable.numericCell}><Amount entry={entry} currency={opening.currency} /></td></tr>)}
       </tbody></table> : <p className={uiText.hint}>{t("accounting-carry-nothing-yet")}</p>}
@@ -254,7 +254,8 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
 
         <div className="space-y-2 rounded-lg border p-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold">{t("accounting-carry-unchanged")}</span>
-            <span className="font-medium tabular-nums">{t("accounting-carry-unchanged-count", { count: String(view.unchanged.entries.length), amount: view.unchanged.total, currency: opening.currency })}</span></div>
+            <span className="font-medium tabular-nums"><MoneySum currency={opening.currency} amounts={view.unchanged.entries.map((entry) => entry.amount)}>
+              {(total) => t("accounting-carry-unchanged-count", { count: String(view.unchanged.entries.length), amount: total, currency: opening.currency })}</MoneySum></span></div>
           {view.unchanged.entries.length > 0 && <Button type="button" variant="link" className="h-auto p-0" onClick={() => setShowUnchanged({ ...showUnchanged, [transferId]: !showUnchanged[transferId] })}>{t(showUnchanged[transferId] ? "accounting-carry-hide-accounts" : "accounting-carry-show-accounts")}</Button>}
           {showUnchanged[transferId] && <table className="w-full text-sm"><tbody>
             {view.unchanged.entries.map((entry, index) => <tr key={`${entry.lineId}:${entry.source}:${index}`}><td className="py-0.5">{entry.source}</td><td className={uiTable.numericCell}><Amount entry={entry} currency={opening.currency} /></td></tr>)}

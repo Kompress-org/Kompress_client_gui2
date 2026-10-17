@@ -293,25 +293,6 @@ test("workflow lines follow the server's binding rules", () => {
   assert.ok(workflow.workflowFields[O.SaveObligation].includes(F.StatementLine));
 });
 
-test("the unclassified difference is money less income plus expense in exact cents", () => {
-  const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
-  const { CategoryKind, LineTarget } = singleEntry;
-  const categories: SingleEntry.Category[] = [
-    { id: "1", name: "Sales", kind: CategoryKind.Income, line_id: "", archived: false, revision: "1" },
-    { id: "2", name: "Services", kind: CategoryKind.Expense, line_id: "", archived: false, revision: "1" },
-  ];
-  const line = (target: SingleEntry.LineTarget, amount_accounting: string, category_id = "") => ({ ...drafts.newLine(target), category_id, amount_accounting });
-  assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "120"), line(LineTarget.Category, "100", "1")], categories, "EUR"), "20");
-  assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "-0.1"), line(LineTarget.Category, "0.10", "2")], categories, "EUR"), "0");
-  assert.equal(drafts.unclassified([line(LineTarget.Obligation, "100"), line(LineTarget.Category, "100", "1")], categories, "EUR"), "-100");
-  assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "50"), line(LineTarget.Category, "50")], categories, "EUR"), "50", "a line without a category classifies nothing");
-  assert.equal(drafts.unclassified([line(LineTarget.Transit, "-0.05")], categories, "EUR"), "-0.05");
-  assert.throws(() => drafts.unclassified([line(LineTarget.CashAccount, "1.001")], categories, "EUR"));
-  assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "1200"), line(LineTarget.Category, "1000", "1")], categories, "JPY"), "200");
-  assert.throws(() => drafts.unclassified([line(LineTarget.CashAccount, "0.5")], categories, "JPY"), "yen have no decimal places");
-  assert.equal(drafts.unclassified([line(LineTarget.CashAccount, "0.25")], categories, "CZK"), "0.25");
-});
-
 test("standard categories and classes feed standard lines the server accepts for them", () => {
   const drafts = loadSource("lib/singleEntryDrafts.ts") as typeof import("./singleEntryDrafts");
   const section = (key: number) => drafts.standardLines.find(line => line.key === key)?.section;

@@ -176,22 +176,6 @@ export const CARRY_FORWARD_CONDITIONS = "accounting_carry_forward_conditions";
 /** Tables a new year's carry-forward is edited in, in their natural order. */
 export const CARRY_FORWARD_TABLES = [CARRY_FORWARD_TRANSFERS, CARRY_FORWARD_LINES, CARRY_FORWARD_CONDITIONS] as const;
 
-/** Exact sum of decimal strings such as allocation amounts. */
-export function sumDecimals(values: string[]): string {
-  const parsed = values.map((value) => {
-    const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
-    if (!match) throw new Error(`Not a decimal: ${value}`);
-    const fraction = match[3] ?? "";
-    return { units: BigInt(`${match[1]}${match[2]}${fraction}`), scale: fraction.length };
-  });
-  const scale = Math.max(0, ...parsed.map((value) => value.scale));
-  const total = parsed.reduce((sum, value) => sum + value.units * 10n ** BigInt(scale - value.scale), 0n);
-  const digits = (total < 0n ? -total : total).toString().padStart(scale + 1, "0");
-  const whole = digits.slice(0, digits.length - scale);
-  const fraction = digits.slice(digits.length - scale).replace(/0+$/, "");
-  return `${total < 0n ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
-}
-
 export function periodTypeLabel(type: number): string {
   if (type === PERIOD_MONTH) return "Month";
   if (type === PERIOD_YEAR) return "Year";

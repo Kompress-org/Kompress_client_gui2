@@ -84,12 +84,11 @@ test("every target account gets one stream with everything flowing into it", () 
     allocation("1", "602", "431", "3000"), allocation("1", "501", "431", "-1400"), allocation("2", "", "431", "500"),
     allocation("3", "211", "211", "900"), allocation("3", "431", "431", "200"), allocation("3", "221", "221", "50.5"),
   ]);
-  assert.deepEqual(view.streams.map((stream) => [stream.target, stream.total, stream.entries.map((item) => item.source)]), [
-    ["431", "2300", ["", "431", "501", "602"]],
+  assert.deepEqual(view.streams.map((stream) => [stream.target, stream.entries.map((item) => item.source)]), [
+    ["431", ["", "431", "501", "602"]],
   ]);
   assert.deepEqual(view.streams[0].lines.map((item) => item.row.id), ["1", "2"]);
   assert.deepEqual(view.unchanged.entries.map((item) => item.source), ["211", "221"]);
-  assert.equal(view.unchanged.total, "950.5");
   assert.deepEqual(view.unchanged.lines.map((item) => item.row.id), ["3"]);
   assert.deepEqual(view.others, []);
 });

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { formatTemporal } from "@/lib/temporal";
-import { SourceKind, EntryState, MatchState, MatchPurpose, candidateKey, minimumAmount, selectedAllocations,
+import { SourceKind, EntryState, MatchState, MatchPurpose, candidateKey, selectedAllocations,
   type BankBinding, type BankCandidate, type BankTable, type ReviewItem, type ResolutionGroup, type SourceBinding, type BankIssue } from "@/lib/bankReconciliation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -85,7 +85,11 @@ export function BankTransactionReview({ profile, item, binding, tables, issues, 
               const linked = group.proposed_purpose === MatchPurpose.LinkedInvoice;
               return <div key={key} className="flex flex-wrap items-center gap-3 rounded-md border bg-background p-3">
                 {!linked && <input type="checkbox" aria-label={`${tr("bank-select")} ${candidate.reference || candidate.record.row_id}`} checked={!!amounts[key]} onChange={(event) => {
-                  setAmounts((amounts) => ({ ...amounts, [key]: event.target.checked ? minimumAmount(group.remaining_amount, candidate.remaining_amount) : "" })); setDirty(true);
+                  setDirty(true);
+                  if (!event.target.checked) return setAmounts((amounts) => ({ ...amounts, [key]: "" }));
+                  api.moneyMinimum(item.entry.currency, group.remaining_amount, candidate.remaining_amount)
+                    .then((amount) => { if (alive.current) setAmounts((amounts) => ({ ...amounts, [key]: amount })); },
+                      (error) => { if (alive.current) setError(translateError(error)); });
                 }} />}
                 <div className="min-w-40 flex-1 text-sm"><p>{candidate.reference || `${tables.find((table) => table.id === candidate.record.table_id)?.name ?? ""} · ${candidate.record.row_id}`} · {candidate.counterparty}</p>
                   <p className="text-muted-foreground">{formatTemporal(candidate.date)} · {candidate.evidence_codes.map((code) => tr(`bank-evidence-${code}`)).join(" · ")}</p></div>

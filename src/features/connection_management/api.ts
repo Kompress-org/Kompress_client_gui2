@@ -9,7 +9,7 @@ async function invoke<T>(command: string, args?: Record<string, unknown>): Promi
   try { const result = await rawInvoke<T>(command, args); request.check(); return result; }
   finally { request.finish(); }
 }
-export type Connection = { id: string; name: string; endpoint: string; server_id: string | null; last_connected_at: number | null; remembered_username: string | null; managed: boolean };
+export type Connection = { id: string; name: string; endpoint: string; server_id: string | null; last_connected_at: string | null; remembered_username: string | null; managed: boolean };
 export type Registry = { version: number; connections: Connection[]; default_connection: string | null; startup: "default_connection" | "ask" };
 export type DeviceSession = { id: string; user_id: string; device_label: string; kind: number; client_version: string; created_at: string; last_activity_at: string; expires_at: string; current: boolean; revoked: boolean };
 export type ConnectReply =

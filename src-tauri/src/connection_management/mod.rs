@@ -739,9 +739,9 @@ mod tests {
     #[test]
     fn retry_reopens_last_connection_even_when_startup_asks() {
         let mut older = Connection::new("Older server".into(), "http://127.0.0.1:50052").unwrap();
-        older.last_connected_at = Some(100);
+        older.last_connected_at = Some(jiff::Timestamp::from_second(100).unwrap());
         let mut local = Connection::new("Local server".into(), "http://[::1]:50051").unwrap();
-        local.last_connected_at = Some(200);
+        local.last_connected_at = Some(jiff::Timestamp::from_second(200).unwrap());
         let registry = Registry {
             startup: Startup::Ask,
             default_connection: Some(older.id),

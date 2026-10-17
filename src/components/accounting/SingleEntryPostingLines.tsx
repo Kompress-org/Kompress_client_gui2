@@ -1,8 +1,10 @@
+import { useEffect, useState } from "react";
+import { api } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LineTarget, type PostingLine, type Workspace } from "@/lib/singleEntryAccounting";
-import { lineCurrency, newLine, selectedChoice, unclassified } from "@/lib/singleEntryDrafts";
+import { lineCurrency, newLine, selectedChoice } from "@/lib/singleEntryDrafts";
 
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
 
@@ -12,9 +14,14 @@ export function SingleEntryPostingLines({ lines, workspace, newObligation, onCha
   lines: PostingLine[]; workspace: Workspace; newObligation?: string; onChange: (lines: PostingLine[]) => void;
 }) {
   const update = (index: number, patch: Partial<PostingLine>) => onChange(lines.map((line, i) => i === index ? { ...line, ...patch } : line));
-  let difference = "";
+  const [difference, setDifference] = useState("");
   const accounting = workspace.accounting_currency;
-  try { difference = unclassified(lines, workspace.categories, accounting); } catch { difference = ""; }
+  useEffect(() => {
+    let current = true;
+    api.singleEntryUnclassified(lines, workspace.categories, accounting)
+      .then(value => { if (current) setDifference(value); }, () => { if (current) setDifference(""); });
+    return () => { current = false; };
+  }, [lines, workspace.categories, accounting]);
   function item(line: PostingLine, index: number) {
     const select = (options: { id: string; label: string }[], empty?: string) => <select required={!empty} className={selectClass} aria-label={tr("single-entry-book-item")} value={line.item_id}
       onChange={event => update(index, { item_id: event.target.value })}>

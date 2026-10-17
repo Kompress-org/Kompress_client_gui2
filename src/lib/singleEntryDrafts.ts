@@ -40,46 +40,6 @@ export type BookEditor =
   | { kind: "revalue"; target: typeof LineTarget.CashAccount | typeof LineTarget.Obligation; id: string; label: string }
   | { kind: "register"; item?: RegisterItem };
 
-function parts(value: string): { coefficient: bigint; scale: number } {
-  if (value.length > 64 || !/^-?\d+(?:\.\d{1,28})?$/.test(value)) throw new Error("Enter a decimal amount using a dot");
-  const [whole, fraction = ""] = value.split(".");
-  return { coefficient: BigInt(whole + fraction), scale: fraction.length };
-}
-
-/** The decimal places of a currency, such as 2 for EUR and 0 for JPY. */
-function minorUnits(currency: string): number {
-  return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-}
-
-function minor(value: string, digits: number, currency: string): bigint {
-  const parsed = parts(value);
-  if (parsed.scale > digits) throw new Error(`Enter at most ${digits} decimal places in ${currency}`);
-  return parsed.coefficient * 10n ** BigInt(digits - parsed.scale);
-}
-
-function major(value: bigint, digits: number): string {
-  const sign = value < 0n ? "-" : "";
-  const text = (value < 0n ? -value : value).toString().padStart(digits + 1, "0");
-  if (digits === 0) return `${sign}${text}`;
-  const fraction = text.slice(-digits);
-  return `${sign}${text.slice(0, -digits)}${/^0+$/.test(fraction) ? "" : `.${fraction}`}`;
-}
-
-/** Money change less income plus expense in the accounting currency; zero when an ordinary posting is fully classified.
- * A line without a known category classifies nothing. */
-export function unclassified(lines: PostingLine[], categories: Category[], currency: string): string {
-  const digits = minorUnits(currency);
-  let difference = 0n;
-  for (const line of lines) {
-    const amount = line.amount_accounting ? minor(line.amount_accounting, digits, currency) : 0n;
-    const kind = line.target === LineTarget.Category ? categories.find(category => category.id === line.category_id)?.kind : undefined;
-    if (line.target === LineTarget.CashAccount || line.target === LineTarget.Transit) difference += amount;
-    else if (kind === CategoryKind.Income) difference -= amount;
-    else if (kind === CategoryKind.Expense) difference += amount;
-  }
-  return major(difference, digits);
-}
-
 type StandardPart = { key: number; subtract: boolean };
 /** A line of the standard Slovak form; `key` names it within the preset and its label is `single-entry-default-line-N`.
  * A detail line has a section; a total names the keys of its parts. */
