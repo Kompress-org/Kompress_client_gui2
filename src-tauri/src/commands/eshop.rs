@@ -51,30 +51,6 @@ pub async fn eshop_connect(
 }
 
 #[tauri::command]
-pub async fn eshop_save_binding(
-    state: State<'_, AppState>,
-    payload: api::SaveBindingRequest,
-) -> Result<api::Workspace, String> {
-    let client = state
-        .grpc
-        .lock()
-        .map_err(|_| "Connection lock unavailable".to_string())?
-        .as_ref()
-        .cloned()
-        .ok_or_else(|| "not connected".to_string())?;
-    let mut service = EshopClient::new(client.channel.clone())
-        .max_decoding_message_size(16 * 1024 * 1024)
-        .max_encoding_message_size(11 * 1024 * 1024);
-    let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
-        .map_err(command_error)?;
-    Ok(service
-        .save_binding(request)
-        .await
-        .map_err(command_error)?
-        .into_inner())
-}
-
-#[tauri::command]
 pub async fn eshop_create_tables(
     state: State<'_, AppState>,
     payload: api::WorkspaceRequest,

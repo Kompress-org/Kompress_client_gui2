@@ -1,7 +1,7 @@
 export type Field = { name: string; kind: number; nullable: boolean; required_on_create: boolean; writable: boolean; reference: string };
 export type Resource = { name: string; fields: Field[]; keys: string[]; create: boolean; delete: boolean };
-export type FieldBinding = { field: string; column_id: string; conversion: number };
-export type Binding = { resource: string; table_id: string; revision: string; fields: FieldBinding[] };
+/** An `eshop_bindings` row; its field rows are edited as `eshop_binding_fields` records. */
+export type Binding = { id: string; resource: string; table_id: string; enabled: boolean; field_count: number };
 export type Column = { id: string; name: string; field_type: string; currency: string; linked_table_id: string };
 export type Table = { id: string; name: string; columns: Column[] };
 export type ConflictField = { name: string; erp: string; shop: string; erp_empty: boolean; shop_empty: boolean };
@@ -21,7 +21,6 @@ export function eshopApi(invoke: <T>(command: string, args?: Record<string, unkn
   return {
     eshopWorkspace: (profile_name: string) => invoke<Workspace>("eshop_get_workspace", { payload: { profile_name } }),
     eshopConnect: (profile_name: string, endpoint: string, token: string, expected_revision: string) => invoke<Workspace>("eshop_connect", { payload: { profile_name, endpoint, token, expected_revision } }),
-    eshopSaveBinding: (profile_name: string, binding: Binding) => invoke<Workspace>("eshop_save_binding", { payload: { profile_name, binding } }),
     eshopCreateTables: (profile_name: string) => invoke<Workspace>("eshop_create_tables", { payload: { profile_name } }),
     eshopSynchronize: (profile_name: string) => invoke<SyncResult>("eshop_synchronize", { payload: { profile_name } }),
     eshopRefreshTable: (profile_name: string, table_name: string) => invoke<{ bound: boolean; received: number }>("eshop_refresh_table", { payload: { profile_name, table_name } }),

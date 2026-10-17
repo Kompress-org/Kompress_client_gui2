@@ -240,8 +240,6 @@ pub fn run() {
             #[cfg(feature = "custom_eshop")]
             commands::eshop::eshop_connect,
             #[cfg(feature = "custom_eshop")]
-            commands::eshop::eshop_save_binding,
-            #[cfg(feature = "custom_eshop")]
             commands::eshop::eshop_create_tables,
             #[cfg(feature = "custom_eshop")]
             commands::eshop::eshop_synchronize,

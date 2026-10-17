@@ -14,7 +14,11 @@ import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatLocalDateTime } from "@/lib/temporal";
-import { Resolution, type Binding, type Conflict, type SyncResult, type Workspace } from "./api";
+import { Resolution, type Conflict, type Resource, type SyncResult, type Workspace } from "./api";
+
+/** Bindings and their field rows are records of these module tables. */
+const BINDINGS = "eshop_bindings";
+const FIELDS = "eshop_binding_fields";
 
 export default function EshopPage() {
   const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();
@@ -27,11 +31,11 @@ function EshopScope({ profile }: { profile: string }) {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [endpoint, setEndpoint] = useState(""); const [token, setToken] = useState("");
   const [error, setError] = useState(""); const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false); const [draft, setDraft] = useState<Binding | null>(null);
+  const [busy, setBusy] = useState(false);
   const [image, setImage] = useState(""); const alive = useRef(true); const running = useRef(false); const sequence = useRef(0);
   const manage = canManage(auth.permissions, STRUCT_TABLE);
   useEffect(() => { alive.current = true; return () => { alive.current = false; sequence.current++; }; }, []);
-  useEffect(() => registerUnsavedDiscardHandler(() => { setDraft(null); setToken(""); }), []);
+  useEffect(() => registerUnsavedDiscardHandler(() => setToken("")), []);
   async function run(work: () => Promise<void>) {
     if (running.current) return; running.current = true; sequence.current++; setBusy(true); setError(""); setMessage("");
     try { await work(); } catch (error) { if (alive.current) setError(translateError(error)); }
@@ -62,9 +66,17 @@ function EshopScope({ profile }: { profile: string }) {
   async function open(table: string) {
     if (await confirmDiscardUnsavedChanges() && alive.current && useWorkspace.getState().openRecordBuffer(profile, table)) navigate("/record?view=grid");
   }
-  const selectedResource = workspace?.resources.find(r => r.name === draft?.resource);
-  const selectedTable = workspace?.tables.find(t => t.id === draft?.table_id);
-  const selectStyle = "rounded-md border bg-background p-2";
+  // Bindings are edited on the record page; saving checks each row against
+  // the shop's resources, as the exchange reads them.
+  async function edit(table: string, id?: string, lockedValues: Record<string, string> = {}) {
+    if (!await confirmDiscardUnsavedChanges() || !alive.current) return;
+    const ws = useWorkspace.getState();
+    try {
+      const opened = id ? ws.openExactRecord(profile, table, id)
+        : ws.openRecordBuffer(profile, table, true, { mappings: {}, sources: {}, filter: { freeQuery: "", lockedValues } });
+      if (opened) navigate("/record?view=form");
+    } catch (error) { setError(translateError(error)); }
+  }
   return <PageLayout>
     <PageHeader title={tr("eshop-title")} description={tr("eshop-description")} />
     {profile && <ModuleNotice state={modules} module="eshop" />}
@@ -103,51 +115,29 @@ function EshopScope({ profile }: { profile: string }) {
             </div>;
           })}
         </div>}
-        <div className="space-y-2">{workspace.resources.map(resource => {
-          const binding = workspace.bindings.find(b => b.resource === resource.name);
-          const table = workspace.tables.find(t => t.id === binding?.table_id);
-          return <div key={resource.name} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
-            <span className="min-w-48">{resource.name.replaceAll("_", " ")}</span>
-            {table && <Button variant="link" disabled={busy} onClick={() => void open(table.name)}>{table.name}</Button>}
-            {table && resource.fields.some(f => f.writable) && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
-              const result = await api.eshopPublish(profile, resource.name, []);
-              if (!alive.current) return;
-              accept(result.workspace);
-              setMessage(tr("eshop-published", { count: result.published }));
-            })}>{tr("eshop-publish")}</Button>}
-            {manage && <Button variant="outline" disabled={busy} onClick={async () => {
-              if (await confirmDiscardUnsavedChanges() && alive.current) setDraft(binding ? { ...binding, fields: binding.fields.map(f => ({ ...f })) }
-                : { resource: resource.name, table_id: "", revision: "0", fields: [] });
-            }}>{tr("eshop-bind")}</Button>}
-          </div>;
-        })}</div>
-        {draft && <fieldset disabled={busy} className="space-y-3 rounded-md border p-4" data-dirty="true">
-          <legend>{tr("eshop-bind")} — {draft.resource}</legend>
-          <label className="flex flex-col gap-1">{tr("eshop-table")}
-            <select className={selectStyle} value={draft.table_id} onChange={event => setDraft({ ...draft, table_id: event.target.value, fields: [] })}>
-              <option value="">{tr("eshop-choose")}</option>{workspace.tables.filter(t => !t.name.startsWith("eshop_")).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </label>
-          {selectedTable && selectedResource?.fields.map(field => {
-            const binding = draft.fields.find(f => f.field === field.name);
-            return <div key={field.name} className="grid gap-2 md:grid-cols-3">
-              <label htmlFor={`eshop-field-${field.name}`}>{field.name}{field.required_on_create ? " *" : ""}</label>
-              <select id={`eshop-field-${field.name}`} className={selectStyle} value={binding?.column_id ?? ""} onChange={event => {
-                const fields = draft.fields.filter(f => f.field !== field.name);
-                if (event.target.value) fields.push({ field: field.name, column_id: event.target.value, conversion: binding?.conversion ?? 1 });
-                setDraft({ ...draft, fields });
-              }}><option value="">{tr("eshop-unmapped")}</option>{selectedTable.columns.map(c => <option key={c.id} value={c.id}>{c.name} ({c.field_type})</option>)}</select>
-              <select className={selectStyle} disabled={!binding} aria-label={tr("eshop-conversion")} value={binding?.conversion ?? 1} onChange={event => setDraft({ ...draft,
-                fields: draft.fields.map(f => f.field === field.name ? { ...f, conversion: Number(event.target.value) } : f) })}>
-                <option value={1}>{tr("eshop-direct")}</option>{field.name.endsWith("_cents") && <option value={2}>{tr("eshop-money")}</option>}
-                {field.reference && <option value={3}>{tr("eshop-link")}</option>}
-              </select>
+        <div className="space-y-2">{manage && <p className="text-sm text-muted-foreground">{tr("eshop-mapping-help")}</p>}
+          {workspace.resources.map(resource => {
+            const binding = workspace.bindings.find(b => b.resource === resource.name);
+            const table = workspace.tables.find(t => t.id === binding?.table_id);
+            return <div key={resource.name} className="space-y-2 rounded-md border p-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="min-w-48">{resource.name.replaceAll("_", " ")}</span>
+                {table && <Button variant="link" disabled={busy} onClick={() => void open(table.name)}>{table.name}</Button>}
+                <span className="text-sm text-muted-foreground">{!binding ? tr("eshop-not-bound")
+                  : binding.enabled ? tr("eshop-binding-enabled", { count: binding.field_count }) : tr("eshop-binding-disabled", { count: binding.field_count })}</span>
+                {table && binding?.enabled && resource.fields.some(f => f.writable) && <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
+                  const result = await api.eshopPublish(profile, resource.name, []);
+                  if (!alive.current) return;
+                  accept(result.workspace);
+                  setMessage(tr("eshop-published", { count: result.published }));
+                })}>{tr("eshop-publish")}</Button>}
+                {manage && <Button variant="outline" disabled={busy} onClick={() => void (binding ? edit(BINDINGS, binding.id)
+                  : edit(BINDINGS, undefined, { resource: resource.name }))}>{tr(binding ? "eshop-edit-binding" : "eshop-create-binding")}</Button>}
+                {manage && binding && <Button variant="outline" disabled={busy} onClick={() => void edit(FIELDS, undefined, { binding_id: binding.id })}>{tr("eshop-map-fields")}</Button>}
+              </div>
+              {manage && <ShopFields resource={resource} />}
             </div>;
-          })}
-          <div className="flex gap-3"><Button disabled={!draft.table_id || !draft.fields.length} onClick={() => void run(async () => {
-            accept(await api.eshopSaveBinding(profile, draft)); if (alive.current) setDraft(null);
-          })}>{tr("eshop-save")}</Button><Button variant="outline" onClick={() => setDraft(null)}>{tr("eshop-close")}</Button></div>
-        </fieldset>}
+          })}</div>
         {workspace.conflicts.length > 0 && <div className="space-y-3"><h2 className="text-lg font-medium">{tr("eshop-review")}</h2>
           {workspace.conflicts.map(conflict => <ConflictCard key={conflict.id} conflict={conflict} busy={busy}
             resolve={(resolution, fields) => void run(async () => { accept((await api.eshopResolve(profile, conflict, resolution, fields)).workspace); })} />)}
@@ -179,6 +169,25 @@ function EshopScope({ profile }: { profile: string }) {
   </PageLayout>;
 }
 
+
+/** The shop's fields of one resource and the conversions a field row may use. */
+function ShopFields({ resource }: { resource: Resource }) {
+  return <details className="text-sm">
+    <summary className="cursor-pointer">{tr("eshop-shop-fields")}</summary>
+    <table className="mt-2 w-full">
+      <thead><tr><th className="text-left">{tr("eshop-field")}</th><th className="text-left">{tr("eshop-conversion")}</th>
+        <th className="text-left">{tr("eshop-required")}</th><th className="text-left">{tr("eshop-writable")}</th><th className="text-left">{tr("eshop-reference")}</th></tr></thead>
+      <tbody>{resource.fields.map(field => <tr key={field.name}>
+        <td className="font-mono">{field.name}</td>
+        <td>{[`direct (${tr("eshop-direct")})`, field.name.endsWith("_cents") && `eur_cents (${tr("eshop-money")})`,
+          field.reference && `record_link (${tr("eshop-link")})`].filter(Boolean).join(", ")}</td>
+        <td>{field.required_on_create ? "✓" : ""}</td>
+        <td>{field.writable ? "✓" : ""}</td>
+        <td>{field.reference.replaceAll("_", " ")}</td>
+      </tr>)}</tbody>
+    </table>
+  </details>;
+}
 
 type Choice = 1 | 2;
 
