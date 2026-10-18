@@ -26,10 +26,10 @@ pub fn decimal_parse(value: String) -> Result<ParsedDecimal, String> {
 /// The exact total of amounts in one currency.
 #[tauri::command]
 pub fn money_sum(currency: String, amounts: Vec<String>) -> Result<String, String> {
-    let mut total = IsoMoney::from_minor_units(0, require_iso_currency_code(&currency)?)
+    let mut total = IsoMoney::try_from_minor(0, require_iso_currency_code(&currency)?)
         .map_err(|error| error.to_string())?;
     for amount in amounts {
-        total = total.add(money_from_strings(&currency, &amount)?)?;
+        total = total.add(money_from_strings(&currency, &amount)?).map_err(|error| error.to_string())?;
     }
     Ok(total.amount().normalize().to_string())
 }
@@ -42,7 +42,7 @@ pub fn money_minimum(currency: String, left: String, right: String) -> Result<St
     if first.is_negative() || second.is_negative() {
         return Err("Invalid positive amount".into());
     }
-    Ok(if first.lte(&second)? { left } else { right })
+    Ok(if first.lte(&second).map_err(|error| error.to_string())? { left } else { right })
 }
 
 /// Money change less income plus expense in the accounting currency; zero when
@@ -54,7 +54,7 @@ pub fn single_entry_unclassified(
     categories: Vec<single_entry::Category>,
     currency: String,
 ) -> Result<String, String> {
-    let zero = IsoMoney::from_minor_units(0, require_iso_currency_code(&currency)?)
+    let zero = IsoMoney::try_from_minor(0, require_iso_currency_code(&currency)?)
         .map_err(|error| error.to_string())?;
     let mut difference = zero;
     for line in &lines {
@@ -77,13 +77,13 @@ pub fn single_entry_unclassified(
             .and_then(|category| single_entry::CategoryKind::try_from(category.kind).ok());
         difference = match (target, kind) {
             (single_entry::LineTarget::CashAccount | single_entry::LineTarget::Transit, _) => {
-                difference.add(amount)?
+                difference.add(amount).map_err(|error| error.to_string())?
             }
             (single_entry::LineTarget::Category, Some(single_entry::CategoryKind::Income)) => {
-                difference.sub(amount)?
+                difference.sub(amount).map_err(|error| error.to_string())?
             }
             (single_entry::LineTarget::Category, Some(single_entry::CategoryKind::Expense)) => {
-                difference.add(amount)?
+                difference.add(amount).map_err(|error| error.to_string())?
             }
             _ => difference,
         };
