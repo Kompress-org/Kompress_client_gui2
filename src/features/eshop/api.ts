@@ -12,7 +12,7 @@ export type LinkedRecord = { resource: string; shop_key: string; table_id: strin
 export type Rejection = { resource: string; table_id: string; row_id: string; explanation: string };
 export type Workspace = { enabled: boolean; endpoint: string; credential_configured: boolean; instance_id: string; cursor: string; revision: string;
   resources: Resource[]; bindings: Binding[]; tables: Table[]; conflicts: Conflict[]; records: LinkedRecord[];
-  pending: number; last_error: string; next_retry_at: string; rejections: Rejection[] };
+  pending: number; last_error: string; next_retry_at: string; rejections: Rejection[]; currency: string };
 /** Background sending states, as in `SyncState` of eshop.proto. */
 export const SyncState = { Sent: 1, Retrying: 2, Waiting: 3, Attention: 4 } as const;
 export type SyncStatus = { profile_name: string; state: number; pending: number; sent: number; attention: number; next_retry_at: string; message: string };
@@ -20,7 +20,7 @@ export type SyncResult = { received: number; published: number; has_more: boolea
 export function eshopApi(invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T>) {
   return {
     eshopWorkspace: (profile_name: string) => invoke<Workspace>("eshop_get_workspace", { payload: { profile_name } }),
-    eshopConnect: (profile_name: string, endpoint: string, token: string, expected_revision: string) => invoke<Workspace>("eshop_connect", { payload: { profile_name, endpoint, token, expected_revision } }),
+    eshopConnect: (profile_name: string, endpoint: string, token: string, currency: string, expected_revision: string) => invoke<Workspace>("eshop_connect", { payload: { profile_name, endpoint, token, expected_revision, currency } }),
     eshopCreateTables: (profile_name: string) => invoke<Workspace>("eshop_create_tables", { payload: { profile_name } }),
     eshopSynchronize: (profile_name: string) => invoke<SyncResult>("eshop_synchronize", { payload: { profile_name } }),
     eshopRefreshTable: (profile_name: string, table_name: string) => invoke<{ bound: boolean; received: number }>("eshop_refresh_table", { payload: { profile_name, table_name } }),

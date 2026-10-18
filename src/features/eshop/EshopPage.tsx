@@ -29,7 +29,7 @@ function EshopScope({ profile }: { profile: string }) {
   useTranslation(); const navigate = useNavigate(); const auth = useAuth();
   const modules = useModuleConfiguration(moduleScope(profile)); const blocked = moduleUnavailable(modules, "eshop");
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [endpoint, setEndpoint] = useState(""); const [token, setToken] = useState("");
+  const [endpoint, setEndpoint] = useState(""); const [token, setToken] = useState(""); const [currency, setCurrency] = useState("");
   const [error, setError] = useState(""); const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [image, setImage] = useState(""); const alive = useRef(true); const running = useRef(false); const sequence = useRef(0);
@@ -47,7 +47,7 @@ function EshopScope({ profile }: { profile: string }) {
     const serial = ++sequence.current;
     try {
       const value = await api.eshopWorkspace(profile);
-      if (alive.current && sequence.current === serial) { accept(value); setEndpoint(value.endpoint); }
+      if (alive.current && sequence.current === serial) { accept(value); setEndpoint(value.endpoint); setCurrency(value.currency); }
     } catch (error) { if (alive.current && sequence.current === serial) setError(translateError(error)); }
   }
   useEffect(() => { void load(); return () => { sequence.current++; }; }, [profile, blocked, modules.revision]);
@@ -88,8 +88,9 @@ function EshopScope({ profile }: { profile: string }) {
         <legend>{tr("eshop-connection")}</legend>
         <label className="block">{tr("eshop-url")}<Input value={endpoint} onChange={event => setEndpoint(event.target.value)} placeholder="https://shop.example.com" /></label>
         <label className="block">{tr("eshop-token")}<Input type="password" value={token} autoComplete="new-password" onChange={event => setToken(event.target.value)} /></label>
-        <Button disabled={!endpoint || token.length < 32} onClick={() => void run(async () => {
-          const saved = await api.eshopConnect(profile, endpoint, token, workspace.revision); accept(saved); if (alive.current) setToken("");
+        <label className="block">{tr("eshop-currency")}<Input value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} placeholder="EUR" maxLength={3} /></label>
+        <Button disabled={!endpoint || token.length < 32 || !currency} onClick={() => void run(async () => {
+          const saved = await api.eshopConnect(profile, endpoint, token, currency, workspace.revision); accept(saved); if (alive.current) setToken("");
         })}>{tr("eshop-connect")}</Button>
       </fieldset>}
       {workspace.credential_configured && <>
@@ -179,7 +180,7 @@ function ShopFields({ resource }: { resource: Resource }) {
         <th className="text-left">{tr("eshop-required")}</th><th className="text-left">{tr("eshop-writable")}</th><th className="text-left">{tr("eshop-reference")}</th></tr></thead>
       <tbody>{resource.fields.map(field => <tr key={field.name}>
         <td className="font-mono">{field.name}</td>
-        <td>{[`direct (${tr("eshop-direct")})`, field.name.endsWith("_cents") && `eur_cents (${tr("eshop-money")})`,
+        <td>{[`direct (${tr("eshop-direct")})`, field.name.endsWith("_cents") && `cents (${tr("eshop-money")})`,
           field.reference && `record_link (${tr("eshop-link")})`].filter(Boolean).join(", ")}</td>
         <td>{field.required_on_create ? "✓" : ""}</td>
         <td>{field.writable ? "✓" : ""}</td>
