@@ -1,3 +1,4 @@
+import type { Money } from "./money";
 export type InventoryColumnTarget = { record: { table_id: string; row_id: string }; column_id: string };
 export enum InventoryTimeKind { Date = 1, Instant = 2 }
 export enum InventoryOpeningMode { CreateQuantity = 1, AttachExisting = 2 }
@@ -116,7 +117,7 @@ export type InventoryPreview = {
     accounting: { event_id: string; obligation_id: string; carrying_delta: string; posting_delta: string; currency: string; state: InventoryAccountingState; business_date: string; posting_date: string }[];
   }[];
 };
-export type InventoryCostPortion = { quantity: string; amount: string; currency: string; finality: InventoryFinality; estimate_reason: string; estimated_on: string };
+export type InventoryCostPortion = { quantity: string; total: Money; finality: InventoryFinality; estimate_reason: string; estimated_on: string };
 export type InventoryEntry = {
   location: InventoryLocation | null;
   kind: InventoryEntryKind; effective: InventoryTime; sequence: string; quantity: string; portions: InventoryCostPortion[];

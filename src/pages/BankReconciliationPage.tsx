@@ -222,14 +222,14 @@ function BankWorkspaceView({ profile }: { profile: string }) {
           });
           const entry = statement.entries[Number(issue.entry_id)];
           return <fieldset key={issue.entry_id} disabled={busy} className="grid gap-2 rounded-lg border p-3">
-            <legend>{tr("bank-duplicate")}</legend><p className="text-sm">{entry?.amount} {entry?.currency} · {entry?.counterparty} · {entry?.reference}</p>
+            <legend>{tr("bank-duplicate")}</legend><p className="text-sm">{entry?.amount.amount} {entry?.amount.currency} · {entry?.counterparty} · {entry?.reference}</p>
             <BankSelect label={tr("bank-decision")} value={decision ? String(decision.choice) : ""} options={[{ value: "1", label: tr("bank-keep-separate") }, { value: "2", label: tr("bank-use-existing") }]}
               onChange={(value) => { if (value === "1" || value === "2") change({ choice: Number(value) as 1 | 2, existing_entry_id: value === "2" ? issue.record_id : "", existing_statement_reference: value === "2" ? issue.duplicate_statement_reference : "", existing_entry_index: value === "2" ? issue.duplicate_entry_index : 0 }); }} />
             <label className="grid gap-1 text-sm">{tr("bank-reason")}<Input value={decision?.reason ?? ""} maxLength={2000} onChange={(event) => change({ reason: event.target.value })} /></label>
           </fieldset>;
         })}
         <details><summary className="cursor-pointer text-sm">{tr("bank-details")}</summary><div className="max-h-64 overflow-auto"><Table><TableBody>
-          {statement.entries.map((entry, index) => <TableRow key={index}><TableCell>{formatTemporal(entry.booking_date)}</TableCell><TableCell>{entry.amount}</TableCell><TableCell>{entry.counterparty}</TableCell><TableCell>{entry.reference}</TableCell></TableRow>)}
+          {statement.entries.map((entry, index) => <TableRow key={index}><TableCell>{formatTemporal(entry.booking_date)}</TableCell><TableCell>{entry.amount.amount}</TableCell><TableCell>{entry.counterparty}</TableCell><TableCell>{entry.reference}</TableCell></TableRow>)}
         </TableBody></Table></div></details>
       </div>)}
       {!preview.existing_import_id && <Button className="justify-self-start" disabled={busy || !canCommitPreview(preview, duplicates)} onClick={() => void commit()}>{tr("bank-import-analyse")}</Button>}
@@ -251,7 +251,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
         </div>)}</section>}
       {exceptions.length > 0 && <section className="grid gap-3"><h2 className="font-semibold">{tr("bank-attention-title")} · {exceptions.length}</h2>
         {exceptions.map((item) => item.entry.id === selectedEntry ? null : <Button key={item.entry.id} variant="outline" disabled={busy} className="h-auto justify-between gap-4 whitespace-normal p-4 text-left" onClick={() => void openItem(item.entry.id)}>
-          <span>{item.entry.counterparty || item.entry.reference || tr("bank-transaction")}<span className="ml-2 text-xs text-muted-foreground">{formatTemporal(item.entry.booking_date)}</span></span><span>{item.entry.amount} {item.entry.currency}</span>
+          <span>{item.entry.counterparty || item.entry.reference || tr("bank-transaction")}<span className="ml-2 text-xs text-muted-foreground">{formatTemporal(item.entry.booking_date)}</span></span><span>{item.entry.amount.amount} {item.entry.amount.currency}</span>
         </Button>)}
       </section>}
       {selected && binding && <BankTransactionReview key={`${selected.entry.id}:${generation}`} profile={profile} item={selected} binding={binding} tables={workspace?.tables ?? []}
@@ -265,7 +265,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
         onSaved={async () => { try { if (alive.current) await analyse(bindingId, false); } catch (error) { if (alive.current) setError(`${tr("bank-record-saved")} ${translateError(error)}`); } finally { workBusy(false); } }} />}
       <details className="rounded-xl border p-5"><summary className="cursor-pointer font-medium">{tr("bank-details")} · {review.resolved_count} {tr("bank-resolved-transactions")}</summary>
         <div className="mt-3 grid gap-2">{review.items.filter((item) => !needsAttention(item)).map((item) => <Button key={item.entry.id} variant="ghost" disabled={busy} className="justify-between" onClick={() => void openItem(item.entry.id)}>
-          <span>{item.entry.counterparty || item.entry.reference || tr("bank-transaction")}</span><span>{item.entry.amount} {item.entry.currency}</span></Button>)}</div>
+          <span>{item.entry.counterparty || item.entry.reference || tr("bank-transaction")}</span><span>{item.entry.amount.amount} {item.entry.amount.currency}</span></Button>)}</div>
         {review.reconciliation && <Table><TableHeader><TableRow><TableHead>{tr("bank-source")}</TableHead><TableHead>{tr("bank-opening")}</TableHead><TableHead>{tr("bank-closing")}</TableHead></TableRow></TableHeader><TableBody>
           <TableRow><TableCell>{tr("bank-statements")}</TableCell><TableCell>{review.reconciliation.statement_opening_balance || "—"}</TableCell><TableCell>{review.reconciliation.statement_closing_balance || "—"}</TableCell></TableRow>
           <TableRow><TableCell>{tr("bank-kind-3")}</TableCell><TableCell>{review.reconciliation.ledger_opening_balance}</TableCell><TableCell>{review.reconciliation.ledger_closing_balance}</TableCell></TableRow>

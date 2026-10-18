@@ -1,3 +1,4 @@
+import type { Money } from "./money";
 export const PERIOD_OPEN = 1;
 export const PERIOD_CLOSED = 2;
 export const PERIOD_MONTH = 1;
@@ -155,8 +156,7 @@ export type CarryForwardIssue = {
   transfer_id: string;
   line_ids: number[];
   account: string;
-  amount: string;
-  currency: string;
+  amount: Money | null;
   denomination_currency: string;
   quantity: string;
 };

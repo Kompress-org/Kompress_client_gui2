@@ -310,7 +310,7 @@ mod tests {
                 outcome: api::PricingOutcome::Suggested as i32,
                 missing_column_ids: vec![9007199254740993],
                 fingerprint: "a".repeat(64),
-                suggested_price: Some(api::MoneyAmount {
+                suggested_price: Some(common::proto::komp_ac::common::Money {
                     amount: "123456789012345678.123456789".into(),
                     currency: "KWD".into(),
                 }),

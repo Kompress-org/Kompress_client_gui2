@@ -492,10 +492,10 @@ export default function RatesPage() {
                         "dynamic-value1-value2-value3-value4-value5",
                         {
                           value1: x.evidence_id ?? x.evidenceId,
-                          value2: x.original_amount ?? x.originalAmount,
-                          value3: x.original_currency ?? x.originalCurrency,
-                          value4: x.converted_amount ?? x.convertedAmount,
-                          value5: x.accounting_currency ?? x.accountingCurrency
+                          value2: x.original?.amount,
+                          value3: x.original?.currency,
+                          value4: x.converted?.amount,
+                          value5: x.converted?.currency
                         }
                       ),
                       detail: tr(

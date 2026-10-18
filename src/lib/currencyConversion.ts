@@ -1,3 +1,4 @@
+import type { Money } from "./money";
 import { isCanonicalDate } from "./temporalCalendar.ts";
 
 export const RateDateRule = { PreviousPublication: 1, OnOrBefore: 2, SpecificDate: 3 } as const;
@@ -28,17 +29,14 @@ export type CurrencyConversionOptions = { module_id: "exchange_rates"; options_j
 
 export type ConversionPreviewRequest = {
   profile_name: string;
-  original_amount: string;
-  original_currency: string;
+  original: Money;
   conversion_basis_date: string;
   exchange_rate_selection: ExchangeRateSelection | null;
 };
 
 export type ConversionPreviewResult = {
-  original_amount: string;
-  original_currency: string;
-  converted_amount: string;
-  accounting_currency: string;
+  original: Money;
+  converted: Money;
   rate_date: string | null;
   source_id: string;
   accounting_units: string | null;

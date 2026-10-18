@@ -3,7 +3,7 @@
 //! exactly what the server would compute.
 
 use common::iso_money::{
-    IsoMoney, money_from_strings, parse_decimal_exact, require_iso_currency_code, round_money,
+    format_decimal, money_from_strings, parse_decimal_exact, round_money,
 };
 use common::money::MoneyRounding;
 use common::proto::komp_ac::single_entry_accounting as single_entry;
@@ -11,27 +11,26 @@ use serde::Serialize;
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct ParsedDecimal {
-    /// The value as written; it is already canonical.
+    /// The native decimal spelling, retaining its scale.
     pub value: String,
     pub is_zero: bool,
 }
 
-/// Checks that a decimal is written in the canonical notation the server accepts.
+/// Parses decimal text using the shared boundary and returns its native spelling.
 #[tauri::command]
 pub fn decimal_parse(value: String) -> Result<ParsedDecimal, String> {
-    let is_zero = parse_decimal_exact(&value)?.is_zero();
-    Ok(ParsedDecimal { value, is_zero })
+    let parsed = parse_decimal_exact(&value)?;
+    Ok(ParsedDecimal { value: format_decimal(&parsed), is_zero: parsed.is_zero() })
 }
 
 /// The exact total of amounts in one currency.
 #[tauri::command]
 pub fn money_sum(currency: String, amounts: Vec<String>) -> Result<String, String> {
-    let mut total = IsoMoney::try_from_minor(0, require_iso_currency_code(&currency)?)
-        .map_err(|error| error.to_string())?;
+    let mut total = money_from_strings(&currency, "0")?;
     for amount in amounts {
         total = total.add(money_from_strings(&currency, &amount)?).map_err(|error| error.to_string())?;
     }
-    Ok(total.amount().normalize().to_string())
+    Ok(format_decimal(total.amount()))
 }
 
 /// The smaller of two nonnegative amounts in one currency, as it was written.
@@ -54,8 +53,7 @@ pub fn single_entry_unclassified(
     categories: Vec<single_entry::Category>,
     currency: String,
 ) -> Result<String, String> {
-    let zero = IsoMoney::try_from_minor(0, require_iso_currency_code(&currency)?)
-        .map_err(|error| error.to_string())?;
+    let zero = money_from_strings(&currency, "0")?;
     let mut difference = zero;
     for line in &lines {
         let amount = if line.amount_accounting.is_empty() {
@@ -88,7 +86,7 @@ pub fn single_entry_unclassified(
             _ => difference,
         };
     }
-    Ok(difference.amount().normalize().to_string())
+    Ok(format_decimal(difference.amount()))
 }
 
 #[cfg(test)]
@@ -191,11 +189,11 @@ mod tests {
     }
 
     #[test]
-    fn decimals_must_be_canonical() {
+    fn decimals_use_native_spelling_and_preserve_scale() {
         assert_eq!(
             decimal_parse("-0.00".into()).unwrap(),
             ParsedDecimal {
-                value: "-0.00".into(),
+                value: "0.00".into(),
                 is_zero: true
             }
         );

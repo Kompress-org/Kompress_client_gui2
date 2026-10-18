@@ -220,7 +220,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
         const key = ACCOUNT_ISSUES[issue.kind as keyof typeof ACCOUNT_ISSUES];
         return key ? t(key, {
           account: issue.account, lines: issue.line_ids.map((id) => describe(byId.get(String(id)), String(id), t)).join("; "),
-          amount: issue.amount, currency: issue.currency, quantity: issue.quantity, denomination: issue.denomination_currency,
+          amount: issue.amount?.amount ?? "", currency: issue.amount?.currency ?? "", quantity: issue.quantity, denomination: issue.denomination_currency,
         }) : "";
       };
       return <div key={transferId} className="space-y-3">
@@ -236,7 +236,7 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
           <table className="w-full text-sm"><tbody>{leftBehind.map((issue) => {
             const key = `assign:${transferId}:${issue.account}`;
             return <tr key={key}><td className="py-0.5 align-top">{issue.account}</td>
-              <td className={`${uiTable.numericCell} align-top`}>{issue.amount} {issue.currency}{issue.quantity && ` · ${issue.quantity} ${issue.denomination_currency}`}</td>
+              <td className={`${uiTable.numericCell} align-top`}>{issue.amount?.amount} {issue.amount?.currency}{issue.quantity && ` · ${issue.quantity} ${issue.denomination_currency}`}</td>
               {canEdit && <td className="py-0.5 pl-2 text-right align-top">{assigning?.key === key
                 ? <div className="ml-auto max-w-80 space-y-1"><div className="flex gap-2"><AccountPathInput profile={profile} value={assigning.target} onChange={(target) => setAssigning({ key, target })} autoFocus />
                     <Button type="button" size="sm" disabled={busy || !assigning.target.trim()} onClick={() => {

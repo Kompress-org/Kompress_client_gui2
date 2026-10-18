@@ -33,11 +33,11 @@ export function BankRecordDraft({ profile, binding, source, table, entry, amount
         const definitions = buildRecordFieldDefinitions(structure.columns ?? [], details, table.name, formScriptsFromResponse(scripts)).filter((field) => !field.isComputed);
         const data: Record<string, string> = {};
         const put = (id: string, value: string) => { const column = table.columns.find((column) => column.id === id); if (column && definitions.some((field) => field.dataKey === column.name && !field.isAccountPath)) data[column.name] = value; };
-        const negative = entry.amount.startsWith("-");
+        const negative = entry.amount.amount.startsWith("-");
         put(source.amount_column_id, source.flow === 4 ? (negative ? "0" : amount) : source.flow === 1 && negative ? `-${amount}` : amount);
         if (source.flow === 4) put(source.credit_column_id, negative ? amount : "0");
         put(source.date_column_id, entry.booking_date);
-        put(source.currency_column_id, entry.currency);
+        put(source.currency_column_id, entry.amount.currency);
         put(source.reference_column_id, entry.reference || entry.bank_reference);
         put(source.counterparty_column_id, entry.counterparty || entry.counterparty_iban);
         const account = table.columns.find((column) => column.id === source.account_column_id);

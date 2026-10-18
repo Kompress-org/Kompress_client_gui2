@@ -1,3 +1,4 @@
+import type { Money } from "./money";
 export const SourceKind = { Payment: 1, Invoice: 2, Ledger: 3 } as const;
 export type SourceKind = typeof SourceKind[keyof typeof SourceKind];
 export const Flow = { Signed: 1, Incoming: 2, Outgoing: 3, DebitCredit: 4 } as const;
@@ -27,7 +28,7 @@ export type BankStatement = {
   imported_at: string; import_id: string; filename: string; parser_version: string;
 };
 export type BankEntry = {
-  id: string; bank_reference: string; booking_date: string; value_date: string; amount: string; currency: string;
+  id: string; bank_reference: string; booking_date: string; value_date: string; amount: Money;
   reference: string; counterparty: string; counterparty_iban: string; description: string; reversal: boolean;
   payment_state: number; invoice_state: number; ledger_state: number; bank_transaction_code: string;
 };

@@ -39,7 +39,7 @@ function ProfileConversionPreview({ profile }: { profile: string }) {
         throw new Error("conversion-preview-input-required");
       }
       const response = await api.previewConversion({
-        profile_name: profile, original_amount: amount.trim(), original_currency: currency,
+        profile_name: profile, original: { amount: amount.trim(), currency },
         conversion_basis_date: basisDate, exchange_rate_selection: exchangeRateSelection(selection),
       });
       if (request === sequence.current) setResult(response);
@@ -65,9 +65,9 @@ function ProfileConversionPreview({ profile }: { profile: string }) {
       <Button disabled={busy || !profile} onClick={() => void preview()}>{tr(busy ? "msg-working" : "conversion-preview")}</Button>
       {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
       {result && <div className="space-y-2 rounded-md border p-3">
-        <p className="font-semibold">{result.original_amount} {result.original_currency} → {result.converted_amount} {result.accounting_currency}</p>
+        <p className="font-semibold">{result.original.amount} {result.original.currency} → {result.converted.amount} {result.converted.currency}</p>
         <p className="text-sm">{tr("rates-rate-date")}: {formatTemporal(result.rate_date ?? "") || "—"} · {tr("gui-rate-source")}: {result.source_id || "—"}</p>
-        {result.foreign_units && <p className="text-sm">{result.accounting_units} {result.accounting_currency} = {result.foreign_units} {result.foreign_currency}</p>}
+        {result.foreign_units && <p className="text-sm">{result.accounting_units} {result.converted.currency} = {result.foreign_units} {result.foreign_currency}</p>}
         {result.selection_reason && <p className="text-sm whitespace-pre-wrap">{result.selection_reason}</p>}
         <ConversionEvidence moduleId={result.module_id} evidenceJson={result.provider_evidence_json} />
       </div>}

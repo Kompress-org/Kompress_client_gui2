@@ -1,3 +1,4 @@
+import type { Money } from "./money";
 import type { CurrencyConversionOptions } from "./currencyConversion.ts";
 import { parseMoneyRounding, type MoneyRounding } from "./protocolEnums.ts";
 
@@ -14,7 +15,7 @@ export type PricingChoiceKind = typeof PricingChoiceKind[keyof typeof PricingCho
 export const PriceOrigin = { Rule: 1, Manual: 2, Retained: 3 } as const;
 export type PriceOrigin = typeof PriceOrigin[keyof typeof PriceOrigin];
 
-export type PricingMoney = { amount: string; currency: string };
+export type PricingMoney = Money;
 export type PricingTable = { id: string; profile_name: string; table_name: string };
 export type PricingCatalogColumn = { id: string; name: string; logical_type: string; currency: string };
 export type PricingCatalogTable = PricingTable & { global: boolean; columns: PricingCatalogColumn[] };
@@ -78,7 +79,7 @@ function choice<T extends number>(value: unknown, allowed: Record<string, T>): T
   return typeof value === "number" && Object.values(allowed).includes(value as T) ? value as T : invalid();
 }
 function currency(value: unknown): string { const result = text(value); return /^[A-Z]{3}$/.test(result) ? result : invalid(); }
-function decimal(value: unknown): string { const result = text(value); return /^\d+(?:\.\d+)?$/.test(result) ? result : invalid(); }
+function decimal(value: unknown): string { return text(value); }
 function money(value: unknown): PricingMoney { const raw = object(value); return { amount: decimal(raw.amount), currency: currency(raw.currency) }; }
 function table(value: unknown): PricingTable {
   const raw = object(value);

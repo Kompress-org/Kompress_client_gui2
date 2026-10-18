@@ -42,7 +42,7 @@ function MovementDetails({ value, locationLabel }: { value: InventoryEntry | nul
   if (!value) return <span>—</span>;
   return <span>{formatTemporal(value.effective.value)} · {value.location && `${locationLabel(value.location)} · `}{value.quantity || value.portions.map(portion => portion.quantity).join(" + ")}
     {value.destination && ` → ${locationLabel(value.destination)}`}
-    {value.portions.map((portion, index) => <span key={index}> · {portion.amount} {portion.currency}</span>)}
+    {value.portions.map((portion, index) => <span key={index}> · {portion.total.amount} {portion.total.currency}</span>)}
     {value.original_event_id && ` · #${value.original_event_id}`}
   </span>;
 }
@@ -215,7 +215,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
   async function makePreview() {
     if (!pool || !workspace) return;
     const time: InventoryTime = { kind: precision, value: effective };
-    const portion: InventoryCostPortion = { quantity, amount, currency: pool.currency, finality,
+    const portion: InventoryCostPortion = { quantity, total: { amount, currency: pool.currency }, finality,
       estimate_reason: finality === InventoryFinality.Provisional ? reason : "", estimated_on: finality === InventoryFinality.Provisional ? estimatedOn : "" };
     const opening = kind === InventoryEntryKind.Opening;
     const entry: InventoryEntry | null = kind === "cost" ? null : {
