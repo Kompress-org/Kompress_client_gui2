@@ -5,7 +5,7 @@ import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { needsAttention, proposedResolution, type ReviewItem, candidateKey, selectedAllocations, parseBankSuggestions, parseBankSavedBinding, parseBankWorkspace, parseBankReconciliation, parseBankMatch, SourceKind, canCommitPreview, emptyBinding, type BankPreview, type DuplicateDecision } from "./bankReconciliation.ts";
 import { configureDateOrder, formatTemporal } from "./temporal.ts";
 
-const record = { kind: SourceKind.Invoice, table_id: "9007199254740993", row_id: "9007199254740995", version: "2" };
+const record = { kind: SourceKind.Invoice, table_id: "9007199254740993", row_id: "9007199254740995", revision: "2" };
 const candidate = { record, amount: "12.34567890123456789012345678", remaining_amount: "12.34567890123456789012345678", reference: "0000123", counterparty: "A", date: "2026-09-27", evidence: ["Payment reference agrees"], evidence_codes: [1] };
 
 test("bank allocations retain exact decimals, leading reference zeroes and 64-bit IDs", () => {

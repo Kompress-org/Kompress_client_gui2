@@ -34,7 +34,7 @@ export type BankEntry = {
 export type BankIssue = { kind: number; message: string; entry_id: string; record_id: string; blocking: boolean; duplicate_statement_reference: string; duplicate_entry_index: number };
 export type BankPreview = { token: string; file_sha256: string; statements: { statement: BankStatement; entries: BankEntry[]; issues: BankIssue[] }[]; issues: BankIssue[]; can_commit: boolean; binding_id: string; existing_import_id: string };
 export type DuplicateDecision = { statement_reference: string; entry_index: number; choice: 0 | 1 | 2; existing_entry_id: string; reason: string; existing_statement_reference: string; existing_entry_index: number };
-export type BankRecord = { kind: SourceKind; table_id: string; row_id: string; version: string };
+export type BankRecord = { kind: SourceKind; table_id: string; row_id: string; revision: string };
 export type BankAllocation = { record: BankRecord; amount: string };
 export type BankMatch = { id: string; entry_id: string; kind: SourceKind; allocations: BankAllocation[]; state: number; created_at: string; created_by: string; reason: string; mapping_fingerprint: string; purpose: MatchPurpose };
 export type BankHistory = { id: string; created_at: string; actor: string; action: string; reason: string; match_id: string };
@@ -72,7 +72,7 @@ const entry = object({ id: optionalId, bank_reference: text, booking_date: date,
   counterparty: text, counterparty_iban: text, description: text, reversal: bool, payment_state: enumeration(0, 1, 2, 3, 4),
   invoice_state: enumeration(0, 1, 2, 3, 4), ledger_state: enumeration(0, 1, 2, 3, 4), bank_transaction_code: text });
 const issue = object({ kind: enumeration(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), message: text, entry_id: text, record_id: optionalId, blocking: bool, duplicate_statement_reference: text, duplicate_entry_index: (value) => typeof value === "number" && Number.isInteger(value) && value >= 0 });
-const record = object({ kind, table_id: id, row_id: id, version: id });
+const record = object({ kind, table_id: id, row_id: id, revision: id });
 const allocation = object({ record, amount });
 const match = object({ id, entry_id: id, kind, allocations: array(allocation), state: enumeration(1, 2), created_at: text, created_by: text, reason: text, mapping_fingerprint: text, purpose: enumeration(1, 2, 3) });
 const history = object({ id, created_at: text, actor: text, action: text, reason: text, match_id: optionalId });
@@ -105,7 +105,7 @@ export const BANK_BINDING_SOURCES_TABLE = "bank_binding_sources";
 export function entryState(entry: BankEntry, kind: SourceKind): number {
   return kind === SourceKind.Payment ? entry.payment_state : kind === SourceKind.Invoice ? entry.invoice_state : entry.ledger_state;
 }
-export function candidateKey(record: BankRecord): string { return `${record.kind}:${record.table_id}:${record.row_id}:${record.version}`; }
+export function candidateKey(record: BankRecord): string { return `${record.kind}:${record.table_id}:${record.row_id}:${record.revision}`; }
 export function selectedAllocations(candidates: BankCandidate[], amounts: Record<string, string>): BankAllocation[] {
   return candidates.filter((candidate) => !!amounts[candidateKey(candidate.record)]).map((candidate) => {
     const value = amounts[candidateKey(candidate.record)];
