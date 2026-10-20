@@ -3,7 +3,7 @@
 //! exactly what the server would compute.
 
 use common::iso_money::{
-    format_decimal, money_from_strings, parse_decimal_exact, round_money,
+    format_decimal, money_from_strings, money_text, parse_decimal_exact, round_money,
 };
 use common::money::MoneyRounding;
 use common::proto::komp_ac::single_entry_accounting as single_entry;
@@ -30,7 +30,7 @@ pub fn money_sum(currency: String, amounts: Vec<String>) -> Result<String, Strin
     for amount in amounts {
         total = total.add(money_from_strings(&currency, &amount)?).map_err(|error| error.to_string())?;
     }
-    Ok(format_decimal(total.amount()))
+    Ok(money_text(&total))
 }
 
 /// The smaller of two nonnegative amounts in one currency, as it was written.
@@ -86,7 +86,7 @@ pub fn single_entry_unclassified(
             _ => difference,
         };
     }
-    Ok(format_decimal(difference.amount()))
+    Ok(money_text(&difference))
 }
 
 #[cfg(test)]
