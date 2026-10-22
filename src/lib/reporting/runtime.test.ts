@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { actionFilters, defaultValues, inputScalar, loadDatasets, lookupChoices, resultCsv } from "./runtime.ts";
+import { actionFilters, cellScalar, defaultValues, inputScalar, loadDatasets, lookupChoices, resultCsv } from "./runtime.ts";
 import { DataType, DefaultKind, FilterControl, type DashboardDefinition, type Parameter, type QueryResult } from "./contracts.ts";
 
 const parameter = (change: Partial<Parameter> = {}): Parameter => ({ key: "customer", label: "Customer", data_type: DataType.Integer,
   control: FilterControl.Select, required: true, multiple: false, default_values: [], default_kind: DefaultKind.Literal, choices: [], lookup: null, ...change });
-const result = (): QueryResult => ({ columns: [{ name: "id", data_type: "Int64" }, { name: "label", data_type: "Utf8" }],
+const result = (): QueryResult => ({ columns: [{ name: "id", data_type: "Int64", currency: null }, { name: "label", data_type: "Utf8", currency: null }],
   rows: [[{ kind: "integer", value: "9007199254740993" }, { kind: "text", value: "Customer" }]], row_count: 1, elapsed_ms: 1, truncated: false });
 
 test("filter input retains exact integers and decimals and rejects invalid dates", () => {
@@ -62,8 +62,18 @@ test("obsolete requests cannot publish results or start queued datasets", async 
 });
 
 test("CSV preserves exact amounts and neutralizes formula-like text", () => {
-  const response: QueryResult = { columns: [{ name: "amount", data_type: "Decimal128(28, 2)" }, { name: "memo", data_type: "Utf8" }],
+  const response: QueryResult = { columns: [{ name: "amount", data_type: "Decimal128(28, 2)", currency: null }, { name: "memo", data_type: "Utf8", currency: null }],
     rows: [[{ kind: "text", value: "-9007199254740993.01" }, { kind: "text", value: '=HYPERLINK("bad")' }]], row_count: 1, elapsed_ms: 0, truncated: false };
   assert.equal(resultCsv(response, ["amount", "memo"]), '"amount","memo"\r\n"-9007199254740993.01","\'=HYPERLINK(""bad"")"');
   assert.throws(() => resultCsv(response, ["missing"]));
+});
+
+
+test("money cannot lose its denomination through a report filter and exports as given", () => {
+  const cell = { kind: "money" as const, value: { amount: "10.50", currency: "EUR" } };
+  assert.throws(() => cellScalar(cell, DataType.Decimal), /exact report filter/);
+  assert.throws(() => cellScalar(cell, DataType.Text), /exact report filter/);
+  const response: QueryResult = { columns: [{ name: "amount", data_type: "Decimal128(20, 2)", currency: "EUR" }],
+    rows: [[cell]], row_count: 1, elapsed_ms: 0, truncated: false };
+  assert.equal(resultCsv(response, ["amount"]), '"amount"\r\n"10.50 EUR"');
 });

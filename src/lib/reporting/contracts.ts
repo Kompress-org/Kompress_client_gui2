@@ -130,10 +130,12 @@ export type ExecuteRequest = { asset: AssetRef; version: number; dataset_id: str
 
 export type Cell = { kind: "null" }
   | { kind: "text" | "integer" | "unsigned" | "bytes"; value: string }
-  | { kind: "boolean"; value: boolean };
-export type ResultColumn = { name: string; data_type: string };
+  | { kind: "boolean"; value: boolean }
+  | { kind: "money"; value: { amount: string; currency: string } };
+export type ResultColumn = { name: string; data_type: string; currency: string | null };
 export type QueryResult = { columns: ResultColumn[]; rows: Cell[][]; row_count: number; elapsed_ms: number; truncated: boolean };
 
 export function cellText(cell: Cell): string {
+  if (cell.kind === "money") return `${cell.value.amount} ${cell.value.currency}`;
   return cell.kind === "null" ? "—" : String(cell.value);
 }

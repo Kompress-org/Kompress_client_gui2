@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chartNumber, compareExactDecimals, formatExactDecimal, formatNumericCell } from "./numbers.ts";
-import { DataType, NumberFormat, type DatasetColumn } from "./contracts.ts";
+import { chartNumber, compareExactDecimals, formatExactDecimal, formatNumericCell, numericText } from "./numbers.ts";
+import { DataType, NumberFormat, cellText, type DatasetColumn } from "./contracts.ts";
 
 test("large exact amounts retain cents beyond JavaScript's safe integer range", () => {
   assert.equal(formatExactDecimal("9007199254740993.01", "en-US"), "9,007,199,254,740,993.01");
@@ -50,4 +50,17 @@ test("compact labels can expose exact values and currency formatting needs a den
   assert.equal(formatNumericCell({ kind: "text", value: "1.005" }, { ...column, fraction_digits: 2 }, "en-US", undefined, true), "1.005");
   assert.throws(() => formatNumericCell(cell, { ...column, number_format: NumberFormat.Currency }, "en-US"));
   assert.equal(formatNumericCell({ kind: "null" }, column, "en-US"), "—");
+});
+
+test("money retains its exact amount and own currency in every numeric display mode", () => {
+  const cell = { kind: "money" as const, value: { amount: "9007199254740993.0150", currency: "EUR" } };
+  const column: DatasetColumn = { key: "amount", label: "Amount", data_type: DataType.Decimal,
+    number_format: NumberFormat.Currency, currency: "USD", currency_field: "", fraction_digits: 2 };
+  assert.equal(cellText(cell), "9007199254740993.0150 EUR");
+  assert.equal(numericText(cell), "9007199254740993.0150");
+  assert.equal(chartNumber({ kind: "money", value: { amount: "10.50", currency: "EUR" } }), 10.5);
+  for (const number_format of [NumberFormat.Currency, NumberFormat.Compact, NumberFormat.Percent, NumberFormat.Number]) {
+    assert.equal(formatNumericCell(cell, { ...column, number_format }, "en-US", "CZK"), "9007199254740993.0150 EUR");
+    assert.equal(formatNumericCell(cell, { ...column, number_format }, "sk-SK", undefined, true), "9007199254740993.0150 EUR");
+  }
 });

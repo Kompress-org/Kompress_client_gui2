@@ -35,7 +35,7 @@ export function inputScalar(type: DataType, text: string): Scalar {
 
 export function cellScalar(cell: Cell, type: DataType): Scalar {
   if (cell.kind === "null") return { value: { NullValue: 0 } };
-  if (cell.kind === "bytes") throw new Error("This value cannot be used as an exact report filter");
+  if (cell.kind === "bytes" || cell.kind === "money") throw new Error("This value cannot be used as an exact report filter");
   return inputScalar(type, cellText(cell));
 }
 

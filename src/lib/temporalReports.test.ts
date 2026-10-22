@@ -9,7 +9,7 @@ import { DataType, DefaultKind, FilterControl, NullPolicy, NumberFormat, Orienta
 
 const parameter: Parameter = { key: "date", label: "Date", data_type: DataType.Date, control: FilterControl.Date, required: true, multiple: false,
   choices: [], default_kind: DefaultKind.Today, default_values: [], lookup: { dataset_id: "dates", value_field: "date", label_field: "date" } };
-const result: QueryResult = { columns: [{ name: "date", data_type: "Date32" }, { name: "amount", data_type: "Int64" }], rows: [
+const result: QueryResult = { columns: [{ name: "date", data_type: "Date32", currency: null }, { name: "amount", data_type: "Int64", currency: null }], rows: [
   [{ kind: "text", value: "2026-10-01" }, { kind: "integer", value: "10" }],
   [{ kind: "text", value: "2026-09-18" }, { kind: "integer", value: "20" }],
 ], row_count: 2, elapsed_ms: 1, truncated: false };

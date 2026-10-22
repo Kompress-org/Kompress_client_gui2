@@ -65,6 +65,7 @@ export function formatExactDecimal(value: string, locale: string, options: Forma
 export function numericText(cell: Cell): string | null {
   switch (cell.kind) {
     case "null": return null;
+    case "money": return cell.value.amount;
     case "text":
     case "integer":
     case "unsigned": decimal(cell.value); return cell.value;
@@ -81,6 +82,7 @@ export function chartNumber(cell: Cell): number | null {
 }
 
 export function formatNumericCell(cell: Cell, column: DatasetColumn, locale: string, currency?: string, exact = false): string {
+  if (cell.kind === "money") return `${cell.value.amount} ${cell.value.currency}`;
   const text = numericText(cell);
   if (text === null) return "—";
   if (column.number_format === NumberFormat.Compact && !exact) {

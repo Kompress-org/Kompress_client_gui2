@@ -43,10 +43,10 @@ export function ReportPanelView({ panel, dataset, state, selectionKey, onAction,
     const cell = row[index];
     if (!cell) throw new Error(t("reports-field-missing", { field: key }));
     const column = dataset.columns.find((column) => column.key === key);
-    if (column && (column.data_type === DataType.Integer || column.data_type === DataType.Decimal)) {
+    if (column && (cell.kind === "money" || column.data_type === DataType.Integer || column.data_type === DataType.Decimal)) {
       const currencyIndex = result.columns.findIndex((field) => field.name === column.currency_field);
       const currencyCell = row[currencyIndex];
-      return formatNumericCell(cell, column, language, currencyCell ? cellText(currencyCell) : undefined, exact);
+      return formatNumericCell(cell, column, language, cell.kind === "money" ? cell.value.currency : currencyCell ? cellText(currencyCell) : undefined, exact);
     }
     return column && (column.data_type === DataType.Date || column.data_type === DataType.Timestamp) ? formatTemporal(cellText(cell)) : cellText(cell);
   };

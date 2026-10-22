@@ -2,7 +2,7 @@ import { translate as uiMessage } from "../../i18n";
 import { formatTemporal } from "../temporal.ts";
 import type { EChartsOption, SeriesOption } from "echarts";
 import { DataType, NullPolicy, Orientation, PanelKind, SortOrder, cellText, type Cell, type DatasetDefinition, type Panel, type QueryResult } from "./contracts.ts";
-import { chartNumber, compareExactDecimals, formatNumericCell } from "./numbers.ts";
+import { chartNumber, compareExactDecimals, formatNumericCell, numericText } from "./numbers.ts";
 
 export type ChartRow = { sourceIndex: number; cells: Cell[] };
 export type ChartViewport = { width: number; height: number; measureText: (text: string) => number; embedded?: boolean; stackedLabels?: boolean; legendHeight?: number };
@@ -81,7 +81,7 @@ export function panelRows(panel: Panel, dataset: DatasetDefinition, result: Quer
     if (left.kind === "null") return right.kind === "null" ? 0 : 1;
     if (right.kind === "null") return -1;
     const order = column.data_type === DataType.Integer || column.data_type === DataType.Decimal
-      ? compareExactDecimals(cellText(left), cellText(right))
+      ? compareExactDecimals(numericText(left)!, numericText(right)!)
       : column.data_type === DataType.Timestamp
         ? Date.parse(cellText(left)) - Date.parse(cellText(right))
         : cellText(left).localeCompare(cellText(right));
@@ -131,8 +131,8 @@ export function buildReportChart(panel: Panel, dataset: DatasetDefinition, resul
       return [...new Set([panel.x_field, panel.series_field, ...panel.y_fields])].filter(Boolean).map((key) => {
         const column = metadata.get(key);
         const value = cell(row, key);
-        const formatted = column && (column.data_type === DataType.Integer || column.data_type === DataType.Decimal)
-          ? formatNumericCell(value, column, locale, column.currency_field ? category(row, column.currency_field) : undefined, true)
+        const formatted = column && (value.kind === "money" || column.data_type === DataType.Integer || column.data_type === DataType.Decimal)
+          ? formatNumericCell(value, column, locale, value.kind === "money" ? value.value.currency : column.currency_field ? category(row, column.currency_field) : undefined, true)
           : category(row, key);
         return `${label(key)}: ${formatted}`;
       });

@@ -18,7 +18,7 @@ function fixture(kind: Panel["kind"] = PanelKind.Bar) {
     width: 6, height: 320, colors: [], sort_order: SortOrder.Source, sort_field: "", null_policy: NullPolicy.Gap,
     axis_min: null, axis_max: null, actions: [],
   };
-  const result: QueryResult = { columns: [{ name: "category", data_type: "Utf8" }, { name: "amount", data_type: "Decimal128(20, 2)" }, { name: "region", data_type: "Utf8" }],
+  const result: QueryResult = { columns: [{ name: "category", data_type: "Utf8", currency: null }, { name: "amount", data_type: "Decimal128(20, 2)", currency: null }, { name: "region", data_type: "Utf8", currency: null }],
     rows: [
       [{ kind: "text", value: "A" }, { kind: "text", value: "9007199254740993.02" }, { kind: "text", value: "West" }],
       [{ kind: "text", value: "B" }, { kind: "text", value: "9007199254740993.01" }, { kind: "text", value: "East" }],
@@ -234,4 +234,22 @@ test("legends render when switching between ordinary and stacked layouts", () =>
       assert.match(chart.renderToSVGString(), /<svg/);
     }
   } finally { chart.dispose(); }
+});
+
+
+test("money sorts by its exact amount and tooltips preserve its own currency", () => {
+  const { panel, dataset, result } = fixture();
+  panel.sort_order = SortOrder.Ascending;
+  panel.sort_field = "amount";
+  dataset.columns[1].number_format = NumberFormat.Currency;
+  dataset.columns[1].currency = "USD";
+  result.columns[1].currency = "EUR";
+  result.rows[0][1] = { kind: "money", value: { amount: "9007199254740993.02", currency: "EUR" } };
+  result.rows[1][1] = { kind: "money", value: { amount: "9007199254740993.01", currency: "EUR" } };
+  assert.deepEqual(panelRows(panel, dataset, result).map((row) => row.sourceIndex), [1, 0]);
+  const option = buildReportChart(panel, dataset, result, "en-US")!;
+  const tooltip = option.tooltip as { formatter: (value: unknown) => string };
+  const text = tooltip.formatter({ data: { reportRow: 0 } });
+  assert.match(text, /9007199254740993\.02 EUR/);
+  assert.doesNotMatch(text, /USD/);
 });
