@@ -185,8 +185,8 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       {!manage && <p>{tr("bank-setup-admin")}</p>}
       {editor && <BankBindingEditor key={`${editor.id}:${editor.revision}`} profile={profile} initial={editor} tables={workspace?.tables ?? []} busy={busy}
         onCancel={() => { void confirmDiscardUnsavedChanges().then((ok) => { if (ok && alive.current) setEditor(null); }); }}
-        onSave={(value) => void perform(async () => {
-          const savedId = await saveBankBinding(profile, value);
+        onSave={(value, openingBalance) => void perform(async () => {
+          const savedId = await saveBankBinding(profile, value, openingBalance);
           if (!alive.current) return;
           setEditor(null); setReview(null); setPreview(null); setDuplicates([]);
           const workspace = await api.bankWorkspace(profile);
@@ -211,7 +211,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
       {binding && <p>{binding.name} · {binding.iban}</p>}
       {preview.issues.map((issue, index) => <p key={index} className="text-sm">{translateSystemMessage(issue.message)}</p>)}
       {preview.statements.map((statement) => <div key={statement.statement.bank_reference} className="grid gap-2">
-        <p>{formatTemporal(statement.statement.from_date)} – {formatTemporal(statement.statement.to_date)} · {statement.entries.length} {tr("bank-transactions")} · {statement.statement.closing_balance} {statement.statement.currency}</p>
+        <p>{formatTemporal(statement.statement.from_date)} – {formatTemporal(statement.statement.to_date)} · {statement.entries.length} {tr("bank-transactions")} · {statement.statement.closing_balance.amount} {statement.statement.closing_balance.currency}</p>
         {statement.issues.filter((issue) => issue.kind !== 4).map((issue, index) => <p key={index} className="text-sm text-muted-foreground">{translateSystemMessage(issue.message)}</p>)}
         {statement.issues.filter((issue) => issue.kind === 4).map((issue) => {
           const reference = statement.statement.bank_reference;
@@ -267,8 +267,8 @@ function BankWorkspaceView({ profile }: { profile: string }) {
         <div className="mt-3 grid gap-2">{review.items.filter((item) => !needsAttention(item)).map((item) => <Button key={item.entry.id} variant="ghost" disabled={busy} className="justify-between" onClick={() => void openItem(item.entry.id)}>
           <span>{item.entry.counterparty || item.entry.reference || tr("bank-transaction")}</span><span>{item.entry.amount.amount} {item.entry.amount.currency}</span></Button>)}</div>
         {review.reconciliation && <Table><TableHeader><TableRow><TableHead>{tr("bank-source")}</TableHead><TableHead>{tr("bank-opening")}</TableHead><TableHead>{tr("bank-closing")}</TableHead></TableRow></TableHeader><TableBody>
-          <TableRow><TableCell>{tr("bank-statements")}</TableCell><TableCell>{review.reconciliation.statement_opening_balance || "—"}</TableCell><TableCell>{review.reconciliation.statement_closing_balance || "—"}</TableCell></TableRow>
-          <TableRow><TableCell>{tr("bank-kind-3")}</TableCell><TableCell>{review.reconciliation.ledger_opening_balance}</TableCell><TableCell>{review.reconciliation.ledger_closing_balance}</TableCell></TableRow>
+          <TableRow><TableCell>{tr("bank-statements")}</TableCell><TableCell>{review.reconciliation.statement_opening_balance?.amount || "—"}</TableCell><TableCell>{review.reconciliation.statement_closing_balance?.amount || "—"}</TableCell></TableRow>
+          <TableRow><TableCell>{tr("bank-kind-3")}</TableCell><TableCell>{review.reconciliation.ledger_opening_balance.amount}</TableCell><TableCell>{review.reconciliation.ledger_closing_balance.amount}</TableCell></TableRow>
         </TableBody></Table>}
       </details>
     </>}

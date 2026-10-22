@@ -1,3 +1,4 @@
+import type { Money } from "./money";
 import { isCanonicalDate } from "./temporal";
 export const PeriodState = { Open: 1, Closed: 2 } as const;
 export type PeriodState = typeof PeriodState[keyof typeof PeriodState];
@@ -40,8 +41,8 @@ export type CashAccount = {
   kind: CashAccountKind;
   currency: string;
   iban: string;
-  balance: string;
-  balance_accounting: string;
+  balance: Money | null;
+  balance_accounting: Money | null;
   /** The asset line the account feeds. */
   line_id: string;
   /** The liability line of an overdrawn bank account; empty when it is not used. */
@@ -108,7 +109,7 @@ export type CategoryTotal = {
   name: string;
   kind: CategoryKind;
   line_id: string;
-  amount_accounting: string;
+  amount_accounting: Money | null;
 };
 
 export type SourceRecord = {
@@ -123,8 +124,8 @@ export type PostingLine = {
   item_id: string;
   transfer_reference: string;
   category_id: string;
-  amount_accounting: string;
-  amount: string;
+  amount_accounting: Money | null;
+  amount: Money | null;
   quantity: string;
 };
 
@@ -154,8 +155,8 @@ export type Obligation = {
   due_on: string;
   description: string;
   currency: string;
-  outstanding: string;
-  outstanding_accounting: string;
+  outstanding: Money | null;
+  outstanding_accounting: Money | null;
   source: SourceRecord | null;
   class_id: string;
   /** Empty follows the class's statement line. */
@@ -170,7 +171,7 @@ export type RegisterItem = {
   description: string;
   quantity_unit: string;
   quantity: string;
-  value_accounting: string;
+  value_accounting: Money | null;
 };
 
 /** A line of a produced statement, carrying the label and position it had on the form. */
@@ -178,8 +179,8 @@ export type StatementLine = {
   line_id: string;
   label: string;
   total: boolean;
-  amount_accounting: string;
-  previous_amount_accounting: string;
+  amount_accounting: Money | null;
+  previous_amount_accounting: Money | null;
   form_row: number;
 };
 
@@ -188,9 +189,9 @@ export type Statements = {
   income_and_expenses: StatementLine[];
   assets_and_liabilities: StatementLine[];
   categories: CategoryTotal[];
-  cash_balance_accounting: string;
-  bank_balance_accounting: string;
-  transfers_in_transit_accounting: string;
+  cash_balance_accounting: Money | null;
+  bank_balance_accounting: Money | null;
+  transfers_in_transit_accounting: Money | null;
   generated_at: string;
   final: boolean;
   fingerprint: string;
@@ -225,14 +226,14 @@ export type BookLine = {
   item_id: string;
   label: string;
   currency: string;
-  opening: string;
-  increases: string;
-  decreases: string;
-  closing: string;
-  opening_accounting: string;
-  increases_accounting: string;
-  decreases_accounting: string;
-  closing_accounting: string;
+  opening: Money | null;
+  increases: Money | null;
+  decreases: Money | null;
+  closing: Money | null;
+  opening_accounting: Money | null;
+  increases_accounting: Money | null;
+  decreases_accounting: Money | null;
+  closing_accounting: Money | null;
   quantity_unit: string;
   opening_quantity: string;
   closing_quantity: string;
@@ -243,7 +244,7 @@ export type BookLine = {
 export type BookSummary = { period: Period | null; lines: BookLine[]; accounting_currency: string };
 export type ClosingCheck = { kind: ClosingCheckKind; blocking: boolean; passed: boolean; items: string[] };
 export type ClosingChecklist = { checks: ClosingCheck[] };
-export type InventoryCountLine = { item_id: string; book_quantity: string; book_value_accounting: string; counted_quantity: string; counted_value_accounting: string };
+export type InventoryCountLine = { item_id: string; book_quantity: string; book_value_accounting: Money | null; counted_quantity: string; counted_value_accounting: Money | null };
 export type InventoryCount = { id: string; period_id: string; counted_on: string; document_number: string; responsible: string; note: string; lines: InventoryCountLine[]; created_at: string };
 export type SaveInventoryCountRequest = { profile_name: string; request_key: string; count: InventoryCount };
 
@@ -356,10 +357,12 @@ function parse<T>(value: unknown, validate: Validator): T {
   return value as T;
 }
 
+const money = nullable(object({ amount: decimal, currency: currencyCode }));
+
 const validatePeriod = object({ id: id, starts_on: date, ends_on: date, state: enumeration(PeriodState), closed_at: optionalTimestamp });
 export const parsePeriod = (value: unknown): Period => parse(value, validatePeriod);
 
-const validateCashAccount = object({ id: id, name: text, kind: enumeration(CashAccountKind), currency: text, iban: text, balance: decimal, balance_accounting: decimal, line_id: id, overdraft_line_id: optionalId });
+const validateCashAccount = object({ id: id, name: text, kind: enumeration(CashAccountKind), currency: text, iban: text, balance: money, balance_accounting: money, line_id: id, overdraft_line_id: optionalId });
 export const parseCashAccount = (value: unknown): CashAccount => parse(value, validateCashAccount);
 
 const validateCategory = object({ id: id, name: text, kind: enumeration(CategoryKind), line_id: optionalId, archived: boolean, revision: id });
@@ -384,25 +387,25 @@ const validateRevaluationRule: Validator = (value) => {
 };
 export const parseRevaluationRule = (value: unknown): RevaluationRule => parse(value, validateRevaluationRule);
 
-const validateCategoryTotal = object({ category_id: id, name: text, kind: enumeration(CategoryKind), line_id: optionalId, amount_accounting: decimal });
+const validateCategoryTotal = object({ category_id: id, name: text, kind: enumeration(CategoryKind), line_id: optionalId, amount_accounting: money });
 
 const validateSourceRecord = object({ table_id: id, record_id: id, revision: id });
 export const parseSourceRecord = (value: unknown): SourceRecord => parse(value, validateSourceRecord);
 
-const validatePostingLine = object({ target: enumeration(LineTarget), item_id: optionalId, transfer_reference: text, category_id: optionalId, amount_accounting: decimal, amount: optionalDecimal, quantity: optionalDecimal });
+const validatePostingLine = object({ target: enumeration(LineTarget), item_id: optionalId, transfer_reference: text, category_id: optionalId, amount_accounting: money, amount: money, quantity: optionalDecimal });
 const validatePosting = object({ id: id, period_id: id, booked_on: date, document_number: text, description: text, kind: enumeration(PostingKind), lines: array(validatePostingLine), exchange_rate: optionalDecimal, exchange_rate_evidence: text, reverses_posting_id: optionalId, closes_posting_id: optionalId, source: nullable(validateSourceRecord), created_at: timestamp });
 export const parsePosting = (value: unknown): Posting => parse(value, validatePosting);
 
-const validateObligation = object({ id: id, revision: id, kind: enumeration(ObligationKind), document_number: text, counterparty: text, issued_on: date, due_on: date, description: text, currency: text, outstanding: decimal, outstanding_accounting: decimal, source: nullable(validateSourceRecord), class_id: id, line_id: optionalId });
+const validateObligation = object({ id: id, revision: id, kind: enumeration(ObligationKind), document_number: text, counterparty: text, issued_on: date, due_on: date, description: text, currency: text, outstanding: money, outstanding_accounting: money, source: nullable(validateSourceRecord), class_id: id, line_id: optionalId });
 export const parseObligation = (value: unknown): Obligation => parse(value, validateObligation);
 
-const validateRegisterItem = object({ id: id, class_id: id, name: text, reference: text, description: text, quantity_unit: text, quantity: decimal, value_accounting: decimal });
+const validateRegisterItem = object({ id: id, class_id: id, name: text, reference: text, description: text, quantity_unit: text, quantity: decimal, value_accounting: money });
 export const parseRegisterItem = (value: unknown): RegisterItem => parse(value, validateRegisterItem);
 
-const validateStatementLine = object({ line_id: id, label: text, total: boolean, amount_accounting: decimal, previous_amount_accounting: optionalDecimal, form_row: rowNumber });
+const validateStatementLine = object({ line_id: id, label: text, total: boolean, amount_accounting: money, previous_amount_accounting: money, form_row: rowNumber });
 export const parseStatementLine = (value: unknown): StatementLine => parse(value, validateStatementLine);
 
-const validateStatements = object({ period: nullable(validatePeriod), income_and_expenses: array(validateStatementLine), assets_and_liabilities: array(validateStatementLine), categories: array(validateCategoryTotal), cash_balance_accounting: decimal, bank_balance_accounting: decimal, transfers_in_transit_accounting: decimal, generated_at: timestamp, final: boolean, fingerprint: text, accounting_currency: currencyCode });
+const validateStatements = object({ period: nullable(validatePeriod), income_and_expenses: array(validateStatementLine), assets_and_liabilities: array(validateStatementLine), categories: array(validateCategoryTotal), cash_balance_accounting: money, bank_balance_accounting: money, transfers_in_transit_accounting: money, generated_at: timestamp, final: boolean, fingerprint: text, accounting_currency: currencyCode });
 export const parseStatements = (value: unknown): Statements => parse(value, validateStatements);
 
 const validateSettings = object({ revision: optionalId, allow_reopening: boolean, transit_line_id: optionalId });
@@ -414,10 +417,10 @@ const validateComparatives: Validator = (value) => {
 };
 export const parseComparatives = (value: unknown): Comparatives => parse(value, validateComparatives);
 const validateInventoryCount = object({ id: id, period_id: id, counted_on: date, document_number: text, responsible: text, note: text, created_at: timestamp,
-  lines: array(object({ item_id: id, book_quantity: decimal, book_value_accounting: decimal, counted_quantity: decimal, counted_value_accounting: decimal })) });
+  lines: array(object({ item_id: id, book_quantity: decimal, book_value_accounting: money, counted_quantity: decimal, counted_value_accounting: money })) });
 export const parseInventoryCount = (value: unknown): InventoryCount => parse(value, validateInventoryCount);
-const validateBookLine = object({ book: enumeration(BookKind), item_id: text, label: text, currency: text, opening: decimal, increases: decimal, decreases: decimal, closing: decimal,
-  opening_accounting: decimal, increases_accounting: decimal, decreases_accounting: decimal, closing_accounting: decimal, quantity_unit: text, opening_quantity: optionalDecimal, closing_quantity: optionalDecimal,
+const validateBookLine = object({ book: enumeration(BookKind), item_id: text, label: text, currency: text, opening: money, increases: money, decreases: money, closing: money,
+  opening_accounting: money, increases_accounting: money, decreases_accounting: money, closing_accounting: money, quantity_unit: text, opening_quantity: optionalDecimal, closing_quantity: optionalDecimal,
   class_id: optionalId, counterparty: text, line_id: optionalId });
 export const parseBookSummary = (value: unknown): BookSummary => parse(value, object({ period: nullable(validatePeriod), lines: array(validateBookLine), accounting_currency: currencyCode }));
 export const parseClosingChecklist = (value: unknown): ClosingChecklist => parse(value, object({ checks: array(object({ kind: enumeration(ClosingCheckKind), blocking: boolean, passed: boolean, items: array(text) })) }));

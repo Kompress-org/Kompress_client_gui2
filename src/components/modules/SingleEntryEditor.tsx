@@ -1,3 +1,4 @@
+import { amountOf, moneyIn } from "@/lib/money";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr } from "@/i18n";
@@ -100,7 +101,8 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
   const automatic = revalued?.mode === book.RevaluationMode.Automatic;
   function key(body: unknown) { operation.current = retryKey(operation.current, body); return operation.current.key; }
   function posting(description: string): book.Posting {
-    return { ...newPosting(period?.id ?? "", postingKind, lines), booked_on: fields.booked_on ?? "", document_number: fields.document_number ?? "",
+    return { ...newPosting(period?.id ?? "", postingKind, lines.map(line => ({ ...line, amount_accounting: moneyIn(amountOf(line.amount_accounting), accounting),
+      amount: lineCurrency(line, workspace, newObligation) === accounting ? null : moneyIn(amountOf(line.amount), lineCurrency(line, workspace, newObligation)) }))), booked_on: fields.booked_on ?? "", document_number: fields.document_number ?? "",
       description, exchange_rate_evidence: foreign ? fields.exchange_rate_evidence ?? "" : "" };
   }
   async function submit() {
@@ -108,7 +110,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
     switch (editor.kind) {
       case "period": return api.singleEntryOpenPeriod({ ...base, starts_on: fields.starts_on ?? "", ends_on: fields.ends_on ?? "" });
       case "account": return api.singleEntrySaveCashAccount({ ...base, account: { id: editor.account?.id ?? "", name: fields.name ?? "", kind: accountKind,
-        currency: fields.currency ?? accounting, iban: fields.iban ?? "", balance: "0", balance_accounting: "0", line_id: accountLine,
+        currency: fields.currency ?? accounting, iban: fields.iban ?? "", balance: moneyIn("0", fields.currency ?? accounting), balance_accounting: moneyIn("0", accounting), line_id: accountLine,
         overdraft_line_id: accountKind === book.CashAccountKind.Cash ? "" : accountOverdraft } });
       case "category": return api.singleEntrySaveCategory({ ...base, category: { id: editor.category?.id ?? "", revision: editor.category?.revision ?? "", name: fields.name ?? "", kind: categoryKind, line_id: lineId, archived } });
       case "class": return api.singleEntrySaveBookClass({ ...base, book_class: { id: editor.bookClass?.id ?? "", revision: editor.bookClass?.revision ?? "", name: fields.name ?? "", book: classBook,
@@ -134,7 +136,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
       }
       case "obligation": return api.singleEntrySaveObligation({ ...base, obligation: { id: editor.obligation?.id ?? "", revision: editor.obligation?.revision ?? "", kind: obligationKind,
         class_id: classId, line_id: lineId, document_number: fields.document_number ?? "", counterparty: fields.counterparty ?? "", issued_on: fields.issued_on ?? "", due_on: fields.due_on ?? "",
-        description: fields.description ?? "", currency: fields.currency ?? accounting, outstanding: "0", outstanding_accounting: "0", source: editor.obligation?.source ?? null },
+        description: fields.description ?? "", currency: fields.currency ?? accounting, outstanding: moneyIn("0", fields.currency ?? accounting), outstanding_accounting: moneyIn("0", accounting), source: editor.obligation?.source ?? null },
         posting: !editor.obligation && lines.length > 0 ? posting(fields.description || fields.counterparty || "") : null });
       case "revalue": {
         const body = { ...base, period_id: period?.id ?? "", target: editor.target, item_id: editor.id, exchange_rate: automatic ? "" : fields.exchange_rate ?? "",
@@ -142,7 +144,7 @@ export function SingleEntryEditor({ editor, profile, period, workspace, busy, on
         return api.singleEntryRevalue({ ...body, request_key: key(body) });
       }
       case "register": return api.singleEntrySaveRegisterItem({ ...base, item: { id: editor.item?.id ?? "", class_id: classId, name: fields.name ?? "", reference: fields.reference ?? "",
-        description: fields.description ?? "", quantity_unit: fields.quantity_unit ?? "", quantity: "0", value_accounting: "0" } });
+        description: fields.description ?? "", quantity_unit: fields.quantity_unit ?? "", quantity: "0", value_accounting: moneyIn("0", accounting) } });
     }
   }
   return <form className="rounded-lg border p-4" data-dirty={dirty ? "true" : "false"} onChange={() => setDirty(true)} onSubmit={(event) => { event.preventDefault(); void onSave(submit); }}>

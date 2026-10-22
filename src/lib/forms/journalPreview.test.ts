@@ -3,9 +3,9 @@ import test from "node:test";
 import { canPreviewJournal, journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey } from "./journalPreview.ts";
 
 test("normalizes sides, active lines, totals, and signed balance", () => {
-  const preview = normalizeJournalResponse({ id: "7", journal_name: "SALE", total_debit: "12.50", total_credit: "10.00", balance: "-2.50", lines: [
-    { id: "1", line_number: 1, side: 1, account: "311", amount: "12.50", deleted: false },
-    { id: "2", lineNumber: 2, side: "JOURNAL_SIDE_CREDIT", account: "604", amount: "10.00", deleted: false },
+  const preview = normalizeJournalResponse({ id: "7", journal_name: "SALE", total_debit: { amount: "12.50", currency: "EUR" }, total_credit: { amount: "10.00", currency: "EUR" }, balance: { amount: "-2.50", currency: "EUR" }, lines: [
+    { id: "1", line_number: 1, side: 1, account: "311", amount: { amount: "12.50", currency: "EUR" }, deleted: false },
+    { id: "2", lineNumber: 2, side: "JOURNAL_SIDE_CREDIT", account: "604", amount: { amount: "10.00", currency: "EUR" }, deleted: false },
     { id: "3", side: 1, deleted: true },
   ] });
   assert.deepEqual(preview.lines.map(({ side, account }) => ({ side, account })), [

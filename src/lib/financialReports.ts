@@ -1,4 +1,5 @@
 import { PERIOD_OPEN, PERIOD_CLOSED, type AccountingPeriod, type TrialBalance } from "./accounting.ts";
+import type { Money } from "./money.ts";
 
 export const ReportBasis = { Posted: 1, BeforeClosing: 2, IncludeOpen: 3 } as const;
 export type ReportBasis = typeof ReportBasis[keyof typeof ReportBasis];
@@ -15,13 +16,13 @@ export const SavedPeriodState = { Same: 1, Changed: 2, Removed: 3 } as const;
 export type SavedPeriodState = typeof SavedPeriodState[keyof typeof SavedPeriodState];
 export type ClosingSelection = { journal_id: string; kind: ClosingKind; closing_account: string };
 export type FinancialReportRequest = { profile_name: string; period_id: string; first_period_id: string; basis: ReportBasis; closing_journals: ClosingSelection[] };
-export type StatementRow = { account: string; statement_class: StatementClass; amount: string };
+export type StatementRow = { account: string; statement_class: StatementClass; amount: Money };
 export type FinancialReportBundle = {
   calculation_version: number;
   source: { period: AccountingPeriod; periods: AccountingPeriod[]; currency: string; account_catalogue: string; account_catalogue_id: string; basis: ReportBasis; closing_journals: ClosingSelection[] };
   trial_balance: TrialBalance & { totals: NonNullable<TrialBalance["totals"]> };
-  balance_sheet: { rows: StatementRow[]; assets: string; equity_and_liabilities: string; untransferred_result: string; difference: string };
-  profit_and_loss: { rows: StatementRow[]; expenses: string; revenue: string; result: string };
+  balance_sheet: { rows: StatementRow[]; assets: Money; equity_and_liabilities: Money; untransferred_result: Money; difference: Money };
+  profit_and_loss: { rows: StatementRow[]; expenses: Money; revenue: Money; result: Money };
   issues: { kind: ReportIssue; account: string; message: string }[];
 };
 export type SavedFinancialReport = { id: string; created_at: string; created_by_user_id: string; report: FinancialReportBundle; period_state: SavedPeriodState };
@@ -45,10 +46,10 @@ function id(value: unknown, zero = false): string {
   if (!/^\d+$/.test(result) || BigInt(result) > 9223372036854775807n || (!zero && BigInt(result) === 0n)) throw invalid();
   return result;
 }
-function money(value: unknown): string {
-  const result = text(value);
-  if (!/^-?\d+(?:\.\d+)?$/.test(result)) throw invalid();
-  return result;
+function money(value: unknown): Money {
+  const row = object(value), amount = text(row.amount), currency = text(row.currency);
+  if (!/^-?\d+(?:\.\d+)?$/.test(amount) || !/^[A-Z]{3}$/.test(currency)) throw invalid();
+  return { amount, currency };
 }
 function period(value: unknown): AccountingPeriod {
   const row = object(value);
@@ -117,8 +118,8 @@ export function financialRequestKey(request: FinancialReportRequest): string {
   return JSON.stringify({ ...request, closing_journals: [...request.closing_journals].sort((a, b) => a.journal_id.localeCompare(b.journal_id)) });
 }
 
-export function isZeroReportAmount(value: string): boolean {
-  return /^-?0+(?:\.0+)?$/.test(value);
+export function isZeroReportAmount(value: Money | null): boolean {
+  return /^-?0+(?:\.0+)?$/.test(value?.amount ?? "");
 }
 
 export function reportHasActivity(report: FinancialReportBundle): boolean {

@@ -20,7 +20,8 @@ function line(row: CarryLineRow, items: CarryConditionRow[]): CarryLine {
 }
 
 function allocation(lineId: string, source: string, target: string, amount: string): CarryForwardAllocation {
-  return { transfer_id: "1", line_id: lineId, line_label: "", source_account: source, source_amount: amount, share: "1", target_account: target, amount, denomination_currency: "", quantity: "" };
+  const money = { amount, currency: "EUR" };
+  return { transfer_id: "1", line_id: lineId, line_label: "", source_account: source, source_amount: money, share: "1", target_account: target, amount: money, denomination_currency: "", quantity: null };
 }
 
 test("the screen reads plain streams, balance sheet and income classes, typed amounts and signs", () => {

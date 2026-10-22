@@ -5,7 +5,7 @@ import type * as SingleEntry from "./singleEntryAccounting.ts";
 import { loadSource } from "../test/loadSource.ts";
 const singleEntry = loadSource("lib/singleEntryAccounting.ts") as typeof SingleEntry;
 
-const cash = { target: singleEntry.LineTarget.CashAccount, item_id: "2", transfer_reference: "", category_id: "", amount_accounting: "100.01", amount: "", quantity: "" } as const;
+const cash = { target: singleEntry.LineTarget.CashAccount, item_id: "2", transfer_reference: "", category_id: "", amount_accounting: { amount: "100.01", currency: "EUR" }, amount: null, quantity: "" } as const;
 const sale = { ...cash, target: singleEntry.LineTarget.Category, item_id: "", category_id: "9007199254740997" } as const;
 const posting: SingleEntry.Posting = {
   id: "9007199254740993", period_id: "1", booked_on: "2026-10-01", document_number: "0000123", description: "Payment",
@@ -17,12 +17,17 @@ test("single-entry contracts preserve exact identifiers, decimals and document r
   const parsed = singleEntry.parsePosting(posting);
   assert.equal(parsed.id, "9007199254740993");
   assert.equal(parsed.document_number, "0000123");
-  assert.equal(parsed.lines[0].amount_accounting, "100.01");
+  assert.equal(parsed.lines[0].amount_accounting?.amount, "100.01");
+  assert.equal(parsed.lines[0].amount_accounting?.currency, "EUR");
+  for (const amount_accounting of ["100.01", { amount: "100.01" }, { amount: "100.01", currency: "eur" }]) {
+    assert.throws(() => singleEntry.parsePosting({ ...posting, lines: [{ ...cash, amount_accounting }] }));
+  }
+  assert.equal(singleEntry.parsePosting({ ...posting, lines: [{ ...cash, amount_accounting: null }] }).lines[0].amount_accounting, null);
   assert.throws(() => singleEntry.parsePosting({ ...posting, id: 9007199254740993 }));
   assert.throws(() => singleEntry.parsePosting({ ...posting, lines: [{ ...cash, amount_accounting: 100.01 }] }));
   assert.throws(() => singleEntry.parsePosting({ ...posting, id: "9223372036854775808" }));
-  assert.throws(() => singleEntry.parsePosting({ ...posting, lines: [{ ...cash, amount_accounting: "1,5" }] }));
-  assert.equal(singleEntry.parsePosting({ ...posting, lines: [{ ...cash, amount_accounting: "0.001" }] }).lines[0].amount_accounting, "0.001",
+  assert.throws(() => singleEntry.parsePosting({ ...posting, lines: [{ ...cash, amount_accounting: { amount: "1,5", currency: "EUR" } }] }));
+  assert.equal(singleEntry.parsePosting({ ...posting, lines: [{ ...cash, amount_accounting: { amount: "0.001", currency: "EUR" } }] }).lines[0].amount_accounting?.amount, "0.001",
     "the precision follows the accounting currency, which the server enforces");
 });
 
@@ -92,7 +97,7 @@ test("revaluation rules name exactly one foreign account or class", () => {
 });
 
 test("bank account responses retain the selected statement and overdraft lines", () => {
-  const account = { id: "1", name: "Term deposit", kind: 2, currency: "EUR", iban: "", balance: "10000", balance_accounting: "10000", line_id: "15", overdraft_line_id: "" };
+  const account = { id: "1", name: "Term deposit", kind: 2, currency: "EUR", iban: "", balance: { amount: "10000", currency: "EUR" }, balance_accounting: { amount: "10000", currency: "EUR" }, line_id: "15", overdraft_line_id: "" };
   assert.deepEqual(singleEntry.parseCashAccount(account), account);
   assert.deepEqual(singleEntry.parseCashAccount({ ...account, overdraft_line_id: "35" }).overdraft_line_id, "35");
   assert.throws(() => singleEntry.parseCashAccount({ ...account, line_id: "" }), "an account always feeds a statement line");
@@ -110,24 +115,24 @@ test("comparatives preserve exact amounts and the destination revision when impo
     { id: "52", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 3, label: "Total assets", section: 0, parts: [{ line_id: "50", subtract: false }], archived: false },
     { id: "53", revision: "1", statement: Statement.AssetsAndLiabilities, form_row: 4, label: "Old line", section: LineSection.Asset, parts: [], archived: true },
   ];
-  const line = { line_id: "18", label: "Cash", total: false, amount_accounting: "123456789.01", previous_amount_accounting: "7", form_row: 10 };
+  const line = { line_id: "18", label: "Cash", total: false, amount_accounting: { amount: "123456789.01", currency: "EUR" }, previous_amount_accounting: { amount: "7", currency: "EUR" }, form_row: 10 };
   const statement: SingleEntry.Statements = { period: { id: "3", starts_on: "2025-01-01", ends_on: "2025-12-31", state: 2, closed_at: "2026-03-01T00:00:00Z" }, final: true, income_and_expenses: [],
-    assets_and_liabilities: [line, { ...line, line_id: "35", label: "Loans", amount_accounting: "0" }, { ...line, line_id: "22", label: "Total assets", total: true, form_row: 15 }],
-    categories: [], cash_balance_accounting: "123456789.01", bank_balance_accounting: "0", transfers_in_transit_accounting: "0", fingerprint: "closed", generated_at: "2026-03-01T00:00:00Z", accounting_currency: "EUR" };
+    assets_and_liabilities: [line, { ...line, line_id: "35", label: "Loans", amount_accounting: { amount: "0", currency: "EUR" } }, { ...line, line_id: "22", label: "Total assets", total: true, form_row: 15 }],
+    categories: [], cash_balance_accounting: { amount: "123456789.01", currency: "EUR" }, bank_balance_accounting: { amount: "0", currency: "EUR" }, transfers_in_transit_accounting: { amount: "0", currency: "EUR" }, fingerprint: "closed", generated_at: "2026-03-01T00:00:00Z", accounting_currency: "EUR" };
   assert.deepEqual(drafts.comparativeLines(lines).map(value => value.id), ["51", "50"], "current detail lines in form order");
   const result = drafts.importedComparatives(current, statement, "2025 books", lines, "EUR");
   assert.equal(result.period_id, "8");
   assert.equal(result.revision, "2");
-  assert.deepEqual(result.balances, [{ ...line, line_id: "50", form_row: 2, previous_amount_accounting: "" }, { ...line, line_id: "51", label: "Loans", amount_accounting: "0", form_row: 1, previous_amount_accounting: "" }]);
+  assert.deepEqual(result.balances, [{ ...line, line_id: "50", form_row: 2, previous_amount_accounting: null }, { ...line, line_id: "51", label: "Loans", amount_accounting: { amount: "0", currency: "EUR" }, form_row: 1, previous_amount_accounting: null }]);
   assert.deepEqual(singleEntry.parseComparatives(result), result);
   assert.throws(() => drafts.importedComparatives(current, { ...statement, final: false }, "2025 books", lines, "EUR"));
   assert.throws(() => drafts.importedComparatives(current, statement, "2025 books", lines, "CZK"), "comparatives come from books in the same currency");
   assert.throws(() => drafts.importedComparatives(current, statement, "2025 books", lines.slice(1), "EUR"), "a nonzero balance without a line is not dropped");
   assert.equal(drafts.importedComparatives(current, statement, "2025 books", lines.filter(value => value.id !== "51"), "EUR").balances.length, 1, "a zero balance may be left out");
   assert.throws(() => singleEntry.parseComparatives({ ...result, previous_ends_on: "31-12-2025" }));
-  const prepared = drafts.preparedComparatives({ ...result, balances: [result.balances[0]] }, lines);
-  assert.deepEqual(prepared.balances.map(value => [value.line_id, value.amount_accounting]), [["51", "0"], ["50", "123456789.01"]]);
-  const omitted = drafts.preparedComparatives({ ...result, omitted: true }, lines);
+  const prepared = drafts.preparedComparatives({ ...result, balances: [result.balances[0]] }, lines, "EUR");
+  assert.deepEqual(prepared.balances.map(value => [value.line_id, value.amount_accounting?.amount]), [["51", "0"], ["50", "123456789.01"]]);
+  const omitted = drafts.preparedComparatives({ ...result, omitted: true }, lines, "EUR");
   assert.equal(omitted.period_id, "8");
   assert.equal(omitted.revision, "2");
   assert.equal(omitted.previous_starts_on, "");
@@ -137,15 +142,15 @@ test("comparatives preserve exact amounts and the destination revision when impo
   assert.throws(() => singleEntry.parseComparatives({ ...result, omitted: true }));
   assert.throws(() => singleEntry.parseComparatives({ ...omitted, omitted: false }));
   assert.equal(drafts.importedComparatives(omitted, statement, "2025 books", lines, "EUR").omitted, false);
-  assert.equal(result.balances[0].amount_accounting, "123456789.01");
+  assert.equal(result.balances[0].amount_accounting?.amount, "123456789.01");
 });
 
 test("money in transit and foreign lines keep signed EUR and currency amounts", () => {
-  const transit = { ...cash, target: singleEntry.LineTarget.Transit, item_id: "", transfer_reference: "TRANSFER/2025/9", amount_accounting: "-100.01" };
-  const usd = { ...cash, amount_accounting: "90", amount: "100" };
+  const transit = { ...cash, target: singleEntry.LineTarget.Transit, item_id: "", transfer_reference: "TRANSFER/2025/9", amount_accounting: { amount: "-100.01", currency: "EUR" } };
+  const usd = { ...cash, amount_accounting: { amount: "90", currency: "EUR" }, amount: { amount: "100", currency: "USD" } };
   const value = { ...posting, kind: singleEntry.PostingKind.Opening, booked_on: "2026-01-01", lines: [transit, usd], exchange_rate_evidence: "ECB 2025-12-31" };
   assert.deepEqual(singleEntry.parsePosting(value), value);
-  const register = { ...cash, target: singleEntry.LineTarget.RegisterItem, item_id: "7", amount_accounting: "-10", quantity: "-2" };
+  const register = { ...cash, target: singleEntry.LineTarget.RegisterItem, item_id: "7", amount_accounting: { amount: "-10", currency: "EUR" }, quantity: "-2" };
   assert.deepEqual(singleEntry.parsePosting({ ...posting, lines: [register] }).lines[0], register);
 });
 
@@ -194,25 +199,25 @@ test("closing operations keep the posting they complete", () => {
 });
 
 test("book summaries, checklists and counts keep exact amounts", () => {
-  const line = { book: singleEntry.BookKind.Register, item_id: "7", label: "STOCK Goods", currency: "EUR", opening: "50", increases: "5", decreases: "10", closing: "45",
-    opening_accounting: "50", increases_accounting: "5", decreases_accounting: "10", closing_accounting: "45", quantity_unit: "pcs", opening_quantity: "10", closing_quantity: "9",
+  const line = { book: singleEntry.BookKind.Register, item_id: "7", label: "STOCK Goods", currency: "EUR", opening: { amount: "50", currency: "EUR" }, increases: { amount: "5", currency: "EUR" }, decreases: { amount: "10", currency: "EUR" }, closing: { amount: "45", currency: "EUR" },
+    opening_accounting: { amount: "50", currency: "EUR" }, increases_accounting: { amount: "5", currency: "EUR" }, decreases_accounting: { amount: "10", currency: "EUR" }, closing_accounting: { amount: "45", currency: "EUR" }, quantity_unit: "pcs", opening_quantity: "10", closing_quantity: "9",
     class_id: "4", counterparty: "", line_id: "28" };
   assert.deepEqual(singleEntry.parseBookSummary({ period: null, lines: [line], accounting_currency: "EUR" }).lines[0], line);
   assert.deepEqual(singleEntry.parseBookSummary({ period: null, lines: [{ ...line, book: singleEntry.BookKind.CashAccount, opening_quantity: "", closing_quantity: "" }], accounting_currency: "EUR" }).lines[0].opening_quantity, "");
   assert.throws(() => singleEntry.parseBookSummary({ period: null, lines: [{ ...line, closing_accounting: 45 }], accounting_currency: "EUR" }));
   assert.throws(() => singleEntry.parseBookSummary({ period: null, lines: [line] }), "the summary names its accounting currency");
-  assert.equal(singleEntry.parseBookSummary({ period: null, lines: [{ ...line, closing_accounting: "45.125" }], accounting_currency: "KWD" }).lines[0].closing_accounting, "45.125");
+  assert.equal(singleEntry.parseBookSummary({ period: null, lines: [{ ...line, closing_accounting: { amount: "45.125", currency: "KWD" } }], accounting_currency: "KWD" }).lines[0].closing_accounting?.amount, "45.125");
   const checklist = { checks: [{ kind: singleEntry.ClosingCheckKind.InventoryAgrees, blocking: true, passed: false, items: ["STOCK Goods"] }] };
   assert.deepEqual(singleEntry.parseClosingChecklist(checklist), checklist);
   assert.throws(() => singleEntry.parseClosingChecklist({ checks: [{ ...checklist.checks[0], kind: 0 }] }));
   const count = { id: "3", period_id: "1", counted_on: "2026-12-31", document_number: "INV-1", responsible: "Store keeper", note: "", created_at: "2026-12-31T10:00:00Z",
-    lines: [{ item_id: "7", book_quantity: "9", book_value_accounting: "45", counted_quantity: "8", counted_value_accounting: "40" }] };
+    lines: [{ item_id: "7", book_quantity: "9", book_value_accounting: { amount: "45", currency: "EUR" }, counted_quantity: "8", counted_value_accounting: { amount: "40", currency: "EUR" } }] };
   assert.deepEqual(singleEntry.parseInventoryCount(count), count);
-  assert.throws(() => singleEntry.parseInventoryCount({ ...count, lines: [{ ...count.lines[0], counted_value_accounting: "40,5" }] }));
+  assert.throws(() => singleEntry.parseInventoryCount({ ...count, lines: [{ ...count.lines[0], counted_value_accounting: { amount: "40,5", currency: "EUR" } }] }));
 });
 
 test("offsets are ordinary postings and batch results name their kind", () => {
-  const receivable = { ...cash, target: singleEntry.LineTarget.Obligation, item_id: "9007199254740993", amount_accounting: "-100" };
+  const receivable = { ...cash, target: singleEntry.LineTarget.Obligation, item_id: "9007199254740993", amount_accounting: { amount: "-100", currency: "EUR" } };
   const payable = { ...receivable, item_id: "9007199254740994" };
   const value = { ...posting, lines: [receivable, payable] };
   assert.deepEqual(singleEntry.parsePosting(value), value);
@@ -240,7 +245,7 @@ test("workflow contracts retain column identity and exact constants", () => {
 });
 
 test("obligations retain the original date and selected statement line", () => {
-  const obligation: SingleEntry.Obligation = { id: "1", revision: "1", kind: singleEntry.ObligationKind.Receivable, document_number: "2025/001", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2025-11-01", description: "", currency: "EUR", outstanding: "100", outstanding_accounting: "100", source: null, class_id: "2", line_id: "15" };
+  const obligation: SingleEntry.Obligation = { id: "1", revision: "1", kind: singleEntry.ObligationKind.Receivable, document_number: "2025/001", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2025-11-01", description: "", currency: "EUR", outstanding: { amount: "100", currency: "EUR" }, outstanding_accounting: { amount: "100", currency: "EUR" }, source: null, class_id: "2", line_id: "15" };
   assert.deepEqual(singleEntry.parseObligation(obligation), obligation);
   assert.deepEqual(singleEntry.parseObligation({ ...obligation, line_id: "" }).line_id, "", "an empty line follows the class");
   assert.throws(() => singleEntry.parseObligation({ ...obligation, line_id: 15 }));

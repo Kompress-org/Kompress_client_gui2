@@ -1,3 +1,5 @@
+import type { Money } from "./money";
+
 export const POSTING_TEMPLATES_TABLE = "posting_templates";
 
 export type PostingTemplateInputKind = "money" | "decimal" | "text" | "date" | "account" | "record";
@@ -26,15 +28,15 @@ export type GeneratedPostingRow = {
   lineId: string;
   account: string;
   side: PostingSide;
-  amount: string;
+  amount: Money | null;
   values: Record<string, string>;
 };
 
 export type PostingTemplatePreview = {
   currency: string;
   rows: GeneratedPostingRow[];
-  totalDebit: string;
-  totalCredit: string;
+  totalDebit: Money | null;
+  totalCredit: Money | null;
 };
 
 export type PostingTemplateApplied = { posting: PostingTemplatePreview; insertedIds: string[] };
@@ -46,6 +48,13 @@ const SIDES: Record<number, PostingSide> = { 1: "debit", 2: "credit" };
 
 const text = (input: unknown) => input == null ? "" : String(input);
 const record = (input: unknown): Record<string, unknown> => input && typeof input === "object" ? input as Record<string, unknown> : {};
+
+function money(input: unknown): Money | null {
+  if (input == null) return null;
+  const value = record(input);
+  if (typeof value.amount !== "string" || typeof value.currency !== "string" || !value.currency) throw new Error("Invalid posting template money");
+  return { amount: value.amount, currency: value.currency };
+}
 
 function inputKind(input: unknown): PostingTemplateInputKind {
   const kind = INPUT_KINDS[Number(input)];
@@ -90,12 +99,12 @@ export function parsePostingTemplatePreview(response: unknown): PostingTemplateP
         lineId: text(row.template_line_id),
         account: text(row.account),
         side: side(row.side),
-        amount: text(row.amount),
+        amount: money(row.amount),
         values: Object.fromEntries(Object.entries(record(row.values)).map(([column, cell]) => [column, text(cell)])),
       };
     }),
-    totalDebit: text(value.total_debit),
-    totalCredit: text(value.total_credit),
+    totalDebit: money(value.total_debit),
+    totalCredit: money(value.total_credit),
   };
 }
 
@@ -121,3 +130,4 @@ export function postingTemplateRequest(document: string, date: string, values: R
   const inputs = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value !== ""));
   return { document: document.trim(), date, inputs };
 }
+

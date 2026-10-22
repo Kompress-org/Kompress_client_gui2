@@ -18,13 +18,13 @@ export type SourceBinding = {
 export type BankBinding = {
   id: string; revision: string; name: string; account_table_id: string; account_row_id: string;
   iban_column_id: string; currency_column_id: string; account_link_column_id: string; sources: SourceBinding[];
-  ledger_start_date: string; ledger_opening_balance: string; iban: string; currency: string; bank: number;
+  ledger_start_date: string; ledger_opening_balance: Money | null; iban: string; currency: string; bank: number;
 };
 export type BankColumn = { id: string; name: string; field_type: string; currency: string; linked_table_id: string };
 export type BankTable = { id: string; name: string; columns: BankColumn[] };
 export type BankStatement = {
   id: string; binding_id: string; bank_reference: string; iban: string; currency: string;
-  from_date: string; to_date: string; opening_balance: string; closing_balance: string;
+  from_date: string; to_date: string; opening_balance: Money; closing_balance: Money;
   imported_at: string; import_id: string; filename: string; parser_version: string;
 };
 export type BankEntry = {
@@ -36,16 +36,16 @@ export type BankIssue = { kind: number; message: string; entry_id: string; recor
 export type BankPreview = { token: string; file_sha256: string; statements: { statement: BankStatement; entries: BankEntry[]; issues: BankIssue[] }[]; issues: BankIssue[]; can_commit: boolean; binding_id: string; existing_import_id: string };
 export type DuplicateDecision = { statement_reference: string; entry_index: number; choice: 0 | 1 | 2; existing_entry_id: string; reason: string; existing_statement_reference: string; existing_entry_index: number };
 export type BankRecord = { kind: SourceKind; table_id: string; row_id: string; revision: string };
-export type BankAllocation = { record: BankRecord; amount: string };
+export type BankAllocation = { record: BankRecord; amount: Money };
 export type BankMatch = { id: string; entry_id: string; kind: SourceKind; allocations: BankAllocation[]; state: number; created_at: string; created_by: string; reason: string; mapping_fingerprint: string; purpose: MatchPurpose };
 export type BankHistory = { id: string; created_at: string; actor: string; action: string; reason: string; match_id: string };
 export type BankDetail = { statement: BankStatement; entries: BankEntry[]; matches: BankMatch[]; history: BankHistory[] };
-export type BankCandidate = { record: BankRecord; amount: string; remaining_amount: string; reference: string; counterparty: string; date: string; evidence: string[]; evidence_codes: number[] };
+export type BankCandidate = { record: BankRecord; amount: Money; remaining_amount: Money; reference: string; counterparty: string; date: string; evidence: string[]; evidence_codes: number[] };
 export type BankSuggestions = { candidates: BankCandidate[]; ambiguous: boolean };
 export type BankReconciliation = {
   id: string; binding_id: string; through_date: string; reconciled_through: string;
-  statement_opening_balance: string; statement_closing_balance: string; ledger_opening_balance: string;
-  ledger_closing_balance: string; issues: BankIssue[]; created_at: string; source_fingerprint: string;
+  statement_opening_balance: Money | null; statement_closing_balance: Money | null; ledger_opening_balance: Money;
+  ledger_closing_balance: Money; issues: BankIssue[]; created_at: string; source_fingerprint: string;
 };
 export type BankWorkspace = { bindings: BankBinding[]; tables: BankTable[]; statements: BankStatement[]; support: { bank: number; format: number; state: number; description: string }[] };
 
@@ -54,7 +54,8 @@ const text: Validator = (value) => typeof value === "string";
 const id: Validator = (value) => typeof value === "string" && /^[1-9]\d*$/.test(value) && value.length <= 19 && BigInt(value) <= 9223372036854775807n;
 const optionalId: Validator = (value) => value === "" || id(value);
 const amount: Validator = (value) => typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value) && value.length <= 128;
-const optionalAmount: Validator = (value) => value === "" || amount(value);
+const money: Validator = (value) => !!value && typeof value === "object" && amount((value as Money).amount) && /^[A-Z]{3}$/.test(String((value as Money).currency));
+const optionalMoney: Validator = (value) => value === null || value === undefined || money(value);
 const date: Validator = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const optionalDate: Validator = (value) => value === "" || date(value);
 const bool: Validator = (value) => typeof value === "boolean";
@@ -66,15 +67,15 @@ const kind = enumeration(1, 2, 3);
 const source = object({ id, revision: id, kind, table_id: id, amount_column_id: id, date_column_id: id, reference_column_id: optionalId,
   counterparty_column_id: optionalId, account_column_id: optionalId, currency_column_id: optionalId, credit_column_id: optionalId, flow: enumeration(1, 2, 3, 4) });
 const binding = object({ id, revision: id, name: text, account_table_id: id, account_row_id: id, iban_column_id: id, currency_column_id: id,
-  account_link_column_id: optionalId, sources: array(source), ledger_start_date: date, ledger_opening_balance: amount, iban: text, currency: text, bank: enumeration(1, 2, 3, 4, 5, 6, 7, 8) });
+  account_link_column_id: optionalId, sources: array(source), ledger_start_date: date, ledger_opening_balance: optionalMoney, iban: text, currency: text, bank: enumeration(1, 2, 3, 4, 5, 6, 7, 8) });
 const statement = object({ id: optionalId, binding_id: id, bank_reference: text, iban: text, currency: text, from_date: date, to_date: date,
-  opening_balance: amount, closing_balance: amount, imported_at: text, import_id: optionalId, filename: text, parser_version: text });
-const entry = object({ id: optionalId, bank_reference: text, booking_date: date, value_date: optionalDate, amount, currency: text, reference: text,
+  opening_balance: money, closing_balance: money, imported_at: text, import_id: optionalId, filename: text, parser_version: text });
+const entry = object({ id: optionalId, bank_reference: text, booking_date: date, value_date: optionalDate, amount: money, reference: text,
   counterparty: text, counterparty_iban: text, description: text, reversal: bool, payment_state: enumeration(0, 1, 2, 3, 4),
   invoice_state: enumeration(0, 1, 2, 3, 4), ledger_state: enumeration(0, 1, 2, 3, 4), bank_transaction_code: text });
 const issue = object({ kind: enumeration(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), message: text, entry_id: text, record_id: optionalId, blocking: bool, duplicate_statement_reference: text, duplicate_entry_index: (value) => typeof value === "number" && Number.isInteger(value) && value >= 0 });
 const record = object({ kind, table_id: id, row_id: id, revision: id });
-const allocation = object({ record, amount });
+const allocation = object({ record, amount: money });
 const match = object({ id, entry_id: id, kind, allocations: array(allocation), state: enumeration(1, 2), created_at: text, created_by: text, reason: text, mapping_fingerprint: text, purpose: enumeration(1, 2, 3) });
 const history = object({ id, created_at: text, actor: text, action: text, reason: text, match_id: optionalId });
 function parse<T>(value: unknown, validate: Validator): T {
@@ -92,14 +93,14 @@ export const parseBankPreview = (value: unknown) => parse<BankPreview>(value, ob
   statements: array(object({ statement, entries: array(entry), issues: array(issue) })) }));
 export const parseBankDetail = (value: unknown) => parse<BankDetail>(value, object({ statement, entries: array(entry), matches: array(match), history: array(history) }));
 export const parseBankSuggestions = (value: unknown) => parse<BankSuggestions>(value, object({ ambiguous: bool,
-  candidates: array(object({ record, amount, remaining_amount: amount, reference: text, counterparty: text, date, evidence: array(text) })) }));
+  candidates: array(object({ record, amount: money, remaining_amount: money, reference: text, counterparty: text, date, evidence: array(text) })) }));
 export const parseBankReconciliation = (value: unknown) => parse<BankReconciliation>(value, object({ id, binding_id: id, through_date: date,
-  reconciled_through: optionalDate, statement_opening_balance: optionalAmount, statement_closing_balance: optionalAmount,
-  ledger_opening_balance: amount, ledger_closing_balance: amount, issues: array(issue), created_at: text, source_fingerprint: text }));
+  reconciled_through: optionalDate, statement_opening_balance: optionalMoney, statement_closing_balance: optionalMoney,
+  ledger_opening_balance: money, ledger_closing_balance: money, issues: array(issue), created_at: text, source_fingerprint: text }));
 
 export function emptyBinding(): BankBinding {
   return { id: "", revision: "", name: "", account_table_id: "", account_row_id: "", iban_column_id: "", currency_column_id: "", account_link_column_id: "",
-    sources: [], ledger_start_date: "", ledger_opening_balance: "0", iban: "", currency: "", bank: Bank.Other };
+    sources: [], ledger_start_date: "", ledger_opening_balance: null, iban: "", currency: "", bank: Bank.Other };
 }
 export const BANK_BINDINGS_TABLE = "bank_bindings";
 export const BANK_BINDING_SOURCES_TABLE = "bank_binding_sources";
@@ -111,7 +112,7 @@ export function selectedAllocations(candidates: BankCandidate[], amounts: Record
   return candidates.filter((candidate) => !!amounts[candidateKey(candidate.record)]).map((candidate) => {
     const value = amounts[candidateKey(candidate.record)];
     if (!amount(value) || value.startsWith("-") || !/[1-9]/.test(value)) throw new Error("Enter a positive allocation amount");
-    return { record: candidate.record, amount: value };
+    return { record: candidate.record, amount: { amount: value, currency: candidate.remaining_amount.currency } };
   });
 }
 
@@ -122,14 +123,14 @@ export function canCommitPreview(preview: BankPreview, decisions: DuplicateDecis
       && !!decision.reason.trim() && (decision.choice === 1 || (decision.choice === 2 && (id(decision.existing_entry_id) || (!!issue.duplicate_statement_reference && decision.existing_statement_reference === issue.duplicate_statement_reference && decision.existing_entry_index === issue.duplicate_entry_index))))))));
 }
 
-export type ReviewGroup = { kind: SourceKind; state: number; remaining_amount: string; candidates: BankCandidate[]; proposed_allocations: BankAllocation[]; proposed_purpose: MatchPurpose; certain: boolean };
+export type ReviewGroup = { kind: SourceKind; state: number; remaining_amount: Money; candidates: BankCandidate[]; proposed_allocations: BankAllocation[]; proposed_purpose: MatchPurpose; certain: boolean };
 export type ReviewItem = { entry: BankEntry; groups: ReviewGroup[]; matches: BankMatch[] };
 export type AccountReview = { binding_id: string; through_date: string; state: number; items: ReviewItem[]; issues: BankIssue[]; reconciliation: BankReconciliation | null;
   automatically_resolved: number; resolved_count: number; total_count: number; calculated_at: string };
 export type ResolutionGroup = { kind: SourceKind; allocations: BankAllocation[]; purpose: MatchPurpose };
-const candidate = object({ record, amount, remaining_amount: amount, reference: text, counterparty: text, date, evidence: array(text), evidence_codes: array(enumeration(1, 2, 3, 4, 5)) });
+const candidate = object({ record, amount: money, remaining_amount: money, reference: text, counterparty: text, date, evidence: array(text), evidence_codes: array(enumeration(1, 2, 3, 4, 5)) });
 const count: Validator = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-const reviewGroup = object({ kind, state: enumeration(1, 2, 3, 4), remaining_amount: amount, candidates: array(candidate), proposed_allocations: array(allocation), proposed_purpose: enumeration(1, 2, 3), certain: bool });
+const reviewGroup = object({ kind, state: enumeration(1, 2, 3, 4), remaining_amount: money, candidates: array(candidate), proposed_allocations: array(allocation), proposed_purpose: enumeration(1, 2, 3), certain: bool });
 export const parseAccountReview = (value: unknown) => parse<AccountReview>(value, object({ binding_id: id, through_date: optionalDate, state: enumeration(1, 2, 3),
   items: array(object({ entry, groups: array(reviewGroup), matches: array(match) })), issues: array(issue),
   reconciliation: (value) => { if (value === null) return true; try { parseBankReconciliation(value); return true; } catch { return false; } },

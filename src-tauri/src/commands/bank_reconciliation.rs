@@ -32,9 +32,10 @@ pub async fn bank_workspace(
 #[tauri::command]
 pub async fn bank_save_configuration(
     state: State<'_, AppState>,
-    payload: api::SaveConfigurationRequest,
+    mut payload: api::SaveConfigurationRequest,
+    opening_balance: String,
 ) -> Result<api::SaveConfigurationResponse, String> {
-    let client = state
+    let mut client = state
         .grpc
         .lock()
         .unwrap()
@@ -44,6 +45,25 @@ pub async fn bank_save_configuration(
     let mut service = BankReconciliationClient::new(client.channel.clone())
         .max_decoding_message_size(16 * 1024 * 1024)
         .max_encoding_message_size(9 * 1024 * 1024);
+    let workspace_request = komp_app::transport::authenticated_request(
+        client.auth_token.as_deref(),
+        api::WorkspaceRequest { profile_name: payload.profile_name.clone() },
+    ).map_err(command_error)?;
+    let workspace = service.get_workspace(workspace_request).await.map_err(command_error)?.into_inner();
+    let binding = payload.binding.as_mut().ok_or("Missing bank binding")?;
+    let table = workspace.tables.iter().find(|table| table.id == binding.account_table_id)
+        .ok_or("Missing bank account table")?;
+    let column = table.columns.iter().find(|column| column.id == binding.currency_column_id)
+        .ok_or("Missing bank account currency column")?;
+    let row = client.get_table_data(
+        payload.profile_name.clone(), table.name.clone(),
+        binding.account_row_id.parse().map_err(command_error)?,
+    ).await.map_err(command_error)?;
+    let currency = row.data.get(&column.name).ok_or("Missing bank account currency")?;
+    common::iso_money::money_from_strings(currency, opening_balance.trim())?;
+    binding.ledger_opening_balance = Some(common::proto::komp_ac::common::Money {
+        amount: opening_balance.trim().to_string(), currency: currency.clone(),
+    });
     let request = komp_app::transport::authenticated_request(client.auth_token.as_deref(), payload)
         .map_err(command_error)?;
     Ok(service

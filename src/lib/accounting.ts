@@ -46,11 +46,11 @@ export type UnbalancedJournal = {
   journal_name: string;
   description: string;
   currency: string;
-  total_debit: string;
-  total_credit: string;
-  balance: string;
+  total_debit: Money | null;
+  total_credit: Money | null;
+  balance: Money | null;
   missing_side: number;
-  missing_amount: string;
+  missing_amount: Money | null;
   active_line_count: number;
   created_at: string;
   accounting_period_id: string;
@@ -63,9 +63,9 @@ export type JournalSummary = {
   journal_name: string;
   currency: string;
   description: string;
-  total_debit: string;
-  total_credit: string;
-  balance: string;
+  total_debit: Money | null;
+  total_credit: Money | null;
+  balance: Money | null;
   active_line_count: number;
   closed: boolean;
   created_at: string;
@@ -79,12 +79,12 @@ export type TrialBalanceRow = {
   depth: number;
   is_summary: boolean;
   currency: string;
-  opening_debit: string;
-  opening_credit: string;
-  period_debit: string;
-  period_credit: string;
-  closing_debit: string;
-  closing_credit: string;
+  opening_debit: Money | null;
+  opening_credit: Money | null;
+  period_debit: Money | null;
+  period_credit: Money | null;
+  closing_debit: Money | null;
+  closing_credit: Money | null;
 };
 
 export type TrialBalanceTotals = Omit<TrialBalanceRow, "account" | "depth" | "is_summary" | "currency">;
@@ -100,20 +100,20 @@ export type PeriodBalance = {
   period_id: string;
   account: string;
   currency: string;
-  opening_balance: string;
-  period_debit: string;
-  period_credit: string;
-  closing_balance: string;
+  opening_balance: Money | null;
+  period_debit: Money | null;
+  period_credit: Money | null;
+  closing_balance: Money | null;
 };
 
 export type PeriodDenominationBalance = {
   period_id: string;
   account: string;
   denomination_currency: string;
-  opening_quantity: string;
-  period_debit_quantity: string;
-  period_credit_quantity: string;
-  closing_quantity: string;
+  opening_quantity: Money | null;
+  period_debit_quantity: Money | null;
+  period_credit_quantity: Money | null;
+  closing_quantity: Money | null;
 };
 
 /** Which part of which predecessor account one line carries to one account. */
@@ -123,22 +123,22 @@ export type CarryForwardAllocation = {
   line_label: string;
   /** Empty for an amount typed on the line. */
   source_account: string;
-  source_amount: string;
+  source_amount: Money | null;
   share: string;
   target_account: string;
-  amount: string;
+  amount: Money | null;
   denomination_currency: string;
-  quantity: string;
+  quantity: Money | null;
 };
 
 export type CarryForwardSourceAccount = {
   account: string;
-  balance: string;
-  converted: string;
-  taken: string;
+  balance: Money | null;
+  converted: Money | null;
+  taken: Money | null;
   denomination_currency: string;
-  quantity: string;
-  taken_quantity: string;
+  quantity: Money | null;
+  taken_quantity: Money | null;
 };
 
 export type CarryForwardSource = {
@@ -158,7 +158,7 @@ export type CarryForwardIssue = {
   account: string;
   amount: Money | null;
   denomination_currency: string;
-  quantity: string;
+  quantity: Money | null;
 };
 
 export type CarryForward = {
@@ -166,7 +166,7 @@ export type CarryForward = {
   currency: string;
   sources: CarryForwardSource[];
   allocations: CarryForwardAllocation[];
-  opening_total: string;
+  opening_total: Money | null;
   issues: CarryForwardIssue[];
 };
 

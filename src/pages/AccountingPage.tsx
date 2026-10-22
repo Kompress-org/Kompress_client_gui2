@@ -16,6 +16,7 @@ import { AccountingJournal } from "@/components/accounting/AccountingJournal";
 import { FinancialReports } from "@/components/accounting/FinancialReports";
 import { OpeningBalanceReview } from "@/components/accounting/OpeningBalanceReview";
 import { revaluationEntries, type Revaluation } from "@/lib/forms/revaluation";
+import { amountOf, type Money } from "@/lib/money";
 import { translateError, useTranslation } from "@/i18n";
 import { CARRY_FORWARD_CONDITIONS, CARRY_FORWARD_LINES, CARRY_FORWARD_TABLES, canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type CarryForward, type JournalSummary, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance } from "@/lib/accounting";
 import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingTables, accountingView, periodLabel, profilePeriod, type AccountingRecordContext, type AccountingSourceRecord, type AccountingTable, type AccountingView } from "@/lib/accountingWorkspace";
@@ -63,7 +64,7 @@ const emptyApproval: ProfileApproval = { profile_name: "", approved: false, appr
 function formatDateTime(value: string, locale: string): string {
   return value ? formatLocalDateTime(value) : "—";
 }
-function amount(value: string, currency: string, _locale: string): string { return `${value || "0"}${currency ? ` ${currency}` : ""}`; }
+function amount(value: Money | null, currency: string, _locale: string): string { return `${amountOf(value) || "0"}${currency ? ` ${currency}` : ""}`; }
 function accountingError(cause: unknown): string {
   return translateError(cause);
 }

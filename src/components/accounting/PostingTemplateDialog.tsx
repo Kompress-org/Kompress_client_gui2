@@ -4,6 +4,7 @@ import { translate as tr, translateError } from "@/i18n";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope, POSTING_TEMPLATES_MODULE } from "@/lib/modules";
 import { todayDateString } from "@/lib/forms/behaviour";
+import { amountOf } from "@/lib/money";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import type { FieldDefinition } from "@/lib/forms/state";
 import {
@@ -147,7 +148,7 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
     key: `${row.lineId}:${index}`,
     account: row.account,
     side: row.side,
-    amount: row.amount,
+    amount: amountOf(row.amount),
     description: Object.entries(row.values).map(([column, value]) => `${column}: ${value}`).join(" · "),
   })) ?? [];
 
@@ -195,7 +196,7 @@ export function PostingTemplateDialog({ profile, table, disabled, onApplied }: {
             : previewing ? <LoadingStatus label={tr("msg-loading")} />
               : <LedgerLineTable lines={lines} emptyLabel={tr(missing ? "posting-template-fill-required" : "gui-no-active-lines")} />}
         </div>
-        {preview && !previewing && !previewError && <LedgerTotals totalDebit={preview.totalDebit} totalCredit={preview.totalCredit} />}
+        {preview && !previewing && !previewError && <LedgerTotals totalDebit={amountOf(preview.totalDebit)} totalCredit={amountOf(preview.totalCredit)} />}
       </section>}
       <DialogFooter>
         <Button variant="outline" disabled={applying} onClick={() => setOpen(false)}>{tr("common-cancel")}</Button>

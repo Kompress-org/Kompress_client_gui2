@@ -1,4 +1,5 @@
 import type { CarryForwardAllocation } from "./accounting.ts";
+import { amountOf } from "./money.ts";
 
 /** One stored carry-forward line, as the record API returns it. */
 export type CarryLineRow = {
@@ -152,8 +153,8 @@ const byPath = (left: string, right: string) => left.localeCompare(right, undefi
 
 function entry(allocation: CarryForwardAllocation): StreamEntry {
   return {
-    source: allocation.source_account, amount: allocation.amount, lineId: allocation.line_id,
-    quantity: allocation.quantity, denomination: allocation.denomination_currency,
+    source: allocation.source_account, amount: amountOf(allocation.amount), lineId: allocation.line_id,
+    quantity: amountOf(allocation.quantity), denomination: allocation.denomination_currency,
   };
 }
 

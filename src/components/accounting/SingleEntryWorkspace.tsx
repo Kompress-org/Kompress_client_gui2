@@ -1,3 +1,4 @@
+import { amountOf } from "@/lib/money";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/tauri";
@@ -117,7 +118,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   const currency = workspace.accounting_currency;
   const bookGrid = (lines: book.BookLine[]) => <Grid headings={[t("single-entry-book-item"), t("single-entry-book-opening"), t("single-entry-book-increases"), t("single-entry-book-decreases"), t("single-entry-book-closing"), t("single-entry-quantity")]}
     rows={lines.map(line => ({ key: `${line.book}-${line.item_id}`, cells: [<>{line.label}<div className="text-muted-foreground">{line.counterparty || lineLabel(line.line_id)}</div></>,
-      ...([["opening", "opening_accounting"], ["increases", "increases_accounting"], ["decreases", "decreases_accounting"], ["closing", "closing_accounting"]] as const).map(([amount, accounting]) => line.currency === currency ? line[accounting] : <>{line[amount]} {line.currency}<div>{line[accounting]} {currency}</div></>),
+      ...([["opening", "opening_accounting"], ["increases", "increases_accounting"], ["decreases", "decreases_accounting"], ["closing", "closing_accounting"]] as const).map(([amount, accounting]) => line.currency === currency ? amountOf(line[accounting]) : <>{amountOf(line[amount])} {line.currency}<div>{amountOf(line[accounting])} {currency}</div></>),
       line.opening_quantity ? `${line.opening_quantity} → ${line.closing_quantity} ${line.quantity_unit}` : "—"] }))} />;
   const lineLabel = (id: string) => workspace.form_lines.find(line => line.id === id)?.label ?? id;
   const standardLabel = (key: number) => t(standardLineLabel(key));
@@ -160,7 +161,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
   const categoryLine = (id: string) => id ? lineLabel(id) : t("single-entry-outside-tax-base");
   /** A produced statement shows the labels it was produced with; totals are emphasized. */
   const statementGrid = (lines: book.StatementLine[]) => <Grid headings={[t("single-entry-form-row"), t("single-entry-statement-line"), t("single-entry-accounting-amount", { currency }), t("single-entry-previous-accounting", { currency })]} rows={lines.map(line => ({ key: line.line_id,
-    cells: [line.form_row, line.total ? <strong>{line.label}</strong> : line.label, line.amount_accounting, line.previous_amount_accounting || "—"] }))} />;
+    cells: [line.form_row, line.total ? <strong>{line.label}</strong> : line.label, amountOf(line.amount_accounting), amountOf(line.previous_amount_accounting) || "—"] }))} />;
   const formGrid = (statement: book.Statement) => <Grid headings={[t("single-entry-form-row"), t("single-entry-label"), t("single-entry-line-section"), t("single-entry-actions")]}
     rows={workspace.form_lines.filter(line => line.statement === statement).sort((a, b) => Number(a.archived) - Number(b.archived) || a.form_row - b.form_row).map(line => ({ key: line.id, cells: [
       line.form_row, line.archived ? <>{line.label}<div className="text-muted-foreground">{t("single-entry-archived")}</div></> : line.label,
@@ -200,20 +201,20 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
         {section === "journal" && <>
           {open && canPost && <Button onClick={() => void edit({ kind: "posting" })}>{t("single-entry-editor-posting")}</Button>}
           <Grid headings={[t("single-entry-date"), t("single-entry-document"), t("single-entry-kind"), t("single-entry-lines"), t("single-entry-source"), t("single-entry-actions")]} rows={workspace.postings.map(posting => ({ key: posting.id, cells: [formatTemporal(posting.booked_on), <>{posting.document_number}<div>{posting.description}</div></>, t(`single-entry-posting-kind-${posting.kind}`),
-            posting.lines.map((line, index) => <div key={index}>{t(`single-entry-line-target-${line.target}`)} · {item(line)}: {line.amount_accounting} {currency}{line.amount && ` · ${line.amount}`}{line.quantity && ` · ${line.quantity}`}</div>),
+            posting.lines.map((line, index) => <div key={index}>{t(`single-entry-line-target-${line.target}`)} · {item(line)}: {amountOf(line.amount_accounting)} {currency}{amountOf(line.amount) && ` · ${amountOf(line.amount)}`}{line.quantity && ` · ${line.quantity}`}</div>),
             source(posting.source), open && canPost && reversible(posting) ? <Button variant="outline" onClick={() => void edit({ kind: "reverse", posting })}>{t("single-entry-editor-reverse")}</Button> : null] }))} />
         </>}
         {section === "obligations" && <>
           {actions(<>{open && may("obligations", "insert") && <Button onClick={() => void edit({ kind: "obligation" })}>{t("single-entry-editor-obligation")}</Button>}{open && canPost && <Button variant="outline" onClick={() => void edit({ kind: "posting", lines: [newLine(book.LineTarget.Obligation), newLine(book.LineTarget.Obligation)] })}>{t("single-entry-offset")}</Button>}</>)}
-          <Grid headings={[t("single-entry-document"), t("single-entry-counterparty"), t("single-entry-kind"), t("single-entry-due"), t("single-entry-outstanding"), t("single-entry-outstanding-accounting", { currency }), t("single-entry-source"), t("single-entry-actions")]} rows={workspace.obligations.map(obligation => ({ key: obligation.id, cells: [obligation.document_number, obligation.counterparty, t(`single-entry-obligation-kind-${obligation.kind}`), formatTemporal(obligation.due_on), `${obligation.outstanding} ${obligation.currency}`, obligation.outstanding_accounting, source(obligation.source), actions(<>
-            {open && canPost && !/^0(?:\.0+)?$/.test(obligation.outstanding) && <Button variant="outline" onClick={() => void edit({ kind: "posting", lines: [{ ...newLine(book.LineTarget.Obligation), item_id: obligation.id }, newLine(book.LineTarget.CashAccount)] })}>{t("single-entry-editor-settle")}</Button>}
+          <Grid headings={[t("single-entry-document"), t("single-entry-counterparty"), t("single-entry-kind"), t("single-entry-due"), t("single-entry-outstanding"), t("single-entry-outstanding-accounting", { currency }), t("single-entry-source"), t("single-entry-actions")]} rows={workspace.obligations.map(obligation => ({ key: obligation.id, cells: [obligation.document_number, obligation.counterparty, t(`single-entry-obligation-kind-${obligation.kind}`), formatTemporal(obligation.due_on), `${amountOf(obligation.outstanding)} ${obligation.currency}`, amountOf(obligation.outstanding_accounting), source(obligation.source), actions(<>
+            {open && canPost && !/^0(?:\.0+)?$/.test(amountOf(obligation.outstanding)) && <Button variant="outline" onClick={() => void edit({ kind: "posting", lines: [{ ...newLine(book.LineTarget.Obligation), item_id: obligation.id }, newLine(book.LineTarget.CashAccount)] })}>{t("single-entry-editor-settle")}</Button>}
             {open && may("obligations", "update") && <Button variant="outline" onClick={() => void edit({ kind: "obligation", obligation })}>{t("single-entry-edit")}</Button>}
             {open && canPost && obligation.currency !== currency && revaluationRule(workspace, { class_id: obligation.class_id })?.mode !== book.RevaluationMode.NotApplicable && <Button variant="outline" onClick={() => void edit({ kind: "revalue", target: book.LineTarget.Obligation, id: obligation.id, label: `${obligation.document_number} · ${obligation.currency}` })}>{t("single-entry-editor-revalue")}</Button>}
           </>)] }))} />
         </>}
         {section === "accounts" && <>
           {may("cash_accounts", "insert") && <Button onClick={() => void edit({ kind: "account" })}>{t("single-entry-editor-account")}</Button>}
-          <Grid headings={[t("single-entry-name"), t("single-entry-kind"), t("single-entry-amount"), t("single-entry-accounting-amount", { currency }), t("single-entry-actions")]} rows={workspace.cash_accounts.map(account => ({ key: account.id, cells: [account.name, t(`single-entry-account-kind-${account.kind}`), `${account.balance} ${account.currency}`, account.balance_accounting, actions(<>
+          <Grid headings={[t("single-entry-name"), t("single-entry-kind"), t("single-entry-amount"), t("single-entry-accounting-amount", { currency }), t("single-entry-actions")]} rows={workspace.cash_accounts.map(account => ({ key: account.id, cells: [account.name, t(`single-entry-account-kind-${account.kind}`), `${amountOf(account.balance)} ${account.currency}`, amountOf(account.balance_accounting), actions(<>
             {may("cash_accounts", "update") && <Button variant="outline" onClick={() => void edit({ kind: "account", account })}>{t("single-entry-edit")}</Button>}
             {account.currency !== currency && ruleAction({ cash_account_id: account.id }, `${account.name} · ${account.currency}`)}
             {open && canPost && account.currency !== currency && revaluationRule(workspace, { cash_account_id: account.id })?.mode !== book.RevaluationMode.NotApplicable && <Button variant="outline" onClick={() => void edit({ kind: "revalue", target: book.LineTarget.CashAccount, id: account.id, label: `${account.name} · ${account.currency}` })}>{t("single-entry-editor-revalue")}</Button>}
@@ -250,7 +251,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
             {open && may("inventory_counts", "insert") && workspace.register_items.length > 0 && <Button variant="outline" onClick={() => {
               void confirmDiscardUnsavedChanges().then(proceed => { if (proceed) { setEditor(null); setComparatives(false); setCounting(true); } });
             }}>{t("single-entry-count")}</Button>}</>)}
-          <Grid headings={[t("single-entry-name"), t("single-entry-class"), t("single-entry-quantity"), t("single-entry-accounting-amount", { currency }), t("single-entry-actions")]} rows={workspace.register_items.map(item => ({ key: item.id, cells: [item.name, className(item.class_id), `${item.quantity} ${item.quantity_unit}`, item.value_accounting, actions(<>
+          <Grid headings={[t("single-entry-name"), t("single-entry-class"), t("single-entry-quantity"), t("single-entry-accounting-amount", { currency }), t("single-entry-actions")]} rows={workspace.register_items.map(item => ({ key: item.id, cells: [item.name, className(item.class_id), `${item.quantity} ${item.quantity_unit}`, amountOf(item.value_accounting), actions(<>
             {open && canPost && <Button variant="outline" onClick={() => void edit({ kind: "posting", lines: [{ ...newLine(book.LineTarget.RegisterItem), item_id: item.id }] })}>{t("single-entry-editor-movement")}</Button>}
             {may("register_items", "update") && <Button variant="outline" onClick={() => void edit({ kind: "register", item })}>{t("single-entry-edit")}</Button>}
           </>)] }))} />
@@ -258,7 +259,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
             <h2 className="font-semibold">{t("single-entry-count-latest")} · {latestCount.document_number} · {formatTemporal(latestCount.counted_on)} · {latestCount.responsible}</h2>
             <Grid headings={[t("single-entry-name"), t("single-entry-count-book"), t("single-entry-count-counted")]} rows={latestCount.lines.map(line => {
               const item = workspace.register_items.find(value => value.id === line.item_id);
-              return { key: line.item_id, cells: [item ? `${item.reference} ${item.name}` : line.item_id, `${line.book_quantity} ${item?.quantity_unit ?? ""} · ${line.book_value_accounting}`, `${line.counted_quantity} ${item?.quantity_unit ?? ""} · ${line.counted_value_accounting}`] };
+              return { key: line.item_id, cells: [item ? `${item.reference} ${item.name}` : line.item_id, `${line.book_quantity} ${item?.quantity_unit ?? ""} · ${amountOf(line.book_value_accounting)}`, `${line.counted_quantity} ${item?.quantity_unit ?? ""} · ${amountOf(line.counted_value_accounting)}`] };
             })} />
           </>}
         </>}
@@ -282,7 +283,7 @@ export function SingleEntryWorkspace({ profile, profiles }: { profile: string; p
             <h2 className="font-semibold">{t("single-entry-assets-liabilities")}</h2>{statementGrid(statements.assets_and_liabilities)}
             <h2 className="font-semibold">{t("single-entry-section-categories")}</h2>
             <Grid headings={[t("single-entry-name"), t("single-entry-kind"), t("single-entry-statement-line"), t("single-entry-accounting-amount", { currency })]} rows={statements.categories.map(total => ({ key: total.category_id,
-              cells: [total.name, t(`single-entry-category-kind-${total.kind}`), categoryLine(total.line_id), total.amount_accounting] }))} />
+              cells: [total.name, t(`single-entry-category-kind-${total.kind}`), categoryLine(total.line_id), amountOf(total.amount_accounting)] }))} />
             {checklist && !statements.final && <>
               <h2 className="font-semibold">{t("single-entry-checklist")}</h2>
               <ul className="space-y-1 text-sm">{checklist.checks.map(check => <li key={check.kind}>

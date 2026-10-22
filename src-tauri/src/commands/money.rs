@@ -56,10 +56,15 @@ pub fn single_entry_unclassified(
     let zero = money_from_strings(&currency, "0")?;
     let mut difference = zero;
     for line in &lines {
-        let amount = if line.amount_accounting.is_empty() {
-            zero
-        } else {
-            money_from_strings(&currency, &line.amount_accounting)?
+        let amount = match line.amount_accounting.as_ref() {
+            None => zero,
+            Some(value) => {
+                let amount = common::iso_money::money_from_proto(value)?;
+                if amount.currency() != zero.currency() {
+                    return Err(format!("Expected money in {currency}, got {}", value.currency));
+                }
+                amount
+            }
         };
         if round_money(amount, MoneyRounding::HalfUp) != amount {
             return Err(format!(
@@ -98,7 +103,7 @@ mod tests {
         PostingLine {
             target: target as i32,
             category_id: category.into(),
-            amount_accounting: amount.into(),
+            amount_accounting: if amount.is_empty() { None } else { Some(common::proto::komp_ac::common::Money { amount: amount.into(), currency: "EUR".into() }) },
             ..Default::default()
         }
     }
@@ -119,7 +124,10 @@ mod tests {
     }
 
     fn unclassified(lines: Vec<PostingLine>, currency: &str) -> Result<String, String> {
-        single_entry_unclassified(lines, categories(), currency.into())
+        single_entry_unclassified(lines.into_iter().map(|mut line| {
+            if let Some(amount) = &mut line.amount_accounting { amount.currency = currency.into(); }
+            line
+        }).collect(), categories(), currency.into())
     }
 
     #[test]
@@ -128,20 +136,20 @@ mod tests {
         let category = |amount, id| line(LineTarget::Category, amount, id);
         assert_eq!(
             unclassified(vec![cash("120"), category("100", "1")], "EUR").unwrap(),
-            "20"
+            "20.00"
         );
         assert_eq!(
             unclassified(vec![cash("-0.1"), category("0.10", "2")], "EUR").unwrap(),
-            "0"
+            "0.00"
         );
         assert_eq!(
             unclassified(vec![line(LineTarget::Obligation, "100", ""), category("100", "1")], "EUR")
                 .unwrap(),
-            "-100"
+            "-100.00"
         );
         assert_eq!(
             unclassified(vec![cash("50"), category("50", "")], "EUR").unwrap(),
-            "50",
+            "50.00",
             "a line without a category classifies nothing"
         );
         assert_eq!(
@@ -155,6 +163,13 @@ mod tests {
         );
         assert!(unclassified(vec![cash("0.5")], "JPY").is_err(), "yen have no decimal places");
         assert_eq!(unclassified(vec![cash("0.25")], "CZK").unwrap(), "0.25");
+    }
+
+    #[test]
+    fn unclassified_rejects_currency_mismatch_and_accepts_missing_amount() {
+        let value = line(LineTarget::CashAccount, "1", "");
+        assert!(single_entry_unclassified(vec![value], categories(), "USD".into()).is_err());
+        assert_eq!(unclassified(vec![line(LineTarget::CashAccount, "", "")], "EUR").unwrap(), "0.00");
     }
 
     #[test]

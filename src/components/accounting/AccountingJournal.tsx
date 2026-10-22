@@ -5,6 +5,7 @@ import { useTranslation, translateError, translateAccountingDescription } from "
 import { journalSideLabel, normalizeJournalResponse, type JournalPreview } from "@/lib/forms/journalPreview";
 import { accountContains, isBalanced, journalSources, type AccountingSourceRecord } from "@/lib/accountingWorkspace";
 import type { AccountingPeriod, JournalSummary } from "@/lib/accounting";
+import { amountOf } from "@/lib/money";
 import { permitsTable } from "@/lib/authz";
 import { useAuth } from "@/stores/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -51,7 +52,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
     if (filter !== "closing" && period && journal.period_end < period.period_start) return false;
     if ((filter === "open" || filter === "closing") && journal.closed) return false;
     if (filter === "closed" && !journal.closed) return false;
-    if (filter === "unbalanced" && isBalanced(journal.balance)) return false;
+    if (filter === "unbalanced" && isBalanced(amountOf(journal.balance))) return false;
     return `${journal.journal_name} ${translateAccountingDescription(journal.description)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
   }).sort((a, b) => b.period_start.localeCompare(a.period_start) || a.journal_name.localeCompare(b.journal_name)), [journals, period, filter, query, t]);
 
@@ -135,8 +136,8 @@ export function AccountingJournal({ profile, period, journals, account, closing,
             {visible.slice(page * 25, (page + 1) * 25).map((journal) => <Fragment key={journal.journal_id}><TableRow className={selected === journal.journal_id ? "bg-muted" : undefined}>
               <TableCell className="whitespace-nowrap">{formatTemporal(journal.period_start)} – {formatTemporal(journal.period_end)}</TableCell>
               <TableCell><Button variant="link" className="h-auto px-0" aria-expanded={selected === journal.journal_id} onClick={() => setSelected(journal.journal_id)}>{journal.journal_name}</Button></TableCell>
-              <TableCell>{translateAccountingDescription(journal.description)}</TableCell><TableCell className={uiTable.numericCell}>{journal.total_debit} {journal.currency}</TableCell><TableCell className={uiTable.numericCell}>{journal.total_credit} {journal.currency}</TableCell>
-              <TableCell><Badge variant={!isBalanced(journal.balance) ? "destructive" : "outline"}>{t(journal.closed ? "accounting-closed" : isBalanced(journal.balance) ? "accounting-balanced-open" : "accounting-unbalanced")}</Badge></TableCell>
+              <TableCell>{translateAccountingDescription(journal.description)}</TableCell><TableCell className={uiTable.numericCell}>{amountOf(journal.total_debit)} {journal.currency}</TableCell><TableCell className={uiTable.numericCell}>{amountOf(journal.total_credit)} {journal.currency}</TableCell>
+              <TableCell><Badge variant={!isBalanced(amountOf(journal.balance)) ? "destructive" : "outline"}>{t(journal.closed ? "accounting-closed" : isBalanced(amountOf(journal.balance)) ? "accounting-balanced-open" : "accounting-unbalanced")}</Badge></TableCell>
             </TableRow>
               {selected === journal.journal_id && <TableRow><TableCell colSpan={6} className="p-4 whitespace-normal">{detailPanel}</TableCell></TableRow>}
             </Fragment>)}

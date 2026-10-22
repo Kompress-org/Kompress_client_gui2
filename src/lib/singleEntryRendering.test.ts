@@ -13,9 +13,9 @@ const { SingleEntryEditor } = loadSource("components/modules/SingleEntryEditor.t
 const { SingleEntryComparativesEditor } = loadSource("components/accounting/SingleEntryComparativesEditor.tsx") as typeof import("../components/accounting/SingleEntryComparativesEditor");
 const { configureDateOrder } = loadSource("lib/temporal.ts") as typeof import("./temporal");
 const period: Period = { id: "1", starts_on: "2026-01-01", ends_on: "2026-12-31", state: 1, closed_at: "" };
-const obligation: Obligation = { id: "2", revision: "3", kind: 1, class_id: "9", document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", outstanding: "100", outstanding_accounting: "90", source: null, line_id: "15" };
-const payable: Obligation = { ...obligation, id: "4", kind: 2, class_id: "10", document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR", line_id: "" };
-const account: CashAccount = { id: "5", name: "Bank", kind: 2, currency: "EUR", iban: "", balance: "500", balance_accounting: "500", line_id: "19", overdraft_line_id: "" };
+const obligation: Obligation = { id: "2", revision: "3", kind: 1, class_id: "9", document_number: "2025/1", counterparty: "Customer", issued_on: "2025-10-01", due_on: "2026-11-01", description: "Opening loan", currency: "USD", outstanding: { amount: "100", currency: "USD" }, outstanding_accounting: { amount: "90", currency: "EUR" }, source: null, line_id: "15" };
+const payable: Obligation = { ...obligation, id: "4", kind: 2, class_id: "10", document_number: "SUPPLIER/2", counterparty: "Supplier", currency: "EUR", outstanding: { amount: "100", currency: "EUR" }, line_id: "" };
+const account: CashAccount = { id: "5", name: "Bank", kind: 2, currency: "EUR", iban: "", balance: { amount: "500", currency: "EUR" }, balance_accounting: { amount: "500", currency: "EUR" }, line_id: "19", overdraft_line_id: "" };
 const formLine = (id: string, statement: 1 | 2, form_row: number, label: string, section: 0 | 1 | 2 | 3 | 4, parts: string[] = [], archived = false): FormLine =>
   ({ id, revision: "1", statement, form_row, label, section, parts: parts.map(line_id => ({ line_id, subtract: false })), archived });
 const formLines = [formLine("1", 1, 1, "Goods sales", 1), formLine("2", 1, 2, "Products and services", 1), formLine("3", 1, 3, "Other taxable income", 1), formLine("6", 1, 6, "Services", 2),
@@ -27,7 +27,7 @@ const workspace: Workspace = { accounting_currency: "EUR", comparatives: null, s
   classes: [{ id: "9", name: "Loans provided", book: 2, line_id: "15", archived: false, revision: "1" }, { id: "10", name: "Trade payables", book: 3, line_id: "23", archived: false, revision: "1" },
     { id: "11", name: "Old receivables", book: 2, line_id: "17", archived: true, revision: "1" }, { id: "12", name: "Goods", book: 1, line_id: "28", archived: false, revision: "1" }],
   revaluation_rules: [{ id: "13", revision: "1", cash_account_id: "", class_id: "9", mode: 2, reason: "", rate_policy: 1, rate_source: "", gain_category_id: "", loss_category_id: "" }] };
-const line = (target: number, item_id: string, amount_accounting: string, category_id = "") => ({ target, item_id, transfer_reference: "", category_id, amount_accounting, amount: "", quantity: "" }) as PostingLine;
+const line = (target: number, item_id: string, amount_accounting: string, category_id = "") => ({ target, item_id, transfer_reference: "", category_id, amount_accounting: { amount: amount_accounting, currency: "EUR" }, amount: null, quantity: "" }) as PostingLine;
 const base = { profile: "books", period, workspace, busy: false, onSave: async () => {}, onCancel() {} };
 
 test("existing obligation form shows the original date using the configured order and selected reporting class", () => {
@@ -146,7 +146,7 @@ test("category form offers only statement lines of the selected kind and outside
 });
 
 test("bank account form shows the selected statement line without missing labels", () => {
-  const account = { id: "1", name: "Term deposit", kind: 2, currency: "EUR", iban: "", balance: "10000", balance_accounting: "10000", line_id: "15", overdraft_line_id: "" };
+  const account = { id: "1", name: "Term deposit", kind: 2, currency: "EUR", iban: "", balance: { amount: "10000", currency: "EUR" }, balance_accounting: { amount: "10000", currency: "EUR" }, line_id: "15", overdraft_line_id: "" };
   const html = renderToStaticMarkup(React.createElement(SingleEntryEditor, { ...base, editor: { kind: "account", account } }));
   assert.match(html, /value="15" selected="">Financial assets/);
   assert.match(html, /<option value="" selected="">Not used<\/option><option value="23">Payables/, "an overdraft line is optional and a liability");
@@ -185,7 +185,7 @@ test("a detail form line chooses a section of its statement", () => {
 });
 
 test("comparative editor offers previous profiles and exact EUR values without subtotal inputs", () => {
-  const current = { period_id: "1", revision: "2", previous_starts_on: "2025-01-01", previous_ends_on: "2025-12-31", source_reference: "Closed 2025 books", balances: [{ line_id: "19", label: "Bank balances", total: false, amount_accounting: "123456789.01", previous_amount_accounting: "", form_row: 11 }], omitted: false };
+  const current = { period_id: "1", revision: "2", previous_starts_on: "2025-01-01", previous_ends_on: "2025-12-31", source_reference: "Closed 2025 books", balances: [{ line_id: "19", label: "Bank balances", total: false, amount_accounting: { amount: "123456789.01", currency: "EUR" }, previous_amount_accounting: null, form_row: 11 }], omitted: false };
   const html = renderToStaticMarkup(React.createElement(SingleEntryComparativesEditor, { ...base, lines: formLines, currency: "EUR", profiles: ["books", "books-2025"], current }));
   assert.ok(html.includes('value="books-2025"'));
   assert.ok(html.includes('value="123456789.01"'));

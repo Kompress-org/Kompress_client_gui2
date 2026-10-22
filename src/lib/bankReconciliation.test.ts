@@ -6,15 +6,17 @@ import { needsAttention, proposedResolution, type ReviewItem, candidateKey, sele
 import { configureDateOrder, formatTemporal } from "./temporal.ts";
 
 const record = { kind: SourceKind.Invoice, table_id: "9007199254740993", row_id: "9007199254740995", revision: "2" };
-const candidate = { record, amount: "12.34567890123456789012345678", remaining_amount: "12.34567890123456789012345678", reference: "0000123", counterparty: "A", date: "2026-09-27", evidence: ["Payment reference agrees"], evidence_codes: [1] };
+const candidate = { record, amount: { amount: "12.34567890123456789012345678", currency: "EUR" }, remaining_amount: { amount: "12.34567890123456789012345678", currency: "EUR" }, reference: "0000123", counterparty: "A", date: "2026-09-27", evidence: ["Payment reference agrees"], evidence_codes: [1] };
 
 test("bank allocations retain exact decimals, leading reference zeroes and 64-bit IDs", () => {
   const result = parseBankSuggestions({ ambiguous: false, candidates: [candidate] });
   const allocations = selectedAllocations(result.candidates, { [candidateKey(record)]: "0.00000000000000000000000001" });
   assert.equal(result.candidates[0].reference, "0000123");
-  assert.deepEqual(allocations, [{ record, amount: "0.00000000000000000000000001" }]);
+  assert.deepEqual(allocations, [{ record, amount: { amount: "0.00000000000000000000000001", currency: "EUR" } }]);
   assert.throws(() => parseBankSuggestions({ ambiguous: false, candidates: [{ ...candidate, record: { ...record, row_id: 9007199254740995 } }] }));
   assert.throws(() => parseBankSuggestions({ ambiguous: false, candidates: [{ ...candidate, amount: 12.3 }] }));
+  assert.throws(() => parseBankSuggestions({ ambiguous: false, candidates: [{ ...candidate, amount: "12.30" }] }));
+  assert.throws(() => parseBankSuggestions({ ambiguous: false, candidates: [{ ...candidate, amount: { amount: "12.30" } }] }));
 });
 
 test("invalid choices never cross the bank allocation boundary", () => {
@@ -35,7 +37,7 @@ test("unverified bank support remains explicit and rejects unknown protocol stat
 
 test("reconciliation dates stay canonical and render according to date preferences", () => {
   const report = parseBankReconciliation({ id: "1", binding_id: "2", through_date: "2026-09-27", reconciled_through: "2026-09-20",
-    statement_opening_balance: "100", statement_closing_balance: "150", ledger_opening_balance: "100", ledger_closing_balance: "150",
+    statement_opening_balance: { amount: "100", currency: "EUR" }, statement_closing_balance: { amount: "150", currency: "EUR" }, ledger_opening_balance: { amount: "100", currency: "EUR" }, ledger_closing_balance: { amount: "150", currency: "EUR" },
     issues: [{ kind: 7, message: "Missing statement", entry_id: "", record_id: "", blocking: true, duplicate_statement_reference: "", duplicate_entry_index: 0 }], created_at: "2026-09-27T12:00:00Z", source_fingerprint: "hash" });
   configureDateOrder("day-month-year");
   assert.equal(formatTemporal(report.reconciled_through), "20-09-2026");
@@ -63,7 +65,7 @@ test("bank screen translations exist in all supported languages", () => {
 test("possible duplicate decisions require an explicit choice and reason and never override reference conflicts", () => {
   const preview: BankPreview = { token: "preview", file_sha256: "hash", binding_id: "1", existing_import_id: "", can_commit: false, issues: [], statements: [
     { statement: { id: "", binding_id: "1", bank_reference: "S1", iban: "", currency: "EUR",
-      from_date: "2026-09-01", to_date: "2026-09-30", opening_balance: "0", closing_balance: "0",
+      from_date: "2026-09-01", to_date: "2026-09-30", opening_balance: { amount: "0", currency: "EUR" }, closing_balance: { amount: "0", currency: "EUR" },
       imported_at: "", import_id: "", filename: "statement.csv", parser_version: "1" }, entries: [], issues: [{ kind: 4, message: "Possible duplicate", entry_id: "0", record_id: "12", blocking: true, duplicate_statement_reference: "", duplicate_entry_index: 0 }] },
   ] };
   const decision: DuplicateDecision = { statement_reference: "S1", entry_index: 0, choice: 1, existing_entry_id: "", reason: "Two separate payments confirmed", existing_statement_reference: "", existing_entry_index: 0 };
@@ -81,7 +83,7 @@ test("possible duplicate decisions require an explicit choice and reason and nev
 test("duplicates within one file must identify the earlier statement and transaction", () => {
   const preview: BankPreview = { token: "preview", file_sha256: "hash", binding_id: "1", existing_import_id: "", can_commit: false, issues: [], statements: [
     { statement: { id: "", binding_id: "1", bank_reference: "S2", iban: "", currency: "EUR",
-      from_date: "2026-09-01", to_date: "2026-09-30", opening_balance: "0", closing_balance: "0",
+      from_date: "2026-09-01", to_date: "2026-09-30", opening_balance: { amount: "0", currency: "EUR" }, closing_balance: { amount: "0", currency: "EUR" },
       imported_at: "", import_id: "", filename: "statement.csv", parser_version: "1" }, entries: [], issues: [{ kind: 4, message: "Possible duplicate", entry_id: "0", record_id: "", blocking: true, duplicate_statement_reference: "S1", duplicate_entry_index: 2 }] },
   ] };
   const decision: DuplicateDecision = { statement_reference: "S2", entry_index: 0, choice: 2, existing_entry_id: "", reason: "Overlapping exports", existing_statement_reference: "S1", existing_entry_index: 2 };
@@ -93,7 +95,7 @@ test("duplicates within one file must identify the earlier statement and transac
 });
 
 test("match responses retain the evidence needed to detect changed bindings", () => {
-  const match = { id: "1", entry_id: "2", kind: SourceKind.Invoice, allocations: [{ record, amount: "12.50" }], state: 1,
+  const match = { id: "1", entry_id: "2", kind: SourceKind.Invoice, allocations: [{ record, amount: { amount: "12.50", currency: "EUR" } }], state: 1,
     created_at: "2026-09-27T12:00:00Z", created_by: "actor", reason: "Confirmed", mapping_fingerprint: "evidence", purpose: 1 };
   assert.equal(parseBankMatch(match).mapping_fingerprint, "evidence");
   assert.throws(() => parseBankMatch({ ...match, mapping_fingerprint: undefined }));
@@ -104,11 +106,11 @@ test("match responses retain the evidence needed to detect changed bindings", ()
 test("a transaction needs review until every configured relationship is resolved", () => {
   const item = { entry: {}, matches: [], groups: [
     { kind: 1, state: 3, proposed_allocations: [], proposed_purpose: 1 },
-    { kind: 2, state: 1, proposed_allocations: [{ record, amount: "40" }], proposed_purpose: 2 },
+    { kind: 2, state: 1, proposed_allocations: [{ record, amount: { amount: "40", currency: "EUR" } }], proposed_purpose: 2 },
     { kind: 3, state: 3, proposed_allocations: [], proposed_purpose: 1 },
   ] } as unknown as ReviewItem;
   assert.equal(needsAttention(item), true);
-  assert.deepEqual(proposedResolution(item), [{ kind: 2, purpose: 2, allocations: [{ record, amount: "40" }] }]);
+  assert.deepEqual(proposedResolution(item), [{ kind: 2, purpose: 2, allocations: [{ record, amount: { amount: "40", currency: "EUR" } }] }]);
   item.groups[1].state = 3;
   assert.equal(needsAttention(item), false);
   item.groups[2].state = 4;

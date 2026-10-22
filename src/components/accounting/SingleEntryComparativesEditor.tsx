@@ -1,3 +1,4 @@
+import { amountOf, moneyIn } from "@/lib/money";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
@@ -15,6 +16,7 @@ export function SingleEntryComparativesEditor({ profile, profiles, period, curre
   onSave: (operation: () => Promise<unknown>) => Promise<void>; onCancel: () => void;
 }) {
   const [draft, setDraft] = useState<book.Comparatives>(() => current ?? { period_id: period.id, revision: "", previous_starts_on: "", previous_ends_on: "", source_reference: "", balances: [], omitted: false });
+  const [amounts, setAmounts] = useState<Record<string, string>>(() => Object.fromEntries((current?.balances ?? []).map(line => [line.line_id, amountOf(line.amount_accounting)])));
   const [sourceProfile, setSourceProfile] = useState("");
   const [periods, setPeriods] = useState<book.Period[]>([]);
   const [sourcePeriod, setSourcePeriod] = useState("");
@@ -47,19 +49,19 @@ export function SingleEntryComparativesEditor({ profile, profiles, period, curre
     try {
       const statement = await api.singleEntryGetStatements({ profile_name: sourceProfile, period_id: sourcePeriod });
       if (request !== sequence.current) return;
-      setDraft(importedComparatives(draft, statement, sourceProfile, lines, currency)); setDirty(true);
+      const imported = importedComparatives(draft, statement, sourceProfile, lines, currency);
+      setDraft(imported); setAmounts(Object.fromEntries(imported.balances.map(line => [line.line_id, amountOf(line.amount_accounting)]))); setDirty(true);
     } catch (cause) { if (request === sequence.current) setError(translateError(cause)); }
     finally { if (request === sequence.current) setLoading(false); }
   }
-  function amount(line: book.FormLine): string { return draft.balances.find(value => value.line_id === line.id)?.amount_accounting ?? "0"; }
-  function setAmount(line: book.FormLine, amount_accounting: string) {
-    setDirty(true);
-    setDraft(value => ({ ...value, balances: [...value.balances.filter(balance => balance.line_id !== line.id),
-      { line_id: line.id, label: line.label, total: false, amount_accounting, form_row: line.form_row, previous_amount_accounting: "" }] }));
+  function amount(line: book.FormLine): string { return amounts[line.id] ?? "0"; }
+  function setAmount(line: book.FormLine, value: string) {
+    setDirty(true); setAmounts(amounts => ({ ...amounts, [line.id]: value }));
   }
   return <form className="space-y-3 rounded border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={event => {
     event.preventDefault();
-    void onSave(() => api.singleEntrySaveComparatives({ profile_name: profile, comparatives: preparedComparatives(draft, lines) }));
+    void onSave(() => api.singleEntrySaveComparatives({ profile_name: profile, comparatives: preparedComparatives({ ...draft, balances: comparativeLines(lines).map(line => ({ line_id: line.id, label: line.label, total: false,
+      amount_accounting: moneyIn(amount(line), currency), previous_amount_accounting: null, form_row: line.form_row })) }, lines, currency) }));
   }}>
     <h2 className="font-semibold">{tr("single-entry-comparatives")}</h2>
     <p className="text-sm text-muted-foreground">{tr("single-entry-comparatives-help")}</p>

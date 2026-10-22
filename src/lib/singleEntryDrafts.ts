@@ -1,3 +1,4 @@
+import { amountOf, moneyIn } from "./money";
 import { CategoryKind, ClassBook, LineSection, LineTarget, Statement, type BookClass, type Category, type Comparatives, type FormLine, type Statements, type CashAccount, type Obligation, type Posting, type PostingKind, type PostingLine, type RegisterItem, type RevaluationRule, type Workspace } from "./singleEntryAccounting";
 
 /** The current detail lines of the statement of assets and liabilities, in form order; comparative balances are entered for these. */
@@ -14,17 +15,17 @@ export function importedComparatives(current: Comparatives, statement: Statement
   const balances = [];
   for (const line of statement.assets_and_liabilities.filter(line => !line.total)) {
     const target = targets.find(value => value.label === line.label);
-    if (target) balances.push({ line_id: target.id, label: target.label, total: false, amount_accounting: line.amount_accounting, form_row: target.form_row, previous_amount_accounting: "" });
-    else if (!/^-?0(?:\.0+)?$/.test(line.amount_accounting)) throw new Error(`The statement line ${line.label} has no line of the same name on this profile's form`);
+    if (target) balances.push({ line_id: target.id, label: target.label, total: false, amount_accounting: line.amount_accounting, form_row: target.form_row, previous_amount_accounting: null });
+    else if (!/^-?0(?:\.0+)?$/.test(amountOf(line.amount_accounting))) throw new Error(`The statement line ${line.label} has no line of the same name on this profile's form`);
   }
   return { ...current, omitted: false, previous_starts_on: statement.period.starts_on, previous_ends_on: statement.period.ends_on,
     source_reference: `${profile} / ${statement.period.starts_on} – ${statement.period.ends_on}`, balances };
 }
 
-export function preparedComparatives(draft: Comparatives, lines: FormLine[]): Comparatives {
+export function preparedComparatives(draft: Comparatives, lines: FormLine[], currency: string): Comparatives {
   if (draft.omitted) return { ...draft, previous_starts_on: "", previous_ends_on: "", balances: [] };
   return { ...draft, balances: comparativeLines(lines).map(line => ({ line_id: line.id, label: line.label, total: false,
-    amount_accounting: draft.balances.find(value => value.line_id === line.id)?.amount_accounting ?? "0", form_row: line.form_row, previous_amount_accounting: "" })) };
+    amount_accounting: (draft.balances.find(value => value.line_id === line.id) ?? { amount_accounting: moneyIn("0", currency) }).amount_accounting, form_row: line.form_row, previous_amount_accounting: null })) };
 }
 
 export type BookEditor =
@@ -178,7 +179,7 @@ export function lineCurrency(line: PostingLine, workspace: Workspace, newObligat
 }
 
 export function newLine(target: LineTarget): PostingLine {
-  return { target, item_id: "", transfer_reference: "", category_id: "", amount_accounting: "", amount: "", quantity: "" };
+  return { target, item_id: "", transfer_reference: "", category_id: "", amount_accounting: null, amount: null, quantity: "" };
 }
 
 export function newPosting(period: string, kind: PostingKind, lines: PostingLine[]): Posting {

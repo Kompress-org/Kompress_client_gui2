@@ -2,6 +2,7 @@ import { useTranslation } from "@/i18n";
 import type { AccountingPeriod, CarryForward, PeriodBalance } from "@/lib/accounting";
 import { CARRY_FORWARD_TABLES, PERIOD_OPEN } from "@/lib/accounting";
 import { periodLabel } from "@/lib/accountingWorkspace";
+import { amountOf } from "@/lib/money";
 import { CarryForwardStreams } from "@/components/accounting/CarryForwardStreams";
 import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,7 @@ export function OpeningBalanceReview({ profile, period, previous, opening, balan
       : <FeedbackAlert tone="info">{t("accounting-root-no-opening")}</FeedbackAlert>}
     {previous?.status === PERIOD_OPEN && <FeedbackAlert tone="info">{t("accounting-opening-provisional-help")}</FeedbackAlert>}
     {balances.length > 0 && <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead className="text-right">{t("accounting-opening")}</TableHead></TableRow></TableHeader><TableBody>
-      {balances.map((row) => <TableRow key={`${row.account}:${row.currency}`}><TableCell>{row.account}</TableCell><TableCell className={uiTable.numericCell}>{row.opening_balance} {row.currency}</TableCell></TableRow>)}
+      {balances.map((row) => <TableRow key={`${row.account}:${row.currency}`}><TableCell>{row.account}</TableCell><TableCell className={uiTable.numericCell}>{amountOf(row.opening_balance)} {row.currency}</TableCell></TableRow>)}
     </TableBody></Table></div>}
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{t("accounting-mappings")}</h3>

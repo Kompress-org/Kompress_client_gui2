@@ -2,6 +2,7 @@ import { useTranslation } from "@/i18n";
 import { StatementClass, isZeroReportAmount, type FinancialReportBundle } from "@/lib/financialReports";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { uiTable } from "@/lib/uiTable";
+import { amountOf, type Money } from "@/lib/money";
 import { uiText } from "@/lib/uiText";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { TabsContent } from "@/components/ui/tabs";
@@ -29,10 +30,10 @@ const trialLabels = ["accounting-opening-debit", "accounting-opening-credit", "a
 export function FinancialReportTables({ report, view, onViewChange, query, onQueryChange }: Props) {
   const { t } = useTranslation();
   const matches = (account: string) => account.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  const amount = (value: string) => `${value} ${report.source.currency}`;
+  const amount = (value: Money | null) => `${amountOf(value)} ${report.source.currency}`;
   const numeric = `${uiTable.numericCell} font-mono`;
-  const summary = (label: string, value: string, warning = false) => <div key={label} className={`rounded-lg border p-4 ${warning ? "border-destructive/40 bg-destructive-surface" : "bg-muted"}`}><p className={uiText.help}>{t(label)}</p><p className={`mt-1 break-all text-xl font-semibold tabular-nums ${warning ? "text-destructive-surface-foreground" : ""}`}>{amount(value)}</p>{warning && <p className="mt-1 text-sm text-destructive-surface-foreground">{t("financial-unbalanced-short")}</p>}</div>;
-  const movementSummary = (label: string, debit: string, credit: string) => <div key={label} className="space-y-2 rounded-lg border bg-muted p-4"><p className="text-sm font-medium">{t(label)}</p><dl className="space-y-1 text-sm"><div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">{t("financial-debit")}</dt><dd className="break-all font-semibold tabular-nums">{amount(debit)}</dd></div><div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">{t("financial-credit")}</dt><dd className="break-all font-semibold tabular-nums">{amount(credit)}</dd></div></dl></div>;
+  const summary = (label: string, value: Money | null, warning = false) => <div key={label} className={`rounded-lg border p-4 ${warning ? "border-destructive/40 bg-destructive-surface" : "bg-muted"}`}><p className={uiText.help}>{t(label)}</p><p className={`mt-1 break-all text-xl font-semibold tabular-nums ${warning ? "text-destructive-surface-foreground" : ""}`}>{amount(value)}</p>{warning && <p className="mt-1 text-sm text-destructive-surface-foreground">{t("financial-unbalanced-short")}</p>}</div>;
+  const movementSummary = (label: string, debit: Money | null, credit: Money | null) => <div key={label} className="space-y-2 rounded-lg border bg-muted p-4"><p className="text-sm font-medium">{t(label)}</p><dl className="space-y-1 text-sm"><div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">{t("financial-debit")}</dt><dd className="break-all font-semibold tabular-nums">{amount(debit)}</dd></div><div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">{t("financial-credit")}</dt><dd className="break-all font-semibold tabular-nums">{amount(credit)}</dd></div></dl></div>;
   const balance = report.balance_sheet, profit = report.profit_and_loss, trial = report.trial_balance;
   const statementRows = (view === "profit" ? profit.rows : balance.rows).filter((row) => matches(row.account));
   const trialRows = trial.rows.filter((row) => matches(row.account));

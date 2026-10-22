@@ -3,6 +3,7 @@ import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { BANK_BINDINGS_TABLE, Bank, Flow, SourceKind, bankNames,
   type BankBinding, type BankTable, type SourceBinding } from "@/lib/bankReconciliation";
+import { amountOf } from "@/lib/money";
 import { assessSearchHit } from "@/lib/forms/searchHit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,23 +46,24 @@ function AccountPicker({ profile, table, selected, onSelect }: { profile: string
   </div>;
 }
 
-export async function saveBankBinding(profile: string, draft: BankBinding) {
+export async function saveBankBinding(profile: string, draft: BankBinding, openingBalance: string) {
   const affected = draft.id ? await api.getRecordUpdateImpact(profile, BANK_BINDINGS_TABLE, draft.id) : [];
-  return api.bankSaveConfiguration(profile, draft, affected);
+  return api.bankSaveConfiguration(profile, draft, affected, openingBalance);
 }
 
 export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCancel }: {
-  profile: string; initial: BankBinding; tables: BankTable[]; busy: boolean; onSave: (binding: BankBinding) => void; onCancel: () => void;
+  profile: string; initial: BankBinding; tables: BankTable[]; busy: boolean; onSave: (binding: BankBinding, openingBalance: string) => void; onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(initial);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const [openingBalance, setOpeningBalance] = useState(amountOf(initial.ledger_opening_balance));
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || openingBalance !== amountOf(initial.ledger_opening_balance);
   const update = (patch: Partial<BankBinding>) => setDraft((draft) => ({ ...draft, ...patch }));
   const tableOptions = tables.map((table) => ({ value: table.id, label: table.name }));
   const columns = (tableId: string) => tables.find((table) => table.id === tableId)?.columns.map((column) => ({ value: column.id, label: `${column.name} (${column.field_type}${column.currency ? `, ${column.currency}` : ""})` })) ?? [];
   const updateSource = (index: number, patch: Partial<SourceBinding>) => update({ sources: draft.sources.map((source, i) => i === index ? { ...source, ...patch } : source) });
   const addSource = (kind: SourceKind) => update({ sources: [...draft.sources, { id: "", revision: "", kind, table_id: "", amount_column_id: "", date_column_id: "", reference_column_id: "",
     counterparty_column_id: "", account_column_id: "", currency_column_id: "", credit_column_id: "", flow: kind === SourceKind.Invoice ? Flow.Incoming : Flow.Signed }] });
-  return <form className="grid gap-4 rounded-md border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={(event) => { event.preventDefault(); onSave(draft); }}>
+  return <form className="grid gap-4 rounded-md border p-4" data-dirty={dirty ? "true" : undefined} onSubmit={(event) => { event.preventDefault(); onSave(draft, openingBalance); }}>
     <fieldset disabled={busy} className="grid gap-4">
       <legend className="mb-3 font-medium">{tr("bank-binding")}</legend>
       <div className="grid gap-3 md:grid-cols-2">
@@ -73,7 +75,7 @@ export function BankBindingEditor({ profile, initial, tables, busy, onSave, onCa
         <BankSelect label="IBAN" value={draft.iban_column_id} options={columns(draft.account_table_id)} onChange={(iban_column_id) => update({ iban_column_id })} />
         <BankSelect label={tr("bank-currency")} value={draft.currency_column_id} options={columns(draft.account_table_id)} onChange={(currency_column_id) => update({ currency_column_id })} />
         <label className="grid gap-1 text-sm">{tr("bank-ledger-start")}<Input type="date" required value={draft.ledger_start_date} onChange={(event) => update({ ledger_start_date: event.target.value })} /></label>
-        <label className="grid gap-1 text-sm">{tr("bank-ledger-opening")}<Input required inputMode="decimal" value={draft.ledger_opening_balance} onChange={(event) => update({ ledger_opening_balance: event.target.value })} /></label>
+        <label className="grid gap-1 text-sm">{tr("bank-ledger-opening")}<Input required inputMode="decimal" value={openingBalance} onChange={(event) => setOpeningBalance(event.target.value)} /></label>
       </div>
       <p className="text-sm text-muted-foreground">{tr("bank-opening-help")}</p>
       <p className="text-sm text-muted-foreground">{tr("bank-invoice-amount-help")}</p>
