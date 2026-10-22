@@ -28,7 +28,7 @@ export async function completeSteelReference(source: string, cursor: number, con
     available_table_names: [...new Set([...Object.keys(context.relationships ?? {}), ...Object.keys(tables)])].filter((table) => table !== context.currentTable),
     table_relationships: context.relationships ?? {},
     table_columns_by_table: Object.fromEntries(Object.entries(tables).map(([table, columns]) => [table, columns.map((column) => column.name)])),
-    table_column_types_by_table: Object.fromEntries(Object.entries(tables).map(([table, columns]) => [table, Object.fromEntries(columns.map((column) => [column.name, column.type ?? ""]))])),
+    table_column_types_by_table: Object.fromEntries(Object.entries(tables).map(([table, columns]) => [table, Object.fromEntries(columns.flatMap((column) => column.type ? [[column.name, column.type]] : []))])),
   });
   if (!result) return undefined;
   if (result.awaiting_table) loadTable?.(result.awaiting_table);

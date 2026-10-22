@@ -44,7 +44,8 @@ function columnsFromResponses(structure: any, details: any, table: string): Edit
     for (const raw of source) {
       const name = String(raw?.name ?? raw?.column_name ?? raw?.columnName ?? "").trim();
       if (!name || SYSTEM_COLUMNS.has(name) || raw?.system === true || raw?.is_system === true || raw?.isSystem === true) continue;
-      const fieldType = raw?.field_type ?? raw?.fieldType ?? raw?.logical_type ?? raw?.logicalType ?? raw?.data_type ?? raw?.dataType ?? raw?.type;
+      // Only a field type: the structure's data_type is the storage type, not one.
+      const fieldType = raw?.field_type ?? raw?.fieldType ?? raw?.logical_type ?? raw?.logicalType;
       const existing = columns.get(name);
       columns.set(name, { name, type: fieldType ? String(fieldType) : existing?.type });
     }
@@ -116,6 +117,7 @@ export default function LogicPage() {
   ), [profileTree, parts?.profile]);
 
   const referenceEpoch = useRef(0);
+  const profileDetails = useRef<any>(undefined);
   const requestedReferences = useRef(new Set<string>());
   useEffect(() => {
     referenceEpoch.current += 1;
@@ -130,7 +132,7 @@ export default function LogicPage() {
     requestedReferences.current.add(table);
     const epoch = referenceEpoch.current;
     void api.getTableStructure(selected.profile, table).then((structure) => {
-      if (epoch === referenceEpoch.current) setReferenceTables((current) => ({ ...current, [table]: columnsFromResponses(structure, undefined, table) }));
+      if (epoch === referenceEpoch.current) setReferenceTables((current) => ({ ...current, [table]: columnsFromResponses(structure, profileDetails.current, table) }));
     }).catch((cause) => {
       if (epoch !== referenceEpoch.current) return;
       requestedReferences.current.delete(table);
@@ -170,6 +172,7 @@ export default function LogicPage() {
     setColumnsError("");
     const [structure, details] = await Promise.allSettled([api.getTableStructure(parts.profile, parts.table), api.getProfileDetails(parts.profile)]);
     if (request !== metadataRequest.current) return;
+    profileDetails.current = details.status === "fulfilled" ? details.value : undefined;
     const nextColumns = columnsFromResponses(structure.status === "fulfilled" ? structure.value : undefined, details.status === "fulfilled" ? details.value : undefined, parts.table);
     setColumns(nextColumns);
     setTargetColumn((current) => current || (nextColumns[0]?.name ?? ""));
