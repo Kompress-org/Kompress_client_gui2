@@ -130,7 +130,6 @@ export type ExecuteRequest = { asset: AssetRef; version: number; dataset_id: str
 
 export type Cell = { kind: "null" }
   | { kind: "text" | "integer" | "unsigned" | "bytes"; value: string }
-  | { kind: "float"; value: number }
   | { kind: "boolean"; value: boolean };
 export type ResultColumn = { name: string; data_type: string };
 export type QueryResult = { columns: ResultColumn[]; rows: Cell[][]; row_count: number; elapsed_ms: number; truncated: boolean };

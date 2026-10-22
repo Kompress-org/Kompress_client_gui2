@@ -68,10 +68,6 @@ export function numericText(cell: Cell): string | null {
     case "text":
     case "integer":
     case "unsigned": decimal(cell.value); return cell.value;
-    case "float": {
-      if (!Number.isFinite(cell.value)) throw new Error("Non-finite chart value");
-      return String(cell.value);
-    }
     default: throw new Error(uiMessage("ui-final-961939b57c9b"));
   }
 }
