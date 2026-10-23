@@ -1,3 +1,4 @@
+use common::field_type::FieldType;
 use crate::state::AppState;
 use common::proto::komp_ac::table_structure::{
     GetTableImportDescriptorResponse, ImportFieldDescriptor,
@@ -315,6 +316,9 @@ struct PreparedImport {
     empty_columns: Vec<String>,
     missing_required: Vec<String>,
     fields: HashMap<String, ImportFieldDescriptor>,
+    cell_kinds: HashMap<String, common::proto::komp_ac::common::CellKind>,
+    field_types: HashMap<String, String>,
+    currencies: HashMap<String, String>,
     link_display_columns: HashSet<String>,
     reference_match: ImportReferenceMatch,
     projection_verification_columns: HashSet<String>,
@@ -644,6 +648,11 @@ async fn prepare_import(
         .get_table_import_descriptor(profile_name.to_string(), table_name.to_string())
         .await
         .map_err(crate::commands::command_error)?;
+    let schema = client.get_table_structure(profile_name.to_string(), table_name.to_string())
+        .await.map_err(crate::commands::command_error)?;
+    let cell_kinds = schema.columns.iter().map(|column| common::proto::komp_ac::common::CellKind::try_from(column.cell_kind).map(|kind| (column.name.clone(), kind)).map_err(|error| error.to_string())).collect::<Result<HashMap<_, _>, _>>()?;
+    let field_types = schema.columns.iter().map(|column| (column.name.clone(), column.field_type.clone())).collect();
+    let currencies = schema.columns.into_iter().map(|column| (column.name, column.currency)).collect();
     let importable = importable_fields(&descriptor);
     if importable.is_empty() {
         return Err(format!(
@@ -825,6 +834,9 @@ async fn prepare_import(
         empty_columns,
         missing_required,
         fields,
+        currencies,
+        cell_kinds,
+        field_types,
         link_display_columns,
         reference_match,
         projection_verification_columns,
@@ -875,13 +887,17 @@ fn convert_import_rows(
                         .get(column_index)
                         .map(String::as_str)
                         .unwrap_or_default();
-                    if prepared.projection_verification_columns.contains(column) {
-                        return komp_app::value::convert_input_value(raw, "TEXT", column)
-                            .map(|value| (column.clone(), value))
-                            .map_err(|error| (row_index + 2, column.clone(), error));
+                    let raw = if prepared.projection_verification_columns.contains(column) {
+                        raw
+                    } else {
+                        raw.trim()
+                    };
+                    let column_kind = *prepared.cell_kinds.get(column)
+                        .ok_or_else(|| (row_index + 2, column.clone(), "Missing column cell kind".to_string()))?;
+                    if column_kind == common::proto::komp_ac::common::CellKind::Unspecified {
+                        return Err((row_index + 2, column.clone(), "Column cell kind is unspecified".to_string()));
                     }
-                    let raw = raw.trim();
-                    let data_type = if field.module_reference
+                    let field_type = if field.module_reference
                         && prepared.reference_match == ImportReferenceMatch::Id
                     {
                         if !raw.parse::<i64>().ok().is_some_and(|id| id > 0) {
@@ -891,13 +907,27 @@ fn convert_import_rows(
                                 format!("Column '{}' must contain a positive account ID.", column),
                             ));
                         }
-                        "BIGINT"
+                        FieldType::BigInt
                     } else if prepared.link_display_columns.contains(column) && !raw.is_empty() {
-                        "TEXT"
+                        FieldType::Text
                     } else {
-                        field.storage_type.as_str()
+                        let field_type = prepared.field_types.get(column)
+                            .ok_or_else(|| (row_index + 2, column.clone(), "Missing column field type".to_string()))?;
+                        FieldType::parse(field_type)
+                            .map_err(|error| (row_index + 2, column.clone(), error.to_string()))?
                     };
-                    komp_app::value::convert_input_value(raw, data_type, column)
+                    let cell_kind = if field.module_reference && prepared.reference_match == ImportReferenceMatch::Id {
+                        common::proto::komp_ac::common::CellKind::Integer
+                    } else if prepared.link_display_columns.contains(column) && !raw.is_empty() {
+                        common::proto::komp_ac::common::CellKind::Text
+                    } else {
+                        column_kind
+                    };
+                    if !prepared.projection_verification_columns.contains(column)
+                        && !field.accepted_kinds.contains(&(cell_kind as i32)) {
+                        return Err((row_index + 2, column.clone(), "Column does not accept this cell kind".to_string()));
+                    }
+                    komp_app::value::convert_input_value(raw, cell_kind, &field_type, prepared.currencies.get(column).map(String::as_str).unwrap_or(""), column)
                         .map(|value| (column.clone(), value))
                         .map_err(|error| (row_index + 2, column.clone(), error))
                 })
@@ -1038,6 +1068,9 @@ mod tests {
         PreparedImport {
             table_name: "products".to_string(),
             table_revision: 1,
+            cell_kinds: HashMap::from([(name.clone(), common::proto::komp_ac::common::CellKind::Link)]),
+            currencies: HashMap::new(),
+            field_types: HashMap::from([(name.clone(), "link(categories)".to_string())]),
             columns: vec![name.clone()],
             rows: vec![vec![value.to_string()]],
             ignored_positions: Vec::new(),
@@ -1048,6 +1081,8 @@ mod tests {
                 ImportFieldDescriptor {
                     name: name.clone(),
                     storage_type: "BIGINT".to_string(),
+                    logical_type: "link(categories)".to_string(),
+                    accepted_kinds: vec![common::proto::komp_ac::common::CellKind::Link as i32, common::proto::komp_ac::common::CellKind::Text as i32, common::proto::komp_ac::common::CellKind::Integer as i32],
                     link: Some(Default::default()),
                     ..Default::default()
                 },
@@ -1066,7 +1101,7 @@ mod tests {
                     .unwrap_or_else(|error| panic!("{}", error.message));
                 assert_eq!(
                     rows[0].data["category"],
-                    komp_app::value::convert_input_value("", "BIGINT", "category").unwrap()
+                    komp_app::value::convert_input_value("", common::proto::komp_ac::common::CellKind::Integer, &FieldType::BigInt, "", "category").unwrap()
                 );
             }
         }
@@ -1085,8 +1120,11 @@ mod tests {
             let mut prepared = link_import(account, false);
             let field = prepared.fields.get_mut("category").unwrap();
             field.storage_type = "TEXT".to_string();
+            field.logical_type = "account".to_string();
             field.link = None;
             field.module_reference = true;
+            prepared.field_types.insert("category".into(), "account".into());
+            prepared.cell_kinds.insert("category".into(), common::proto::komp_ac::common::CellKind::Text);
 
             let rows =
                 convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
@@ -1095,7 +1133,7 @@ mod tests {
             assert_eq!(rows[0].reference_match, ImportReferenceMatch::Key as i32);
             assert_eq!(
                 rows[0].data["category"],
-                komp_app::value::convert_input_value(account, "TEXT", "category").unwrap()
+                komp_app::value::convert_input_value(account, common::proto::komp_ac::common::CellKind::Text, &FieldType::Text, "", "category").unwrap()
             );
         }
     }
@@ -1105,6 +1143,7 @@ mod tests {
         let mut prepared = link_import("9007199254740993", false);
         let field = prepared.fields.get_mut("category").unwrap();
         field.storage_type = "TEXT".into();
+        field.logical_type = "account".into();
         field.link = None;
         field.module_reference = true;
         prepared.reference_match = ImportReferenceMatch::Id;
@@ -1115,7 +1154,7 @@ mod tests {
         assert!(rows[0].link_display_columns.is_empty());
         assert_eq!(
             format!("{:?}", rows[0].data["category"].kind),
-            "Some(StringValue(\"9007199254740993\"))"
+            "Some(Integer(9007199254740993))"
         );
 
         for invalid in ["221/20/1", "0", "-1", "1.5", "9223372036854775808"] {
@@ -1132,7 +1171,7 @@ mod tests {
     fn row_id_mode_requires_an_integer() {
         let error = convert_import_rows(&link_import("not-an-id", false)).unwrap_err();
 
-        assert!(error.message.contains("Invalid big integer"));
+        assert!(error.message.contains("Invalid value for 'category'"));
     }
 
     #[test]
@@ -1146,16 +1185,19 @@ mod tests {
             ImportFieldDescriptor {
                 name: name.clone(),
                 storage_type: "TEXT".to_string(),
+                logical_type: "text".to_string(),
                 ..Default::default()
             },
         )]);
+        prepared.field_types = HashMap::from([(name.clone(), "text".to_string())]);
+        prepared.cell_kinds = HashMap::from([(name.clone(), common::proto::komp_ac::common::CellKind::Text)]);
         prepared.projection_verification_columns = HashSet::from([name.clone()]);
 
         let rows = convert_import_rows(&prepared).unwrap();
 
         assert_eq!(
             format!("{:?}", rows[0].data[&name].kind),
-            "Some(StringValue(\"  Exact value  \"))"
+            "Some(Text(\"  Exact value  \"))"
         );
     }
 

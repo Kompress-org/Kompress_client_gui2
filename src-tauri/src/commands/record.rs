@@ -185,6 +185,14 @@ async fn prepare_record_data(
     let mut map = komp_app::value::convert_and_validate_data(&raw, &schema)
         .map_err(crate::commands::command_error)?;
     for (name, (id, version)) in selections {
+        let column = schema.columns.iter().find(|column| column.name == name)
+            .ok_or_else(|| format!("Unknown column '{name}'"))?;
+        let field_type = common::field_type::FieldType::parse(&column.field_type)
+            .map_err(|error| error.to_string())?;
+        if !matches!(field_type, common::field_type::FieldType::Link(_))
+            || column.cell_kind != common::proto::komp_ac::common::CellKind::Link as i32 {
+            return Err(format!("Column '{name}' is not a link"));
+        }
         map.insert(name, komp_app::value::accepted_link_value(id, version)?);
     }
     Ok((common::proto::komp_ac::tables_data::PostTableDataRequest {

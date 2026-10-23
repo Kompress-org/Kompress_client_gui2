@@ -943,8 +943,6 @@ dependencies = [
  "nucleo",
  "phonenumber",
  "regex",
- "rust_decimal",
- "rusty-money",
  "serde",
  "serde_json",
  "strum 0.28.0",
@@ -1015,9 +1013,7 @@ name = "common"
 version = "0.8.61"
 dependencies = [
  "icu_casemap",
- "num-bigint 0.4.8",
- "num-rational",
- "num-traits",
+ "jiff",
  "prost",
  "prost-build",
  "prost-types",
@@ -5604,16 +5600,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rust_decimal_macros"
-version = "1.40.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74a5a6f027e892c7a035c6fddb50435a1fbf5a734ffc0c2a9fed4d0221440519"
-dependencies = [
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "rustc-hash"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6553,16 +6539,12 @@ dependencies = [
 
 [[package]]
 name = "steel-decimal"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "265dbafa67b48ba44e2c0e2189275b313ae527764b691538091c49c5debc602d"
+version = "2.0.0"
 dependencies = [
- "regex",
+ "num-bigint 0.4.8",
  "rust_decimal",
- "rust_decimal_macros",
  "steel-core",
- "steel-derive",
- "thiserror 2.0.20",
+ "steel-parser",
 ]
 
 [[package]]
