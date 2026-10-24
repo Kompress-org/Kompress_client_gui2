@@ -897,39 +897,42 @@ fn convert_import_rows(
                     if column_kind == common::proto::komp_ac::common::CellKind::Unspecified {
                         return Err((row_index + 2, column.clone(), "Column cell kind is unspecified".to_string()));
                     }
-                    let field_type = if field.module_reference
+                    // An account id stays the file's text: accounting resolves
+                    // it, whether it stores the account as a link or a number.
+                    if field.module_reference
                         && prepared.reference_match == ImportReferenceMatch::Id
+                        && !raw.parse::<i64>().ok().is_some_and(|id| id > 0)
                     {
-                        if !raw.parse::<i64>().ok().is_some_and(|id| id > 0) {
-                            return Err((
-                                row_index + 2,
-                                column.clone(),
-                                format!("Column '{}' must contain a positive account ID.", column),
-                            ));
-                        }
-                        FieldType::BigInt
-                    } else if prepared.link_display_columns.contains(column) && !raw.is_empty() {
-                        FieldType::Text
+                        return Err((
+                            row_index + 2,
+                            column.clone(),
+                            format!("Column '{}' must contain a positive account ID.", column),
+                        ));
+                    }
+                    let field_type = prepared.field_types.get(column)
+                        .ok_or_else(|| (row_index + 2, column.clone(), "Missing column field type".to_string()))?;
+                    let field_type = FieldType::parse(field_type)
+                        .map_err(|error| (row_index + 2, column.clone(), error.to_string()))?;
+                    let links = if prepared.link_display_columns.contains(column) {
+                        common::cell_input::ImportedLinks::Labels
                     } else {
-                        let field_type = prepared.field_types.get(column)
-                            .ok_or_else(|| (row_index + 2, column.clone(), "Missing column field type".to_string()))?;
-                        FieldType::parse(field_type)
-                            .map_err(|error| (row_index + 2, column.clone(), error.to_string()))?
+                        common::cell_input::ImportedLinks::Ids
                     };
-                    let cell_kind = if field.module_reference && prepared.reference_match == ImportReferenceMatch::Id {
-                        common::proto::komp_ac::common::CellKind::Integer
-                    } else if prepared.link_display_columns.contains(column) && !raw.is_empty() {
-                        common::proto::komp_ac::common::CellKind::Text
-                    } else {
-                        column_kind
-                    };
+                    let value = common::cell_input::convert_import_value(
+                        raw,
+                        column_kind,
+                        &field_type,
+                        prepared.currencies.get(column).map(String::as_str).unwrap_or(""),
+                        links,
+                    )
+                    .map_err(|error| (row_index + 2, column.clone(), format!("Invalid value for '{column}': {error}")))?;
                     if !prepared.projection_verification_columns.contains(column)
-                        && !field.accepted_kinds.contains(&(cell_kind as i32)) {
+                        && common::cell_input::cell_kind_of(&value)
+                            .is_some_and(|kind| !field.accepted_kinds.contains(&(kind as i32)))
+                    {
                         return Err((row_index + 2, column.clone(), "Column does not accept this cell kind".to_string()));
                     }
-                    komp_app::value::convert_input_value(raw, cell_kind, &field_type, prepared.currencies.get(column).map(String::as_str).unwrap_or(""), column)
-                        .map(|value| (column.clone(), value))
-                        .map_err(|error| (row_index + 2, column.clone(), error))
+                    Ok((column.clone(), value))
                 })
                 .collect::<Result<HashMap<_, _>, _>>()?;
             Ok(TableDataImportRow {
@@ -1082,7 +1085,7 @@ mod tests {
                     name: name.clone(),
                     storage_type: "BIGINT".to_string(),
                     logical_type: "link(categories)".to_string(),
-                    accepted_kinds: vec![common::proto::komp_ac::common::CellKind::Link as i32, common::proto::komp_ac::common::CellKind::Text as i32, common::proto::komp_ac::common::CellKind::Integer as i32],
+                    accepted_kinds: vec![common::proto::komp_ac::common::CellKind::Link as i32, common::proto::komp_ac::common::CellKind::Text as i32],
                     link: Some(Default::default()),
                     ..Default::default()
                 },
@@ -1112,6 +1115,12 @@ mod tests {
         let rows = convert_import_rows(&link_import("100", true)).unwrap();
 
         assert_eq!(rows[0].link_display_columns, ["category"]);
+        assert_eq!(format!("{:?}", rows[0].data["category"].kind), "Some(Text(\"100\"))");
+        let rows = convert_import_rows(&link_import("100", false)).unwrap();
+        assert_eq!(
+            format!("{:?}", rows[0].data["category"].kind),
+            "Some(Link(LinkValue { id: 100, version: None }))"
+        );
     }
 
     #[test]
@@ -1146,15 +1155,19 @@ mod tests {
         field.logical_type = "account".into();
         field.link = None;
         field.module_reference = true;
+        field.accepted_kinds = vec![common::proto::komp_ac::common::CellKind::Text as i32];
+        prepared.field_types.insert("category".into(), "account".into());
+        prepared.cell_kinds.insert("category".into(), common::proto::komp_ac::common::CellKind::Text);
         prepared.reference_match = ImportReferenceMatch::Id;
 
+        // Accounting reads the id from the text, for a linked account too.
         let rows =
             convert_import_rows(&prepared).unwrap_or_else(|error| panic!("{}", error.message));
         assert_eq!(rows[0].reference_match, ImportReferenceMatch::Id as i32);
         assert!(rows[0].link_display_columns.is_empty());
         assert_eq!(
             format!("{:?}", rows[0].data["category"].kind),
-            "Some(Integer(9007199254740993))"
+            "Some(Text(\"9007199254740993\"))"
         );
 
         for invalid in ["221/20/1", "0", "-1", "1.5", "9223372036854775808"] {
