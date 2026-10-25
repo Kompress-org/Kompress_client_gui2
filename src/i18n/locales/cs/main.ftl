@@ -4147,6 +4147,16 @@ pricing-empty-setup = Zatím není připojena žádná tabulka cen. Správce mů
 pricing-no-visible-setup = Váš účet nemá dostupné nastavení cenotvorby. Požádejte správce o nastavení cenotvorby nebo přístup k jejím tabulkám.
 pricing-admin-setup = Nastavení správce
 pricing-admin-help = Připojte tabulky cen, vyberte pravidla a přiřaďte existující prodejní pole. Tato nastavení jsou běžné upravitelné řádky.
+pricing-create-tables = Vytvořit cenové tabulky
+pricing-entry-table-name = Název tabulky cenových položek
+pricing-item-table = Tabulka položek
+pricing-customer-table = Tabulka zákazníků (volitelná)
+pricing-currency = Měna
+pricing-assignment-table-name = Název tabulky přiřazení (volitelný)
+pricing-assignment-help = Tabulka přiřazení vyžaduje tabulku zákazníků. Ostatní pravidla pro tabulky a měnu ověřuje server.
+pricing-tables-created = Cenové tabulky byly vytvořeny.
+pricing-source-values-help = Zapište tyto hodnoty do řádku v pricing_sources a doplňte ostatní nastavení. Tlačítko otevře předvyplněný návrh ke kontrole a uložení.
+pricing-prefill-source = Nastavit zdroj cen
 pricing-invalid-response = Server vrátil neúplné nebo neplatné informace o cenách. Před výběrem ceny obnovte údaje.
 
 pricing-selection-unavailable = Výběr není dostupný

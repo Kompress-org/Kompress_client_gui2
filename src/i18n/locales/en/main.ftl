@@ -4129,6 +4129,16 @@ pricing-empty-setup = No price entry tables are connected yet. An administrator 
 pricing-no-visible-setup = No pricing setup is available to your account. Ask your administrator to configure pricing or grant access to its tables.
 pricing-admin-setup = Administrator setup
 pricing-admin-help = Connect your price entry tables, choose the policy, and map the existing sales fields. These settings are ordinary editable rows.
+pricing-create-tables = Create price tables
+pricing-entry-table-name = Price entry table name
+pricing-item-table = Item table
+pricing-customer-table = Customer table (optional)
+pricing-currency = Currency
+pricing-assignment-table-name = Assignment table name (optional)
+pricing-assignment-help = An assignment table requires a customer table. Other table and currency rules are checked by the server.
+pricing-tables-created = Price tables created.
+pricing-source-values-help = Register these values in a pricing_sources row, then complete the remaining settings. The button opens a prefilled draft for review and saving.
+pricing-prefill-source = Set up price source
 pricing-invalid-response = The server returned incomplete or invalid pricing information. Refresh before choosing a price.
 
 pricing-selection-unavailable = Selection unavailable

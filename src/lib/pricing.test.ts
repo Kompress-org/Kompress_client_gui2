@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseCreatedPricingTables, parsePricingCatalog, parsePricingHistory, parsePricingPreview, parsePricingSetup, PricingFieldRole, PricingOutcome } from "./pricing.ts";
+import { pricingSourceCarry, parseCreatedPricingTables, parsePricingCatalog, parsePricingHistory, parsePricingPreview, parsePricingSetup, PricingFieldRole, PricingOutcome } from "./pricing.ts";
 
 const amount = { amount: "123456789012345678.123456789", currency: "KWD" };
 const table = { id: "9223372036854775807", profile_name: "sales", table_name: "prices" };
@@ -66,4 +66,13 @@ test("metadata selectors keep large column identities exact and reject unsafe nu
   assert.throws(() => parsePricingCatalog(invalid));
   invalid.tables[0].columns[0].id = "0";
   assert.throws(() => parsePricingCatalog(invalid));
+});
+
+test("pricing source prefill copies server aliases and exact IDs into a new record", () => {
+  const values = { "Entry table": "9223372036854775807", "Renamed price column": "9007199254740993" };
+  assert.deepEqual(pricingSourceCarry(values), { sources: values, filter: null, mappings: {
+    "Entry table": { rule: "copy", source: "Entry table" },
+    "Renamed price column": { rule: "copy", source: "Renamed price column" },
+  } });
+  assert.deepEqual(pricingSourceCarry({}), { sources: {}, mappings: {}, filter: null });
 });
