@@ -405,12 +405,12 @@ pub async fn remove_connection(state: State<'_, AppState>, id: Uuid) -> Result<(
     if saved.managed {
         return Err("Connection is managed by your administrator".into());
     }
-    let lease = store.lease(id).map_err(error)?;
+    let lease = store.exclusive_lease(id).map_err(error)?;
     if let Some(server) = saved.server_id {
         let credential_store = store.clone();
         tokio::task::spawn_blocking(move || {
             let _lease = lease;
-            komp_app::connection_management::credentials::forget(&credential_store, id, server)
+            komp_app::connection_management::credentials::forget_all(&credential_store, id, server)
         })
         .await
         .map_err(|_| "Credential cleanup worker failed".to_string())?
