@@ -70,6 +70,7 @@ pub fn run() {
             connection_management::detect_local_connection,
             connection_management::trust_server_identity,
             connection_management::connections,
+            connection_management::repair_connection_history,
             connection_management::active_connection,
             connection_management::save_connection,
             connection_management::remove_connection,

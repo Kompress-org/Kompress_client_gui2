@@ -26,6 +26,7 @@ export const connectionsApi = {
   trustIdentity: (id: string, expected: string, actual: string, endpoint: string) => invoke<void>("trust_server_identity", { id, expected, actual, endpoint }),
   active: () => invoke<Connection | null>("active_connection"),
   list: () => invoke<Registry>("connections"),
+  repairHistory: () => invoke<void>("repair_connection_history"),
   save: (connection: Connection) => invoke<void>("save_connection", { connection }),
   remove: (id: string) => invoke<void>("remove_connection", { id }),
   startup: (defaultConnection: string | null, startup: Registry["startup"]) => invoke<void>("connection_startup", { defaultConnection, startup }),

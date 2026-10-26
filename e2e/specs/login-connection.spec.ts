@@ -1,5 +1,5 @@
 type Invoke = (command: string, args?: Record<string, unknown>, options?: unknown) => Promise<unknown>;
-type ConnectionResult = "ready" | "offline" | "pending" | "session-error" | "identity-changed" | "identity-changed-again";
+type ConnectionResult = "ready" | "offline" | "pending" | "session-error" | "identity-changed" | "identity-changed-again" | "settings-error";
 type LoginTestWindow = Window & {
   __TAURI_INTERNALS__: { invoke: Invoke };
   loginConnectionTest: {
@@ -8,6 +8,8 @@ type LoginTestWindow = Window & {
     connectionCalls: number;
     loginCalls: number;
     selectCalls: number;
+    listCalls: number;
+    repairCalls: number;
     savedConnections: Record<string, unknown>[];
     release?: () => void;
   };
@@ -34,7 +36,7 @@ describe("login connection recovery", () => {
       const target = window as LoginTestWindow;
       const originalInvoke = target.__TAURI_INTERNALS__.invoke;
       const state: LoginTestWindow["loginConnectionTest"] = {
-        originalInvoke, result: "ready", connectionCalls: 0, loginCalls: 0, selectCalls: 0,
+        originalInvoke, result: "ready", connectionCalls: 0, loginCalls: 0, selectCalls: 0, listCalls: 0, repairCalls: 0,
         savedConnections: [{ id: "test-server", name: "Test server", endpoint: "https://test-server.example:50051",
           server_id: null, last_connected_at: null, remembered_username: null, managed: false }],
       };
@@ -42,6 +44,7 @@ describe("login connection recovery", () => {
       target.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
         if (command === "connect_saved") {
           state.connectionCalls++;
+          if (state.result === "settings-error") throw "Invalid connection settings";
           const connection = state.savedConnections[0];
           const ready = { state: "sign_in", connection, session_error: null };
           if (state.result === "identity-changed") return { state: "identity_changed", connection, expected: "old-server", actual: "new-server", endpoint: connection.endpoint };
@@ -51,9 +54,19 @@ describe("login connection recovery", () => {
           if (state.result === "session-error") return { ...ready, session_error: "Your saved session could not be restored. Sign in again." };
           return ready;
         }
-        if (command === "connections") return { version: 1, connections: state.savedConnections, default_connection: null, startup: "default_connection" };
-        if (command === "active_connection") return state.savedConnections[0];
+        if (command === "connections") {
+          state.listCalls++;
+          if (state.result === "settings-error") throw "Invalid connection settings: invalid type: integer `1791407396`, expected a string";
+          return { version: 1, connections: state.savedConnections, default_connection: null, startup: "default_connection" };
+        }
+        if (command === "repair_connection_history") {
+          state.repairCalls++;
+          state.result = "ready";
+          return;
+        }
+        if (command === "active_connection") return state.savedConnections[0] ?? null;
         if (command === "detect_local_connection") {
+          if (state.result === "settings-error") throw "Invalid connection settings";
           if (state.result === "offline") throw "No local server found";
           const saved = state.savedConnections.find(connection => connection.id === "detected-local");
           if (saved) return saved;
@@ -280,6 +293,42 @@ describe("login connection recovery", () => {
     await expect($('[role="dialog"]')).not.toBeDisplayed();
     await expect($('[aria-label="Saved servers"]')).toHaveText(expect.stringContaining("Imported office"));
     expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.selectCalls)).toBe(0);
+  });
+
+  it("repairs invalid history without losing saved servers and keeps retry and detection available", async () => {
+    const saved = await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.savedConnections);
+    try {
+      await setConnectionResult("settings-error");
+      await $("button=Change server").click();
+      await expect($("[role='alert']")).toHaveText(expect.stringContaining("Invalid connection settings"));
+      await expect($("p=Loading saved servers…")).not.toBeDisplayed();
+      await expect($("button=Detect local server")).toBeEnabled();
+      await expect($("button=Retry")).toBeEnabled();
+      const calls = await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.listCalls);
+      await $("button=Retry").click();
+      await browser.waitUntil(async () => (await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.listCalls)) > calls);
+      await $("button=Repair connection history").click();
+      const dialog = $('[role="dialog"]');
+      await expect(dialog).toHaveText(expect.stringContaining("saved sign-ins will be kept"));
+      await dialog.$("button=Cancel").click();
+      expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.repairCalls)).toBe(0);
+      await $("button=Repair connection history").click();
+      await dialog.$("button=Repair connection history").click();
+      await expect(dialog).not.toBeDisplayed();
+      await expect($('[aria-label="Saved servers"]')).toHaveText(expect.stringContaining("https://test-server.example:50051"));
+      expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.savedConnections)).toEqual(saved);
+      expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.repairCalls)).toBe(1);
+      await $("button=Detect local server").click();
+      await expect($('[aria-label="Saved servers"]')).toHaveText(expect.stringContaining("http://127.0.0.1:50051"));
+      await expect($("button=Open")).toBeEnabled();
+      expect(await browser.execute(() => (window as LoginTestWindow).loginConnectionTest.selectCalls)).toBe(0);
+    } finally {
+      await browser.execute((connections) => {
+        const state = (window as LoginTestWindow).loginConnectionTest;
+        state.savedConnections = connections;
+        state.result = "ready";
+      }, saved);
+    }
   });
 
 });

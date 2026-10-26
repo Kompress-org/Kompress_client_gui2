@@ -337,6 +337,12 @@ pub async fn connections(state: State<'_, AppState>) -> Result<Registry, String>
     store().and_then(|s| s.load()).map_err(error)
 }
 #[tauri::command]
+pub async fn repair_connection_history(state: State<'_, AppState>) -> Result<(), String> {
+    let _manager = state.connections.lock().await;
+    store().and_then(|store| store.repair_history()).map_err(error)
+}
+
+#[tauri::command]
 pub async fn save_connection(
     state: State<'_, AppState>,
     mut connection: Connection,

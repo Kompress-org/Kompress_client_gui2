@@ -26,6 +26,8 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
   const connection = useConnection();
   const nav = useNavigate();
   const [registry, setRegistry] = useState<Registry | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [repairOpen, setRepairOpen] = useState(false);
   const [editing, setEditing] = useState<Connection | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [draftId, setDraftId] = useState("");
@@ -40,11 +42,15 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
   const [forgetting, setForgetting] = useState<Connection | null>(null);
   const dirty = editorOpen && (name !== (editing?.name ?? "") || endpoint !== (editing?.endpoint ?? ""));
   const disabled = busy || connection.busy;
+  const settingsError = error || connection.error;
 
   async function reload() {
-    const [next, active] = await Promise.all([api.list(), api.active()]);
-    setRegistry(next);
-    connection.setActive(active);
+    setLoading(true);
+    try {
+      const [next, active] = await Promise.all([api.list(), api.active()]);
+      setRegistry(next);
+      connection.setActive(active);
+    } finally { setLoading(false); }
   }
   async function run(work: () => Promise<unknown>) {
     if (inFlight.current || useConnection.getState().busy) return;
@@ -55,7 +61,8 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
   }
   useEffect(() => {
     let active = true;
-    void api.list().then((value) => { if (active) setRegistry(value); }).catch((error) => { if (active) setError(translateError(error)); });
+    setLoading(true);
+    void api.list().then((value) => { if (active) { setRegistry(value); setError(""); } }).catch((error) => { if (active) setError(translateError(error)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [connection.busy]);
   useEffect(() => registerUnsavedDiscardHandler(() => setEditorOpen(false)), []);
@@ -96,6 +103,7 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
       <div className="flex flex-wrap gap-2">
         {!embedded && <Button variant="outline" disabled={disabled} onClick={async () => { if (await confirmUnsavedChanges(dirty)) nav(authenticated ? "/home" : "/login"); }}>{uiMessage("common-back")}</Button>}
         <Button disabled={disabled} onClick={() => void edit(null)}>{uiMessage("ui-message-1099b2a9965f")}</Button>
+        <Button variant="outline" disabled={disabled} onClick={detectLocal}>{uiMessage("ui-message-6b43437e6b59")}</Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="outline" size="icon" disabled={disabled} aria-label={uiMessage("ui-message-b4ddb3c1ca6c")}><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -108,19 +116,21 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
         </DropdownMenu>
       </div>
     </PageHeaderRow>
-    {!editorOpen && !transfer && (error || connection.error) && <ErrorAlert>{error || translateError(connection.error)}</ErrorAlert>}
+    {!editorOpen && !transfer && !repairOpen && settingsError && <ErrorAlert>{error || translateError(connection.error)}</ErrorAlert>}
     <div className="h-5 min-w-0">
       {notice && <p role="status" className="truncate text-sm text-success-text" title={notice}>{notice}</p>}
     </div>
-    {!registry && !error && <p role="status">{uiMessage("ui-message-c576e81d9285")}</p>}
-    {!registry && error && <Button variant="outline" disabled={disabled} onClick={() => void run(reload)}>{uiMessage("msg-retry")}</Button>}
+    {!registry && loading && !settingsError && <p role="status">{uiMessage("ui-message-c576e81d9285")}</p>}
+    {!registry && settingsError && <div className="flex flex-wrap gap-2">
+      <Button variant="outline" disabled={disabled} onClick={() => void run(reload)}>{uiMessage("msg-retry")}</Button>
+      {!loading && <Button variant="outline" disabled={disabled} onClick={() => setRepairOpen(true)}>{uiMessage("connection-repair")}</Button>}
+    </div>}
 
     {registry && (registry.connections.length === 0 ? <div className="rounded-lg border border-dashed p-6 text-center">
       <h2 className="font-medium">{uiMessage("ui-message-b03b0d0fa621")}</h2>
       <p className="mt-2 text-sm text-muted-foreground">{uiMessage("ui-message-3f80cf52021b")}</p>
       <div className="mt-4 flex flex-wrap justify-center gap-2">
         <Button disabled={disabled} onClick={() => void edit(null)}>{uiMessage("ui-message-1099b2a9965f")}</Button>
-        <Button variant="outline" disabled={disabled} onClick={detectLocal}>{uiMessage("ui-message-6b43437e6b59")}</Button>
       </div>
     </div> : <ul aria-label={uiMessage("ui-message-4bf08480a33e")} className="divide-y rounded-lg border">
       {registry.connections.map((server) => <li key={server.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -151,7 +161,6 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
     </ul>)}
 
     {registry && <div className="flex flex-wrap items-center justify-between gap-4">
-      {registry.connections.length > 0 && <Button variant="outline" disabled={disabled} onClick={detectLocal}>{uiMessage("ui-message-6b43437e6b59")}</Button>}
       <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
         <Label htmlFor="connection-startup">{uiMessage("ui-message-65d48235a91e")}</Label>
         <Select disabled={disabled} value={registry.startup === "ask" ? "ask" : registry.default_connection ?? "automatic"} onValueChange={(value) => void run(async () => {
@@ -208,6 +217,17 @@ export default function ConnectionsPage({ embedded = false }: { embedded?: boole
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <ConfirmDialog open={repairOpen} onOpenChange={setRepairOpen} title={uiMessage("connection-repair-title")}
+      description={uiMessage("connection-repair-description")} confirmLabel={uiMessage("connection-repair")} busy={busy}
+      onConfirm={() => void run(async () => {
+        await api.repairHistory();
+        await reload(); setRepairOpen(false);
+        connection.setStatus(authenticated ? "ready" : "choose");
+        setNotice(uiMessage("connection-history-repaired"));
+      })}>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+    </ConfirmDialog>
 
     <ConfirmDialog open={forgetting !== null} onOpenChange={(open) => { if (!open) setForgetting(null); }} title={uiMessage("connection-remove", { name: forgetting?.name ?? "" })}
       description={uiMessage("ui-message-a340f0bee58a")} confirmLabel={uiMessage("bank-remove")} destructive busy={busy}
