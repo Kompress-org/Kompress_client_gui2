@@ -94,7 +94,7 @@
 
               echo "komp_ac Tauri development shell"
               echo "Run: yarn cache clean && yarn install && yarn tauri dev"
-              echo "yarn tauri build --bundles appimage"
+              echo "yarn tauri:appimage"
             '';
           } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             "CARGO_TARGET_${pkgs.lib.toUpper (builtins.replaceStrings [ "-" ] [ "_" ] pkgs.stdenv.hostPlatform.rust.rustcTarget)}_LINKER" = "${pkgs.llvmPackages.clang}/bin/clang";

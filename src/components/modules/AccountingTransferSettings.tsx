@@ -13,6 +13,22 @@ import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 const table = "accounting_transfer_settings";
 const flag = "unrestricted_transfers";
 
+/**
+ * @docs accounting.transfer-policy
+ * A superadmin controls unrestricted_transfers for the selected profile in
+ * accounting_transfer_settings. The default is off.
+ * Off: expense/revenue accounts (N/V) close automatically into an equity and
+ * liabilities (P) or unclassified destination. Existing same-account or mapped
+ * carry-forward remains available.
+ * On: any account class may be a closing source or destination. Expense/revenue
+ * accounts still close automatically; additional sources must be selected in
+ * accounting_closing_accounts, with the destination in profit_loss_transfer_rules.
+ * Enabling the setting does not select accounts or move balances. Opening
+ * mappings remain available.
+ * Reopen all closed periods before changing the setting; approved profiles are
+ * locked. Balance, currency, access and finalized-record protections still apply.
+ * Policy changes are audited in accounting_transfer_policy_history.
+ */
 export function AccountingTransferSettings() {
   const auth = useAuth();
   const endpoint = useConnection((state) => state.endpoint);
@@ -109,9 +125,6 @@ function PolicyForm({ profile, editable }: { profile: string; editable: boolean 
           <Switch id="unrestricted-accounting-transfers" checked={draft} disabled={!editable || busy}
             onCheckedChange={(value) => { setDraft(value); setSuccess(false); }} />
         </div>
-        <p className="text-sm text-muted-foreground">{tr("transfer-policy-off")}</p>
-        <p className="text-sm text-muted-foreground">{tr("transfer-policy-on")}</p>
-        <p className="text-sm text-muted-foreground">{tr("transfer-policy-rules")}</p>
         {editable && <div className="flex gap-2">
           <Button onClick={() => void save()} disabled={busy || !dirty}>{tr(busy ? "common-saving" : "settings-save-changes")}</Button>
           <Button variant="outline" disabled={busy || !dirty} onClick={() => { setDraft(saved); setError(""); }}>{tr("common-discard")}</Button>
