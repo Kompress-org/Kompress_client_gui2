@@ -204,6 +204,11 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [blueprintImportSuccessOpen, setBlueprintImportSuccessOpen] = useState(false);
   const [blueprintImporting, setBlueprintImporting] = useState(false);
   const [blueprintPlan, setBlueprintPlan] = useState<{ target: string; json: string; hash: string; canImport: boolean; actions: Array<{ action: string; resource: string; detail: string }> } | null>(null);
+  const blueprintImportDisabledReason = blueprintImportSuccess ? "blueprint-import-success"
+    : blueprintImporting ? "blueprint-import-working"
+    : busy ? "blueprint-review-busy"
+    : !blueprintTarget.trim() ? "blueprint-review-target-required"
+    : blueprintCatalogLoading ? "blueprint-review-loading" : null;
   const [templateSetupSuccess, setTemplateSetupSuccess] = useState<{ name: string; table: string } | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [templateTable, setTemplateTable] = useState("");
@@ -2504,11 +2509,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                   target={blueprintPlan.target} canImport={blueprintPlan.canImport} />
               )}
               {blueprintSource && <div className="space-y-2">
-                <Button disabled={busy || blueprintCatalogLoading || !blueprintTarget.trim() || blueprintImportSuccess}
+                <Button disabled={!!blueprintImportDisabledReason}
+                  aria-describedby={blueprintImportDisabledReason ? "blueprint-import-disabled-reason" : undefined}
                   onClick={() => void importAllBlueprint()}>
                   <Upload />
                   {tr(blueprintImporting ? "blueprint-importing-all" : blueprintPlan?.canImport && blueprintPlan.target === blueprintTarget.trim() && blueprintPlan.json === JSON.stringify(blueprintSource.blueprint) ? "blueprint-apply-reviewed" : "blueprint-review-import")}
                 </Button>
+                {blueprintImportDisabledReason && <p id="blueprint-import-disabled-reason" role="status" className={uiText.help}>
+                  {tr(blueprintImportDisabledReason)}
+                </p>}
                 {!blueprintImportSuccess && <p className={uiText.help}>{tr("blueprint-plan-review-hint")}</p>}
               </div>}
               {blueprintImportError && (

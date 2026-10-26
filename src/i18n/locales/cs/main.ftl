@@ -3314,6 +3314,10 @@ admin-maintenance = Údržba
 
 blueprint-review-import = Zkontrolovat plán importu
 blueprint-apply-reviewed = Použít zkontrolovaný import
+blueprint-review-loading = Načítají se tabulky cílového profilu. Plán importu bude možné zkontrolovat po dokončení načítání.
+blueprint-review-target-required = Zadejte název cílového profilu, abyste mohli zkontrolovat plán importu.
+blueprint-review-busy = Probíhá jiná operace. Před kontrolou plánu importu počkejte na její dokončení.
+blueprint-import-working = Zpracovává se požadavek na import. Počkejte prosím.
 
 admin-reindex-pick-records = Vyberte záznamy k obnovení
 admin-reindex-pick-help = Procházejte uložené záznamy a přidejte ty, které chcete obnovit. Záznamy se načítají přímo z databáze.

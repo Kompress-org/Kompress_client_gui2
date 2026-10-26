@@ -3296,6 +3296,10 @@ admin-maintenance = Maintenance
 
 blueprint-review-import = Review import plan
 blueprint-apply-reviewed = Apply reviewed import
+blueprint-review-loading = Loading destination tables. Review will be available when loading finishes.
+blueprint-review-target-required = Enter a destination profile name to review the import plan.
+blueprint-review-busy = Another operation is in progress. Wait for it to finish before reviewing the import plan.
+blueprint-import-working = Processing the import request. Please wait.
 
 admin-reindex-pick-records = Select records to refresh
 admin-reindex-pick-help = Browse stored records and add the ones you want to refresh. Records are loaded directly from the database.
