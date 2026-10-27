@@ -9,15 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-type Node = { path: string; row?: StatementRow; children: Node[]; accounts: number };
-type Line = { kind: "node"; node: Node; depth: number } | { kind: "more"; parent: string; depth: number; remaining: number };
+export type Node<T> = { path: string; row?: T; children: Node<T>[]; accounts: number };
+type Line = { kind: "node"; node: Node<StatementRow>; depth: number } | { kind: "more"; parent: string; depth: number; remaining: number };
 type Props = { label: string; rows: StatementRow[]; total: Money | null; currency: string; query: string; extra?: ReactNode };
 const PAGE = 50;
 // Small statements start fully open; large ones start closed so the page stays light.
 const OPEN_ALL_LIMIT = 40;
 
-function buildTree(rows: StatementRow[]): Node[] {
-  const roots: Node[] = [], index = new Map<string, Node>();
+export function buildTree<T extends { account: string }>(rows: T[], counted: (row: T) => boolean = () => true): Node<T>[] {
+  const roots: Node<T>[] = [], index = new Map<string, Node<T>>();
   for (const row of rows) {
     const parts = row.account.split("/");
     let siblings = roots;
@@ -25,7 +25,7 @@ function buildTree(rows: StatementRow[]): Node[] {
       const path = parts.slice(0, position + 1).join("/");
       let node = index.get(path);
       if (!node) { node = { path, children: [], accounts: 0 }; index.set(path, node); siblings.push(node); }
-      node.accounts++;
+      if (counted(row)) node.accounts++;
       if (position === parts.length - 1) node.row = row;
       siblings = node.children;
     });
@@ -40,10 +40,10 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
   const [limits, setLimits] = useState<Record<string, number>>({});
   const needle = query.trim().toLocaleLowerCase();
   const defaultOpen = rows.length <= OPEN_ALL_LIMIT;
-  const hit = (node: Node): boolean => (!!node.row && node.row.account.toLocaleLowerCase().includes(needle)) || node.children.some(hit);
+  const hit = (node: Node<StatementRow>): boolean => (!!node.row && node.row.account.toLocaleLowerCase().includes(needle)) || node.children.some(hit);
   const lines = useMemo(() => {
     const out: Line[] = [];
-    const walk = (nodes: Node[], parent: string, depth: number) => {
+    const walk = (nodes: Node<StatementRow>[], parent: string, depth: number) => {
       const shown = needle ? nodes.filter(hit) : nodes;
       const limit = limits[parent] ?? PAGE;
       shown.slice(0, limit).forEach((node) => {
@@ -58,7 +58,7 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
   const numeric = `${uiTable.numericCell} font-mono`;
   const money = (value: Money | null) => `${amountOf(value)} ${currency}`;
   const indent = (depth: number) => ({ paddingLeft: `${depth + 0.75}rem` });
-  const parents = (nodes: Node[]): string[] => nodes.flatMap((node) => node.children.length ? [node.path, ...parents(node.children)] : []);
+  const parents = (nodes: Node<StatementRow>[]): string[] => nodes.flatMap((node) => node.children.length ? [node.path, ...parents(node.children)] : []);
   const setAll = (open: boolean) => setToggled(Object.fromEntries(parents(tree).map((path) => [path, open])));
 
   return <div className="space-y-2">
