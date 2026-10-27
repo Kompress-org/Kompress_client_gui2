@@ -131,6 +131,7 @@ pub fn run() {
             commands::search::search_table_by_column,
             commands::search::search_versions,
             commands::search::search_journals,
+            commands::search::search_journals_page,
             commands::search_admin::reindex_table_chunk,
             commands::search_admin::reindex_table,
             commands::search_admin::reindex_profile,

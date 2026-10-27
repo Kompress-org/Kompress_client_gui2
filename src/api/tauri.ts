@@ -18,7 +18,7 @@ import { parsePricingSetup, parsePricingPreview, parsePricingHistory, parseCreat
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
 import type {
-  AccountingPeriod, AccountingStatus, CarryForward, JournalSummary,
+  AccountingPeriod, AccountingStatus, CarryForward, JournalPageQuery, JournalSummary,
   PeriodBalance, PeriodDenominationBalance, ProfileApproval, TrialBalance, UnbalancedJournal,
 } from "@/lib/accounting";
 
@@ -353,6 +353,8 @@ export const api = {
     invoke<ReindexResponse>("reindex_profile", { profileName }),
   searchJournals: (profileName: string, nameQuery: string, pageSize: number, pageToken: string) =>
     invoke<{ journals: JournalSummary[]; total_count: number; next_page_token: string }>("search_journals", { profileName, nameQuery, pageSize, pageToken }),
+  searchJournalsPage: (query: JournalPageQuery) =>
+    invoke<{ journals: JournalSummary[]; total_count: number; next_page_token: string }>("search_journals_page", { profileName: query.profile, nameQuery: query.text, status: query.status, periodFrom: query.periodFrom, periodTo: query.periodTo, account: query.account, newestFirst: query.newestFirst, pageSize: query.pageSize, pageToken: query.pageToken }),
   getJournal: (profileName: string, journalId: string) => invoke<any>("get_journal", { profileName, journalId }),
   getAccountingPeriod: (periodId: string) => invoke<AccountingPeriod>("get_accounting_period", { periodId }),
   closeJournal: (profileName: string, journalId: string) => invoke<unknown>("close_journal", { profileName, journalId }),

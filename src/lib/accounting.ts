@@ -74,6 +74,20 @@ export type JournalSummary = {
   period_end: string;
 };
 
+export type JournalPageStatus = "all" | "open" | "closed" | "unbalanced";
+export type JournalPageQuery = {
+  profile: string;
+  text: string;
+  status: JournalPageStatus;
+  /** Canonical dates; an empty bound leaves that end open. */
+  periodFrom: string;
+  periodTo: string;
+  account: string;
+  newestFirst: boolean;
+  pageSize: number;
+  pageToken: string;
+};
+
 export type TrialBalanceRow = {
   account: string;
   depth: number;

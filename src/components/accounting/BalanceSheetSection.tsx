@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useTranslation } from "@/i18n";
-import type { StatementRow } from "@/lib/financialReports";
 import { amountOf, type Money } from "@/lib/money";
 import { uiTable } from "@/lib/uiTable";
 import { uiText } from "@/lib/uiText";
@@ -9,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+export type AmountRow = { account: string; amount: Money };
 export type Node<T> = { path: string; row?: T; children: Node<T>[]; accounts: number };
-type Line = { kind: "node"; node: Node<StatementRow>; depth: number } | { kind: "more"; parent: string; depth: number; remaining: number };
-type Props = { groupTotal?: (path: string) => string | undefined; onAccount?: (account: string) => void; label: string; rows: StatementRow[]; total: Money | null; currency: string; query: string; extra?: ReactNode };
+type Line = { kind: "node"; node: Node<AmountRow>; depth: number } | { kind: "more"; parent: string; depth: number; remaining: number };
+type Props = { groupTotal?: (path: string) => string | undefined; onAccount?: (account: string) => void; label: string; rows: AmountRow[]; total: Money | null; currency: string; query: string; extra?: ReactNode };
 const PAGE = 50;
-const collapse = (node: Node<StatementRow>): Node<StatementRow> => node.children.length === 1 && !node.row ? collapse(node.children[0]) : node;
+const collapse = (node: Node<AmountRow>): Node<AmountRow> => node.children.length === 1 && !node.row ? collapse(node.children[0]) : node;
 // Small statements start fully open; large ones start closed so the page stays light.
 const OPEN_ALL_LIMIT = 40;
 
@@ -41,10 +41,10 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
   const [limits, setLimits] = useState<Record<string, number>>({});
   const needle = query.trim().toLocaleLowerCase();
   const defaultOpen = rows.length <= OPEN_ALL_LIMIT;
-  const hit = (node: Node<StatementRow>): boolean => (!!node.row && node.row.account.toLocaleLowerCase().includes(needle)) || node.children.some(hit);
+  const hit = (node: Node<AmountRow>): boolean => (!!node.row && node.row.account.toLocaleLowerCase().includes(needle)) || node.children.some(hit);
   const lines = useMemo(() => {
     const out: Line[] = [];
-    const walk = (nodes: Node<StatementRow>[], parent: string, depth: number) => {
+    const walk = (nodes: Node<AmountRow>[], parent: string, depth: number) => {
       const shown = needle ? nodes.filter(hit) : nodes;
       const limit = limits[parent] ?? PAGE;
       shown.slice(0, limit).map(collapse).forEach((node) => {
@@ -59,7 +59,7 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
   const numeric = `${uiTable.numericCell} font-mono`;
   const money = (value: Money | null) => `${amountOf(value)} ${currency}`;
   const indent = (depth: number) => ({ paddingLeft: `${depth + 0.75}rem` });
-  const parents = (nodes: Node<StatementRow>[]): string[] => nodes.map(collapse).flatMap((node) => node.children.length ? [node.path, ...parents(node.children)] : []);
+  const parents = (nodes: Node<AmountRow>[]): string[] => nodes.map(collapse).flatMap((node) => node.children.length ? [node.path, ...parents(node.children)] : []);
   const setAll = (open: boolean) => setToggled(Object.fromEntries(parents(tree).map((path) => [path, open])));
 
   return <div className="space-y-2">

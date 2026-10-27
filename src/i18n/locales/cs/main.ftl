@@ -3948,6 +3948,9 @@ accounting-account-postings = Zápisy
 accounting-open-trial = Otevřít předvahu
 accounting-sort-newest = Nejnovější nahoře
 accounting-sort-oldest = Nejstarší nahoře
+accounting-opening-issues = Problémy
+accounting-opening-balanced = Počáteční stavy jsou vyrovnané
+accounting-journals-total = Deníků: { $count }
 financial-close-panel = Zavřít panel
 accounting-open-in-journal = Otevřít v deníku
 financial-balance-formula = Rozdíl = Aktiva − Pasiva − Nepřevedený výsledek.

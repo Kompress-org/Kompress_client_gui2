@@ -3930,6 +3930,9 @@ accounting-account-postings = Postings
 accounting-open-trial = Open trial balance
 accounting-sort-newest = Newest first
 accounting-sort-oldest = Oldest first
+accounting-opening-issues = Issues
+accounting-opening-balanced = Opening balances are balanced
+accounting-journals-total = { $count } journals
 financial-close-panel = Close panel
 accounting-open-in-journal = Open in journal
 financial-balance-formula = Difference = Assets − Equity and liabilities − Untransferred result.

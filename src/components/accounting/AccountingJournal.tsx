@@ -1,5 +1,5 @@
 import { formatTemporal } from "@/lib/temporal";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowDownUp, X } from "lucide-react";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError, translateAccountingDescription } from "@/i18n";
@@ -9,7 +9,6 @@ import type { AccountingPeriod, JournalSummary } from "@/lib/accounting";
 import { amountOf } from "@/lib/money";
 import { permitsTable } from "@/lib/authz";
 import { useAuth } from "@/stores/app";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,12 +21,12 @@ import { uiTable } from "@/lib/uiTable";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
+const PAGE_SIZE = 25;
 type JournalFilter = "all" | "open" | "unbalanced" | "closed" | "closing";
 
-export function AccountingJournal({ profile, period, journals, account, closing, initialJournalId, onClearAccount, onOpenRecords }: {
+export function AccountingJournal({ profile, period, account, closing, initialJournalId, onClearAccount, onOpenRecords }: {
   profile: string;
   period?: AccountingPeriod;
-  journals: JournalSummary[];
   account: string;
   closing: boolean;
   initialJournalId?: string;
@@ -42,46 +41,37 @@ export function AccountingJournal({ profile, period, journals, account, closing,
   const [detail, setDetail] = useState<JournalPreview | null>(null);
   const [detailError, setDetailError] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
-  const [accountMatches, setAccountMatches] = useState<Set<string> | null>(null);
-  const [accountError, setAccountError] = useState("");
-  const [accountLoading, setAccountLoading] = useState(false);
-  const [page, setPage] = useState(0);
+  const [items, setItems] = useState<JournalSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [listLoading, setListLoading] = useState(true);
+  const [listError, setListError] = useState("");
+  // Cursor of each page shown so far; the server returns only the next one.
+  const [cursors, setCursors] = useState<string[]>([""]);
+  const [nextCursor, setNextCursor] = useState("");
   const [ascending, setAscending] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [debounced, setDebounced] = useState("");
   useEffect(() => { setFilter(closing ? "closing" : "all"); }, [closing]);
-  const candidates = useMemo(() => journals.filter((journal) => {
-    if (period && journal.period_start > period.period_end) return false;
-    if (filter !== "closing" && period && journal.period_end < period.period_start) return false;
-    if ((filter === "open" || filter === "closing") && journal.closed) return false;
-    if (filter === "closed" && !journal.closed) return false;
-    if (filter === "unbalanced" && isBalanced(amountOf(journal.balance))) return false;
-    return `${journal.journal_name} ${translateAccountingDescription(journal.description)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  }).sort((a, b) => (ascending ? -1 : 1) * (b.period_start.localeCompare(a.period_start) || b.created_at.localeCompare(a.created_at)) || a.journal_name.localeCompare(b.journal_name)), [journals, period, filter, query, ascending, t]);
+  useEffect(() => { const timer = setTimeout(() => setDebounced(query), 300); return () => clearTimeout(timer); }, [query]);
+  useEffect(() => { setCursors([""]); }, [profile, period?.id, filter, debounced, account, ascending]);
 
+  const cursor = cursors[cursors.length - 1];
+  const page = cursors.length - 1;
   useEffect(() => {
     let cancelled = false;
-    setAccountMatches(null);
-    setAccountError("");
-    if (!account) { setAccountLoading(false); return; }
-    setAccountLoading(true);
-    void (async () => {
-      const matches = new Set<string>();
-      // Bound concurrency when inspecting the lines behind an account balance.
-      for (let start = 0; start < candidates.length && !cancelled; start += 6) {
-        const batch = await Promise.all(candidates.slice(start, start + 6).map(async (journal) => {
-          const value = normalizeJournalResponse(await api.getJournal(profile, journal.journal_id));
-          return value.lines.some((line) => accountContains(account, line.account)) ? journal.journal_id : null;
-        }));
-        batch.forEach((id) => { if (id) matches.add(id); });
-      }
-      if (!cancelled) setAccountMatches(matches);
-    })().catch((cause) => { if (!cancelled) setAccountError(translateError(cause)); }).finally(() => { if (!cancelled) setAccountLoading(false); });
+    setListLoading(true); setListError("");
+    void api.searchJournalsPage({
+      profile, text: debounced.trim(), status: filter === "closing" ? "open" : filter,
+      periodFrom: filter === "closing" ? "" : period?.period_start ?? "", periodTo: period?.period_end ?? "",
+      account, newestFirst: !ascending, pageSize: PAGE_SIZE, pageToken: cursor,
+    }).then((response) => {
+      if (cancelled) return;
+      setItems(response.journals ?? []); setTotal(response.total_count); setNextCursor(response.next_page_token);
+    }).catch((cause) => { if (!cancelled) setListError(translateError(cause)); })
+      .finally(() => { if (!cancelled) setListLoading(false); });
     return () => { cancelled = true; };
-  }, [profile, account, candidates, attempt]);
+  }, [profile, period?.period_start, period?.period_end, filter, debounced, account, ascending, cursor, attempt]);
 
-  const visible = account ? candidates.filter((journal) => accountMatches?.has(journal.journal_id)) : candidates;
-  useEffect(() => { setPage(0); }, [profile, period?.id, filter, query, account, ascending]);
-  useEffect(() => { setPage((current) => Math.min(current, Math.max(0, Math.ceil(visible.length / 25) - 1))); }, [visible.length]);
   useEffect(() => {
     let cancelled = false;
     setDetail(null);
@@ -92,7 +82,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
     }).catch((cause) => { if (!cancelled) setDetailError(translateError(cause)); })
       .finally(() => { if (!cancelled) setDetailLoading(false); });
     return () => { cancelled = true; };
-  }, [profile, selected, journals, attempt]);
+  }, [profile, selected, attempt]);
   const sources = detail ? journalSources(detail.lines) : [];
   const readableSources = sources.filter((source) => permitsTable(auth.permissions, profile, source.table, "read"));
 
@@ -132,26 +122,26 @@ export function AccountingJournal({ profile, period, journals, account, closing,
       {account && <Button variant="outline" onClick={onClearAccount}>{account} · {t("accounting-clear-account")}</Button>}
     </div>
     {filter === "closing" && <p className={uiText.help}>{t("accounting-through-end", { date: formatTemporal(period?.period_end ?? "—") })}</p>}
-    {accountError ? <ErrorAlert>{accountError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={accountLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>
-      : account && accountMatches === null ? <LoadingStatus className="p-6" label={t("accounting-loading-account")} />
+    {listError ? <ErrorAlert>{listError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={listLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>
+      : listLoading && items.length === 0 ? <LoadingStatus className="p-6" label={t(account ? "accounting-loading-account" : "accounting-loading")} />
         : <>
           <div className={selected ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_32rem]" : undefined}>
           <div className="min-w-0 rounded-lg border [&_[data-slot=table-container]]:max-h-[65vh] [&_[data-slot=table-container]]:overflow-y-auto"><Table><TableHeader className="sticky top-0 z-10 bg-background"><TableRow>
             <TableHead>{t("accounting-periods")}</TableHead><TableHead>{t("accounting-document")}</TableHead><TableHead>{t("accounting-description-column")}</TableHead>
             <TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-status")}</TableHead>
           </TableRow></TableHeader><TableBody>
-            {visible.slice(page * 25, (page + 1) * 25).map((journal) => { const balanced = isBalanced(amountOf(journal.balance)); return <TableRow key={journal.journal_id} className={selected === journal.journal_id ? "bg-muted" : undefined}>
+            {items.map((journal) => { const balanced = isBalanced(amountOf(journal.balance)); return <TableRow key={journal.journal_id} className={selected === journal.journal_id ? "bg-muted" : undefined}>
               <TableCell className="whitespace-nowrap">{formatTemporal(journal.period_start)} – {formatTemporal(journal.period_end)}</TableCell>
               <TableCell><Button variant="link" className="h-auto px-0" aria-pressed={selected === journal.journal_id} onClick={() => setSelected(selected === journal.journal_id ? "" : journal.journal_id)}>{journal.journal_name}</Button></TableCell>
               <TableCell>{translateAccountingDescription(journal.description)}</TableCell>
               <TableCell className={uiTable.numericCell}>{balanced ? <>{amountOf(journal.total_debit)} {journal.currency}</> : <>{t("accounting-debit")} {amountOf(journal.total_debit)}<br />{t("accounting-credit")} {amountOf(journal.total_credit)} {journal.currency}</>}</TableCell>
               <TableCell><Badge variant={!balanced ? "destructive" : "outline"}>{t(journal.closed ? "accounting-closed" : balanced ? "accounting-balanced-open" : "accounting-unbalanced")}</Badge></TableCell>
             </TableRow>; })}
-            {visible.length === 0 && <TableRow><TableCell colSpan={5} className="p-8 text-center text-muted-foreground">{t("accounting-no-journals")}</TableCell></TableRow>}
+            {items.length === 0 && <TableRow><TableCell colSpan={5} className="p-8 text-center text-muted-foreground">{t("accounting-no-journals")}</TableCell></TableRow>}
           </TableBody></Table></div>
           {selected && detailPanel}
           </div>
-          {visible.length > 25 && <div className="flex items-center justify-end gap-3 text-sm"><Button variant="outline" disabled={page === 0} onClick={() => setPage((value) => value - 1)}>{t("gui-prev")}</Button><span>{page + 1} / {Math.ceil(visible.length / 25)}</span><Button variant="outline" disabled={(page + 1) * 25 >= visible.length} onClick={() => setPage((value) => value + 1)}>{t("gui-next")}</Button></div>}
+          <div className="flex items-center justify-between gap-3 text-sm"><span className={uiText.help}>{t("accounting-journals-total", { count: String(total) })}</span>{(page > 0 || nextCursor) && <div className="flex items-center gap-3"><Button variant="outline" disabled={page === 0 || listLoading} onClick={() => setCursors((current) => current.slice(0, -1))}>{t("gui-prev")}</Button><span>{page + 1} / {Math.max(1, Math.ceil(total / PAGE_SIZE))}</span><Button variant="outline" disabled={!nextCursor || listLoading} onClick={() => setCursors((current) => [...current, nextCursor])}>{t("gui-next")}</Button></div>}</div>
         </>}
   </div>;
 }

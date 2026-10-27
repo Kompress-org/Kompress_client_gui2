@@ -210,6 +210,65 @@ pub async fn search_journals(
 }
 
 #[tauri::command]
+pub async fn search_journals_page(
+    state: State<'_, AppState>,
+    profile_name: String,
+    name_query: String,
+    status: String,
+    period_from: String,
+    period_to: String,
+    account: String,
+    newest_first: bool,
+    page_size: i32,
+    page_token: String,
+) -> Result<serde_json::Value, String> {
+    use common::proto::komp_ac::accounting::{JournalStatusFilter, SearchJournalsRequest};
+    let status = match status.as_str() {
+        "all" => JournalStatusFilter::Unspecified,
+        "open" => JournalStatusFilter::Open,
+        "closed" => JournalStatusFilter::Closed,
+        "unbalanced" => JournalStatusFilter::Unbalanced,
+        _ => return Err("Invalid journal status filter".into()),
+    };
+    let (channel, token) = {
+        let g = state.grpc.lock().unwrap();
+        let c = g.as_ref().ok_or("not connected")?;
+        (c.channel.clone(), c.auth_token.clone())
+    };
+    let mut client =
+        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
+    client.auth_token = token;
+    let resp = client
+        .search_journals_filtered(SearchJournalsRequest {
+            profile_name,
+            name_query,
+            page_size,
+            page_token,
+            status: status.into(),
+            period_from,
+            period_to,
+            account,
+            newest_first,
+        })
+        .await
+        .map_err(crate::commands::command_error)?;
+    let mut value = serde_json::to_value(resp).map_err(crate::commands::command_error)?;
+    if let Some(journals) = value
+        .get_mut("journals")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for journal in journals {
+            if let Some(object) = journal.as_object_mut() {
+                if let Some(id) = object.get("journal_id").and_then(serde_json::Value::as_i64) {
+                    object.insert("journal_id".into(), id.to_string().into());
+                }
+            }
+        }
+    }
+    Ok(value)
+}
+
+#[tauri::command]
 pub async fn search_companies(
     state: State<'_, AppState>,
     profile_name: String,
