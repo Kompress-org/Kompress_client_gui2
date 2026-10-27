@@ -3926,6 +3926,9 @@ financial-collapse-all = Collapse all
 financial-accounts-count = { $count } accounts
 financial-show-more = Show { $count } more
 financial-trial-balanced = Debit equals credit in every column pair
+accounting-account-postings = Postings
+financial-close-panel = Close panel
+accounting-open-in-journal = Open in journal
 financial-balance-formula = Difference = Assets − Equity and liabilities − Untransferred result.
 financial-untransferred-help = The untransferred result includes any carried N/V balances, so it can differ from this period’s profit. A result already transferred into P is not added a second time.
 financial-profit-help = Period activity only: N expenses = debit − credit; V revenue = credit − debit. Profit/loss = revenue − expenses. Opening balances are excluded; a negative result is a loss.

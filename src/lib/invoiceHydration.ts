@@ -1,3 +1,5 @@
+import { canonicalTableName } from "./tableNames.ts";
+
 export type InvoiceCollectionScope = {
   collectionPath: string;
   collectionKey: string;
@@ -61,11 +63,12 @@ export function invoiceCollectionParentColumn(table: unknown, parentTableName: s
   const columns = Array.isArray((table as any).columns) ? (table as any).columns : [];
   const matches = columns.filter((column: any) => {
     const fieldType = String(column?.field_type ?? column?.fieldType ?? "");
-    return fieldType.match(/^link\(([^()]+)\)$/i)?.[1]?.trim() === parentTableName;
+    const target = fieldType.match(/^link\(([^()]+)\)$/i)?.[1]?.trim();
+    return target !== undefined && canonicalTableName(target) === canonicalTableName(parentTableName);
   });
   if (matches.length === 1) return String(matches[0].name ?? "").trim();
-  const conventionalName = `${parentTableName}_id`;
-  const conventional = matches.filter((column: any) => String(column?.name ?? "").trim() === conventionalName);
+  const conventionalName = canonicalTableName(`${parentTableName}_id`);
+  const conventional = matches.filter((column: any) => canonicalTableName(String(column?.name ?? "").trim()) === conventionalName);
   if (conventional.length === 1) return conventionalName;
   const required = matches.filter((column: any) => column?.required === true);
   return required.length === 1 ? String(required[0].name ?? "").trim() : "";

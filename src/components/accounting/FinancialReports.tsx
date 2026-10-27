@@ -1,6 +1,6 @@
 import { translateSystemMessage } from "@/i18n";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, History, Plus, Save, Trash2 } from "lucide-react";
 import { api } from "@/api/tauri";
 import { translateError, useTranslation } from "@/i18n";
@@ -15,6 +15,7 @@ import { RefreshButton } from "@/components/layout/RefreshButton";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { uiText } from "@/lib/uiText";
+import { AccountBookPanel } from "./AccountBookPanel";
 import { FinancialReportTables, type ReportView } from "./FinancialReportTables";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +59,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
   const [actionError, setActionError] = useState("");
   const [reportView, setReportView] = useState<ReportView>("balance");
   const [query, setQuery] = useState("");
+  const [bookAccount, setBookAccount] = useState("");
   const [history, setHistory] = useState<FinancialReportSummary[]>([]);
   const [nextBefore, setNextBefore] = useState("0");
   const [historyBusy, setHistoryBusy] = useState(false);
@@ -84,6 +86,8 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
   const openJournals = journals.filter((journal) => !journal.closed && journal.accounting_period_id === period?.id);
   const shownPeriod = screen === "saved" ? saved?.report.source.period : screen === "current" ? period : undefined;
   const reconciliationIssues = report?.issues.filter((issue) => issue.kind !== ReportIssue.UnexpectedSide && issue.kind !== ReportIssue.OpenPeriod) ?? [];
+  // Same period rule as the Journal tab; memoised so the panel does not reload on every render.
+  const bookJournals = useMemo(() => report ? journals.filter((journal) => journal.period_start <= report.source.period.period_end && journal.period_end >= report.source.period.period_start) : [], [journals, report]);
   const accountWarnings = report?.issues.filter((issue) => issue.kind === ReportIssue.UnexpectedSide) ?? [];
 
   useEffect(() => { regularBasis.current = defaultReportBasis(period); setBasis(regularBasis.current); setSelections([]); }, [period?.id, period?.status]);
@@ -119,7 +123,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
     if (actionBusy.current && saving) return;
     actionSequence.current++;
     actionBusy.current = false;
-    setOperation(null); setActionError(""); setQuery("");
+    setOperation(null); setActionError(""); setQuery(""); setBookAccount("");
     setScreen(next);
   }
 
@@ -255,7 +259,12 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
       {reconciliationIssues.length > 0 && <FeedbackAlert tone="error"><p className="font-medium">{t("financial-unbalanced")}</p>{reconciliationIssues.map((issue, index) => <p key={index}>{t(issueLabels[issue.kind])}</p>)}{screen === "current" && <Button variant="outline" disabled={saving} onClick={onJournals}>{t("accounting-view-journals")}</Button>}</FeedbackAlert>}
       {accountWarnings.length > 0 && <FeedbackAlert tone="warning">{t("financial-account-warnings", { count: accountWarnings.length })}</FeedbackAlert>}
       {!reportHasActivity(report) && <FeedbackAlert><p>{t("financial-empty-scope")}</p>{screen === "current" && basis === ReportBasis.Posted && openJournals.length > 0 && <Button variant="outline" disabled={saving} onClick={() => changeBasis(ReportBasis.IncludeOpen)}>{t("financial-include-open")}</Button>}</FeedbackAlert>}
-      <FinancialReportTables report={report} view={reportView} onViewChange={setReportView} query={query} onQueryChange={setQuery} onAccount={onAccount} />
+      <div className={bookAccount ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_32rem]" : undefined}>
+      <div className="min-w-0">
+      <FinancialReportTables report={report} view={reportView} onViewChange={setReportView} query={query} onQueryChange={setQuery} onAccount={setBookAccount} />
+      </div>
+      {bookAccount && <AccountBookPanel key={bookAccount} profile={profile} account={bookAccount} currency={report.source.currency} journals={bookJournals} summary={report.trial_balance.rows.find((row) => row.account === bookAccount)} onClose={() => setBookAccount("")} onOpenJournal={() => onAccount(bookAccount)} />}
+      </div>
       <Disclosure className="rounded-lg border p-4 text-sm">
         <DisclosureTrigger className="cursor-pointer font-medium">{t("financial-issue-details")}</DisclosureTrigger><DisclosureContent>
         <div className="mt-3 space-y-3">

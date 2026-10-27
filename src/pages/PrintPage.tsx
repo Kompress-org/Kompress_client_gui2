@@ -23,6 +23,9 @@ import { invoiceCollectionParentColumn, invoiceCollectionScopes, projectInvoiceT
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceTemplatesFromResponse, type InvoiceTemplateSummary } from "@/lib/invoiceTemplates";
 import { invoiceFileStem } from "@/lib/invoiceIdentity";
+import { isAccountingAccountPath } from "@/lib/forms/accountSuggestions";
+import { moneyIn } from "@/lib/money";
+import { canonicalTableName } from "@/lib/tableNames";
 import { InvoiceDataReview } from "@/components/invoices/InvoiceDataReview";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -85,7 +88,7 @@ export default function PrintPage() {
   );
 
   const compatibleTemplates = useMemo(
-    () => templates.filter((template) => template.inputTableName === table),
+    () => templates.filter((template) => canonicalTableName(template.inputTableName) === canonicalTableName(table)),
     [table, templates],
   );
   const selectedTemplate = compatibleTemplates.find((template) => template.templateName === templateName);
@@ -223,7 +226,7 @@ export default function PrintPage() {
       const data = recordDataFromResponse(response);
       if (!data) throw new Error(tr("print-invoice-record-malformed"));
       const actualId = String(data.id ?? response?.row?.id ?? normalizedId);
-      const tableDetails = new Map<string, any>((details?.tables ?? []).map((detail: any) => [String(detail.name), detail]));
+      const tableDetails = new Map<string, any>((details?.tables ?? []).map((detail: any) => [canonicalTableName(String(detail.name)), detail]));
       const rawCache = new Map<string, Promise<Record<string, unknown> | null>>();
       const sources = new Map<string, InvoiceSource>();
       const warnings: string[] = [];
@@ -251,13 +254,25 @@ export default function PrintPage() {
         ancestry: ReadonlySet<string>,
       ): Promise<Record<string, unknown>> => {
         const hydrated = { ...row };
-        const definition = tableDetails.get(rowTable);
+        const definition = tableDetails.get(canonicalTableName(rowTable));
         const columns: any[] = definition?.columns ?? [];
+        const behaviors = definition?.column_behaviors ?? definition?.columnBehaviors ?? {};
         for (const column of columns) {
           const fieldType = String(column?.field_type ?? column?.fieldType ?? "");
+          if (fieldType.toLowerCase() === "money") {
+            const amount = row[column.name];
+            if (amount == null || amount === "") { hydrated[column.name] = null; continue; }
+            const currency = String(column.currency ?? "");
+            if (typeof amount !== "string" || !/^[A-Z]{3}$/.test(currency)) throw new Error(`Invalid money value or currency for ${rowTable}.${column.name}`);
+            hydrated[column.name] = moneyIn(amount, currency);
+            continue;
+          }
+          const behavior = behaviors[column.name];
+          const generatedFrom = behavior?.generated_from ?? behavior?.generatedFrom ?? column.generated_from ?? column.generatedFrom;
+          if (isAccountingAccountPath(fieldType, generatedFrom)) continue;
           const link = /^link\(([^()]+)\)$/i.exec(fieldType)?.[1]?.trim();
           if (!link) continue;
-          if (link === ignoredTarget) { delete hydrated[column.name]; continue; }
+          if (ignoredTarget && canonicalTableName(link) === canonicalTableName(ignoredTarget)) { delete hydrated[column.name]; continue; }
           const linkedId = String(row[column.name] ?? "").trim();
           if (!linkedId || linkedId === "0" || depth >= 4) continue;
           const key = `${link}:${linkedId}`;
@@ -276,11 +291,12 @@ export default function PrintPage() {
       const rowsByScope = new Map<string, Array<Record<string, unknown>>>();
       let collectionRows = 0;
       for (const scope of scopes) {
-        const childTable = tableDetails.get(scope.tableName);
+        const childTable = tableDetails.get(canonicalTableName(scope.tableName));
         if (!childTable) {
           warnings.push(tr("print-invoice-child-table-missing", { table: scope.tableName }));
           continue;
         }
+        const childTableName = String(childTable.name);
         const parentColumn = invoiceCollectionParentColumn(childTable, scope.parentTableName);
         if (!parentColumn) {
           warnings.push(tr("print-invoice-child-load-failed", { table: scope.tableName, error: `Required link to ${scope.parentTableName} is missing or ambiguous` }));
@@ -292,16 +308,17 @@ export default function PrintPage() {
           const parentId = String(parent.id ?? "").trim();
           if (!parentId) continue;
           try {
-            const result: any = await api.searchTableByColumn(profile, scope.tableName, parentColumn, parentId, 501);
+            const result: any = await api.searchTableByColumn(profile, childTableName, parentColumn, parentId, 501);
             const hits: any[] = result?.hits ?? [];
             const total = Number(result?.total_count ?? result?.totalCount ?? hits.length);
             if (total > 500) warnings.push(tr("print-invoice-child-limit", { table: scope.tableName, count: String(total) }));
             const children = (await Promise.all(hits.slice(0, 500).map(async (hit) => {
-              const child = rowFromSearchHit(hit);
+              const childId = String(hit.id ?? rowFromSearchHit(hit)?.id ?? "").trim();
+              if (!childId) return null;
+              const child = await loadRaw(childTableName, childId);
               if (!child) return null;
-              const childId = String(child.id ?? hit.id ?? "").trim();
-              if (childId) sources.set(`${scope.tableName}:${childId}`, { table_name: scope.tableName, record_id: childId });
-              return hydrateLinks(child, scope.tableName, scope.parentTableName, 0, new Set([`${scope.tableName}:${childId}`]));
+              sources.set(`${childTableName}:${childId}`, { table_name: childTableName, record_id: childId });
+              return hydrateLinks(child, childTableName, scope.parentTableName, 0, new Set([`${childTableName}:${childId}`]));
             }))).filter((child): child is Record<string, unknown> => child !== null);
             parent[scope.collectionKey] = children;
             scopeRows.push(...children);
