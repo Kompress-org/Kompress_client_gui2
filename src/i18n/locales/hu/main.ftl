@@ -3646,6 +3646,8 @@ financial-show-more = További { $count } megjelenítése
 financial-trial-balanced = A tartozik egyenlő a követeléssel minden oszloppárban
 accounting-account-postings = Tételek
 accounting-open-trial = Főkönyvi kivonat megnyitása
+accounting-sort-newest = Legújabb elöl
+accounting-sort-oldest = Legrégebbi elöl
 financial-close-panel = Panel bezárása
 accounting-open-in-journal = Megnyitás a naplóban
 financial-balance-formula = Eltérés = Eszközök − Források − Át nem vezetett eredmény.

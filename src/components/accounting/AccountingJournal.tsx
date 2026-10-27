@@ -1,5 +1,6 @@
 import { formatTemporal } from "@/lib/temporal";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowDownUp, X } from "lucide-react";
 import { api } from "@/api/tauri";
 import { useTranslation, translateError, translateAccountingDescription } from "@/i18n";
 import { journalSideLabel, normalizeJournalResponse, type JournalPreview } from "@/lib/forms/journalPreview";
@@ -45,6 +46,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
   const [accountError, setAccountError] = useState("");
   const [accountLoading, setAccountLoading] = useState(false);
   const [page, setPage] = useState(0);
+  const [ascending, setAscending] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => { setFilter(closing ? "closing" : "all"); }, [closing]);
   const candidates = useMemo(() => journals.filter((journal) => {
@@ -54,7 +56,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
     if (filter === "closed" && !journal.closed) return false;
     if (filter === "unbalanced" && isBalanced(amountOf(journal.balance))) return false;
     return `${journal.journal_name} ${translateAccountingDescription(journal.description)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  }).sort((a, b) => b.period_start.localeCompare(a.period_start) || a.journal_name.localeCompare(b.journal_name)), [journals, period, filter, query, t]);
+  }).sort((a, b) => (ascending ? -1 : 1) * (b.period_start.localeCompare(a.period_start) || b.created_at.localeCompare(a.created_at)) || a.journal_name.localeCompare(b.journal_name)), [journals, period, filter, query, ascending, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,7 +80,7 @@ export function AccountingJournal({ profile, period, journals, account, closing,
   }, [profile, account, candidates, attempt]);
 
   const visible = account ? candidates.filter((journal) => accountMatches?.has(journal.journal_id)) : candidates;
-  useEffect(() => { setPage(0); }, [profile, period?.id, filter, query, account]);
+  useEffect(() => { setPage(0); }, [profile, period?.id, filter, query, account, ascending]);
   useEffect(() => { setPage((current) => Math.min(current, Math.max(0, Math.ceil(visible.length / 25) - 1))); }, [visible.length]);
   useEffect(() => {
     let cancelled = false;
@@ -94,12 +96,15 @@ export function AccountingJournal({ profile, period, journals, account, closing,
   const sources = detail ? journalSources(detail.lines) : [];
   const readableSources = sources.filter((source) => permitsTable(auth.permissions, profile, source.table, "read"));
 
-  const detailPanel = <section className="space-y-3 rounded-lg border p-4" aria-busy={detailLoading}>
+  const detailPanel = <section className="space-y-3 rounded-lg border p-4 lg:sticky lg:top-2 lg:max-h-[80vh] lg:overflow-auto" aria-busy={detailLoading}>
       {detailLoading && <LoadingStatus label={t("accounting-loading")} />}
       {detailError && <ErrorAlert>{detailError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={detailLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>}
       {detail?.id === selected && <>
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{detail.name}</h3><p className={uiText.help}>{detail.periodStart} – {detail.periodEnd} · {translateAccountingDescription(detail.description)}</p></div>
-          {readableSources.length > 0 && <Button variant="outline" onClick={() => onOpenRecords(detail.id, readableSources)}>{t("accounting-open-document-records")}</Button>}
+          <div className="flex items-center gap-2">
+            {readableSources.length > 0 && <Button variant="outline" onClick={() => onOpenRecords(detail.id, readableSources)}>{t("accounting-open-document-records")}</Button>}
+            <Button variant="ghost" size="icon" aria-label={t("financial-close-panel")} onClick={() => setSelected("")}><X aria-hidden className="size-4" /></Button>
+          </div>
         </div>
         {!isBalanced(detail.balance) && <ErrorAlert>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</ErrorAlert>}
         <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
@@ -123,26 +128,29 @@ export function AccountingJournal({ profile, period, journals, account, closing,
       }}><SelectTrigger id="accounting-journal-filter" className="w-60"><SelectValue /></SelectTrigger><SelectContent>
         {(["all", "open", "unbalanced", "closed", "closing"] as const).map((value) => <SelectItem key={value} value={value}>{t(`accounting-filter-${value}`)}</SelectItem>)}
       </SelectContent></Select></div>
+      <Button variant="outline" onClick={() => setAscending((value) => !value)}><ArrowDownUp aria-hidden className="size-4" />{t(ascending ? "accounting-sort-oldest" : "accounting-sort-newest")}</Button>
       {account && <Button variant="outline" onClick={onClearAccount}>{account} · {t("accounting-clear-account")}</Button>}
     </div>
     {filter === "closing" && <p className={uiText.help}>{t("accounting-through-end", { date: formatTemporal(period?.period_end ?? "—") })}</p>}
     {accountError ? <ErrorAlert>{accountError}<RefreshButton className="ml-2" label={t("common-refresh")} loading={accountLoading} onRefresh={() => setAttempt((value) => value + 1)} /></ErrorAlert>
       : account && accountMatches === null ? <LoadingStatus className="p-6" label={t("accounting-loading-account")} />
         : <>
-          <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow>
+          <div className={selected ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_32rem]" : undefined}>
+          <div className="min-w-0 rounded-lg border [&_[data-slot=table-container]]:max-h-[65vh] [&_[data-slot=table-container]]:overflow-y-auto"><Table><TableHeader className="sticky top-0 z-10 bg-background"><TableRow>
             <TableHead>{t("accounting-periods")}</TableHead><TableHead>{t("accounting-document")}</TableHead><TableHead>{t("accounting-description-column")}</TableHead>
-            <TableHead className="text-right">{t("accounting-debit")}</TableHead><TableHead className="text-right">{t("accounting-credit")}</TableHead><TableHead>{t("accounting-status")}</TableHead>
+            <TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-status")}</TableHead>
           </TableRow></TableHeader><TableBody>
-            {visible.slice(page * 25, (page + 1) * 25).map((journal) => <Fragment key={journal.journal_id}><TableRow className={selected === journal.journal_id ? "bg-muted" : undefined}>
+            {visible.slice(page * 25, (page + 1) * 25).map((journal) => { const balanced = isBalanced(amountOf(journal.balance)); return <TableRow key={journal.journal_id} className={selected === journal.journal_id ? "bg-muted" : undefined}>
               <TableCell className="whitespace-nowrap">{formatTemporal(journal.period_start)} – {formatTemporal(journal.period_end)}</TableCell>
-              <TableCell><Button variant="link" className="h-auto px-0" aria-expanded={selected === journal.journal_id} onClick={() => setSelected(journal.journal_id)}>{journal.journal_name}</Button></TableCell>
-              <TableCell>{translateAccountingDescription(journal.description)}</TableCell><TableCell className={uiTable.numericCell}>{amountOf(journal.total_debit)} {journal.currency}</TableCell><TableCell className={uiTable.numericCell}>{amountOf(journal.total_credit)} {journal.currency}</TableCell>
-              <TableCell><Badge variant={!isBalanced(amountOf(journal.balance)) ? "destructive" : "outline"}>{t(journal.closed ? "accounting-closed" : isBalanced(amountOf(journal.balance)) ? "accounting-balanced-open" : "accounting-unbalanced")}</Badge></TableCell>
-            </TableRow>
-              {selected === journal.journal_id && <TableRow><TableCell colSpan={6} className="p-4 whitespace-normal">{detailPanel}</TableCell></TableRow>}
-            </Fragment>)}
-            {visible.length === 0 && <TableRow><TableCell colSpan={6} className="p-8 text-center text-muted-foreground">{t("accounting-no-journals")}</TableCell></TableRow>}
+              <TableCell><Button variant="link" className="h-auto px-0" aria-pressed={selected === journal.journal_id} onClick={() => setSelected(selected === journal.journal_id ? "" : journal.journal_id)}>{journal.journal_name}</Button></TableCell>
+              <TableCell>{translateAccountingDescription(journal.description)}</TableCell>
+              <TableCell className={uiTable.numericCell}>{balanced ? <>{amountOf(journal.total_debit)} {journal.currency}</> : <>{t("accounting-debit")} {amountOf(journal.total_debit)}<br />{t("accounting-credit")} {amountOf(journal.total_credit)} {journal.currency}</>}</TableCell>
+              <TableCell><Badge variant={!balanced ? "destructive" : "outline"}>{t(journal.closed ? "accounting-closed" : balanced ? "accounting-balanced-open" : "accounting-unbalanced")}</Badge></TableCell>
+            </TableRow>; })}
+            {visible.length === 0 && <TableRow><TableCell colSpan={5} className="p-8 text-center text-muted-foreground">{t("accounting-no-journals")}</TableCell></TableRow>}
           </TableBody></Table></div>
+          {selected && detailPanel}
+          </div>
           {visible.length > 25 && <div className="flex items-center justify-end gap-3 text-sm"><Button variant="outline" disabled={page === 0} onClick={() => setPage((value) => value - 1)}>{t("gui-prev")}</Button><span>{page + 1} / {Math.ceil(visible.length / 25)}</span><Button variant="outline" disabled={(page + 1) * 25 >= visible.length} onClick={() => setPage((value) => value + 1)}>{t("gui-next")}</Button></div>}
         </>}
   </div>;

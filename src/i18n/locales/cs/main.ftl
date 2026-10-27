@@ -3946,6 +3946,8 @@ financial-show-more = Zobrazit dalších { $count }
 financial-trial-balanced = MD se rovná D ve všech dvojicích sloupců
 accounting-account-postings = Zápisy
 accounting-open-trial = Otevřít předvahu
+accounting-sort-newest = Nejnovější nahoře
+accounting-sort-oldest = Nejstarší nahoře
 financial-close-panel = Zavřít panel
 accounting-open-in-journal = Otevřít v deníku
 financial-balance-formula = Rozdíl = Aktiva − Pasiva − Nepřevedený výsledek.
