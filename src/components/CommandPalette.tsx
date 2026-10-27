@@ -173,7 +173,6 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
         >
           <Search />
           <span>{tr("gui-search-commands")}</span>
-          <kbd className="rounded border bg-background px-1.5 py-0.5 font-mono text-xs">{tr("gui-k")}</kbd>
         </Button>
         <Button
           variant="outline"
@@ -185,7 +184,6 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
           <Search />
           {!compactTrigger && <>
             <span>{tr("gui-search-commands")}</span>
-            <kbd className="rounded border bg-background px-1.5 py-0.5 font-mono text-xs">{tr("gui-k")}</kbd>
           </>}
         </Button>
       </div>
