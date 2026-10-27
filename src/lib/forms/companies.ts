@@ -13,7 +13,24 @@ export function manualCompanies(directory: CompanyDirectory): string {
 }
 export const CompanySource = { SlovakRpo: 1, Manual: 2, CzechAres: 3, Gleif: 4 } as const;
 export type CompanySource = typeof CompanySource[keyof typeof CompanySource];
-export type CompanyDetails = { name: string; registration_number: string; country_code: string; address: string };
+export const CompanyStatus = { Unspecified: 0, Active: 1, Inactive: 2, Terminated: 3 } as const;
+export type CompanyStatus = typeof CompanyStatus[keyof typeof CompanyStatus];
+export type CompanyDetails = {
+  name: string;
+  registration_number: string;
+  country_code: string;
+  address: string;
+  street: string;
+  postal_code: string;
+  city: string;
+  vat_id: string;
+  legal_form: string;
+  status: CompanyStatus;
+  established_on: string;
+  terminated_on: string;
+  headquarters_address: string;
+  registration_authority: string;
+};
 export type CompanySuggestion = { key: { source: CompanySource; id: string }; details: CompanyDetails };
 export type CompanySearch = { suggestions: CompanySuggestion[]; registry_unavailable: boolean };
 export type CompanySelection = { id: string; details: CompanyDetails; preview_changed: boolean };
