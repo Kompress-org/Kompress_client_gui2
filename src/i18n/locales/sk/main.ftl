@@ -3943,6 +3943,7 @@ financial-accounts-count = { $count } účtov
 financial-show-more = Zobraziť ďalších { $count }
 financial-trial-balanced = MD sa rovná D vo všetkých dvojiciach stĺpcov
 accounting-account-postings = Zápisy
+accounting-open-trial = Otvoriť predvahu
 financial-close-panel = Zavrieť panel
 accounting-open-in-journal = Otvoriť v denníku
 financial-balance-formula = Rozdiel = Aktíva − Pasíva − Neprevedený výsledok.

@@ -39,12 +39,12 @@ type Props = {
   onJournals: () => void;
   onAccount: (account: string) => void;
   onAccountRecords?: (account: string) => void;
-  onTrial: () => void;
+  initialView?: ReportView;
   onSettings: () => void;
 };
 const issueLabels = { [ReportIssue.UnexpectedSide]: "financial-issue-side", [ReportIssue.Opening]: "financial-issue-opening", [ReportIssue.Movement]: "financial-issue-movement", [ReportIssue.Closing]: "financial-issue-closing", [ReportIssue.OpenPeriod]: "financial-issue-open" } as const;
 
-export function FinancialReports({ profile, period, journals, modules, onCatalogue, onPeriods, onJournals, onTrial, onSettings, onAccount, onAccountRecords }: Props) {
+export function FinancialReports({ profile, period, journals, modules, onCatalogue, onPeriods, onJournals, initialView, onSettings, onAccount, onAccountRecords }: Props) {
   const { t } = useTranslation();
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const [screen, setScreen] = useState<Screen>("current");
@@ -58,7 +58,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
   const [savedId, setSavedId] = useState<string | null>(null);
   const [operation, setOperation] = useState<"save" | "open" | null>(null);
   const [actionError, setActionError] = useState("");
-  const [reportView, setReportView] = useState<ReportView>("balance");
+  const [reportView, setReportView] = useState<ReportView>(initialView ?? "balance");
   const [query, setQuery] = useState("");
   const [bookAccount, setBookAccount] = useState("");
   const [history, setHistory] = useState<FinancialReportSummary[]>([]);
@@ -245,7 +245,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
       {(previewError || screen === "saved") && <RefreshButton label={t("common-retry")} loading={previewLoading || !!operation} disabled={!available} onRefresh={refresh} />}
       <Disclosure className="mt-2"><DisclosureTrigger className="cursor-pointer">{t("financial-help")}</DisclosureTrigger><DisclosureContent><div className="mt-2 space-y-2">
         <p>{t("financial-class-help")}</p>
-        <div className="flex flex-wrap gap-2">{onCatalogue && <Button variant="outline" onClick={onCatalogue}>{t("accounting-open-catalog-records")}</Button>}<Button variant="outline" onClick={onTrial}>{t("financial-trial-only")}</Button>{modules.canInspect && <Button variant="outline" onClick={onSettings}>{t("modules-open-settings")}</Button>}</div>
+        <div className="flex flex-wrap gap-2">{onCatalogue && <Button variant="outline" onClick={onCatalogue}>{t("accounting-open-catalog-records")}</Button>}{modules.canInspect && <Button variant="outline" onClick={onSettings}>{t("modules-open-settings")}</Button>}</div>
       </div></DisclosureContent></Disclosure>
     </ErrorAlert>}
     {(previewLoading || operation) && <LoadingStatus className="py-6" label={t(saving ? "financial-saving" : "financial-loading")} />}

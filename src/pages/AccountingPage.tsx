@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/tauri";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
-import { ACCOUNTING_MODULE, FINANCIAL_REPORTS_MODULE, moduleScope } from "@/lib/modules";
+import { ACCOUNTING_MODULE, moduleScope } from "@/lib/modules";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { ConversionEvidence } from "@/components/modules/ConversionEvidence";
 import { ProfileAccountingPeriod } from "@/components/accounting/ProfileAccountingPeriod";
@@ -18,7 +18,7 @@ import { OpeningBalanceReview } from "@/components/accounting/OpeningBalanceRevi
 import { revaluationEntries, type Revaluation } from "@/lib/forms/revaluation";
 import { amountOf, type Money } from "@/lib/money";
 import { translateError, useTranslation } from "@/i18n";
-import { CARRY_FORWARD_CONDITIONS, CARRY_FORWARD_LINES, CARRY_FORWARD_TABLES, canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type CarryForward, type JournalSummary, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval, type TrialBalance } from "@/lib/accounting";
+import { CARRY_FORWARD_CONDITIONS, CARRY_FORWARD_LINES, CARRY_FORWARD_TABLES, canClosePeriod, canReopenPeriod, PERIOD_CLOSED, PERIOD_MONTH, PERIOD_OPEN, PERIOD_PARTIAL, PERIOD_YEAR, type AccountingPeriod, type CarryForward, type JournalSummary, type PeriodBalance, type PeriodDenominationBalance, type ProfileApproval } from "@/lib/accounting";
 import { loadAccountingPredecessors, accountingLocation, accountingPeriodEnd, accountingRangeLabel, accountingTables, accountingView, periodLabel, profilePeriod, type AccountingRecordContext, type AccountingSourceRecord, type AccountingTable, type AccountingView } from "@/lib/accountingWorkspace";
 import { openAccountingRecords } from "@/lib/accountingNavigation";
 import { canManageAccounting, canReadJournal, canReadSingleEntry, permitsTable } from "@/lib/authz";
@@ -46,19 +46,17 @@ import { RefreshButton } from "@/components/layout/RefreshButton";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
 type ConfirmAction = { kind: "close"; period: AccountingPeriod } | { kind: "reopen"; period: AccountingPeriod } | { kind: "approve" };
-type ReportMode = "trial" | "book" | "denomination";
+type ReportMode = "book" | "denomination";
 type PeriodData = {
-  trial: TrialBalance | null;
   book: PeriodBalance[];
   denominations: PeriodDenominationBalance[];
   opening?: CarryForward;
   previous?: AccountingPeriod;
-  trialError: string;
   balancesError: string;
   openingError: string;
   previousError: string;
 };
-const emptyData: PeriodData = { trial: null, book: [], denominations: [], trialError: "", balancesError: "", openingError: "", previousError: "" };
+const emptyData: PeriodData = { book: [], denominations: [], balancesError: "", openingError: "", previousError: "" };
 const emptyApproval: ProfileApproval = { profile_name: "", approved: false, approved_at: "", approved_by_user_id: "" };
 
 function formatDateTime(value: string, locale: string): string {
@@ -120,11 +118,10 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
-  const [reportMode, setReportMode] = useState<ReportMode>("trial");
+  const [reportMode, setReportMode] = useState<ReportMode>("book");
   const [accountQuery, setAccountQuery] = useState("");
   const modules = useModuleConfiguration(moduleScope(profile));
   const moduleBlocked = moduleUnavailable(modules, ACCOUNTING_MODULE);
-  const reportModuleBlocked = moduleUnavailable(modules, FINANCIAL_REPORTS_MODULE);
   const canManage = canManageAccounting(auth.permissions);
   const periodState = profilePeriod(periods);
   const selectedPeriod = periodState.kind === "configured" ? periodState.period : undefined;
@@ -178,22 +175,20 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
     setReportLoading(true);
     const previousId = selectedPeriod.previous_period_id;
     void (async () => {
-      const [trial, balances, opening, previous] = await Promise.all([
-        reportModuleBlocked ? Promise.resolve(null) : api.getTrialBalance(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
+      const [balances, opening, previous] = await Promise.all([
         api.listPeriodBalances(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
         api.listCarryForward(selectedPeriod.id).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
         !previousId || previousId === "0" ? Promise.resolve(null) : api.getAccountingPeriod(previousId).then((value) => ({ value }), (cause) => ({ error: accountingError(cause) })),
       ]);
       if (cancelled) return;
       setData({
-        trial: trial && "value" in trial ? trial.value : null, trialError: trial && "error" in trial ? trial.error : "",
         book: "value" in balances ? balances.value.balances ?? [] : [], denominations: "value" in balances ? balances.value.denomination_balances ?? [] : [], balancesError: "error" in balances ? balances.error : "",
         opening: "value" in opening ? opening.value : undefined, openingError: "error" in opening ? opening.error : "",
         previous: previous && "value" in previous ? previous.value : undefined, previousError: previous && "error" in previous ? previous.error : "",
       });
     })().catch((cause) => { if (!cancelled) setError(accountingError(cause)); }).finally(() => { if (!cancelled) setReportLoading(false); });
     return () => { cancelled = true; };
-  }, [selectedPeriod, tables, profile, loading, moduleBlocked, reportModuleBlocked, modules.revision, auth.permissions, t]);
+  }, [selectedPeriod, tables, profile, loading, moduleBlocked, modules.revision, auth.permissions, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -281,7 +276,6 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
               : data.balancesError || data.openingError;
   const allPeriodsClosed = periods.length > 0 && periods.every((period) => period.status === PERIOD_CLOSED);
   const searchAccount = (account: string) => account.toLocaleLowerCase().includes(accountQuery.trim().toLocaleLowerCase());
-  const filteredTrial = data.trial ? { ...data.trial, rows: data.trial.rows.filter((row) => searchAccount(row.account)), totals: accountQuery.trim() ? undefined : data.trial.totals } : null;
   const confirmation = confirmationCopy(confirmAction, profile, t);
 
   return <PageLayout>
@@ -314,16 +308,16 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
         <TabsContent value="balances" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold">{t("accounting-balances")}</h2><p className={uiText.help}>{t("accounting-balances-help")}</p></div>{catalog && <Button variant="outline" onClick={() => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "balances" })}>{t("accounting-open-catalog-records")}</Button>}</div>
           {selectedPeriod ? <>
-            <Toolbar><ToolbarField><Label htmlFor="accounting-report">{t("accounting-report-view")}</Label><Select value={reportMode} onValueChange={(value) => { if (value === "trial" || value === "book" || value === "denomination") setReportMode(value); }}><SelectTrigger id="accounting-report"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="trial">{t("accounting-trial-balance")}</SelectItem><SelectItem value="book">{t("accounting-book-balances")}</SelectItem><SelectItem value="denomination">{t("accounting-denomination-balances")}</SelectItem></SelectContent></Select></ToolbarField><ToolbarField grow><Label htmlFor="accounting-account-search">{t("accounting-find-account")}</Label><Input id="accounting-account-search" value={accountQuery} onChange={(event) => setAccountQuery(event.target.value)} /></ToolbarField></Toolbar>
-            <p className={uiText.help}>{t(selectedPeriod.status === PERIOD_CLOSED ? "accounting-snapshot-final" : "accounting-snapshot-preview")}</p>
-            {reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : reportMode === "trial" ? <><ModuleNotice state={modules} module={FINANCIAL_REPORTS_MODULE} />{data.trialError ? <ErrorAlert>{data.trialError}</ErrorAlert> : !reportModuleBlocked && <TrialTable report={filteredTrial} locale={language} t={t} onAccount={(account) => view("journal", account)} />}</>
+            <Toolbar><ToolbarField><Label htmlFor="accounting-report">{t("accounting-report-view")}</Label><Select value={reportMode} onValueChange={(value) => { if (value === "book" || value === "denomination") setReportMode(value); }}><SelectTrigger id="accounting-report"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="book">{t("accounting-book-balances")}</SelectItem><SelectItem value="denomination">{t("accounting-denomination-balances")}</SelectItem></SelectContent></Select></ToolbarField><ToolbarField grow><Label htmlFor="accounting-account-search">{t("accounting-find-account")}</Label><Input id="accounting-account-search" value={accountQuery} onChange={(event) => setAccountQuery(event.target.value)} /></ToolbarField></Toolbar>
+            <p className={uiText.help}>{t(selectedPeriod.status === PERIOD_CLOSED ? "accounting-snapshot-final" : "accounting-snapshot-preview")} <Button variant="link" className="h-auto p-0" onClick={() => navigate(`${accountingLocation(profile, selectedPeriodId, "reports")}&report=trial`)}>{t("accounting-open-trial")}</Button></p>
+            {reportLoading ? <LoadingStatus label={t("accounting-loading")} />
               : data.balancesError ? <ErrorAlert>{data.balancesError}</ErrorAlert> : reportMode === "book" ? <BookBalanceTable rows={data.book.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} /> : <DenominationTable rows={data.denominations.filter((row) => searchAccount(row.account))} locale={language} t={t} onAccount={(account) => view("journal", account)} />}
           </> : <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} />}
         </TabsContent>
         <TabsContent value="reports">
           <FinancialReports key={`${selectedPeriodId}:${revision}:${modules.revision}`} profile={profile} period={selectedPeriod} journals={journals} modules={modules}
             onCatalogue={catalog ? () => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports" }) : undefined}
-            onTrial={() => { setReportMode("trial"); view("balances"); }} onPeriods={() => view("periods")} onJournals={() => view("journal")} onAccount={(account) => view("journal", account)} onAccountRecords={catalog ? (account) => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports", account }) : undefined}
+            initialView={params.get("report") === "trial" ? "trial" : undefined} onPeriods={() => view("periods")} onJournals={() => view("journal")} onAccount={(account) => view("journal", account)} onAccountRecords={catalog ? (account) => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports", account }) : undefined}
             onSettings={() => { ws.setSelectedProfile(profile); navigate("/profile-settings", { state: { tab: "modules" } }); }} />
         </TabsContent>
         <TabsContent value="journal"><AccountingJournal key={selectedPeriodId} profile={profile} period={selectedPeriod} journals={journals} initialJournalId={params.get("journal") ?? undefined} account={accountFilter} closing={params.get("closing") === "1"} onClearAccount={() => view("journal")} onOpenRecords={openJournalRecords} /></TabsContent>
@@ -518,58 +512,6 @@ async function listAllJournals(profile: string): Promise<JournalSummary[]> {
     seenTokens.add(next); token = next;
   } while (token);
   return journals;
-}
-
-function TrialTable({ report, locale, t, onAccount }: { onAccount: (account: string) => void; report: TrialBalance | null; locale: string; t: (key: string, args?: any) => string }) {
-  if (!report || report.rows.length === 0) return <EmptyReport t={t} />;
-  const fields = ["opening_debit", "opening_credit", "period_debit", "period_credit", "closing_debit", "closing_credit"] as const;
-  return (
-    <div className="overflow-x-auto rounded-md border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("accounting-account")}</TableHead>
-            <TableHead className="text-right">{t("accounting-opening-debit")}</TableHead>
-            <TableHead className="text-right">{t("accounting-opening-credit")}</TableHead>
-            <TableHead className="text-right">{t("accounting-period-debit")}</TableHead>
-            <TableHead className="text-right">{t("accounting-period-credit")}</TableHead>
-            <TableHead className="text-right">{t("accounting-closing-debit")}</TableHead>
-            <TableHead className="text-right">{t("accounting-closing-credit")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {report.rows.map((row) => (
-            <TableRow
-              key={`${row.account}:${row.currency}`}
-              className={row.is_summary ? "bg-muted font-semibold" : undefined}
-            >
-              <TableCell
-                className="whitespace-nowrap"
-                style={{ paddingLeft: `${Math.max(1, row.depth) * 0.75}rem` }}
-              >
-                <Button variant="link" className="h-auto p-0" onClick={() => onAccount(row.account)}>{row.account}</Button>
-              </TableCell>
-              {fields.map((field) => (
-                <TableCell key={field} className={uiTable.numericCell}>
-                  {amount(row[field], report.currency, locale)}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-          {report.totals && (
-            <TableRow className="border-t-2 bg-muted font-semibold">
-              <TableCell>{t("common-total")}</TableCell>
-              {fields.map((field) => (
-                <TableCell key={field} className={uiTable.numericCell}>
-                  {amount(report.totals![field], report.currency, locale)}
-                </TableCell>
-              ))}
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
-    </div>
-  );
 }
 
 function BookBalanceTable({ rows, locale, t, onAccount }: { onAccount: (account: string) => void; rows: PeriodBalance[]; locale: string; t: (key: string, args?: any) => string }) {
