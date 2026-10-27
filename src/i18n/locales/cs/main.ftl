@@ -3938,6 +3938,12 @@ financial-assets = Aktiva
 financial-liabilities = Vlastní kapitál a závazky
 financial-untransferred = Nepřevedený výsledek
 financial-difference = Kontrolní rozdíl
+financial-equity-and-liabilities = Pasiva
+financial-expand-all = Rozbalit vše
+financial-collapse-all = Sbalit vše
+financial-accounts-count = { $count } účtů
+financial-show-more = Zobrazit dalších { $count }
+financial-balance-formula = Rozdíl = Aktiva − Pasiva − Nepřevedený výsledek.
 financial-untransferred-help = Nepřevedený výsledek zahrnuje i přenesené zůstatky N/V, proto se může lišit od výsledku tohoto období. Výsledek již převedený do P se nezapočítá podruhé.
 financial-profit-help = Pouze obraty období: náklady N = MD − D; výnosy V = D − MD. Výsledek = výnosy − náklady. Počáteční stavy se nezahrnují; záporný výsledek znamená ztrátu.
 financial-revenue = Výnosy

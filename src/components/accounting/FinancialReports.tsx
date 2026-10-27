@@ -269,7 +269,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
           <p className={uiText.help}>{t("financial-save-help")}</p>
         </div>
       </DisclosureContent></Disclosure>
-      {screen === "current" && <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+      {screen === "current" && <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t bg-background py-3">
         <p id="report-save-help" className={uiText.help}>{t(saveBlock ? hasOpenPeriods || saveBlock === "open" ? "financial-save-open" : saveBlock === "drafts" ? "financial-save-drafts" : "financial-save-issues" : "financial-save-ready")}</p>
         <div className="flex flex-wrap gap-2">{(hasOpenPeriods || saveBlock === "open") && <Button variant="ghost" disabled={saving} onClick={onPeriods}>{t("accounting-periods-closing")}</Button>}<Button disabled={saving || previewLoading || !valid || !!saveBlock} aria-describedby="report-save-help" onClick={() => void saveSnapshot()}><Save aria-hidden className="size-4" />{t("financial-save")}</Button></div>
       </div>}

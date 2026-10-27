@@ -3638,6 +3638,12 @@ financial-assets = Eszközök
 financial-liabilities = Források
 financial-untransferred = Át nem vezetett eredmény
 financial-difference = Egyeztetési eltérés
+financial-equity-and-liabilities = Források
+financial-expand-all = Összes kinyitása
+financial-collapse-all = Összes becsukása
+financial-accounts-count = { $count } számla
+financial-show-more = További { $count } megjelenítése
+financial-balance-formula = Eltérés = Eszközök − Források − Át nem vezetett eredmény.
 financial-untransferred-help = Az át nem vezetett eredmény az áthozott N/V-egyenlegeket is tartalmazza, ezért eltérhet az időszak nyereségétől. A P-be már átvezetett eredmény nem adódik hozzá másodszor.
 financial-profit-help = Csak időszaki forgalom: N ráfordítások = tartozik − követel; V bevételek = követel − tartozik. Eredmény = bevételek − ráfordítások. Nyitóegyenlegek nélkül; a negatív eredmény veszteség.
 financial-revenue = Bevételek

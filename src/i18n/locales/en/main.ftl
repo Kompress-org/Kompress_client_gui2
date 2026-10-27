@@ -3920,6 +3920,12 @@ financial-assets = Assets
 financial-liabilities = Equity and liabilities
 financial-untransferred = Untransferred result
 financial-difference = Reconciliation difference
+financial-equity-and-liabilities = Equity and liabilities
+financial-expand-all = Expand all
+financial-collapse-all = Collapse all
+financial-accounts-count = { $count } accounts
+financial-show-more = Show { $count } more
+financial-balance-formula = Difference = Assets − Equity and liabilities − Untransferred result.
 financial-untransferred-help = The untransferred result includes any carried N/V balances, so it can differ from this period’s profit. A result already transferred into P is not added a second time.
 financial-profit-help = Period activity only: N expenses = debit − credit; V revenue = credit − debit. Profit/loss = revenue − expenses. Opening balances are excluded; a negative result is a loss.
 financial-revenue = Revenue
