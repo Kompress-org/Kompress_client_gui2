@@ -1,5 +1,5 @@
-export const CASH_ROUNDING_RULES = "accounting_cash_rounding_rules";
-export const CASH_ROUNDING_ACCOUNTS = "accounting_cash_rounding_accounts";
+export const CASH_ROUNDING_RULES = "rounding_rules";
+export const CASH_ROUNDING_ACCOUNTS = "rounding_accounts";
 
 export type RoundingColumn = { id: string; name: string; type: string; currency: string; readOnly: boolean; quantityLedger: boolean };
 export type RoundingTable = { id: string; name: string; accounting: boolean; columns: RoundingColumn[]; links: Array<{ columnId: string; targetId: string }> };

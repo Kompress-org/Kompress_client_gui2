@@ -126,9 +126,9 @@ Run these only with your existing cached package, features, profile, and target.
 
 ## Companies
 
-Enable **Companies SK/CZ** for RPO/ARES and use `link(sk_cz_company_selections)`,
+Enable **Companies SK/CZ** for RPO/ARES and use `link(skcz_companies)`,
 or enable **Companies (GLEIF)** for international LEI lookup and use
-`link(company_selections)`. Each module has its own manual-company table and can
+`link(companies)`. Each module has its own manual-company table and can
 be enabled independently. In the record form, type a name or registration number
 (or LEI for the international directory) to search that directory. Select with the mouse, Enter,
 Tab, or Right at the end of the input. Selection is verified by the server;

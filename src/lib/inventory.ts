@@ -58,7 +58,7 @@ export type InventoryBinding = {
   base_unit: string; input_unit: string; unit_numerator: string; unit_denominator: string; enabled: boolean;
   provisional_column_id: string; estimate_reason_column_id: string; estimate_date_column_id: string; accounting_date_column_id: string;
 };
-export const INVENTORY_BINDINGS = "inventory_bindings";
+export const INVENTORY_BINDINGS = "stock_inputs";
 const effectValues: Record<InventoryDocumentEffect, string> = {
   [InventoryDocumentEffect.Receipt]: "receipt", [InventoryDocumentEffect.Delivery]: "delivery", [InventoryDocumentEffect.Scrap]: "scrap",
   [InventoryDocumentEffect.CustomerReturn]: "customer_return", [InventoryDocumentEffect.SupplierReturn]: "supplier_return",
@@ -72,7 +72,7 @@ const triggerValues: Record<InventoryDocumentTrigger, string> = {
 };
 const costBasisValues: Record<InventoryCostBasis, string> = { [InventoryCostBasis.LineTotal]: "line_total", [InventoryCostBasis.UnitCost]: "unit_cost" };
 const ownershipValues: Record<InventoryOwnership, string> = { [InventoryOwnership.Profile]: "profile_owned", [InventoryOwnership.Flag]: "require_owned_flag" };
-/** The `inventory_bindings` record for a workflow; empty mappings save as cleared columns. */
+/** The `stock_inputs` record for a workflow; empty mappings save as cleared columns. */
 export function inventoryBindingRecord(binding: InventoryBinding): Record<string, string> {
   return {
     name: binding.name, source_table_id: binding.source_table_id, header_table_id: binding.header_table_id, header_link_column_id: binding.header_link_column_id,

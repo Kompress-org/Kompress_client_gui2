@@ -10,24 +10,24 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 
-const table = "accounting_transfer_settings";
+const table = "transfer_settings";
 const flag = "unrestricted_transfers";
 
 /**
  * @docs accounting.transfer-policy
  * A superadmin controls unrestricted_transfers for the selected profile in
- * accounting_transfer_settings. The default is off.
+ * transfer_settings. The default is off.
  * Off: expense/revenue accounts (N/V) close automatically into an equity and
  * liabilities (P) or unclassified destination. Existing same-account or mapped
  * carry-forward remains available.
  * On: any account class may be a closing source or destination. Expense/revenue
  * accounts still close automatically; additional sources must be selected in
- * accounting_closing_accounts, with the destination in profit_loss_transfer_rules.
+ * closing_accounts, with the destination in pl_rules.
  * Enabling the setting does not select accounts or move balances. Opening
  * mappings remain available.
  * Reopen all closed periods before changing the setting; approved profiles are
  * locked. Balance, currency, access and finalized-record protections still apply.
- * Policy changes are audited in accounting_transfer_policy_history.
+ * Policy changes are audited in transfer_policy_history.
  */
 export function AccountingTransferSettings() {
   const auth = useAuth();

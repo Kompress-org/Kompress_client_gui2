@@ -27,7 +27,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 
-const CURRENCY_SOURCES_TABLE = "currency_rate_sources";
+const CURRENCY_SOURCES_TABLE = "rate_sources";
 
 type Batch = { batch_id: string; status: ImportBatchStatus; window: string; endpoint: string; started_at: string; finished_at: string; took: string; verified_through: string; observations: string; error: string };
 type CurrencyRow = { currency: string; default_source: string; sources: string };

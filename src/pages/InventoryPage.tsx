@@ -270,7 +270,7 @@ function InventoryWorkspaceView({ profile }: { profile: string }) {
       })}</div>)}
       <section className="space-y-2 rounded-lg border p-4">
         <h2 className="font-semibold">{tr("inventory-configuration")}</h2>
-        <div className="flex flex-wrap gap-2">{workspace.configuration_tables.map(table => <Button key={table.id} variant="outline" onClick={() => void open(table)}>{tr(table.name === "inventory_settings" ? "inventory-settings" : table.name === "inventory_bindings" ? "inventory-bindings" : "inventory-accounting-rules")}</Button>)}</div>
+        <div className="flex flex-wrap gap-2">{workspace.configuration_tables.map(table => <Button key={table.id} variant="outline" onClick={() => void open(table)}>{tr(table.name === "stock_settings" ? "inventory-settings" : table.name === "stock_inputs" ? "inventory-bindings" : "inventory-accounting-rules")}</Button>)}</div>
         {!workspace.configured && <p>{tr("inventory-configure-first")}</p>}
         {workspace.cutover && <p>{workspace.currency} · {tr("inventory-cutover")}: {formatTemporal(workspace.cutover.value)}</p>}
       </section>

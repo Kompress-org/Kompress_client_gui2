@@ -170,9 +170,9 @@ export type CarryForward = {
   issues: CarryForwardIssue[];
 };
 
-export const CARRY_FORWARD_TRANSFERS = "accounting_carry_forward_transfers";
-export const CARRY_FORWARD_LINES = "accounting_carry_forward_lines";
-export const CARRY_FORWARD_CONDITIONS = "accounting_carry_forward_conditions";
+export const CARRY_FORWARD_TRANSFERS = "carryovers";
+export const CARRY_FORWARD_LINES = "carryover_lines";
+export const CARRY_FORWARD_CONDITIONS = "carryover_conditions";
 /** Tables a new year's carry-forward is edited in, in their natural order. */
 export const CARRY_FORWARD_TABLES = [CARRY_FORWARD_TRANSFERS, CARRY_FORWARD_LINES, CARRY_FORWARD_CONDITIONS] as const;
 

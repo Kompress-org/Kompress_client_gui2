@@ -91,7 +91,7 @@ function AccountingEngineWorkspace({ profile, readableProfiles }: { profile: str
     if (!singleEntryAccess) { setEngine("double"); return; }
     let cancelled = false;
     void api.getTableCatalog(profile).then(catalog => {
-      if (!cancelled) setEngine((catalog.tables ?? []).some((table: { name: string; global: boolean }) => table.name === "single_entry_periods" && !table.global) ? "single" : "double");
+      if (!cancelled) setEngine((catalog.tables ?? []).some((table: { name: string; global: boolean }) => table.name === "se_periods" && !table.global) ? "single" : "double");
     }).catch(cause => { if (!cancelled) setError(translateError(cause)); });
     return () => { cancelled = true; };
   }, [profile, singleEntryAccess]);

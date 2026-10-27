@@ -3143,7 +3143,7 @@ accounting-fx-mode-manual = Manual
 accounting-fx-mode-automatic = Automatic
 accounting-fx-mode-not-applicable = Not applicable
 accounting-fx-rules-help = Choose a decision for each foreign-currency account. Automatic requires adjustment, gain and loss account links and a rate policy. Not applicable requires a reason. Closing is blocked until every foreign-currency account has a decision.
-accounting-fx-account-help = For a foreign-currency account, add its decision in currency_revaluation_rules: Manual, Automatic, or Not applicable. The period cannot close while a decision is missing.
+accounting-fx-account-help = For a foreign-currency account, add its decision in fx_rules: Manual, Automatic, or Not applicable. The period cannot close while a decision is missing.
 
 blueprint-review-description = Review the file and import everything now, or open individual tables in Create table to adjust and create them.
 blueprint-invalid-draft = This file is not a supported profile blueprint.
@@ -4141,7 +4141,7 @@ pricing-currency = Currency
 pricing-assignment-table-name = Assignment table name (optional)
 pricing-assignment-help = An assignment table requires a customer table. Other table and currency rules are checked by the server.
 pricing-tables-created = Price tables created.
-pricing-source-values-help = Register these values in a pricing_sources row, then complete the remaining settings. The button opens a prefilled draft for review and saving.
+pricing-source-values-help = Register these values in a sources row, then complete the remaining settings. The button opens a prefilled draft for review and saving.
 pricing-prefill-source = Set up price source
 pricing-invalid-response = The server returned incomplete or invalid pricing information. Refresh before choosing a price.
 

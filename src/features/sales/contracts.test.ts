@@ -14,7 +14,7 @@ test("bindings retain exact column identities and reject ambiguous roles", () =>
   assert.deepEqual(parseBinding(binding), binding);
   for (const invalid of [{ ...binding, kind: 0 }, { ...binding, table_id: 9007199254740993 }, { ...binding, line_link_column_ids: ["50", "50"] }, { ...binding, customer_column_id: 22 }, { ...binding, total_column_id: undefined }, { ...binding, customer_column_id: "" }]) assert.throws(() => parseBinding(invalid));
   assert.throws(() => parseSetup({ enabled: true, bindings: [], tables: [{ id: "1", name: "quotes", columns: [{ id: "2", name: "state", field_type: "text", linked_table_id: 1 }] }], configuration_tables: [] }));
-  assert.deepEqual(parseSetup({ enabled: true, bindings: [], tables: [], configuration_tables: ["sales_bindings"] }).configuration_tables, ["sales_bindings"]);
+  assert.deepEqual(parseSetup({ enabled: true, bindings: [], tables: [], configuration_tables: ["sales_rules"] }).configuration_tables, ["sales_rules"]);
   for (const configuration_tables of [undefined, ["quotes"]]) assert.throws(() => parseSetup({ enabled: true, bindings: [], tables: [], configuration_tables }));
 });
 test("existing and Sales blueprints retain all profile configuration", () => {

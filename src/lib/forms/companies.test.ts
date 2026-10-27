@@ -7,7 +7,7 @@ import { createEmptyFormState, pendingLinkHydrations, recomputeUnsavedChanges, r
 test("an unfinished IČO lookup is dirty without being a stored reference", () => {
   const form = createEmptyFormState("profile", "orders", [{
     originalDisplayName: "Company", displayName: "Company", dataKey: "company",
-    dataType: "link(company_selections)", isLink: true, isComputed: false, linkTargetTable: "company_selections",
+    dataType: "link(companies)", isLink: true, isComputed: false, linkTargetTable: "companies",
   }]);
   form.companyQueries = { company: "00123456" };
   recomputeUnsavedChanges(form);
@@ -46,13 +46,13 @@ test("draft recovery preserves an unaccepted lookup separately from the link val
 
 
 test("company fields activate only their own directory and manual table", () => {
-  assert.equal(companyDirectory("sk_cz_company_selections"), CompanyDirectory.SkCz);
-  assert.equal(companyDirectory("company_selections"), CompanyDirectory.International);
+  assert.equal(companyDirectory("skcz_companies"), CompanyDirectory.SkCz);
+  assert.equal(companyDirectory("companies"), CompanyDirectory.International);
   assert.equal(companyDirectory("orders"), undefined);
   assert.equal(companyModule(CompanyDirectory.SkCz), "companies_sk_cz");
   assert.equal(companyModule(CompanyDirectory.International), "companies");
-  assert.equal(manualCompanies(CompanyDirectory.SkCz), "sk_cz_manual_companies");
-  assert.equal(manualCompanies(CompanyDirectory.International), "manual_companies");
+  assert.equal(manualCompanies(CompanyDirectory.SkCz), "skcz_manual_firms");
+  assert.equal(manualCompanies(CompanyDirectory.International), "manual_firms");
   const details = { name: "Company", registration_number: "00123456", country_code: "CZ", address: "" };
   assert.notEqual(companyIdentity({ key: { source: CompanySource.CzechAres, id: "00123456" }, details }),
     companyIdentity({ key: { source: CompanySource.Gleif, id: "54930084UKLVMY22DS16" }, details }));

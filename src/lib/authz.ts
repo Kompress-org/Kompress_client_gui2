@@ -63,7 +63,7 @@ export function canManageAccounting(perms: Permission[]): boolean {
   return canManage(perms, STRUCT_ACCOUNTING);
 }
 
-export const singleEntryBooks = ["single_entry_periods", "single_entry_cash_accounts", "single_entry_categories", "single_entry_postings", "single_entry_posting_lines", "single_entry_obligations", "single_entry_register_items", "single_entry_inventory_counts"] as const;
+export const singleEntryBooks = ["se_periods", "se_cash_accounts", "se_categories", "se_postings", "se_posting_lines", "se_obligations", "se_stock", "se_stock_counts"] as const;
 
 export function canReadSingleEntry(perms: Permission[], profile: string): boolean {
   return singleEntryBooks.every(table => permitsTable(perms, profile, table, "read"));

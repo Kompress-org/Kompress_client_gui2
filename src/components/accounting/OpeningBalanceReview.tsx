@@ -11,9 +11,9 @@ import { uiText } from "@/lib/uiText";
 import { uiTable } from "@/lib/uiTable";
 
 const TABLE_LABELS = {
-  accounting_carry_forward_transfers: "accounting-carry-table-transfers",
-  accounting_carry_forward_lines: "accounting-carry-table-lines",
-  accounting_carry_forward_conditions: "accounting-carry-table-conditions",
+  carryovers: "accounting-carry-table-transfers",
+  carryover_lines: "accounting-carry-table-lines",
+  carryover_conditions: "accounting-carry-table-conditions",
 } as const;
 
 export function OpeningBalanceReview({ profile, period, previous, opening, balances, canEdit, canChange, onEdit, onOpenLine }: {

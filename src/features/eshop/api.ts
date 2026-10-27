@@ -1,6 +1,6 @@
 export type Field = { name: string; kind: number; nullable: boolean; required_on_create: boolean; writable: boolean; reference: string };
 export type Resource = { name: string; fields: Field[]; keys: string[]; create: boolean; delete: boolean };
-/** An `eshop_bindings` row; its field rows are edited as `eshop_binding_fields` records. */
+/** A `shop_links` row; its field rows are edited as `shop_fields` records. */
 export type Binding = { id: string; resource: string; table_id: string; enabled: boolean; field_count: number };
 export type Column = { id: string; name: string; field_type: string; currency: string; linked_table_id: string };
 export type Table = { id: string; name: string; columns: Column[] };

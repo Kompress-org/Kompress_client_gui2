@@ -55,7 +55,7 @@ function SalesScope({ profile }: { profile: string }) {
         <p className="text-sm text-muted-foreground">{tr("sales-setup-help")}</p>
         <p className="text-sm text-muted-foreground">{tr("sales-business-setup-help")}</p>
         <div className="flex flex-wrap gap-2">
-          {setup.configuration_tables.map(name => <Button key={name} variant="outline" onClick={() => void open(name)}>{tr(name === "sales_bindings" ? "sales-open-workflows" : "sales-open-line-links")}</Button>)}
+          {setup.configuration_tables.map(name => <Button key={name} variant="outline" onClick={() => void open(name)}>{tr(name === "sales_rules" ? "sales-open-workflows" : "sales-open-line-links")}</Button>)}
           <Button variant="outline" onClick={() => void load()}>{tr("sales-refresh-setup")}</Button>
         </div>
       </div>}

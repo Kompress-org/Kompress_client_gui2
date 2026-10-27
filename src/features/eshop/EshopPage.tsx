@@ -17,8 +17,8 @@ import { formatLocalDateTime } from "@/lib/temporal";
 import { Resolution, type Conflict, type Resource, type SyncResult, type Workspace } from "./api";
 
 /** Bindings and their field rows are records of these module tables. */
-const BINDINGS = "eshop_bindings";
-const FIELDS = "eshop_binding_fields";
+const BINDINGS = "shop_links";
+const FIELDS = "shop_fields";
 
 export default function EshopPage() {
   const profile = useWorkspace(s => s.selectedProfile); const auth = useAuth(); const connection = useConnection();

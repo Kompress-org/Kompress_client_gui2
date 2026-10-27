@@ -102,8 +102,8 @@ export function emptyBinding(): BankBinding {
   return { id: "", revision: "", name: "", account_table_id: "", account_row_id: "", iban_column_id: "", currency_column_id: "", account_link_column_id: "",
     sources: [], ledger_start_date: "", ledger_opening_balance: null, iban: "", currency: "", bank: Bank.Other };
 }
-export const BANK_BINDINGS_TABLE = "bank_bindings";
-export const BANK_BINDING_SOURCES_TABLE = "bank_binding_sources";
+export const BANK_BINDINGS_TABLE = "bank_links";
+export const BANK_BINDING_SOURCES_TABLE = "bank_sources";
 export function entryState(entry: BankEntry, kind: SourceKind): number {
   return kind === SourceKind.Payment ? entry.payment_state : kind === SourceKind.Invoice ? entry.invoice_state : entry.ledger_state;
 }

@@ -1947,9 +1947,9 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
           saveError={error} onSave={handleSave} />
       </div>}
 
-      {(table === "currency_revaluation_rules" || form.fields.some((field) => field.dataType === "account_currency")) && (
+      {(table === "fx_rules" || form.fields.some((field) => field.dataType === "account_currency")) && (
         <div className="border-b px-4 py-3 text-sm text-muted-foreground">
-          {tr(table === "currency_revaluation_rules" ? "accounting-fx-rules-help" : "accounting-fx-account-help")}
+          {tr(table === "fx_rules" ? "accounting-fx-rules-help" : "accounting-fx-account-help")}
         </div>
       )}
 

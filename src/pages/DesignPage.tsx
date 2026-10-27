@@ -636,7 +636,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         setError(tr("dynamic-table-table-was-not-found-in-profile", { table: table, profile: profile }));
         return;
       }
-      setSingleEntryTable((catalog.tables ?? []).some((candidate: { name: string; global: boolean }) => candidate.name === "single_entry_periods" && !candidate.global)
+      setSingleEntryTable((catalog.tables ?? []).some((candidate: { name: string; global: boolean }) => candidate.name === "se_periods" && !candidate.global)
         ? { profile, table, id: String(detail.id) } : null);
       setRowVersion(detail.row_version ?? detail.rowVersion ?? detail.row_version ?? detail.rowVersion ?? 0);
       setHasData(!!(detail.has_data ?? detail.hasData));

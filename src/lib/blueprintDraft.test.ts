@@ -185,7 +185,7 @@ test("malformed additional blueprint contents are rejected before preview", () =
 
 test("version two preserves module settings and nested document contracts", () => {
   const input = { ...blueprint([]), version: 2, modules: ["documents_text"],
-    module_tables: [{ module: "documents_text", table: "enabled_document_templates", columns: [], row_display_override: null, validations: [], scripts: [] }],
+    module_tables: [{ module: "documents_text", table: "active_templates", columns: [], row_display_override: null, validations: [], scripts: [] }],
     profile: { documents_text: { templates: [], enabled_templates: [], invoice_bindings: [] } },
   };
   assert.deepEqual(parseBlueprintDraft(JSON.stringify(input)), { ...input, version: 4 });

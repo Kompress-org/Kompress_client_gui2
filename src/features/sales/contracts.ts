@@ -5,7 +5,7 @@ export type SaleState = "draft" | "sent" | "accepted" | "confirmed" | "cancelled
 export type Binding = { table_id: string; state_column_id: string; customer_column_id: string; total_column_id: string; kind: DocumentKind; line_link_column_ids: string[] };
 export type Column = { id: string; name: string; field_type: string; linked_table_id: string; required: boolean; calculated: boolean; currency: string };
 export type Table = { id: string; name: string; columns: Column[] };
-export const CONFIGURATION_TABLES = ["sales_bindings", "sales_line_bindings"] as const;
+export const CONFIGURATION_TABLES = ["sales_rules", "sales_line_rules"] as const;
 export type Setup = { enabled: boolean; bindings: Binding[]; tables: Table[]; configuration_tables: string[] };
 const id = (value: unknown): value is string => typeof value === "string" && /^[1-9]\d*$/.test(value);
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);

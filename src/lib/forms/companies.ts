@@ -1,15 +1,15 @@
 export const CompanyDirectory = { SkCz: 1, International: 2 } as const;
 export type CompanyDirectory = typeof CompanyDirectory[keyof typeof CompanyDirectory];
 export function companyDirectory(table: string | undefined): CompanyDirectory | undefined {
-  if (table === "sk_cz_company_selections") return CompanyDirectory.SkCz;
-  if (table === "company_selections") return CompanyDirectory.International;
+  if (table === "skcz_companies") return CompanyDirectory.SkCz;
+  if (table === "companies") return CompanyDirectory.International;
   return undefined;
 }
 export function companyModule(directory: CompanyDirectory): string {
   return directory === CompanyDirectory.SkCz ? "companies_sk_cz" : "companies";
 }
 export function manualCompanies(directory: CompanyDirectory): string {
-  return directory === CompanyDirectory.SkCz ? "sk_cz_manual_companies" : "manual_companies";
+  return directory === CompanyDirectory.SkCz ? "skcz_manual_firms" : "manual_firms";
 }
 export const CompanySource = { SlovakRpo: 1, Manual: 2, CzechAres: 3, Gleif: 4 } as const;
 export type CompanySource = typeof CompanySource[keyof typeof CompanySource];

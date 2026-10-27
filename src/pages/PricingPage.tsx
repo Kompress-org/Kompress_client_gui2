@@ -23,8 +23,8 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const configurationLabels: Record<string, string> = {
-  price_lists: "pricing-lists", pricing_sources: "pricing-sources",
-  pricing_policies: "pricing-policies", pricing_bindings: "pricing-bindings",
+  price_lists: "pricing-lists", sources: "pricing-sources",
+  price_rules: "pricing-policies", price_links: "pricing-bindings",
 };
 
 export default function PricingPage() {
@@ -102,7 +102,7 @@ export default function PricingPage() {
         <div className="flex flex-wrap gap-2">{advanced.map((table) => <Button key={table.id} variant="outline" onClick={() => void open(table)}>
           {configurationLabels[table.table_name] ? tr(configurationLabels[table.table_name]) : table.table_name}
         </Button>)}</div>
-        {canCreate && <CreatePriceTables key={context} profile={profile} isCurrent={() => currentContext.current === context} sources={advanced.find((table) => table.table_name === "pricing_sources")} onCreated={load} open={open} />}
+        {canCreate && <CreatePriceTables key={context} profile={profile} isCurrent={() => currentContext.current === context} sources={advanced.find((table) => table.table_name === "sources")} onCreated={load} open={open} />}
       </details>}
     </>}
   </PageLayout>;

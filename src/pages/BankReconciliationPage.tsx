@@ -65,7 +65,7 @@ function BankWorkspaceView({ profile }: { profile: string }) {
   const permission = (table: string, action: string) => permissionsPermit(auth.permissions, `data:${profile}/${table}`, action);
   const manage = ["insert", "update"].every((action) => permission(BANK_BINDINGS_TABLE, action))
     && ["insert", "update", "delete"].every((action) => permission(BANK_BINDING_SOURCES_TABLE, action));
-  const canAnalyse = permission("bank_reconciliation_runs", "insert") && permission("bank_matches", "read") && permission("bank_statements", "read");
+  const canAnalyse = permission("bank_runs", "insert") && permission("bank_matches", "read") && permission("bank_statements", "read");
   const canConfirm = permission("bank_matches", "insert");
   const exceptions = review?.items.filter(needsAttention) ?? [];
   const selected = review?.items.find((item) => item.entry.id === selectedEntry);

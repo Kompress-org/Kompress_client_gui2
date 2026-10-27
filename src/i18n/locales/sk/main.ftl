@@ -3159,7 +3159,7 @@ accounting-fx-mode-manual = Manuálne
 accounting-fx-mode-automatic = Automaticky
 accounting-fx-mode-not-applicable = Neuplatňuje sa
 accounting-fx-rules-help = Vyberte režim pre každý účet v cudzej mene. Automatický režim vyžaduje prepojenia na účty precenenia, zisku a straty a pravidlo kurzu. Neuplatňuje sa vyžaduje dôvod. Uzavretie je zablokované, kým každý účet v cudzej mene nemá nastavený režim.
-accounting-fx-account-help = Pre účet v cudzej mene pridajte nastavenie do currency_revaluation_rules: Manuálne, Automaticky alebo Neuplatňuje sa. Obdobie nemožno uzavrieť, kým nastavenie chýba.
+accounting-fx-account-help = Pre účet v cudzej mene pridajte nastavenie do fx_rules: Manuálne, Automaticky alebo Neuplatňuje sa. Obdobie nemožno uzavrieť, kým nastavenie chýba.
 
 blueprint-review-description = Skontrolujte súbor a importujte všetko teraz alebo otvorte jednotlivé tabuľky vo formulári Vytvoriť tabuľku, upravte ich a vytvorte.
 blueprint-invalid-draft = Tento súbor nie je podporovaný plán profilu.
@@ -4157,7 +4157,7 @@ pricing-currency = Mena
 pricing-assignment-table-name = Názov tabuľky priradení (voliteľný)
 pricing-assignment-help = Tabuľka priradení vyžaduje tabuľku zákazníkov. Ostatné pravidlá pre tabuľky a menu overuje server.
 pricing-tables-created = Cenové tabuľky boli vytvorené.
-pricing-source-values-help = Zapíšte tieto hodnoty do riadka v pricing_sources a doplňte ostatné nastavenia. Tlačidlo otvorí predvyplnený návrh na kontrolu a uloženie.
+pricing-source-values-help = Zapíšte tieto hodnoty do riadka v sources a doplňte ostatné nastavenia. Tlačidlo otvorí predvyplnený návrh na kontrolu a uloženie.
 pricing-prefill-source = Nastaviť zdroj cien
 pricing-invalid-response = Server vrátil neúplné alebo neplatné informácie o cenách. Pred výberom ceny obnovte údaje.
 

@@ -1,6 +1,6 @@
 import type { Money } from "./money";
 
-export const POSTING_TEMPLATES_TABLE = "posting_templates";
+export const POSTING_TEMPLATES_TABLE = "post_templates";
 
 export type PostingTemplateInputKind = "money" | "decimal" | "text" | "date" | "account" | "record";
 export type PostingSide = "debit" | "credit";
