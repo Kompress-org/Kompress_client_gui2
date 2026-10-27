@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "@/i18n";
 import { BalanceSheetSection } from "./BalanceSheetSection";
 import { TrialBalanceSection } from "./TrialBalanceSection";
-import { StatementClass, isZeroReportAmount, type FinancialReportBundle } from "@/lib/financialReports";
+import { ReportIssue, StatementClass, isZeroReportAmount, type FinancialReportBundle } from "@/lib/financialReports";
 import { Placeholder } from "@/components/layout/Placeholder";
 import { uiTable } from "@/lib/uiTable";
 import { amountOf, type Money } from "@/lib/money";
@@ -20,6 +20,7 @@ type Props = {
   onViewChange: (view: ReportView) => void;
   query: string;
   onQueryChange: (query: string) => void;
+  onAccount?: (account: string) => void;
 };
 const classLabels = {
   [StatementClass.Assets]: "financial-assets",
@@ -28,14 +29,14 @@ const classLabels = {
   [StatementClass.Revenue]: "financial-revenue",
 } as const;
 
-export function FinancialReportTables({ report, view, onViewChange, query, onQueryChange }: Props) {
+export function FinancialReportTables({ report, view, onViewChange, query, onQueryChange, onAccount }: Props) {
   const { t } = useTranslation();
   const matches = (account: string) => account.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
   const amount = (value: Money | null) => `${amountOf(value)} ${report.source.currency}`;
   const numeric = `${uiTable.numericCell} font-mono`;
   const summary = (label: string, value: Money | null, warning = false) => <div key={label} className={`rounded-lg border p-4 ${warning ? "border-destructive/40 bg-destructive-surface" : "bg-muted"}`}><p className={uiText.help}>{t(label)}</p><p className={`mt-1 break-all text-xl font-semibold tabular-nums ${warning ? "text-destructive-surface-foreground" : ""}`}>{amount(value)}</p>{warning && <p className="mt-1 text-sm text-destructive-surface-foreground">{t("financial-unbalanced-short")}</p>}</div>;
   const balance = report.balance_sheet, profit = report.profit_and_loss, trial = report.trial_balance;
-  const section = (statementClass: StatementClass, label: string, total: Money | null, extra?: ReactNode) => <BalanceSheetSection label={label} rows={balance.rows.filter((row) => row.statement_class === statementClass)} total={total} currency={report.source.currency} query={query} extra={extra} />;
+  const section = (statementClass: StatementClass, label: string, total: Money | null, extra?: ReactNode) => <BalanceSheetSection label={label} rows={balance.rows.filter((row) => row.statement_class === statementClass)} total={total} currency={report.source.currency} query={query} extra={extra} onAccount={onAccount} />;
   const statementRows = (view === "profit" ? profit.rows : balance.rows).filter((row) => matches(row.account));
   const filter = <div className="flex flex-wrap items-end justify-between gap-3"><div className="grid gap-1"><Label htmlFor="financial-account-filter">{t("accounting-find-account")}</Label><Input id="financial-account-filter" type="search" value={query} onChange={(event) => onQueryChange(event.target.value)} aria-describedby="report-filter-help" /></div><p id="report-filter-help" className={uiText.help}>{t("financial-totals-scope")}</p></div>;
   const statementTable = <div className="rounded-md border"><Table>
@@ -65,7 +66,7 @@ export function FinancialReportTables({ report, view, onViewChange, query, onQue
     </TabsContent>
     <TabsContent value="trial" className="space-y-4 pt-2">
       {filter}
-      <TrialBalanceSection rows={trial.rows} totals={trial.totals} currency={report.source.currency} query={query} />
+      <TrialBalanceSection rows={trial.rows} totals={trial.totals} currency={report.source.currency} query={query} onAccount={onAccount} unbalanced={{ opening: report.issues.some((issue) => issue.kind === ReportIssue.Opening), period: report.issues.some((issue) => issue.kind === ReportIssue.Movement), closing: report.issues.some((issue) => issue.kind === ReportIssue.Closing) }} />
     </TabsContent>
   </SectionSwitcher>;
 }

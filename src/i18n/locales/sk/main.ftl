@@ -3941,6 +3941,7 @@ financial-expand-all = Rozbaliť všetko
 financial-collapse-all = Zbaliť všetko
 financial-accounts-count = { $count } účtov
 financial-show-more = Zobraziť ďalších { $count }
+financial-trial-balanced = MD sa rovná D vo všetkých dvojiciach stĺpcov
 financial-balance-formula = Rozdiel = Aktíva − Pasíva − Neprevedený výsledok.
 financial-untransferred-help = Neprevedený výsledok zahŕňa aj prenesené zostatky N/V, preto sa môže líšiť od výsledku tohto obdobia. Výsledok už prevedený do P sa nezapočíta druhýkrát.
 financial-profit-help = Iba obraty obdobia: náklady N = MD − D; výnosy V = D − MD. Výsledok = výnosy − náklady. Počiatočné stavy sa nezahŕňajú; záporný výsledok znamená stratu.

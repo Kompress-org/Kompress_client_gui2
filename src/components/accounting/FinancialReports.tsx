@@ -36,12 +36,13 @@ type Props = {
   onCatalogue?: () => void;
   onPeriods: () => void;
   onJournals: () => void;
+  onAccount: (account: string) => void;
   onTrial: () => void;
   onSettings: () => void;
 };
 const issueLabels = { [ReportIssue.UnexpectedSide]: "financial-issue-side", [ReportIssue.Opening]: "financial-issue-opening", [ReportIssue.Movement]: "financial-issue-movement", [ReportIssue.Closing]: "financial-issue-closing", [ReportIssue.OpenPeriod]: "financial-issue-open" } as const;
 
-export function FinancialReports({ profile, period, journals, modules, onCatalogue, onPeriods, onJournals, onTrial, onSettings }: Props) {
+export function FinancialReports({ profile, period, journals, modules, onCatalogue, onPeriods, onJournals, onTrial, onSettings, onAccount }: Props) {
   const { t } = useTranslation();
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const [screen, setScreen] = useState<Screen>("current");
@@ -254,7 +255,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
       {reconciliationIssues.length > 0 && <FeedbackAlert tone="error"><p className="font-medium">{t("financial-unbalanced")}</p>{reconciliationIssues.map((issue, index) => <p key={index}>{t(issueLabels[issue.kind])}</p>)}{screen === "current" && <Button variant="outline" disabled={saving} onClick={onJournals}>{t("accounting-view-journals")}</Button>}</FeedbackAlert>}
       {accountWarnings.length > 0 && <FeedbackAlert tone="warning">{t("financial-account-warnings", { count: accountWarnings.length })}</FeedbackAlert>}
       {!reportHasActivity(report) && <FeedbackAlert><p>{t("financial-empty-scope")}</p>{screen === "current" && basis === ReportBasis.Posted && openJournals.length > 0 && <Button variant="outline" disabled={saving} onClick={() => changeBasis(ReportBasis.IncludeOpen)}>{t("financial-include-open")}</Button>}</FeedbackAlert>}
-      <FinancialReportTables report={report} view={reportView} onViewChange={setReportView} query={query} onQueryChange={setQuery} />
+      <FinancialReportTables report={report} view={reportView} onViewChange={setReportView} query={query} onQueryChange={setQuery} onAccount={onAccount} />
       <Disclosure className="rounded-lg border p-4 text-sm">
         <DisclosureTrigger className="cursor-pointer font-medium">{t("financial-issue-details")}</DisclosureTrigger><DisclosureContent>
         <div className="mt-3 space-y-3">

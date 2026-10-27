@@ -11,8 +11,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 export type Node<T> = { path: string; row?: T; children: Node<T>[]; accounts: number };
 type Line = { kind: "node"; node: Node<StatementRow>; depth: number } | { kind: "more"; parent: string; depth: number; remaining: number };
-type Props = { label: string; rows: StatementRow[]; total: Money | null; currency: string; query: string; extra?: ReactNode };
+type Props = { onAccount?: (account: string) => void; label: string; rows: StatementRow[]; total: Money | null; currency: string; query: string; extra?: ReactNode };
 const PAGE = 50;
+const collapse = (node: Node<StatementRow>): Node<StatementRow> => node.children.length === 1 && !node.row ? collapse(node.children[0]) : node;
 // Small statements start fully open; large ones start closed so the page stays light.
 const OPEN_ALL_LIMIT = 40;
 
@@ -33,7 +34,7 @@ export function buildTree<T extends { account: string }>(rows: T[], counted: (ro
   return roots;
 }
 
-export function BalanceSheetSection({ label, rows, total, currency, query, extra }: Props) {
+export function BalanceSheetSection({ label, rows, total, currency, query, extra, onAccount }: Props) {
   const { t } = useTranslation();
   const tree = useMemo(() => buildTree(rows), [rows]);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
@@ -46,7 +47,7 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
     const walk = (nodes: Node<StatementRow>[], parent: string, depth: number) => {
       const shown = needle ? nodes.filter(hit) : nodes;
       const limit = limits[parent] ?? PAGE;
-      shown.slice(0, limit).forEach((node) => {
+      shown.slice(0, limit).map(collapse).forEach((node) => {
         out.push({ kind: "node", node, depth });
         if (node.children.length && (needle ? true : toggled[node.path] ?? defaultOpen)) walk(node.children, node.path, depth + 1);
       });
@@ -58,7 +59,7 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
   const numeric = `${uiTable.numericCell} font-mono`;
   const money = (value: Money | null) => `${amountOf(value)} ${currency}`;
   const indent = (depth: number) => ({ paddingLeft: `${depth + 0.75}rem` });
-  const parents = (nodes: Node<StatementRow>[]): string[] => nodes.flatMap((node) => node.children.length ? [node.path, ...parents(node.children)] : []);
+  const parents = (nodes: Node<StatementRow>[]): string[] => nodes.map(collapse).flatMap((node) => node.children.length ? [node.path, ...parents(node.children)] : []);
   const setAll = (open: boolean) => setToggled(Object.fromEntries(parents(tree).map((path) => [path, open])));
 
   return <div className="space-y-2">
@@ -76,7 +77,7 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
             <TableCell style={indent(line.depth)}>
               {node.children.length
                 ? <button type="button" className="flex items-center gap-1 font-medium" aria-expanded={open} onClick={() => setToggled((current) => ({ ...current, [node.path]: !open }))}>{open ? <ChevronDown aria-hidden className="size-4" /> : <ChevronRight aria-hidden className="size-4" />}{node.path}<span className={`${uiText.help} font-normal`}>· {t("financial-accounts-count", { count: node.accounts })}</span></button>
-                : node.path}
+                : node.row && onAccount ? <Button variant="link" className="h-auto p-0" onClick={() => onAccount(node.path)}>{node.path}</Button> : node.path}
             </TableCell>
             <TableCell className={numeric}>{node.row ? money(node.row.amount) : ""}</TableCell>
           </TableRow>;
