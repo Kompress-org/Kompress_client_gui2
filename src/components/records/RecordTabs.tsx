@@ -80,16 +80,15 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
             ? `${buffer.profile}/${buffer.table}${buffer.id ? ` #${buffer.id}` : ""} · ${tr("record-buffer-save-failed")}: ${buffer.saveError}`
             : `${buffer.profile}/${buffer.table}${buffer.id ? ` #${buffer.id}` : ""}`;
           return (
-            <div
+            <TabsTrigger
               key={buffer.key}
+              asChild
               data-status={status}
-              className="flex max-w-80 shrink-0 items-center gap-1"
+              value={buffer.key}
+              title={title}
+              className="min-w-0 max-w-80 shrink-0"
             >
-              <TabsTrigger
-                value={buffer.key}
-                title={title}
-                className="min-w-0"
-              >
+              <div className="flex items-center gap-1">
                 <span className="flex w-4 shrink-0 items-center justify-center">
                   {status === "saving" ? (
                     <LoaderCircle className="h-3 w-3 animate-spin" aria-label={tr("record-buffer-saving")} />
@@ -102,18 +101,22 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
                   )}
                 </span>
                 <span className="truncate font-medium">{bufferLabel(buffer)}</span>
-              </TabsTrigger>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                disabled={!recordTabCanClose(buffer)}
-                aria-label={tr("record-buffer-close", { record: bufferLabel(buffer) })}
-                onClick={() => closeBuffer(buffer)}
-              >
-                <X className="h-3 w-3" />
-              </Button>
-            </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  disabled={!recordTabCanClose(buffer)}
+                  aria-label={tr("record-buffer-close", { record: bufferLabel(buffer) })}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void closeBuffer(buffer);
+                  }}
+                >
+                  <X className="size-3" />
+                </Button>
+              </div>
+            </TabsTrigger>
           );
         })}
         </TabsList>
