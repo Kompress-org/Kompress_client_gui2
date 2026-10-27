@@ -1,3 +1,4 @@
+export { COMPANY_DIRECTORY_MODULE } from "./forms/companies";
 import { translate as uiMessage } from "../i18n";
 export type ModuleScope = { kind: "defaults" } | { kind: "profile"; profile_name: string };
 

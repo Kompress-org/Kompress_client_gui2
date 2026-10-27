@@ -10,9 +10,9 @@ export function moduleUnavailable(state: ReturnType<typeof useModuleConfiguratio
   return state.loading || !!state.error || (!!state.configuration && !state.configuration.effective_modules.includes(module));
 }
 
-export function ModuleNotice({ state, module }: { state: ReturnType<typeof useModuleConfiguration>; module: string }) {
+export function ModuleNotice({ state, module, unavailable = false }: { state: ReturnType<typeof useModuleConfiguration>; module: string; unavailable?: boolean }) {
   const setProfile = useWorkspace((workspace) => workspace.setSelectedProfile);
-  if (!moduleUnavailable(state, module)) return null;
+  if (!unavailable && !moduleUnavailable(state, module)) return null;
   return <Alert variant={state.error ? "destructive" : "default"}>
     <AlertDescription className="space-y-2 whitespace-pre-wrap">
       <p>{state.error || tr(state.loading ? "msg-loading" : "modules-not-enabled", { module: moduleLabel(module) })}</p>

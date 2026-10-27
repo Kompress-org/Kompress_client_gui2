@@ -1,3 +1,4 @@
+import { companyFieldDirectory } from "@/lib/forms/companies";
 import { CompanyInput } from "@/components/records/CompanyInput";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
 import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
@@ -6,7 +7,7 @@ import { usePricingCatalog } from "@/hooks/usePricingCatalog";
 import { useRecordPricing } from "@/hooks/useRecordPricing";
 import { PriceFieldTools, SavedPricingHistory } from "@/components/records/PriceFieldTools";
 import { priceColumn } from "@/lib/forms/pricingState";
-import { companyDirectory, manualCompanies, hasCompanyDraft } from "@/lib/forms/companies";
+import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft } from "@/lib/forms/companies";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -754,7 +755,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         linkDisplay: form.linkDisplayMap[idx] === undefined ? undefined : form.linkDisplayMap[idx].split(" · ").map((part, index) => formatFieldValue(part, def.linkDisplayTypes?.[index] ?? "text")).join(" · "),
         filterLocked: isFilterLockedField(form, idx),
         isComputedScript: computedSet.has(def.dataKey),
-        choices: allowedFieldValues(validation),
+        choices: allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : null),
       };
     });
   }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables]);
@@ -1638,9 +1639,8 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   function handleGoToDefinition(view: FieldView) {
     if (!form) return;
     const field = form.fields[view.index];
-    const directory = companyDirectory(field?.linkTargetTable);
-    if (field && directory !== undefined && (!form.values[view.index] || form.companyQueries?.[field.dataKey])) {
-      ws.openRecordBuffer(profile, manualCompanies(directory), true);
+    if (field && isCompanyTable(field.linkTargetTable) && (!form.values[view.index] || form.companyQueries?.[field.dataKey])) {
+      ws.openRecordBuffer(profile, COMPANY_DIRECTORY_TABLE, true);
       return;
     }
     if (field?.childReference && form.id) {
@@ -2360,11 +2360,11 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                             </div>
                           ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
                             <div className="flex min-w-0 items-center gap-1.5" data-record-field-editor>
-                              {companyDirectory(f.def.linkTargetTable) !== undefined ? <CompanyInput
+                              {isCompanyTable(f.def.linkTargetTable) ? <CompanyInput
                                 key={`${auth.serverId}:${auth.userId}:${buffer.key}:${form.id}:${f.def.dataKey}`}
                                 active={isActive}
+                                directory={companyFieldDirectory(form, f.def.dataKey)}
                                 profile={profile}
-                                directory={companyDirectory(f.def.linkTargetTable)!}
                                 query={form.companyQueries?.[f.def.dataKey]}
                                 selectedDisplay={f.linkDisplay ?? f.value}
                                 onQuery={(query) => {
@@ -2377,7 +2377,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                                   });
                                 }}
                                 onSelect={(id) => updateLinkField(f.index, id, [])}
-                                onCreate={() => ws.openRecordBuffer(profile, manualCompanies(companyDirectory(f.def.linkTargetTable)!), true)}
+                                onCreate={() => ws.openRecordBuffer(profile, COMPANY_DIRECTORY_TABLE, true)}
                               /> : <RecordLinkInput
                                 profile={profile}
                                 targetTable={f.def.linkTargetTable!}
@@ -2390,7 +2390,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                                 autoFocus
                               />
                               }
-                              {f.def.linkTargetTable && companyDirectory(f.def.linkTargetTable) === undefined && (
+                              {f.def.linkTargetTable && !isCompanyTable(f.def.linkTargetTable) && (
                                 <Button
                                   type="button"
                                   variant="outline"

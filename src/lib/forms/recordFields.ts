@@ -1,3 +1,4 @@
+import { parseCompanyDirectory } from "./companies";
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";
 import { isAccountingAccountPath } from "./accountSuggestions";
@@ -61,6 +62,13 @@ export function buildRecordFieldDefinitions(
     const linkedValue = projections.get(column.name);
     const isComputed = !!(column.read_only ?? column.readOnly ?? behavior?.read_only ?? behavior?.readOnly) || !!linkedValue || isComputedScript;
     definitions.push({
+      ...(logicalType === "company_source" && generatedFrom ? { companySource: {
+        linkColumn: generatedFrom,
+        options: (behavior?.company_source_options ?? []).flatMap((option: any) => {
+          const directory = parseCompanyDirectory(option.directory);
+          return directory === undefined ? [] : [{ value: option.value, directory }];
+        }),
+      } } : {}),
       originalDisplayName: column.name,
       displayName: isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
       dataKey: column.name,
@@ -113,5 +121,10 @@ export function buildRecordFieldDefinitions(
     }
   }
 
+  for (const companion of definitions.filter((field) => field.companySource)) {
+    definitions.splice(definitions.indexOf(companion), 1);
+    const parent = definitions.findIndex((field) => field.dataKey === companion.companySource!.linkColumn);
+    definitions.splice(parent < 0 ? definitions.length : parent + 1, 0, companion);
+  }
   return definitions;
 }

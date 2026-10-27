@@ -126,18 +126,20 @@ Run these only with your existing cached package, features, profile, and target.
 
 ## Companies
 
-Enable **Companies SK/CZ** for RPO/ARES and use `link(skcz_companies)`,
-or enable **Companies (GLEIF)** for international LEI lookup and use
-`link(companies)`. Each module has its own manual-company table and can
-be enabled independently. In the record form, type a name or registration number
-(or LEI for the international directory) to search that directory. Select with the mouse, Enter,
-Tab, or Right at the end of the input. Selection is verified by the server;
-changed details must be reviewed and selected again. Unaccepted search text
-is retained in drafts and must be selected or cleared before saving.
+Enable **Company directory** and use `link(company_directory)` for every company
+field. Choose the source in its generated Source choice row before searching.
+The server supplies the available options and labels. Enable **Companies SK/CZ**
+for RPO/ARES or **Companies (GLEIF)** for international LEI lookup; Manual is
+available through the directory module. Changing Source clears the selected
+company and its copied values.
 
-Use **Create manual company** to open the ordinary manual-company form, save
-it, then return and search for it. Linked values hydrate from the verified
-selection. Existing records retain their saved company details.
+Type a name or registration number (or LEI for the international source).
+Select with the mouse, Enter, Tab, or Right at the end of the input. The server
+verifies selections; changed details must be reviewed and selected again.
+Unaccepted search text is retained in drafts and must be selected or cleared
+before saving. **Create manual company** opens a new `company_directory`
+record. Save it, return, and choose Manual to find it. Registry snapshots and
+editable manual rows share that one table; existing links retain their saved details.
 
 The new regression file is `src/lib/forms/companies.test.ts`. Its direct Node
 run currently encounters the existing `@/i18n` alias in the form-state import

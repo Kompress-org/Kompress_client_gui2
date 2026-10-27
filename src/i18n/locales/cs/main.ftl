@@ -4039,9 +4039,10 @@ reports-defined-period = Období definované přehledem
 perm-sign-in-requirements = Požadavky na přihlášení
 nav-security = Zabezpečení
 
+modules-company-directory = Adresář firem
+companies-choose-source-first = Nejprve vyberte zdroj
 modules-companies = Firmy (GLEIF)
 companies-search = Hledat podle názvu společnosti nebo IČO
-companies-registry = Registr
 companies-manual = Ručně
 companies-create-manual = Vytvořit ruční společnost
 companies-verifying = Ověřování společnosti…

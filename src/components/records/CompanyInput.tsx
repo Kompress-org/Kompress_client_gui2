@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope } from "@/lib/modules";
-import { companyIdentity, companyLabel, companyModule, CompanyDirectory, CompanySource, type CompanySuggestion } from "@/lib/forms/companies";
+import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanyDirectory, CompanySource, type CompanySuggestion } from "@/lib/forms/companies";
 import { translate as tr, translateError } from "@/i18n";
 
-export function CompanyInput({ profile, directory, active, query, selectedDisplay, onQuery, onSelect, onCreate }: {
+export function CompanyInput({ profile, active, directory, query, selectedDisplay, onQuery, onSelect, onCreate }: {
   profile: string;
-  directory: CompanyDirectory;
   active: boolean;
+  directory: CompanyDirectory | undefined;
   query: string | undefined;
   selectedDisplay: string;
   onQuery: (query: string) => void;
@@ -20,8 +20,10 @@ export function CompanyInput({ profile, directory, active, query, selectedDispla
   onCreate: () => void;
 }) {
   const modules = useModuleConfiguration(moduleScope(profile));
-  const module = companyModule(directory);
-  const blocked = !active || moduleUnavailable(modules, module);
+  const module = COMPANY_DIRECTORY_MODULE;
+  const blocked = !active || !directory || moduleUnavailable(modules, module);
+  const sourceLabel = (source: CompanyDirectory) => tr(source === CompanyDirectory.SkCz ? "modules-companies-sk-cz" : source === CompanyDirectory.International ? "modules-companies" : "companies-manual");
+  const placeholder = tr(directory === CompanyDirectory.International ? "companies-search-international" : "companies-search");
   const [suggestions, setSuggestions] = useState<CompanySuggestion[]>([]);
   const [highlighted, setHighlighted] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -40,7 +42,7 @@ export function CompanyInput({ profile, directory, active, query, selectedDispla
     setVerifying(false);
     setBusy(false);
     setMessage("");
-    if (blocked || !query?.trim()) return;
+    if (blocked || !directory || !query?.trim()) return;
     setBusy(true);
     const timer = window.setTimeout(async () => {
       try {
@@ -60,7 +62,7 @@ export function CompanyInput({ profile, directory, active, query, selectedDispla
   useEffect(() => () => { sequence.current += 1; }, []);
 
   async function choose(company: CompanySuggestion) {
-    if (verifying || blocked) return;
+    if (verifying || blocked || !directory) return;
     const request = ++sequence.current;
     setVerifying(true);
     setBusy(false);
@@ -88,12 +90,13 @@ export function CompanyInput({ profile, directory, active, query, selectedDispla
 
   return <div className="min-w-0 flex-1 space-y-2">
     <ModuleNotice state={modules} module={module} />
+    {!directory && <p role="status">{tr("companies-choose-source-first")}</p>}
     <Input
       autoFocus
       value={query ?? selectedDisplay}
       disabled={blocked}
-      placeholder={tr(directory === CompanyDirectory.SkCz ? "companies-search" : "companies-search-international")}
-      aria-label={tr(directory === CompanyDirectory.SkCz ? "companies-search" : "companies-search-international")}
+      placeholder={placeholder}
+      aria-label={placeholder}
       role="combobox"
       aria-autocomplete="list"
       aria-expanded={open && suggestions.length > 0}
@@ -119,7 +122,7 @@ export function CompanyInput({ profile, directory, active, query, selectedDispla
         }
       }}
     />
-    {open && suggestions.length > 0 && <div id={listId} role="listbox" aria-label={tr(directory === CompanyDirectory.SkCz ? "modules-companies-sk-cz" : "modules-companies")} className="max-h-64 overflow-auto rounded-md border">
+    {open && suggestions.length > 0 && <div id={listId} role="listbox" aria-label={directory ? sourceLabel(directory) : tr("modules-company-directory")} className="max-h-64 overflow-auto rounded-md border">
       {suggestions.map((company, index) => <button
         key={companyIdentity(company)}
         id={`${listId}-${index}`}
@@ -137,9 +140,9 @@ export function CompanyInput({ profile, directory, active, query, selectedDispla
       </button>)}
     </div>}
     <div role="status" className="text-xs text-muted-foreground">{busy ? tr("msg-searching") : message || (query && !suggestions.length ? tr("msg-no-results-2") : "")}</div>
-    <Button type="button" variant="outline" size="sm" disabled={blocked || verifying} onClick={onCreate}>{tr("companies-create-manual")}</Button>
+    <Button type="button" variant="outline" size="sm" disabled={!active || verifying || moduleUnavailable(modules, module)} onClick={onCreate}>{tr("companies-create-manual")}</Button>
     <p className="text-xs text-muted-foreground">{directory === CompanyDirectory.SkCz
       ? <>{uiMessage("ui-message-830ed8e29e6b")} <a className="underline" href="https://rpo.minv.sk/" target="_blank" rel="noreferrer">rpo.minv.sk</a>  {uiMessage("ui-message-8f63d35f56fa")} <a className="underline" href="https://ares.gov.cz/" target="_blank" rel="noreferrer">ares.gov.cz</a></>
-      : <>GLEIF · <a className="underline" href="https://www.gleif.org/" target="_blank" rel="noreferrer">gleif.org</a> · CC0 · {tr("companies-lei-coverage")}</>}</p>
+      : directory === CompanyDirectory.Manual ? tr("companies-manual") : directory === CompanyDirectory.International ? <>GLEIF · <a className="underline" href="https://www.gleif.org/" target="_blank" rel="noreferrer">gleif.org</a> · CC0 · {tr("companies-lei-coverage")}</> : null}</p>
   </div>;
 }

@@ -228,6 +228,9 @@ pub async fn search_companies(
     };
     let lookup = async {
         let direct = async {
+            if directory == CompanyDirectory::Manual {
+                return Ok(common::proto::komp_ac::companies::SearchCompaniesResponse::default());
+            }
             RegistryClient::new(Duration::from_millis(1500))?
                 .search(directory, &query)
                 .await

@@ -4021,9 +4021,10 @@ reports-defined-period = Report-defined period
 perm-sign-in-requirements = Sign-in requirements
 nav-security = Security
 
+modules-company-directory = Company directory
+companies-choose-source-first = Choose the source first
 modules-companies = Companies (GLEIF)
 companies-search = Search by company name or registration number
-companies-registry = Registry
 companies-manual = Manual
 companies-create-manual = Create manual company
 companies-verifying = Verifying company…

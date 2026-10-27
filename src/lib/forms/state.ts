@@ -26,6 +26,7 @@ export type FieldDefinition = {
   displayName: string;
   dataKey: string;
   dataType: string;
+  companySource?: { linkColumn: string; options: { value: string; directory: import("./companies").CompanyDirectory }[] };
   catalogReference?: "table" | "column";
   isLink: boolean;
   isAccountPath?: boolean;
@@ -135,6 +136,22 @@ export function setFieldValue(state: FormStateShape, index: number, value: strin
   }
   if (state.values[index] === value) return;
   state.values[index] = value;
+  const companyLink = state.fields[index]?.companySource?.linkColumn;
+  if (markUnsaved && companyLink) {
+    const linkIndex = state.fields.findIndex((field) => field.dataKey === companyLink);
+    if (linkIndex >= 0) {
+      state.values[linkIndex] = "";
+      delete state.linkDisplayMap[linkIndex];
+      state.fields.forEach((field, fieldIndex) => {
+        if (field.linkedValue?.linkColumn === companyLink || field.dataKey.startsWith(`__link_display_${companyLink}_`)) state.values[fieldIndex] = "";
+      });
+    }
+    state.companyQueries = { ...state.companyQueries };
+    delete state.companyQueries[companyLink];
+    state.resolvedLinks = { ...state.resolvedLinks };
+    delete state.resolvedLinks[companyLink];
+  }
+
   if (state.fields[index]?.isLink) {
     const linkKey = state.fields[index].dataKey;
     state.fields.forEach((field, fieldIndex) => {

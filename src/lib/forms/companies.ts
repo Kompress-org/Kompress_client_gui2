@@ -1,15 +1,9 @@
-export const CompanyDirectory = { SkCz: 1, International: 2 } as const;
+export const COMPANY_DIRECTORY_MODULE = "company_directory";
+export const COMPANY_DIRECTORY_TABLE = "company_directory";
+export const CompanyDirectory = { SkCz: 1, International: 2, Manual: 3 } as const;
 export type CompanyDirectory = typeof CompanyDirectory[keyof typeof CompanyDirectory];
-export function companyDirectory(table: string | undefined): CompanyDirectory | undefined {
-  if (table === "skcz_companies") return CompanyDirectory.SkCz;
-  if (table === "companies") return CompanyDirectory.International;
-  return undefined;
-}
-export function companyModule(directory: CompanyDirectory): string {
-  return directory === CompanyDirectory.SkCz ? "companies_sk_cz" : "companies";
-}
-export function manualCompanies(directory: CompanyDirectory): string {
-  return directory === CompanyDirectory.SkCz ? "skcz_manual_firms" : "manual_firms";
+export function isCompanyTable(table: string | undefined): boolean {
+  return table === COMPANY_DIRECTORY_TABLE;
 }
 export const CompanySource = { SlovakRpo: 1, Manual: 2, CzechAres: 3, Gleif: 4 } as const;
 export type CompanySource = typeof CompanySource[keyof typeof CompanySource];
@@ -42,4 +36,19 @@ export function companyLabel(details: CompanyDetails): string {
 }
 export function hasCompanyDraft(queries: Record<string, string> | undefined): boolean {
   return Object.values(queries ?? {}).some((query) => query.length > 0);
+}
+
+export function parseCompanyDirectory(value: unknown): CompanyDirectory | undefined {
+  switch (value) {
+    case CompanyDirectory.SkCz: return CompanyDirectory.SkCz;
+    case CompanyDirectory.International: return CompanyDirectory.International;
+    case CompanyDirectory.Manual: return CompanyDirectory.Manual;
+    default: return undefined;
+  }
+}
+
+export function companyFieldDirectory(form: { fields: { dataKey: string; companySource?: { linkColumn: string; options: { value: string; directory: CompanyDirectory }[] } }[]; values: string[] }, linkColumn: string): CompanyDirectory | undefined {
+  const index = form.fields.findIndex((field) => field.companySource?.linkColumn === linkColumn);
+  if (index < 0 || !form.values[index]) return undefined;
+  return form.fields[index].companySource?.options.find((option) => option.value === form.values[index])?.directory;
 }

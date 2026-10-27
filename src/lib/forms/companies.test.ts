@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { companyIdentity, companyDirectory, companyModule, manualCompanies, CompanyDirectory, CompanySource, hasCompanyDraft } from "./companies.ts";
+import { companyIdentity, isCompanyTable, COMPANY_DIRECTORY_TABLE, COMPANY_DIRECTORY_MODULE, CompanySource, CompanyDirectory, companyFieldDirectory, parseCompanyDirectory, hasCompanyDraft } from "./companies.ts";
+import { buildRecordFieldDefinitions } from "./recordFields.ts";
 import { DRAFT_SNAPSHOT_VERSION, readDraftSnapshot, writeDraftSnapshot, type DraftSnapshot } from "./draftSnapshot.ts";
-import { createEmptyFormState, pendingLinkHydrations, recomputeUnsavedChanges, resetToEmpty } from "./state.ts";
+import { createEmptyFormState, pendingLinkHydrations, setFieldValue, recomputeUnsavedChanges, resetToEmpty } from "./state.ts";
 
 test("an unfinished IČO lookup is dirty without being a stored reference", () => {
   const form = createEmptyFormState("profile", "orders", [{
     originalDisplayName: "Company", displayName: "Company", dataKey: "company",
-    dataType: "link(companies)", isLink: true, isComputed: false, linkTargetTable: "companies",
+    dataType: `link(${COMPANY_DIRECTORY_TABLE})`, isLink: true, isComputed: false, linkTargetTable: COMPANY_DIRECTORY_TABLE,
   }]);
   form.companyQueries = { company: "00123456" };
   recomputeUnsavedChanges(form);
@@ -21,7 +22,7 @@ test("an unfinished IČO lookup is dirty without being a stored reference", () =
 });
 
 test("company identities preserve source and IDs larger than JavaScript safe integers", () => {
-  const details = { name: "Company", registration_number: "00123456", country_code: "SK", address: "" };
+  const details = { name: "Company", registration_number: "00123456", country_code: "SK", address: "", street: "", postal_code: "", city: "", vat_id: "", legal_form: "", status: 0 as const, established_on: "", terminated_on: "", headquarters_address: "", registration_authority: "" };
   const registry = { key: { source: CompanySource.SlovakRpo, id: "9007199254740993" }, details };
   const manual = { ...registry, key: { ...registry.key, source: CompanySource.Manual } };
   assert.notEqual(companyIdentity(registry), companyIdentity(manual));
@@ -45,15 +46,60 @@ test("draft recovery preserves an unaccepted lookup separately from the link val
 });
 
 
-test("company fields activate only their own directory and manual table", () => {
-  assert.equal(companyDirectory("skcz_companies"), CompanyDirectory.SkCz);
-  assert.equal(companyDirectory("companies"), CompanyDirectory.International);
-  assert.equal(companyDirectory("orders"), undefined);
-  assert.equal(companyModule(CompanyDirectory.SkCz), "companies_sk_cz");
-  assert.equal(companyModule(CompanyDirectory.International), "companies");
-  assert.equal(manualCompanies(CompanyDirectory.SkCz), "skcz_manual_firms");
-  assert.equal(manualCompanies(CompanyDirectory.International), "manual_firms");
-  const details = { name: "Company", registration_number: "00123456", country_code: "CZ", address: "" };
+test("company fields use the unified directory", () => {
+  assert.equal(isCompanyTable(COMPANY_DIRECTORY_TABLE), true);
+  assert.equal(COMPANY_DIRECTORY_MODULE, "company_directory");
+  assert.equal(isCompanyTable("companies"), false);
+  assert.equal(isCompanyTable("skcz_companies"), false);
+  assert.equal(isCompanyTable("orders"), false);
+  assert.equal(isCompanyTable(undefined), false);
+  const details = { name: "Company", registration_number: "00123456", country_code: "CZ", address: "", street: "", postal_code: "", city: "", vat_id: "", legal_form: "", status: 0 as const, established_on: "", terminated_on: "", headquarters_address: "", registration_authority: "" };
   assert.notEqual(companyIdentity({ key: { source: CompanySource.CzechAres, id: "00123456" }, details }),
     companyIdentity({ key: { source: CompanySource.Gleif, id: "54930084UKLVMY22DS16" }, details }));
+});
+
+test("source companions map public aliases and clear only their own company and projections", () => {
+  const form = createEmptyFormState("profile", "orders", [
+    { originalDisplayName: "Company", displayName: "Company", dataKey: "company", dataType: "BIGINT", isLink: true, isComputed: false, linkTargetTable: COMPANY_DIRECTORY_TABLE },
+    { originalDisplayName: "Origin", displayName: "Origin", dataKey: "origin", dataType: "TEXT", isLink: false, isComputed: false,
+      companySource: { linkColumn: "company", options: [{ value: "Local registry", directory: CompanyDirectory.SkCz }, { value: "Own records", directory: CompanyDirectory.Manual }] } },
+    { originalDisplayName: "Name", displayName: "Name", dataKey: "name", dataType: "TEXT", isLink: false, isComputed: true, linkedValue: { linkColumn: "company", sourceColumn: "name" } },
+    { originalDisplayName: "Other", displayName: "Other", dataKey: "other", dataType: "TEXT", isLink: false, isComputed: false },
+  ]);
+  assert.equal(companyFieldDirectory(form, "company"), undefined);
+  setFieldValue(form, 1, "Local registry", true);
+  assert.equal(companyFieldDirectory(form, "company"), CompanyDirectory.SkCz);
+  form.values[0] = "42";
+  form.values[2] = "Saved name";
+  form.values[3] = "Keep";
+  form.linkDisplayMap[0] = "Saved name";
+  form.companyQueries = { company: "Unaccepted query" };
+  setFieldValue(form, 1, "Own records", true);
+  assert.equal(companyFieldDirectory(form, "company"), CompanyDirectory.Manual);
+  assert.deepEqual(form.values, ["", "Own records", "", "Keep"]);
+  assert.equal(form.linkDisplayMap[0], undefined);
+  assert.equal(hasCompanyDraft(form.companyQueries), false);
+  setFieldValue(form, 1, "unknown", true);
+  assert.equal(companyFieldDirectory(form, "company"), undefined);
+  assert.equal(parseCompanyDirectory(0), undefined);
+  assert.equal(parseCompanyDirectory(99), undefined);
+  assert.equal(parseCompanyDirectory("1"), undefined);
+});
+
+test("generated source rows use server relationships and public option mappings", () => {
+  const fields = buildRecordFieldDefinitions([
+    { name: "Origin", data_type: "TEXT" },
+    { name: "Other", data_type: "TEXT" },
+    { name: "Buyer", data_type: "BIGINT" },
+  ], { tables: [{ name: "orders", columns: [
+    { name: "Origin", field_type: "company_source" },
+    { name: "Other", field_type: "text" },
+    { name: "Buyer", field_type: "link(company_directory)" },
+  ], column_behaviors: { Origin: { generated_from: "Buyer", company_source_options: [
+    { value: "Renamed source", directory: CompanyDirectory.International },
+    { value: "Invalid", directory: 99 },
+  ] } } }] }, "orders");
+  assert.deepEqual(fields.map((field) => field.dataKey), ["Other", "Buyer", "Origin"]);
+  assert.deepEqual(fields[2].companySource, { linkColumn: "Buyer", options: [{ value: "Renamed source", directory: CompanyDirectory.International }] });
+  assert.equal(fields[2].isComputed, false);
 });
