@@ -38,12 +38,13 @@ type Props = {
   onPeriods: () => void;
   onJournals: () => void;
   onAccount: (account: string) => void;
+  onAccountRecords?: (account: string) => void;
   onTrial: () => void;
   onSettings: () => void;
 };
 const issueLabels = { [ReportIssue.UnexpectedSide]: "financial-issue-side", [ReportIssue.Opening]: "financial-issue-opening", [ReportIssue.Movement]: "financial-issue-movement", [ReportIssue.Closing]: "financial-issue-closing", [ReportIssue.OpenPeriod]: "financial-issue-open" } as const;
 
-export function FinancialReports({ profile, period, journals, modules, onCatalogue, onPeriods, onJournals, onTrial, onSettings, onAccount }: Props) {
+export function FinancialReports({ profile, period, journals, modules, onCatalogue, onPeriods, onJournals, onTrial, onSettings, onAccount, onAccountRecords }: Props) {
   const { t } = useTranslation();
   useSyncExternalStore(subscribeDateOrder, getDateOrder, getDateOrder);
   const [screen, setScreen] = useState<Screen>("current");
@@ -263,7 +264,7 @@ export function FinancialReports({ profile, period, journals, modules, onCatalog
       <div className="min-w-0">
       <FinancialReportTables report={report} view={reportView} onViewChange={setReportView} query={query} onQueryChange={setQuery} onAccount={setBookAccount} />
       </div>
-      {bookAccount && <AccountBookPanel key={bookAccount} profile={profile} account={bookAccount} currency={report.source.currency} journals={bookJournals} summary={report.trial_balance.rows.find((row) => row.account === bookAccount)} onClose={() => setBookAccount("")} onOpenJournal={() => onAccount(bookAccount)} />}
+      {bookAccount && <AccountBookPanel key={bookAccount} profile={profile} account={bookAccount} currency={report.source.currency} journals={bookJournals} summary={report.trial_balance.rows.find((row) => row.account === bookAccount)} onClose={() => setBookAccount("")} onOpenJournal={() => onAccount(bookAccount)} onOpenRecords={onAccountRecords && (() => onAccountRecords(bookAccount))} />}
       </div>
       <Disclosure className="rounded-lg border p-4 text-sm">
         <DisclosureTrigger className="cursor-pointer font-medium">{t("financial-issue-details")}</DisclosureTrigger><DisclosureContent>

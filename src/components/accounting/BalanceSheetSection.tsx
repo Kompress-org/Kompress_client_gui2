@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 export type Node<T> = { path: string; row?: T; children: Node<T>[]; accounts: number };
 type Line = { kind: "node"; node: Node<StatementRow>; depth: number } | { kind: "more"; parent: string; depth: number; remaining: number };
-type Props = { onAccount?: (account: string) => void; label: string; rows: StatementRow[]; total: Money | null; currency: string; query: string; extra?: ReactNode };
+type Props = { groupTotal?: (path: string) => string | undefined; onAccount?: (account: string) => void; label: string; rows: StatementRow[]; total: Money | null; currency: string; query: string; extra?: ReactNode };
 const PAGE = 50;
 const collapse = (node: Node<StatementRow>): Node<StatementRow> => node.children.length === 1 && !node.row ? collapse(node.children[0]) : node;
 // Small statements start fully open; large ones start closed so the page stays light.
@@ -34,7 +34,7 @@ export function buildTree<T extends { account: string }>(rows: T[], counted: (ro
   return roots;
 }
 
-export function BalanceSheetSection({ label, rows, total, currency, query, extra, onAccount }: Props) {
+export function BalanceSheetSection({ label, rows, total, currency, query, extra, onAccount, groupTotal }: Props) {
   const { t } = useTranslation();
   const tree = useMemo(() => buildTree(rows), [rows]);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
@@ -79,7 +79,7 @@ export function BalanceSheetSection({ label, rows, total, currency, query, extra
                 ? <button type="button" className="flex items-center gap-1 font-medium" aria-expanded={open} onClick={() => setToggled((current) => ({ ...current, [node.path]: !open }))}>{open ? <ChevronDown aria-hidden className="size-4" /> : <ChevronRight aria-hidden className="size-4" />}{node.path}<span className={`${uiText.help} font-normal`}>· {t("financial-accounts-count", { count: node.accounts })}</span></button>
                 : node.row && onAccount ? <Button variant="link" className="h-auto p-0" onClick={() => onAccount(node.path)}>{node.path}</Button> : node.path}
             </TableCell>
-            <TableCell className={numeric}>{node.row ? money(node.row.amount) : ""}</TableCell>
+            <TableCell className={numeric}>{node.row ? money(node.row.amount) : groupTotal?.(node.path) ?? ""}</TableCell>
           </TableRow>;
         })}
         {extra}

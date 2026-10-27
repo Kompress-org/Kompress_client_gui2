@@ -22,11 +22,12 @@ type Props = {
   currency: string;
   onClose: () => void;
   onOpenJournal: () => void;
+  onOpenRecords?: () => void;
 };
 type BookLine = { key: string; account: string; side: "debit" | "credit"; amount: string; date: string; document: string; description: string; original: string };
 const pairs = [["accounting-opening", "opening"], ["financial-period-movements", "period"], ["accounting-closing", "closing"]] as const;
 
-export function AccountBookPanel({ profile, account, journals, summary, currency, onClose, onOpenJournal }: Props) {
+export function AccountBookPanel({ profile, account, journals, summary, currency, onClose, onOpenJournal, onOpenRecords }: Props) {
   const { t } = useTranslation();
   const [lines, setLines] = useState<BookLine[] | null>(null);
   const [error, setError] = useState("");
@@ -78,6 +79,9 @@ export function AccountBookPanel({ profile, account, journals, summary, currency
             </TableBody>
           </Table>}
     </div>
-    <Button variant="outline" size="sm" className="self-start" onClick={onOpenJournal}>{t("accounting-open-in-journal")}</Button>
+    <div className="flex flex-wrap gap-2">
+      {onOpenRecords && <Button variant="outline" size="sm" onClick={onOpenRecords}>{t("accounting-open-catalog-records")}</Button>}
+      <Button variant="outline" size="sm" onClick={onOpenJournal}>{t("accounting-open-in-journal")}</Button>
+    </div>
   </aside>;
 }
