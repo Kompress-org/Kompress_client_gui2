@@ -72,6 +72,9 @@ export type JournalSummary = {
   accounting_period_id: string;
   period_start: string;
   period_end: string;
+  /** Empty for a journal without active lines. */
+  first_posting_date: string;
+  last_posting_date: string;
 };
 
 export type JournalPageStatus = "all" | "open" | "closed" | "unbalanced";

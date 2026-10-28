@@ -97,9 +97,9 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
           </div>
         </div>
         {!isBalanced(detail.balance) && <ErrorAlert>{t("accounting-journal-difference", { amount: detail.balance, currency: detail.currency })}</ErrorAlert>}
-        <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
+        <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>{t("accounting-date")}</TableHead><TableHead>{t("accounting-account")}</TableHead><TableHead>{t("accounting-side")}</TableHead><TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-source-record")}</TableHead></TableRow></TableHeader><TableBody>
           {detail.lines.map((line) => <TableRow key={line.id} className={account && accountContains(account, line.account) ? "bg-muted" : undefined}>
-            <TableCell>{line.account}</TableCell><TableCell>{journalSideLabel(line.side)}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>
+            <TableCell className="whitespace-nowrap">{formatTemporal(line.postingDate)}</TableCell><TableCell>{line.account}</TableCell><TableCell>{journalSideLabel(line.side)}</TableCell><TableCell className={uiTable.numericCell}>{line.amount} {detail.currency}</TableCell>
             <TableCell>{line.sourceTableName && /^[1-9]\d*$/.test(line.sourceRecordId)
               ? <Button variant="link" className="h-auto px-0" disabled={!permitsTable(auth.permissions, profile, line.sourceTableName, "read")} onClick={() => onOpenRecords(detail.id, readableSources, { table: line.sourceTableName, id: line.sourceRecordId })}>{t("accounting-open-source", { table: line.sourceTableName, id: line.sourceRecordId })}</Button>
               : <span className={uiText.help}>{t("accounting-generated-entry")}</span>}</TableCell>
@@ -127,11 +127,11 @@ export function AccountingJournal({ profile, period, account, closing, initialJo
         : <>
           <div className={selected ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_32rem]" : undefined}>
           <div className="min-w-0 rounded-lg border [&_[data-slot=table-container]]:max-h-[65vh] [&_[data-slot=table-container]]:overflow-y-auto"><Table><TableHeader className="sticky top-0 z-10 bg-background"><TableRow>
-            <TableHead>{t("accounting-periods")}</TableHead><TableHead>{t("accounting-document")}</TableHead><TableHead>{t("accounting-description-column")}</TableHead>
+            <TableHead>{t("accounting-date")}</TableHead><TableHead>{t("accounting-document")}</TableHead><TableHead>{t("accounting-description-column")}</TableHead>
             <TableHead className="text-right">{t("accounting-amount")}</TableHead><TableHead>{t("accounting-status")}</TableHead>
           </TableRow></TableHeader><TableBody>
             {items.map((journal) => { const balanced = isBalanced(amountOf(journal.balance)); return <TableRow key={journal.journal_id} className={selected === journal.journal_id ? "bg-muted" : undefined}>
-              <TableCell className="whitespace-nowrap">{formatTemporal(journal.period_start)} – {formatTemporal(journal.period_end)}</TableCell>
+              <TableCell className="whitespace-nowrap">{journal.first_posting_date ? <>{formatTemporal(journal.first_posting_date)}{journal.last_posting_date !== journal.first_posting_date && <> – {formatTemporal(journal.last_posting_date)}</>}</> : "—"}</TableCell>
               <TableCell><Button variant="link" className="h-auto px-0" aria-pressed={selected === journal.journal_id} onClick={() => setSelected(selected === journal.journal_id ? "" : journal.journal_id)}>{journal.journal_name}</Button></TableCell>
               <TableCell>{translateAccountingDescription(journal.description)}</TableCell>
               <TableCell className={uiTable.numericCell}>{balanced ? <>{amountOf(journal.total_debit)} {journal.currency}</> : <>{t("accounting-debit")} {amountOf(journal.total_debit)}<br />{t("accounting-credit")} {amountOf(journal.total_credit)} {journal.currency}</>}</TableCell>

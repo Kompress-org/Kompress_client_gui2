@@ -42,7 +42,7 @@ export function AccountBookPanel({ profile, account, journals, summary, currency
       for (let start = 0; start < journals.length && !cancelled; start += 6) {
         const batch = await Promise.all(journals.slice(start, start + 6).map(async (journal) => normalizeJournalResponse(await api.getJournal(profile, journal.journal_id))));
         batch.forEach((detail) => detail.lines.filter((line) => accountContains(account, line.account)).forEach((line) => found.push({
-          key: `${detail.id}:${line.id}`, account: line.account, side: line.side, amount: line.amount, date: detail.periodStart,
+          key: `${detail.id}:${line.id}`, account: line.account, side: line.side, amount: line.amount, date: line.postingDate,
           document: detail.name, description: line.description, original: line.originalCurrency ? `${line.originalAmount} ${line.originalCurrency}` : "",
         })));
       }
