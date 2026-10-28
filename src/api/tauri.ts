@@ -427,6 +427,7 @@ export const api = {
   toggleGrant: (object: string, action: string) => invoke<any>("toggle_grant", { object, action }),
   toggleGrantForRole: (role: string, object: string, action: string) => invoke<any>("toggle_grant_for_role", { role, object, action }),
   applyGrantShortcut: (role: string, shortcut: string) => invoke<any>("apply_grant_shortcut", { role, shortcut }),
+  applyGrantChanges: (role: string, changes: { object: string; level: string; export: boolean; import: boolean }[]) => invoke<any>("apply_grant_changes", { role, changes }),
 
   getTableDefinition: (profileName: string, tableName: string) => invoke<any>("get_table_definition", { profileName, tableName }),
   parseInvoiceTemplateContract: (typstSource: string) => invoke<string[]>("parse_invoice_template_contract", { typstSource }),

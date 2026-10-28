@@ -108,6 +108,7 @@ fn build_groups(
     ];
     let mut titles: Vec<(String, bool)> = vec![];
     let mut rows_per_group: Vec<Vec<serde_json::Value>> = vec![];
+    let mut counts: Vec<[u32; 4]> = vec![];
     for obj in objects {
         let global = obj.profile.is_empty();
         let title = obj.profile.clone();
@@ -116,19 +117,222 @@ fn build_groups(
             None => {
                 titles.push((title.clone(), global));
                 rows_per_group.push(vec![]);
+                counts.push([0; 4]);
                 titles.len() - 1
             }
         };
         let cells: Vec<serde_json::Value> = ACTIONS.iter().map(|action| {
       let held = direct.iter().any(|p| p.object == obj.object && p.action == *action);
-      let inherited = !held && effective.iter().any(|p| p.action == *action && {
-        match p.object.strip_suffix('*') { Some(prefix) => obj.object.starts_with(prefix), None => p.object == obj.object }
-      });
+      let inherited = !held && effective.iter().any(|p| p.action == *action && covers(&p.object, &obj.object));
       serde_json::json!({"action": action, "allowed": obj.allowed_actions.iter().any(|a| a==action), "direct": held, "inherited": inherited })
     }).collect();
-        rows_per_group[idx].push(serde_json::json!({"object": obj.object, "label": obj.table, "wildcard": obj.table.is_empty(), "cells": cells}));
+        let allowed = |action: &str| obj.allowed_actions.iter().any(|a| a == action);
+        let held_directly = |action: &str| {
+            direct
+                .iter()
+                .any(|p| p.object == obj.object && p.action == action)
+        };
+        let covered = |action: &str| {
+            held_directly(action)
+                || effective
+                    .iter()
+                    .any(|p| p.action == action && covers(&p.object, &obj.object))
+        };
+        let inherited_only = |action: &str| covered(action) && !held_directly(action);
+        let level = AccessLevel::from_held(covered);
+        let floor = AccessLevel::from_held(inherited_only);
+        let floor_from_default = AccessLevel::LADDER.iter().any(|action| {
+            inherited_only(action)
+                && direct
+                    .iter()
+                    .any(|p| p.action == *action && p.object != obj.object && covers(&p.object, &obj.object))
+        });
+        let max_level = AccessLevel::ALL
+            .into_iter()
+            .rev()
+            .find(|level| level.actions().iter().all(|action| allowed(action)))
+            .unwrap_or(AccessLevel::None);
+        let custom = AccessLevel::LADDER
+            .iter()
+            .any(|action| covered(action) != level.actions().contains(action));
+        let floor_source = match (floor, floor_from_default) {
+            (AccessLevel::None, _) => None,
+            (_, true) => Some("default"),
+            (_, false) => Some("parent"),
+        };
+        if !obj.table.is_empty() && max_level > AccessLevel::None {
+            counts[idx][level as usize] += 1;
+        }
+        rows_per_group[idx].push(serde_json::json!({
+            "object": obj.object,
+            "label": obj.table,
+            "wildcard": obj.table.is_empty(),
+            "cells": cells,
+            "level": level,
+            "floor": floor,
+            "floor_source": floor_source,
+            "max_level": max_level,
+            "custom": custom,
+        }));
     }
-    titles.into_iter().zip(rows_per_group).map(|((title,global),rows)| serde_json::json!({"title": title, "global": global, "rows": rows})).collect()
+    titles
+        .into_iter()
+        .zip(rows_per_group)
+        .zip(counts)
+        .map(|(((title, global), rows), counts)| {
+            serde_json::json!({
+                "title": title,
+                "global": global,
+                "rows": rows,
+                "counts": {"none": counts[0], "view": counts[1], "edit": counts[2], "full": counts[3]},
+            })
+        })
+        .collect()
+}
+
+/// How far up the read/insert/update/delete ladder a role goes on one object.
+/// Export, import and deny_read sit outside the ladder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum AccessLevel {
+    None,
+    View,
+    Edit,
+    Full,
+}
+
+impl AccessLevel {
+    const ALL: [AccessLevel; 4] = [Self::None, Self::View, Self::Edit, Self::Full];
+    const LADDER: [&'static str; 4] = ["read", "insert", "update", "delete"];
+
+    fn actions(self) -> &'static [&'static str] {
+        match self {
+            Self::None => &[],
+            Self::View => &["read"],
+            Self::Edit => &["read", "insert", "update"],
+            Self::Full => &["read", "insert", "update", "delete"],
+        }
+    }
+
+    /// The highest level whose actions are all held.
+    fn from_held(held: impl Fn(&str) -> bool) -> Self {
+        Self::ALL
+            .into_iter()
+            .rev()
+            .find(|level| level.actions().iter().all(|action| held(action)))
+            .unwrap_or(Self::None)
+    }
+}
+
+/// Whether a granted object (possibly a `prefix*` wildcard) covers `object`.
+fn covers(granted: &str, object: &str) -> bool {
+    match granted.strip_suffix('*') {
+        Some(prefix) => object.starts_with(prefix),
+        None => granted == object,
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct GrantChange {
+    object: String,
+    level: AccessLevel,
+    export: bool,
+    import: bool,
+}
+
+type GrantPairs = Vec<(String, String)>;
+
+/// Turns the wanted state of each object into the grants to add and the direct grants to revoke.
+fn plan_grant_changes(
+    objects: &[common::proto::komp_ac::auth::GrantableObject],
+    direct: &[common::proto::komp_ac::auth::Permission],
+    effective: &[common::proto::komp_ac::auth::Permission],
+    changes: &[GrantChange],
+) -> Result<(GrantPairs, GrantPairs), String> {
+    let mut revokes = vec![];
+    let mut grants = vec![];
+    for change in changes {
+        let obj = objects
+            .iter()
+            .find(|o| o.object == change.object)
+            .ok_or_else(|| format!("'{}' cannot be granted to this role", change.object))?;
+        let mut wanted: Vec<&str> = change.level.actions().to_vec();
+        if change.export {
+            wanted.push("export");
+        }
+        if change.import {
+            wanted.push("import");
+        }
+        for action in ["read", "insert", "update", "delete", "export", "import"] {
+            let want = wanted.contains(&action);
+            let held = direct
+                .iter()
+                .any(|p| p.object == obj.object && p.action == action);
+            let covered = held
+                || effective
+                    .iter()
+                    .any(|p| p.action == action && covers(&p.object, &obj.object));
+            let pair = (obj.object.clone(), action.to_string());
+            if want && !covered {
+                if !obj.allowed_actions.iter().any(|a| a == action) {
+                    return Err(format!("'{action}' cannot be granted on '{}'", obj.object));
+                }
+                grants.push(pair);
+            } else if !want && held {
+                revokes.push(pair);
+            }
+        }
+    }
+    // Revoke the top of the ladder first and grant its bottom first.
+    revokes.reverse();
+    Ok((revokes, grants))
+}
+
+#[tauri::command]
+pub async fn apply_grant_changes(
+    state: State<'_, AppState>,
+    role: String,
+    changes: Vec<GrantChange>,
+) -> Result<serde_json::Value, String> {
+    if role.trim().is_empty() {
+        return Err("No role selected".into());
+    }
+    let (channel, token) = {
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
+        let c = g.as_ref().ok_or("not connected")?;
+        (
+            c.channel.clone(),
+            c.auth_token.clone().ok_or("not authenticated")?,
+        )
+    };
+    let mut auth = crate::auth_client::AuthClient::with_channel(channel)
+        .await
+        .map_err(crate::commands::command_error)?;
+    let objects = auth
+        .list_grantable_objects(&token, role.clone())
+        .await
+        .map_err(crate::commands::command_error)?;
+    let perms = auth
+        .list_role_permissions(&token, role.clone())
+        .await
+        .map_err(crate::commands::command_error)?;
+    let (revokes, grants) = plan_grant_changes(
+        &objects,
+        &perms.permissions,
+        &perms.effective_permissions,
+        &changes,
+    )?;
+    for (object, action) in revokes {
+        auth.revoke_permission(&token, role.clone(), object, action)
+            .await
+            .map_err(crate::commands::command_error)?;
+    }
+    for (object, action) in grants {
+        auth.grant_permission(&token, role.clone(), object, action)
+            .await
+            .map_err(crate::commands::command_error)?;
+    }
+    Ok(serde_json::json!({"role": role, "changed": changes.len()}))
 }
 
 #[cfg(test)]
@@ -163,6 +367,67 @@ mod tests {
                 .filter(|cell| cell["action"] != "deny_read")
                 .all(|cell| cell["allowed"] == false)
         );
+    }
+
+    #[test]
+    fn levels_map_to_ladder_actions_and_leave_inherited_access_alone() {
+        use common::proto::komp_ac::auth::{GrantableObject, Permission};
+        let permission = |object: &str, action: &str| Permission {
+            object: object.into(),
+            action: action.into(),
+        };
+        let object = "data:main/invoices";
+        let objects = vec![GrantableObject {
+            object: object.into(),
+            table: "invoices".into(),
+            profile: "main".into(),
+            allowed_actions: ["read", "insert", "update", "delete", "export", "import"]
+                .map(String::from)
+                .to_vec(),
+            ..Default::default()
+        }];
+        let direct = vec![permission(object, "read"), permission(object, "delete")];
+        let effective = vec![permission(object, "read"), permission(object, "delete"), permission("data:main/*", "update")];
+        let change = |level, export| GrantChange {
+            object: object.into(),
+            level,
+            export,
+            import: false,
+        };
+
+        let (revokes, grants) = plan_grant_changes(&objects, &direct, &effective, &[change(AccessLevel::Edit, true)]).unwrap();
+        assert_eq!(revokes, vec![(object.to_string(), "delete".to_string())]);
+        assert_eq!(grants, vec![(object.to_string(), "insert".to_string()), (object.to_string(), "export".to_string())]);
+
+        let (revokes, grants) = plan_grant_changes(&objects, &direct, &effective, &[change(AccessLevel::None, false)]).unwrap();
+        assert_eq!(revokes, vec![(object.to_string(), "delete".to_string()), (object.to_string(), "read".to_string())]);
+        assert!(grants.is_empty());
+    }
+
+    #[test]
+    fn rows_report_level_floor_and_custom_state() {
+        use common::proto::komp_ac::auth::{GrantableObject, Permission};
+        let permission = |object: &str, action: &str| Permission {
+            object: object.into(),
+            action: action.into(),
+        };
+        let objects = vec![GrantableObject {
+            object: "data:main/invoices".into(),
+            table: "invoices".into(),
+            profile: "main".into(),
+            allowed_actions: ["read", "insert", "update", "delete"].map(String::from).to_vec(),
+            ..Default::default()
+        }];
+        let direct = vec![permission("data:main/*", "read"), permission("data:main/invoices", "delete")];
+        let effective = direct.clone();
+        let groups = build_groups(&objects, &direct, &effective);
+        let row = &groups[0]["rows"][0];
+        assert_eq!(row["level"], "view");
+        assert_eq!(row["floor"], "view");
+        assert_eq!(row["floor_source"], "default");
+        assert_eq!(row["max_level"], "full");
+        assert_eq!(row["custom"], true);
+        assert_eq!(groups[0]["counts"]["view"], 1);
     }
 
     #[test]

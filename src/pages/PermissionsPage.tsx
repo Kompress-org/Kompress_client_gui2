@@ -23,7 +23,6 @@ import {
   type PermissionAction,
   type PermissionSubject,
 } from "@/lib/forms/permissionExplain";
-import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionSwitcher } from "@/components/layout/SectionSwitcher";
 import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
@@ -32,9 +31,16 @@ const ACTIONS = ["read", "insert", "update", "delete", "export", "import"] as co
 const GRANT_ACTIONS = [...ACTIONS, "deny_read"] as const;
 const NO_PARENT = "__no_parent__";
 
+const LEVELS = ["none", "view", "edit", "full"] as const;
+type AccessLevel = typeof LEVELS[number];
+type FloorSource = "parent" | "default";
 type GrantCell = { action: string; allowed: boolean; direct: boolean; inherited: boolean };
-type GrantRow = { object: string; label: string; note?: string; wildcard: boolean; cells: GrantCell[] };
-type GrantGroup = { title: string; global: boolean; rows: GrantRow[] };
+type GrantRow = {
+  object: string; label: string; note?: string; wildcard: boolean; cells: GrantCell[];
+  level: AccessLevel; floor: AccessLevel; floor_source: FloorSource | null; max_level: AccessLevel; custom: boolean;
+};
+type GrantGroup = { title: string; global: boolean; rows: GrantRow[]; counts: Record<AccessLevel, number> };
+type RowDraft = { level: AccessLevel; export: boolean; import: boolean };
 type LoadState = "idle" | "loading" | "ready" | "error";
 
 function permissionActionLabel(action: string) {
@@ -80,6 +86,88 @@ function permissionSubjectFromValue(value: string): PermissionSubject | null {
   return null;
 }
 
+function cellHeld(row: GrantRow, action: string) {
+  const cell = row.cells.find((candidate) => candidate.action === action);
+  return !!cell && (cell.direct || cell.inherited);
+}
+
+function rowBase(row: GrantRow): RowDraft {
+  return { level: row.level, export: cellHeld(row, "export"), import: cellHeld(row, "import") };
+}
+
+function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
+  row: GrantRow;
+  parent: string;
+  draft: RowDraft | undefined;
+  busy: boolean;
+  onStage: (row: GrantRow, patch: Partial<RowDraft>) => void;
+  onCell: (object: string, action: string) => void;
+}) {
+  const presentation = grantRowPresentation(row);
+  const state = draft ?? rowBase(row);
+  const floorRank = LEVELS.indexOf(row.floor);
+  const maxRank = LEVELS.indexOf(row.max_level);
+  const showCustom = row.custom && !draft;
+  const denyCell = row.cells.find((cell) => cell.action === "deny_read" && cell.allowed);
+  const source = row.floor_source === "parent" ? tr("grants-from-parent", { role: parent })
+    : row.floor_source === "default" ? tr("grants-from-default") : "";
+  return (
+    <div className={`grid gap-2 px-3 py-2 sm:grid-cols-[minmax(140px,1fr)_auto_minmax(120px,200px)] sm:items-center ${row.wildcard ? "bg-muted/50" : ""}`}>
+      <div className="min-w-0">
+        <div className="break-words text-sm font-medium">{presentation.label}</div>
+        <div className="break-words text-xs text-muted-foreground">{presentation.note}</div>
+      </div>
+      {maxRank > 0 ? (
+        <div role="group" aria-label={presentation.label} className="inline-flex w-fit overflow-hidden rounded-md border">
+          {LEVELS.map((level, rank) => {
+            const locked = rank < floorRank;
+            const unavailable = rank > maxRank;
+            const pressed = !showCustom && state.level === level;
+            const style = pressed
+              ? (rank === floorRank && floorRank > 0 ? "bg-primary-surface text-primary-surface-foreground" : "bg-primary text-primary-foreground")
+              : "bg-card text-muted-foreground hover:bg-muted";
+            return (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={pressed}
+                disabled={busy || locked || unavailable}
+                title={locked ? tr("grants-level-locked") : unavailable ? tr("grants-cell-unavailable") : tr(`grants-level-${level}-help`)}
+                onClick={() => onStage(row, { level })}
+                className={`min-w-14 border-r px-3 py-1 text-xs last:border-r-0 disabled:cursor-not-allowed disabled:opacity-50 ${style}`}
+              >
+                {tr(`grants-level-${level}`)}
+              </button>
+            );
+          })}
+        </div>
+      ) : <span />}
+      <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+        {showCustom && <Badge variant="outline">{tr("grants-custom")}</Badge>}
+        {source && <span>{source}</span>}
+        {maxRank > 0 && (["export", "import"] as const).map((action) => {
+          const cell = row.cells.find((candidate) => candidate.action === action);
+          if (!cell?.allowed) return null;
+          return (
+            <button
+              key={action}
+              type="button"
+              aria-pressed={state[action]}
+              disabled={busy || cell.inherited}
+              title={cell.inherited ? tr("msg-inherited-cannot-toggle-here") : undefined}
+              onClick={() => onStage(row, action === "export" ? { export: !state.export } : { import: !state.import })}
+              className={`rounded-full border px-2 py-0.5 disabled:cursor-default ${state[action] ? "border-primary bg-primary-surface text-primary-surface-foreground" : "bg-card"}`}
+            >
+              {permissionActionLabel(action)}
+            </button>
+          );
+        })}
+        {denyCell && <Cell cell={denyCell} onToggle={() => onCell(row.object, "deny_read")} />}
+      </div>
+    </div>
+  );
+}
+
 function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
   const bg = !cell.allowed ? "bg-muted text-muted-foreground opacity-60"
     : cell.direct ? "bg-primary text-primary-foreground"
@@ -101,12 +189,12 @@ function Cell({ cell, onToggle }: { cell: GrantCell; onToggle: () => void }) {
 }
 
 export default function PermissionsPage() {
-  type PermissionsTab = "roles" | "users" | "grants" | "sign-in";
+  type PermissionsTab = "roles" | "users" | "sign-in";
   const confirm = useConfirm();
   const isSuperadmin = useAuth((state) => state.role === "superadmin");
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
-  const tab: PermissionsTab = requestedTab === "users" || requestedTab === "grants" || (requestedTab === "sign-in" && isSuperadmin) ? requestedTab : "roles";
+  const tab: PermissionsTab = requestedTab === "users" || (requestedTab === "sign-in" && isSuperadmin) ? requestedTab : "roles";
   function setTab(value: PermissionsTab) {
     setSearchParams((current) => { const next = new URLSearchParams(current); next.set("tab", value); return next; });
   }
@@ -124,6 +212,9 @@ export default function PermissionsPage() {
   const [grantsParent, setGrantsParent] = useState("");
   const [grantsStructural, setGrantsStructural] = useState(false);
   const [hasDirect, setHasDirect] = useState(false);
+  const [draft, setDraft] = useState<Record<string, RowDraft>>({});
+  const [tableQuery, setTableQuery] = useState("");
+  const [savingGrants, setSavingGrants] = useState(false);
   const [newRole, setNewRole] = useState("");
   const [newParent, setNewParent] = useState(NO_PARENT);
   const [newAccess, setNewAccess] = useState("none");
@@ -156,7 +247,13 @@ export default function PermissionsPage() {
     [parsedPermissionSubject, users],
   );
   const permissionObjects = useMemo(() => inspectablePermissionObjects(permissionPayload), [permissionPayload]);
-  const grantsBusy = busy || grantsLoadState === "loading";
+  const grantsBusy = busy || savingGrants || grantsLoadState === "loading";
+  const selectedRole = roles.find((role: any) => role.name === selectedGrantsRole);
+  const draftCount = Object.keys(draft).length;
+  const tableTotals = groups.reduce((sum, group) => {
+    LEVELS.forEach((level) => { sum[level] += group.counts[level]; });
+    return sum;
+  }, { none: 0, view: 0, edit: 0, full: 0 } as Record<AccessLevel, number>);
   const permissionExplanation = useMemo(() => {
     if (permissionLoadState === "loading") {
       return { state: "unavailable" as const, label: tr("msg-unavailable-cannot-inspect"), explanation: tr("ui-loading-server-authoritative-permission-details") };
@@ -301,6 +398,7 @@ export default function PermissionsPage() {
     const requestId = ++grantsRequest.current;
     grantsRole.current = role;
     setSelectedGrantsRole(role);
+    setDraft({});
     setGroups([]);
     setGrantsParent("");
     setGrantsStructural(false);
@@ -343,6 +441,42 @@ export default function PermissionsPage() {
     }
   }
 
+  async function selectRole(name: string) {
+    if (name === selectedGrantsRole) return;
+    if (draftCount > 0 && !await confirm({
+      title: tr("grants-discard-title"),
+      description: tr("grants-discard-description", { role: selectedGrantsRole }),
+      destructive: true,
+    })) return;
+    void loadGrants(name);
+  }
+
+  function stageRow(row: GrantRow, patch: Partial<RowDraft>) {
+    const base = rowBase(row);
+    const next = { ...(draft[row.object] ?? base), ...patch };
+    const unchanged = !row.custom && next.level === base.level && next.export === base.export && next.import === base.import;
+    setDraft((current) => {
+      const { [row.object]: _removed, ...rest } = current;
+      return unchanged ? rest : { ...rest, [row.object]: next };
+    });
+  }
+
+  async function saveGrantChanges() {
+    setSavingGrants(true);
+    setError("");
+    try {
+      await api.applyGrantChanges(
+        selectedGrantsRole,
+        Object.entries(draft).map(([object, change]) => ({ object, level: change.level, export: change.export, import: change.import })),
+      );
+      await loadGrants(selectedGrantsRole);
+    } catch (error) {
+      setError(translateError(error));
+    } finally {
+      setSavingGrants(false);
+    }
+  }
+
   async function toggleGrant(object: string, action: string) {
     try {
       await api.toggleGrantForRole(selectedGrantsRole, object, action);
@@ -355,9 +489,9 @@ export default function PermissionsPage() {
   async function createRole() {
     try {
       await api.createRole(newRole, newParent === NO_PARENT ? "" : newParent, newAccess);
+      grantsRole.current = newRole;
       setNewRole("");
       loadPermissions();
-      setTab("grants");
     } catch (e: any) {
       setError(translateError(e));
     }
@@ -434,7 +568,6 @@ export default function PermissionsPage() {
         value={tab}
         onSwitch={(value) => {
           setTab(value);
-          if (value === "grants" && selectedGrantsRole) loadGrants(selectedGrantsRole);
           if (value === "roles" || value === "users") loadPermissions();
         }}
         label={tr("nav-permissions")}
@@ -442,119 +575,323 @@ export default function PermissionsPage() {
           { value: "roles", label: tr("perm-tab-roles"), hidden: !canManageRoles },
           { value: "users", label: tr("users-heading"), hidden: !canManageUsers },
           { value: "sign-in", label: tr("perm-sign-in-requirements"), hidden: !isSuperadmin },
-          { value: "grants", label: tr("gui-grants"), hidden: !canManageRoles },
         ]}
       >
 
         {isSuperadmin && <TabsContent value="sign-in"><SignInRequirementsSection /></TabsContent>}
 
         <TabsContent value="roles" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>{tr("roles-create-button")}</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Input
-                value={newRole}
-                onChange={(e) => setNewRole(e.target.value)}
-                placeholder={tr("gui-role-name")}
-                className="w-full sm:max-w-xs"
-              />
-              <Select value={newParent} onValueChange={setNewParent}>
-                <SelectTrigger className="w-full sm:w-[220px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_PARENT}>{tr("ui-no-inheritance")}</SelectItem>
-                  {parentOptions.map((p) => (
-                    <SelectItem key={p} value={p}>{p}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={newAccess} onValueChange={setNewAccess}>
-                <SelectTrigger className="w-full sm:w-[160px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">{tr("gui-no-access")}</SelectItem>
-                  <SelectItem value="read">{tr("gui-read-only")}</SelectItem>
-                  <SelectItem value="full">{tr("grants-full-access")}</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button
-                disabled={busy || !newRole}
-                onClick={createRole}
-              >
-                {busy ? tr("msg-working") : tr("msg-create-role")}
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>{tr("perm-tab-roles")}</CardTitle>
-              <CardDescription>{roles.length} {tr("msg-role-s")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{tr("roles-th-role")}</TableHead>
-                    <TableHead>{tr("roles-th-kind")}</TableHead>
-                    <TableHead>{tr("gui-held-by")}</TableHead>
-                    <TableHead>{tr("import-th-status")}</TableHead>
-                    <TableHead></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+          <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+            <div className="space-y-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">{tr("perm-tab-roles")}</CardTitle>
+                  <CardDescription>{roles.length} {tr("msg-role-s")}</CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-1">
                   {roles.map((r: any) => (
-                    <TableRow key={r.name}>
-                      <TableCell className="break-all font-semibold whitespace-normal">
-                        {r.name}
-                        {" "}
-                        {r.built_in && (
-                          <Badge variant="secondary" className="ml-2">{tr("gui-built-in")}</Badge>
-                        )}
-                        {" "}
-                        {r.parent && (
-                          <span className="ml-2 text-xs text-muted-foreground">
-                            {tr("msg-inherits")}
-                            {r.parent}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="break-words text-muted-foreground whitespace-normal">
-                        {roleKindLabel(r.kind)}
-                      </TableCell>
-                      <TableCell className="break-words whitespace-normal">
-                        {r.users_text ?? r.usersText ?? "—"}
-                      </TableCell>
-                      <TableCell className="break-words text-warning-text text-xs whitespace-normal">
-                        {r.reason ?? ""}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          disabled={!r.removable || busy}
-                          onClick={() => removeRole(r.name)}
-                        >
-                          {tr("common-remove")}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
+                    <button
+                      key={r.name}
+                      type="button"
+                      aria-current={r.name === selectedGrantsRole}
+                      disabled={savingGrants}
+                      onClick={() => void selectRole(r.name)}
+                      className={`flex flex-col rounded-md px-3 py-2 text-left text-sm hover:bg-muted ${r.name === selectedGrantsRole ? "bg-primary-surface text-primary-surface-foreground" : ""}`}
+                    >
+                      <span className="break-all font-medium">{r.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {tr("gui-held-by")}
+                        {": "}
+                        {r.users_text ?? "—"}
+                        {r.parent ? ` · ${tr("msg-inherits")} ${r.parent}` : ""}
+                      </span>
+                    </button>
                   ))}
                   {roles.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-center text-muted-foreground">
-                        {tr("gui-no-roles")}
-                      </TableCell>
-                    </TableRow>
+                    <p className="px-3 py-2 text-sm text-muted-foreground">{tr("gui-no-roles")}</p>
                   )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">{tr("roles-create-button")}</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-2">
+                  <Input
+                    value={newRole}
+                    onChange={(e) => setNewRole(e.target.value)}
+                    placeholder={tr("gui-role-name")}
+                    className="w-full"
+                  />
+                  <Select value={newParent} onValueChange={setNewParent}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_PARENT}>{tr("ui-no-inheritance")}</SelectItem>
+                      {parentOptions.map((p) => (
+                        <SelectItem key={p} value={p}>{p}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select value={newAccess} onValueChange={setNewAccess}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{tr("gui-no-access")}</SelectItem>
+                      <SelectItem value="read">{tr("gui-read-only")}</SelectItem>
+                      <SelectItem value="full">{tr("grants-full-access")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    disabled={busy || !newRole}
+                    onClick={createRole}
+                  >
+                    {busy ? tr("msg-working") : tr("msg-create-role")}
+                  </Button>
+                </CardContent>
+              </Card>
+
+            </div>
+
+            <div className="min-w-0 space-y-4">
+              {!selectedRole && grantsLoadState !== "loading" && (
+                <FeedbackAlert tone="info">{tr("gui-no-role-is-available-for-grant-inspection")}</FeedbackAlert>
+              )}
+              {selectedRole && (
+                <Card>
+                  <CardHeader className="space-y-2 pb-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CardTitle className="break-all">{selectedRole.name}</CardTitle>
+                      <Badge variant="secondary">{roleKindLabel(selectedRole.kind)}</Badge>
+                      {selectedRole.built_in && <Badge variant="secondary">{tr("gui-built-in")}</Badge>}
+                      <Badge variant="outline">
+                        {selectedRole.parent ? `${tr("msg-inherits")} ${selectedRole.parent}` : tr("grants-inherits-nothing")}
+                      </Badge>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        className="ml-auto"
+                        disabled={!selectedRole.removable || busy}
+                        title={selectedRole.reason || undefined}
+                        onClick={() => removeRole(selectedRole.name)}
+                      >
+                        {tr("common-remove")}
+                      </Button>
+                    </div>
+                    {grantsLoadState === "ready" && (
+                      <p className="text-sm">{tr("grants-summary", tableTotals)}</p>
+                    )}
+                    {selectedRole.reason && (
+                      <p className="break-words text-xs text-warning-text">{selectedRole.reason}</p>
+                    )}
+                    {grantsStructural && (
+                      <p className="text-xs text-warning-text">
+                        {tr("gui-structural-role-read-is-the-only-thing-it-may-ever-hold")}
+                      </p>
+                    )}
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="flex flex-wrap gap-2">
+                      <Input
+                        value={tableQuery}
+                        onChange={(e) => setTableQuery(e.target.value)}
+                        placeholder={tr("grants-find-table")}
+                        aria-label={tr("grants-find-table")}
+                        className="w-full min-w-0 sm:flex-1"
+                      />
+                      <Button variant="outline" size="sm" disabled={grantsBusy} onClick={() => applyGrantShortcut("read-everything")}>
+                        {tr("roles-access-read")}
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={grantsBusy} onClick={() => applyGrantShortcut("full-everything")}>
+                        {tr("grants-full-access")}
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={grantsBusy || !hasDirect} onClick={() => applyGrantShortcut("start-over")}>
+                        {tr("gui-start-over")}
+                      </Button>
+                    </div>
+
+                    {grantsLoadState === "loading" && (
+                      <FeedbackAlert tone="info">
+                        {tr("msg-loading-the-grant-matrix-for")}
+                        {selectedGrantsRole}
+                        …
+                      </FeedbackAlert>
+                    )}
+                    {grantsLoadState === "error" && (
+                      <ErrorAlert>
+                        {tr("msg-could-not-load-the-grant-matrix")}
+                        {": "}
+                        {grantsLoadError}
+                      </ErrorAlert>
+                    )}
+
+                    {grantsLoadState === "ready" && groups.map((group, index) => {
+                      const query = tableQuery.trim().toLowerCase();
+                      const wildcardRows = group.rows.filter((row) => row.wildcard);
+                      const tableRows = group.rows.filter((row) => !row.wildcard && (!query || row.label.toLowerCase().includes(query)));
+                      if (query && tableRows.length === 0) return null;
+                      const total = LEVELS.reduce((sum, level) => sum + group.counts[level], 0);
+                      return (
+                        <details key={group.title} open={index === 0 || !!query} className="rounded-md border">
+                          <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 font-medium">
+                            {grantGroupTitle(group)}
+                            {total > 0 && (
+                              <span className="ml-auto text-xs font-normal text-muted-foreground">
+                                {tr("grants-group-count", { with: total - group.counts.none, total })}
+                              </span>
+                            )}
+                          </summary>
+                          <div className="divide-y border-t">
+                            {[...wildcardRows, ...tableRows].map((row) => (
+                              <GrantRowView
+                                key={row.object}
+                                row={row}
+                                parent={selectedRole.parent ?? ""}
+                                draft={draft[row.object]}
+                                busy={grantsBusy}
+                                onStage={stageRow}
+                                onCell={toggleGrant}
+                              />
+                            ))}
+                          </div>
+                        </details>
+                      );
+                    })}
+                    {grantsLoadState === "ready" && groups.length === 0 && (
+                      <FeedbackAlert tone="info">
+                        {tr("gui-no-grantable-objects-for-this-role-create-tables-first-")}
+                      </FeedbackAlert>
+                    )}
+
+                    {draftCount > 0 && (
+                      <div className="sticky bottom-0 flex flex-wrap items-center gap-2 rounded-md border bg-warning-surface px-3 py-2 text-sm">
+                        <span className="mr-auto">{tr("grants-unsaved", { count: draftCount })}</span>
+                        <Button variant="outline" size="sm" disabled={savingGrants} onClick={() => setDraft({})}>
+                          {tr("common-revert")}
+                        </Button>
+                        <Button size="sm" disabled={savingGrants} onClick={() => void saveGrantChanges()}>
+                          {savingGrants ? tr("msg-working") : tr("common-save")}
+                        </Button>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">{tr("gui-check-access")}</CardTitle>
+                  <CardDescription>
+                    {tr("gui-read-only-preview-from-server-authoritative-effective-g")}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="layout-cards grid gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <label htmlFor="permission-subject" className="text-xs font-medium text-muted-foreground">
+                        {tr("gui-subject")}
+                      </label>
+                      <Select value={permissionSubject} onValueChange={setPermissionSubject}>
+                        <SelectTrigger
+                          id="permission-subject"
+                          className="w-full"
+                          aria-label={tr("gui-permission-subject")}
+                        >
+                          <SelectValue placeholder={tr("gui-role-or-user")} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {roles.map((role: any) => (
+                            <SelectItem key={`role:${role.name}`} value={`role:${role.name}`}>
+                              {tr("msg-role")}
+                              {role.name}
+                            </SelectItem>
+                          ))}
+                          {users.map((user: any) => (
+                            <SelectItem key={`user:${user.username}`} value={`user:${user.username}`}>
+                              {tr("msg-user")}
+                              {user.username}
+                              {" → "}
+                              {user.role || tr("msg-no-role")}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <label htmlFor="permission-object" className="text-xs font-medium text-muted-foreground">
+                        {tr("gui-object-or-table")}
+                      </label>
+                      <Select
+                        value={permissionObject}
+                        onValueChange={setPermissionObject}
+                        disabled={permissionLoadState !== "ready" || permissionObjects.length === 0}
+                      >
+                        <SelectTrigger
+                          id="permission-object"
+                          className="w-full"
+                          aria-label={tr("gui-permission-object")}
+                        >
+                          <SelectValue
+                            placeholder={permissionLoadState === "loading"
+                              ? tr("msg-loading-objects")
+                              : permissionObjects.length === 0
+                                ? tr("msg-no-inspectable-objects")
+                                : tr("msg-object-or-table")}
+                          />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {permissionObjects.map((item) => {
+                            return (
+                              <SelectItem key={item.object} value={item.object}>
+                                {permissionObjectLabel(item)}
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <label htmlFor="permission-action" className="text-xs font-medium text-muted-foreground">
+                        {tr("gui-action")}
+                      </label>
+                      <Select
+                        value={permissionAction}
+                        onValueChange={(value) => setPermissionAction(value as PermissionAction)}
+                      >
+                        <SelectTrigger
+                          id="permission-action"
+                          className="w-full"
+                          aria-label={tr("gui-permission-action")}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {ACTIONS.map((action) => (
+                            <SelectItem key={action} value={action}>{permissionActionLabel(action)}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div
+                    aria-live="polite"
+                    className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm ${
+                      permissionExplanation.state === "direct" ? "border-success/40 bg-success-surface text-success-surface-foreground"
+                        : permissionExplanation.state === "inherited" ? "border-primary/40 bg-primary-surface text-primary-surface-foreground"
+                        : permissionExplanation.state === "denied" ? "border-destructive/40 bg-destructive-surface text-destructive-surface-foreground"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    <Badge variant={permissionExplanation.state === "denied" ? "destructive" : permissionExplanation.state === "unavailable" ? "secondary" : "default"}>
+                      {permissionExplanation.label}
+                    </Badge>
+                    <span>{permissionExplanation.explanation}</span>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
         </TabsContent>
 
         <TabsContent value="users" className="space-y-4">
@@ -692,299 +1029,6 @@ export default function PermissionsPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="grants" className="space-y-4">
-          <Card>
-            <CardContent className="pt-4 space-y-3">
-              <div className="flex flex-wrap gap-2 sm:items-start">
-                <Select value={selectedGrantsRole} onValueChange={(v) => void loadGrants(v)} disabled={busy}>
-                  <SelectTrigger className="w-full sm:w-[220px]">
-                    <SelectValue placeholder={tr("roles-th-role")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {editableRoles.map((r) => (
-                      <SelectItem key={r} value={r}>{r}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <div className="flex flex-wrap gap-2 sm:ml-auto">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={grantsBusy || !selectedGrantsRole}
-                    onClick={() => applyGrantShortcut("read-everything")}
-                  >
-                    {tr("roles-access-read")}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={grantsBusy || !selectedGrantsRole}
-                    onClick={() => applyGrantShortcut("full-everything")}
-                  >
-                    {tr("grants-full-access")}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={grantsBusy || !hasDirect}
-                    onClick={() => applyGrantShortcut("start-over")}
-                  >
-                    {tr("gui-start-over")}
-                  </Button>
-                </div>
-              </div>
-              {grantsStructural && (
-                <p className="text-xs text-warning-text">
-                  {tr("gui-structural-role-read-is-the-only-thing-it-may-ever-hold")}
-                </p>
-              )}
-              {grantsParent && (
-                <p className={uiText.hint}>
-                  {tr("msg-inherits-every-grant-of")}
-                  {grantsParent}
-                  .
-                </p>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">{tr("gui-check-access")}</CardTitle>
-              <CardDescription>
-                {tr("gui-read-only-preview-from-server-authoritative-effective-g")}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="layout-cards grid gap-2">
-                <div className="min-w-0 space-y-1">
-                  <label htmlFor="permission-subject" className="text-xs font-medium text-muted-foreground">
-                    {tr("gui-subject")}
-                  </label>
-                  <Select value={permissionSubject} onValueChange={setPermissionSubject}>
-                    <SelectTrigger
-                      id="permission-subject"
-                      className="w-full"
-                      aria-label={tr("gui-permission-subject")}
-                    >
-                      <SelectValue placeholder={tr("gui-role-or-user")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {roles.map((role: any) => (
-                        <SelectItem key={`role:${role.name}`} value={`role:${role.name}`}>
-                          {tr("msg-role")}
-                          {role.name}
-                        </SelectItem>
-                      ))}
-                      {users.map((user: any) => (
-                        <SelectItem key={`user:${user.username}`} value={`user:${user.username}`}>
-                          {tr("msg-user")}
-                          {user.username}
-                          {" → "}
-                          {user.role || tr("msg-no-role")}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="min-w-0 space-y-1">
-                  <label htmlFor="permission-object" className="text-xs font-medium text-muted-foreground">
-                    {tr("gui-object-or-table")}
-                  </label>
-                  <Select
-                    value={permissionObject}
-                    onValueChange={setPermissionObject}
-                    disabled={permissionLoadState !== "ready" || permissionObjects.length === 0}
-                  >
-                    <SelectTrigger
-                      id="permission-object"
-                      className="w-full"
-                      aria-label={tr("gui-permission-object")}
-                    >
-                      <SelectValue
-                        placeholder={permissionLoadState === "loading"
-                          ? tr("msg-loading-objects")
-                          : permissionObjects.length === 0
-                            ? tr("msg-no-inspectable-objects")
-                            : tr("msg-object-or-table")}
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {permissionObjects.map((item) => {
-                        return (
-                          <SelectItem key={item.object} value={item.object}>
-                            {permissionObjectLabel(item)}
-                          </SelectItem>
-                        );
-                      })}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="min-w-0 space-y-1">
-                  <label htmlFor="permission-action" className="text-xs font-medium text-muted-foreground">
-                    {tr("gui-action")}
-                  </label>
-                  <Select
-                    value={permissionAction}
-                    onValueChange={(value) => setPermissionAction(value as PermissionAction)}
-                  >
-                    <SelectTrigger
-                      id="permission-action"
-                      className="w-full"
-                      aria-label={tr("gui-permission-action")}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ACTIONS.map((action) => (
-                        <SelectItem key={action} value={action}>{permissionActionLabel(action)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div
-                aria-live="polite"
-                className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm ${
-                  permissionExplanation.state === "direct" ? "border-success/40 bg-success-surface text-success-surface-foreground"
-                    : permissionExplanation.state === "inherited" ? "border-primary/40 bg-primary-surface text-primary-surface-foreground"
-                    : permissionExplanation.state === "denied" ? "border-destructive/40 bg-destructive-surface text-destructive-surface-foreground"
-                    : "bg-muted text-muted-foreground"
-                }`}
-              >
-                <Badge variant={permissionExplanation.state === "denied" ? "destructive" : permissionExplanation.state === "unavailable" ? "secondary" : "default"}>
-                  {permissionExplanation.label}
-                </Badge>
-                <span>{permissionExplanation.explanation}</span>
-              </div>
-            </CardContent>
-          </Card>
-
-          {grantsLoadState === "loading" && (
-            <FeedbackAlert tone="info">
-                {tr("msg-loading-the-grant-matrix-for")}
-                {selectedGrantsRole || tr("msg-the-current-role")}
-                …
-              </FeedbackAlert>
-          )}
-          {grantsLoadState === "error" && (
-            <ErrorAlert>
-                {tr("msg-could-not-load-the-grant-matrix")}
-                {selectedGrantsRole ? tr("dynamic-for-selectedgrantsrole", { selectedGrantsRole: selectedGrantsRole }) : ""}
-                {": "}
-                {grantsLoadError}
-              </ErrorAlert>
-          )}
-          {grantsLoadState === "idle" && !selectedGrantsRole && (<FeedbackAlert tone="info">{tr("gui-no-role-is-available-for-grant-inspection")}</FeedbackAlert>
-          )}
-
-          {grantsLoadState === "ready" && groups.map((group) => (
-            <Card key={group.title}>
-              <CardHeader className="pb-2">
-                <div className="flex flex-wrap items-start gap-2 sm:items-center">
-                  <CardTitle className="text-base">{grantGroupTitle(group)}</CardTitle>
-                  {group.global && (
-                    <Badge variant="secondary">{tr("gui-everything")}</Badge>
-                  )}
-                  <div className="flex flex-wrap gap-1 sm:ml-auto">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0}
-                      onClick={() => applyGrantShortcut(`group-read|${group.title}`)}
-                    >
-                      {tr("gui-read-only")}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={grantsBusy || group.rows.filter((r) => r.wildcard).length === 0}
-                      onClick={() => applyGrantShortcut(`group-full|${group.title}`)}
-                    >
-                      {tr("grants-full-access")}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={grantsBusy || !group.rows.some((r) => r.cells.some((c) => c.direct))}
-                      onClick={() => applyGrantShortcut(`group-clear|${group.title}`)}
-                    >
-                      {tr("grants-clear")}
-                    </Button>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto">
-                  <div className="min-w-[600px] space-y-2">
-                    {/* column header row like web/tests: read insert update delete export import */}
-                    <div className="flex gap-1 text-xs uppercase tracking-wider text-muted-foreground">
-                      <span className="w-[150px] shrink-0" />
-                      {GRANT_ACTIONS.map((a) => (
-                        <span key={a} className="w-12 text-center">{permissionActionLabel(a)}</span>
-                      ))}
-                      <span className="ml-auto" />
-                    </div>
-                    {group.rows.map((row) => {
-                      const presentation = grantRowPresentation(row);
-                      return (
-                        <div key={row.object} className="flex items-center gap-2">
-                          <div className="w-[150px] shrink-0 break-words">
-                            <div className="break-words text-sm font-medium">
-                              {presentation.label}
-                              {row.wildcard && (
-                                <span className="ml-1 text-xs text-muted-foreground">*</span>
-                              )}
-                            </div>
-                            <div className="break-words text-xs text-muted-foreground">
-                              {presentation.note}
-                            </div>
-                          </div>
-                          <div className="flex gap-1">
-                            {GRANT_ACTIONS.map((action) => {
-                              const cell = row.cells.find((c) => c.action === action);
-                              if (!cell) return <span key={action} className="h-7 w-12" />;
-                              return (
-                                <Cell
-                                  key={cell.action}
-                                  cell={cell}
-                                  onToggle={() => toggleGrant(row.object, cell.action)}
-                                />
-                              );
-                            })}
-                          </div>
-                          <div className="ml-auto flex gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={grantsBusy}
-                              onClick={() => applyGrantShortcut(`row-full|${row.object}`)}
-                            >
-                              {tr("grants-all")}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={grantsBusy || !row.cells.some((c) => c.direct)}
-                              onClick={() => applyGrantShortcut(`row-clear|${row.object}`)}
-                            >
-                              {tr("grants-none")}
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-          {grantsLoadState === "ready" && groups.length === 0 && selectedGrantsRole && (
-            <FeedbackAlert tone="info">
-                {tr("gui-no-grantable-objects-for-this-role-create-tables-first-")}
-              </FeedbackAlert>
-          )}
-        </TabsContent>
       </SectionSwitcher>
     </PageLayout>
   );

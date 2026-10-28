@@ -198,6 +198,7 @@ pub fn run() {
             commands::permissions::toggle_grant,
             commands::permissions::toggle_grant_for_role,
             commands::permissions::apply_grant_shortcut,
+            commands::permissions::apply_grant_changes,
             commands::permissions::get_authorization,
             commands::design::get_table_definition,
             commands::design::get_module_configuration,
