@@ -1,6 +1,7 @@
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
-import { formatTemporal } from "@/lib/temporal";
+import { formatLocalDateTime, formatTemporal } from "@/lib/temporal";
+import { EntryKind, type Entry } from "@/features/legal_archive/api";
 import { type DocumentDataChangeKind, documentDataChangeKindLabel, parseDocumentDataChangeKind } from "@/lib/protocolEnums";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -19,7 +20,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { save } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
-import { Files, FileText, Download, Eye, SearchX, ChevronLeft, ChevronRight, FileDown, Save, ExternalLink } from "lucide-react";
+import { Files, FileText, Archive, Download, Eye, SearchX, ChevronLeft, ChevronRight, FileDown, Save, ExternalLink } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { invoiceFileStem, invoiceIdentifier } from "@/lib/invoiceIdentity";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -34,6 +35,8 @@ function prettyDocumentData(value: unknown): string {
 }
 
 type DocumentSnapshot = Record<string, any> & { change_kind: DocumentDataChangeKind };
+
+const archiveKey = (documentId: unknown, version: unknown) => `${documentId}:${version}`;
 
 export default function DocumentsPage() {
   const ws = useWorkspace();
@@ -62,12 +65,42 @@ export default function DocumentsPage() {
   const [compilerVersion, setCompilerVersion] = useState("");
   const [compilerMismatch, setCompilerMismatch] = useState("");
   const loadRequest = useRef(0);
+  const [archived, setArchived] = useState<Map<string, Entry> | null>(null);
   const invoiceReviewData = useMemo(() => {
     try {
       const data = JSON.parse(content);
       return data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : null;
     } catch { return null; }
   }, [content]);
+
+  // Archived document entries carry their document id and version in the metadata.
+  async function loadArchive(targetProfile = profile) {
+    try {
+      const map = new Map<string, Entry>();
+      for (let before = 0; ;) {
+        const page = await api.archiveEntries(targetProfile, EntryKind.Document, before);
+        for (const entry of page) {
+          try {
+            const meta = JSON.parse(entry.metadata_json);
+            const key = archiveKey(meta.document_id, meta.version_number);
+            if (!map.has(key)) map.set(key, entry);
+          } catch { /* entry without document metadata */ }
+        }
+        if (page.length < 100) break;
+        before = page[page.length - 1].id;
+      }
+      setArchived(map);
+    } catch { setArchived(null); }
+  }
+
+  async function archiveSnapshot() {
+    if (!pdfBytes || !selectedId || selectedVersion == null) return;
+    try {
+      const entry = await api.archiveStoreDocument(profile, Number(selectedId), selectedVersion, pdfBytes, rendererVersion.current);
+      toast.success(tr("legal-archive-stored", { id: String(entry.id) }));
+      await loadArchive();
+    } catch(e:any){ setError(translateError(e)); }
+  }
 
   function clearPdfPreview() {
     setPdfBytes(null);
@@ -83,6 +116,7 @@ export default function DocumentsPage() {
     if (!targetProfile) { setError(tr("msg-choose-a-profile")); return; }
     setBusy(true); setError("");
     try {
+      void loadArchive(targetProfile);
       const res = await api.listDocuments(targetProfile, requestedScope === "table" && targetTable ? targetTable : null);
       if (request === loadRequest.current) setDocs((res.documents ?? res ?? []).map((document: any) => ({
         ...document, change_kind: parseDocumentDataChangeKind(document.change_kind),
@@ -321,6 +355,7 @@ export default function DocumentsPage() {
                     const source = (d.source_records ?? d.sourceRecords ?? [])[0];
                     const invoiceNumber = invoiceIdentifier(d.data_json ?? d.dataJson);
                     const isSelected = id === selectedId;
+                    const archiveEntry = archived?.get(archiveKey(id, version));
                     return (
                       <Button
                         type="button"
@@ -345,6 +380,12 @@ export default function DocumentsPage() {
                               : ""}
                           </div>
                         </div>
+                        {archived && (
+                          <Badge variant={archiveEntry ? "secondary" : "outline"} className="shrink-0">
+                            <Archive />
+                            {archiveEntry ? `#${archiveEntry.id}` : tr("legal-archive-not-archived")}
+                          </Badge>
+                        )}
                         <Eye className="text-muted-foreground shrink-0" />
                       </Button>
                     );
@@ -423,6 +464,22 @@ export default function DocumentsPage() {
                   <Badge variant="outline">
                     {documentDataChangeKindLabel(selectedDocument.change_kind)}
                   </Badge>
+                  {archived && (() => {
+                    const entry = archived.get(archiveKey(selectedId, selectedVersion));
+                    return entry ? (
+                      <Badge variant="secondary" title={`SHA-256 ${entry.content_sha256}`}>
+                        <Archive />
+                        {tr("legal-archive-stored", { id: String(entry.id) })}
+                        {" · "}
+                        {formatLocalDateTime(entry.archived_at)}
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline">
+                        <Archive />
+                        {tr("legal-archive-not-archived")}
+                      </Badge>
+                    );
+                  })()}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {(selectedDocument.source_records ?? selectedDocument.sourceRecords ?? []).map((source: any) => {
@@ -491,6 +548,12 @@ export default function DocumentsPage() {
                 <Eye />
                 {rendering ? tr("print-invoice-rendering-pdf") : tr("print-invoice-preview-pdf")}
               </Button>
+              {archived && !archived.has(archiveKey(selectedId, selectedVersion)) && (
+                <Button variant="outline" disabled={!pdfBytes || opening} onClick={archiveSnapshot}>
+                  <Archive />
+                  {tr("legal-archive-store")}
+                </Button>
+              )}
               <Button variant="outline" disabled={!pdfBytes} onClick={savePdf}>
                 <FileDown />
                 {tr("print-invoice-save-pdf")}
