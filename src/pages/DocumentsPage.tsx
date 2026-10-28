@@ -16,7 +16,6 @@ import { ErrorAlert, FeedbackAlert } from "@/components/layout/FeedbackAlert";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 import { save } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
@@ -95,6 +94,11 @@ export default function DocumentsPage() {
     setSelectedDocument(null); setSelectedId(""); setSelectedVersion(null); setLatestVersion(null); setContent(""); setSavedContent(""); setSuccess(""); clearPdfPreview();
   }
 
+  async function backToList() {
+    if (!await confirmDiscardUnsavedChanges(content !== savedContent)) return;
+    clearDocumentSelection();
+  }
+
   async function changeScope(nextScope: "table" | "profile") {
     if (nextScope === scope) return;
     if (!await confirmDiscardUnsavedChanges(content !== savedContent)) return;
@@ -119,6 +123,8 @@ export default function DocumentsPage() {
     void openDoc(requestedDocumentId, undefined, undefined, true).then((opened) => { if (opened) setSearchParams({}, { replace: true }); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, requestedDocumentId]);
+
+  const showDetail = Boolean(selectedId) || opening;
 
   const filtered = docs.filter((d: any) => {
     if (!filter.trim()) return true;
@@ -272,7 +278,7 @@ export default function DocumentsPage() {
       {success && (
         <FeedbackAlert tone="success" descriptionClassName="whitespace-pre-wrap">{success}</FeedbackAlert>
       )}
-      <div className="grid min-w-0 layout-panels gap-4">
+      {!showDetail ? (
         <Card className="flex min-w-0 flex-col">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
@@ -299,10 +305,6 @@ export default function DocumentsPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-3 flex-1 flex flex-col min-h-0">
-            <div className="flex gap-2">
-              <RefreshButton className="w-full" label={tr("msg-load-documents")} loading={busy} onRefresh={load} />
-            </div>
-            <Separator />
             {busy ? (
               <div className="space-y-2">
                 <Skeleton className="h-12 w-full" />
@@ -310,7 +312,7 @@ export default function DocumentsPage() {
                 <Skeleton className="h-12 w-full" />
               </div>
             ) : (
-              <ScrollArea className="max-h-[min(32rem,55vh)] min-h-0 flex-1">
+              <ScrollArea className="min-h-0 flex-1">
                 <div className="min-w-0 divide-y rounded-lg border">
                   {filtered.map((d:any)=>{
                     const rawId = d.document_id ?? d.documentId ?? d.id;
@@ -365,9 +367,14 @@ export default function DocumentsPage() {
             )}
           </CardContent>
         </Card>
+      ) : (
         <Card className="flex min-w-0 flex-col">
-          <CardHeader className="pb-3">
+          <CardHeader className="sticky top-0 z-10 rounded-t-xl bg-card pb-3">
             <div className="flex items-center gap-2">
+              <Button size="sm" variant="ghost" onClick={backToList}>
+                <ChevronLeft />
+                {tr("nav-documents")}
+              </Button>
               <CardTitle className="text-base">
                 {tr("msg-snapshot")}
                 {selectedId ? tr("dynamic-selectedid-value2", { selectedId: selectedId, value2: selectedVersion != null ? ` v${selectedVersion}` : "" }) : ""}
@@ -464,7 +471,7 @@ export default function DocumentsPage() {
                 />
               </div>
             )}
-            <div className="flex flex-wrap gap-2">
+            <div className="sticky bottom-0 z-10 flex flex-wrap gap-2 border-t bg-card py-2">
               <Button
                 disabled={!selectedId || selectedVersion !== latestVersion || content === savedContent || opening}
                 onClick={saveAdjustment}
@@ -512,7 +519,7 @@ export default function DocumentsPage() {
             )}
           </CardContent>
         </Card>
-      </div>
+      )}
     </PageLayout>
   );
 }
