@@ -320,7 +320,7 @@ function AccountingWorkspace({ profile, readableProfiles }: { profile: string; r
             initialView={params.get("report") === "trial" ? "trial" : undefined} onPeriods={() => view("periods")} onJournals={() => view("journal")} onAccount={(account) => view("journal", account)} onAccountRecords={catalog ? (account) => openRecords(catalog.name, { kind: "catalog", returnProfile: profile, periodId: selectedPeriodId, view: "reports", account }) : undefined}
             onSettings={() => { ws.setSelectedProfile(profile); navigate("/profile-settings", { state: { tab: "modules" } }); }} />
         </TabsContent>
-        <TabsContent value="journal"><AccountingJournal key={selectedPeriodId} profile={profile} period={selectedPeriod} journals={journals} initialJournalId={params.get("journal") ?? undefined} account={accountFilter} closing={params.get("closing") === "1"} onClearAccount={() => view("journal")} onOpenRecords={openJournalRecords} /></TabsContent>
+        <TabsContent value="journal"><AccountingJournal key={selectedPeriodId} profile={profile} period={selectedPeriod} initialJournalId={params.get("journal") ?? undefined} account={accountFilter} closing={params.get("closing") === "1"} onClearAccount={() => view("journal")} onOpenRecords={openJournalRecords} /></TabsContent>
         <TabsContent value="opening" className="space-y-3">
           {!selectedPeriod ? <NoPeriod canManage={canManage} onConfigure={() => void openConfigure()} t={t} /> : reportLoading ? <LoadingStatus label={t("accounting-loading")} /> : <>
             {data.openingError && <ErrorAlert>{data.openingError}</ErrorAlert>}{data.balancesError && <ErrorAlert>{data.balancesError}</ErrorAlert>}{data.previousError && <ErrorAlert>{data.previousError}</ErrorAlert>}

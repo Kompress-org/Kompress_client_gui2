@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "@/api/tauri";
 import { translateError, useTranslation } from "@/i18n";
-import { normalizeJournalResponse } from "@/lib/forms/journalPreview";
+import { normalizeJournalResponse, type JournalSide } from "@/lib/forms/journalPreview";
 import { accountContains } from "@/lib/accountingWorkspace";
 import type { JournalSummary, TrialBalanceRow } from "@/lib/accounting";
 import { amountOf } from "@/lib/money";
@@ -24,7 +24,7 @@ type Props = {
   onOpenJournal: () => void;
   onOpenRecords?: () => void;
 };
-type BookLine = { key: string; account: string; side: "debit" | "credit"; amount: string; date: string; document: string; description: string; original: string };
+type BookLine = { key: string; account: string; side: JournalSide; amount: string; date: string; document: string; description: string; original: string };
 const pairs = [["accounting-opening", "opening"], ["financial-period-movements", "period"], ["accounting-closing", "closing"]] as const;
 
 export function AccountBookPanel({ profile, account, journals, summary, currency, onClose, onOpenJournal, onOpenRecords }: Props) {
