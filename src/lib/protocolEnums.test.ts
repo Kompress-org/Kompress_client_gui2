@@ -15,7 +15,8 @@ test("domain enum boundaries reject unspecified, unknown, and textual values", (
       assert.throws(() => parse(invalid));
     }
   }
-  assert.equal(parseManagedTableKind(2), ManagedTableKind.System);
+  assert.equal(parseManagedTableKind(2), ManagedTableKind.SystemEditable);
+  assert.equal(parseManagedTableKind(3), ManagedTableKind.SystemLocked);
   assert.equal(parseImportBatchStatus(2), ImportBatchStatus.Succeeded);
 });
 

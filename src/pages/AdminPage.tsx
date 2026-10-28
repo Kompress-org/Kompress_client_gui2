@@ -505,7 +505,7 @@ export default function AdminPage() {
                               </Badge>
                             )}
                             {" "}
-                            {t.tableKind === ManagedTableKind.System && (
+                            {t.tableKind !== ManagedTableKind.Dynamic && (
                               <Badge variant="outline" className="text-xs">
                                 {tr("column-flag-system")}
                               </Badge>

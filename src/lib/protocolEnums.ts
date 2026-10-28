@@ -1,7 +1,8 @@
 import { translate as uiMessage } from "../i18n";
 export const ManagedTableKind = {
   Dynamic: 1,
-  System: 2,
+  SystemEditable: 2,
+  SystemLocked: 3,
 } as const;
 
 export type ManagedTableKind = typeof ManagedTableKind[keyof typeof ManagedTableKind];
@@ -9,7 +10,8 @@ export type ManagedTableKind = typeof ManagedTableKind[keyof typeof ManagedTable
 export function parseManagedTableKind(value: unknown): ManagedTableKind {
   switch (value) {
     case ManagedTableKind.Dynamic:
-    case ManagedTableKind.System:
+    case ManagedTableKind.SystemEditable:
+    case ManagedTableKind.SystemLocked:
       return value;
     default:
       throw new Error(`Invalid managed table kind: ${String(value)}`);

@@ -612,7 +612,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setLinkTargets(targets);
       setExistingProjectionLinks(table ? projectionLinksForTableFromCatalog(catalog, table) : []);
       setProjectionSourceTables(projectionSourceTablesFromDetails(details, targets));
-      setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) !== ManagedTableKind.System).map((candidate: any) => ({
+      setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) === ManagedTableKind.Dynamic).map((candidate: any) => ({
         name: String(candidate.name),
         columns: (candidate.columns ?? []).map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text") })),
       })));
@@ -640,7 +640,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         ? { profile, table, id: String(detail.id) } : null);
       setRowVersion(detail.row_version ?? detail.rowVersion ?? detail.row_version ?? detail.rowVersion ?? 0);
       setHasData(!!(detail.has_data ?? detail.hasData));
-      setIsSystemTable(parseManagedTableKind(detail.table_kind ?? detail.tableKind) === ManagedTableKind.System);
+      setIsSystemTable(parseManagedTableKind(detail.table_kind ?? detail.tableKind) !== ManagedTableKind.Dynamic);
       setIsGlobalTable(!!detail.global);
       setNewTableName(detail.name ?? table);
       const behaviors: Record<string, any> = detail.column_behaviors ?? detail.columnBehaviors ?? {};

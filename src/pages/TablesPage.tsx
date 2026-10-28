@@ -33,8 +33,9 @@ function initialShowSystem(): boolean {
   }
 }
 
+// Editable system tables stay in the list; only locked ones hide behind the system toggle.
 function isSystemTable(table: any): boolean {
-  return parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.System;
+  return parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.SystemLocked;
 }
 
 export default function TablesPage() {
