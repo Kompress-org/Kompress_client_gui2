@@ -75,6 +75,9 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
   const [canManage, setCanManage] = useState(false);
   const [selected, setSelected] = useState<Asset | null>(null);
   const [search, setSearch] = useState("");
+  const profiles = useWorkspace((state) => state.profiles);
+  const [sourceProfile, setSourceProfile] = useState("");
+  const [sourceAssets, setSourceAssets] = useState<AssetSummary[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<AssetSummary | null>(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const deleteName = deleteTarget ? reportDeleteConfirmation(deleteTarget.title) : "";
@@ -158,6 +161,22 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     setTemporary({ key: Date.now() });
     setParams({ tool: "design" });
   };
+  useEffect(() => {
+    setSourceAssets([]);
+    if (!sourceProfile) return;
+    let current = true;
+    void api.listReportAssets(sourceProfile, false).then((response) => { if (current) setSourceAssets(response.assets); })
+      .catch((error) => { if (current) setError(translateError(error)); });
+    return () => { current = false; };
+  }, [sourceProfile]);
+  const existingTitles = new Set(assets.map((asset) => asset.title.trim().toLocaleLowerCase()));
+  const importable = sourceAssets.filter((asset) => !existingTitles.has(asset.title.trim().toLocaleLowerCase()));
+  const importFromProfile = (asset: AssetSummary) => void manageReport(async () => {
+    const report = await api.getReportAsset({ profile_name: sourceProfile, asset_id: asset.id }, ReadMode.Draft);
+    if (!alive.current) return;
+    setTemporary({ key: Date.now(), definition: completeDefinition(report.definition, report.datasets) });
+    setParams({ tool: "design" });
+  });
   const importDefinition = async () => {
     if (operation.current || !profile) return;
     operation.current = true; setWorking(true); setError("");
@@ -229,7 +248,18 @@ function ReportWorkspace({ profile, scope }: { profile: string; scope: string })
     }} onPublished={(id) => { setParams({ report: id }); setLibraryRefresh((value) => value + 1); setRefresh((value) => value + 1); }} /></TabsContent>
     <TabsContent value="import"><Card className="max-w-2xl">
       <CardHeader><CardTitle className="flex flex-wrap items-center gap-2"><FileInput className="size-5" />{t("reports-import-heading")}</CardTitle><CardDescription>{t("reports-import-help")}</CardDescription></CardHeader>
-      <CardContent className="space-y-4"><Button disabled={working} onClick={() => void importDefinition()}><FileInput />{t(working ? "reports-author-working" : "reports-import-choose-file")}</Button><p className={uiText.help}>{t("reports-import-next")}</p></CardContent>
+      <CardContent className="space-y-4"><Button disabled={working} onClick={() => void importDefinition()}><FileInput />{t(working ? "reports-author-working" : "reports-import-choose-file")}</Button><p className={uiText.help}>{t("reports-import-next")}</p>
+        <div className="space-y-2 border-t pt-4">
+          <h3 className="text-sm font-medium">{t("reports-import-other-profile")}</h3>
+          <select className="h-9 rounded-md border border-input bg-background px-2" aria-label={t("reports-import-other-profile")} value={sourceProfile} onChange={(event) => setSourceProfile(event.target.value)}>
+            <option value="">{t("reports-import-pick-profile")}</option>
+            {profiles.filter((name) => name !== profile).map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+          {sourceProfile && importable.length === 0 && <p className={uiText.help}>{t("reports-import-none-new")}</p>}
+          <div className="grid gap-1">
+            {importable.map((asset) => <Button key={asset.id} variant="outline" className="justify-start" disabled={working} onClick={() => importFromProfile(asset)}>{asset.title}</Button>)}
+          </div>
+        </div></CardContent>
     </Card></TabsContent>
     <TabsContent value="sql"><AnalyticsPage profile={profile} /></TabsContent>
     <TabsContent value="view" className="space-y-4">
