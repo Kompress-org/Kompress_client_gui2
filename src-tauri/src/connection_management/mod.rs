@@ -183,7 +183,7 @@ pub async fn connect_saved(
             Ok(()) => {
                 return Ok(ConnectReply::Authenticated {
                     connection,
-                    session: response(session),
+                    session: response(session).map_err(error)?,
                 });
             }
             Err(error) => {
@@ -311,9 +311,9 @@ pub(crate) fn accept_login(
         }
     }
 }
-fn response(session: &ManagedSession) -> AuthResponse {
-    let view = session.view();
-    AuthResponse {
+fn response(session: &ManagedSession) -> Result<AuthResponse> {
+    let view = session.view()?;
+    Ok(AuthResponse {
         user_id: view.user_id,
         role: view.role,
         username: view.username,
@@ -322,13 +322,14 @@ fn response(session: &ManagedSession) -> AuthResponse {
         phone_country: view.phone_country,
         server_id: view.server_id,
         requires_security_setup: view.requires_security_setup,
-    }
+    })
 }
 pub(crate) fn activate(
     state: &AppState,
     manager: &mut Manager,
     session: Arc<ManagedSession>,
 ) -> Result<AuthResponse> {
+    let result = response(&session)?;
     let mut grpc = GrpcClient::from_channel(session.channel.clone())?;
     grpc.auth_token = Some(session.handle.clone());
     let mut grpc_state = lock_state(&state.grpc, "grpc").map_err(anyhow::Error::msg)?;
@@ -337,7 +338,6 @@ pub(crate) fn activate(
     *grpc_state = Some(grpc);
     *auth_token = Some(session.handle.clone());
     *auth_server_id = Some(session.server.to_string());
-    let result = response(&session);
     manager.session = Some(session);
     Ok(result)
 }
@@ -615,7 +615,7 @@ pub async fn restore_session(
     let mut manager = state.connections.lock().await;
     if let Some(session) = &manager.session {
         session.renew(refresh).await.map_err(error)?;
-        return Ok(Some(response(session)));
+        return Ok(Some(response(session).map_err(error)?));
     }
     let id = manager.selected(&state).map_err(error)?;
     let verified = match manager.verified.take() {
@@ -634,7 +634,7 @@ pub async fn recover_session(state: State<'_, AppState>) -> Result<Option<AuthRe
     let mut manager = state.connections.lock().await;
     if let Some(session) = &manager.session {
         if session.renew(true).await.is_ok() {
-            return Ok(Some(response(session)));
+            return Ok(Some(response(session).map_err(error)?));
         }
     }
     clear(&state, &mut manager).await?;
@@ -685,7 +685,7 @@ pub async fn device_sessions(
 pub async fn revoke_device_session(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let mut manager = state.connections.lock().await;
     let session = manager.session.as_ref().ok_or("Sign in first")?;
-    let current = session.view().session_id == id;
+    let current = session.view().map_err(error)?.session_id == id;
     let result = session.revoke(id).await.map_err(error);
     if current {
         clear(&state, &mut manager).await?;
@@ -729,7 +729,7 @@ pub async fn connection_failure(state: State<'_, AppState>) -> Result<Connection
     Ok(match &manager.session {
         Some(session) => ConnectionHealth::Active {
             failure: session.failure(),
-            requires_security_setup: session.view().requires_security_setup,
+            requires_security_setup: session.view().map_err(error)?.requires_security_setup,
         },
         None => ConnectionHealth::SignedOut,
     })
