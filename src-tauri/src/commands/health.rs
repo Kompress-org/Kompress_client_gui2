@@ -9,8 +9,8 @@ use tauri::State;
 #[tauri::command]
 pub async fn get_server_health(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     let (channel, token, endpoint) = {
-        let endpoint = state.endpoint.lock().unwrap().clone();
-        let grpc = state.grpc.lock().unwrap();
+        let endpoint = crate::state::lock_state(&state.endpoint, "endpoint")?.clone();
+        let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
         let token = client.auth_token.clone().ok_or("not authenticated")?;
         (client.channel.clone(), token, endpoint)

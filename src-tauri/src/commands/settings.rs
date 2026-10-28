@@ -368,7 +368,7 @@ fn apply_settings_patch(doc: &mut DocumentMut, patch: &Value) -> Result<(), Stri
         }
         let table = section_item
             .as_table_mut()
-            .expect("section was initialized as a table");
+            .ok_or_else(|| format!("Failed to initialize settings section '{section}' as a table"))?;
         table[&key] = item;
     }
     Ok(())

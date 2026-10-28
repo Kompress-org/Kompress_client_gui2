@@ -12,10 +12,7 @@ pub async fn get_record_at_position(
     if position <= 0 {
         return Err("Record position must be positive".into());
     }
-    let mut client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
         .clone();
@@ -80,7 +77,7 @@ fn json_with_string_field<T: serde::Serialize>(
 fn record_response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, String> {
     let mut value = serde_json::to_value(response).map_err(crate::commands::command_error)?;
     let row = if value.get("row").is_some() {
-        value.get_mut("row").unwrap()
+        value.get_mut("row").ok_or("Missing row")?
     } else {
         &mut value
     };
@@ -120,30 +117,28 @@ fn take_link_selections(
     data: &mut serde_json::Value,
 ) -> Result<std::collections::HashMap<String, (i64, i64)>, String> {
     let object = data.as_object_mut().ok_or("data must be object")?;
-    let names: Vec<String> = object
-        .iter()
-        .filter(|(_, value)| value.is_object())
-        .map(|(name, _)| name.clone())
-        .collect();
     let mut selections = std::collections::HashMap::new();
-    for name in names {
-        let selection = object.remove(&name).unwrap();
-        let fields = selection.as_object().unwrap();
+    for (name, selection) in object.iter() {
+        let Some(fields) = selection.as_object() else {
+            continue;
+        };
         if fields.len() != 2 || !fields.contains_key("id") || !fields.contains_key("version") {
             return Err(format!(
                 "Link '{name}' selection must contain exactly id and version"
             ));
         }
         let positive = |key: &str| -> Result<i64, String> {
-            let value = fields[key]
-                .as_str()
-                .and_then(|value| value.parse::<i64>().ok())
-                .or_else(|| fields[key].as_i64())
-                .filter(|value| *value > 0);
+            let value = fields.get(key).and_then(|value| {
+                value.as_str().and_then(|value| value.parse::<i64>().ok())
+                    .or_else(|| value.as_i64())
+            }).filter(|value| *value > 0);
             value.ok_or_else(|| format!("Link '{name}' {key} must be a positive integer"))
         };
         let selected = (positive("id")?, positive("version")?);
-        selections.insert(name, selected);
+        selections.insert(name.clone(), selected);
+    }
+    for name in selections.keys() {
+        object.remove(name);
     }
     Ok(selections)
 }
@@ -210,7 +205,7 @@ pub async fn get_last_record(
     navigation_mode: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -237,7 +232,7 @@ pub async fn get_record(
 ) -> Result<serde_json::Value, String> {
     let id = parse_record_id(&id)?;
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -259,10 +254,7 @@ pub async fn get_filtered_record(
     query: String,
     offset: u32,
 ) -> Result<serde_json::Value, String> {
-    let mut client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
         .clone();
@@ -289,10 +281,7 @@ pub async fn count_child_records(
     profile_name: String,
     rows: Vec<(String, String, String)>,
 ) -> Result<serde_json::Value, String> {
-    let mut client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
         .clone();
@@ -318,7 +307,7 @@ pub async fn get_record_for_navigation(
 ) -> Result<serde_json::Value, String> {
     let id = parse_record_id(&id)?;
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -349,7 +338,7 @@ pub async fn resolve_record_navigation_number(
     ))?;
     let mode = parse_navigation_mode(&navigation_mode)?;
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -406,7 +395,7 @@ pub async fn get_adjacent_record(
 ) -> Result<serde_json::Value, String> {
     let anchor_id = parse_record_id(&anchor_id)?;
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -439,7 +428,7 @@ pub async fn get_record_count(
     table_name: String,
 ) -> Result<u64, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -462,7 +451,7 @@ pub async fn create_record(
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -547,7 +536,7 @@ pub async fn update_record(
 ) -> Result<serde_json::Value, String> {
     let id = parse_record_id(&id)?;
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -639,10 +628,7 @@ pub async fn get_record_update_impact(
     table_name: String,
     id: String,
 ) -> Result<Vec<String>, String> {
-    let mut client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .ok_or("not connected")?
         .clone();
@@ -669,7 +655,7 @@ pub async fn delete_record(
 ) -> Result<serde_json::Value, String> {
     let record_id = parse_record_id(&record_id)?;
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -707,7 +693,7 @@ pub async fn archive_record(
 ) -> Result<serde_json::Value, String> {
     let record_id = parse_record_id(&record_id)?;
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -737,7 +723,7 @@ pub async fn get_record_version(
 ) -> Result<serde_json::Value, String> {
     let id = parse_record_id(&id)?;
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };

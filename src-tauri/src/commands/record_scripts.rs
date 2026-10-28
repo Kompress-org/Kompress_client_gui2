@@ -22,10 +22,7 @@ pub async fn prepare_record_script_preview(
                 .ok_or_else(|| "Record ID must be a positive integer".to_string())
         })
         .transpose()?;
-    let mut client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or("not connected")?;

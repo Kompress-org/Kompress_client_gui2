@@ -10,10 +10,7 @@ pub async fn single_entry_save_comparatives(
     state: State<'_, AppState>,
     payload: api::SaveComparativesRequest,
 ) -> Result<api::Comparatives, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -32,10 +29,7 @@ pub async fn single_entry_save_settings(
     state: State<'_, AppState>,
     payload: api::SaveSettingsRequest,
 ) -> Result<api::Settings, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -54,10 +48,7 @@ pub async fn single_entry_get_workspace(
     state: State<'_, AppState>,
     payload: api::WorkspaceRequest,
 ) -> Result<api::Workspace, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -78,10 +69,7 @@ pub async fn single_entry_open_period(
     state: State<'_, AppState>,
     payload: api::OpenPeriodRequest,
 ) -> Result<api::Period, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -102,10 +90,7 @@ pub async fn single_entry_save_cash_account(
     state: State<'_, AppState>,
     payload: api::SaveCashAccountRequest,
 ) -> Result<api::CashAccount, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -126,10 +111,7 @@ pub async fn single_entry_save_category(
     state: State<'_, AppState>,
     payload: api::SaveCategoryRequest,
 ) -> Result<api::Category, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -150,10 +132,7 @@ pub async fn single_entry_save_book_class(
     state: State<'_, AppState>,
     payload: api::SaveBookClassRequest,
 ) -> Result<api::BookClass, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -174,10 +153,7 @@ pub async fn single_entry_save_form_line(
     state: State<'_, AppState>,
     payload: api::SaveFormLineRequest,
 ) -> Result<api::FormLine, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -198,10 +174,7 @@ pub async fn single_entry_save_revaluation_rule(
     state: State<'_, AppState>,
     payload: api::SaveRevaluationRuleRequest,
 ) -> Result<api::RevaluationRule, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -222,10 +195,7 @@ pub async fn single_entry_post(
     state: State<'_, AppState>,
     payload: api::PostRequest,
 ) -> Result<api::Posting, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -246,10 +216,7 @@ pub async fn single_entry_reverse(
     state: State<'_, AppState>,
     payload: api::ReverseRequest,
 ) -> Result<api::Posting, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -270,10 +237,7 @@ pub async fn single_entry_save_obligation(
     state: State<'_, AppState>,
     payload: api::SaveObligationRequest,
 ) -> Result<api::Obligation, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -294,10 +258,7 @@ pub async fn single_entry_revalue(
     state: State<'_, AppState>,
     payload: api::RevalueRequest,
 ) -> Result<api::Posting, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -318,10 +279,7 @@ pub async fn single_entry_save_register_item(
     state: State<'_, AppState>,
     payload: api::SaveRegisterItemRequest,
 ) -> Result<api::RegisterItem, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -342,10 +300,7 @@ pub async fn single_entry_get_statements(
     state: State<'_, AppState>,
     payload: api::StatementsRequest,
 ) -> Result<api::Statements, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -366,10 +321,7 @@ pub async fn single_entry_close_period(
     state: State<'_, AppState>,
     payload: api::ClosePeriodRequest,
 ) -> Result<api::Statements, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -390,10 +342,7 @@ pub async fn single_entry_reopen_period(
     state: State<'_, AppState>,
     payload: api::ReopenPeriodRequest,
 ) -> Result<api::Period, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -414,10 +363,7 @@ pub async fn single_entry_get_table_workflow(
     state: State<'_, AppState>,
     payload: api::TableWorkflowRequest,
 ) -> Result<api::TableWorkflow, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -438,10 +384,7 @@ pub async fn single_entry_save_table_workflow(
     state: State<'_, AppState>,
     payload: api::SaveTableWorkflowRequest,
 ) -> Result<api::TableWorkflow, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -462,10 +405,7 @@ pub async fn single_entry_execute_batch(
     state: State<'_, AppState>,
     payload: api::ExecuteBatchRequest,
 ) -> Result<api::ExecuteBatchResponse, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -486,10 +426,7 @@ pub async fn single_entry_get_book_summary(
     state: State<'_, AppState>,
     payload: api::StatementsRequest,
 ) -> Result<api::BookSummary, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -509,10 +446,7 @@ pub async fn single_entry_get_closing_checklist(
     state: State<'_, AppState>,
     payload: api::StatementsRequest,
 ) -> Result<api::ClosingChecklist, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -531,10 +465,7 @@ pub async fn single_entry_save_inventory_count(
     state: State<'_, AppState>,
     payload: api::SaveInventoryCountRequest,
 ) -> Result<api::InventoryCount, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;

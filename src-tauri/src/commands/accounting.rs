@@ -16,7 +16,7 @@ fn positive_id(value: &str, name: &str) -> Result<i64, String> {
 
 fn client(state: &State<'_, AppState>) -> Result<crate::grpc::GrpcClient, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -33,11 +33,13 @@ pub(crate) fn json_with_string_ids<T: serde::Serialize>(
         match value {
             serde_json::Value::Object(object) => {
                 for (key, item) in object {
-                    if (key == "id" || key.ends_with("_id")) && item.is_i64() {
-                        *item = serde_json::Value::String(item.as_i64().unwrap().to_string());
-                    } else {
-                        visit(item);
+                    if key == "id" || key.ends_with("_id") {
+                        if let Some(id) = item.as_i64() {
+                            *item = serde_json::Value::String(id.to_string());
+                            continue;
+                        }
                     }
+                    visit(item);
                 }
             }
             serde_json::Value::Array(items) => items.iter_mut().for_each(visit),

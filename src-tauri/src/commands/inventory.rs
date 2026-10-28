@@ -13,10 +13,7 @@ macro_rules! inventory_command {
             state: State<'_, AppState>,
             payload: $request,
         ) -> Result<$response, String> {
-            let client = state
-                .grpc
-                .lock()
-                .unwrap()
+            let client = crate::state::lock_state(&state.grpc, "connection")?
                 .as_ref()
                 .cloned()
                 .ok_or_else(|| "not connected".to_string())?;

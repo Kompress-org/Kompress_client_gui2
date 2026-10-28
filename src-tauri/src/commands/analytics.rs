@@ -8,7 +8,7 @@ pub async fn get_catalog(
     profile_name: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -35,7 +35,7 @@ pub async fn execute_query(
     max_rows: u32,
 ) -> Result<komp_app::analytics::QueryResult, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };

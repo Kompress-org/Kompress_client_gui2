@@ -27,7 +27,7 @@ pub async fn ssh_login(
 ) -> Result<LoginReply, String> {
     let mut manager = state.connections.lock().await;
     let id = manager.selected(&state).map_err(error)?;
-    connections::clear(&state, &mut manager).await;
+    connections::clear(&state, &mut manager).await?;
     let verified = VerifiedConnection::open(connections::store().map_err(error)?, id)
         .await
         .map_err(error)?;
@@ -81,7 +81,7 @@ pub async fn ssh_remove_key(
     let session = manager.session.as_ref().ok_or("Sign in first")?;
     let result = ssh_auth::remove(session, id, user_id.unwrap_or_default(), current_password).await;
     if result.as_ref().is_ok_and(|ended| *ended) || session.failure().is_some() {
-        connections::clear(&state, &mut manager).await;
+        connections::clear(&state, &mut manager).await?;
     }
     result.map_err(error)
 }

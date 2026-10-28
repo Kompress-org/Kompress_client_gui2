@@ -8,8 +8,12 @@ fn conversion_response_json<T: serde::Serialize>(response: T) -> Result<serde_js
         match value {
             serde_json::Value::Object(object) => {
                 for (key, value) in object {
-                    if (key.ends_with("_id") || key.ends_with("_revision")) && value.is_i64() {
-                        *value = serde_json::Value::String(value.as_i64().unwrap().to_string());
+                    if key.ends_with("_id") || key.ends_with("_revision") {
+                        if let Some(number) = value.as_i64() {
+                            *value = serde_json::Value::String(number.to_string());
+                        } else {
+                            stringify_ids(value);
+                        }
                     } else {
                         stringify_ids(value);
                     }
@@ -87,7 +91,7 @@ pub async fn get_profile_rate_settings(
     profile_name: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -107,7 +111,7 @@ pub async fn get_ecb_status(
     batch_limit: i32,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -145,7 +149,7 @@ pub async fn get_ecb_status(
 #[tauri::command]
 pub async fn list_rate_sources(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -165,7 +169,7 @@ pub async fn preview_conversion(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -190,7 +194,7 @@ pub async fn list_evidence(
     parse_evidence_id(&mut payload, "record_id", false)?;
     parse_evidence_id(&mut payload, "before_evidence_id", true)?;
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };

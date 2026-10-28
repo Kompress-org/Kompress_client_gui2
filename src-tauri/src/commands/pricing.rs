@@ -107,9 +107,12 @@ fn response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, 
                         || key == "revision"
                         || key.ends_with("_id")
                         || key.ends_with("_revision"))
-                        && value.is_i64()
                     {
-                        *value = value.as_i64().unwrap().to_string().into();
+                        if let Some(number) = value.as_i64() {
+                            *value = number.to_string().into();
+                        } else {
+                            stringify_ids(value);
+                        }
                     } else {
                         stringify_ids(value);
                     }
@@ -125,10 +128,7 @@ fn response_json<T: serde::Serialize>(response: T) -> Result<serde_json::Value, 
 }
 
 fn client(state: &AppState) -> Result<crate::grpc::GrpcClient, String> {
-    state
-        .grpc
-        .lock()
-        .unwrap()
+    crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".into())

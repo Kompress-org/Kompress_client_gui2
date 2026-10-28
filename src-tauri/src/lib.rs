@@ -11,7 +11,7 @@ mod storage;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    if let Err(error) = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -32,9 +32,13 @@ pub fn run() {
         .manage(commands::scheme_lsp::SchemeLspSessions::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
-                window
+                if let Err(error) = window
                     .state::<commands::scheme_lsp::SchemeLspSessions>()
-                    .close_window(window.label());
+                    .close_window(window.label())
+                {
+                    tracing::error!(%error, "failed to close window language server sessions");
+                    commands::diagnostics::log_client_event(&format!("failed to close window language server sessions: {error}"));
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -362,5 +366,8 @@ pub fn run() {
             commands::print::render_invoice_pdf,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+    {
+        tracing::error!(%error, "error while running tauri application");
+        commands::diagnostics::log_client_event(&format!("error while running tauri application: {error}"));
+    }
 }

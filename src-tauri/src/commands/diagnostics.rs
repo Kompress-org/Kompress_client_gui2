@@ -48,7 +48,7 @@ pub async fn list_internal_errors(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let grpc = state.grpc.lock().unwrap();
+        let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
         (
             client.channel.clone(),
@@ -73,7 +73,7 @@ pub async fn get_internal_error(
     reference_id: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let grpc = state.grpc.lock().unwrap();
+        let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
         (
             client.channel.clone(),

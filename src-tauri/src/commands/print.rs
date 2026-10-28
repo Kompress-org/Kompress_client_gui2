@@ -96,7 +96,7 @@ fn render_invoice_pdf_blocking(
     data_json: String,
 ) -> Result<RenderedInvoicePdf, String> {
     if !regex::Regex::new(r"(?m)#let\s+komp_ac_render\s*\(")
-        .expect("static render-contract regex")
+        .map_err(|error| format!("Invalid render-contract regex: {error}"))?
         .is_match(&template_source)
     {
         return Err("This template does not expose '#let komp_ac_render(data) = ...'. Publish a render-capable template version before creating a PDF.".into());

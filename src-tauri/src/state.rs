@@ -2,6 +2,10 @@ use std::sync::{Arc, Mutex};
 
 use crate::grpc::GrpcClient;
 
+pub(crate) fn lock_state<'a, T>(state: &'a Mutex<T>, label: &str) -> Result<std::sync::MutexGuard<'a, T>, String> {
+    state.lock().map_err(|_| format!("{label} state lock is poisoned"))
+}
+
 pub struct AppState {
     pub connections: tokio::sync::Mutex<crate::connection_management::Manager>,
     pub grpc: Arc<Mutex<Option<GrpcClient>>>,

@@ -4,7 +4,7 @@ use tauri::State;
 #[tauri::command]
 pub async fn get_authorization(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (
             c.channel.clone(),
@@ -24,7 +24,7 @@ pub async fn get_authorization(state: State<'_, AppState>) -> Result<serde_json:
 #[tauri::command]
 pub async fn list_roles(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (
             c.channel.clone(),
@@ -44,7 +44,7 @@ pub async fn list_roles(state: State<'_, AppState>) -> Result<serde_json::Value,
 #[tauri::command]
 pub async fn list_users(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (
             c.channel.clone(),
@@ -67,7 +67,7 @@ pub async fn list_grants(
     role: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (
             c.channel.clone(),
@@ -196,7 +196,7 @@ pub async fn create_role(
     access: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (
             c.channel.clone(),
@@ -253,7 +253,7 @@ pub async fn remove_role(
     name: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (
             c.channel.clone(),
@@ -276,7 +276,7 @@ pub async fn assign_user_role(
     role: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (
             c.channel.clone(),
@@ -303,7 +303,7 @@ pub async fn reset_user_password(
         return Err("A username is required".into());
     }
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (
             c.channel.clone(),
@@ -328,7 +328,7 @@ pub async fn revoke_user_sessions(
         return Err("A username is required".into());
     }
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (
             c.channel.clone(),
@@ -366,7 +366,7 @@ pub async fn toggle_grant_for_role(
         return Err("No role selected".into());
     }
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (
             c.channel.clone(),
@@ -406,7 +406,7 @@ pub async fn apply_grant_shortcut(
         return Err("No role selected".into());
     }
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (
             c.channel.clone(),

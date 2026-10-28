@@ -10,10 +10,7 @@ pub async fn bank_workspace(
     state: State<'_, AppState>,
     payload: api::WorkspaceRequest,
 ) -> Result<api::Workspace, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -35,10 +32,7 @@ pub async fn bank_save_configuration(
     mut payload: api::SaveConfigurationRequest,
     opening_balance: String,
 ) -> Result<api::SaveConfigurationResponse, String> {
-    let mut client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -78,10 +72,7 @@ pub async fn bank_preview_import(
     state: State<'_, AppState>,
     payload: api::PreviewImportRequest,
 ) -> Result<api::ImportPreview, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -102,10 +93,7 @@ pub async fn bank_commit_import(
     state: State<'_, AppState>,
     payload: api::CommitImportRequest,
 ) -> Result<api::ImportResult, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -126,10 +114,7 @@ pub async fn bank_statement(
     state: State<'_, AppState>,
     payload: api::StatementRequest,
 ) -> Result<api::StatementDetail, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -150,10 +135,7 @@ pub async fn bank_source_file(
     state: State<'_, AppState>,
     payload: api::SourceFileRequest,
 ) -> Result<api::SourceFile, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -174,10 +156,7 @@ pub async fn bank_suggest_matches(
     state: State<'_, AppState>,
     payload: api::SuggestMatchesRequest,
 ) -> Result<api::MatchSuggestions, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -198,10 +177,7 @@ pub async fn bank_confirm_match(
     state: State<'_, AppState>,
     payload: api::ConfirmMatchRequest,
 ) -> Result<api::Match, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -222,10 +198,7 @@ pub async fn bank_undo_match(
     state: State<'_, AppState>,
     payload: api::UndoMatchRequest,
 ) -> Result<api::Match, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -246,10 +219,7 @@ pub async fn bank_reconcile(
     state: State<'_, AppState>,
     payload: api::ReconcileRequest,
 ) -> Result<api::Reconciliation, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -270,10 +240,7 @@ pub async fn bank_review_account(
     state: State<'_, AppState>,
     payload: api::ReviewAccountRequest,
 ) -> Result<api::AccountReview, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -294,10 +261,7 @@ pub async fn bank_resolve_transaction(
     state: State<'_, AppState>,
     payload: api::ResolveTransactionRequest,
 ) -> Result<api::TransactionResolution, String> {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;
@@ -322,10 +286,7 @@ pub async fn bank_create_source_record(
     operation_id: String,
     operation_created_at: String,
 ) -> Result<String, String> {
-    let mut client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let mut client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;

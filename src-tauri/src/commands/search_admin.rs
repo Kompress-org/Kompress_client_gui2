@@ -29,7 +29,7 @@ pub async fn reindex_table_chunk(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let (channel, token) = {
-        let grpc = state.grpc.lock().unwrap();
+        let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
         let token = client.auth_token.clone().ok_or("not authenticated")?;
         (client.channel.clone(), token)
@@ -59,7 +59,7 @@ pub async fn reindex_table(
     table_name: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let grpc = state.grpc.lock().unwrap();
+        let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
         let token = client.auth_token.clone().ok_or("not authenticated")?;
         (client.channel.clone(), token)
@@ -87,7 +87,7 @@ pub async fn reindex_profile(
     profile_name: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let grpc = state.grpc.lock().unwrap();
+        let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
         let token = client.auth_token.clone().ok_or("not authenticated")?;
         (client.channel.clone(), token)

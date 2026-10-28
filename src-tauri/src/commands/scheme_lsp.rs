@@ -28,11 +28,10 @@ pub struct SchemeLspSessions {
 }
 
 impl SchemeLspSessions {
-    pub fn close_window(&self, owner: &str) {
-        self.sessions
-            .lock()
-            .unwrap()
+    pub fn close_window(&self, owner: &str) -> Result<(), String> {
+        crate::state::lock_state(&self.sessions, "Scheme LSP sessions")?
             .retain(|_, session| session.owner != owner);
+        Ok(())
     }
 }
 
@@ -101,7 +100,7 @@ pub async fn start_scheme_lsp(
     let (messages, mut incoming) = mpsc::channel::<String>(64);
     let (stop, stopped) = oneshot::channel();
     let session_id = state.next.fetch_add(1, Ordering::Relaxed);
-    state.sessions.lock().unwrap().insert(
+    crate::state::lock_state(&state.sessions, "Scheme LSP sessions")?.insert(
         session_id,
         Session {
             owner: window.label().into(),
@@ -163,7 +162,7 @@ pub async fn send_scheme_lsp(
         return Err("LSP message is too large".into());
     }
     let sender = {
-        let sessions = state.sessions.lock().unwrap();
+        let sessions = crate::state::lock_state(&state.sessions, "Scheme LSP sessions")?;
         let session = sessions
             .get(&session_id)
             .filter(|session| session.owner == window.label())
@@ -181,14 +180,15 @@ pub fn stop_scheme_lsp(
     state: State<'_, SchemeLspSessions>,
     window: tauri::WebviewWindow,
     session_id: u64,
-) {
-    let mut sessions = state.sessions.lock().unwrap();
+) -> Result<(), String> {
+    let mut sessions = crate::state::lock_state(&state.sessions, "Scheme LSP sessions")?;
     if sessions
         .get(&session_id)
         .is_some_and(|session| session.owner == window.label())
     {
         sessions.remove(&session_id);
     }
+    Ok(())
 }
 
 #[cfg(test)]

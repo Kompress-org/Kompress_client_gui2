@@ -1,4 +1,4 @@
-use crate::{grpc::GrpcClient, state::AppState};
+use crate::{grpc::GrpcClient, state::{AppState, lock_state}};
 use anyhow::{Context, Result, ensure};
 use common::proto::komp_ac::connection_management::{ClientKind, DeviceSession};
 #[cfg(test)]
@@ -39,7 +39,7 @@ impl Manager {
         Ok(())
     }
     pub fn selected(&mut self, state: &AppState) -> Result<Uuid> {
-        self.initialize(&state.endpoint.lock().unwrap())?;
+        self.initialize(&lock_state(&state.endpoint, "endpoint").map_err(anyhow::Error::msg)?)?;
         self.selected
             .context("Choose a saved connection before signing in")
     }
@@ -47,7 +47,7 @@ impl Manager {
 fn error(e: anyhow::Error) -> String {
     crate::commands::command_error(e)
 }
-pub async fn clear(state: &AppState, manager: &mut Manager) {
+pub async fn clear(state: &AppState, manager: &mut Manager) -> Result<(), String> {
     manager.verified = None;
     if let Some(pending) = manager.pending_login.take() {
         let _ = pending.cancel().await;
@@ -55,9 +55,20 @@ pub async fn clear(state: &AppState, manager: &mut Manager) {
     if let Some(session) = manager.session.take() {
         session.close().await;
     }
-    *state.grpc.lock().unwrap() = None;
-    *state.auth_token.lock().unwrap() = None;
-    *state.auth_server_id.lock().unwrap() = None;
+    let mut failure = None;
+    for result in [
+        lock_state(&state.grpc, "grpc").map(|mut value| *value = None),
+        lock_state(&state.auth_token, "auth token").map(|mut value| *value = None),
+        lock_state(&state.auth_server_id, "auth server id").map(|mut value| *value = None),
+    ] {
+        if let Err(error) = result {
+            failure.get_or_insert(error);
+        }
+    }
+    match failure {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 #[derive(Serialize)]
 pub struct AuthResponse {
@@ -132,7 +143,7 @@ pub async fn connect_saved(
 ) -> Result<ConnectReply, String> {
     let mut manager = state.connections.lock().await;
     manager
-        .initialize(&state.endpoint.lock().unwrap())
+        .initialize(&lock_state(&state.endpoint, "endpoint")?)
         .map_err(error)?;
     let store = store().map_err(error)?;
     let registry = store.load().map_err(error)?;
@@ -165,7 +176,7 @@ pub async fn connect_saved(
         .load()
         .and_then(|r| r.get(id).cloned())
         .map_err(error)?;
-    *state.endpoint.lock().unwrap() = connection.endpoint.clone();
+    *lock_state(&state.endpoint, "endpoint")? = connection.endpoint.clone();
     let mut session_error = None;
     if let Some(session) = &manager.session {
         match session.renew(false).await {
@@ -179,7 +190,7 @@ pub async fn connect_saved(
                 session_error = Some(format!(
                     "Saved sign-in could not be restored. Sign in again.\n{error:#}"
                 ));
-                clear(&state, &mut manager).await;
+                clear(&state, &mut manager).await?;
             }
         }
     }
@@ -191,7 +202,7 @@ pub async fn connect_saved(
         .load()
         .and_then(|r| r.get(id).cloned())
         .map_err(error)?;
-    *state.endpoint.lock().unwrap() = connection.endpoint.clone();
+    *lock_state(&state.endpoint, "endpoint")? = connection.endpoint.clone();
     let verified = match opened {
         Ok(verified) => verified,
         Err(error) => {
@@ -320,9 +331,12 @@ pub(crate) fn activate(
 ) -> Result<AuthResponse> {
     let mut grpc = GrpcClient::from_channel(session.channel.clone())?;
     grpc.auth_token = Some(session.handle.clone());
-    *state.grpc.lock().unwrap() = Some(grpc);
-    *state.auth_token.lock().unwrap() = Some(session.handle.clone());
-    *state.auth_server_id.lock().unwrap() = Some(session.server.to_string());
+    let mut grpc_state = lock_state(&state.grpc, "grpc").map_err(anyhow::Error::msg)?;
+    let mut auth_token = lock_state(&state.auth_token, "auth token").map_err(anyhow::Error::msg)?;
+    let mut auth_server_id = lock_state(&state.auth_server_id, "auth server id").map_err(anyhow::Error::msg)?;
+    *grpc_state = Some(grpc);
+    *auth_token = Some(session.handle.clone());
+    *auth_server_id = Some(session.server.to_string());
     let result = response(&session);
     manager.session = Some(session);
     Ok(result)
@@ -332,7 +346,7 @@ pub(crate) fn activate(
 pub async fn connections(state: State<'_, AppState>) -> Result<Registry, String> {
     let mut manager = state.connections.lock().await;
     manager
-        .initialize(&state.endpoint.lock().unwrap())
+        .initialize(&lock_state(&state.endpoint, "endpoint")?)
         .map_err(error)?;
     store().and_then(|s| s.load()).map_err(error)
 }
@@ -395,7 +409,7 @@ pub async fn remove_connection(state: State<'_, AppState>, id: Uuid) -> Result<(
         if manager.session.is_some() {
             return Err("Sign out before removing the current server".into());
         }
-        clear(&state, &mut manager).await;
+        clear(&state, &mut manager).await?;
     }
     let store = store().map_err(error)?;
     let saved = store
@@ -443,7 +457,7 @@ pub async fn connection_startup(
 pub async fn select_connection(state: State<'_, AppState>, id: Uuid) -> Result<String, String> {
     let mut manager = state.connections.lock().await;
     manager
-        .initialize(&state.endpoint.lock().unwrap())
+        .initialize(&lock_state(&state.endpoint, "endpoint")?)
         .map_err(error)?;
     if state.imports.has_running() {
         return Err("Wait for the active import to finish before switching connections".into());
@@ -460,11 +474,11 @@ pub async fn select_connection(state: State<'_, AppState>, id: Uuid) -> Result<S
         .await
         .map_err(error)?;
     let endpoint = verified.connection.endpoint.clone();
-    clear(&state, &mut manager).await;
+    clear(&state, &mut manager).await?;
     manager.verified = Some(verified);
     manager.selected = Some(id);
     manager.initialized = true;
-    *state.endpoint.lock().unwrap() = endpoint.clone();
+    *lock_state(&state.endpoint, "endpoint")? = endpoint.clone();
     Ok(endpoint)
 }
 #[tauri::command]
@@ -479,7 +493,7 @@ pub fn import_connections(document: String) -> Result<(), String> {
 pub async fn get_endpoint(state: State<'_, AppState>) -> Result<String, String> {
     let mut manager = state.connections.lock().await;
     manager
-        .initialize(&state.endpoint.lock().unwrap())
+        .initialize(&lock_state(&state.endpoint, "endpoint")?)
         .map_err(error)?;
     let endpoint = match manager.selected {
         Some(id) => store()
@@ -489,7 +503,7 @@ pub async fn get_endpoint(state: State<'_, AppState>) -> Result<String, String> 
         None => String::new(),
     };
     if !endpoint.is_empty() {
-        *state.endpoint.lock().unwrap() = endpoint.clone();
+        *lock_state(&state.endpoint, "endpoint")? = endpoint.clone();
     }
     Ok(endpoint)
 }
@@ -541,7 +555,7 @@ pub async fn login(
 ) -> Result<LoginReply, String> {
     let mut manager = state.connections.lock().await;
     let id = manager.selected(&state).map_err(error)?;
-    clear(&state, &mut manager).await;
+    clear(&state, &mut manager).await?;
     let verified = VerifiedConnection::open(store().map_err(error)?, id)
         .await
         .map_err(error)?;
@@ -623,7 +637,7 @@ pub async fn recover_session(state: State<'_, AppState>) -> Result<Option<AuthRe
             return Ok(Some(response(session)));
         }
     }
-    clear(&state, &mut manager).await;
+    clear(&state, &mut manager).await?;
     Ok(None)
 }
 #[tauri::command]
@@ -633,7 +647,7 @@ pub async fn logout(state: State<'_, AppState>) -> Result<(), String> {
         Some(session) => session.logout().await.map_err(error),
         None => Ok(()),
     };
-    clear(&state, &mut manager).await;
+    clear(&state, &mut manager).await?;
     result
 }
 #[tauri::command]
@@ -674,7 +688,7 @@ pub async fn revoke_device_session(state: State<'_, AppState>, id: String) -> Re
     let current = session.view().session_id == id;
     let result = session.revoke(id).await.map_err(error);
     if current {
-        clear(&state, &mut manager).await;
+        clear(&state, &mut manager).await?;
     }
     result
 }
@@ -688,7 +702,7 @@ pub async fn revoke_all_device_sessions(state: State<'_, AppState>) -> Result<()
         .revoke_all()
         .await
         .map_err(error)?;
-    clear(&state, &mut manager).await;
+    clear(&state, &mut manager).await?;
     Ok(())
 }
 #[tauri::command]
@@ -725,7 +739,7 @@ pub async fn connection_failure(state: State<'_, AppState>) -> Result<Connection
 pub async fn active_connection(state: State<'_, AppState>) -> Result<Option<Connection>, String> {
     let mut manager = state.connections.lock().await;
     manager
-        .initialize(&state.endpoint.lock().unwrap())
+        .initialize(&lock_state(&state.endpoint, "endpoint")?)
         .map_err(error)?;
     manager
         .selected

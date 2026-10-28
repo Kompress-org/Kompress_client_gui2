@@ -92,7 +92,7 @@ pub async fn get_module_configuration(
     scope: ModuleScopeInput,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let grpc = state.grpc.lock().unwrap();
+        let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
         (client.channel.clone(), client.auth_token.clone())
     };
@@ -120,7 +120,7 @@ pub async fn set_module_configuration(
     data_access_updates: Vec<common::proto::komp_ac::table_definition::ModuleDataAccessUpdate>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let grpc = state.grpc.lock().unwrap();
+        let grpc = crate::state::lock_state(&state.grpc, "connection")?;
         let client = grpc.as_ref().ok_or("not connected")?;
         (client.channel.clone(), client.auth_token.clone())
     };
@@ -169,7 +169,7 @@ pub async fn apply_invoice_template_table(
     let field_bindings =
         serde_json::from_value(field_bindings).map_err(crate::commands::command_error)?;
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -204,7 +204,7 @@ pub async fn get_table_definition(
     table_name: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -231,7 +231,7 @@ pub async fn put_table_definition(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -253,7 +253,7 @@ pub async fn add_table_columns(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -276,7 +276,7 @@ pub async fn delete_table(
     table_name: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -300,7 +300,7 @@ pub async fn delete_profile(
     profile_name: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -321,7 +321,7 @@ pub async fn copy_profile(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -343,7 +343,7 @@ pub async fn export_profile_blueprint(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -365,7 +365,7 @@ pub async fn plan_profile_blueprint_import(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -387,7 +387,7 @@ pub async fn import_profile_blueprint(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -410,7 +410,7 @@ pub async fn get_column_history(
     table_name: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -456,7 +456,7 @@ pub async fn set_column_presentation(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -478,7 +478,7 @@ pub async fn set_row_display_columns(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -500,7 +500,7 @@ pub async fn set_table_indexes(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -522,7 +522,7 @@ pub async fn set_column_required(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -544,7 +544,7 @@ pub async fn set_column_option_aliases(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -566,7 +566,7 @@ pub async fn set_column_form_visibility(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };

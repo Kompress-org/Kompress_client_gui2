@@ -27,7 +27,7 @@ fn all_columns(schema: &TableStructureResponse) -> Vec<String> {
 fn get_client(
     state: &State<AppState>,
 ) -> Result<(tonic::transport::Channel, Option<String>), String> {
-    let g = state.grpc.lock().unwrap();
+    let g = crate::state::lock_state(&state.grpc, "connection")?;
     let c = g.as_ref().ok_or("not connected: run login first")?;
     Ok((c.channel.clone(), c.auth_token.clone()))
 }

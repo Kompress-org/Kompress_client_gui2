@@ -8,7 +8,7 @@ pub async fn create_profile(
     accounting_currency: Option<String>,
 ) -> Result<common::proto::komp_ac::table_definition::CreateProfileResponse, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -29,7 +29,7 @@ pub async fn create_profile(
 #[tauri::command]
 pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -48,7 +48,7 @@ pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<String>, St
 #[tauri::command]
 pub async fn get_profile_tree(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };

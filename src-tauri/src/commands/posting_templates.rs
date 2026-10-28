@@ -16,10 +16,7 @@ fn service(
     ),
     String,
 > {
-    let client = state
-        .grpc
-        .lock()
-        .unwrap()
+    let client = crate::state::lock_state(&state.grpc, "connection")?
         .as_ref()
         .cloned()
         .ok_or_else(|| "not connected".to_string())?;

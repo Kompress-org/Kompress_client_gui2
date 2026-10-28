@@ -29,7 +29,7 @@ pub async fn search(
     offset: Option<u32>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -60,7 +60,7 @@ pub async fn search_table(
     limit: Option<i32>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -104,7 +104,7 @@ pub async fn search_table_by_column(
     limit: Option<i32>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -154,7 +154,7 @@ pub async fn search_versions(
     version_scope: i32,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -182,7 +182,7 @@ pub async fn search_journals(
     page_token: String,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -231,7 +231,7 @@ pub async fn search_journals_page(
         _ => return Err("Invalid journal status filter".into()),
     };
     let (channel, token) = {
-        let g = state.grpc.lock().unwrap();
+        let g = crate::state::lock_state(&state.grpc, "connection")?;
         let c = g.as_ref().ok_or("not connected")?;
         (c.channel.clone(), c.auth_token.clone())
     };
@@ -282,7 +282,7 @@ pub async fn search_companies(
     use std::time::Duration;
     let directory = CompanyDirectory::parse(directory)?;
     let mut client = {
-        let guard = state.grpc.lock().unwrap();
+        let guard = crate::state::lock_state(&state.grpc, "connection")?;
         guard.as_ref().ok_or("not connected")?.clone()
     };
     let lookup = async {
@@ -361,7 +361,7 @@ pub async fn select_company(
         return Err("Company source does not belong to this directory".into());
     }
     let mut client = {
-        let guard = state.grpc.lock().unwrap();
+        let guard = crate::state::lock_state(&state.grpc, "connection")?;
         guard.as_ref().ok_or("not connected")?.clone()
     };
     let response = tokio::time::timeout(

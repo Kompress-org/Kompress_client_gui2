@@ -14,8 +14,8 @@ use tauri::State;
 fn connection(
     state: &State<'_, AppState>,
 ) -> Result<(tonic::transport::Channel, String, String), String> {
-    let endpoint = state.endpoint.lock().unwrap().clone();
-    let grpc = state.grpc.lock().unwrap();
+    let endpoint = crate::state::lock_state(&state.endpoint, "endpoint")?.clone();
+    let grpc = crate::state::lock_state(&state.grpc, "connection")?;
     let client = grpc.as_ref().ok_or("not connected")?;
     let token = client.auth_token.clone().ok_or("not authenticated")?;
     Ok((client.channel.clone(), token, endpoint))
