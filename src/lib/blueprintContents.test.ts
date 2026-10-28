@@ -47,7 +47,7 @@ test("invoice mappings retain all fields and resolve local target and source ali
   const local = table("customers", false, "Legal name");
   const invoices = table("invoices", false, "Customer name");
   const binding = { template_name: "Invoice", template_source_sha256: "version", field_path: "customer.name", ordinal: 3,
-    table: "invoices", column: "1", source_table: "customers", source_column: "1", accounting_role: null };
+    table: "invoices", column: "1", source_table: "customers", source_column: "1", module_role: null };
   const result = blueprintContents({ tables: [shared, local, invoices], profile: { documents_typst: { invoice_bindings: [binding] } } });
   assert.deepEqual(result.bindings, [{ ...binding, column: "Customer name", source_column: "Legal name" }]);
   assert.equal(binding.column, "1");

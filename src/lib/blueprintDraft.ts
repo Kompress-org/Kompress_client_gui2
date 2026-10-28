@@ -37,40 +37,36 @@ export function blueprintDocuments(blueprint: any) {
 
 export function parseBlueprintDraft(json: string): any {
   const draft = JSON.parse(json);
-  if (draft?.format === "komp-ac-profile-blueprint" && ![1, 2, 3, 4].includes(draft.version)) {
+  if (draft?.format === "komp-ac-profile-blueprint" && draft.version !== 4) {
     throw new Error("blueprint-unsupported-version", { cause: { version: draft.version, supported: 4 } });
-  }
-  if (draft?.format === "komp-ac-profile-blueprint" && [1, 2].includes(draft.version)) {
-    if (draft.version === 1) migrateVersionOne(draft);
-    if (!("reports" in draft)) draft.reports = [];
-    draft.version = 3;
-  }
-  if (draft?.format === "komp-ac-profile-blueprint" && draft.version === 3) {
-    migrateAccountingTransfer(draft);
-    draft.version = 4;
   }
   for (const contract of [draft?.profile?.documents_typst, draft?.profile?.documents_text]) {
     if (!Array.isArray(contract?.invoice_bindings)) continue;
     for (const binding of contract.invoice_bindings) {
       if (!binding || typeof binding !== "object") continue;
       if ("accounting_role" in binding) {
-        if ("module_role" in binding) throw new Error("blueprint-migration-conflict", { cause: "invoice_bindings.accounting_role / module_role" });
-        binding.module_role = binding.accounting_role;
-        delete binding.accounting_role;
+        throw new Error("blueprint-obsolete-field", { cause: "invoice_bindings.accounting_role" });
       }
-      if (binding.module_role != null) {
-        if (["name", "tax_point_date", "account", "debit", "credit"].includes(binding.module_role)) binding.module_role = `accounting:${binding.module_role}`;
-        if (typeof binding.module_role !== "string" || !/^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$/.test(binding.module_role)) {
-          throw new Error("blueprint-migration-conflict", { cause: "invoice_bindings.module_role" });
-        }
+      if (binding.module_role != null
+        && !["accounting:name", "accounting:tax_point_date", "accounting:account", "accounting:debit", "accounting:credit"]
+          .includes(binding.module_role)) {
+        throw new Error("blueprint-invalid-draft", { cause: "invoice_bindings.module_role" });
       }
     }
   }
   const documents = blueprintDocuments(draft ?? {});
   if (draft?.format !== "komp-ac-profile-blueprint" || draft.version !== 4
+    || Object.keys(draft).some((key) => !["format", "version", "source_profile", "profile", "tables", "reports", "modules", "module_tables"].includes(key))
     || !draft.profile || !Array.isArray(draft.tables)
     || !Array.isArray(draft.reports) || draft.reports.some((report: any) => !report || typeof report.id !== "string" || !report.definition)
     || !Array.isArray(draft.modules) || !Array.isArray(draft.module_tables)
+    || draft.tables.some((table: any) => table && typeof table === "object" && "accounting_transfer" in table)
+    || draft.tables.some((table: any) => Array.isArray(table?.columns) && table.columns.some((column: any) =>
+      typeof column?.field_type === "string" && column.field_type.toLowerCase().startsWith("accounting_transfer_")))
+    || draft.tables.some((table: any) => Array.isArray(table?.columns_json) && table.columns_json.some((column: any) =>
+      typeof column?.field_type === "string" && column.field_type.toLowerCase().startsWith("accounting_transfer_")))
+    || draft.tables.some((table: any) => Array.isArray(table?.scripts) && table.scripts.some((script: any) =>
+      typeof script?.target_column_type === "string" && script.target_column_type.toLowerCase().startsWith("accounting_transfer_")))
     || [draft.profile?.documents_typst, draft.profile?.documents_text].some((contract) => contract != null
       && (!Array.isArray(contract.templates) || !Array.isArray(contract.enabled_templates) || !Array.isArray(contract.invoice_bindings)))
     || (documents.templates !== undefined && (!Array.isArray(documents.templates) || documents.templates.some((template: any) => !template
@@ -94,63 +90,6 @@ export function parseBlueprintDraft(json: string): any {
     throw new Error("blueprint-invalid-draft");
   }
   return draft;
-}
-
-/** Plain type of a removed ACCOUNTING_TRANSFER connector, matching the server. */
-function plainTransferType(fieldType: unknown): string | null {
-  if (typeof fieldType !== "string") return null;
-  const type = fieldType.toLowerCase();
-  if (!type.startsWith("accounting_transfer_")) return null;
-  return type.endsWith("_period") ? "bigint" : type.endsWith("_number") ? "numeric" : "text";
-}
-
-/** Version 4 removed ACCOUNTING_TRANSFER; its connectors become plain columns with their contents. */
-function migrateAccountingTransfer(draft: any) {
-  for (const table of Array.isArray(draft.tables) ? draft.tables : []) {
-    if (!table || typeof table !== "object") continue;
-    delete table.accounting_transfer;
-    for (const column of [...(Array.isArray(table.columns) ? table.columns : []), ...(Array.isArray(table.columns_json) ? table.columns_json : [])]) {
-      const plain = plainTransferType(column?.field_type);
-      if (plain) column.field_type = plain;
-    }
-    for (const script of Array.isArray(table.scripts) ? table.scripts : []) {
-      const plain = plainTransferType(script?.target_column_type);
-      if (plain) script.target_column_type = plain;
-    }
-  }
-}
-
-function migrateVersionOne(draft: any) {
-  const invalid = (detail: string): never => { throw new Error("blueprint-migration-conflict", { cause: detail }); };
-  if (!draft.profile || typeof draft.profile !== "object" || Array.isArray(draft.profile)) invalid("profile");
-  const documentFields = ["templates", "enabled_templates", "invoice_bindings"];
-  if (documentFields.some((key) => key in draft)) {
-    if ("documents_typst" in draft.profile) invalid("profile.documents_typst / templates");
-    for (const key of documentFields) if (!Array.isArray(draft[key])) invalid(key);
-    const templates = draft.templates.map((template: any) => {
-      if (!template || typeof template !== "object" || Array.isArray(template)) return invalid("templates");
-      const migrated = { ...template };
-      if ("compiler_version" in migrated) {
-        if ("renderer_version" in migrated && migrated.renderer_version !== migrated.compiler_version) invalid("templates.compiler_version / renderer_version");
-        migrated.renderer_version = migrated.compiler_version;
-        delete migrated.compiler_version;
-      }
-      return migrated;
-    });
-    const invoice_bindings = draft.invoice_bindings.map((binding: any) => {
-      if (!binding || typeof binding !== "object" || Array.isArray(binding)) return invalid("invoice_bindings");
-      return "source_global" in binding ? binding : { ...binding, source_global: false };
-    });
-    draft.profile.documents_typst = { templates, enabled_templates: draft.enabled_templates, invoice_bindings };
-    for (const key of documentFields) delete draft[key];
-  }
-  if (!("modules" in draft)) {
-    draft.modules = [];
-    if ("accounting_currency" in draft.profile) draft.modules.push("accounting");
-    if (["enabled_rate_sources", "foreign_currency_sources", "foreign_currency_defaults"].some((key) => key in draft.profile)) draft.modules.push("exchange_rates");
-    for (const module of ["documents_typst", "documents_text"]) if (module in draft.profile) draft.modules.push(module);
-  }
-  if (!("module_tables" in draft)) draft.module_tables = [];
 }
 
 export function blueprintTableDependencies(table: any, available: BlueprintCreatedTable[] = []): string[] {
