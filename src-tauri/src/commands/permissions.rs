@@ -127,35 +127,31 @@ fn build_groups(
       serde_json::json!({"action": action, "allowed": obj.allowed_actions.iter().any(|a| a==action), "direct": held, "inherited": inherited })
     }).collect();
         let allowed = |action: &str| obj.allowed_actions.iter().any(|a| a == action);
-        let held_directly = |action: &str| {
-            direct
-                .iter()
-                .any(|p| p.object == obj.object && p.action == action)
-        };
-        let covered = |action: &str| {
-            held_directly(action)
-                || effective
-                    .iter()
-                    .any(|p| p.action == action && covers(&p.object, &obj.object))
-        };
-        let inherited_only = |action: &str| covered(action) && !held_directly(action);
+        let rules = RowRules { object: &obj.object, direct, effective };
+        let covered = |action: &str| rules.allowed(action, true);
+        let default_covered = |action: &str| rules.allowed(action, false);
         let level = AccessLevel::from_held(covered);
-        let floor = AccessLevel::from_held(inherited_only);
-        let floor_from_default = AccessLevel::LADDER.iter().any(|action| {
-            inherited_only(action)
-                && direct
-                    .iter()
-                    .any(|p| p.action == *action && p.object != obj.object && covers(&p.object, &obj.object))
+        let default_level = AccessLevel::from_held(default_covered);
+        let default_from_wildcard = AccessLevel::LADDER.iter().any(|action| {
+            default_covered(action)
+                && direct.iter().any(|p| {
+                    p.action == *action && p.object != obj.object && covers(&p.object, &obj.object)
+                })
         });
         let max_level = AccessLevel::ALL
             .into_iter()
             .rev()
-            .find(|level| level.actions().iter().all(|action| allowed(action)))
+            .find(|level| {
+                level
+                    .actions()
+                    .iter()
+                    .all(|action| allowed(action) && !rules.denied_elsewhere(action))
+            })
             .unwrap_or(AccessLevel::None);
         let custom = AccessLevel::LADDER
             .iter()
             .any(|action| covered(action) != level.actions().contains(action));
-        let floor_source = match (floor, floor_from_default) {
+        let default_source = match (default_level, default_from_wildcard) {
             (AccessLevel::None, _) => None,
             (_, true) => Some("default"),
             (_, false) => Some("parent"),
@@ -169,10 +165,12 @@ fn build_groups(
             "wildcard": obj.table.is_empty(),
             "cells": cells,
             "level": level,
-            "floor": floor,
-            "floor_source": floor_source,
+            "default_level": default_level,
+            "default_source": default_source,
             "max_level": max_level,
             "custom": custom,
+            "export": covered("export"),
+            "import": covered("import"),
         }));
     }
     titles
@@ -232,6 +230,51 @@ fn covers(granted: &str, object: &str) -> bool {
     }
 }
 
+/// What the rules say about one action on one object. Rules set on the object
+/// itself are told apart from those that reach it through a wildcard or a
+/// parent role, because only the first can be changed from this row.
+struct RowRules<'a> {
+    object: &'a str,
+    direct: &'a [common::proto::komp_ac::auth::Permission],
+    effective: &'a [common::proto::komp_ac::auth::Permission],
+}
+
+impl RowRules<'_> {
+    fn set_here(&self, action: &str) -> bool {
+        self.direct.iter().any(|p| p.object == self.object && p.action == action)
+    }
+
+    fn reaches_from_elsewhere(&self, action: &str) -> bool {
+        let set_here = self.set_here(action);
+        self.effective.iter().any(|p| {
+            p.action == action && covers(&p.object, self.object) && !(p.object == self.object && set_here)
+        })
+    }
+
+    fn denial(action: &str) -> &'static str {
+        match action {
+            "read" => "deny_read",
+            "insert" => "deny_insert",
+            "update" => "deny_update",
+            "delete" => "deny_delete",
+            "export" => "deny_export",
+            _ => "deny_import",
+        }
+    }
+
+    fn denied_elsewhere(&self, action: &str) -> bool {
+        self.reaches_from_elsewhere(Self::denial(action))
+    }
+
+    /// Whether the role may do `action` here; `own` counts the rules set on this object.
+    fn allowed(&self, action: &str, own: bool) -> bool {
+        let denial = Self::denial(action);
+        let granted = self.reaches_from_elsewhere(action) || (own && self.set_here(action));
+        let denied = self.reaches_from_elsewhere(denial) || (own && self.set_here(denial));
+        granted && !denied
+    }
+}
+
 #[derive(serde::Deserialize)]
 pub struct GrantChange {
     object: String,
@@ -242,7 +285,9 @@ pub struct GrantChange {
 
 type GrantPairs = Vec<(String, String)>;
 
-/// Turns the wanted state of each object into the grants to add and the direct grants to revoke.
+/// Turns the wanted state of each object into the rules to add and the rules on
+/// that object to remove. Going below what a wider grant or a parent gives is
+/// done with a denial on the object, so the wider grant keeps covering new tables.
 fn plan_grant_changes(
     objects: &[common::proto::komp_ac::auth::GrantableObject],
     direct: &[common::proto::komp_ac::auth::Permission],
@@ -256,6 +301,7 @@ fn plan_grant_changes(
             .iter()
             .find(|o| o.object == change.object)
             .ok_or_else(|| format!("'{}' cannot be granted to this role", change.object))?;
+        let rules = RowRules { object: &obj.object, direct, effective };
         let mut wanted: Vec<&str> = change.level.actions().to_vec();
         if change.export {
             wanted.push("export");
@@ -263,23 +309,37 @@ fn plan_grant_changes(
         if change.import {
             wanted.push("import");
         }
+        let pair = |action: &str| (obj.object.clone(), action.to_string());
+        let grantable = |action: &str| {
+            obj.allowed_actions.iter().any(|a| a == action)
+                .then_some(())
+                .ok_or_else(|| format!("'{action}' cannot be granted on '{}'", obj.object))
+        };
         for action in ["read", "insert", "update", "delete", "export", "import"] {
-            let want = wanted.contains(&action);
-            let held = direct
-                .iter()
-                .any(|p| p.object == obj.object && p.action == action);
-            let covered = held
-                || effective
-                    .iter()
-                    .any(|p| p.action == action && covers(&p.object, &obj.object));
-            let pair = (obj.object.clone(), action.to_string());
-            if want && !covered {
-                if !obj.allowed_actions.iter().any(|a| a == action) {
-                    return Err(format!("'{action}' cannot be granted on '{}'", obj.object));
+            let denial = RowRules::denial(action);
+            let (own_allow, own_deny) = (rules.set_here(action), rules.set_here(denial));
+            let (other_allow, other_deny) = (rules.reaches_from_elsewhere(action), rules.reaches_from_elsewhere(denial));
+            if wanted.contains(&action) {
+                if other_deny {
+                    return Err(format!("'{action}' on '{}' is denied by a wider rule or a parent role", obj.object));
                 }
-                grants.push(pair);
-            } else if !want && held {
-                revokes.push(pair);
+                if own_deny {
+                    revokes.push(pair(denial));
+                }
+                if !own_allow && !other_allow {
+                    grantable(action)?;
+                    grants.push(pair(action));
+                }
+            } else {
+                if own_allow {
+                    revokes.push(pair(action));
+                }
+                if other_allow && !own_deny && !other_deny {
+                    grantable(denial)?;
+                    grants.push(pair(denial));
+                } else if !other_allow && own_deny {
+                    revokes.push(pair(denial));
+                }
             }
         }
     }
@@ -381,9 +441,11 @@ mod tests {
             object: object.into(),
             table: "invoices".into(),
             profile: "main".into(),
-            allowed_actions: ["read", "insert", "update", "delete", "export", "import"]
-                .map(String::from)
-                .to_vec(),
+            allowed_actions: [
+                "read", "insert", "update", "delete", "export", "import", "deny_read", "deny_insert", "deny_update", "deny_delete", "deny_export", "deny_import",
+            ]
+            .map(String::from)
+            .to_vec(),
             ..Default::default()
         }];
         let direct = vec![permission(object, "read"), permission(object, "delete")];
@@ -405,7 +467,47 @@ mod tests {
     }
 
     #[test]
-    fn rows_report_level_floor_and_custom_state() {
+    fn going_below_the_profile_default_stores_denials_on_the_table() {
+        use common::proto::komp_ac::auth::{GrantableObject, Permission};
+        let object = "data:main/invoices";
+        let wildcard: Vec<Permission> = ["read", "insert", "update", "delete"]
+            .map(|action| Permission { object: "data:main/*".into(), action: action.into() })
+            .to_vec();
+        let objects = vec![GrantableObject {
+            object: object.into(),
+            table: "invoices".into(),
+            profile: "main".into(),
+            allowed_actions: [
+                "read", "insert", "update", "delete", "export", "import", "deny_read", "deny_insert", "deny_update", "deny_delete", "deny_export", "deny_import",
+            ]
+            .map(String::from)
+            .to_vec(),
+            ..Default::default()
+        }];
+        let change = GrantChange { object: object.into(), level: AccessLevel::View, export: false, import: false };
+        let (revokes, grants) = plan_grant_changes(&objects, &wildcard, &wildcard, &[change]).unwrap();
+        assert!(revokes.is_empty());
+        assert_eq!(
+            grants,
+            ["deny_insert", "deny_update", "deny_delete"].map(|a| (object.to_string(), a.to_string())).to_vec()
+        );
+
+        // Once the denials exist the row reads Edit-less, and raising it again removes them.
+        let mut direct = wildcard.clone();
+        direct.extend(["deny_insert", "deny_update", "deny_delete"].map(|a| Permission { object: object.into(), action: a.into() }));
+        let groups = build_groups(&objects, &direct, &direct);
+        let row = &groups[0]["rows"][0];
+        assert_eq!(row["level"], "view");
+        assert_eq!(row["default_level"], "full");
+        assert_eq!(row["custom"], false);
+        let change = GrantChange { object: object.into(), level: AccessLevel::Full, export: false, import: false };
+        let (revokes, grants) = plan_grant_changes(&objects, &direct, &direct, &[change]).unwrap();
+        assert_eq!(revokes.len(), 3);
+        assert!(grants.is_empty());
+    }
+
+    #[test]
+    fn rows_report_level_default_and_custom_state() {
         use common::proto::komp_ac::auth::{GrantableObject, Permission};
         let permission = |object: &str, action: &str| Permission {
             object: object.into(),
@@ -423,8 +525,8 @@ mod tests {
         let groups = build_groups(&objects, &direct, &effective);
         let row = &groups[0]["rows"][0];
         assert_eq!(row["level"], "view");
-        assert_eq!(row["floor"], "view");
-        assert_eq!(row["floor_source"], "default");
+        assert_eq!(row["default_level"], "view");
+        assert_eq!(row["default_source"], "default");
         assert_eq!(row["max_level"], "full");
         assert_eq!(row["custom"], true);
         assert_eq!(groups[0]["counts"]["view"], 1);

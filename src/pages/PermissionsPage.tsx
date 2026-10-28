@@ -33,11 +33,12 @@ const NO_PARENT = "__no_parent__";
 
 const LEVELS = ["none", "view", "edit", "full"] as const;
 type AccessLevel = typeof LEVELS[number];
-type FloorSource = "parent" | "default";
+type DefaultSource = "parent" | "default";
 type GrantCell = { action: string; allowed: boolean; direct: boolean; inherited: boolean };
 type GrantRow = {
   object: string; label: string; note?: string; wildcard: boolean; cells: GrantCell[];
-  level: AccessLevel; floor: AccessLevel; floor_source: FloorSource | null; max_level: AccessLevel; custom: boolean;
+  level: AccessLevel; default_level: AccessLevel; default_source: DefaultSource | null; max_level: AccessLevel; custom: boolean;
+  export: boolean; import: boolean;
 };
 type GrantGroup = { title: string; global: boolean; rows: GrantRow[]; counts: Record<AccessLevel, number> };
 type RowDraft = { level: AccessLevel; export: boolean; import: boolean };
@@ -86,13 +87,8 @@ function permissionSubjectFromValue(value: string): PermissionSubject | null {
   return null;
 }
 
-function cellHeld(row: GrantRow, action: string) {
-  const cell = row.cells.find((candidate) => candidate.action === action);
-  return !!cell && (cell.direct || cell.inherited);
-}
-
 function rowBase(row: GrantRow): RowDraft {
-  return { level: row.level, export: cellHeld(row, "export"), import: cellHeld(row, "import") };
+  return { level: row.level, export: row.export, import: row.import };
 }
 
 function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
@@ -105,12 +101,15 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
 }) {
   const presentation = grantRowPresentation(row);
   const state = draft ?? rowBase(row);
-  const floorRank = LEVELS.indexOf(row.floor);
+  const defaultRank = LEVELS.indexOf(row.default_level);
   const maxRank = LEVELS.indexOf(row.max_level);
   const showCustom = row.custom && !draft;
-  const denyCell = row.cells.find((cell) => cell.action === "deny_read" && cell.allowed);
-  const source = row.floor_source === "parent" ? tr("grants-from-parent", { role: parent })
-    : row.floor_source === "default" ? tr("grants-from-default") : "";
+  const denyCell = LEVELS.indexOf(row.max_level) === 0 ? row.cells.find((cell) => cell.action === "deny_read" && cell.allowed) : undefined;
+  const followsDefault = !draft && !row.custom && row.level === row.default_level;
+  const source = row.default_source === null ? ""
+    : !followsDefault && row.default_level !== "none" ? tr("grants-overrides-default", { level: tr(`grants-level-${row.default_level}`) })
+    : row.default_source === "parent" ? tr("grants-from-parent", { role: parent })
+    : tr("grants-from-default");
   return (
     <div className="grid gap-2 px-3 py-2 sm:grid-cols-[minmax(140px,1fr)_auto_minmax(120px,200px)] sm:items-center">
       <div className="min-w-0">
@@ -120,19 +119,18 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
       {maxRank > 0 ? (
         <div role="group" aria-label={presentation.label} className="inline-flex w-fit overflow-hidden rounded-md border">
           {LEVELS.map((level, rank) => {
-            const locked = rank < floorRank;
             const unavailable = rank > maxRank;
             const pressed = !showCustom && state.level === level;
             const style = pressed
-              ? (rank === floorRank && floorRank > 0 ? "bg-primary-surface text-primary-surface-foreground" : "bg-primary text-primary-foreground")
+              ? (rank === defaultRank && defaultRank > 0 ? "bg-primary-surface text-primary-surface-foreground" : "bg-primary text-primary-foreground")
               : "bg-card text-muted-foreground hover:bg-muted";
             return (
               <button
                 key={level}
                 type="button"
                 aria-pressed={pressed}
-                disabled={busy || locked || unavailable}
-                title={locked ? tr("grants-level-locked") : unavailable ? tr("grants-cell-unavailable") : tr(`grants-level-${level}-help`)}
+                disabled={busy || unavailable}
+                title={unavailable ? tr("grants-cell-unavailable") : tr(`grants-level-${level}-help`)}
                 onClick={() => onStage(row, { level })}
                 className={`min-w-14 border-r px-3 py-1 text-xs last:border-r-0 disabled:cursor-not-allowed disabled:opacity-50 ${style}`}
               >
@@ -153,8 +151,7 @@ function GrantRowView({ row, parent, draft, busy, onStage, onCell }: {
               key={action}
               type="button"
               aria-pressed={state[action]}
-              disabled={busy || cell.inherited}
-              title={cell.inherited ? tr("msg-inherited-cannot-toggle-here") : undefined}
+              disabled={busy}
               onClick={() => onStage(row, action === "export" ? { export: !state.export } : { import: !state.import })}
               className={`rounded-full border px-2 py-0.5 disabled:cursor-default ${state[action] ? "border-primary bg-primary-surface text-primary-surface-foreground" : "bg-card"}`}
             >
@@ -851,14 +848,14 @@ export default function PermissionsPage() {
                       </ErrorAlert>
                     )}
 
-                    {grantsLoadState === "ready" && groups.map((group, index) => {
+                    {grantsLoadState === "ready" && groups.map((group) => {
                       const query = tableQuery.trim().toLowerCase();
                       const wildcardRows = group.rows.filter((row) => row.wildcard);
                       const tableRows = group.rows.filter((row) => !row.wildcard && (!query || row.label.toLowerCase().includes(query)));
                       if (query && tableRows.length === 0) return null;
                       const total = LEVELS.reduce((sum, level) => sum + group.counts[level], 0);
                       return (
-                        <details key={group.title} open={index === 0 || !!query} className="group overflow-hidden rounded-md border">
+                        <details key={group.title} open className="group overflow-hidden rounded-md border">
                           <summary className="flex cursor-pointer select-none items-center gap-2 bg-muted/50 px-3 py-2 font-medium">
                             <span className="inline-block text-xs text-muted-foreground transition-transform group-open:rotate-90">▸</span>
                             {grantGroupTitle(group)}
