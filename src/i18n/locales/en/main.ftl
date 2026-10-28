@@ -1170,6 +1170,7 @@ grants-summary = Tables: full access { $full }, edit { $edit }, view only { $vie
 grants-find-table = Find a table…
 grants-group-count = { $with } of { $total } tables have access
 grants-unsaved = Unsaved changes: { $count }
+grants-no-changes = No changes to save
 grants-everything-title = Everything
 grants-label-all-tables = All tables
 grants-note-all-tables = Every table in every profile, including ones added later.

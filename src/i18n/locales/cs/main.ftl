@@ -1184,6 +1184,7 @@ grants-summary = Tabulky: plný přístup { $full }, úpravy { $edit }, pouze č
 grants-find-table = Najít tabulku…
 grants-group-count = { $with } z { $total } tabulek má přístup
 grants-unsaved = Neuložené změny: { $count }
+grants-no-changes = Žádné změny k uložení
 grants-everything-title = Vše
 grants-label-all-tables = Všechny tabulky
 grants-note-all-tables = Každá tabulka v každém profilu včetně těch, které přibudou později.

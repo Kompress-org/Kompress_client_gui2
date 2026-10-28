@@ -1070,6 +1070,7 @@ grants-summary = Táblák: teljes hozzáférés { $full }, szerkesztés { $edit 
 grants-find-table = Tábla keresése…
 grants-group-count = { $with } / { $total } tábla elérhető
 grants-unsaved = Mentetlen módosítások: { $count }
+grants-no-changes = Nincs menthető módosítás
 grants-everything-title = Minden
 grants-label-all-tables = Összes tábla
 grants-note-all-tables = Minden profil összes táblája, beleértve a később hozzáadottakat is.
