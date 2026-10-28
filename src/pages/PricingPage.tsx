@@ -27,6 +27,10 @@ const configurationLabels: Record<string, string> = {
   price_rules: "pricing-policies", price_links: "pricing-bindings",
 };
 
+const helpLabels: Record<string, string> = {
+  sources: "pricing-sources-help", price_rules: "pricing-policies-help", price_links: "pricing-bindings-help",
+};
+
 export default function PricingPage() {
   const ws = useWorkspace();
   const auth = useAuth();
@@ -91,18 +95,22 @@ export default function PricingPage() {
         <TableHeader><TableRow><TableHead>{tr("pricing-source")}</TableHead><TableHead>{tr("pricing-entries")}</TableHead><TableHead>{tr("pricing-assignments")}</TableHead></TableRow></TableHeader>
         <TableBody>{setup.sources.map((source) => <TableRow key={source.id}>
           <TableCell>{source.name}</TableCell>
-          <TableCell>{source.entries && <Button variant="link" onClick={() => void open(source.entries!)}>{source.entries.table_name}</Button>}</TableCell>
-          <TableCell>{source.assignments && <Button variant="link" onClick={() => void open(source.assignments!)}>{source.assignments.table_name}</Button>}</TableCell>
+          <TableCell>{source.entries && <Button variant="outline" onClick={() => void open(source.entries!)}>{tr("pricing-edit-prices")}</Button>}</TableCell>
+          <TableCell>{source.assignments && <Button variant="outline" onClick={() => void open(source.assignments!)}>{tr("pricing-edit-assignments")}</Button>}</TableCell>
         </TableRow>)}</TableBody>
       </Table>}
-      {!setup.sources.length && <Alert><AlertDescription>{tr(advanced.length ? "pricing-empty-setup" : "pricing-no-visible-setup")}</AlertDescription></Alert>}
-      {(!!advanced.length || canCreate) && <details className="rounded-md border p-4">
-        <summary className="cursor-pointer font-medium">{tr("pricing-admin-setup")}</summary>
+      {!setup.sources.length && <Alert><AlertDescription>{tr(canCreate ? "pricing-first-run" : advanced.length ? "pricing-empty-setup" : "pricing-no-visible-setup")}</AlertDescription></Alert>}
+      {canCreate && <details className="rounded-md border p-4" open={!setup.sources.length ? true : undefined}>
+        <summary className="cursor-pointer font-medium">{tr(setup.sources.length ? "pricing-add-table" : "pricing-create-tables")}</summary>
+        <CreatePriceTables key={context} profile={profile} isCurrent={() => currentContext.current === context} sources={advanced.find((table) => table.table_name === "sources")} onCreated={load} open={open} />
+      </details>}
+      {!!advanced.length && <details className="rounded-md border p-4">
+        <summary className="cursor-pointer font-medium">{tr("pricing-advanced")}</summary>
         <p className="my-3 text-sm text-muted-foreground">{tr("pricing-admin-help")}</p>
-        <div className="flex flex-wrap gap-2">{advanced.map((table) => <Button key={table.id} variant="outline" onClick={() => void open(table)}>
-          {configurationLabels[table.table_name] ? tr(configurationLabels[table.table_name]) : table.table_name}
-        </Button>)}</div>
-        {canCreate && <CreatePriceTables key={context} profile={profile} isCurrent={() => currentContext.current === context} sources={advanced.find((table) => table.table_name === "sources")} onCreated={load} open={open} />}
+        <div className="grid gap-3">{advanced.map((table) => <div key={table.id} className="flex flex-wrap items-center gap-3">
+          <Button variant="outline" onClick={() => void open(table)}>{configurationLabels[table.table_name] ? tr(configurationLabels[table.table_name]) : table.table_name}</Button>
+          {helpLabels[table.table_name] && <span className="text-sm text-muted-foreground">{tr(helpLabels[table.table_name])}</span>}
+        </div>)}</div>
       </details>}
     </>}
   </PageLayout>;
@@ -114,10 +122,10 @@ function CreatePriceTables({ profile, sources, onCreated, open, isCurrent }: {
 }) {
   const catalog = usePricingCatalog(profile, true);
   const choices = catalogReferenceChoices(catalog.tables, "table");
-  const [entry, setEntry] = useState("");
+  const [entry, setEntry] = useState("price_entries");
   const [item, setItem] = useState("");
   const [customer, setCustomer] = useState("");
-  const [currency, setCurrency] = useState("");
+  const [currency, setCurrency] = useState("EUR");
   const [assignment, setAssignment] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
