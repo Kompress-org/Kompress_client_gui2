@@ -169,6 +169,16 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
     finally { setBusy(false); }
   }
 
+  /** Carries every balance sheet account to the same account of this year. */
+  const carryBalanceSheet = (transferId: string) => saveCarryLine(profile, transferId, { kind: "simple", source: { kind: "balance-sheet" }, except: [], sign: "any", target: { kind: "same" } });
+  /** Starts the transfer from the previous year, with the balance sheet carried over. */
+  const startCarryForward = () => run(async () => {
+    const created = await api.createRecord(profile, "carryovers", {});
+    const transferId = created?.inserted_id == null ? "" : String(created.inserted_id);
+    if (!transferId) throw new Error("Carry-forward transfer was saved without an id");
+    await carryBalanceSheet(transferId);
+  });
+
   if (!lines) return error ? <ErrorAlert>{error}</ErrorAlert> : <LoadingStatus label={t("accounting-loading")} />;
 
   const editor = (key: string, transferId: string) => editing?.key === key && <LineEditor key={`${key}:${editing.draft.line.kind}`} profile={profile} draft={editing.draft} targetEditable={editing.targetEditable} busy={busy}
@@ -207,7 +217,11 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
   return <div className="space-y-4">
     <p className={uiText.help}>{t("accounting-carry-streams-help")}</p>
     {error && <ErrorAlert>{error}</ErrorAlert>}
-    {opening.sources.length === 0 && <p className={uiText.help}>{t("accounting-no-explicit-assignments")}</p>}
+    {opening.sources.length === 0 && <div className="space-y-2">
+      <p className={uiText.help}>{t("accounting-no-explicit-assignments")}</p>
+      {canEdit && <Button type="button" disabled={busy} onClick={() => void startCarryForward()}>{t("accounting-carry-start")}</Button>}
+      {canEdit && <p className={uiText.hint}>{t("accounting-carry-start-help")}</p>}
+    </div>}
     {opening.sources.map((source) => {
       const transferId = source.transfer_id;
       const own = lines.filter((line) => line.row.transferId === transferId);
@@ -250,6 +264,8 @@ export function CarryForwardStreams({ profile, periodId, opening: initial, canEd
             </tr>;
           })}</tbody></table>
         </div>}
+
+        {canEdit && own.length === 0 && <Button type="button" disabled={busy} onClick={() => void run(() => carryBalanceSheet(transferId))}>{t("accounting-carry-balance-sheet-action")}</Button>}
 
         {view.streams.map((stream) => box(stream, transferId))}
 
