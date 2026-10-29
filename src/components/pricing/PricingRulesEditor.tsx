@@ -24,7 +24,6 @@ export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
   }
 
   return <div className="space-y-3 rounded-md border p-4">
-    <h3 className="font-medium">{binding.name}</h3>
     <fieldset disabled={disabled || busy} className="grid gap-3 sm:grid-cols-2">
       <label className="grid gap-1 text-sm">{tr("pricing-setup-missing")}
         <Select value={rules.missing} onValueChange={(next) => void change({ missing: next as MissingPriceValue })}>
@@ -34,6 +33,7 @@ export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
             <SelectItem value={MissingPrice.RequireMatch}>{tr("pricing-setup-missing-block")}</SelectItem>
           </SelectContent>
         </Select>
+        <span className="text-xs text-muted-foreground">{tr("pricing-rules-missing-help")}</span>
       </label>
       <label className="grid gap-1 text-sm">{tr("pricing-setup-manual")}
         <Select value={rules.manual} onValueChange={(next) => void change({ manual: next as ManualPriceValue })}>
@@ -43,10 +43,14 @@ export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
             <SelectItem value={ManualPrice.Forbidden}>{tr("pricing-setup-manual-forbidden")}</SelectItem>
           </SelectContent>
         </Select>
+        <span className="text-xs text-muted-foreground">{tr("pricing-rules-manual-help")}</span>
       </label>
-      <label className="flex items-center gap-2 text-sm sm:col-span-2">
-        <input type="checkbox" checked={rules.requireReason} onChange={(event) => void change({ requireReason: event.target.checked })} />
-        {tr("pricing-setup-reason")}
+      <label className="grid gap-1 text-sm sm:col-span-2">
+        <span className="flex items-center gap-2">
+          <input type="checkbox" checked={rules.requireReason} onChange={(event) => void change({ requireReason: event.target.checked })} />
+          {tr("pricing-setup-reason")}
+        </span>
+        <span className="text-xs text-muted-foreground">{tr("pricing-rules-reason-help")}</span>
       </label>
     </fieldset>
     {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}

@@ -5,10 +5,10 @@ import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope, PRICING_MODULE } from "@/lib/modules";
-import type { PricingSetup, PricingTable } from "@/lib/pricing";
+import type { PricingBinding, PricingSetup, PricingTable } from "@/lib/pricing";
 import { canManage, STRUCT_TABLE } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
-import { PricingRulesEditor } from "@/components/pricing/PricingRulesEditor";
+import { PricingCard } from "@/components/pricing/PricingCard";
 import { PricingSetupDialog } from "@/components/pricing/PricingSetupDialog";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
@@ -17,7 +17,6 @@ import { RefreshButton } from "@/components/layout/RefreshButton";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const configurationLabels: Record<string, string> = {
   price_lists: "pricing-lists", sources: "pricing-sources", price_links: "pricing-bindings",
@@ -26,6 +25,15 @@ const configurationLabels: Record<string, string> = {
 const helpLabels: Record<string, string> = {
   sources: "pricing-sources-help", price_links: "pricing-bindings-help",
 };
+
+/** The module's own tables and the price tables it created can never be a sales table. */
+function priceTables(setup: PricingSetup): PricingTable[] {
+  return [...setup.configuration_tables, ...setup.sources.flatMap((source) => [source.entries, source.assignments].filter((table): table is PricingTable => !!table))];
+}
+
+function cardSource(setup: PricingSetup, binding: PricingBinding) {
+  return setup.sources.find((source) => source.name === binding.name) ?? (setup.sources.length === 1 ? setup.sources[0] : null);
+}
 
 export default function PricingPage() {
   const ws = useWorkspace();
@@ -84,20 +92,16 @@ export default function PricingPage() {
     {loading && <p role="status">{tr("msg-loading")}</p>}
     {setup && !setup.enabled && !blocked && <Alert><AlertDescription>{tr("modules-not-enabled", { module: tr("modules-pricing") })}</AlertDescription></Alert>}
     {setup?.enabled && <>
-      <p className="text-sm text-muted-foreground">{tr("pricing-publishing-help")}</p>
-      {!!setup.sources.length && <Table>
-        <TableHeader><TableRow><TableHead>{tr("pricing-source")}</TableHead><TableHead>{tr("pricing-entries")}</TableHead></TableRow></TableHeader>
-        <TableBody>{setup.sources.map((source) => <TableRow key={source.id}>
-          <TableCell>{source.name}</TableCell>
-          <TableCell>{source.entries && <Button variant="outline" onClick={() => void open(source.entries!)}>{tr("pricing-edit-prices")}</Button>}</TableCell>
-        </TableRow>)}</TableBody>
-      </Table>}
-      {!!setup.bindings.length && <div className="grid gap-3">
-        <h2 className="font-medium">{tr("pricing-rules-title")}</h2>
-        {setup.bindings.map((binding) => <PricingRulesEditor key={`${binding.id}:${binding.revision}`} profile={profile} binding={binding} disabled={!canCreate} onSaved={() => void load()} />)}
-      </div>}
+      {setup.bindings.map((binding) => <PricingCard key={`${binding.id}:${binding.revision}`} profile={profile} binding={binding}
+        source={cardSource(setup, binding)}
+        canEdit={canCreate} onOpen={(table) => void open(table)} onSaved={() => void load()} />)}
+      {setup.sources.filter((source) => !setup.bindings.some((binding) => cardSource(setup, binding)?.id === source.id)).map((source) => <section key={source.id} className="space-y-2 rounded-lg border p-4">
+        <h2 className="text-lg font-semibold">{source.name}</h2>
+        <p className="text-sm text-muted-foreground">{tr("pricing-unconnected-help")}</p>
+        {source.entries && <Button variant="outline" onClick={() => void open(source.entries!)}>{tr("pricing-edit-prices")}</Button>}
+      </section>)}
       {!setup.sources.length && <Alert><AlertDescription>{tr(canCreate ? "pricing-first-run" : advanced.length ? "pricing-empty-setup" : "pricing-no-visible-setup")}</AlertDescription></Alert>}
-      {canCreate && <div><PricingSetupDialog key={context} profile={profile} label={tr(setup.sources.length ? "pricing-add-table" : "pricing-create-tables")}
+      {canCreate && <div><PricingSetupDialog key={context} profile={profile} exclude={priceTables(setup)} label={tr(setup.sources.length ? "pricing-add-table" : "pricing-create-tables")}
         onDone={(entries) => { void load(); void open(entries); }} /></div>}
       {!!advanced.length && <details className="rounded-md border p-4">
         <summary className="cursor-pointer font-medium">{tr("pricing-advanced")}</summary>
