@@ -72,8 +72,7 @@ export default function PricingPage() {
     if (useWorkspace.getState().openRecordBuffer(table.profile_name, table.table_name, false)) navigate("/record?view=grid");
   }
 
-  const lists = setup?.configuration_tables.find((table) => table.table_name === "price_lists");
-  const advanced = setup?.configuration_tables.filter((table) => table.table_name !== "price_lists") ?? [];
+  const advanced = setup?.configuration_tables ?? [];
   return <PageLayout>
     <PageHeaderRow>
       <PageHeader title={tr("nav-pricing")} description={tr("pricing-description")} />
@@ -85,14 +84,12 @@ export default function PricingPage() {
     {loading && <p role="status">{tr("msg-loading")}</p>}
     {setup && !setup.enabled && !blocked && <Alert><AlertDescription>{tr("modules-not-enabled", { module: tr("modules-pricing") })}</AlertDescription></Alert>}
     {setup?.enabled && <>
-      {lists && <Button variant="outline" onClick={() => void open(lists)}>{tr("pricing-open-lists")}</Button>}
       <p className="text-sm text-muted-foreground">{tr("pricing-publishing-help")}</p>
       {!!setup.sources.length && <Table>
-        <TableHeader><TableRow><TableHead>{tr("pricing-source")}</TableHead><TableHead>{tr("pricing-entries")}</TableHead><TableHead>{tr("pricing-assignments")}</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>{tr("pricing-source")}</TableHead><TableHead>{tr("pricing-entries")}</TableHead></TableRow></TableHeader>
         <TableBody>{setup.sources.map((source) => <TableRow key={source.id}>
           <TableCell>{source.name}</TableCell>
           <TableCell>{source.entries && <Button variant="outline" onClick={() => void open(source.entries!)}>{tr("pricing-edit-prices")}</Button>}</TableCell>
-          <TableCell>{source.assignments && <Button variant="outline" onClick={() => void open(source.assignments!)}>{tr("pricing-edit-assignments")}</Button>}</TableCell>
         </TableRow>)}</TableBody>
       </Table>}
       {!setup.sources.length && <Alert><AlertDescription>{tr(canCreate ? "pricing-first-run" : advanced.length ? "pricing-empty-setup" : "pricing-no-visible-setup")}</AlertDescription></Alert>}
