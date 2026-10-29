@@ -5,14 +5,10 @@ import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope, PRICING_MODULE } from "@/lib/modules";
-import type { CreatedPricingTables, PricingSetup, PricingTable } from "@/lib/pricing";
-import { usePricingCatalog } from "@/hooks/usePricingCatalog";
+import type { PricingSetup, PricingTable } from "@/lib/pricing";
 import { canManage, STRUCT_TABLE } from "@/lib/authz";
-import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
-import { pricingSourceCarry } from "@/lib/pricing";
-import { CatalogReferenceInput } from "@/components/records/CatalogReferenceInput";
-import { Input } from "@/components/ui/input";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { PricingSetupDialog } from "@/components/pricing/PricingSetupDialog";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -70,10 +66,10 @@ export default function PricingPage() {
     return () => { sequence.current += 1; };
   }, [context]);
 
-  async function open(table: PricingTable, created?: CreatedPricingTables) {
+  async function open(table: PricingTable) {
     const requestedContext = context;
     if (!await confirmDiscardUnsavedChanges() || currentContext.current !== requestedContext) return;
-    if (useWorkspace.getState().openRecordBuffer(table.profile_name, table.table_name, !!created, created ? pricingSourceCarry(created.source_values) : undefined)) navigate(created ? "/record" : "/record?view=grid");
+    if (useWorkspace.getState().openRecordBuffer(table.profile_name, table.table_name, false)) navigate("/record?view=grid");
   }
 
   const lists = setup?.configuration_tables.find((table) => table.table_name === "price_lists");
@@ -100,10 +96,8 @@ export default function PricingPage() {
         </TableRow>)}</TableBody>
       </Table>}
       {!setup.sources.length && <Alert><AlertDescription>{tr(canCreate ? "pricing-first-run" : advanced.length ? "pricing-empty-setup" : "pricing-no-visible-setup")}</AlertDescription></Alert>}
-      {canCreate && <details className="rounded-md border p-4" open={!setup.sources.length ? true : undefined}>
-        <summary className="cursor-pointer font-medium">{tr(setup.sources.length ? "pricing-add-table" : "pricing-create-tables")}</summary>
-        <CreatePriceTables key={context} profile={profile} isCurrent={() => currentContext.current === context} sources={advanced.find((table) => table.table_name === "sources")} onCreated={load} open={open} />
-      </details>}
+      {canCreate && <div><PricingSetupDialog key={context} profile={profile} label={tr(setup.sources.length ? "pricing-add-table" : "pricing-create-tables")}
+        onDone={(entries) => { void load(); void open(entries); }} /></div>}
       {!!advanced.length && <details className="rounded-md border p-4">
         <summary className="cursor-pointer font-medium">{tr("pricing-advanced")}</summary>
         <p className="my-3 text-sm text-muted-foreground">{tr("pricing-admin-help")}</p>
@@ -114,66 +108,4 @@ export default function PricingPage() {
       </details>}
     </>}
   </PageLayout>;
-}
-
-function CreatePriceTables({ profile, sources, onCreated, open, isCurrent }: {
-  profile: string; sources?: PricingTable; isCurrent: () => boolean; onCreated: () => Promise<void>;
-  open: (table: PricingTable, created?: CreatedPricingTables) => Promise<void>;
-}) {
-  const catalog = usePricingCatalog(profile, true);
-  const choices = catalogReferenceChoices(catalog.tables, "table");
-  const [entry, setEntry] = useState("price_entries");
-  const [item, setItem] = useState("");
-  const [customer, setCustomer] = useState("");
-  const [currency, setCurrency] = useState("EUR");
-  const [assignment, setAssignment] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [created, setCreated] = useState<CreatedPricingTables | null>(null);
-  const sequence = useRef(0);
-  useEffect(() => () => { sequence.current += 1; }, []);
-
-  async function create() {
-    if (busy || !entry.trim() || !item || !currency.trim()) return;
-    const request = ++sequence.current;
-    const relevant = () => isCurrent() && sequence.current === request;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await api.createPricingTables({ profile_name: profile, entry_table_name: entry.trim(), item_table_id: item,
-        customer_table_id: customer || null, currency: currency.trim(), assignment_table_name: assignment.trim() || null });
-      if (!relevant()) return;
-      setCreated(result);
-      catalog.refresh();
-      await onCreated();
-    } catch (error) {
-      if (relevant()) setError(translateError(error));
-    } finally {
-      if (relevant()) setBusy(false);
-    }
-  }
-
-  return <div className="mt-4 space-y-3">
-    <h3 className="font-medium">{tr("pricing-create-tables")}</h3>
-    <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void create(); }}>
-      <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1 text-sm">{tr("pricing-entry-table-name")}<Input value={entry} onChange={(event) => setEntry(event.target.value)} /></label>
-        <label className="grid gap-1 text-sm">{tr("pricing-item-table")}<CatalogReferenceInput value={item} choices={choices} onChange={setItem} label={tr("pricing-item-table")} loading={catalog.loading} error={catalog.error} onRefresh={catalog.refresh} disabled={busy} /></label>
-        <label className="grid gap-1 text-sm">{tr("pricing-customer-table")}<CatalogReferenceInput value={customer} choices={choices} onChange={setCustomer} label={tr("pricing-customer-table")} loading={catalog.loading} error={catalog.error} onRefresh={catalog.refresh} disabled={busy} /></label>
-        <label className="grid gap-1 text-sm">{tr("pricing-currency")}<Input value={currency} onChange={(event) => setCurrency(event.target.value.toUpperCase())} placeholder="EUR" /></label>
-        <label className="grid gap-1 text-sm">{tr("pricing-assignment-table-name")}<Input value={assignment} onChange={(event) => setAssignment(event.target.value)} /></label>
-      </fieldset>
-      <p className="text-sm text-muted-foreground">{tr("pricing-assignment-help")}</p>
-      <Button type="submit" disabled={busy || !entry.trim() || !item || !currency.trim()}>{tr(busy ? "msg-loading" : "pricing-create-tables")}</Button>
-    </form>
-    {catalog.error && <ErrorAlert>{catalog.error}</ErrorAlert>}
-    {error && <ErrorAlert>{error}</ErrorAlert>}
-    {created && <div className="space-y-3" role="status">
-      <p>{tr("pricing-tables-created")}</p>
-      <div className="flex flex-wrap gap-2">{created.tables.map((table) => <Button key={table.id} variant="outline" onClick={() => void open(table)}>{table.table_name}</Button>)}</div>
-      <p className="text-sm text-muted-foreground">{tr("pricing-source-values-help")}</p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">{Object.entries(created.source_values).map(([key, value]) => <div key={key} className="contents"><dt>{key}</dt><dd className="select-text font-mono">{value}</dd></div>)}</dl>
-      {sources && <Button variant="outline" onClick={() => void open(sources, created)}>{tr("pricing-prefill-source")}</Button>}
-    </div>}
-  </div>;
 }
