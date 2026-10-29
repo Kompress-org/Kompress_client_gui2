@@ -1,0 +1,54 @@
+import { useState } from "react";
+import { translate as tr, translateError } from "@/i18n";
+import { ManualPricePolicy, MissingPricePolicy, type PricingBinding } from "@/lib/pricing";
+import { rulesOf, type PricingRules } from "@/lib/pricingRules";
+import { savePricingRules } from "@/lib/pricingRulesRecords";
+import { ManualPrice, MissingPrice, type ManualPrice as ManualPriceValue, type MissingPrice as MissingPriceValue } from "@/lib/pricingSetup";
+import { ErrorAlert } from "@/components/layout/FeedbackAlert";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+export function PricingRulesEditor({ profile, binding, disabled, onSaved }: {
+  profile: string; binding: PricingBinding; disabled: boolean; onSaved: () => void;
+}) {
+  const rules = rulesOf(binding, ManualPricePolicy.Allowed, MissingPricePolicy.AllowManual);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function change(patch: Partial<PricingRules>) {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      await savePricingRules(profile, binding.id, { ...rules, ...patch });
+      onSaved();
+    } catch (cause) { setError(translateError(cause)); } finally { setBusy(false); }
+  }
+
+  return <div className="space-y-3 rounded-md border p-4">
+    <h3 className="font-medium">{binding.name}</h3>
+    <fieldset disabled={disabled || busy} className="grid gap-3 sm:grid-cols-2">
+      <label className="grid gap-1 text-sm">{tr("pricing-setup-missing")}
+        <Select value={rules.missing} onValueChange={(next) => void change({ missing: next as MissingPriceValue })}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={MissingPrice.AllowManual}>{tr("pricing-setup-missing-manual")}</SelectItem>
+            <SelectItem value={MissingPrice.RequireMatch}>{tr("pricing-setup-missing-block")}</SelectItem>
+          </SelectContent>
+        </Select>
+      </label>
+      <label className="grid gap-1 text-sm">{tr("pricing-setup-manual")}
+        <Select value={rules.manual} onValueChange={(next) => void change({ manual: next as ManualPriceValue })}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ManualPrice.Allowed}>{tr("pricing-setup-manual-allowed")}</SelectItem>
+            <SelectItem value={ManualPrice.Forbidden}>{tr("pricing-setup-manual-forbidden")}</SelectItem>
+          </SelectContent>
+        </Select>
+      </label>
+      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+        <input type="checkbox" checked={rules.requireReason} onChange={(event) => void change({ requireReason: event.target.checked })} />
+        {tr("pricing-setup-reason")}
+      </label>
+    </fieldset>
+    {error && <ErrorAlert descriptionClassName="whitespace-pre-wrap">{error}</ErrorAlert>}
+  </div>;
+}

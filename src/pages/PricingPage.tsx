@@ -8,6 +8,7 @@ import { moduleScope, PRICING_MODULE } from "@/lib/modules";
 import type { PricingSetup, PricingTable } from "@/lib/pricing";
 import { canManage, STRUCT_TABLE } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
+import { PricingRulesEditor } from "@/components/pricing/PricingRulesEditor";
 import { PricingSetupDialog } from "@/components/pricing/PricingSetupDialog";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
@@ -19,12 +20,11 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const configurationLabels: Record<string, string> = {
-  price_lists: "pricing-lists", sources: "pricing-sources",
-  price_rules: "pricing-policies", price_links: "pricing-bindings",
+  price_lists: "pricing-lists", sources: "pricing-sources", price_links: "pricing-bindings",
 };
 
 const helpLabels: Record<string, string> = {
-  sources: "pricing-sources-help", price_rules: "pricing-policies-help", price_links: "pricing-bindings-help",
+  sources: "pricing-sources-help", price_links: "pricing-bindings-help",
 };
 
 export default function PricingPage() {
@@ -72,7 +72,7 @@ export default function PricingPage() {
     if (useWorkspace.getState().openRecordBuffer(table.profile_name, table.table_name, false)) navigate("/record?view=grid");
   }
 
-  const advanced = setup?.configuration_tables ?? [];
+  const advanced = setup?.configuration_tables.filter((table) => table.table_name !== "price_rules") ?? [];
   return <PageLayout>
     <PageHeaderRow>
       <PageHeader title={tr("nav-pricing")} description={tr("pricing-description")} />
@@ -92,6 +92,10 @@ export default function PricingPage() {
           <TableCell>{source.entries && <Button variant="outline" onClick={() => void open(source.entries!)}>{tr("pricing-edit-prices")}</Button>}</TableCell>
         </TableRow>)}</TableBody>
       </Table>}
+      {!!setup.bindings.length && <div className="grid gap-3">
+        <h2 className="font-medium">{tr("pricing-rules-title")}</h2>
+        {setup.bindings.map((binding) => <PricingRulesEditor key={`${binding.id}:${binding.revision}`} profile={profile} binding={binding} disabled={!canCreate} onSaved={() => void load()} />)}
+      </div>}
       {!setup.sources.length && <Alert><AlertDescription>{tr(canCreate ? "pricing-first-run" : advanced.length ? "pricing-empty-setup" : "pricing-no-visible-setup")}</AlertDescription></Alert>}
       {canCreate && <div><PricingSetupDialog key={context} profile={profile} label={tr(setup.sources.length ? "pricing-add-table" : "pricing-create-tables")}
         onDone={(entries) => { void load(); void open(entries); }} /></div>}

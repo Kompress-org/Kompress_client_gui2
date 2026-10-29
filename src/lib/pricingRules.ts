@@ -1,0 +1,46 @@
+import { ManualPrice, MissingPrice, type ManualPrice as ManualPriceValue, type MissingPrice as MissingPriceValue } from "./pricingSetup.ts";
+
+export type PricingRules = { missing: MissingPriceValue; manual: ManualPriceValue; requireReason: boolean };
+
+const LINKS = ["source_id", "policy_id", "default_list_id"];
+const PLAIN = [
+  "name", "sale_table_id", "item_column_id", "customer_link_column_id", "customer_column_id", "quantity_column_id",
+  "date_link_column_id", "date_column_id", "price_column_id",
+];
+
+/** A link cell is either the bare id or `{ id, version }`. */
+export function linkId(value: unknown): string {
+  if (value !== null && typeof value === "object") return String((value as { id?: unknown }).id ?? "");
+  return value == null ? "" : String(value);
+}
+
+const flag = (value: unknown) => value === true || value === "true" || value === "t";
+
+/** The binding as a save sends it, with the policy link given as a bare id so it follows the policy's current version. */
+export function bindingSave(data: Record<string, unknown>): Record<string, string | boolean> {
+  const row: Record<string, string | boolean> = {};
+  for (const key of PLAIN) {
+    const value = data[key];
+    if (value !== null && value !== undefined && String(value) !== "") row[key] = String(value);
+  }
+  for (const key of LINKS) {
+    const id = linkId(data[key]);
+    if (id) row[key] = id;
+  }
+  row.enabled = data.enabled === undefined ? true : flag(data.enabled);
+  return row;
+}
+
+export function policySave(data: Record<string, unknown>, rules: PricingRules): Record<string, string | boolean> {
+  return {
+    name: String(data.name ?? ""), selection_strategy: String(data.selection_strategy ?? "customer_then_quantity"),
+    missing_price: rules.missing, manual_price: rules.manual, require_manual_reason: rules.requireReason,
+    rounding: String(data.rounding ?? "half_up"),
+  };
+}
+
+export const rulesOf = (binding: { missing_price: number; manual_price: number; require_manual_reason: boolean }, allowManual: number, allowMissing: number): PricingRules => ({
+  missing: binding.missing_price === allowMissing ? MissingPrice.AllowManual : MissingPrice.RequireMatch,
+  manual: binding.manual_price === allowManual ? ManualPrice.Allowed : ManualPrice.Forbidden,
+  requireReason: binding.require_manual_reason,
+});
