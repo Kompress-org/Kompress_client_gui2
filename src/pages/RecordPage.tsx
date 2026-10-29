@@ -74,6 +74,7 @@ import { SalesRecordTools } from "@/features/sales/SalesRecordTools";
 import { AccountingRecordTools } from "@/components/records/AccountingRecordTools";
 import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/components/accounting/LedgerLines";
 import { PostingTemplateDialog } from "@/components/accounting/PostingTemplateDialog";
+import { PostingTemplateEditor } from "@/components/accounting/PostingTemplateEditor";
 import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
 import { PERIOD_OPEN } from "@/lib/accounting";
 import { accountingTables, postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
@@ -1935,7 +1936,10 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         </div>
       </div>
 
-      {accountingTable?.kind === "posting" && !viewingArchived && <div className="flex justify-end">
+      {accountingTable?.kind === "posting" && !viewingArchived && <div className="flex justify-end gap-2">
+        <PostingTemplateEditor profile={profile} table={table}
+          disabled={busy || editing || dirty || gridDirty || !!mutationGuard}
+          onSaved={() => undefined} />
         <PostingTemplateDialog profile={profile} table={table}
           disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
           onApplied={async (id) => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }} />

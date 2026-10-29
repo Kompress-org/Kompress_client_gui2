@@ -32,6 +32,7 @@ const PAGE_LABELS: Record<string, string> = {
   "/print": "nav-print",
   "/analytics": "nav-analytics",
   "/accounting": "nav-accounting",
+  "/posting-templates": "posting-templates-admin-title",
 };
 
 function rememberedTool() {
