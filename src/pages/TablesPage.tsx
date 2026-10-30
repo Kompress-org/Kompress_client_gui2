@@ -33,8 +33,8 @@ function initialShowSystem(): boolean {
   }
 }
 
-// Editable system tables stay in the list; only locked ones hide behind the system toggle.
-function isSystemTable(table: any): boolean {
+// Editable system tables stay in the list; only locked ones hide behind the toggle.
+function isLockedTable(table: any): boolean {
   return parseManagedTableKind(table.table_kind ?? table.tableKind) === ManagedTableKind.SystemLocked;
 }
 
@@ -47,6 +47,7 @@ export default function TablesPage() {
   const [q, setQ] = useState("");
   const [rowCounts, setRowCounts] = useState<Record<string, { count?: number; error?: string }>>({});
   const catalogRequest = useRef(0);
+  const loadedProfile = useRef("");
   const selectedProfileRef = useRef(ws.selectedProfile);
   selectedProfileRef.current = ws.selectedProfile;
   const [showSystem, setShowSystem] = useState(initialShowSystem);
@@ -77,8 +78,12 @@ export default function TablesPage() {
   async function load() {
     const request = ++catalogRequest.current;
     const profile = ws.selectedProfile;
-    ws.setTables([]);
-    setRowCounts({});
+    // A refresh keeps the current rows on screen until the new ones arrive.
+    if (!profile || profile !== loadedProfile.current) {
+      ws.setTables([]);
+      setRowCounts({});
+    }
+    loadedProfile.current = profile;
     if (!profile) {
       setLoading(false);
       setError("");
@@ -92,7 +97,7 @@ export default function TablesPage() {
       if (!isCurrent()) return;
       const tables = res.tables ?? res ?? [];
       ws.setTables(tables);
-      const visible = showSystemRef.current ? tables : tables.filter((t: any) => !isSystemTable(t));
+      const visible = showSystemRef.current ? tables : tables.filter((t: any) => !isLockedTable(t));
       void loadRowCounts(visible, profile, isCurrent);
     } catch (e: any) {
       if (!isCurrent()) return;
@@ -114,9 +119,9 @@ export default function TablesPage() {
     const request = catalogRequest.current;
     const profile = selectedProfileRef.current;
     if (!profile) return;
-    const systemTables = (ws.tables as any[]).filter(isSystemTable);
-    if (systemTables.length === 0) return;
-    void loadRowCounts(systemTables, profile, () => catalogRequest.current === request);
+    const lockedTables = (ws.tables as any[]).filter(isLockedTable);
+    if (lockedTables.length === 0) return;
+    void loadRowCounts(lockedTables, profile, () => catalogRequest.current === request);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showSystem]);
 
@@ -177,13 +182,14 @@ export default function TablesPage() {
     nav("/record");
   }
 
-  const visible = (ws.tables as any[]).filter((t) => showSystem || !isSystemTable(t));
+  const visible = (ws.tables as any[]).filter((t) => showSystem || !isLockedTable(t));
   const hiddenSystemCount = (ws.tables as any[]).length - visible.length;
   const filtered = visible.filter((t) => {
     const name = (t.name ?? t.table_name ?? "").toLowerCase();
     return !q || name.includes(q.toLowerCase());
   });
 
+  const firstLoad = loading && ws.tables.length === 0;
   const emptyProfiles = !ws.selectedProfile;
   const selectedProfileLabel = ws.selectedProfile === sharedProfile ? tr("admin-global-label") : ws.selectedProfile || "—";
 
@@ -198,7 +204,7 @@ export default function TablesPage() {
             <>
               <span>{tr("msg-browse-tables-in")}</span>
               <span className="font-medium text-foreground">{selectedProfileLabel}</span>
-              {!loading && (
+              {!firstLoad && (
                 <span className="ml-1 text-xs">· {filtered.length} {tr("msg-table-s")}</span>
               )}
             </>
@@ -240,14 +246,14 @@ export default function TablesPage() {
             <div className="min-w-0">
               <CardTitle className="text-base">{tr("gui-catalog")}</CardTitle>
               <CardDescription>
-                {loading ? tr("msg-loading") : tr("dynamic-length-table-s", { length: filtered.length })}
+                {firstLoad ? tr("msg-loading") : tr("dynamic-length-table-s", { length: filtered.length })}
                 {q ? tr("dynamic-filtered-by-q", { q: q }) : ""}
-                {!loading && !showSystem && hiddenSystemCount > 0
+                {!firstLoad && !showSystem && hiddenSystemCount > 0
                   ? tr("dynamic-system-tables-hidden", { count: hiddenSystemCount })
                   : ""}
               </CardDescription>
             </div>
-            <Toolbar className="flex-1 items-center">
+            <Toolbar className="basis-full items-center">
               <ToolbarGroup>
                 <Switch checked={showSystem} onCheckedChange={updateShowSystem} />
                 <span
@@ -269,7 +275,7 @@ export default function TablesPage() {
             </Toolbar>
           </CardHeader>
           <CardContent>
-            {loading ? (
+            {firstLoad ? (
               <div className="space-y-2">
                 <Skeleton className="h-10 w-full" />
                 <Skeleton className="h-10 w-full" />
@@ -318,7 +324,7 @@ export default function TablesPage() {
                   {filtered.map((t: any, i: number) => {
                     const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
                     const profile = tableProfile(t, ws.selectedProfile).profile;
-                    const isSystem = isSystemTable(t);
+                    const isLocked = isLockedTable(t);
                     const isGlobal = !!t.global;
                     const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
                     return (
@@ -332,9 +338,9 @@ export default function TablesPage() {
                             {isGlobal && (
                               <Badge variant="secondary" className="text-xs">{tr("gui-global")}</Badge>
                             )}
-                            {isSystem && (
+                            {isLocked && (
                               <Badge variant="outline" className="text-xs">
-                                {tr("column-flag-system")}
+                                {tr("tables-flag-locked")}
                               </Badge>
                             )}
                           </div>
@@ -370,20 +376,20 @@ export default function TablesPage() {
                   })}
                 </div>
                 <div className="hidden rounded-md border overflow-hidden md:block">
-                  <Table>
+                  <Table className="min-w-[52rem] table-fixed">
                     <TableHeader>
                       <TableRow>
                         <TableHead>{tr("td-col-table")}</TableHead>
-                        <TableHead>{tr("analytics-profile")}</TableHead>
-                        <TableHead className="text-right">{tr("tables-row-count")}</TableHead>
-                        <TableHead className="w-[300px] text-right">{tr("gui-actions")}</TableHead>
+                        <TableHead className="w-40">{tr("analytics-profile")}</TableHead>
+                        <TableHead className="w-36 text-right">{tr("tables-row-count")}</TableHead>
+                        <TableHead className="w-96 text-right">{tr("gui-actions")}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {filtered.map((t: any, i: number) => {
                         const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
                         const profile = tableProfile(t, ws.selectedProfile).profile;
-                        const isSystem = isSystemTable(t);
+                        const isLocked = isLockedTable(t);
                         const isGlobal = !!t.global;
                         const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
                         return (
@@ -396,9 +402,9 @@ export default function TablesPage() {
                                     {tr("gui-global")}
                                   </Badge>
                                 )}
-                                {isSystem && (
+                                {isLocked && (
                                   <Badge variant="outline" className="text-xs">
-                                    {tr("column-flag-system")}
+                                    {tr("tables-flag-locked")}
                                   </Badge>
                                 )}
                               </span>

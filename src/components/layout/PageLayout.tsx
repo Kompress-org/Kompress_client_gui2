@@ -13,7 +13,7 @@ export function PageHeaderRow(props: PageLayoutProps) {
 
 export function PageViewport({ standalone = false, children }: { standalone?: boolean; children: ReactNode }) {
   return (
-    <main data-slot="page-viewport" className={cn("min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-background", standalone && "h-dvh")}>
+    <main data-slot="page-viewport" className={cn("min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-background [scrollbar-gutter:stable]", standalone && "h-dvh")}>
       <div className="mx-auto w-full min-w-0 max-w-none px-4 py-6 sm:px-6 lg:px-8">
         {children}
       </div>
