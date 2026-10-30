@@ -2680,7 +2680,6 @@ ui-muted-arctic-blues = Tlmené arktické modré
 record-view-form = Formulár
 record-view-grid = Mriežka
 record-fields-heading = Polia
-record-inspector-heading = Záznam
 record-inspector-position = Pozícia
 record-inspector-revision = Revízia
 record-inspector-state = Stav
@@ -2710,8 +2709,44 @@ record-grid-first-limit = prvých { $limit }
 record-grid-row-error = Riadok { $row }: { $message }
 record-grid-save-errors = Nepodarilo sa uložiť riadky: { $count }. Vyberte označený riadok pre podrobnosti.
 record-grid-locked = Zamknuté konfiguráciou overenia
-record-read-mode-help = Režim čítania · Ak chcete meniť polia, zvoľte Upraviť
-record-edit-mode-help = Režim úprav · Kliknutie vyberie · Enter alebo dvojklik upraví · Escape zruší úpravu poľa
+record-command-done = Hotovo
+record-command-find = Hľadať
+record-command-previous = Predchádzajúci riadok
+record-command-next = Ďalší riadok
+record-all-commands = Všetky príkazy
+record-badge-read = ČÍTANIE
+record-badge-edit = ÚPRAVY
+record-badge-unsaved = NEULOŽENÉ
+record-badge-archived = ARCHÍV
+record-changes = { $count ->
+    [one] { $count } zmena
+    [few] { $count } zmeny
+   *[other] { $count } zmien
+}
+record-changes-unsaved = { $count ->
+    [one] { $count } neuložená zmena
+    [few] { $count } neuložené zmeny
+   *[other] { $count } neuložených zmien
+}
+record-edit-hint = Kliknite na pole alebo píšte
+record-read-only-hint = Režim čítania. Ak chcete pole zmeniť, stlačte i alebo kliknite na Upraviť.
+record-no-rows = Zatiaľ žiadne riadky
+record-nothing-to-edit = Zatiaľ nie je čo upravovať. Začnite nový riadok.
+record-nothing-changed = Zatiaľ sa nič nezmenilo
+record-finish-editing-first = Najprv dokončite úpravy
+record-no-saved-row = Nie je vybraný uložený riadok
+record-no-previous-row = Toto je prvý riadok
+record-last-row = Toto je posledný riadok
+record-panel-hide = Skryť bočný panel
+record-panel-show = Zobraziť bočný panel
+record-notices = { $count ->
+    [one] { $count } upozornenie
+    [few] { $count } upozornenia
+   *[other] { $count } upozornení
+}
+record-notices-title = Upozornenia
+record-search-show-only = Zobraziť len tieto
+record-filter-only = Len „{ $query }“
 record-buffers-label = Otvorené záznamy
 record-buffer-unsaved = Neuložené zmeny
 record-buffer-saving = Ukladá sa

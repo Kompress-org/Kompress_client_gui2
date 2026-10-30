@@ -11,7 +11,14 @@ export function PageHeaderRow(props: PageLayoutProps) {
   return <div {...props} data-slot="page-header-row" className="flex min-w-0 flex-wrap items-end justify-between gap-4" />;
 }
 
-export function PageViewport({ standalone = false, children }: { standalone?: boolean; children: ReactNode }) {
+export function PageViewport({ standalone = false, flush = false, children }: { standalone?: boolean; flush?: boolean; children: ReactNode }) {
+  if (flush) {
+    return (
+      <main data-slot="page-viewport" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+        {children}
+      </main>
+    );
+  }
   return (
     <main data-slot="page-viewport" className={cn("min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-background [scrollbar-gutter:stable]", standalone && "h-dvh")}>
       <div className="mx-auto w-full min-w-0 max-w-none px-4 py-6 sm:px-6 lg:px-8">

@@ -2664,7 +2664,6 @@ ui-muted-arctic-blues = Muted arctic blues
 record-view-form = Form
 record-view-grid = Grid
 record-fields-heading = Fields
-record-inspector-heading = Record
 record-inspector-position = Position
 record-inspector-revision = Revision
 record-inspector-state = State
@@ -2694,8 +2693,41 @@ record-grid-first-limit = first { $limit }
 record-grid-row-error = Row { $row }: { $message }
 record-grid-save-errors = { $count } row(s) could not be saved. Select a marked row for details.
 record-grid-locked = Locked by validation configuration
-record-read-mode-help = Read mode · Select Edit to change fields
-record-edit-mode-help = Edit mode · Click selects · Enter or double-click edits · Escape cancels the field edit
+record-command-done = Done
+record-command-find = Find
+record-command-previous = Previous row
+record-command-next = Next row
+record-all-commands = All commands
+record-badge-read = READ
+record-badge-edit = EDIT
+record-badge-unsaved = UNSAVED
+record-badge-archived = ARCHIVED
+record-changes = { $count ->
+    [one] { $count } change
+   *[other] { $count } changes
+}
+record-changes-unsaved = { $count ->
+    [one] { $count } change not saved
+   *[other] { $count } changes not saved
+}
+record-edit-hint = Click a field or type to change it
+record-read-only-hint = Read mode. Press i or click Edit to change this field.
+record-no-rows = No rows yet
+record-nothing-to-edit = Nothing to edit yet. Start a new row.
+record-nothing-changed = Nothing has changed yet
+record-finish-editing-first = Finish editing first
+record-no-saved-row = No saved row selected
+record-no-previous-row = This is the first row
+record-last-row = This is the last row
+record-panel-hide = Hide side panel
+record-panel-show = Show side panel
+record-notices = { $count ->
+    [one] { $count } notice
+   *[other] { $count } notices
+}
+record-notices-title = Notices
+record-search-show-only = Show only these
+record-filter-only = Only "{ $query }"
 record-buffers-label = Open records
 record-buffer-unsaved = Unsaved changes
 record-buffer-saving = Saving

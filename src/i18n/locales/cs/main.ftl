@@ -2682,7 +2682,6 @@ ui-muted-arctic-blues = Tlumené arktické modré
 record-view-form = Formulář
 record-view-grid = Mřížka
 record-fields-heading = Pole
-record-inspector-heading = Záznam
 record-inspector-position = Pozice
 record-inspector-revision = Revize
 record-inspector-state = Stav
@@ -2712,8 +2711,43 @@ record-grid-first-limit = prvních { $limit }
 record-grid-row-error = Řádek { $row }: { $message }
 record-grid-save-errors = Nepodařilo se uložit řádky: { $count }. Vyberte označený řádek pro podrobnosti.
 record-grid-locked = Zamknuto konfigurací ověření
-record-read-mode-help = Režim čtení · Chcete-li měnit pole, zvolte Upravit
-record-edit-mode-help = Režim úprav · Kliknutí vybere · Enter nebo dvojklik upraví · Escape zruší úpravu pole
+record-command-done = Hotovo
+record-command-find = Hledat
+record-command-previous = Předchozí řádek
+record-command-next = Další řádek
+record-all-commands = Všechny příkazy
+record-badge-read = ČTENÍ
+record-badge-edit = ÚPRAVY
+record-badge-unsaved = NEULOŽENO
+record-badge-archived = ARCHIV
+record-changes = { $count ->
+    [one] { $count } změna
+    [few] { $count } změny
+   *[other] { $count } změn
+}
+record-changes-unsaved = { $count ->
+    [one] { $count } neuložená změna
+    [few] { $count } neuložené změny
+   *[other] { $count } neuložených změn
+}
+record-edit-hint = Klikněte na pole nebo pište
+record-read-only-hint = Režim čtení. Chcete-li pole změnit, stiskněte i nebo klikněte na Upravit.
+record-no-rows = Zatím žádné řádky
+record-nothing-to-edit = Zatím není co upravovat. Začněte nový řádek.
+record-nothing-changed = Zatím se nic nezměnilo
+record-finish-editing-first = Nejprve dokončete úpravy
+record-no-saved-row = Není vybrán uložený řádek
+record-no-previous-row = Toto je první řádek
+record-last-row = Toto je poslední řádek
+record-panel-hide = Skrýt boční panel
+record-panel-show = Zobrazit boční panel
+record-notices = { $count ->
+    [one] { $count } upozornění
+   *[other] { $count } upozornění
+}
+record-notices-title = Upozornění
+record-search-show-only = Zobrazit jen tyto
+record-filter-only = Jen „{ $query }“
 record-buffers-label = Otevřené záznamy
 record-buffer-unsaved = Neuložené změny
 record-buffer-saving = Ukládá se

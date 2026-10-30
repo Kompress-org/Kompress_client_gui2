@@ -1,6 +1,9 @@
 import { matchesConfiguredAction } from "@/lib/keybindings";
 
-export type RecordKeyboardIntent = "cancel" | "save" | null;
+export type RecordKeyboardIntent = "leave" | "save" | null;
+
+export type RecordReadCommand = "edit" | "new" | "find" | "previous" | "next" | "saveNext" | "discard" | "commands"
+  | "nextField" | "previousField" | "view" | "panel" | "leader";
 
 export type RecordKeyboardEvent = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
 
@@ -26,8 +29,28 @@ export function recordKeyboardIntent(
   event: RecordKeyboardEvent,
   state: { editing: boolean; busy: boolean; dirty: boolean },
 ): RecordKeyboardIntent {
-  if (!state.editing || state.busy) return null;
-  if (matchesConfiguredAction(event, "exit", ["general", "common"], ["esc"])) return "cancel";
+  if (state.busy) return null;
+  if (state.editing && matchesConfiguredAction(event, "exit", ["general", "common"], ["esc"])) return "leave";
   if (state.dirty && matchesConfiguredAction(event, "save", ["common", "general"], ["ctrl+s", "meta+s"])) return "save";
   return null;
+}
+
+// Keys of the record page outside edit mode. Space starts a two-key command, as in the TUI.
+export function recordReadCommand(event: RecordKeyboardEvent, afterLeader: boolean): RecordReadCommand | null {
+  if (event.ctrlKey || event.metaKey || event.altKey) return null;
+  if (afterLeader) return event.key === "g" ? "view" : event.key === "l" ? "panel" : null;
+  switch (event.key) {
+    case "i": return "edit";
+    case "n": return "new";
+    case "/": return "find";
+    case ":": return "commands";
+    case "PageUp": return "previous";
+    case "PageDown": return "next";
+    case "Home": return "saveNext";
+    case "End": return "discard";
+    case "j": case "ArrowDown": return "nextField";
+    case "k": case "ArrowUp": return "previousField";
+    case " ": return "leader";
+    default: return null;
+  }
 }

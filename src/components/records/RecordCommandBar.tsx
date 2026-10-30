@@ -1,0 +1,90 @@
+import { MoreHorizontal } from "lucide-react";
+
+import { translate as tr } from "@/i18n";
+import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
+
+export type RecordCommand = {
+  id: string;
+  label: string;
+  keys?: string;
+  inBar?: boolean;
+  primary?: boolean;
+  blocked?: string;
+  run: () => void;
+};
+
+export type RecordBarMode = "read" | "edit" | "unsaved" | "confirm";
+export type RecordStatusTone = "plain" | "good" | "warning" | "error";
+
+export type RecordBarConfirm = {
+  text: string;
+  yesLabel: string;
+  keepLabel: string;
+  onYes: () => void;
+  onKeep: () => void;
+};
+
+export function RecordCommandBar({ mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun }: {
+  mode: RecordBarMode;
+  badge: string;
+  status: string;
+  tone: RecordStatusTone;
+  noticeCount: number;
+  confirm: RecordBarConfirm | null;
+  commands: RecordCommand[];
+  commandsOpen: boolean;
+  onCommandsOpenChange: (open: boolean) => void;
+  onNotices: () => void;
+  onRun: (id: string) => void;
+}) {
+  const barCommands = commands.filter((command) => command.inBar);
+  return (
+    <>
+      <div className="record-bar" data-mode={mode}>
+        {confirm ? (
+          <>
+            <span className="record-bar-status" role="status">{confirm.text}</span>
+            <button type="button" className="record-command" data-danger onClick={confirm.onYes}>{confirm.yesLabel}<kbd>y</kbd></button>
+            <button type="button" className="record-command" autoFocus onClick={confirm.onKeep}>{confirm.keepLabel}<kbd>n</kbd></button>
+          </>
+        ) : (
+          <>
+            <span className="record-bar-badge">{badge}</span>
+            {tone === "error" ? (
+              <button type="button" className="record-bar-status" data-tone={tone} title={status} onClick={onNotices}>{status}</button>
+            ) : (
+              <span className="record-bar-status" data-tone={tone} role="status" title={status}>{status}</span>
+            )}
+            {noticeCount > 0 && <button type="button" className="record-bar-notices" onClick={onNotices}>{tr("record-notices", { count: noticeCount })}</button>}
+            {barCommands.map((command) => (
+              <button key={command.id} type="button" className="record-command" data-primary={command.primary || undefined}
+                disabled={!!command.blocked} title={command.blocked} onClick={() => onRun(command.id)}>
+                {command.label}
+                {command.keys && <kbd>{command.keys}</kbd>}
+              </button>
+            ))}
+            <button type="button" className="record-command" aria-label={tr("record-all-commands")} title={tr("record-all-commands")} onClick={() => onCommandsOpenChange(true)}>
+              <MoreHorizontal className="size-4" />
+              <kbd>:</kbd>
+            </button>
+          </>
+        )}
+      </div>
+      <CommandDialog open={commandsOpen} onOpenChange={onCommandsOpenChange} title={tr("record-all-commands")} description={tr("record-all-commands")}>
+        <CommandInput placeholder={tr("record-all-commands")} />
+        <CommandList>
+          <CommandEmpty>{tr("msg-no-results")}</CommandEmpty>
+          <CommandGroup>
+            {commands.map((command) => (
+              <CommandItem key={command.id} value={command.label} disabled={!!command.blocked} onSelect={() => { onCommandsOpenChange(false); onRun(command.id); }}>
+                <span className="min-w-0 truncate">{command.label}</span>
+                {command.blocked && <span className="min-w-0 truncate text-xs text-muted-foreground">{command.blocked}</span>}
+                {command.keys && <CommandShortcut>{command.keys}</CommandShortcut>}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
+    </>
+  );
+}

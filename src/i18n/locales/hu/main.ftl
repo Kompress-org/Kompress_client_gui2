@@ -2430,7 +2430,6 @@ ui-muted-arctic-blues = Visszafogott sarkvidéki kékek
 record-view-form = Űrlap
 record-view-grid = Táblázat
 record-fields-heading = Mezők
-record-inspector-heading = Rekord
 record-inspector-position = Pozíció
 record-inspector-revision = Verzió
 record-inspector-state = Állapot
@@ -2460,8 +2459,38 @@ record-grid-first-limit = az első { $limit }
 record-grid-row-error = { $row }. sor: { $message }
 record-grid-save-errors = { $count } sort nem sikerült menteni. A részletekhez válasszon egy megjelölt sort.
 record-grid-locked = Az ellenőrzési konfiguráció zárolja
-record-read-mode-help = Olvasási mód · A mezők módosításához válassza a Szerkesztés lehetőséget
-record-edit-mode-help = Szerkesztési mód · Kattintás: kijelölés · Enter vagy dupla kattintás: szerkesztés · Escape: mezőszerkesztés megszakítása
+record-command-done = Kész
+record-command-find = Keresés
+record-command-previous = Előző sor
+record-command-next = Következő sor
+record-all-commands = Összes parancs
+record-badge-read = OLVASÁS
+record-badge-edit = SZERKESZTÉS
+record-badge-unsaved = NINCS MENTVE
+record-badge-archived = ARCHÍV
+record-changes = { $count ->
+   *[other] { $count } módosítás
+}
+record-changes-unsaved = { $count ->
+   *[other] { $count } nem mentett módosítás
+}
+record-edit-hint = Kattintson egy mezőre, vagy írjon
+record-read-only-hint = Olvasási mód. A mező módosításához nyomja meg az i billentyűt, vagy kattintson a Szerkesztés gombra.
+record-no-rows = Még nincsenek sorok
+record-nothing-to-edit = Még nincs mit szerkeszteni. Kezdjen új sort.
+record-nothing-changed = Még nem változott semmi
+record-finish-editing-first = Előbb fejezze be a szerkesztést
+record-no-saved-row = Nincs kiválasztva mentett sor
+record-no-previous-row = Ez az első sor
+record-last-row = Ez az utolsó sor
+record-panel-hide = Oldalpanel elrejtése
+record-panel-show = Oldalpanel megjelenítése
+record-notices = { $count ->
+   *[other] { $count } értesítés
+}
+record-notices-title = Értesítések
+record-search-show-only = Csak ezek mutatása
+record-filter-only = Csak „{ $query }”
 record-buffers-label = Nyitott rekordok
 record-buffer-unsaved = Nem mentett módosítások
 record-buffer-saving = Mentés

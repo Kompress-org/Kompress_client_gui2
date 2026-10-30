@@ -21,6 +21,7 @@ import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sid
 import { AdminBreadcrumbs } from "@/components/layout/AdminBreadcrumbs";
 import { ProfileSelector } from "@/components/layout/ProfileSelector";
 import { TableSelector } from "@/components/layout/TableSelector";
+import { RecordTabsSlot } from "@/components/layout/RecordTabsSlot";
 import { CommandPalette } from "@/components/CommandPalette";
 import { api, authRecoveryEvent, type AuthRecoveryDetail, type AuthSession, type ConnectionHealth } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
@@ -211,6 +212,7 @@ export default function App() {
   const loc = useLocation();
   const [ready, setReady] = useState(false);
   const [topBarHidden, setTopBarHidden] = useState(false);
+  const onRecordPage = loc.pathname === "/record";
   const [applicationError, setApplicationError] = useState<ApplicationError | null>(null);
   const { t } = useTranslation();
   const authRecoveryInFlight = useRef(false);
@@ -460,11 +462,11 @@ export default function App() {
                 <SidebarTrigger className="-ml-1 shrink-0" />
                 <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
                 <div data-slot="topbar-breadcrumbs" className="min-w-0 flex-1 overflow-hidden">
-                  <AdminBreadcrumbs />
+                  {onRecordPage && !topBarHidden ? <RecordTabsSlot /> : <AdminBreadcrumbs />}
                 </div>
                 <div className="ml-auto flex min-w-0 shrink items-center gap-2 sm:gap-3">
                   <ProfileSelector />
-                  <TableSelector />
+                  {!onRecordPage && <TableSelector />}
                   <SidebarSearch />
                 </div>
               </div>
@@ -481,13 +483,13 @@ export default function App() {
               </Button>
             </CollapsibleTrigger>
           </Collapsible>
-          <PageViewport>
+          <PageViewport flush={onRecordPage}>
               {topBarHidden && (
-                <div className="mb-4 flex min-w-0 shrink-0 items-center gap-2 pr-10">
+                <div className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${onRecordPage ? "py-3 pl-4" : "mb-4"}`}>
                   <SidebarTrigger className="-ml-1 shrink-0" />
                   <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
                   <div className="min-w-0 flex-1 overflow-hidden">
-                    <AdminBreadcrumbs />
+                    {onRecordPage ? <RecordTabsSlot /> : <AdminBreadcrumbs />}
                   </div>
                 </div>
               )}

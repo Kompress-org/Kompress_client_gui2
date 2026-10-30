@@ -47,9 +47,11 @@ type RecordSearchProps = {
   initialTable: string;
   open: boolean;
   onRecordOpened: (kind: SearchOpenKind) => void;
+  narrowTable: string;
+  onNarrow: (query: string) => void;
 };
 
-export function RecordSearch({ profile, catalogProfile, initialTable, open, onRecordOpened }: RecordSearchProps) {
+export function RecordSearch({ profile, catalogProfile, initialTable, open, onRecordOpened, narrowTable, onNarrow }: RecordSearchProps) {
   const ws = useWorkspace();
   const [mode, setMode] = useState<SearchMode>(initialTable ? "data" : "tables");
   const [tableQuery, setTableQuery] = useState("");
@@ -524,6 +526,11 @@ export function RecordSearch({ profile, catalogProfile, initialTable, open, onRe
 
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
+          {results.length > 0 && submittedSearch?.query && submittedSearch.table === narrowTable && (
+            <Button type="button" size="sm" className="order-last" onClick={() => onNarrow(submittedSearch.query)}>
+              {tr("record-search-show-only")}
+            </Button>
+          )}
           <div>
             <CardTitle className="text-base">{tr("gui-results")}</CardTitle>
             <CardDescription>

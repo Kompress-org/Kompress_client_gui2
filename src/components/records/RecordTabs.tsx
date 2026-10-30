@@ -1,5 +1,7 @@
 import { PageLayout } from "@/components/layout/PageLayout";
+import { useRecordTabsSlot } from "@/components/layout/RecordTabsSlot";
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { CircleAlert, LoaderCircle, Table2, X } from "lucide-react";
 
@@ -22,6 +24,7 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
   const ws = useWorkspace();
   const nav = useNavigate();
   const initialized = useRef(false);
+  const tabsSlot = useRecordTabsSlot();
 
   useEffect(() => {
     if (initialized.current) return;
@@ -63,16 +66,18 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
 
   if (ws.recordBuffers.length === 0) {
     return (
-      <PageLayout>
-        <div className="text-sm text-muted-foreground">{tr("msg-no-record-loaded")}</div>
-        <Button variant="outline" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button>
-      </PageLayout>
+      <div className="p-4">
+        <PageLayout>
+          <div className="text-sm text-muted-foreground">{tr("msg-no-record-loaded")}</div>
+          <Button variant="outline" onClick={() => nav("/tables")}>{tr("td-choose-table")}</Button>
+        </PageLayout>
+      </div>
     );
   }
 
   return (
-    <Tabs value={ws.activeRecordBufferKey} onValueChange={ws.activateRecordBuffer} className="min-w-0">
-      <div className="sticky top-0 z-30 min-w-0 overflow-x-auto bg-background">
+    <Tabs value={ws.activeRecordBufferKey} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1">
+      {tabsSlot && createPortal(
         <TabsList aria-label={tr("record-buffers-label")}>
         {ws.recordBuffers.map((buffer) => {
           const status = recordTabStatus(buffer);
@@ -119,12 +124,13 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
             </TabsTrigger>
           );
         })}
-        </TabsList>
-      </div>
+        </TabsList>,
+        tabsSlot,
+      )}
       {ws.recordBuffers.map((buffer) => {
         const active = buffer.key === ws.activeRecordBufferKey;
         return (
-          <TabsContent key={buffer.key} value={buffer.key} forceMount hidden={!active} className="data-[state=inactive]:hidden">{renderEditor(buffer, active)}</TabsContent>
+          <TabsContent key={buffer.key} value={buffer.key} forceMount hidden={!active} className="flex min-h-0 flex-col data-[state=inactive]:hidden">{renderEditor(buffer, active)}</TabsContent>
         );
       })}
     </Tabs>

@@ -20,14 +20,13 @@ import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvail
 import { useAuth, useWorkspace, type RecordBuffer } from "@/stores/app";
 import { LinkPicker } from "@/components/picker/LinkPicker";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ArrowRight, Search, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2 } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Search, TriangleAlert, CircleAlert, ExternalLink, Maximize2, Minimize2, X } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 
@@ -55,7 +54,7 @@ import { rememberCarryForm } from "@/lib/forms/carryForm";
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
 import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
-import { adjacentEditableField, firstEditableField, recordKeyboardIntent } from "@/lib/forms/keyboard";
+import { adjacentEditableField, firstEditableField, recordKeyboardIntent, recordReadCommand } from "@/lib/forms/keyboard";
 import { normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler, registerRecordBufferPersistHandler } from "@/lib/unsaved";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
@@ -65,6 +64,7 @@ import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
+import { RecordCommandBar, type RecordBarConfirm, type RecordCommand } from "@/components/records/RecordCommandBar";
 import { RecordTabs } from "@/components/records/RecordTabs";
 import { RecordSearch, type SearchOpenKind } from "@/components/records/RecordSearch";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
@@ -169,9 +169,11 @@ type RecordEditorProps = {
   buffer: RecordBuffer;
   isActive: boolean;
   openedRecord: { key: string; sequence: number } | null;
+  narrowRequest: { key: string; query: string; sequence: number } | null;
+  onFind: () => void;
 };
 
-function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
+function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }: RecordEditorProps) {
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
   const auth = useAuth();
@@ -228,7 +230,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     return () => window.clearTimeout(timer);
   }, [saveConfirmation]);
   const [error, setError] = useState("");
-  const [filterQ, setFilterQ] = useState("");
+  const [statusHint, setStatusHint] = useState("");
   const [recordFilter, setRecordFilter] = useState<ActiveRecordFilter | null>(null);
   const [committedLedger, setCommittedLedger] = useState<RecordLedgerIdentity | null>(null);
   const [journalPreview, setJournalPreview] = useState<JournalPreview | null>(null);
@@ -243,7 +245,10 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   const accountingPeriod = accountingPeriodState?.kind === "configured" ? accountingPeriodState.period : undefined;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
+  const [commandsOpen, setCommandsOpen] = useState(false);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [advanceAfterSave, setAdvanceAfterSave] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [linkPickerField, setLinkPickerField] = useState("");
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
@@ -260,13 +265,11 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   const journalRequestRef = useRef(0);
   const pendingNewRowRef = useRef("");
   const pendingFieldEditorRef = useRef<number | null>(null);
-  const fieldEditBaselineRef = useRef<{
-    index: number;
-    companyQueries: Record<string, string>;
-    values: string[];
-    stickyValues: Record<string, string>;
-    linkDisplayMap: Record<number, string>;
-  } | null>(null);
+  const activeLabelRef = useRef<HTMLDivElement>(null);
+  const runCommandRef = useRef<(id: string) => void>(() => undefined);
+  const barConfirmRef = useRef<RecordBarConfirm | null>(null);
+  const readLeaderRef = useRef(false);
+  const handledNarrow = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
   const pricingLinkKey = JSON.stringify([profile, table, recordId, form?.rowRevision]);
@@ -274,7 +277,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   const pricingRow = { ...(form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.values[index] ?? ""])) : {}), ...pendingPricingLinks };
   const pricingBaseline = form ? Object.fromEntries(form.fields.map((field, index) => [field.dataKey, form.baselineValues[index] ?? ""])) : {};
   const pricing = useRecordPricing({ profile, table, recordId, revision: form?.rowRevision ? String(form.rowRevision) : null,
-    row: pricingRow, baseline: pricingBaseline, editing: editing && !viewingArchived, enabled: !!form && viewMode === "form",
+    row: pricingRow, baseline: pricingBaseline, editing: (editing || !!form?.hasUnsavedChanges) && !viewingArchived, enabled: !!form && viewMode === "form",
     onAmount: (column, amount) => updateField(column, amount) });
   const dirty = !!form?.hasUnsavedChanges || pricing.dirty || Object.keys(pendingPricingLinks).length > 0;
   const mutationGuard = recordMutationGuard({ viewingArchived });
@@ -448,7 +451,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     const requestedVersion = target?.version;
     const loadGeneration = ++loadGenerationRef.current;
     setRecordFilter(null);
-    setFilterQ("");
+    setStatusHint("");
     setBusy(true);
     setError("");
     setConflictState(null);
@@ -581,7 +584,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         setEditing(recordAccess.canInsert);
       } else if (!next.id) {
         beginNewRow(next);
-        setEditing(recordAccess.canInsert);
+        setEditing(false);
       } else {
         next.resolvedLinks = recordResolvedLinks(loaded);
         syncBaseline(next);
@@ -836,20 +839,12 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
       || (current.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     if (fieldEditing === field.index) return;
     flushComputedScripts();
-    fieldEditBaselineRef.current = {
-      index: field.index,
-      companyQueries: { ...current.companyQueries },
-      values: [...current.values],
-      stickyValues: { ...current.stickyValues },
-      linkDisplayMap: { ...current.linkDisplayMap },
-    };
     setActive(field.index);
     setFieldEditing(field.index);
   }
 
   function finishFieldEdit() {
     flushComputedScripts();
-    fieldEditBaselineRef.current = null;
     setFieldEditing(null);
   }
 
@@ -866,9 +861,8 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
       setError(form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"));
       return;
     }
-    const index = firstEditableField(
-      form.fields.map((field, fieldIndex) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(form, fieldIndex) })),
-    );
+    const editable = form.fields.map((field, fieldIndex) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(form, fieldIndex) }));
+    const index = editable[active] && !editable[active].computed && !editable[active].filterLocked ? active : firstEditableField(editable);
     if (index !== null) {
       setActive(index);
       pendingFieldEditorRef.current = index;
@@ -876,38 +870,45 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     setEditing(true);
   }
 
-  function cancelFieldEdit() {
-    const current = formRef.current;
-    const baseline = fieldEditBaselineRef.current;
-    if (!current || !baseline || baseline.index !== fieldEditing) {
-      finishFieldEdit();
-      return;
-    }
-    const next: FormStateShape = {
-      ...current,
-      values: [...baseline.values],
-      companyQueries: { ...baseline.companyQueries },
-      baselineValues: [...current.baselineValues],
-      stickyValues: { ...baseline.stickyValues },
-      lastRowValues: { ...current.lastRowValues },
-      linkDisplayMap: { ...baseline.linkDisplayMap },
-      carryRules: { ...current.carryRules },
-      quantityLedgerFields: new Set(current.quantityLedgerFields),
-      serverOwnedFields: new Set(current.serverOwnedFields),
-      referenceDisplayFields: new Set(current.referenceDisplayFields),
-      childReferenceFields: new Set(current.childReferenceFields),
-    };
-    recomputeUnsavedChanges(next);
-    setForm(next);
-    setConflictReady(false);
+  // Leaving edit mode never loses changes: they stay on the row until saved or discarded.
+  function leaveEditMode() {
     finishFieldEdit();
+    setEditing(false);
+    const current = formRef.current;
+    if (current && !current.id && !dirty) void loadRecord();
+  }
+
+  function moveFieldEditor(direction: -1 | 1) {
+    const editable = fieldViews.map((field) => ({ computed: field.def.isComputed, filterLocked: field.filterLocked }));
+    const next = adjacentEditableField(active, editable, direction) ?? adjacentEditableField(direction > 0 ? -1 : editable.length, editable, direction);
+    if (next === null || next === active) return;
+    finishFieldEdit();
+    beginFieldEdit(fieldViews[next]);
   }
 
   useEffect(() => {
     if (editing) return;
-    fieldEditBaselineRef.current = null;
     setFieldEditing(null);
   }, [editing]);
+
+  useEffect(() => {
+    activeLabelRef.current?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  useEffect(() => {
+    if (!isActive || !narrowRequest || narrowRequest.key !== buffer.key || handledNarrow.current === narrowRequest.sequence || !form) return;
+    handledNarrow.current = narrowRequest.sequence;
+    if (viewMode === "grid") void setRecordView("form");
+    void applyRecordFilter(narrowRequest.query);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buffer.key, form, isActive, narrowRequest, viewMode]);
+
+  useEffect(() => {
+    if (!advanceAfterSave || busy || !form || form.hasUnsavedChanges) return;
+    setAdvanceAfterSave(false);
+    void handlePrevNext(1, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [advanceAfterSave, busy, form]);
 
   useEffect(() => {
     if (!isActive || (!confirmDelete && !confirmArchive)) return;
@@ -924,22 +925,44 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
 
   useEffect(() => {
     if (!isActive || editing) return;
-    const handler = async (event: KeyboardEvent) => {
-      if (!form || fieldViews.length === 0) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("[data-record-search]")) return;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-      if (event.key === "ArrowDown") {
+    const handler = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("[data-record-search], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], .ag-root-wrapper")) return;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      const confirm = barConfirmRef.current;
+      if (confirm) {
+        if (event.key === "y") { event.preventDefault(); confirm.onYes(); }
+        else if (event.key === "n") { event.preventDefault(); confirm.onKeep(); }
+        return;
+      }
+      const leader = readLeaderRef.current;
+      readLeaderRef.current = false;
+      const command = recordReadCommand(event, leader);
+      if (!command) {
+        if (viewMode === "form" && !viewingArchived && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) setStatusHint(tr("record-read-only-hint"));
+        return;
+      }
+      if (command === "leader") {
+        if (target?.closest("button, a, [role='tab']")) return;
         event.preventDefault();
-        setActive((previous) => Math.min(previous + 1, fieldViews.length - 1));
-      } else if (event.key === "ArrowUp") {
+        readLeaderRef.current = true;
+      } else if (command === "commands") {
         event.preventDefault();
-        setActive((previous) => Math.max(previous - 1, 0));
+        setCommandsOpen(true);
+      } else if (command === "nextField" || command === "previousField") {
+        if (viewMode !== "form" || fieldViews.length === 0) return;
+        event.preventDefault();
+        setStatusHint("");
+        setActive((previous) => command === "nextField" ? Math.min(previous + 1, fieldViews.length - 1) : Math.max(previous - 1, 0));
+      } else {
+        event.preventDefault();
+        runCommandRef.current(command);
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [editing, form, fieldViews, isActive]);
+  }, [editing, fieldViews, isActive, viewMode, viewingArchived]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -954,27 +977,19 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
       if (editing && fieldEditing !== null && event.key === "Escape" && inFieldEditor) {
         event.preventDefault();
         event.stopPropagation();
-        cancelFieldEdit();
+        leaveEditMode();
         return;
       }
 
-      if (editing && fieldEditing !== null && event.key === "Enter" && inFieldEditor && !(target instanceof HTMLTextAreaElement)) {
+      if (editing && fieldEditing !== null && !busy && event.key === "Enter" && inFieldEditor && !(target instanceof HTMLTextAreaElement)) {
         event.preventDefault();
-        finishFieldEdit();
+        moveFieldEditor(1);
         return;
       }
 
       if (editing && fieldEditing !== null && !busy && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey && inFieldEditor) {
-        const next = adjacentEditableField(
-          active,
-          fieldViews.map((field) => ({ computed: field.def.isComputed, filterLocked: field.filterLocked })),
-          event.shiftKey ? -1 : 1,
-        );
-        if (next !== null) {
-          event.preventDefault();
-          finishFieldEdit();
-          beginFieldEdit(fieldViews[next]);
-        }
+        event.preventDefault();
+        moveFieldEditor(event.shiftKey ? -1 : 1);
         return;
       }
 
@@ -991,13 +1006,9 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
       if (!intent) return;
       event.preventDefault();
       if (intent === "save") {
-        void handleSave();
-      } else if (await confirmDiscardUnsavedChanges(dirty)) {
-        const current = formRef.current;
-        if (current) clearDraft(current);
-        ws.updateRecordBuffer(buffer.key, { saveError: "" });
-        setEditing(false);
-        if (dirty) void loadRecord();
+        runCommandRef.current("save");
+      } else {
+        leaveEditMode();
       }
     };
     window.addEventListener("keydown", handler);
@@ -1116,7 +1127,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     clearDraft(current);
     ws.updateRecordBuffer(buffer.key, { saveError: "" });
     setEditing(false);
-    if (current.hasUnsavedChanges) void loadRecord(current.id || undefined);
+    if (current.hasUnsavedChanges || !current.id) void loadRecord(current.id || undefined);
   }
 
   function applyConflictChoices() {
@@ -1377,7 +1388,6 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
       recomputeUnsavedChanges(next);
       setForm(next);
       setRecordFilter({ query });
-      setFilterQ(query);
       setViewingArchived(false);
       setCommittedRowLedger(response, next.id, next.rowRevision);
       ws.rememberRecord(profile, table, target);
@@ -1387,7 +1397,12 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     finally { if (loadGeneration === loadGenerationRef.current) setBusy(false); }
   }
 
-  async function handlePrevNext(dir: -1 | 1) {
+  async function saveAndNext() {
+    const existingRow = !!form?.id;
+    if (await handleSave() && existingRow) setAdvanceAfterSave(true);
+  }
+
+  async function handlePrevNext(dir: -1 | 1, newRowAtEnd = false) {
     setSaveConfirmation(null);
     if (!form || !profile || !table) return;
     if (viewingArchived) { setError(tr("msg-archived-versions-are-read-only-and-cannot-use-record-n")); return; }
@@ -1462,7 +1477,9 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
       const r: any = await api.getAdjacentRecord(profile, table, form.id, dir, navigationMode, form.currentPosition);
       const data: Record<string, string> = r.row?.data ?? r.data ?? {};
       if (!data || Object.keys(data).length === 0) {
-        if (dir > 0) {
+        if (dir > 0 && !newRowAtEnd) {
+          setStatusHint(tr("record-last-row"));
+        } else if (dir > 0) {
           const bounds = navigationBounds(r, { current: form.currentPosition, total: form.totalCount });
           const next: FormStateShape = {
             ...form,
@@ -1529,8 +1546,8 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     }
   }
 
-  async function applyRecordFilter() {
-    const query = normalizeRecordFilterQuery(filterQ);
+  async function applyRecordFilter(raw: string) {
+    const query = normalizeRecordFilterQuery(raw);
     if (!query || !profile || !table || !form) return;
     if (form.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-before-changing-the-fil")); return; }
     await loadFilteredRecord(query, 0);
@@ -1539,7 +1556,6 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
   function clearRecordFilter() {
     if (!form || form.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-before-clearing-the-fil")); return; }
     setRecordFilter(null);
-    setFilterQ("");
     void loadRecord(form.id || undefined);
   }
 
@@ -1686,6 +1702,62 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     onReturn={leaveRecord}
   />;
 
+  const navigationDisabled = viewingArchived || busy || !!form?.hasUnsavedChanges;
+  const positionUnavailable = navigationMode === "position" && !exactPositionKnown;
+  const previousRecordDisabled = !form || navigationDisabled || (recordFilter
+    ? form.totalCount === 0 || (form.id ? form.currentPosition <= 1 : false)
+    : positionUnavailable || (!form.id && form.currentPosition <= 1));
+  const nextRecordDisabled = !form || navigationDisabled || (recordFilter
+    ? form.totalCount === 0 || (form.id ? form.currentPosition >= form.totalCount : false)
+    : positionUnavailable || !form.id);
+
+  function buildCommands(): RecordCommand[] {
+    const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
+    const unsavedBlock = hasUnsaved ? tr("msg-unsaved-changes-save-or-discard-first") : undefined;
+    const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: "/", inBar: !editing && !hasUnsaved, blocked: unsavedBlock, run: onFind };
+    if (viewMode === "grid") {
+      return [find, { id: "view", label: tr("record-view-form"), keys: "Space g", inBar: true, run: () => void setRecordView("form") }];
+    }
+    if (!form) return [find];
+    const working = busy ? tr("gui-working") : undefined;
+    const archivedBlock = viewingArchived ? tr("gui-archived-version-read-only") : undefined;
+    const writeBlock = working ?? archivedBlock ?? (form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined));
+    const nothingToSave = !dirty ? tr("record-nothing-changed") : undefined;
+    const nothingToEdit = !form.id && !dirty && !editing ? tr("record-nothing-to-edit") : undefined;
+    const editingBlock = unsavedBlock ?? (editing ? tr("record-finish-editing-first") : undefined);
+    const noRow = !recordId ? tr("record-no-saved-row") : undefined;
+    return [
+      { id: "edit", label: tr("gui-edit"), keys: "i", inBar: !editing, primary: !dirty && !nothingToEdit, blocked: writeBlock ?? nothingToEdit, run: enterEditMode },
+      { id: "done", label: tr("record-command-done"), keys: "Esc", inBar: editing, run: leaveEditMode },
+      { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: "Ctrl+S", inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, run: () => { setConflictReady(false); void handleSave(); } },
+      { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : "Home", inBar: dirty, blocked: writeBlock ?? nothingToSave, run: () => void saveAndNext() },
+      { id: "discard", label: tr("common-discard"), keys: editing ? undefined : "End", inBar: dirty && !editing, blocked: working ?? nothingToSave, run: () => void discardInline() },
+      { id: "new", label: tr("gui-new"), keys: "n", inBar: !editing && !dirty, primary: !!nothingToEdit, blocked: working ?? archivedBlock ?? (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined) ?? editingBlock, run: () => startNewRow(form) },
+      find,
+      { id: "view", label: tr("record-view-grid"), keys: "Space g", inBar: !editing && !dirty, blocked: working ?? unsavedBlock, run: () => void setRecordView("grid") },
+      { id: "previous", label: tr("record-command-previous"), keys: "PgUp", blocked: previousRecordDisabled ? (unsavedBlock ?? working ?? archivedBlock ?? tr("record-no-previous-row")) : undefined, run: () => void handlePrevNext(-1) },
+      { id: "next", label: tr("record-command-next"), keys: "PgDn", blocked: nextRecordDisabled ? (unsavedBlock ?? working ?? archivedBlock ?? tr("record-last-row")) : undefined, run: () => void handlePrevNext(1) },
+      ...(tableHasLedger || accountingTable ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: "Space l", run: () => setPanelOpen((open) => !open) }] : []),
+      ...(viewingArchived ? [] : [
+        { id: "archive", label: tr("gui-archive"), blocked: working ?? noRow ?? (!recordAccess.canArchive ? tr("record-permission-archive-required") : undefined) ?? archiveBlockedReason ?? editingBlock, run: () => setConfirmArchive(true) },
+        { id: "delete", label: tr("td-tab-delete"), blocked: working ?? noRow ?? (!recordAccess.canDelete ? tr("record-permission-delete-required") : undefined) ?? (dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined) ?? editingBlock, run: () => setConfirmDelete(true) },
+      ]),
+    ];
+  }
+
+  const commands = buildCommands();
+
+  function runCommand(id: string) {
+    const command = commands.find((candidate) => candidate.id === id);
+    if (!command) return;
+    if (command.blocked) { setStatusHint(command.blocked); return; }
+    setStatusHint("");
+    setError("");
+    command.run();
+  }
+  runCommandRef.current = runCommand;
+  barConfirmRef.current = null;
+
   if (!table) {
     return (
       <PageLayout>
@@ -1696,76 +1768,47 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
 
   if (viewMode === "grid") {
     return (
-      <PageLayout>
-        <div className="sticky top-10 z-20 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 shadow-sm backdrop-blur">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="-ml-1 h-7 w-7 shrink-0"
-            onClick={() => leaveRecord("/tables")}
-            aria-label={tr("gui-back-to-tables")}
-          >
-            <ArrowLeft />
-          </Button>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base font-semibold tracking-tight">{table}</h1>
-            <p className="truncate text-xs text-muted-foreground">{profile}</p>
-          </div>
-          {gridDirty && (
-            <span className="text-xs font-medium text-warning-text">
-              {tr("record-unsaved-grid")}
-            </span>
-          )}
-          <div
-            className="inline-flex rounded-md border bg-muted p-0.5"
-            aria-label={tr("record-view-label")}
-          >
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 rounded-sm px-3"
-              onClick={() => setRecordView("form")}
-            >
-              {tr("record-view-form")}
-            </Button>
-            <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">
-              {tr("record-view-grid")}
-            </Button>
-          </div>
+      <div className="record-shell" data-mode={gridDirty ? "unsaved" : "read"}>
+        <div className="record-topline">
+          <h1 className="min-w-0 truncate text-sm font-semibold">{table}</h1>
         </div>
-        {accountingTools}
-        <Suspense fallback={<LoadingStatus className="p-6" label={tr("app-loading")} />}>
-        <RecordGridView
-          profile={profile}
-          table={table}
-          openedRecordId={recordId}
-          onDirtyChange={setGridDirty}
-          onSaveStateChange={handleSaveStateChange}
-          canInsert={recordAccess.canInsert && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
-          canUpdate={recordAccess.canUpdate && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
-          bufferKey={buffer.key}
-          onOpenForm={(id) => {
-            setViewMode("form");
-            nav("/record?view=form", { replace: true });
-            void loadRecord(id);
-          }}
-        />
-        </Suspense>
-      </PageLayout>
+        <div className="record-grid-pane">
+          {accountingTools}
+          <Suspense fallback={<LoadingStatus className="p-6" label={tr("app-loading")} />}>
+          <RecordGridView
+            profile={profile}
+            table={table}
+            openedRecordId={recordId}
+            onDirtyChange={setGridDirty}
+            onSaveStateChange={handleSaveStateChange}
+            canInsert={recordAccess.canInsert && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
+            canUpdate={recordAccess.canUpdate && !busy && (accountingTable?.kind !== "posting" || accountingPeriod?.status === PERIOD_OPEN)}
+            bufferKey={buffer.key}
+            onOpenForm={(id) => {
+              setViewMode("form");
+              nav("/record?view=form", { replace: true });
+              void loadRecord(id);
+            }}
+          />
+          </Suspense>
+        </div>
+        <RecordCommandBar mode={gridDirty ? "unsaved" : "read"} badge={gridDirty ? tr("record-badge-unsaved") : tr("record-badge-read")} status={gridDirty ? tr("record-unsaved-grid") : ""} tone="plain" noticeCount={0} confirm={null}
+          commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => undefined} onRun={runCommand} />
+      </div>
     );
   }
 
   if (!form) {
     return (
-      <PageLayout>
-        {accountingTools}
-        <div className="text-sm text-muted-foreground">{busy ? tr("msg-loading-form") : tr("msg-no-record-loaded")}</div>
-        {error && (
-          <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error}</ErrorAlert>
-        )}
-      </PageLayout>
+      <div className="record-shell" data-mode="read">
+        <div className="record-grid-pane space-y-4 p-4">
+          {accountingTools}
+          <div className="text-sm text-muted-foreground">{busy ? tr("msg-loading-form") : tr("msg-no-record-loaded")}</div>
+          {error && (
+            <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error}</ErrorAlert>
+          )}
+        </div>
+      </div>
     );
   }
 
@@ -1773,6 +1816,8 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
     ? archivedVersion
       ? tr("dynamic-v-archivedversion", { archivedVersion })
       : tr("gui-archived")
+    : !form.id
+    ? form.totalCount === 0 && !editing && !dirty ? tr("record-no-rows") : tr("record-grid-new-row")
     : navigationMode === "position" && !exactPositionKnown
     ? `—/${form.totalCount}`
     : `${form.currentPosition}/${form.totalCount}`;
@@ -1782,448 +1827,60 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
       : tr("record-filter-new-row", { count: form.totalCount })
     : "";
   const titleText = form?.activeFilter ? tr("record-title-filtered", { table }) : (table ?? "");
-  const navigationDisabled = viewingArchived || busy || form.hasUnsavedChanges;
-  const positionUnavailable = navigationMode === "position" && !exactPositionKnown;
-  const previousRecordDisabled = navigationDisabled || (recordFilter
-    ? form.totalCount === 0 || (form.id ? form.currentPosition <= 1 : false)
-    : positionUnavailable || (!form.id && form.currentPosition <= 1));
-  const nextRecordDisabled = navigationDisabled || (recordFilter
-    ? form.totalCount === 0 || (form.id ? form.currentPosition >= form.totalCount : false)
-    : positionUnavailable || !form.id);
-
+  const changedCount = fieldViews.filter((field) => field.modified).length;
+  const showFxHelp = table === "fx_rules" || form.fields.some((field) => field.dataType === "account_currency");
+  const pricingNotice = pricing.setupError || (editing ? pricing.previewError : "");
+  const noticeCount = newerLinkedValues(form).length + (viewingArchived ? 0 : recoverableDrafts.length) + (showFxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
+  const barError = error || computedScriptError;
+  const barMode = confirmDelete || confirmArchive ? "confirm" : editing ? "edit" : dirty ? "unsaved" : "read";
+  const barStatus = busy ? tr("gui-working")
+    : barError ? barError
+    : statusHint ? statusHint
+    : saveConfirmation ? `${tr("gui-saved")}${saveConfirmation === "new" ? ` · ${tr("record-grid-new-row")}` : ""}`
+    : conflictReady && !viewingArchived ? tr("gui-draft-rebased")
+    : editing ? (dirty ? tr("record-changes", { count: changedCount }) : tr("record-edit-hint"))
+    : dirty ? tr("record-changes-unsaved", { count: changedCount })
+    : viewingArchived ? tr("gui-archived-version-read-only")
+    : (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) ? (form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"))
+    : !form.id ? tr("record-no-rows")
+    : "";
+  const barTone = busy ? "plain" : barError ? "error" : statusHint || (conflictReady && !viewingArchived) ? "warning" : saveConfirmation ? "good" : "plain";
+  const barBadge = barMode === "edit" ? tr("record-badge-edit") : barMode === "unsaved" ? tr("record-badge-unsaved") : viewingArchived ? tr("record-badge-archived") : tr("record-badge-read");
+  const barConfirm = confirmDelete && !viewingArchived ? {
+    text: `${tr("msg-delete-record")}${recordId} ${tr("msg-permanently")} ${tr("gui-this-cannot-be-undone")}`,
+    yesLabel: tr("td-tab-delete"),
+    keepLabel: tr("gui-keep"),
+    onYes: () => void handleDelete(),
+    onKeep: () => setConfirmDelete(false),
+  } : confirmArchive && !viewingArchived ? {
+    text: `${tr("msg-archive-version")}${recordId}? ${tr("gui-existing-refs-keep-this-version")}`,
+    yesLabel: tr("gui-archive"),
+    keepLabel: tr("common-cancel"),
+    onYes: () => void handleArchive(),
+    onKeep: () => setConfirmArchive(false),
+  } : null;
+  barConfirmRef.current = barConfirm;
+  const activeField = fieldViews[active];
 
   return (
-    <PageLayout>
-      {accountingTools}
-      <SalesRecordTools form={form} disabled={busy || editing || dirty || gridDirty || viewingArchived}
-        onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
-        onReload={async () => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }} />
-      {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="outline" onClick={() => leaveRecord(-1)}><ArrowLeft />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
-      <div className={`sticky top-10 z-20 mx-auto rounded-lg border bg-card px-3 py-1.5 shadow-sm backdrop-blur ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
-        <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto">
-          <Button
-            type="button"
-            tabIndex={editing ? -1 : undefined}
-            variant="ghost"
-            size="icon-sm"
-            className="-ml-1 h-7 w-7 shrink-0"
-            onClick={() => leaveRecord("/tables")}
-            aria-label={tr("gui-back-to-tables")}
-          >
-            <ArrowLeft />
-          </Button>
-          <div className="mr-1 flex min-w-0 max-w-64 flex-1 items-baseline gap-2">
-            <h1 className="min-w-0 truncate text-base font-semibold tracking-tight">{titleText}</h1>
-            <span className="hidden truncate text-xs text-muted-foreground sm:inline">{profile}</span>
-          </div>
-          <Button
-            type="button"
-            tabIndex={editing ? -1 : undefined}
-            variant="outline"
-            size="sm"
-            className="h-7"
-            disabled={previousRecordDisabled}
-            onClick={() => handlePrevNext(-1)}
-          >
-            <ArrowLeft />
-            {" "}
-            <span className="hidden sm:inline ml-1">{tr("gui-prev")}</span>
-          </Button>
-          <Button
-            type="button"
-            tabIndex={editing ? -1 : undefined}
-            variant="outline"
-            size="sm"
-            className="h-7"
-            disabled={nextRecordDisabled}
-            onClick={() => handlePrevNext(1)}
-          >
-            <span className="hidden sm:inline mr-1">{tr("gui-next")}</span>
-            {" "}
-            <ArrowRight />
-          </Button>
-          <span className="w-28 shrink-0 truncate px-1 text-center font-mono text-xs text-muted-foreground tabular-nums"
-            title={recordFilter ? filterPositionText : positionText}>
+    <div className="record-shell" data-mode={barMode}>
+      <div className="record-topline">
+        {reportReturn?.profile === profile && typeof reportReturn.path === "string" && reportReturn.path.startsWith("/analytics?report=") && typeof reportReturn.title === "string" && <Button variant="ghost" size="sm" className="h-7" onClick={() => leaveRecord(-1)}><ArrowLeft />{tr("reports-back-report", { report: reportReturn.title })}</Button>}
+        <h1 className="min-w-0 truncate text-sm font-semibold">{titleText}</h1>
+        {recordFilter && (
+          <span className="record-filter-chip">
+            <span className="min-w-0 truncate">{tr("record-filter-only", { query: recordFilter.query })}</span>
+            <button type="button" aria-label={tr("grants-clear")} title={tr("grants-clear")} disabled={busy || dirty} onClick={clearRecordFilter}><X className="size-3" /></button>
+          </span>
+        )}
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="h-7 w-7" disabled={previousRecordDisabled} aria-label={tr("record-command-previous")} title={tr("record-command-previous")} onClick={() => runCommand("previous")}><ChevronLeft /></Button>
+          <span className="whitespace-nowrap px-1 font-mono text-xs text-muted-foreground tabular-nums" title={recordFilter ? filterPositionText : positionText}>
             {recordFilter ? filterPositionText : positionText}
           </span>
-          <Button
-            type="button"
-            tabIndex={editing ? -1 : undefined}
-            variant="ghost"
-            size="sm"
-            className="h-7"
-            onClick={() => setToolsOpen((v) => !v)}
-          >
-            <span className="grid">
-              <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("msg-hide")}</span>
-              <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("gui-more")}</span>
-              <span className="col-start-1 row-start-1">{toolsOpen ? tr("msg-hide") : tr("gui-more")}</span>
-            </span>
-          </Button>
-          <span
-            role="status"
-            className={`min-w-0 flex-1 truncate text-right text-xs ${saveConfirmation && !busy ? "font-medium text-success-text" : dirty ? "text-warning-text" : "text-muted-foreground"}`}
-            title={busy ? tr("gui-working") : saveConfirmation ? `${tr("gui-saved")}${saveConfirmation === "new" ? ` · ${tr("record-grid-new-row")}` : ""}` : dirty ? tr("gui-unsaved") : recordFilter ? tr("msg-filtered") : undefined}
-          >
-            {busy ? tr("gui-working") : saveConfirmation ? <>{tr("gui-saved")}{saveConfirmation === "new" ? ` · ${tr("record-grid-new-row")}` : ""}</> : dirty ? tr("gui-unsaved") : recordFilter ? tr("msg-filtered") : ""}
-          </span>
-          <div className="relative ml-auto grid shrink-0 items-center">
-            {viewingArchived && (
-              <span className="absolute inset-x-0 truncate text-right text-xs font-medium text-warning-text">
-                {tr("gui-archived")}
-                {archivedVersion ? tr("dynamic-v-archivedversion", { archivedVersion: archivedVersion }) : ""}
-                {" "}
-                {tr("msg-read-only")}
-              </span>
-            )}
-              <div aria-hidden={viewingArchived || editing} className={`col-start-1 row-start-1 grid grid-cols-2 gap-1.5 ${viewingArchived || editing ? "invisible" : ""}`}>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-7 transition-none"
-                  disabled={busy || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
-                  title={form.id
-                    ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined)
-                    : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined)}
-                  onClick={enterEditMode}
-                >
-                  {tr("gui-edit")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-7 transition-none"
-                  disabled={busy || !recordAccess.canInsert}
-                  title={!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined}
-                  onClick={() => startNewRow(form)}
-                >
-                  {tr("gui-new")}
-                </Button>
-              </div>
-              <div aria-hidden={viewingArchived || !editing} className={`col-start-1 row-start-1 grid grid-cols-2 gap-1.5 ${viewingArchived || !editing ? "invisible" : ""}`}>
-                <Button
-                  type="button"
-                  tabIndex={-1}
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 transition-none"
-                  disabled={busy}
-                  onClick={discardInline}
-                >
-                  <span className="grid">
-                    <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("common-discard")}</span>
-                    <span aria-hidden="true" className="invisible col-start-1 row-start-1">{tr("common-cancel")}</span>
-                    <span className="col-start-1 row-start-1">{dirty ? tr("common-discard") : tr("common-cancel")}</span>
-                  </span>
-                </Button>
-                <Button
-                  type="button"
-                  tabIndex={-1}
-                  size="sm"
-                  className="h-7 transition-none"
-                  disabled={busy || !dirty || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
-                  title={form.id
-                    ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined)
-                    : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined)}
-                  onClick={() => handleSave()}
-                >
-                  {tr("common-save")}
-                </Button>
-
-              </div>
-          </div>
+          <Button type="button" tabIndex={editing ? -1 : undefined} variant="ghost" size="icon-sm" className="h-7 w-7" disabled={nextRecordDisabled} aria-label={tr("record-command-next")} title={tr("record-command-next")} onClick={() => runCommand("next")}><ChevronRight /></Button>
         </div>
       </div>
-
-      {accountingTable?.kind === "posting" && !viewingArchived && <div className="flex justify-end gap-2">
-        <PostingTemplateEditor profile={profile} table={table}
-          disabled={busy || editing || dirty || gridDirty || !!mutationGuard}
-          onSaved={() => undefined} />
-        <PostingTemplateDialog profile={profile} table={table}
-          disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
-          onApplied={async (id) => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }} />
-      </div>}
-
-      {tableHasLedger && editing && !viewingArchived && <div className="flex justify-end">
-        <RecordConversionDialog key={`${form.id}:${form.rowRevision}`} profile={profile} table={table} recordId={form.id}
-          disabled={busy || !!mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
-          saveError={error} onSave={handleSave} />
-      </div>}
-
-      {(table === "fx_rules" || form.fields.some((field) => field.dataType === "account_currency")) && (
-        <div className="border-b px-4 py-3 text-sm text-muted-foreground">
-          {tr(table === "fx_rules" ? "accounting-fx-rules-help" : "accounting-fx-account-help")}
-        </div>
-      )}
-
-      {!viewingArchived && (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) && (
-        <Alert className="border-warning/30 bg-warning-surface text-warning-surface-foreground">
-          <AlertDescription className="text-xs">
-            {form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required")}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {newerLinkedValues(form).map((link) => (
-        <section
-          key={link.linkColumn}
-          className="rounded-lg border border-warning/30 bg-warning-surface text-warning-surface-foreground p-3 space-y-2"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy || editing || dirty || viewingArchived || !!mutationGuard || !recordAccess.canUpdate}
-              onClick={() => void acceptLinkedVersion(link.linkColumn, link.id, link.version)}
-            >
-              {tr("record-link-accept")}
-            </Button>
-          </div>
-          <p className={uiText.hint}>{tr("record-link-snapshot-hint")}</p>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{tr("td-column-name")}</TableHead>
-                <TableHead>{tr("record-link-saved")}</TableHead>
-                <TableHead>{tr("record-link-latest")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {link.values.map((value) => (
-                <TableRow key={value.column}>
-                  <TableHead scope="row">{value.column}</TableHead>
-                  <TableCell className="whitespace-pre-wrap">{value.saved || "—"}</TableCell>
-                  <TableCell className="whitespace-pre-wrap">{value.latest || "—"}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </section>
-      ))}
-
-      {!viewingArchived && recoverableDrafts.map((draft) => (
-        <Alert key={draft.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <div>
-            <AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle>
-            <AlertDescription className="text-xs">
-              {tr("msg-a-locally-saved")}
-              {isNewRecordDraftId(draft.recordId) ? tr("record-grid-new-row") : tr("dynamic-row-recordid", { recordId: draft.recordId })}
-              {" "}
-              {tr("msg-draft-is-available")}
-            </AlertDescription>
-          </div>
-          <div className="flex gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7"
-              onClick={() => discardRecoverableDraft(draft)}
-            >
-              {tr("common-discard")}
-            </Button>
-            <Button type="button" size="sm" className="h-7" onClick={() => restoreDraft(draft)}>
-              {tr("gui-restore")}
-            </Button>
-          </div>
-        </Alert>
-      ))}
-
-      {toolsOpen && (
-        <div className={`mx-auto rounded-lg border bg-muted p-2 flex flex-wrap gap-1.5 ${tableHasLedger ? "" : "max-w-[80rem]"}`}>
-          <div
-            className="inline-flex shrink-0 rounded-md border bg-background p-0.5"
-            aria-label={tr("record-view-label")}
-          >
-            <Button type="button" size="sm" className="h-7 rounded-sm px-3" aria-current="page">
-              {tr("record-view-form")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 rounded-sm px-3"
-              onClick={() => setRecordView("grid")}
-            >
-              {tr("record-view-grid")}
-            </Button>
-          </div>
-          <div className="flex flex-1 min-w-[180px] gap-1.5">
-            <Input
-              tabIndex={editing ? -1 : undefined}
-              value={filterQ}
-              onChange={(e) => setFilterQ(e.target.value)}
-              placeholder={tr("gui-search-backed-filter")}
-              className="h-7 flex-1"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void applyRecordFilter();
-              }}
-            />
-            <Button
-              type="button"
-              tabIndex={editing ? -1 : undefined}
-              size="sm"
-              className="h-7"
-              disabled={!filterQ.trim() || busy || dirty}
-              onClick={() => void applyRecordFilter()}
-            >
-              {tr("gui-filter")}
-            </Button>
-            {recordFilter && (
-              <Button
-                type="button"
-                tabIndex={editing ? -1 : undefined}
-                size="sm"
-                variant="ghost"
-                className="h-7"
-                disabled={busy || dirty}
-                onClick={clearRecordFilter}
-              >
-                {tr("grants-clear")}
-              </Button>
-            )}
-          </div>
-          <div className="ml-auto flex gap-1.5">
-            {!viewingArchived && (
-              <Button
-                type="button"
-                tabIndex={editing ? -1 : undefined}
-                size="sm"
-                variant="outline"
-                className="h-7"
-                disabled={busy || !recordId || confirmArchive || !!archiveBlockedReason || !recordAccess.canArchive}
-                title={!recordAccess.canArchive ? tr("record-permission-archive-required") : archiveBlockedReason ?? undefined}
-                onClick={() => {
-                  if (archiveBlockedReason) {
-                    setError(archiveBlockedReason);
-                    return;
-                  }
-                  setConfirmArchive(true);
-                }}
-              >
-                {tr("gui-archive")}
-              </Button>
-            )}
-            {!viewingArchived && (
-              <Button
-                type="button"
-                tabIndex={editing ? -1 : undefined}
-                size="sm"
-                variant="destructive"
-                className="h-7"
-                disabled={busy || dirty || !recordId || confirmDelete || !recordAccess.canDelete}
-                title={!recordAccess.canDelete
-                  ? tr("record-permission-delete-required")
-                  : dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined}
-                onClick={() => setConfirmDelete(true)}
-              >
-                {tr("td-tab-delete")}
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {(error || computedScriptError) && (
-        <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{error || computedScriptError}</ErrorAlert>
-      )}
-
-      {conflictReady && !viewingArchived && (
-        <Alert className="flex flex-wrap items-center justify-between gap-2 border-warning/30 bg-warning-surface text-warning-surface-foreground py-2">
-          <div className="text-xs">
-            <AlertTitle className="text-xs">{tr("gui-draft-rebased")}</AlertTitle>
-            <AlertDescription className="text-xs text-warning-surface-foreground">
-              {tr("gui-your-choices-are-ready-against-the-latest-server-versio")}
-            </AlertDescription>
-          </div>
-          <Button
-            type="button"
-            tabIndex={editing ? -1 : undefined}
-            size="sm"
-            className="h-7"
-            disabled={busy}
-            onClick={() => {
-              setConflictReady(false);
-              void handleSave();
-            }}
-          >
-            {tr("gui-retry-save")}
-          </Button>
-        </Alert>
-      )}
-
-      {confirmDelete && !viewingArchived && (
-        <Alert
-          variant="destructive"
-          className="flex flex-wrap items-center justify-between gap-2 py-2"
-        >
-          <div className="text-xs">
-            <AlertTitle className="text-xs">
-              {tr("msg-delete-record")}
-              {recordId}
-              {" "}
-              {tr("msg-permanently")}
-            </AlertTitle>
-            <AlertDescription className="text-xs">{tr("gui-this-cannot-be-undone")}</AlertDescription>
-          </div>
-          <div className="flex gap-1.5">
-            <Button
-              type="button"
-              autoFocus
-              variant="outline"
-              size="sm"
-              className="h-7 [@media(pointer:coarse)]:min-h-10"
-              onClick={() => setConfirmDelete(false)}
-            >
-              {tr("gui-keep")}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              className="h-7 [@media(pointer:coarse)]:min-h-10"
-              disabled={busy || dirty}
-              onClick={handleDelete}
-            >
-              {tr("td-tab-delete")}
-            </Button>
-          </div>
-        </Alert>
-      )}
-      {confirmArchive && !viewingArchived && (
-        <Alert className="flex flex-wrap items-center justify-between gap-2 border-warning/30 bg-warning-surface text-warning-surface-foreground py-2">
-          <div className="text-xs">
-            <AlertTitle className="text-xs">{tr("msg-archive-version")}{recordId}?</AlertTitle>
-            <AlertDescription className="text-xs text-warning-surface-foreground">
-              {tr("gui-existing-refs-keep-this-version")}
-            </AlertDescription>
-          </div>
-          <div className="flex gap-1.5">
-            <Button
-              type="button"
-              autoFocus
-              variant="outline"
-              size="sm"
-              className="h-7 [@media(pointer:coarse)]:min-h-10"
-              onClick={() => setConfirmArchive(false)}
-            >
-              {tr("common-cancel")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              className="h-7 [@media(pointer:coarse)]:min-h-10"
-              disabled={busy}
-              onClick={handleArchive}
-            >
-              {tr("gui-archive")}
-            </Button>
-          </div>
-        </Alert>
-      )}
 
       {tableHasLedger && ledgerFullscreen && (
         <button
@@ -2234,87 +1891,63 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
         />
       )}
 
-      {/* Compact property sheet + persistent record/field inspector. */}
-      <Card
-        data-ledger-fullscreen={ledgerFullscreen || undefined}
-        className={`record-form-container mx-auto overflow-hidden rounded-sm shadow-none ${tableHasLedger ? "" : "max-w-[80rem]"}`}
-      >
-        <CardContent className="p-0">
-          {fieldViews.length === 0 ? (
-            <Placeholder>
-              {busy ? tr("common-loading") : tr("msg-no-fields")}
-            </Placeholder>
-          ) : (
-            <div data-has-ledger={tableHasLedger || undefined} className="record-form-layout grid">
-              <section className="record-fields-panel min-w-0">
-                {form.id && !pricing.bindings.length && (pricing.history.length > 0 || pricing.historyError) && <SavedPricingHistory pricing={pricing} />}
-                {(pricing.setupError || editing && pricing.previewError) && <ErrorAlert>
-                  {pricing.setupError || pricing.previewError}
-                  <Button type="button" variant="link" onClick={pricing.refresh}>{tr("msg-refresh")}</Button>
-                </ErrorAlert>}
-                <div className="border-b bg-card px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-card-foreground">
-                  {tr("record-inspector-heading")}
-                </div>
-                <div>
-                  {fieldViews.map((f) => {
-                    const isActive = f.index === active;
-                    return (
-                      <div
-                        key={f.def.dataKey}
-                        data-active={isActive || undefined}
-                        onClick={() => {
-                          if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
-                          setActive(f.index);
-                          if (editing) beginFieldEdit(f);
-                        }}
-                        onDoubleClick={() => beginFieldEdit(f)}
-                        className={`record-field-row group grid cursor-pointer grid-cols-1 text-left ${f.modified ? "border-l-2 border-l-warning" : "border-l-2 border-l-transparent"}`}
-                      >
-                        <div className="record-field-label flex min-w-0 items-center gap-2 px-3 py-2.5">
-                          <div className="min-w-0 flex-1">
-                            <div
-                              className="truncate text-base leading-tight"
-                              title={f.def.originalDisplayName}
+      <div className="record-body" data-ledger-fullscreen={ledgerFullscreen || undefined}>
+        <section className="record-fields-pane">
+          <div className="record-fields-scroll">
+            {fieldViews.length === 0 ? (
+              <Placeholder>
+                {busy ? tr("common-loading") : tr("msg-no-fields")}
+              </Placeholder>
+            ) : (
+              <div className="record-fields" data-wide={fieldViews.length > 24 || undefined}>
+                {fieldViews.map((f) => {
+                  const isActive = f.index === active;
+                  return (
+                    <div
+                      key={f.def.dataKey}
+                      data-active={isActive || undefined}
+                      onClick={() => {
+                        if (fieldEditing !== null && fieldEditing !== f.index) finishFieldEdit();
+                        setActive(f.index);
+                        setStatusHint("");
+                        if (editing) beginFieldEdit(f);
+                      }}
+                      onDoubleClick={() => { if (!editing && !viewingArchived) setStatusHint(tr("record-read-only-hint")); }}
+                      className="record-field-row group"
+                    >
+                      <div ref={isActive ? activeLabelRef : undefined} className="record-field-label">
+                        <span className="min-w-0 truncate" title={f.def.originalDisplayName}>
+                          {f.def.originalDisplayName}
+                          {f.isComputedScript && (
+                            <span className="ml-1 font-normal text-muted-foreground">
+                              {tr("gui-auto")}
+                            </span>
+                          )}
+                        </span>
+                        {f.modified && (
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+                            title={tr("gui-modified")}
+                          />
+                        )}
+                        {f.diagnostic && (
+                          <Tooltip delayDuration={0}>
+                            <TooltipTrigger asChild>
+                              <span className="inline-flex h-5 w-5 shrink-0 cursor-help items-center justify-center rounded hover:bg-muted">
+                                {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-3.5 w-3.5 text-warning-text" /> : <CircleAlert className="h-3.5 w-3.5 text-destructive" />}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent
+                              side="right"
+                              className="max-w-[320px] whitespace-pre-wrap break-words text-xs"
                             >
-                              {f.def.originalDisplayName}
-                              {f.isComputedScript && (
-                                <span className="ml-1 font-normal text-muted-foreground">
-                                  {tr("gui-auto")}
-                                </span>
-                              )}
-                            </div>
-                            {f.filterLocked && (
-                              <div className="mt-0.5 text-xs leading-tight text-muted-foreground">
-                                {tr("msg-locked")}
-                              </div>
-                            )}
-                          </div>
-                          <div className="ml-auto flex shrink-0 items-center gap-1">
-                            {f.modified && (
-                              <span
-                                className="h-1.5 w-1.5 rounded-full bg-warning"
-                                title={tr("gui-modified")}
-                              />
-                            )}
-                            {f.diagnostic && (
-                              <Tooltip delayDuration={0}>
-                                <TooltipTrigger asChild>
-                                  <span className="inline-flex h-8 w-8 -my-2 cursor-help items-center justify-center rounded hover:bg-muted">
-                                    {f.diagnosticLevel === "warning" ? <TriangleAlert className="h-4 w-4 text-warning-text" /> : <CircleAlert className="h-4 w-4 text-destructive" />}
-                                  </span>
-                                </TooltipTrigger>
-                                <TooltipContent
-                                  side="left"
-                                  className="max-w-[320px] whitespace-pre-wrap break-words text-xs"
-                                >
-                                  {f.diagnostic}
-                                </TooltipContent>
-                              </Tooltip>
-                            )}
-                          </div>
-                        </div>
+                              {f.diagnostic}
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
+                      </div>
 
-                        <div className="record-field-value min-w-0 space-y-1.5 px-3 sm:px-4">
+                      <div className="record-field-value">
                           {fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.catalogReference ? (
                             <div data-record-field-editor>
                               <CatalogReferenceInput value={f.value} choices={catalogReferenceChoices(pricingCatalog.tables, f.def.catalogReference)}
@@ -2399,7 +2032,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  className="h-8 shrink-0 [@media(pointer:coarse)]:min-h-10"
+                                  className="h-6 shrink-0 [@media(pointer:coarse)]:min-h-10"
                                   onClick={() => {
                                     setLinkPickerField(f.def.dataKey);
                                     setLinkPickerTarget(f.def.linkTargetTable!);
@@ -2416,7 +2049,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                                 value={f.value}
                                 onChange={(e) => updateField(f.def.dataKey, e.target.value)}
                                 placeholder={f.def.originalDisplayName}
-                                className="h-8 text-base md:text-base"
+                                className="h-7 text-sm md:text-sm"
                                 type={temporalInputType(f.def.dataType) ?? (f.def.dataType.toLowerCase().includes("decimal") || f.def.dataType.toLowerCase().includes("numeric")
                                   ? "text"
                                   : f.def.dataType.toLowerCase().includes("password") ? "password" : "text")}
@@ -2457,7 +2090,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                           ) : (
                             <div className={f.def.isLink || f.def.childReference ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5" : "flex min-w-0 items-center"}>
                               <div
-                                className="record-field-text min-w-0 flex-1 truncate text-base"
+                                className="record-field-text min-w-0 flex-1 truncate text-sm"
                                 title={f.linkDisplay ?? f.displayValue}
                               >
                                 {form.companyQueries?.[f.def.dataKey] || (f.linkDisplay ?? (f.value === "" && f.displayValue === "—" ? "\u00a0" : f.displayValue))}
@@ -2471,7 +2104,7 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                                   title={tr("gui-open")}
                                   variant="outline"
                                   size="icon-sm"
-                                  className={`h-[32px] w-[32px] shrink-0 p-0 ${isActive ? "" : "invisible pointer-events-none"}`}
+                                  className={`h-6 w-6 shrink-0 p-0 ${isActive ? "" : "invisible pointer-events-none"}`}
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     handleGoToDefinition(f);
@@ -2487,13 +2120,42 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                               existing={!!form.id} editing={editing && !viewingArchived} disabled={busy || f.def.isComputed || f.filterLocked}
                             />
                           ))}
-                        </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          {activeField && (
+            <div className="record-field-hint">
+              <span className="font-medium text-foreground">{activeField.def.originalDisplayName}</span>
+              {" · "}{activeField.details}
+              {activeField.filterLocked && <>{" · "}{tr("msg-locked")}</>}
+              {activeField.diagnostic && <span className={activeField.diagnosticLevel === "warning" ? "text-warning-text" : "text-destructive"}>{" · "}{activeField.diagnostic}</span>}
+            </div>
+          )}
+        </section>
 
+        <aside className="record-side" hidden={!panelOpen}>
+          {accountingTools}
+          <SalesRecordTools form={form} disabled={busy || editing || dirty || gridDirty || viewingArchived}
+            onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
+            onReload={async () => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }} />
+          {accountingTable?.kind === "posting" && !viewingArchived && <div className="flex flex-wrap justify-end gap-2">
+            <PostingTemplateEditor profile={profile} table={table}
+              disabled={busy || editing || dirty || gridDirty || !!mutationGuard}
+              onSaved={() => undefined} />
+            <PostingTemplateDialog profile={profile} table={table}
+              disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
+              onApplied={async (id) => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }} />
+          </div>}
+          {tableHasLedger && editing && !viewingArchived && <div className="flex justify-end">
+            <RecordConversionDialog key={`${form.id}:${form.rowRevision}`} profile={profile} table={table} recordId={form.id}
+              disabled={busy || !!mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
+              saveError={error} onSave={handleSave} />
+          </div>}
+          {form.id && !pricing.bindings.length && (pricing.history.length > 0 || pricing.historyError) && <SavedPricingHistory pricing={pricing} />}
               {tableHasLedger && (
                 <aside
                   data-fullscreen={ledgerFullscreen || undefined}
@@ -2591,13 +2253,93 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
                   )}
                 </aside>
               )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-      <p className="text-center text-xs text-muted-foreground">
-        {viewingArchived ? tr("msg-focus-archived-version-is-read-only") : editing ? tr("record-edit-mode-help") : tr("record-read-mode-help")}
-      </p>
+        </aside>
+      </div>
+
+      <RecordCommandBar mode={barMode} badge={barBadge} status={barStatus} tone={barTone} noticeCount={noticeCount} confirm={barConfirm}
+        commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => setNoticesOpen(true)} onRun={runCommand} />
+
+      <Dialog open={isActive && noticesOpen} onOpenChange={setNoticesOpen}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{tr("record-notices-title")}</DialogTitle>
+            <DialogDescription className="sr-only">{tr("record-notices-title")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            {barError && <ErrorAlert descriptionClassName="whitespace-pre-wrap break-words text-xs">{barError}</ErrorAlert>}
+            {pricingNotice && <ErrorAlert>
+              {pricingNotice}
+              <Button type="button" variant="link" onClick={pricing.refresh}>{tr("msg-refresh")}</Button>
+            </ErrorAlert>}
+            {showFxHelp && <p className="text-sm text-muted-foreground">{tr(table === "fx_rules" ? "accounting-fx-rules-help" : "accounting-fx-account-help")}</p>}
+      {newerLinkedValues(form).map((link) => (
+        <section
+          key={link.linkColumn}
+          className="rounded-lg border border-warning/30 bg-warning-surface text-warning-surface-foreground p-3 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-medium">{tr("record-link-newer", { link: link.linkColumn })}</h2>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy || editing || dirty || viewingArchived || !!mutationGuard || !recordAccess.canUpdate}
+              onClick={() => { setNoticesOpen(false); void acceptLinkedVersion(link.linkColumn, link.id, link.version); }}
+            >
+              {tr("record-link-accept")}
+            </Button>
+          </div>
+          <p className={uiText.hint}>{tr("record-link-snapshot-hint")}</p>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tr("td-column-name")}</TableHead>
+                <TableHead>{tr("record-link-saved")}</TableHead>
+                <TableHead>{tr("record-link-latest")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {link.values.map((value) => (
+                <TableRow key={value.column}>
+                  <TableHead scope="row">{value.column}</TableHead>
+                  <TableCell className="whitespace-pre-wrap">{value.saved || "—"}</TableCell>
+                  <TableCell className="whitespace-pre-wrap">{value.latest || "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+      ))}
+      {!viewingArchived && recoverableDrafts.map((draft) => (
+        <Alert key={draft.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <div>
+            <AlertTitle className="text-xs">{tr("gui-restore-draft")}</AlertTitle>
+            <AlertDescription className="text-xs">
+              {tr("msg-a-locally-saved")}
+              {isNewRecordDraftId(draft.recordId) ? tr("record-grid-new-row") : tr("dynamic-row-recordid", { recordId: draft.recordId })}
+              {" "}
+              {tr("msg-draft-is-available")}
+            </AlertDescription>
+          </div>
+          <div className="flex gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7"
+              onClick={() => discardRecoverableDraft(draft)}
+            >
+              {tr("common-discard")}
+            </Button>
+            <Button type="button" size="sm" className="h-7" onClick={() => { setNoticesOpen(false); restoreDraft(draft); }}>
+              {tr("gui-restore")}
+            </Button>
+          </div>
+        </Alert>
+      ))}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <LinkPicker
         open={isActive && editing && !viewingArchived && linkPickerOpen}
@@ -2705,24 +2447,21 @@ function RecordEditor({ buffer, isActive, openedRecord }: RecordEditorProps) {
           })()}
         </DialogContent>
       </Dialog>
-
-      {viewingArchived && (
-        <Alert className="border-warning/30 bg-warning-surface text-warning-surface-foreground">
-          <AlertDescription className="text-xs">{tr("gui-archived-version-read-only")}</AlertDescription>
-        </Alert>
-      )}
-    </PageLayout>
+    </div>
   );
 }
+
+type NarrowRequest = { key: string; query: string; sequence: number };
 
 export default function RecordPage() {
   const ws = useWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
   const [openedRecord, setOpenedRecord] = useState<{ key: string; sequence: number } | null>(null);
+  const [narrowRequest, setNarrowRequest] = useState<NarrowRequest | null>(null);
   const searchOpen = searchParams.get("search") === "1";
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
   const catalogProfile = ws.selectedProfile || profile;
-  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const activeBuffer = ws.recordBuffers.find((buffer) => buffer.key === ws.activeRecordBufferKey);
 
   function setSearchOpen(open: boolean) {
     setSearchParams((current) => {
@@ -2730,7 +2469,6 @@ export default function RecordPage() {
       if (open) next.set("search", "1"); else next.delete("search");
       return next;
     }, { replace: true });
-    if (!open) searchButtonRef.current?.focus();
   }
 
   function handleRecordOpened(kind: SearchOpenKind) {
@@ -2745,34 +2483,38 @@ export default function RecordPage() {
       if (switchToForm) next.set("view", "form");
       return next;
     }, { replace: true });
-    searchButtonRef.current?.focus();
+  }
+
+  function handleNarrow(query: string) {
+    if (!activeBuffer) return;
+    setNarrowRequest((current) => ({ key: activeBuffer.key, query, sequence: (current?.sequence ?? 0) + 1 }));
+    setSearchOpen(false);
   }
 
   return (
-    <PageLayout>
-      <Button
-        ref={searchButtonRef}
-        data-record-search
-        variant="outline"
-        onClick={() => setSearchOpen(!searchOpen)}
-        aria-expanded={searchOpen}
-        aria-controls="record-search"
-      >
-        <Search />
-        {tr("nav-search")}
-      </Button>
-      <div id="record-search" hidden={!searchOpen} onKeyDown={(event) => {
+    <div className="record-page">
+      {ws.recordBuffers.length === 0 && (
+        <div className="p-4">
+          <Button data-record-search variant="outline" onClick={() => setSearchOpen(!searchOpen)} aria-expanded={searchOpen} aria-controls="record-search">
+            <Search />
+            {tr("nav-search")}
+          </Button>
+        </div>
+      )}
+      {searchOpen && <button type="button" className="record-search-backdrop" aria-label={tr("common-dismiss")} onClick={() => setSearchOpen(false)} />}
+      <div id="record-search" className="record-search-panel" hidden={!searchOpen} onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229) {
           event.preventDefault();
           event.stopPropagation();
           setSearchOpen(false);
         }
       }}>
-        <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={ws.selectedTable} open={searchOpen} onRecordOpened={handleRecordOpened} />
+        <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={ws.selectedTable} open={searchOpen} onRecordOpened={handleRecordOpened}
+          narrowTable={activeBuffer?.profile === profile ? activeBuffer.table : ""} onNarrow={handleNarrow} />
       </div>
       <RecordTabs renderEditor={(buffer, isActive) => (
-        <RecordEditor buffer={buffer} isActive={isActive} openedRecord={openedRecord} />
+        <RecordEditor buffer={buffer} isActive={isActive} openedRecord={openedRecord} narrowRequest={narrowRequest} onFind={() => setSearchOpen(!searchOpen)} />
       )} />
-    </PageLayout>
+    </div>
   );
 }
