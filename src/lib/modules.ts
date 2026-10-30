@@ -154,6 +154,11 @@ function parseModuleDataExport(value: unknown, modules: readonly string[]): Modu
     description: raw.description, translations: Object.fromEntries(translations) as Record<string, string> };
 }
 
+export function enabledModulesInTree(tree: { enabled_modules?: Record<string, { module_ids: string[] }> }, profile: string): string[] {
+  const enabled = tree.enabled_modules;
+  return enabled && Object.hasOwn(enabled, profile) ? enabled[profile].module_ids : [];
+}
+
 export function moduleDataExportKey(id: ModuleDataExportId): string {
   return `${id.providing_module}/${id.name}@${id.version}`;
 }

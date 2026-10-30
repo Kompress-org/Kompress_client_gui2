@@ -1,10 +1,11 @@
-import { useSalesAvailability } from "@/features/sales/useSalesAvailability";
 import { useCustomEshopAvailability } from "@/features/eshop/useCustomEshopAvailability";
 import { NavLink, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { initials } from "@/lib/utils";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { ActiveConnection } from "@/features/connection_management/ActiveConnection";
 import { api } from "@/api/tauri";
+import { useEnabledModules } from "@/hooks/useModuleConfiguration";
+import { moduleNavItems, type NavItem } from "@/components/layout/moduleNav";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -18,16 +19,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   House, Table2, Database, FileInput, FileOutput, Files, History, Printer,
-  ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, ArrowLeftRight, ChartNoAxesCombined, ServerCog, CircleAlert,
-  Settings, LogOut, ChevronDown, ChevronsUpDown, LayoutDashboard, BookOpenCheck, Tags, Send, Archive,
+  ShieldCheck, SlidersHorizontal, TableProperties, Workflow, ListChecks, ChartNoAxesCombined, ServerCog, CircleAlert,
+  Settings, LogOut, ChevronDown, ChevronsUpDown, LayoutDashboard,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import {
   canManage,
   canOpenAdmin,
   canOpenPermissions,
-  canOpenAccounting,
-  canReadExchangeRates,
   canTransferAnything,
   STRUCT_SCRIPT,
   STRUCT_TABLE,
@@ -36,18 +35,6 @@ import {
 } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
 import { useTranslation } from "@/i18n";
-
-type NavItem = {
-  to: string;
-  labelKey: string;
-  icon: any;
-  needTable?: boolean;
-  admin?: boolean;
-  superadmin?: boolean;
-  match?: string[];
-  settingsTo?: string;
-  needPerm?: (perms: { object: string; action: string }[]) => boolean;
-};
 
 const primary: NavItem[] = [
   { to: "/home", labelKey: "nav-home", icon: House },
@@ -63,14 +50,6 @@ const tools: NavItem[] = [
 ];
 
 const accountantTools: NavItem[] = [
-  { to: "/eshop", labelKey: "eshop-title", icon: Tags },
-  { to: "/sales", labelKey: "sales-title", icon: Tags },
-  { to: "/einvoicing", labelKey: "einvoicing-title", icon: Send },
-  { to: "/legal-archive", labelKey: "legal-archive-title", icon: Archive },
-  { to: "/accounting", labelKey: "nav-accounting", icon: BookOpenCheck, needPerm: canOpenAccounting },
-  { to: "/bank-reconciliation", labelKey: "bank-title", icon: ArrowLeftRight },
-  { to: "/pricing", labelKey: "nav-pricing", icon: Tags },
-  { to: "/inventory", labelKey: "inventory-title", icon: TableProperties },
   { to: "/import", labelKey: "nav-import", icon: FileInput, needPerm: (p) => canTransferAnything(p, "import") },
   { to: "/export", labelKey: "nav-export", icon: FileOutput, needPerm: (p) => canTransferAnything(p, "export") },
   { to: "/analytics", labelKey: "nav-analytics", icon: ChartNoAxesCombined },
@@ -81,11 +60,9 @@ const admin: NavItem[] = [
   { to: "/permissions", labelKey: "nav-permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
   { to: "/table-settings", labelKey: "nav-design", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_TABLE) },
   { to: "/profile-settings", labelKey: "nav-profile-settings", icon: SlidersHorizontal, needPerm: (p) => canManage(p, STRUCT_PROFILE) },
-  { to: "/posting-templates", labelKey: "posting-templates-admin-title", icon: BookOpenCheck, needPerm: (p) => canManage(p, STRUCT_PROFILE) },
   { to: "/create-table", labelKey: "nav-create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
   { to: "/logic", labelKey: "nav-table-logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
   { to: "/validation", labelKey: "nav-validations", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
-  { to: "/exchange-rates", labelKey: "nav-rates", icon: ArrowLeftRight, needPerm: canReadExchangeRates },
   { to: "/server", labelKey: "nav-server", icon: ServerCog },
 ];
 
@@ -200,18 +177,18 @@ export function Sidebar() {
   const location = useLocation();
   const { t } = useTranslation();
 
-  const salesAvailable = useSalesAvailability();
   const customEshopAvailable = useCustomEshopAvailability();
+  const enabledModules = useEnabledModules(ws.selectedProfile);
   const visibleTools = useMemo(() => tools, []);
   const visibleAccountant = useMemo(
-    () => accountantTools.filter((i) => (i.to !== "/sales" || salesAvailable)
-      && (i.to !== "/eshop" || customEshopAvailable)
+    () => [...moduleNavItems("data", enabledModules), ...accountantTools].filter((i) => (i.to !== "/eshop" || customEshopAvailable)
       && (!i.needPerm || i.needPerm(auth.permissions))),
-    [auth.permissions, salesAvailable, customEshopAvailable],
+    [auth.permissions, customEshopAvailable, enabledModules],
   );
   const visibleAdmin = useMemo(
-    () => admin.filter((i) => (!i.superadmin || auth.role === "superadmin") && (!i.needPerm || (i.to === "/permissions" && auth.role === "superadmin") || i.needPerm(auth.permissions))),
-    [auth.permissions, auth.role],
+    () => [...admin, ...moduleNavItems("management", enabledModules)].filter((i) => (!i.superadmin || auth.role === "superadmin")
+      && (!i.needPerm || (i.to === "/permissions" && auth.role === "superadmin") || i.needPerm(auth.permissions))),
+    [auth.permissions, auth.role, enabledModules],
   );
 
   return (

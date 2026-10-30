@@ -5,7 +5,7 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
 import { translate as tr, translateError, useTranslation } from "@/i18n";
-import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
+import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope } from "@/lib/modules";
 import { formatLocalDateTime, formatTemporal } from "@/lib/temporal";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
@@ -76,6 +76,7 @@ function EinvoicingScope({ profile }: { profile: string }) {
     const plan = await api.planProfileBlueprintImport({ target_profile_name: profile, blueprint_json: preset.blueprint_json });
     if (!plan?.can_import) throw new Error(tr("einvoicing-preset-blocked", { actions: JSON.stringify(plan?.actions ?? []) }));
     await api.importProfileBlueprint({ target_profile_name: profile, blueprint_json: preset.blueprint_json, expected_plan_sha256: plan.plan_sha256 });
+    invalidateModuleConfiguration();
     await load(); setMessage(tr("einvoicing-preset-applied", { name: preset.name }));
   }
   function editChannel(item: Channel) {

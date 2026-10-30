@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FINANCIAL_REPORTS_MODULE, ModuleRole, accountingEngine, selectModule, moduleDataDescription, moduleDataExportKey, moduleAllowsFieldType, moduleScope, moduleScopeKey, parseModuleConfiguration, sameModuleSelection, validModuleScope } from "./modules.ts";
+import { loadSource } from "../test/loadSource.ts";
+
+const { FINANCIAL_REPORTS_MODULE, ModuleRole, accountingEngine, enabledModulesInTree, selectModule, moduleDataDescription, moduleDataExportKey, moduleAllowsFieldType, moduleScope, moduleScopeKey, parseModuleConfiguration, sameModuleSelection, validModuleScope } = loadSource("lib/modules") as typeof import("./modules.ts");
 
 function descriptors(ids: string[]) {
   return ids.map((id) => ({ id, column_roles: [], exclusive_roles: id === "accounting" ? [ModuleRole.AccountingEngine] : [],
@@ -46,6 +48,15 @@ test("the server catalogue can expose additional named modules", () => {
   const state = parseModuleConfiguration({ scope: moduleScope("books"), available_modules: ["inventory"], modules: descriptors(["inventory"]),
     selected_modules: ["inventory"], accounting_currency: "", effective_modules: ["inventory"], data_access_requests: [] });
   assert.deepEqual(state.selected_modules, ["inventory"]);
+});
+
+test("a module is enabled for a profile only when the tree says so", () => {
+  const tree = { enabled_modules: { books: { module_ids: ["pricing"] }, empty: { module_ids: [] } } };
+  assert.deepEqual(enabledModulesInTree(tree, "books"), ["pricing"]);
+  assert.deepEqual(enabledModulesInTree(tree, "empty"), []);
+  assert.deepEqual(enabledModulesInTree(tree, "unknown"), []);
+  assert.deepEqual(enabledModulesInTree(tree, "toString"), []);
+  assert.deepEqual(enabledModulesInTree({}, "books"), []);
 });
 
 test("plain types work without accounting and conversion fields require both modules", () => {
