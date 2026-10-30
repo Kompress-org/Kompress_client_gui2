@@ -1008,7 +1008,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       } else if (editing) {
         handlers.exit = run("done");
       } else {
-        for (const [action, command] of Object.entries({ enter_edit_mode_before: "edit", new_entry: "new", picker_toggle_current: "find", picker_toggle: "findTables", go_to_definition: "definition", previous_entry: "previous", next_entry: "next", save_and_next_entry: "saveNext", revert_and_previous_entry: "discardPrevious", revert: "discard", exit: "dismissNew", toggle_grid_view: "view", record_panel: "panel" })) handlers[action] = run(command);
+        for (const [action, command] of Object.entries({ enter_edit_mode_before: "edit", enter_edit_mode_after: "edit", enter_edit_mode_line_start: "edit", enter_edit_mode_line_end: "edit", new_entry: "new", picker_toggle_current: "find", picker_toggle: "findTables", go_to_definition: "definition", previous_entry: "previous", next_entry: "next", save_and_next_entry: "saveNext", revert_and_previous_entry: "discardPrevious", revert: "discard", exit: "dismissNew", toggle_grid_view: "view", record_panel: "panel" })) handlers[action] = run(command);
         if (viewMode === "form" && fieldViews.length > 0) {
           const move = (direction: number) => () => {
             setStatusHint("");
@@ -1016,6 +1016,10 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
           };
           handlers.move_down = move(1);
           handlers.move_up = move(-1);
+          handlers.next_field = move(1);
+          handlers.prev_field = move(-1);
+          handlers.move_first_line = move(-Infinity);
+          handlers.move_last_line = move(Infinity);
         }
       }
     }
