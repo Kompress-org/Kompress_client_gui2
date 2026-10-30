@@ -1,7 +1,8 @@
+import { registerActions } from "@/lib/keybindings";
 import { translate as tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "@/stores/app";
+import { useAuth, useWorkspace } from "@/stores/app";
 import {
   CommandDialog,
   CommandEmpty,
@@ -100,6 +101,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   const location = useLocation();
   const nav = useNavigate();
   const permissions = useAuth((state) => state.permissions);
+  const activeBuffer = useWorkspace((state) => state.activeRecordBufferKey);
   const role = useAuth((state) => state.role);
 
   useEffect(() => {
@@ -107,15 +109,10 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   }, [shortcutDisabled]);
 
   useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (!shortcutDisabled && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setOpen((v) => !v);
-      }
-    };
-    window.addEventListener("keydown", down);
-    return () => window.removeEventListener("keydown", down);
-  }, [shortcutDisabled]);
+    if (shortcutDisabled) return;
+    const openPalette = () => setOpen(true);
+    return registerActions({ command_palette: openPalette, picker_toggle: openPalette, ...(location.pathname !== "/record" || !activeBuffer ? { enter_command_mode: openPalette } : {}) });
+  }, [shortcutDisabled, location.pathname, activeBuffer]);
 
   const core: Entry[] = [
     { label: tr("msg-home"), to: "/home", icon: House },

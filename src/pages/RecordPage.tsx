@@ -1,3 +1,5 @@
+import { useKeybindingSettings } from "@/lib/keybindingSettings";
+import { keysFor, registerActions, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
 import { companyFieldDirectory } from "@/lib/forms/companies";
 import { CompanyAttribution, CompanyInput } from "@/components/records/CompanyInput";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
@@ -54,7 +56,7 @@ import { rememberCarryForm } from "@/lib/forms/carryForm";
 import { buildFormValidationSet, validateFieldValue, validateFormBeforeSave, getValidationWarning, type FieldValidation } from "@/lib/forms/validation";
 import { adjacentRecordNavigation, exactRecordNavigation, exactRecordTarget, navigationBoundsFromResponse, normalizeRecordId, normalizeRecordVersion, type ExactRecordTarget } from "@/lib/forms/openExactRecord";
 import { applyStaleSaveReview, reviewStaleSave, type ConflictChoice, type StaleSaveReview } from "@/lib/forms/conflict";
-import { adjacentEditableField, firstEditableField, recordKeyboardIntent, recordReadCommand } from "@/lib/forms/keyboard";
+import { adjacentEditableField, firstEditableField } from "@/lib/forms/keyboard";
 import { normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler, registerRecordBufferPersistHandler } from "@/lib/unsaved";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
@@ -175,6 +177,7 @@ type RecordEditorProps = {
 };
 
 function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }: RecordEditorProps) {
+  useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
   const auth = useAuth();
@@ -274,7 +277,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
   const activeLabelRef = useRef<HTMLDivElement>(null);
   const runCommandRef = useRef<(id: string) => void>(() => undefined);
   const barConfirmRef = useRef<RecordBarConfirm | null>(null);
-  const readLeaderRef = useRef(false);
   const handledNarrow = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";
@@ -963,7 +965,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     const dismissConfirmation = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      event.stopImmediatePropagation();
       setConfirmDelete(false);
       setConfirmArchive(false);
     };
@@ -972,68 +973,70 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
   }, [confirmDelete, confirmArchive, isActive]);
 
   useEffect(() => {
-    if (!isActive || editing) return;
-    const handler = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest("[data-record-search], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], .ag-root-wrapper")) return;
-      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-      const confirm = barConfirmRef.current;
-      if (confirm) {
-        if (event.key === "y") { event.preventDefault(); confirm.onYes(); }
-        else if (event.key === "n") { event.preventDefault(); confirm.onKeep(); }
-        return;
-      }
-      const leader = readLeaderRef.current;
-      readLeaderRef.current = false;
-      const command = recordReadCommand(event, leader);
-      if (!command) {
-        if (viewMode === "form" && !viewingArchived && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) setStatusHint(tr("record-read-only-hint"));
-        return;
-      }
-      if (command === "leader") {
-        if (target?.closest("button, a, [role='tab']")) return;
-        event.preventDefault();
-        readLeaderRef.current = true;
-      } else if (command === "commands") {
-        event.preventDefault();
-        setCommandsOpen(true);
-      } else if (command === "nextField" || command === "previousField") {
-        if (viewMode !== "form" || fieldViews.length === 0) return;
-        event.preventDefault();
-        setStatusHint("");
-        setActive((previous) => command === "nextField" ? Math.min(previous + 1, fieldViews.length - 1) : Math.max(previous - 1, 0));
-      } else {
-        event.preventDefault();
-        runCommandRef.current(command);
-      }
+    if (!isActive) return;
+    const run = (id: string) => () => {
+      runCommandRef.current(id);
     };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [editing, fieldViews, isActive, viewMode, viewingArchived]);
+    const handlers: Record<string, () => void> = {};
+    if (!confirmDelete && !confirmArchive) {
+      handlers.enter_command_mode = () => setCommandsOpen(true);
+      handlers.refresh = run("refresh");
+      if (dirty && !busy) handlers.save = run("save");
+      if (viewMode === "grid") {
+        handlers.record_find = run("find");
+        handlers.form_search = run("find");
+        handlers.toggle_grid_view = run("view");
+        delete handlers.refresh;
+        delete handlers.save;
+      } else if (editing) {
+        handlers.exit = run("done");
+      } else {
+        for (const [action, command] of Object.entries({ enter_edit_mode_before: "edit", new_entry: "new", record_find: "find", form_search: "find", previous_entry: "previous", next_entry: "next", save_and_next_entry: "saveNext", revert_and_previous_entry: "discard", revert: "discard", exit: "dismissNew", toggle_grid_view: "view", record_panel: "panel" })) handlers[action] = run(command);
+        if (viewMode === "form" && fieldViews.length > 0) {
+          const move = (direction: number) => () => {
+            setStatusHint("");
+            setActive((previous) => Math.max(0, Math.min(previous + direction, fieldViews.length - 1)));
+          };
+          handlers.move_down = move(1);
+          handlers.move_up = move(-1);
+        }
+      }
+    }
+    return registerActions(handlers);
+  }, [isActive, editing, dirty, busy, viewMode, fieldViews, confirmDelete, confirmArchive]);
 
   useEffect(() => {
     if (!isActive) return;
-    const handler = async (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+    const unblock = registerKeymapBlocker(() => barConfirmRef.current !== null);
+    const confirm = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || !barConfirmRef.current) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [data-record-search], .ag-root-wrapper")) return;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && (event.key === "y" || event.key === "n")) {
+        event.preventDefault();
+        if (event.key === "y") barConfirmRef.current.onYes();
+        else barConfirmRef.current.onKeep();
+      }
+    };
+    const stopHint = subscribeUnhandledPlainKeys((event) => {
+      if (event.defaultPrevented || event.isComposing || editing || barConfirmRef.current || viewMode !== "form" || viewingArchived) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("input, textarea, select, [contenteditable], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [data-record-search], .ag-root-wrapper")) return;
+      setStatusHint(tr("record-read-only-hint"));
+    });
+    window.addEventListener("keydown", confirm);
+    return () => { unblock(); stopHint(); window.removeEventListener("keydown", confirm); };
+  }, [isActive, editing, viewMode, viewingArchived]);
+
+  useEffect(() => {
+    if (!isActive) return;
+    const handler = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || barConfirmRef.current) return;
       const target = event.target;
-      if (target instanceof Element && target.closest("[data-record-search]")) return;
+      if (target instanceof Element && target.closest("[data-record-search], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], .ag-root-wrapper")) return;
       const inFieldEditor = target instanceof Element && target.closest("[data-record-field-editor]");
-      const inDialog = target instanceof Element && target.closest("[role='dialog']");
-      if (inDialog) return;
-
-      if (editing && event.key === "F5" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault();
-        runCommandRef.current("refresh");
-        return;
-      }
-
-      if (editing && fieldEditing !== null && event.key === "Escape" && inFieldEditor) {
-        event.preventDefault();
-        event.stopPropagation();
-        leaveEditMode();
-        return;
-      }
+      if (!inFieldEditor && target instanceof Element && target.closest("button, a[href], [role='tab']")) return;
 
       if (editing && fieldEditing !== null && !busy && event.key === "Enter" && inFieldEditor && !(target instanceof HTMLTextAreaElement)) {
         event.preventDefault();
@@ -1054,15 +1057,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
           beginFieldEdit(fieldViews[active]);
           return;
         }
-      }
-
-      const intent = recordKeyboardIntent(event, { editing, busy, dirty });
-      if (!intent) return;
-      event.preventDefault();
-      if (intent === "save") {
-        runCommandRef.current("save");
-      } else {
-        leaveEditMode();
       }
     };
     window.addEventListener("keydown", handler);
@@ -1776,9 +1770,9 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
   function buildCommands(): RecordCommand[] {
     const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
     const unsavedBlock = hasUnsaved ? tr("msg-unsaved-changes-save-or-discard-first") : undefined;
-    const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: "/", inBar: !editing && !hasUnsaved, blocked: unsavedBlock, run: onFind };
+    const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: keysFor("record_find"), inBar: !editing && !hasUnsaved, blocked: unsavedBlock, run: onFind };
     if (viewMode === "grid") {
-      return [find, { id: "view", label: tr("record-view-form"), keys: "Space g", inBar: true, run: () => void setRecordView("form") }];
+      return [find, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true, run: () => void setRecordView("form") }];
     }
     if (!form) return [find];
     const working = busy ? tr("gui-working") : undefined;
@@ -1789,19 +1783,19 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     const editingBlock = unsavedBlock ?? (editing ? tr("record-finish-editing-first") : undefined);
     const noRow = !recordId ? tr("record-no-saved-row") : undefined;
     return [
-      { id: "edit", label: tr("gui-edit"), keys: "i", inBar: !editing, primary: !dirty && !nothingToEdit, blocked: writeBlock ?? nothingToEdit, run: enterEditMode },
-      { id: "refresh", label: tr("common-refresh"), keys: "F5", icon: <RefreshIcon busy={busy} />, inBar: !editing && !dirty, blocked: working ?? archivedBlock ?? editingBlock, run: refreshRecord },
-      { id: "done", label: tr("record-command-done"), keys: "Esc", inBar: editing, run: leaveEditMode },
-      { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: "Ctrl+S", inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, run: () => { setConflictReady(false); void handleSave(); } },
-      { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : "Home", inBar: dirty, blocked: writeBlock ?? nothingToSave, run: () => void saveAndNext() },
-      { id: "discard", label: tr("common-discard"), keys: editing ? undefined : "End", inBar: dirty && !editing, blocked: working ?? nothingToSave, run: () => void discardInline() },
-      ...(!form.id && !dirty && !editing && form.totalCount > 0 ? [{ id: "dismissNew", label: tr("common-discard"), keys: "Esc", inBar: true, blocked: working, run: () => void loadRecord() }] : []),
-      { id: "new", label: tr("gui-new"), keys: "n", inBar: !editing && !dirty, primary: !!nothingToEdit, blocked: working ?? archivedBlock ?? (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined) ?? editingBlock, run: () => startNewRow(form) },
+      { id: "edit", label: tr("gui-edit"), keys: keysFor("enter_edit_mode_before"), inBar: !editing, primary: !dirty && !nothingToEdit, blocked: writeBlock ?? nothingToEdit, run: enterEditMode },
+      { id: "refresh", label: tr("common-refresh"), keys: keysFor("refresh"), icon: <RefreshIcon busy={busy} />, inBar: !editing && !dirty, blocked: working ?? archivedBlock ?? editingBlock, run: refreshRecord },
+      { id: "done", label: tr("record-command-done"), keys: keysFor("exit"), inBar: editing, run: leaveEditMode },
+      { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: keysFor("save"), inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, run: () => { setConflictReady(false); void handleSave(); } },
+      { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : keysFor("save_and_next_entry"), inBar: dirty, blocked: writeBlock ?? nothingToSave, run: () => void saveAndNext() },
+      { id: "discard", label: tr("common-discard"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), inBar: dirty && !editing, blocked: working ?? nothingToSave, run: () => void discardInline() },
+      ...(!form.id && !dirty && !editing && form.totalCount > 0 ? [{ id: "dismissNew", label: tr("common-discard"), keys: keysFor("exit"), inBar: true, blocked: working, run: () => void loadRecord() }] : []),
+      { id: "new", label: tr("gui-new"), keys: keysFor("new_entry"), inBar: !editing && !dirty, primary: !!nothingToEdit, blocked: working ?? archivedBlock ?? (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined) ?? editingBlock, run: () => startNewRow(form) },
       find,
-      { id: "view", label: tr("record-view-grid"), keys: "Space g", inBar: !editing && !dirty, blocked: working ?? unsavedBlock, run: () => void setRecordView("grid") },
-      { id: "previous", label: tr("record-command-previous"), keys: "PgUp", blocked: previousRecordDisabled ? (unsavedBlock ?? working ?? archivedBlock ?? tr("record-no-previous-row")) : undefined, run: () => void handlePrevNext(-1) },
-      { id: "next", label: tr("record-command-next"), keys: "PgDn", blocked: nextRecordDisabled ? (unsavedBlock ?? working ?? archivedBlock ?? tr("record-last-row")) : undefined, run: () => void handlePrevNext(1) },
-      ...(tableHasLedger || accountingTable || pricing.bindings.length > 0 ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: "Space l", run: () => setPanelOpen((open) => !open) }] : []),
+      { id: "view", label: tr("record-view-grid"), keys: keysFor("toggle_grid_view"), inBar: !editing && !dirty, blocked: working ?? unsavedBlock, run: () => void setRecordView("grid") },
+      { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (unsavedBlock ?? working ?? archivedBlock ?? tr("record-no-previous-row")) : undefined, run: () => void handlePrevNext(-1) },
+      { id: "next", label: tr("record-command-next"), keys: keysFor("next_entry"), blocked: nextRecordDisabled ? (unsavedBlock ?? working ?? archivedBlock ?? tr("record-last-row")) : undefined, run: () => void handlePrevNext(1) },
+      ...(tableHasLedger || accountingTable || pricing.bindings.length > 0 ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: keysFor("record_panel"), run: () => setPanelOpen((open) => !open) }] : []),
       ...(viewingArchived ? [] : [
         { id: "archive", label: tr("gui-archive"), blocked: working ?? noRow ?? (!recordAccess.canArchive ? tr("record-permission-archive-required") : undefined) ?? archiveBlockedReason ?? editingBlock, run: () => setConfirmArchive(true) },
         { id: "delete", label: tr("td-tab-delete"), blocked: working ?? noRow ?? (!recordAccess.canDelete ? tr("record-permission-delete-required") : undefined) ?? (dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined) ?? editingBlock, run: () => setConfirmDelete(true) },

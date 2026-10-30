@@ -1,3 +1,5 @@
+import { useKeybindingSettings } from "@/lib/keybindingSettings";
+import type { KeybindingsSettings } from "@/lib/settings/config";
 import { translate as uiMessage } from "@/i18n";
 import { AccountingTransferSettings } from "@/components/modules/AccountingTransferSettings";
 import { SecurityPolicyPanel } from "@/features/two_factor/SecurityPolicyPanel";
@@ -106,6 +108,8 @@ async function writeSettings(candidate: SettingsDraft) {
 }
 
 export default function SettingsPage() {
+  const keybindings = useKeybindingSettings((state) => state.value);
+  const [presetSaving, setPresetSaving] = useState(false);
   const auth = useAuth();
   const conn = useConnection();
   const ws = useWorkspace();
@@ -566,6 +570,20 @@ export default function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="max-w-md space-y-4">
+              <div className="space-y-2">
+                <Label>{tr("keybindings-preset")}</Label>
+                <Select value={keybindings?.preset ?? "default"} disabled={!loaded || presetSaving} onValueChange={(value) => {
+                  setPresetSaving(true);
+                  void api.saveSettings({ "editor.keybinding_mode": value as KeybindingsSettings["preset"] })
+                    .catch((error: unknown) => showErrorDialog(translateError(error), tr("msg-settings-were-not-saved")))
+                    .finally(() => setPresetSaving(false));
+                }}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{["default", "vim", "helix", "emacs", "vscode"].map((preset) => <SelectItem key={preset} value={preset}>{preset === "default" ? tr("gui-default") : preset}</SelectItem>)}</SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">{tr("keybindings-preset-help")}</p>
+                {!!keybindings?.conflicts.length && <p className="text-xs text-warning-text" role="status">{tr("keybindings-conflicts")}: {keybindings.conflicts.map((conflict) => `${conflict.key} (${conflict.first_action}, ${conflict.second_action})`).join("; ")}</p>}
+              </div>
               <div className="space-y-2">
                 <Label>{tr("gui-font-family")}</Label>
                 <Select

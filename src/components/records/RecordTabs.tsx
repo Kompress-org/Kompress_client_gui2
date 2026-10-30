@@ -37,23 +37,6 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
     }
   }, [ws]);
 
-  useEffect(() => {
-    const switchBuffer = (event: KeyboardEvent) => {
-      const direction = event.key === "PageDown" || (event.key === "Tab" && !event.shiftKey)
-        ? 1
-        : event.key === "PageUp" || (event.key === "Tab" && event.shiftKey)
-          ? -1
-          : 0;
-      if (!event.ctrlKey || direction === 0 || ws.recordBuffers.length < 2) return;
-      event.preventDefault();
-      const current = ws.recordBuffers.findIndex((buffer) => buffer.key === ws.activeRecordBufferKey);
-      const next = (current + direction + ws.recordBuffers.length) % ws.recordBuffers.length;
-      ws.activateRecordBuffer(ws.recordBuffers[next].key);
-    };
-    window.addEventListener("keydown", switchBuffer);
-    return () => window.removeEventListener("keydown", switchBuffer);
-  }, [ws.recordBuffers, ws.activeRecordBufferKey, ws.activateRecordBuffer]);
-
   async function closeBuffer(buffer: RecordBuffer) {
     if (!recordTabCanClose(buffer)) return;
     if (!await confirmUnsavedChanges(buffer.dirty)) return;

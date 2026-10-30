@@ -1,3 +1,4 @@
+import { KeybindingShell } from "@/components/KeybindingShell";
 import { translate as uiMessage } from "@/i18n";
 import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
 import { invoke as connectionInvoke } from "@tauri-apps/api/core";
@@ -29,7 +30,6 @@ import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
 import { loadTheme } from "@/lib/theme";
 import { applyTypography, typographyFromSettings } from "@/lib/typography";
 import { themeFromSettings } from "@/lib/settings/config";
-import { configureKeybindings } from "@/lib/keybindings";
 import {
   isAdminRole,
   canManage,
@@ -332,7 +332,6 @@ export default function App() {
       const theme = themeFromSettings(s);
       try { localStorage.setItem("app:theme", theme); } catch {}
       void loadTheme(theme, api.resolveTheme);
-      configureKeybindings(s.keybindings);
       applyTypography(typographyFromSettings(s));
       setLanguage(s?.i18n?.language);
     }).catch(() => {});
@@ -495,6 +494,7 @@ export default function App() {
         }}
         className="h-dvh min-h-0 max-w-full overflow-hidden bg-background"
       >
+        <KeybindingShell />
         <Sidebar />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <Collapsible open={!topBarHidden} onOpenChange={(open) => setTopBarHidden(!open)} className="relative shrink-0 bg-background">

@@ -1,3 +1,4 @@
+import { applyKeybindingSettings } from "@/lib/keybindingSettings";
 import { eshopApi } from "@/features/eshop/api";
 import { einvoicingApi } from "@/features/einvoicing/api";
 import { legalArchiveApi } from "@/features/legal_archive/api";
@@ -434,8 +435,11 @@ export const api = {
 
   searchHistory: (profileName: string, tableName: string, query: string) => invoke<any>("search_history", { profileName, tableName, query }),
 
-  getSettings: () => invoke<SettingsResponse>("get_settings"),
-  saveSettings: (patch: SettingsPatch) => invoke<{ saved: boolean }>("save_settings", { patch }),
+  getSettings: () => invoke<SettingsResponse>("get_settings").then(applyKeybindingSettings),
+  saveSettings: async (patch: SettingsPatch) => {
+    await invoke<{ saved: boolean }>("save_settings", { patch });
+    return applyKeybindingSettings(await invoke<SettingsResponse>("get_settings"));
+  },
   listThemes: () => invoke<string[]>("list_themes"),
   resolveTheme: (name: string) => invoke<ResolvedTheme>("resolve_theme", { name }),
   getCarryRules: (tablePath: string) => invoke<CarryTransfers>("get_carry_rules", { tablePath }),

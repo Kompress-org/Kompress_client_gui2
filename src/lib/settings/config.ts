@@ -23,13 +23,13 @@ export type SettingsResponse = {
 };
 
 export type KeybindingsSettings = {
-  sections: Array<{
-    name: string;
-    mode: string;
-    bindings: Array<{ name: string; keys: string[] }>;
+  preset: "default" | "vim" | "helix" | "emacs" | "vscode";
+  show_key_hints: boolean;
+  bindings: Array<{
+    action: string;
+    sequences: Array<Array<{ key: string; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean }>>;
   }>;
   conflicts: Array<{
-    mode: string;
     key: string;
     first_action: string;
     second_action: string;
@@ -37,6 +37,7 @@ export type KeybindingsSettings = {
 };
 
 export type SettingsPatch = Partial<{
+  "editor.keybinding_mode": KeybindingsSettings["preset"];
   "colors.theme": string;
   "gui.font_family": string;
   "gui.font_size": number;

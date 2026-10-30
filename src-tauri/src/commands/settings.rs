@@ -1,4 +1,5 @@
 use komp_app::transport::DEFAULT_GRPC_ENDPOINT;
+use komp_app::gui_keymap::{self, Keymap, Preset};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
@@ -15,7 +16,7 @@ pub struct SettingsResponse {
     pub gui: GuiSettings,
     pub i18n: I18nSettings,
     pub connection: ConnectionSettings,
-    pub keybindings: KeybindingsSettings,
+    pub keybindings: Keymap,
     pub source: &'static str,
 }
 
@@ -49,33 +50,6 @@ pub struct ConnectionSettings {
     pub grpc_endpoint: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
-pub struct KeybindingsSettings {
-    pub sections: Vec<KeybindingSection>,
-    pub conflicts: Vec<KeybindingConflict>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-pub struct KeybindingSection {
-    pub name: String,
-    pub mode: String,
-    pub bindings: Vec<Keybinding>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-pub struct Keybinding {
-    pub name: String,
-    pub keys: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-pub struct KeybindingConflict {
-    pub mode: String,
-    pub key: String,
-    pub first_action: String,
-    pub second_action: String,
-}
-
 fn defaults(source: &'static str) -> SettingsResponse {
     SettingsResponse {
         colors: ColorsSettings {
@@ -93,57 +67,9 @@ fn defaults(source: &'static str) -> SettingsResponse {
         connection: ConnectionSettings {
             grpc_endpoint: DEFAULT_GRPC_ENDPOINT.to_string(),
         },
-        keybindings: KeybindingsSettings::default(),
+        keybindings: gui_keymap::resolve(DEFAULT_CONFIG, "").expect("valid bundled GUI keymap"),
         source,
     }
-}
-
-fn read_keybindings(doc: &DocumentMut) -> Result<KeybindingsSettings, String> {
-    let parsed = komp_app::keybindings::parse_config(&doc.to_string())
-        .map_err(|error| format!("Invalid keybindings TOML: {error}"))?;
-    if !parsed.issues.is_empty() {
-        return Err(format!(
-            "Invalid keybindings: {}",
-            parsed
-                .issues
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("; ")
-        ));
-    }
-    let conflicts = parsed
-        .document
-        .conflicts()
-        .into_iter()
-        .map(|conflict| KeybindingConflict {
-            mode: conflict.mode,
-            key: conflict.key,
-            first_action: conflict.first_action,
-            second_action: conflict.second_action,
-        })
-        .collect();
-    let sections = parsed
-        .document
-        .sections
-        .into_iter()
-        .map(|section| KeybindingSection {
-            name: section.name,
-            mode: section.mode,
-            bindings: section
-                .bindings
-                .into_iter()
-                .map(|binding| Keybinding {
-                    name: binding.name,
-                    keys: binding.keys,
-                })
-                .collect(),
-        })
-        .collect();
-    Ok(KeybindingsSettings {
-        sections,
-        conflicts,
-    })
 }
 
 fn find_setting<'a>(
@@ -258,7 +184,7 @@ fn settings_from_document(
         DEFAULT_GRPC_ENDPOINT,
     )?;
     result.connection.grpc_endpoint = validate_endpoint(&endpoint)?;
-    result.keybindings = read_keybindings(doc)?;
+    result.keybindings = gui_keymap::resolve(DEFAULT_CONFIG, &doc.to_string())?;
     Ok(result)
 }
 
@@ -315,6 +241,12 @@ fn validate_settings_patch(patch: &Value) -> Result<Vec<(String, String, Item)>,
                 if value.as_str().is_some_and(|value| value.trim().is_empty()) {
                     return Err(invalid_patch_type(key, "a non-empty string"));
                 }
+                item
+            }
+            "editor.keybinding_mode" => {
+                let item = validate_patch_string(key, value)?;
+                value.as_str().unwrap_or_default().parse::<Preset>()
+                    .map_err(|error| format!("Invalid settings patch '{key}': {error}"))?;
                 item
             }
             "gui.font_family" => validate_patch_string(key, value)?,
@@ -677,6 +609,21 @@ use_gpu_renderer = true
         assert!(rendered.contains("theme = \"ayu_light\""));
         assert!(rendered.contains("font_size = 16"));
         assert!(rendered.contains("grpc_endpoint = \"http://127.0.0.1:50051\""));
+    }
+
+    #[test]
+    fn editor_preset_patch_creates_section_and_rejects_unknown_modes() {
+        let mut doc = DocumentMut::new();
+        apply_settings_patch(&mut doc, &json!({"editor.keybinding_mode": "emacs"})).unwrap();
+        let reloaded: DocumentMut = doc.to_string().parse().unwrap();
+        assert_eq!(reloaded["editor"]["keybinding_mode"].as_str(), Some("emacs"));
+        assert_eq!(
+            settings_from_document(&reloaded, "config").unwrap().keybindings.preset,
+            super::Preset::Emacs
+        );
+        let before = doc.to_string();
+        assert!(apply_settings_patch(&mut doc, &json!({"editor.keybinding_mode": "unknown"})).is_err());
+        assert_eq!(doc.to_string(), before);
     }
 
     #[test]

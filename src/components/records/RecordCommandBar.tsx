@@ -1,3 +1,4 @@
+import { keysFor } from "@/lib/keybindings";
 import type { ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 
@@ -69,7 +70,7 @@ export function RecordCommandBar({ busy = false, mode, badge, status, tone, noti
             ))}
             <button type="button" className="record-command" aria-label={tr("record-all-commands")} title={tr("record-all-commands")} onClick={() => onCommandsOpenChange(true)}>
               <MoreHorizontal className="size-4" />
-              <kbd>:</kbd>
+              {keysFor("enter_command_mode") && <kbd>{keysFor("enter_command_mode")}</kbd>}
             </button>
           </>
         )}
