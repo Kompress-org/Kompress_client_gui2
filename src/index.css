@@ -232,6 +232,8 @@ h1 > svg {
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   :where(a, button, input, select, textarea, [tabindex]):focus-visible {
@@ -529,7 +531,7 @@ html {
   background: var(--muted);
   padding: 0.1875rem 0.625rem;
   color: var(--muted-foreground);
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 .record-field-hint a {

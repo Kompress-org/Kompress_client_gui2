@@ -257,7 +257,7 @@ export default function TablesPage() {
               <ToolbarGroup>
                 <Switch checked={showSystem} onCheckedChange={updateShowSystem} />
                 <span
-                  className="cursor-pointer select-none whitespace-nowrap text-sm text-muted-foreground"
+                  className="cursor-pointer select-text whitespace-nowrap text-sm text-muted-foreground"
                   onClick={() => updateShowSystem(!showSystem)}
                 >
                   {tr("gui-show-system-tables")}

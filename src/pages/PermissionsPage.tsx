@@ -856,7 +856,7 @@ export default function PermissionsPage() {
                       const total = LEVELS.reduce((sum, level) => sum + group.counts[level], 0);
                       return (
                         <details key={group.title} open className="group overflow-hidden rounded-md border">
-                          <summary className="flex cursor-pointer select-none items-center gap-2 bg-muted/50 px-3 py-2 font-medium">
+                          <summary className="flex cursor-pointer select-text items-center gap-2 bg-muted/50 px-3 py-2 font-medium">
                             <span className="inline-block text-xs text-muted-foreground transition-transform group-open:rotate-90">▸</span>
                             {grantGroupTitle(group)}
                             {total > 0 && (

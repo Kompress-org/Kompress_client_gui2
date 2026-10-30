@@ -127,7 +127,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   useEffect(() => () => dragCleanup.current?.(), [source, destinationKey]);
 
   function beginMappingDrag(event: ReactPointerEvent<HTMLButtonElement>, field: string) {
-    if (event.button !== 0 || loading || saving || !target) return;
+    if (event.button !== 0 || loading || saving || !target || !(event.target instanceof Element) || !event.target.closest("[data-carry-drag]")) return;
     dragCleanup.current?.();
     suppressSourceClick.current = false;
     const handle = event.currentTarget;
@@ -296,14 +296,14 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
             </div>
             <div className="max-h-[55dvh] overflow-y-auto p-1">
               {carrySourceFields(source).filter((field) => field.displayName.toLocaleLowerCase().includes(sourceQuery.toLocaleLowerCase())).map((field) => (
-                <button type="button" data-carry-field key={field.dataKey} aria-pressed={highlightedSource === field.dataKey} disabled={saving || loading} onPointerDown={(event) => beginMappingDrag(event, field.dataKey)} className={`flex w-full min-w-0 items-center gap-3 touch-none select-none cursor-grab active:cursor-grabbing rounded px-3 py-1.5 text-left text-sm transition-colors duration-100 hover:bg-muted ${draggedField === field.dataKey ? "opacity-50" : ""} ${highlightedSource === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : connectedSources.has(field.dataKey) ? "bg-warning-surface text-warning-surface-foreground ring-1 ring-inset ring-warning/40" : ""}`} onClick={() => {
+                <button type="button" data-carry-field key={field.dataKey} aria-pressed={highlightedSource === field.dataKey} disabled={saving || loading} onPointerDown={(event) => beginMappingDrag(event, field.dataKey)} className={`flex w-full min-w-0 items-center gap-3 select-text rounded px-3 py-1.5 text-left text-sm transition-colors duration-100 hover:bg-muted ${draggedField === field.dataKey ? "opacity-50" : ""} ${highlightedSource === field.dataKey ? "bg-primary-surface text-primary-surface-foreground ring-2 ring-inset ring-primary" : connectedSources.has(field.dataKey) ? "bg-warning-surface text-warning-surface-foreground ring-1 ring-inset ring-warning/40" : ""}`} onClick={() => {
                   if (suppressSourceClick.current) { suppressSourceClick.current = false; return; }
                   setMappingSource(true);
                   setSourceField(field.dataKey);
                   setRule("copy");
                   setTargetField(Object.keys(mappings).find((key) => mappings[key].source === field.dataKey) ?? "");
                 }}>
-                  <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span data-carry-drag className="shrink-0 touch-none cursor-grab active:cursor-grabbing" aria-hidden="true"><GripVertical className="h-4 w-4 text-muted-foreground" /></span>
                   <span className="w-32 shrink-0 truncate font-medium" title={field.displayName}>{field.displayName}</span>
                   <span className="min-w-0 flex-1 truncate rounded border bg-background px-2 py-1 text-muted-foreground" title={formatFieldValue(source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] ?? "", field.dataType)}>{formatFieldValue(source.values[source.fields.findIndex((item) => item.dataKey === field.dataKey)] ?? "", field.dataType) || tr("carry-example-source")}</span>
                 </button>

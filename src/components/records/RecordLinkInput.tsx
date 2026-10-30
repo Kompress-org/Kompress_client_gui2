@@ -106,7 +106,7 @@ export function RecordLinkInput({
 
   const open = focused && !dismissed;
   return (
-    <Popover open={open}>
+    <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>
       <PopoverAnchor asChild>
         <Input
           value={query}
@@ -120,7 +120,7 @@ export function RecordLinkInput({
             setDismissed(false);
             if (selectedDisplay) event.currentTarget.select();
           }}
-          onBlur={() => window.setTimeout(() => setFocused(false), 0)}
+          onBlur={() => window.setTimeout(() => { if (!menuRef.current?.contains(document.activeElement)) setFocused(false); }, 0)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           className="h-8 min-w-0 flex-1 text-sm"
@@ -155,11 +155,11 @@ export function RecordLinkInput({
             <CommandItem
               key={suggestion.id}
               value={String(index)}
-              onSelect={() => choose(suggestion)}
+              onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
               className="grid w-full"
               style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(9rem, 1fr))` }}
               onMouseEnter={() => setHighlighted(index)}
-              onMouseDown={(event) => event.preventDefault()}
+              tabIndex={-1}
             >
               {(suggestion.values.length > 0 ? suggestion.values : [suggestion.display]).map((value, valueIndex) => (
                 <span

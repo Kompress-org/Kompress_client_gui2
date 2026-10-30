@@ -156,9 +156,8 @@ export function CompanyInput({ profile, active, directory, query, selectedDispla
         disabled={verifying}
         title={companyLabel(company.details)}
         className={`block w-full rounded-sm px-2 py-1 text-left text-sm ${highlighted === index ? "bg-accent" : ""}`}
-        onMouseDown={(event) => event.preventDefault()}
         onMouseMove={() => setHighlighted(index)}
-        onClick={() => void choose(company)}
+        onClick={(event) => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return; void choose(company); }}
       >
         <span className="flex min-w-0 items-baseline justify-between gap-3">
           <span className="min-w-0 truncate font-medium">{company.details.name}</span>

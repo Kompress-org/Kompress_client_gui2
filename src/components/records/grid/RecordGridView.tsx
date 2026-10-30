@@ -741,6 +741,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           rowData={rows}
           columnDefs={columnDefs}
           defaultColDef={{ resizable: true, suppressHeaderMenuButton: false }}
+          enableCellTextSelection
+          ensureDomOrder
           getRowId={(params) => params.data.__key}
           animateRows={false}
           undoRedoCellEditing

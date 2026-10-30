@@ -85,7 +85,7 @@ export function AccountPathInput({
 
   const open = focused && !dismissed;
   return (
-    <Popover open={open}>
+    <Popover open={open} onOpenChange={(nextOpen) => { if (!nextOpen) setFocused(false); }}>
       <PopoverAnchor asChild>
         <Input
           value={value}
@@ -97,7 +97,7 @@ export function AccountPathInput({
             setFocused(true);
             setDismissed(false);
           }}
-          onBlur={() => window.setTimeout(() => setFocused(false), 0)}
+          onBlur={() => window.setTimeout(() => { if (!menuRef.current?.contains(document.activeElement)) setFocused(false); }, 0)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           className="h-8 min-w-0 flex-1 text-sm"
@@ -122,10 +122,10 @@ export function AccountPathInput({
             <CommandItem
               key={`${suggestion.id}:${suggestion.path}`}
               value={String(index)}
-              onSelect={() => choose(suggestion)}
+              onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
               className="gap-3"
               onMouseEnter={() => setHighlighted(index)}
-              onMouseDown={(event) => event.preventDefault()}
+              tabIndex={-1}
             >
               <span className="min-w-0 flex-1 truncate font-medium">{suggestion.path}</span>
               {suggestion.currency && <span className="shrink-0 text-xs text-muted-foreground">{suggestion.currency}</span>}
