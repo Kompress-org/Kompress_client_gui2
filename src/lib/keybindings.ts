@@ -5,7 +5,7 @@ type KeyboardInput = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey
 type DispatchInput = KeyboardInput & Pick<KeyboardEvent, "defaultPrevented" | "isComposing" | "preventDefault"> & { target: unknown };
 export type PendingKeybindings = { pending: Step[]; continuations: Array<{ step: Step; action: string }> };
 
-let configured: KeybindingsSettings = { preset: "default", show_key_hints: true, bindings: [], conflicts: [] };
+let configured: KeybindingsSettings = { preset: "default", show_key_hints: true, bindings: [], prompt: [], conflicts: [] };
 let pending: Step[] = [];
 const registrations: Array<Record<string, () => void>> = [];
 const blockers = new Set<() => boolean>();
@@ -47,7 +47,7 @@ function clearPending() {
 }
 
 export function configureKeybindings(keybindings: KeybindingsSettings | undefined) {
-  configured = keybindings ?? { preset: "default", show_key_hints: true, bindings: [], conflicts: [] };
+  configured = keybindings ?? { preset: "default", show_key_hints: true, bindings: [], prompt: [], conflicts: [] };
   pending = [];
   publish();
 }
@@ -86,6 +86,21 @@ function eventStep(event: KeyboardInput): Step | undefined {
     ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey,
     shift: character && !modified ? false : event.shiftKey,
   };
+}
+
+const PROMPT_LIST_KEYS: Record<string, string> = {
+  move_next: "ArrowDown", completion_next: "ArrowDown",
+  move_previous: "ArrowUp", completion_previous: "ArrowUp",
+  select: "Enter", exit: "Escape",
+};
+
+/** The key a list understands for this press, when the preset's prompt keys give it another meaning. */
+export function promptListKey(event: KeyboardInput): string | undefined {
+  const step = eventStep(event);
+  if (!step) return;
+  const binding = configured.prompt.find(({ sequences }) => sequences.some((sequence) => sequence.length === 1 && equal(sequence[0], step)));
+  const key = binding && PROMPT_LIST_KEYS[binding.action];
+  return key === event.key ? undefined : key;
 }
 
 function inside(target: unknown, selector: string): boolean {

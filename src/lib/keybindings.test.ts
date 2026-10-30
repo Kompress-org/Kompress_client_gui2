@@ -14,9 +14,28 @@ function target(kind: string) {
   return { closest(selector: string) { return selector.split(",").includes(kind) ? this : null; } };
 }
 function setup(bindings: Record<string, Step[][]>, handlers: Record<string, () => void>) {
-  engine.configureKeybindings({ preset: "vim", show_key_hints: true, bindings: Object.entries(bindings).map(([action, sequences]) => ({ action, sequences })), conflicts: [] });
+  engine.configureKeybindings({ preset: "vim", show_key_hints: true, bindings: Object.entries(bindings).map(([action, sequences]) => ({ action, sequences })), prompt: [], conflicts: [] });
   return engine.registerActions(handlers);
 }
+test("prompt keys translate to what the list understands", () => {
+  engine.configureKeybindings({ preset: "helix", show_key_hints: true, bindings: [], conflicts: [], prompt: [
+    { action: "move_next", sequences: [[step("n", { ctrl: true })], [step("down")]] },
+    { action: "completion_previous", sequences: [[step("tab", { shift: true })]] },
+    { action: "select", sequences: [[step("enter")]] },
+    { action: "exit", sequences: [[step("esc")], [step("c", { ctrl: true })]] },
+  ] });
+  assert.equal(engine.promptListKey(event("n", { ctrlKey: true })), "ArrowDown");
+  assert.equal(engine.promptListKey(event("Tab", { shiftKey: true })), "ArrowUp");
+  assert.equal(engine.promptListKey(event("c", { ctrlKey: true })), "Escape");
+  // Already the list's own key: translating it again would loop.
+  assert.equal(engine.promptListKey(event("ArrowDown")), undefined);
+  assert.equal(engine.promptListKey(event("Enter")), undefined);
+  assert.equal(engine.promptListKey(event("Escape")), undefined);
+  assert.equal(engine.promptListKey(event("n")), undefined);
+  assert.equal(engine.promptListKey(event("p", { ctrlKey: true })), undefined);
+  engine.configureKeybindings(undefined);
+});
+
 function press(key: string, options: Record<string, unknown> = {}) {
   const input = event(key, options);
   engine.dispatchKey(input);
@@ -132,7 +151,7 @@ test("keysFor formats the first sequence and settings control hints", () => {
     assert.equal(engine.keysFor("refresh"), "F5");
     assert.equal(engine.keysFor("missing"), undefined);
     assert.equal(engine.showKeyHints(), true);
-    engine.configureKeybindings({ preset: "default", show_key_hints: false, bindings: [], conflicts: [] });
+    engine.configureKeybindings({ preset: "default", show_key_hints: false, bindings: [], prompt: [], conflicts: [] });
     assert.equal(engine.showKeyHints(), false);
   } finally { stop(); }
 });

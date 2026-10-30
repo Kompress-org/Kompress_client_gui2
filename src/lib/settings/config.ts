@@ -29,6 +29,10 @@ export type KeybindingsSettings = {
     action: string;
     sequences: Array<Array<{ key: string; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean }>>;
   }>;
+  prompt: Array<{
+    action: string;
+    sequences: Array<Array<{ key: string; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean }>>;
+  }>;
   conflicts: Array<{
     key: string;
     first_action: string;

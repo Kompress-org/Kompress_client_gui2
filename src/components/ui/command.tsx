@@ -4,6 +4,7 @@ import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 import { SearchIcon } from "lucide-react"
 
+import { promptListKey } from "@/lib/keybindings"
 import { cn } from "@/lib/utils"
 import { translate as tr } from "@/i18n"
 import {
@@ -21,6 +22,7 @@ function Command({
   return (
     <CommandPrimitive
       data-slot="command"
+      vimBindings={false}
       className={cn(
         "flex h-full w-full flex-col overflow-hidden rounded-md bg-popover text-popover-foreground",
         className
@@ -63,6 +65,7 @@ function CommandDialog({
 
 function CommandInput({
   className,
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   return (
@@ -78,6 +81,14 @@ function CommandInput({
           className
         )}
         {...props}
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          if (event.defaultPrevented || event.nativeEvent.isComposing) return
+          const key = promptListKey(event)
+          if (!key) return
+          event.preventDefault()
+          event.currentTarget.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
+        }}
       />
     </div>
   )
