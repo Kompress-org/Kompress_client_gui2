@@ -1,7 +1,5 @@
 import { PageLayout } from "@/components/layout/PageLayout";
-import { useRecordTabsSlot } from "@/components/layout/RecordTabsSlot";
 import { useEffect, useRef, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { CircleAlert, LoaderCircle, Table2, X } from "lucide-react";
 
@@ -24,7 +22,6 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
   const ws = useWorkspace();
   const nav = useNavigate();
   const initialized = useRef(false);
-  const tabsSlot = useRecordTabsSlot();
 
   useEffect(() => {
     if (initialized.current) return;
@@ -76,9 +73,9 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
   }
 
   return (
-    <Tabs value={ws.activeRecordBufferKey} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1">
-      {tabsSlot && createPortal(
-        <TabsList aria-label={tr("record-buffers-label")}>
+    <Tabs value={ws.activeRecordBufferKey} onValueChange={ws.activateRecordBuffer} className="min-h-0 min-w-0 flex-1 gap-0">
+      <div className="shrink-0 border-b px-4 py-1">
+        <TabsList aria-label={tr("record-buffers-label")} className="w-fit max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
         {ws.recordBuffers.map((buffer) => {
           const status = recordTabStatus(buffer);
           const title = buffer.saveError
@@ -91,7 +88,7 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
               data-status={status}
               value={buffer.key}
               title={title}
-              className="min-w-0 max-w-80 shrink-0"
+              className="min-w-0 max-w-[min(20rem,100%)] flex-none cursor-pointer"
             >
               <div className="flex items-center gap-1">
                 <span className="flex w-4 shrink-0 items-center justify-center">
@@ -124,9 +121,8 @@ export function RecordTabs({ renderEditor }: RecordTabsProps) {
             </TabsTrigger>
           );
         })}
-        </TabsList>,
-        tabsSlot,
-      )}
+        </TabsList>
+      </div>
       {ws.recordBuffers.map((buffer) => {
         const active = buffer.key === ws.activeRecordBufferKey;
         return (

@@ -21,7 +21,6 @@ import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sid
 import { AdminBreadcrumbs } from "@/components/layout/AdminBreadcrumbs";
 import { ProfileSelector } from "@/components/layout/ProfileSelector";
 import { TableSelector } from "@/components/layout/TableSelector";
-import { RecordTabsSlot } from "@/components/layout/RecordTabsSlot";
 import { CommandPalette } from "@/components/CommandPalette";
 import { api, authRecoveryEvent, type AuthRecoveryDetail, type AuthSession, type ConnectionHealth } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
@@ -462,7 +461,7 @@ export default function App() {
                 <SidebarTrigger className="-ml-1 shrink-0" />
                 <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
                 <div data-slot="topbar-breadcrumbs" className="min-w-0 flex-1 overflow-hidden">
-                  {onRecordPage && !topBarHidden ? <RecordTabsSlot /> : <AdminBreadcrumbs />}
+                  <AdminBreadcrumbs />
                 </div>
                 <div className="ml-auto flex min-w-0 shrink items-center gap-2 sm:gap-3">
                   <ProfileSelector />
@@ -489,7 +488,7 @@ export default function App() {
                   <SidebarTrigger className="-ml-1 shrink-0" />
                   <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
                   <div className="min-w-0 flex-1 overflow-hidden">
-                    {onRecordPage ? <RecordTabsSlot /> : <AdminBreadcrumbs />}
+                    <AdminBreadcrumbs />
                   </div>
                 </div>
               )}

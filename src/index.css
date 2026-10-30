@@ -352,7 +352,9 @@ html {
   padding: 1rem;
 }
 
+/* Fields and side panel stay next to each other, centred together. */
 .record-shell {
+  --record-width: 47.5rem;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -360,12 +362,24 @@ html {
   min-width: 0;
 }
 
+.record-shell:has(.record-side:not(:empty):not([hidden])) {
+  --record-width: 83.5rem;
+}
+
+.record-shell:has(.record-fields[data-wide="true"]),
+.record-shell:has(.record-grid-pane) {
+  --record-width: 100%;
+}
+
 .record-topline {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   gap: 0.625rem;
+  width: 100%;
+  max-width: var(--record-width);
   min-width: 0;
+  margin-inline: auto;
   padding: 0.375rem 1rem;
 }
 
@@ -388,6 +402,7 @@ html {
 .record-body {
   display: flex;
   flex: 1 1 0;
+  justify-content: center;
   min-height: 0;
   min-width: 0;
   container-type: inline-size;
@@ -400,9 +415,13 @@ html {
 .record-fields-pane {
   position: relative;
   display: flex;
-  flex: 1 1 0;
+  flex: 0 1 47.5rem;
   min-height: 0;
   min-width: 0;
+}
+
+.record-fields-pane:has(.record-fields[data-wide="true"]) {
+  flex: 1 1 0;
 }
 
 .record-fields-scroll {
@@ -416,7 +435,6 @@ html {
 .record-fields {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  max-width: 47.5rem;
 }
 
 .record-field-row {
@@ -509,11 +527,11 @@ html {
 
 .record-side {
   display: flex;
-  flex: 0 0 min(38%, 36rem);
+  flex: 0 1 36rem;
   flex-direction: column;
   gap: 0.5rem;
   min-height: 0;
-  min-width: 0;
+  min-width: 20rem;
   overflow-y: auto;
   border-left: 1px solid var(--border);
 }
@@ -652,7 +670,6 @@ html {
 @container (min-width: 60rem) {
   .record-fields[data-wide="true"] {
     grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
-    max-width: none;
   }
 }
 
@@ -679,10 +696,16 @@ html {
 @media (max-width: 52.5rem) {
   .record-body {
     flex-direction: column;
+    justify-content: flex-start;
+  }
+
+  .record-fields-pane {
+    flex: 1 1 0;
   }
 
   .record-side {
     flex: 0 0 40%;
+    min-width: 0;
     border-top: 1px solid var(--border);
     border-left: 0;
   }
