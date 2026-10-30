@@ -42,6 +42,7 @@ export function RecordLinkInput({
   const [suggestions, setSuggestions] = useState<LinkSuggestion[]>([]);
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const requestSequence = useRef(0);
+  const typed = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
   useEffect(() => {
@@ -66,7 +67,7 @@ export function RecordLinkInput({
         const normalized = linkSuggestionsFromResponse(response, displayColumns, query);
         setColumns(normalized.columns);
         setSuggestions(normalized.suggestions);
-        setHighlighted(null);
+        setHighlighted(typed.current && normalized.suggestions.length > 0 ? 0 : null);
       } catch (cause) {
         if (requestId !== requestSequence.current) return;
         setColumns(displayColumns);
@@ -81,6 +82,7 @@ export function RecordLinkInput({
   }, [dismissed, displayColumns, focused, profile, query, targetTable]);
 
   function choose(suggestion: LinkSuggestion) {
+    typed.current = false;
     setQuery(suggestion.display);
     setDismissed(true);
     setHighlighted(null);
@@ -89,6 +91,7 @@ export function RecordLinkInput({
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
+      typed.current = false;
       setDismissed(true);
       setHighlighted(null);
       return;
@@ -100,7 +103,7 @@ export function RecordLinkInput({
       setHighlighted((current) => nextPickerIndex(current, suggestions.length, event.key === "ArrowDown" ? 1 : -1));
       return;
     }
-    if (event.key === "Enter" && highlighted !== null) {
+    if ((event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) && highlighted !== null) {
       event.preventDefault();
       choose(suggestions[highlighted]);
     }
@@ -114,10 +117,13 @@ export function RecordLinkInput({
           value={query}
           onChange={(event) => {
             if (selected) onClearSelection();
+            typed.current = true;
+            setHighlighted(null);
             setQuery(event.target.value);
             setDismissed(false);
           }}
           onFocus={(event) => {
+            typed.current = false;
             setFocused(true);
             setDismissed(false);
             if (selectedDisplay) event.currentTarget.select();
@@ -142,7 +148,7 @@ export function RecordLinkInput({
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         {problem}
-        <Command ref={menuRef} shouldFilter={false} value={highlighted === null ? "" : String(highlighted)}>
+        <Command ref={menuRef} shouldFilter={false} /* With an empty value the list highlights its first row by itself, which Enter and Tab would not see. */ value={highlighted === null ? "none" : String(highlighted)}>
           <CommandList className="max-h-72 overflow-auto">
           {columns.length > 0 && suggestions.length > 0 && (
             <div
@@ -161,7 +167,7 @@ export function RecordLinkInput({
               onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
               className="grid w-full"
               style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(9rem, 1fr))` }}
-              onMouseEnter={() => setHighlighted(index)}
+              onPointerMove={() => setHighlighted(index)}
               tabIndex={-1}
             >
               {(suggestion.values.length > 0 ? suggestion.values : [suggestion.display]).map((value, valueIndex) => (

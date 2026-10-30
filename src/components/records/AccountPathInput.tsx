@@ -30,6 +30,7 @@ export function AccountPathInput({
   const [suggestions, setSuggestions] = useState<AccountSuggestion[]>([]);
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const requestSequence = useRef(0);
+  const typed = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
   useEffect(() => {
@@ -46,8 +47,9 @@ export function AccountPathInput({
       try {
         const response = await api.searchTable(profile, "ledger_accounts", value.trim(), 50);
         if (requestId !== requestSequence.current) return;
-        setSuggestions(accountSuggestionsFromResponse(response));
-        setHighlighted(null);
+        const found = accountSuggestionsFromResponse(response);
+        setSuggestions(found);
+        setHighlighted(typed.current && found.length > 0 ? 0 : null);
       } catch (cause) {
         if (requestId !== requestSequence.current) return;
         setSuggestions([]);
@@ -61,6 +63,7 @@ export function AccountPathInput({
   }, [dismissed, focused, profile, value]);
 
   function choose(suggestion: AccountSuggestion) {
+    typed.current = false;
     onChange(suggestion.path);
     setDismissed(true);
     setHighlighted(null);
@@ -68,6 +71,7 @@ export function AccountPathInput({
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
+      typed.current = false;
       setDismissed(true);
       setHighlighted(null);
       return;
@@ -79,7 +83,7 @@ export function AccountPathInput({
       setHighlighted((current) => nextPickerIndex(current, suggestions.length, event.key === "ArrowDown" ? 1 : -1));
       return;
     }
-    if (event.key === "Enter" && highlighted !== null) {
+    if ((event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) && highlighted !== null) {
       event.preventDefault();
       choose(suggestions[highlighted]);
     }
@@ -92,10 +96,13 @@ export function AccountPathInput({
         <Input
           value={value}
           onChange={(event) => {
+            typed.current = true;
+            setHighlighted(null);
             setDismissed(false);
             onChange(event.target.value);
           }}
           onFocus={() => {
+            typed.current = false;
             setFocused(true);
             setDismissed(false);
           }}
@@ -119,7 +126,7 @@ export function AccountPathInput({
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         {problem}
-        <Command ref={menuRef} shouldFilter={false} value={highlighted === null ? "" : String(highlighted)}>
+        <Command ref={menuRef} shouldFilter={false} /* With an empty value the list highlights its first row by itself, which Enter and Tab would not see. */ value={highlighted === null ? "none" : String(highlighted)}>
           <CommandList className="max-h-64">
           {suggestions.map((suggestion, index) => (
             <CommandItem
@@ -127,7 +134,7 @@ export function AccountPathInput({
               value={String(index)}
               onSelect={() => { const selection = window.getSelection(); if (selection && !selection.isCollapsed && menuRef.current?.contains(selection.anchorNode)) return; choose(suggestion); }}
               className="gap-3"
-              onMouseEnter={() => setHighlighted(index)}
+              onPointerMove={() => setHighlighted(index)}
               tabIndex={-1}
             >
               <span className="min-w-0 flex-1 truncate font-medium">{suggestion.path}</span>
