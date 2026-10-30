@@ -575,6 +575,10 @@ html {
   padding: 0.3125rem 0.5rem 0.3125rem 0.75rem;
 }
 
+.company-suggestions::-webkit-scrollbar-thumb {
+  background: var(--muted-foreground);
+}
+
 /* Toasts sit above the bar, the field hint and the ledger totals. */
 body:has(.record-bar) [data-sonner-toaster][data-y-position="bottom"] {
   bottom: 5.5rem !important;

@@ -4,6 +4,7 @@ import { api } from "@/api/tauri";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { LoadingStatus } from "@/components/layout/LoadingStatus";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope } from "@/lib/modules";
@@ -145,7 +146,7 @@ export function CompanyInput({ profile, active, directory, query, selectedDispla
   >
     <ModuleNotice state={modules} module={module} />
     {!directory && <p role="status">{tr("companies-choose-source-first")}</p>}
-    {suggestions.length > 0 && <div id={listId} role="listbox" aria-label={directory ? sourceLabel(directory) : tr("modules-company-directory")} className="max-h-56 min-h-0 overflow-auto">
+    {suggestions.length > 0 && <div id={listId} role="listbox" aria-label={directory ? sourceLabel(directory) : tr("modules-company-directory")} className="company-suggestions max-h-56 min-h-0 overflow-y-scroll">
       {suggestions.map((company, index) => <button
         key={companyIdentity(company)}
         id={`${listId}-${index}`}
@@ -168,7 +169,7 @@ export function CompanyInput({ profile, active, directory, query, selectedDispla
     </div>}
     <div className="flex shrink-0 items-center justify-between gap-3 border-t pt-2">
       <Button type="button" variant="outline" size="sm" disabled={!active || verifying || moduleUnavailable(modules, module)} onClick={onCreate}>{tr("companies-create-manual")}</Button>
-      <div role="status" className="min-w-0 truncate text-xs text-muted-foreground">{busy ? tr("msg-searching") : message || (query && !suggestions.length ? tr("msg-no-results-2") : "")}</div>
+      {busy || verifying ? <LoadingStatus className="min-w-0 truncate" label={verifying ? tr("companies-verifying") : tr("msg-searching")} /> : <div role="status" className="min-w-0 truncate text-xs text-muted-foreground">{message || (query && !suggestions.length ? tr("msg-no-results-2") : "")}</div>}
     </div>
   </PopoverContent></Popover>;
 }
