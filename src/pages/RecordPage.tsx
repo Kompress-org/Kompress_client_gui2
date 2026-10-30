@@ -5,7 +5,7 @@ import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
 import { CatalogReferenceInput } from "@/components/records/CatalogReferenceInput";
 import { usePricingCatalog } from "@/hooks/usePricingCatalog";
 import { useRecordPricing } from "@/hooks/useRecordPricing";
-import { PriceFieldTools, SavedPricingHistory } from "@/components/records/PriceFieldTools";
+import { PriceFieldTools, SavedPricingHistory, PriceDecisionDetails } from "@/components/records/PriceFieldTools";
 import { priceColumn } from "@/lib/forms/pricingState";
 import { isCompanyTable, COMPANY_DIRECTORY_TABLE, hasCompanyDraft } from "@/lib/forms/companies";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -508,7 +508,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       const row = loaded.row ?? loaded.data ?? loaded;
       const data: Record<string, string> = row?.data ?? row ?? {};
       const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
-      const defs = buildRecordFieldDefinitions(cols, details, table, scripts);
+      // The link field already shows all its display columns, so they get no rows of their own here.
+      const defs = buildRecordFieldDefinitions(cols, details, table, scripts).filter((def) => !def.dataKey.startsWith("__link_display_"));
       // Build per-field validation map and store for pre-save checks
       const validationSet = buildFormValidationSet(defs.map((d) => ({ dataKey: d.dataKey, dataType: d.dataType })), rawValidations);
       setFieldValidations(validationSet.perField);
@@ -527,10 +528,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
           if (quantityNames.has(def.dataKey)) next.quantityLedgerFields.add(idx);
           const beh: any = behaviors[def.dataKey];
           if (def.linkedValue || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
-        });
-        // reference displays are the __link_display_* sets already marked isComputed
-        defs.forEach((def, idx) => {
-          if (def.dataKey.startsWith("__link_display_")) next.referenceDisplayFields.add(idx);
         });
         // child references from catalog depends_on — reverse FKs showing count
         const catalogTables: any[] = (details?.tables ?? []);
@@ -560,7 +557,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
 
       for (let i = 0; i < defs.length; i++) {
         const dk = defs[i].dataKey;
-        if (dk.startsWith("__link_display_") || dk.startsWith("__child_")) continue;
+        if (dk.startsWith("__child_")) continue;
         // Computed script targets are hydrated from dependency cache server-side; keep placeholder until server recomputes
         next.values[i] = data[dk] != null ? String(data[dk]) : "";
       }
@@ -731,6 +728,12 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eshopAvailable, profile, table]);
+
+  // Price choices live in the side panel, so editing a priced table brings it back.
+  const hasPriceTools = pricing.bindings.length > 0;
+  useEffect(() => {
+    if (editing && hasPriceTools) setPanelOpen(true);
+  }, [editing, hasPriceTools]);
 
   const visitedRow = form ? `${form.profileName}/${form.tableName}/${form.id}` : "";
   useEffect(() => {
@@ -1336,7 +1339,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     try {
       const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
-        if (f.dataKey.startsWith("__link_display_") || f.dataKey.startsWith("__child_")) return;
+        if (f.dataKey.startsWith("__child_")) return;
         if (form.quantityLedgerFields.has(idx) || form.serverOwnedFields.has(idx)) return;
         // The shared Rust runtime adds computed Steel targets before submission
         if (tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
@@ -1798,7 +1801,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       { id: "view", label: tr("record-view-grid"), keys: "Space g", inBar: !editing && !dirty, blocked: working ?? unsavedBlock, run: () => void setRecordView("grid") },
       { id: "previous", label: tr("record-command-previous"), keys: "PgUp", blocked: previousRecordDisabled ? (unsavedBlock ?? working ?? archivedBlock ?? tr("record-no-previous-row")) : undefined, run: () => void handlePrevNext(-1) },
       { id: "next", label: tr("record-command-next"), keys: "PgDn", blocked: nextRecordDisabled ? (unsavedBlock ?? working ?? archivedBlock ?? tr("record-last-row")) : undefined, run: () => void handlePrevNext(1) },
-      ...(tableHasLedger || accountingTable ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: "Space l", run: () => setPanelOpen((open) => !open) }] : []),
+      ...(tableHasLedger || accountingTable || pricing.bindings.length > 0 ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: "Space l", run: () => setPanelOpen((open) => !open) }] : []),
       ...(viewingArchived ? [] : [
         { id: "archive", label: tr("gui-archive"), blocked: working ?? noRow ?? (!recordAccess.canArchive ? tr("record-permission-archive-required") : undefined) ?? archiveBlockedReason ?? editingBlock, run: () => setConfirmArchive(true) },
         { id: "delete", label: tr("td-tab-delete"), blocked: working ?? noRow ?? (!recordAccess.canDelete ? tr("record-permission-delete-required") : undefined) ?? (dirty ? tr("msg-save-or-discard-the-draft-before-deleting-this-record") : undefined) ?? editingBlock, run: () => setConfirmDelete(true) },
@@ -2180,11 +2183,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
                               )}
                             </div>
                           )}
-                          {pricing.bindings.filter((binding) => priceColumn(binding) === f.def.dataKey).map((binding) => (
-                            <PriceFieldTools key={binding.id} pricing={pricing} binding={binding} row={pricingRow} baseline={pricingBaseline}
-                              existing={!!form.id} editing={editing && !viewingArchived} disabled={busy || f.def.isComputed || f.filterLocked}
-                            />
-                          ))}
                       </div>
                       {isActive && problem}
                     </div>
@@ -2198,6 +2196,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
               <span className="font-medium text-foreground">{activeField.def.originalDisplayName}</span>
               {" · "}{activeField.details}
               {activeField.filterLocked && <>{" · "}{tr("msg-locked")}</>}
+              {form.id && pricing.bindings.filter((binding) => priceColumn(binding) === activeField.def.dataKey).map((binding) => <PriceDecisionDetails key={binding.id} pricing={pricing} binding={binding} />)}
               {isCompanyTable(activeField.def.linkTargetTable) && <div><CompanyAttribution directory={companyFieldDirectory(form, activeField.def.dataKey)} /></div>}
             </div>
           )}
@@ -2218,6 +2217,12 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
               disabled={busy || !!mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
               saveError={error} onSave={handleSave} />
           </div>}
+          {pricing.bindings.map((binding) => {
+            const priceField = fieldViews.find((f) => f.def.dataKey === priceColumn(binding));
+            return priceField && <PriceFieldTools key={binding.id} label={pricing.bindings.length > 1 ? priceField.def.originalDisplayName : undefined} pricing={pricing} binding={binding} row={pricingRow} baseline={pricingBaseline}
+              existing={!!form.id} editing={editing && !viewingArchived} disabled={busy || priceField.def.isComputed || priceField.filterLocked}
+            />;
+          })}
           {form.id && !pricing.bindings.length && (pricing.history.length > 0 || pricing.historyError) && <SavedPricingHistory pricing={pricing} />}
               {tableHasLedger && (
                 <aside
