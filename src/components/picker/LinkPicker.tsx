@@ -1,3 +1,4 @@
+import { listAction } from "@/lib/keybindings";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { translate as tr } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
@@ -124,10 +125,11 @@ export function LinkPicker({
   }
 
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    const action = listAction(event, "picker");
+    if (action === "move_next" || action === "move_previous") {
       event.preventDefault();
-      setHighlightedIndex((current) => nextPickerIndex(current, results.length, event.key === "ArrowDown" ? 1 : -1));
-    } else if (event.key === "Enter" && highlightedIndex !== null) {
+      setHighlightedIndex((current) => nextPickerIndex(current, results.length, action === "move_next" ? 1 : -1));
+    } else if (action === "select" && highlightedIndex !== null) {
       event.preventDefault();
       chooseResult(highlightedIndex);
     }

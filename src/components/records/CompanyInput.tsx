@@ -1,3 +1,4 @@
+import { actionIn, listAction } from "@/lib/keybindings";
 import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
@@ -124,14 +125,18 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
         onQuery(event.target.value);
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && open) { event.stopPropagation(); setOpen(false); return; }
+        const action = listAction(event, "picker");
+        const completionAction = actionIn(event, "company_completion", "company_completion_end", "picker");
+        const completionAtEnd = actionIn(event, "company_completion") === undefined
+          && actionIn(event, "company_completion_end") === "accept_company_completion";
+        if (action === "exit" && open) { event.stopPropagation(); setOpen(false); return; }
         if (!open || !suggestions.length || verifying) return;
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (action === "move_next" || action === "move_previous") {
           event.preventDefault(); event.stopPropagation();
-          setHighlighted((current) => event.key === "ArrowDown" ? (current + 1) % suggestions.length : current <= 0 ? suggestions.length - 1 : current - 1);
+          setHighlighted((current) => action === "move_next" ? (current + 1) % suggestions.length : current <= 0 ? suggestions.length - 1 : current - 1);
         } else if (highlighted < 0) {
-          if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); }
-        } else if (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey) || (event.key === "ArrowRight" && event.currentTarget.selectionStart === event.currentTarget.value.length && event.currentTarget.selectionEnd === event.currentTarget.value.length)) {
+          if (completionAction === "select") { event.preventDefault(); event.stopPropagation(); }
+        } else if (completionAction === "select" || completionAction === "command_autocomplete" || (completionAction === "accept_company_completion" && (!completionAtEnd || (event.currentTarget.selectionStart === event.currentTarget.value.length && event.currentTarget.selectionEnd === event.currentTarget.value.length)))) {
           event.preventDefault(); event.stopPropagation();
           void choose(suggestions[highlighted]);
         }

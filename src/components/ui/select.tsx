@@ -2,6 +2,7 @@ import * as React from "react"
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import { Select as SelectPrimitive } from "radix-ui"
 
+import { listKey } from "@/lib/keybindings"
 import { cn } from "@/lib/utils"
 
 function Select({
@@ -53,6 +54,7 @@ function SelectContent({
   children,
   position = "popper",
   align = "start",
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   return (
@@ -68,6 +70,14 @@ function SelectContent({
         position={position}
         align={align}
         {...props}
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          if (event.defaultPrevented || event.nativeEvent.isComposing) return
+          const key = listKey(event, "picker")
+          if (!key) return
+          event.preventDefault()
+          event.target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
+        }}
       >
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport

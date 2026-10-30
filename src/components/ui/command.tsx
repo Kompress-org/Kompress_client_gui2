@@ -4,7 +4,7 @@ import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 import { SearchIcon } from "lucide-react"
 
-import { listKey } from "@/lib/keybindings"
+import { listKey, type KeymapMode } from "@/lib/keybindings"
 import { cn } from "@/lib/utils"
 import { translate as tr } from "@/i18n"
 import {
@@ -66,8 +66,9 @@ function CommandDialog({
 function CommandInput({
   className,
   onKeyDown,
+  listMode = "palette",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) {
+}: React.ComponentProps<typeof CommandPrimitive.Input> & { listMode?: KeymapMode }) {
   return (
     <div
       data-slot="command-input-wrapper"
@@ -84,7 +85,7 @@ function CommandInput({
         onKeyDown={(event) => {
           onKeyDown?.(event)
           if (event.defaultPrevented || event.nativeEvent.isComposing) return
-          const key = listKey(event, "palette")
+          const key = listKey(event, listMode)
           if (!key) return
           event.preventDefault()
           event.currentTarget.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))

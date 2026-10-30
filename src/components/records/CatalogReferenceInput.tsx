@@ -18,7 +18,7 @@ export function CatalogReferenceInput({ value, choices, onChange, label, loading
     </Button></PopoverTrigger>
     <PopoverContent className="w-[min(36rem,calc(100vw-2rem))] p-0" align="start" onKeyDown={(event) => event.stopPropagation()}>
       <Command>
-        <CommandInput placeholder={label} />
+        <CommandInput listMode="picker" placeholder={label} />
         <CommandList>
           <CommandEmpty>{loading ? tr("msg-loading") : error || tr("pricing-no-matching-reference")}</CommandEmpty>
           <CommandItem value="__clear" onSelect={() => { onChange(""); setOpen(false); }}>{tr("grants-clear")}</CommandItem>

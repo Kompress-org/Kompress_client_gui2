@@ -1,3 +1,4 @@
+import { listAction } from "@/lib/keybindings";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { translate as tr, translateError } from "@/i18n";
@@ -324,28 +325,30 @@ export function RecordSearch({ profile, catalogProfile, initialTable, requestedM
   }
 
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    const action = listAction(event, "picker");
     if (event.nativeEvent.isComposing || event.keyCode === 229 || loading) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (action === "move_next" || action === "move_previous") {
       if (results.length === 0) return;
       event.preventDefault();
-      setHighlightedIndex((current) => nextPickerIndex(current, results.length, event.key === "ArrowDown" ? 1 : -1));
-    } else if (event.key === "Enter" && highlightedIndex !== null) {
+      setHighlightedIndex((current) => nextPickerIndex(current, results.length, action === "move_next" ? 1 : -1));
+    } else if (action === "select" && highlightedIndex !== null) {
       event.preventDefault();
       const result = results[highlightedIndex];
       if (result) void openResult(result);
-    } else if (event.key === "Enter") {
+    } else if (action === "select") {
       event.preventDefault();
       handleSearch();
     }
   }
 
   function handleTableKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    const action = listAction(event, "picker");
     if (event.nativeEvent.isComposing || event.keyCode === 229 || tableLoading) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (action === "move_next" || action === "move_previous") {
       if (!visibleTables.length) return;
       event.preventDefault();
-      setTableHighlight((current) => nextPickerIndex(current, visibleTables.length, event.key === "ArrowDown" ? 1 : -1));
-    } else if (event.key === "Enter") {
+      setTableHighlight((current) => nextPickerIndex(current, visibleTables.length, action === "move_next" ? 1 : -1));
+    } else if (action === "select") {
       event.preventDefault();
       const selected = visibleTables[tableHighlight ?? 0];
       if (selected) void openTable(selected);

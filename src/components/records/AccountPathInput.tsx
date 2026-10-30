@@ -1,3 +1,4 @@
+import { listAction } from "@/lib/keybindings";
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
@@ -70,20 +71,21 @@ export function AccountPathInput({
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Escape") {
+    const action = listAction(event, "picker");
+    if (action === "exit") {
       typed.current = false;
       setDismissed(true);
       setHighlighted(null);
       return;
     }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (action === "move_next" || action === "move_previous") {
       if (suggestions.length === 0) return;
       event.preventDefault();
       setDismissed(false);
-      setHighlighted((current) => nextPickerIndex(current, suggestions.length, event.key === "ArrowDown" ? 1 : -1));
+      setHighlighted((current) => nextPickerIndex(current, suggestions.length, action === "move_next" ? 1 : -1));
       return;
     }
-    if ((event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) && highlighted !== null) {
+    if ((action === "select" || action === "command_autocomplete") && highlighted !== null) {
       event.preventDefault();
       choose(suggestions[highlighted]);
     }
