@@ -1,5 +1,5 @@
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
-import { keysFor, registerActions, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
+import { useKeymapModes, keysFor, registerActions, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
 import { companyFieldDirectory } from "@/lib/forms/companies";
 import { CompanyAttribution, CompanyInput } from "@/components/records/CompanyInput";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
@@ -230,6 +230,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   const visitedRowRef = useRef("");
   const lastCursorRef = useRef<number | null>(null);
   const [editing, setEditing] = useState(false);
+  useKeymapModes(editing ? ["ins", "tauri", "general", "common", "global"] : ["nor", "tauri", "general", "common", "global"], isActive, { text: editing });
   const [fieldEditing, setFieldEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [saveConfirmation, setSaveConfirmation] = useState<"saved" | "new" | null>(null);

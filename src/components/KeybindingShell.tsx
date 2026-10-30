@@ -112,7 +112,7 @@ export function KeybindingShell() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[80dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>{tr("keybindings-title")}</DialogTitle></DialogHeader>
-        {settings?.bindings.filter(({ action }) => keysFor(action)).map(({ action }) => <div key={action} className="flex justify-between gap-4 text-sm">
+        {Object.values(settings?.modes ?? {}).flat().filter(({ action }, index, bindings) => keysFor(action) && bindings.findIndex((binding) => binding.action === action) === index).map(({ action }) => <div key={action} className="flex justify-between gap-4 text-sm">
           <span>{keybindingLabel(action)}</span><kbd>{keysFor(action)}</kbd>
         </div>)}
       </DialogContent>

@@ -1,4 +1,4 @@
-import { registerActions } from "@/lib/keybindings";
+import { registerActions, useKeymapModes } from "@/lib/keybindings";
 import { translate as tr } from "@/i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -98,6 +98,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
     measure();
     return () => observer.disconnect();
   }, []);
+  useKeymapModes(["palette", "command"], open, { text: true });
   const location = useLocation();
   const nav = useNavigate();
   const permissions = useAuth((state) => state.permissions);

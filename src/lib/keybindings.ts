@@ -1,22 +1,54 @@
+import { useEffect } from "react";
 import type { KeybindingsSettings } from "@/lib/settings/config";
 
-export type Step = KeybindingsSettings["bindings"][number]["sequences"][number][number];
+export type Step = KeybindingsSettings["modes"][string][number]["sequences"][number][number];
 type KeyboardInput = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
 type DispatchInput = KeyboardInput & Pick<KeyboardEvent, "defaultPrevented" | "isComposing" | "preventDefault"> & { target: unknown };
 export type PendingKeybindings = { pending: Step[]; continuations: Array<{ step: Step; action: string }> };
 
-let configured: KeybindingsSettings = { preset: "default", show_key_hints: true, bindings: [], prompt: [], conflicts: [] };
+let configured: KeybindingsSettings = { preset: "default", show_key_hints: true, modes: {}, issues: [], conflicts: [] };
 let pending: Step[] = [];
 const registrations: Array<Record<string, () => void>> = [];
 const blockers = new Set<() => boolean>();
 const unhandledSubscribers = new Set<(event: DispatchInput) => void>();
 const subscribers = new Set<(state: PendingKeybindings) => void>();
 
-function candidates() {
+export type KeymapMode = "confirm" | "general" | "global" | "common" | "nor" | "ins" | "tauri" | "command" | "palette" | "picker" | "carry" | "form_search" | "company_completion" | "company_completion_end";
+const surfaces: Array<{ modes: KeymapMode[]; text: boolean; root: Element | null }> = [];
+const activeModes = (): KeymapMode[] => surfaces.at(-1)?.modes ?? ["general", "global"];
+
+export function pushModes(modes: KeymapMode[], options?: { text?: boolean }): () => void {
+  const surface = { modes: [...modes], text: options?.text ?? false,
+    root: typeof document === "undefined" ? null : document.activeElement?.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]') ?? null };
+  surfaces.push(surface);
+  pending = [];
+  publish();
+  return () => {
+    const index = surfaces.indexOf(surface);
+    if (index < 0) return;
+    surfaces.splice(index, 1);
+    pending = [];
+    publish();
+  };
+}
+
+export function useKeymapModes(modes: KeymapMode[], active: boolean, options?: { text?: boolean }) {
+  const signature = modes.join(",");
+  const text = options?.text ?? false;
+  useEffect(() => {
+    if (active) return pushModes(signature.split(",") as KeymapMode[], { text });
+  }, [signature, active, text]);
+}
+
+function candidates(prefix: Step[] = pending) {
   const handlers = Object.assign({}, ...registrations) as Record<string, () => void>;
-  return configured.bindings.flatMap(({ action, sequences }) => typeof handlers[action] === "function"
-    ? sequences.filter((sequence) => sequence.length > 0).map((sequence) => ({ action, sequence, handler: handlers[action] }))
-    : []);
+  for (const mode of activeModes()) {
+    const matches = (configured.modes[mode] ?? []).flatMap(({ action, sequences }) => typeof handlers[action] === "function"
+      ? sequences.filter((sequence) => sequence.length > 0 && startsWith(sequence, prefix)).map((sequence) => ({ action, sequence, handler: handlers[action] }))
+      : []);
+    if (matches.length > 0) return matches;
+  }
+  return [];
 }
 
 function equal(a: Step, b: Step): boolean {
@@ -47,7 +79,7 @@ function clearPending() {
 }
 
 export function configureKeybindings(keybindings: KeybindingsSettings | undefined) {
-  configured = keybindings ?? { preset: "default", show_key_hints: true, bindings: [], prompt: [], conflicts: [] };
+  configured = keybindings ?? { preset: "default", show_key_hints: true, modes: {}, issues: [], conflicts: [] };
   pending = [];
   publish();
 }
@@ -88,24 +120,44 @@ function eventStep(event: KeyboardInput): Step | undefined {
   };
 }
 
-const PROMPT_LIST_KEYS: Record<string, string> = {
-  move_next: "ArrowDown", completion_next: "ArrowDown",
-  move_previous: "ArrowUp", completion_previous: "ArrowUp",
+const LIST_KEYS = {
+  move_next: "ArrowDown", command_autocomplete: "ArrowDown",
+  move_previous: "ArrowUp", command_autocomplete_previous: "ArrowUp",
   select: "Enter", exit: "Escape",
 };
+type ListAction = keyof typeof LIST_KEYS;
 
-/** The key a list understands for this press, when the preset's prompt keys give it another meaning. */
-export function promptListKey(event: KeyboardInput): string | undefined {
+export function listAction(event: KeyboardInput, mode: KeymapMode = "picker"): ListAction | undefined {
   const step = eventStep(event);
   if (!step) return;
-  const binding = configured.prompt.find(({ sequences }) => sequences.some((sequence) => sequence.length === 1 && equal(sequence[0], step)));
-  const key = binding && PROMPT_LIST_KEYS[binding.action];
+  return configured.modes[mode]?.find(({ action, sequences }) => action in LIST_KEYS
+    && sequences.some((sequence) => sequence.length === 1 && equal(sequence[0], step)))?.action as ListAction | undefined;
+}
+
+/** The action this press means in the first of these modes that binds it, for handlers on a focused widget. */
+export function actionIn(event: KeyboardInput, ...modes: KeymapMode[]): string | undefined {
+  const step = eventStep(event);
+  if (!step) return;
+  for (const mode of modes) {
+    const binding = configured.modes[mode]?.find(({ sequences }) => sequences.some((sequence) => sequence.length === 1 && equal(sequence[0], step)));
+    if (binding) return binding.action;
+  }
+}
+
+/** Translate once to the native key understood by the list widget. */
+export function listKey(event: KeyboardInput, mode: KeymapMode = "picker"): string | undefined {
+  const action = listAction(event, mode);
+  const key = action && LIST_KEYS[action];
   return key === event.key ? undefined : key;
 }
 
-function inside(target: unknown, selector: string): boolean {
+function closest(target: unknown, selector: string): unknown {
   return target !== null && typeof target === "object" && "closest" in target
-    && typeof target.closest === "function" && Boolean(target.closest(selector));
+    && typeof target.closest === "function" ? target.closest(selector) : null;
+}
+
+function inside(target: unknown, selector: string): boolean {
+  return Boolean(closest(target, selector));
 }
 
 export function dispatchKey(event: DispatchInput): void {
@@ -114,26 +166,27 @@ export function dispatchKey(event: DispatchInput): void {
     return;
   }
   if (event.defaultPrevented || event.isComposing) return;
-  if (inside(event.target, '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) {
+  const dialog = closest(event.target, '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]');
+  if (dialog && dialog !== surfaces.at(-1)?.root) {
     clearPending();
     return;
   }
   const step = eventStep(event);
   if (!step) return;
-  if (inside(event.target, 'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[data-record-search],.ag-root-wrapper')
+  if (pending.length > 0 && step.key === "esc") {
+    event.preventDefault();
+    clearPending();
+    return;
+  }
+  if ((surfaces.at(-1)?.text || inside(event.target, 'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[data-record-search],.ag-root-wrapper'))
     && !step.ctrl && !step.alt && !step.meta && step.key !== "esc" && !/^f([1-9]|1[0-2])$/.test(step.key)) {
     clearPending();
     return;
   }
   if (pending.length === 0 && !step.ctrl && !step.alt && !step.meta && !step.shift
     && (step.key === "space" || step.key === "enter") && inside(event.target, 'button,a[href],[role="tab"]')) return;
-  if (pending.length > 0 && step.key === "esc") {
-    event.preventDefault();
-    clearPending();
-    return;
-  }
   const sequence = [...pending, step];
-  const matches = candidates().filter((candidate) => startsWith(candidate.sequence, sequence));
+  const matches = candidates(sequence);
   const exact = matches.find((candidate) => candidate.sequence.length === sequence.length);
   if (exact) {
     event.preventDefault();
@@ -158,7 +211,10 @@ export function formatStep(step: Step): string {
 }
 
 export function keysFor(action: string): string | undefined {
-  return configured.bindings.find((binding) => binding.action === action)?.sequences[0]?.map(formatStep).join(" ");
+  for (const mode of [...activeModes(), ...Object.keys(configured.modes)]) {
+    const binding = configured.modes[mode]?.find((binding) => binding.action === action);
+    if (binding) return binding.sequences[0]?.map(formatStep).join(" ");
+  }
 }
 
 export function subscribePending(subscriber: (state: PendingKeybindings) => void): () => void {

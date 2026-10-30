@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadSource } from "../test/loadSource.ts";
+import * as engine from "./keybindings.ts";
 import type { KeybindingsSettings } from "./settings/config.ts";
 
-const engine = loadSource("lib/keybindings") as typeof import("./keybindings.ts");
-type Step = KeybindingsSettings["bindings"][number]["sequences"][number][number];
+type Step = KeybindingsSettings["modes"][string][number]["sequences"][number][number];
 const step = (key: string, modifiers: Partial<Step> = {}): Step => ({ key, ctrl: false, alt: false, meta: false, shift: false, ...modifiers });
 function event(key: string, options: Record<string, unknown> = {}) {
   return { key, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, defaultPrevented: false, isComposing: false, target: null,
@@ -14,25 +13,29 @@ function target(kind: string) {
   return { closest(selector: string) { return selector.split(",").includes(kind) ? this : null; } };
 }
 function setup(bindings: Record<string, Step[][]>, handlers: Record<string, () => void>) {
-  engine.configureKeybindings({ preset: "vim", show_key_hints: true, bindings: Object.entries(bindings).map(([action, sequences]) => ({ action, sequences })), prompt: [], conflicts: [] });
+  engine.configureKeybindings({ preset: "vim", show_key_hints: true, modes: { global: Object.entries(bindings).map(([action, sequences]) => ({ action, sequences })) }, issues: [], conflicts: [] });
   return engine.registerActions(handlers);
 }
 test("prompt keys translate to what the list understands", () => {
-  engine.configureKeybindings({ preset: "helix", show_key_hints: true, bindings: [], conflicts: [], prompt: [
+  engine.configureKeybindings({ preset: "helix", show_key_hints: true, issues: [], conflicts: [], modes: { picker: [
+    { action: "command_autocomplete", sequences: [[step("tab")]] },
     { action: "move_next", sequences: [[step("n", { ctrl: true })], [step("down")]] },
-    { action: "completion_previous", sequences: [[step("tab", { shift: true })]] },
+    { action: "command_autocomplete_previous", sequences: [[step("tab", { shift: true })]] },
     { action: "select", sequences: [[step("enter")]] },
     { action: "exit", sequences: [[step("esc")], [step("c", { ctrl: true })]] },
-  ] });
-  assert.equal(engine.promptListKey(event("n", { ctrlKey: true })), "ArrowDown");
-  assert.equal(engine.promptListKey(event("Tab", { shiftKey: true })), "ArrowUp");
-  assert.equal(engine.promptListKey(event("c", { ctrlKey: true })), "Escape");
+  ] } });
+  assert.equal(engine.listAction(event("n", { ctrlKey: true })), "move_next");
+  assert.equal(engine.listAction(event("Tab")), "command_autocomplete");
+  assert.equal(engine.listKey(event("Tab")), "ArrowDown");
+  assert.equal(engine.listKey(event("n", { ctrlKey: true })), "ArrowDown");
+  assert.equal(engine.listKey(event("Tab", { shiftKey: true })), "ArrowUp");
+  assert.equal(engine.listKey(event("c", { ctrlKey: true })), "Escape");
   // Already the list's own key: translating it again would loop.
-  assert.equal(engine.promptListKey(event("ArrowDown")), undefined);
-  assert.equal(engine.promptListKey(event("Enter")), undefined);
-  assert.equal(engine.promptListKey(event("Escape")), undefined);
-  assert.equal(engine.promptListKey(event("n")), undefined);
-  assert.equal(engine.promptListKey(event("p", { ctrlKey: true })), undefined);
+  assert.equal(engine.listKey(event("ArrowDown")), undefined);
+  assert.equal(engine.listKey(event("Enter")), undefined);
+  assert.equal(engine.listKey(event("Escape")), undefined);
+  assert.equal(engine.listKey(event("n")), undefined);
+  assert.equal(engine.listKey(event("p", { ctrlKey: true })), undefined);
   engine.configureKeybindings(undefined);
 });
 
@@ -151,7 +154,7 @@ test("keysFor formats the first sequence and settings control hints", () => {
     assert.equal(engine.keysFor("refresh"), "F5");
     assert.equal(engine.keysFor("missing"), undefined);
     assert.equal(engine.showKeyHints(), true);
-    engine.configureKeybindings({ preset: "default", show_key_hints: false, bindings: [], prompt: [], conflicts: [] });
+    engine.configureKeybindings({ preset: "default", show_key_hints: false, modes: {}, issues: [], conflicts: [] });
     assert.equal(engine.showKeyHints(), false);
   } finally { stop(); }
 });
@@ -231,4 +234,80 @@ test("unhandled plain keys report only after matching and all gates", () => {
     press("z");
     assert.deepEqual(seen, ["x"]);
   } finally { unsubscribe(); stop(); }
+});
+
+test("surface stack order, replacement, text and pop restoration", () => {
+  const fired: string[] = [];
+  engine.configureKeybindings({ preset: "vim", show_key_hints: true, conflicts: [], issues: [], modes: {
+    general: [{ action: "general", sequences: [[step("g")]] }],
+    global: [{ action: "global", sequences: [[step("g")], [step("s", { ctrl: true })]] }],
+    nor: [{ action: "record", sequences: [[step("g"), step("g")]] }],
+    picker: [{ action: "select", sequences: [[step("enter")]] }],
+  } });
+  const stop = engine.registerActions(Object.fromEntries(["general", "global", "record", "select"].map((action) => [action, () => fired.push(action)])));
+  try {
+    press("g");
+    const pop = engine.pushModes(["nor", "global"]);
+    press("g"); press("g");
+    const popText = engine.pushModes(["global"], { text: true });
+    assert.equal(press("g"), false);
+    press("s", { ctrlKey: true });
+    const popPicker = engine.pushModes(["picker"]);
+    assert.equal(press("s", { ctrlKey: true }), false);
+    press("Enter");
+    popPicker(); popText();
+    press("g"); press("g");
+    pop();
+    press("g");
+    assert.deepEqual(fired, ["general", "record", "global", "select", "record", "general"]);
+    assert.equal(engine.listAction(event("Enter")), "select");
+    assert.equal(engine.listAction(event("Enter"), "palette"), undefined);
+    assert.equal(engine.listKey(event("Enter")), undefined);
+  } finally { stop(); }
+});
+
+test("active modes control hints, pending continuations and dialog ownership", () => {
+  const stop = setup({ go: [[step("g"), step("x")]] }, { go: () => {} });
+  const states: import("./keybindings.ts").PendingKeybindings[] = [];
+  const unsubscribe = engine.subscribePending((state) => states.push(state));
+  const root = target('[role="dialog"]');
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { activeElement: root } });
+  const pop = engine.pushModes(["global"]);
+  try {
+    assert.equal(press("g", { target: root }), true);
+    assert.deepEqual(states.at(-1)?.continuations, [{ step: step("x"), action: "go" }]);
+    assert.equal(press("x", { target: root }), true);
+    assert.equal(press("g", { target: target('[role="dialog"]') }), false);
+  } finally {
+    pop(); unsubscribe(); stop();
+    if (previous) Object.defineProperty(globalThis, "document", previous);
+    else Reflect.deleteProperty(globalThis, "document");
+  }
+});
+
+test("keysFor prefers the active mode and pop restores the default hints", () => {
+  engine.configureKeybindings({ preset: "vim", show_key_hints: true, conflicts: [], issues: [], modes: {
+    general: [{ action: "go", sequences: [[step("g")]] }],
+    nor: [{ action: "go", sequences: [[step("n")]] }],
+    picker: [{ action: "other", sequences: [[step("p")]] }],
+  } });
+  assert.equal(engine.keysFor("go"), "g");
+  const pop = engine.pushModes(["nor"]);
+  try {
+    assert.equal(engine.keysFor("go"), "n");
+    assert.equal(engine.keysFor("other"), "p");
+  } finally { pop(); }
+  assert.equal(engine.keysFor("go"), "g");
+});
+
+test("actionIn reads a press in the first mode that binds it", () => {
+  engine.configureKeybindings({ preset: "helix", show_key_hints: true, issues: [], conflicts: [], modes: {
+    ins: [{ action: "next_field", sequences: [[step("tab")]] }],
+    tauri: [{ action: "edit_field", sequences: [[step("tab")], [step("enter")]] }],
+  } });
+  assert.equal(engine.actionIn(event("Tab"), "ins", "tauri"), "next_field");
+  assert.equal(engine.actionIn(event("Enter"), "ins", "tauri"), "edit_field");
+  assert.equal(engine.actionIn(event("Enter"), "ins"), undefined);
+  engine.configureKeybindings(undefined);
 });

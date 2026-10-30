@@ -1,0 +1,154 @@
+# config.toml
+
+[storage]
+# User-facing exports are created here. Relative paths are resolved from this
+# config file's directory. When omitted, the client uses Downloads, Documents,
+# the home directory, or the temporary directory (in that order).
+# output_dir = "exports"
+# Print templates are loaded from the `print_templates` directory beside this file.
+
+# Global keybindings: active in every mode. Bare arrays live directly under
+# [keybindings]; mode-specific bindings go in the [keybindings.<mode>] tables.
+# Names declared in macros.toml can be bound here in exactly the same way.
+[keybindings]
+accounting = ["space+a"]
+enter_command_mode = [":", "ctrl+;"]
+next_buffer = ["space+b+n"]
+previous_buffer = ["space+b+p"]
+close_buffer = ["space+b+d"]
+split_vertical = ["space+w+v"]
+split_horizontal = ["space+w+s"]
+close_pane = ["space+w+d"]
+focus_next_pane = ["space+w+n"]
+focus_prev_pane = ["space+w+p"]
+revert = ["space+b+r"]
+picker_toggle = ["space+f"]
+picker_toggle_current = ["space+p"]
+keybindings_picker = ["space+?"]
+toggle_sidebar = ["ctrl+t"]
+toggle_buffer_list = ["ctrl+b"]
+
+[keybindings.global]
+form_search = ["space+d+p"]
+
+[keybindings.general]
+nav_up = ["Up", "k"]
+nav_down = ["Down", "j"]
+nav_left = ["Left", "h"]
+nav_right = ["Right", "l"]
+move_next = ["Tab"]
+move_previous = ["Shift+Tab", "ctrl+p"]
+select = ["Enter"]
+exit = ["esc"]
+
+[keybindings.common]
+save = ["ctrl+s"]
+save_and_quit = ["ctrl+shift+s"]
+
+# MODE SPECIFIC
+# NOR MODE
+[keybindings.nor]
+previous_entry = ["q"]
+next_entry = ["1"]
+save_and_next_entry = ["Home"]
+go_to_definition = ["g+d"]
+toggle_grid_view = ["space+g"]
+revert_and_previous_entry = ["End"]
+
+# GUI-only keys.
+[keybindings.tauri]
+new_entry = ["n"]
+refresh = ["f5"]
+record_panel = ["space+l"]
+edit_field = ["enter"]
+
+# GUI-only: the yes/no confirm bar. Nothing else is active while it shows.
+[keybindings.confirm]
+confirm_yes = ["y"]
+confirm_no = ["n"]
+
+# Plain client built-ins, kept together for a future move to komp-app.
+[keybindings.command]
+command_backspace = ["backspace"]
+move_next = ["ctrl+n", "down"]
+move_previous = ["ctrl+p", "up"]
+command_autocomplete = ["tab"]
+command_autocomplete_previous = ["shift+tab", "backtab"]
+select = ["enter"]
+exit = ["esc", "ctrl+c"]
+
+[keybindings.palette]
+command_autocomplete = ["tab"]
+nav_up = ["up"]
+nav_down = ["down"]
+
+[keybindings.picker]
+nav_up = ["Up", "ctrl+p"]
+nav_down = ["Down", "ctrl+n"]
+select = ["enter"]
+command_autocomplete = ["tab"]
+
+[keybindings.carry]
+nav_down = ["j", "down"]
+nav_up = ["k", "up"]
+nav_left = ["h", "left"]
+nav_right = ["l", "right"]
+focus_next = ["end", "tab"]
+focus_prev = ["home", "shift+tab", "backtab"]
+select = ["enter"]
+exit = ["esc"]
+carry_next_action = ["ctrl+n"]
+carry_previous_action = ["ctrl+p"]
+carry_rule = ["r"]
+carry_delete_rule = ["d"]
+carry_search = ["/"]
+
+[keybindings.form_search]
+cancel_form_search = ["ctrl+g"]
+
+[keybindings.company_completion]
+accept_company_completion = ["tab"]
+
+[keybindings.company_completion_end]
+accept_company_completion = ["right"]
+
+[keybindings.ins]
+
+# Command-line aliases (the words typed after `:`), not keybindings.
+[commands]
+save = ["w"]
+quit = ["q"]
+force_quit = ["q!"]
+save_and_quit = ["wq"]
+revert = ["r"]
+find_file_palette_toggle = ["ff"]
+print = ["print"]
+delete = ["delete"]
+archive_entry = ["archive"]
+
+[picker]
+# Default ordering for the current-table form picker. Uncomment one example.
+# default_order_by = "position desc"
+default_order_by = "row_display_columns asc"
+# default_order_by = "created_at desc"
+
+[key_menu]
+# Show Which-Key-style hints while a multi-key binding is in progress. This
+# does not disable the keybindings themselves or the application data menu.
+show_keybindings = true
+
+[ledger]
+# Automatically show the current accounting row's ledger in another pane.
+automatic_preview = true
+
+[i18n]
+language = "en"  # UI language. Options: "en" (English), "sk" (Slovak), "cs" (Czech)
+date_order = "day-month-year"  # Date display/input. Options: "year-month-day", "day-month-year"
+
+[editor]
+keybinding_mode = "helix"  # Options: "default", "vim", "helix", "emacs", "vscode"
+
+[colors]
+# theme = "gruvbox"
+# theme = "catppuccin_latte"
+theme = "catppuccin_frappe"

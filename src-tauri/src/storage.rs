@@ -18,7 +18,7 @@ pub fn ensure_state_dir() -> Result<PathBuf> {
 }
 
 pub fn config_file() -> Result<PathBuf> {
-    Ok(shared_config_dir()?.join("config.toml"))
+    Ok(state_dir()?.join("config.toml"))
 }
 
 pub fn shared_config_dir() -> Result<PathBuf> {

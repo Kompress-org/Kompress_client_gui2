@@ -25,15 +25,13 @@ export type SettingsResponse = {
 export type KeybindingsSettings = {
   preset: "default" | "vim" | "helix" | "emacs" | "vscode";
   show_key_hints: boolean;
-  bindings: Array<{
+  modes: Record<string, Array<{
     action: string;
     sequences: Array<Array<{ key: string; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean }>>;
-  }>;
-  prompt: Array<{
-    action: string;
-    sequences: Array<Array<{ key: string; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean }>>;
-  }>;
+  }>>;
+  issues: string[];
   conflicts: Array<{
+    mode: string;
     key: string;
     first_action: string;
     second_action: string;

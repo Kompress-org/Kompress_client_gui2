@@ -4,7 +4,7 @@ import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 import { SearchIcon } from "lucide-react"
 
-import { promptListKey } from "@/lib/keybindings"
+import { listKey } from "@/lib/keybindings"
 import { cn } from "@/lib/utils"
 import { translate as tr } from "@/i18n"
 import {
@@ -84,7 +84,7 @@ function CommandInput({
         onKeyDown={(event) => {
           onKeyDown?.(event)
           if (event.defaultPrevented || event.nativeEvent.isComposing) return
-          const key = promptListKey(event)
+          const key = listKey(event, "palette")
           if (!key) return
           event.preventDefault()
           event.currentTarget.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))

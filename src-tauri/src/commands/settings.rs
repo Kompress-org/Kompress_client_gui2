@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::path::Path;
 use toml_edit::{DocumentMut, Item};
 
-const DEFAULT_CONFIG: &str = include_str!("../../../../client/default_config.toml");
+const DEFAULT_CONFIG: &str = include_str!("../../../default_config.toml");
 const DEFAULT_THEME: &str = "modus_vivendi_deuteranopia";
 const DEFAULT_LANGUAGE: &str = "en";
 const DEFAULT_FONT_SIZE: i64 = 14;
@@ -192,6 +192,7 @@ fn default_document() -> Result<DocumentMut, String> {
     let mut doc: DocumentMut = DEFAULT_CONFIG
         .parse()
         .map_err(|error| format!("Failed to parse bundled default config.toml: {error}"))?;
+    doc.remove("keybindings");
     doc["colors"]["theme"] = toml_edit::value(DEFAULT_THEME);
     doc["editor"]["keybinding_mode"] = toml_edit::value("vscode");
     Ok(doc)
@@ -518,7 +519,12 @@ mod tests {
     #[test]
     fn bundled_defaults_use_accessible_gui_theme() {
         let doc = super::default_document().unwrap();
+        assert!(doc.get("keybindings").is_none());
         let settings = settings_from_document(&doc, "defaults").unwrap();
+        let mut saved_defaults: DocumentMut = doc.to_string().parse().unwrap();
+        apply_settings_patch(&mut saved_defaults, &json!({"editor.keybinding_mode": "emacs"})).unwrap();
+        assert_eq!(settings_from_document(&saved_defaults, "config").unwrap().keybindings,
+            super::gui_keymap::resolve(super::DEFAULT_CONFIG, "[editor]\nkeybinding_mode = 'emacs'").unwrap());
         assert_eq!(settings.colors.theme, "modus_vivendi_deuteranopia");
 
         let saved: DocumentMut = "[colors]\ntheme = \"acme\"\n".parse().unwrap();
