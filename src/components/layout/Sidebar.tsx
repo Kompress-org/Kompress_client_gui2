@@ -44,7 +44,6 @@ const primary: NavItem[] = [
 
 const tools: NavItem[] = [
   { to: "/documents", labelKey: "nav-documents", icon: Files },
-  { to: "/errors", labelKey: "nav-errors", icon: CircleAlert },
   { to: "/history", labelKey: "nav-history", icon: History },
   { to: "/print", labelKey: "nav-print", icon: Printer },
 ];
@@ -63,6 +62,7 @@ const admin: NavItem[] = [
   { to: "/create-table", labelKey: "nav-create-table", icon: TableProperties, needPerm: (p) => canManage(p, STRUCT_TABLE) },
   { to: "/logic", labelKey: "nav-table-logic", icon: Workflow, needPerm: (p) => canManage(p, STRUCT_SCRIPT) },
   { to: "/validation", labelKey: "nav-validations", icon: ListChecks, needPerm: (p) => canManage(p, STRUCT_VALIDATION) },
+  { to: "/errors", labelKey: "nav-errors", icon: CircleAlert },
   { to: "/server", labelKey: "nav-server", icon: ServerCog },
 ];
 
