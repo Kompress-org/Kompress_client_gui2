@@ -3,7 +3,7 @@ import { matchesConfiguredAction } from "@/lib/keybindings";
 export type RecordKeyboardIntent = "leave" | "save" | null;
 
 export type RecordReadCommand = "edit" | "new" | "find" | "previous" | "next" | "saveNext" | "discard" | "commands"
-  | "nextField" | "previousField" | "view" | "panel" | "leader";
+  | "nextField" | "previousField" | "view" | "panel" | "leader" | "dismissNew";
 
 export type RecordKeyboardEvent = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">;
 
@@ -48,6 +48,7 @@ export function recordReadCommand(event: RecordKeyboardEvent, afterLeader: boole
     case "PageDown": return "next";
     case "Home": return "saveNext";
     case "End": return "discard";
+    case "Escape": return "dismissNew";
     case "j": case "ArrowDown": return "nextField";
     case "k": case "ArrowUp": return "previousField";
     case " ": return "leader";

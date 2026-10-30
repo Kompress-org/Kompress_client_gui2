@@ -2731,6 +2731,7 @@ record-changes-unsaved = { $count ->
 record-edit-hint = Kliknite na pole alebo píšte
 record-read-only-hint = Režim čítania. Ak chcete pole zmeniť, stlačte i alebo kliknite na Upraviť.
 record-no-rows = Zatiaľ žiadne riadky
+record-new-row-hint = Nový riadok, zatiaľ neuložený
 record-nothing-to-edit = Zatiaľ nie je čo upravovať. Začnite nový riadok.
 record-nothing-changed = Zatiaľ sa nič nezmenilo
 record-finish-editing-first = Najprv dokončite úpravy

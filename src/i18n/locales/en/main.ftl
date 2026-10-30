@@ -2713,6 +2713,7 @@ record-changes-unsaved = { $count ->
 record-edit-hint = Click a field or type to change it
 record-read-only-hint = Read mode. Press i or click Edit to change this field.
 record-no-rows = No rows yet
+record-new-row-hint = New row, not saved yet
 record-nothing-to-edit = Nothing to edit yet. Start a new row.
 record-nothing-changed = Nothing has changed yet
 record-finish-editing-first = Finish editing first

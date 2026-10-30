@@ -883,8 +883,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
   function leaveEditMode() {
     finishFieldEdit();
     setEditing(false);
-    const current = formRef.current;
-    if (current && !current.id && !dirty) void loadRecord();
   }
 
   function moveFieldEditor(direction: -1 | 1) {
@@ -1732,7 +1730,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     const archivedBlock = viewingArchived ? tr("gui-archived-version-read-only") : undefined;
     const writeBlock = working ?? archivedBlock ?? (form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined));
     const nothingToSave = !dirty ? tr("record-nothing-changed") : undefined;
-    const nothingToEdit = !form.id && !dirty && !editing ? tr("record-nothing-to-edit") : undefined;
+    const nothingToEdit = !form.id && !dirty && !editing && form.totalCount === 0 ? tr("record-nothing-to-edit") : undefined;
     const editingBlock = unsavedBlock ?? (editing ? tr("record-finish-editing-first") : undefined);
     const noRow = !recordId ? tr("record-no-saved-row") : undefined;
     return [
@@ -1741,6 +1739,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: "Ctrl+S", inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, run: () => { setConflictReady(false); void handleSave(); } },
       { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : "Home", inBar: dirty, blocked: writeBlock ?? nothingToSave, run: () => void saveAndNext() },
       { id: "discard", label: tr("common-discard"), keys: editing ? undefined : "End", inBar: dirty && !editing, blocked: working ?? nothingToSave, run: () => void discardInline() },
+      ...(!form.id && !dirty && !editing && form.totalCount > 0 ? [{ id: "dismissNew", label: tr("common-discard"), keys: "Esc", inBar: true, blocked: working, run: () => void loadRecord() }] : []),
       { id: "new", label: tr("gui-new"), keys: "n", inBar: !editing && !dirty, primary: !!nothingToEdit, blocked: working ?? archivedBlock ?? (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined) ?? editingBlock, run: () => startNewRow(form) },
       find,
       { id: "view", label: tr("record-view-grid"), keys: "Space g", inBar: !editing && !dirty, blocked: working ?? unsavedBlock, run: () => void setRecordView("grid") },
@@ -1850,7 +1849,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     : dirty ? tr("record-changes-unsaved", { count: changedCount })
     : viewingArchived ? tr("gui-archived-version-read-only")
     : (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) ? (form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"))
-    : !form.id ? tr("record-no-rows")
+    : !form.id ? (form.totalCount === 0 ? tr("record-no-rows") : tr("record-new-row-hint"))
     : "";
   const barTone = barError ? "error" : statusHint || (conflictReady && !viewingArchived) ? "warning" : saveConfirmation ? "good" : "plain";
   const barBadge = barMode === "edit" ? tr("record-badge-edit") : barMode === "unsaved" ? tr("record-badge-unsaved") : viewingArchived ? tr("record-badge-archived") : tr("record-badge-read");

@@ -2477,6 +2477,7 @@ record-changes-unsaved = { $count ->
 record-edit-hint = Kattintson egy mezőre, vagy írjon
 record-read-only-hint = Olvasási mód. A mező módosításához nyomja meg az i billentyűt, vagy kattintson a Szerkesztés gombra.
 record-no-rows = Még nincsenek sorok
+record-new-row-hint = Új sor, még nincs mentve
 record-nothing-to-edit = Még nincs mit szerkeszteni. Kezdjen új sort.
 record-nothing-changed = Még nem változott semmi
 record-finish-editing-first = Előbb fejezze be a szerkesztést

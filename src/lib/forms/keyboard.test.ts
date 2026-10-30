@@ -81,3 +81,8 @@ test("Space starts the two-key commands", () => {
   assert.equal(recordReadCommand(key("i"), true), null);
   assert.equal(recordReadCommand(key("g"), false), null);
 });
+
+test("Escape outside edit mode asks to dismiss an untouched new row", () => {
+  assert.equal(recordReadCommand(key("Escape"), false), "dismissNew");
+  assert.equal(recordKeyboardIntent(key("Escape"), { editing: false, busy: false, dirty: false }), null);
+});
