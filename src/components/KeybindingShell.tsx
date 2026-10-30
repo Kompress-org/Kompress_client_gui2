@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { translate as tr } from "@/i18n";
 import { formatStep, installKeymapListener, keysFor, registerActions, showKeyHints, subscribePending, type PendingKeybindings } from "@/lib/keybindings";
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
@@ -17,14 +17,12 @@ export function keybindingLabel(action: string): string {
     previous_buffer: () => tr("keybindings-action-previous-buffer"),
     close_buffer: () => tr("keybindings-action-close-buffer"),
     toggle_sidebar: () => tr("keybindings-action-toggle-sidebar"),
-    command_palette: () => tr("keybindings-action-command-palette"),
     picker_toggle: () => tr("keybindings-action-picker-toggle"),
     enter_command_mode: () => tr("keybindings-action-enter-command-mode"),
     keybindings_picker: () => tr("keybindings-action-keybindings-picker"),
     accounting: () => tr("keybindings-action-accounting"),
     enter_edit_mode_before: () => tr("keybindings-action-enter-edit-mode-before"),
     new_entry: () => tr("keybindings-action-new-entry"),
-    record_find: () => tr("keybindings-action-record-find"),
     form_search: () => tr("keybindings-action-form-search"),
     previous_entry: () => tr("keybindings-action-previous-entry"),
     next_entry: () => tr("keybindings-action-next-entry"),
@@ -32,8 +30,8 @@ export function keybindingLabel(action: string): string {
     revert_and_previous_entry: () => tr("keybindings-action-revert-and-previous-entry"),
     revert: () => tr("keybindings-action-revert"),
     exit: () => tr("keybindings-action-exit"),
-    refresh: () => tr("keybindings-action-refresh"),
     toggle_grid_view: () => tr("keybindings-action-toggle-grid-view"),
+    refresh: () => tr("keybindings-action-refresh"),
     record_panel: () => tr("keybindings-action-record-panel"),
     move_down: () => tr("keybindings-action-move-down"),
     move_up: () => tr("keybindings-action-move-up"),
@@ -67,6 +65,7 @@ export function KeybindingShell() {
   const modules = useEnabledModules(profile);
   const { toggleSidebar } = useSidebar();
   const nav = useNavigate();
+  const { pathname } = useLocation();
 
   useEffect(() => installKeymapListener(window), []);
   useEffect(() => subscribePending(setPending), []);
@@ -76,9 +75,12 @@ export function KeybindingShell() {
       if (!ws.recordBuffers.length) return;
       const current = ws.recordBuffers.findIndex((buffer) => buffer.key === ws.activeRecordBufferKey);
       ws.activateRecordBuffer(ws.recordBuffers[(current + direction + ws.recordBuffers.length) % ws.recordBuffers.length].key);
-      nav("/record");
     };
     const close = async () => {
+      if (pathname !== "/record") {
+        if (await confirmDiscardUnsavedChanges(document.querySelector("[data-dirty='true']") !== null)) nav(-1);
+        return;
+      }
       const ws = useWorkspace.getState();
       const buffer = ws.recordBuffers.find((buffer) => buffer.key === ws.activeRecordBufferKey);
       if (!buffer || !recordTabCanClose(buffer) || !await confirmUnsavedChanges(buffer.dirty)) return;
@@ -86,14 +88,18 @@ export function KeybindingShell() {
       ws.closeRecordBuffer(buffer.key);
     };
     const handlers: Record<string, () => void> = {
-      next_buffer: () => cycle(1), previous_buffer: () => cycle(-1), close_buffer: () => { void close(); },
+      close_buffer: () => { void close(); },
       toggle_sidebar: toggleSidebar, keybindings_picker: () => setOpen(true),
     };
+    if (pathname === "/record") {
+      handlers.next_buffer = () => cycle(1);
+      handlers.previous_buffer = () => cycle(-1);
+    }
     if (modules.includes("accounting") && canOpenAccounting(permissions)) handlers.accounting = () => {
       void confirmDiscardUnsavedChanges().then((confirmed) => { if (confirmed) nav("/accounting"); });
     };
     return registerActions(handlers);
-  }, [modules, permissions, toggleSidebar, nav]);
+  }, [modules, permissions, toggleSidebar, nav, pathname]);
 
   return <>
     <Dialog open={open} onOpenChange={setOpen}>

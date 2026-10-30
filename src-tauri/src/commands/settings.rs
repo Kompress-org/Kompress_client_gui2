@@ -193,6 +193,7 @@ fn default_document() -> Result<DocumentMut, String> {
         .parse()
         .map_err(|error| format!("Failed to parse bundled default config.toml: {error}"))?;
     doc["colors"]["theme"] = toml_edit::value(DEFAULT_THEME);
+    doc["editor"]["keybinding_mode"] = toml_edit::value("vscode");
     Ok(doc)
 }
 

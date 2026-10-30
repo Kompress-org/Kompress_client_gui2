@@ -21,7 +21,7 @@ import { uiText } from "@/lib/uiText";
 import { tableProfile, profileMetadataError } from "@/lib/forms/tableTarget";
 
 const PAGE_SIZE = 50;
-type SearchMode = "tables" | "data";
+export type SearchMode = "tables" | "data";
 type SearchAction = "search" | "retry" | "next" | "previous" | "more";
 export type SearchOpenKind = "table" | "record";
 type TableResult = { name: string; profile: string; error: string };
@@ -45,13 +45,14 @@ type RecordSearchProps = {
   profile: string;
   catalogProfile: string;
   initialTable: string;
+  requestedMode: SearchMode | null;
   open: boolean;
   onRecordOpened: (kind: SearchOpenKind) => void;
   narrowTable: string;
   onNarrow: (query: string) => void;
 };
 
-export function RecordSearch({ profile, catalogProfile, initialTable, open, onRecordOpened, narrowTable, onNarrow }: RecordSearchProps) {
+export function RecordSearch({ profile, catalogProfile, initialTable, requestedMode, open, onRecordOpened, narrowTable, onNarrow }: RecordSearchProps) {
   const ws = useWorkspace();
   const [mode, setMode] = useState<SearchMode>(initialTable ? "data" : "tables");
   const [tableQuery, setTableQuery] = useState("");
@@ -209,6 +210,11 @@ export function RecordSearch({ profile, catalogProfile, initialTable, open, onRe
     tableSequence.current += 1;
     setMode(next);
   }
+
+  useEffect(() => {
+    if (open && requestedMode) changeMode(requestedMode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, requestedMode]);
 
   function openTable(table: TableResult) {
     if (!openRef.current || tableLoading) return;

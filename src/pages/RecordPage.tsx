@@ -68,7 +68,7 @@ import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
 import { acceptLinkVersionData, applyLinkedSourceValues, hydrateSavedLinks, newerLinkedValues, recordResolvedLinks } from "@/lib/forms/linkVersions";
 import { RecordCommandBar, type RecordBarConfirm, type RecordCommand } from "@/components/records/RecordCommandBar";
 import { RecordTabs } from "@/components/records/RecordTabs";
-import { RecordSearch, type SearchOpenKind } from "@/components/records/RecordSearch";
+import { RecordSearch, type SearchMode, type SearchOpenKind } from "@/components/records/RecordSearch";
 import { AccountPathInput } from "@/components/records/AccountPathInput";
 import { revaluationChoices } from "@/lib/forms/revaluation";
 import { RecordLinkInput } from "@/components/records/RecordLinkInput";
@@ -174,9 +174,10 @@ type RecordEditorProps = {
   openedRecord: { key: string; sequence: number } | null;
   narrowRequest: { key: string; query: string; sequence: number } | null;
   onFind: () => void;
+  onFindTables: () => void;
 };
 
-function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }: RecordEditorProps) {
+function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, onFindTables }: RecordEditorProps) {
   useKeybindingSettings();
   const dateOrder = useSyncExternalStore(subscribeDateOrder, getDateOrder);
   const ws = useWorkspace();
@@ -258,6 +259,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
   const [advanceAfterSave, setAdvanceAfterSave] = useState(false);
+  const [retreatAfterRevert, setRetreatAfterRevert] = useState(false);
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [linkPickerField, setLinkPickerField] = useState("");
   const [linkPickerTarget, setLinkPickerTarget] = useState("");
@@ -366,6 +368,14 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     setPricingLinks({ key: "", values: {} });
     removeDraftSnapshot(localStorage, draftIdentity(target));
     setRecoverableDrafts((previous) => previous.filter((draft) => draft.recordId !== (target.id || newDraftRecordId)));
+  }
+
+  function refreshRecoverableDrafts(target: FormStateShape) {
+    if (!auth.userId) return;
+    const keys = snapshotFieldKeys(target);
+    const existing = target.id ? readDraftSnapshot(localStorage, draftIdentity(target), keys) : null;
+    const newDrafts = listNewRecordDraftSnapshots(localStorage, { serverId: auth.serverId, user: auth.userId, profile, table }, keys);
+    setRecoverableDrafts([...(existing ? [existing] : []), ...newDrafts]);
   }
 
   function setCommittedRowLedger(response: any, id: string, rowRevision: number) {
@@ -961,6 +971,13 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
   }, [advanceAfterSave, busy, form]);
 
   useEffect(() => {
+    if (!retreatAfterRevert || busy || !form) return;
+    setRetreatAfterRevert(false);
+    if (!form.hasUnsavedChanges) void handlePrevNext(-1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retreatAfterRevert, busy, form]);
+
+  useEffect(() => {
     if (!isActive || (!confirmDelete && !confirmArchive)) return;
     const dismissConfirmation = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -983,15 +1000,15 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       handlers.refresh = run("refresh");
       if (dirty && !busy) handlers.save = run("save");
       if (viewMode === "grid") {
-        handlers.record_find = run("find");
-        handlers.form_search = run("find");
+        handlers.picker_toggle_current = run("find");
+        handlers.picker_toggle = run("findTables");
         handlers.toggle_grid_view = run("view");
         delete handlers.refresh;
         delete handlers.save;
       } else if (editing) {
         handlers.exit = run("done");
       } else {
-        for (const [action, command] of Object.entries({ enter_edit_mode_before: "edit", new_entry: "new", record_find: "find", form_search: "find", previous_entry: "previous", next_entry: "next", save_and_next_entry: "saveNext", revert_and_previous_entry: "discard", revert: "discard", exit: "dismissNew", toggle_grid_view: "view", record_panel: "panel" })) handlers[action] = run(command);
+        for (const [action, command] of Object.entries({ enter_edit_mode_before: "edit", new_entry: "new", picker_toggle_current: "find", picker_toggle: "findTables", go_to_definition: "definition", previous_entry: "previous", next_entry: "next", save_and_next_entry: "saveNext", revert_and_previous_entry: "discardPrevious", revert: "discard", exit: "dismissNew", toggle_grid_view: "view", record_panel: "panel" })) handlers[action] = run(command);
         if (viewMode === "form" && fieldViews.length > 0) {
           const move = (direction: number) => () => {
             setStatusHint("");
@@ -1169,14 +1186,17 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     setRecoverableDrafts((previous) => previous.filter((item) => item.recordId !== draft.recordId));
   }
 
-  async function discardInline() {
+  async function discardInline(thenPrevious = false) {
     const current = formRef.current;
     if (!current) return;
     if (!await confirmDiscardUnsavedChanges(dirty)) return;
     clearDraft(current);
     ws.updateRecordBuffer(buffer.key, { saveError: "" });
     setEditing(false);
-    if (current.hasUnsavedChanges || !current.id) void loadRecord(current.id || undefined);
+    if (thenPrevious) setRetreatAfterRevert(true);
+    if (!current.id) startNewRow(current, false);
+    else if (recordFilter) void loadFilteredRecord(recordFilter.query, current.currentPosition - 1);
+    else void loadRecord(current.id, true);
   }
 
   function applyConflictChoices() {
@@ -1434,6 +1454,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
         id: target, rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
         currentPosition: bounds.current, totalCount: bounds.total,
         activeFilter: { freeQuery: query, lockedValues: {} },
+        createOperation: undefined,
       };
       next.resolvedLinks = recordResolvedLinks(response);
       syncBaseline(next);
@@ -1445,6 +1466,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       setViewingArchived(false);
       setCommittedRowLedger(response, next.id, next.rowRevision);
       ws.rememberRecord(profile, table, target);
+      refreshRecoverableDrafts(next);
       setActive(0);
       setEditing(false);
     } catch (e: any) { if (loadGeneration === loadGenerationRef.current) setError(translateError(e)); }
@@ -1456,13 +1478,27 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     if (await handleSave() && existingRow) setAdvanceAfterSave(true);
   }
 
-  async function handlePrevNext(dir: -1 | 1, newRowAtEnd = false) {
+  // Like the TUI, leaving a row keeps its edits as a draft to come back to.
+  function moveKeepingDraft(dir: -1 | 1) {
+    if (form?.hasUnsavedChanges) {
+      if (!persistDraft(form)) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
+      pricing.reset();
+      setPricingLinks({ key: "", values: {} });
+    }
+    void handlePrevNext(dir);
+  }
+
+  async function handlePrevNext(dir: -1 | 1, editNewRow = false) {
     setSaveConfirmation(null);
     if (!form || !profile || !table) return;
     if (viewingArchived) { setError(tr("msg-archived-versions-are-read-only-and-cannot-use-record-n")); return; }
-    if (form.hasUnsavedChanges) { setError(tr("msg-unsaved-changes-save-or-discard-first")); return; }
     if (recordFilter) {
       const offset = form.id ? form.currentPosition - 1 + dir : dir < 0 ? form.totalCount - 1 : 0;
+      if (form.id && dir > 0 && offset >= form.totalCount) {
+        if (recordAccess.canInsert) startNewRow(form, editNewRow);
+        else setStatusHint(tr("record-last-row"));
+        return;
+      }
       if (offset < 0 || offset >= form.totalCount) return;
       await loadFilteredRecord(recordFilter.query, offset);
       return;
@@ -1506,6 +1542,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
             rowRevision: Number(data.row_revision ?? data.rowRevision ?? row?.row_revision ?? 0),
             totalCount: lastBounds.total,
             currentPosition: lastBounds.current,
+            createOperation: undefined,
           };
           next.resolvedLinks = recordResolvedLinks(last);
           syncBaseline(next);
@@ -1515,6 +1552,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
           setViewingArchived(false);
           setCommittedRowLedger(last, next.id, next.rowRevision);
           ws.rememberRecord(profile, table, next.id);
+          refreshRecoverableDrafts(next);
           setActive(0);
           setEditing(false);
         } catch (e: any) {
@@ -1531,7 +1569,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       const r: any = await api.getAdjacentRecord(profile, table, form.id, dir, navigationMode, form.currentPosition);
       const data: Record<string, string> = r.row?.data ?? r.data ?? {};
       if (!data || Object.keys(data).length === 0) {
-        if (dir > 0 && !newRowAtEnd) {
+        if (dir > 0 && !recordAccess.canInsert) {
           setStatusHint(tr("record-last-row"));
         } else if (dir > 0) {
           const bounds = navigationBounds(r, { current: form.currentPosition, total: form.totalCount });
@@ -1554,7 +1592,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
           clearCommittedRowLedger();
           setForm(next);
           setViewingArchived(false);
-          setEditing(true);
+          refreshRecoverableDrafts(next);
+          setEditing(editNewRow);
           setActive(0);
         }
         return;
@@ -1582,6 +1621,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
         rowRevision: Number(data.row_revision ?? data.rowRevision ?? 0),
         totalCount: bounds.total,
         currentPosition: bounds.current,
+        createOperation: undefined,
       };
       next.resolvedLinks = recordResolvedLinks(r);
       syncBaseline(next);
@@ -1591,6 +1631,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       setViewingArchived(false);
       setCommittedRowLedger(r, next.id, next.rowRevision);
       ws.rememberRecord(profile, table, next.id);
+      refreshRecoverableDrafts(next);
       setActive(0);
       setEditing(false);
     } catch (e: any) {
@@ -1677,7 +1718,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     openExactRecordNow(target);
   }
 
-  function startNewRow(current: FormStateShape) {
+  function startNewRow(current: FormStateShape, edit = true) {
     setSaveConfirmation(null);
     if (!recordAccess.canInsert) { setError(tr("record-permission-insert-required")); return; }
     pricing.reset();
@@ -1704,8 +1745,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     ) ?? 0;
     forgetVisitedFields();
     setActive(firstEditable);
-    pendingFieldEditorRef.current = firstEditable;
-    setEditing(true);
+    if (edit) pendingFieldEditorRef.current = firstEditable;
+    setEditing(edit);
   }
 
   function handleGoToDefinition(view: FieldView) {
@@ -1758,23 +1799,24 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     onReturn={leaveRecord}
   />;
 
-  const navigationDisabled = viewingArchived || busy || !!form?.hasUnsavedChanges;
+  const navigationDisabled = viewingArchived || busy;
   const positionUnavailable = navigationMode === "position" && !exactPositionKnown;
   const previousRecordDisabled = !form || navigationDisabled || (recordFilter
     ? form.totalCount === 0 || (form.id ? form.currentPosition <= 1 : false)
     : positionUnavailable || (!form.id && form.currentPosition <= 1));
   const nextRecordDisabled = !form || navigationDisabled || (recordFilter
-    ? form.totalCount === 0 || (form.id ? form.currentPosition >= form.totalCount : false)
+    ? form.totalCount === 0
     : positionUnavailable || !form.id);
 
   function buildCommands(): RecordCommand[] {
     const hasUnsaved = viewMode === "grid" ? gridDirty : dirty;
     const unsavedBlock = hasUnsaved ? tr("msg-unsaved-changes-save-or-discard-first") : undefined;
-    const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: keysFor("record_find"), inBar: !editing && !hasUnsaved, blocked: unsavedBlock, run: onFind };
+    const findTables: RecordCommand = { id: "findTables", label: tr("record-search-tables"), keys: keysFor("picker_toggle"), blocked: unsavedBlock, run: onFindTables };
+    const find: RecordCommand = { id: "find", label: tr("record-command-find"), keys: keysFor("picker_toggle_current"), inBar: !editing && !hasUnsaved, blocked: unsavedBlock, run: onFind };
     if (viewMode === "grid") {
-      return [find, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true, run: () => void setRecordView("form") }];
+      return [find, findTables, { id: "view", label: tr("record-view-form"), keys: keysFor("toggle_grid_view"), inBar: true, run: () => void setRecordView("form") }];
     }
-    if (!form) return [find];
+    if (!form) return [find, findTables];
     const working = busy ? tr("gui-working") : undefined;
     const archivedBlock = viewingArchived ? tr("gui-archived-version-read-only") : undefined;
     const writeBlock = working ?? archivedBlock ?? (form.id ? (!recordAccess.canUpdate ? tr("record-permission-update-required") : undefined) : (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined));
@@ -1788,13 +1830,16 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       { id: "done", label: tr("record-command-done"), keys: keysFor("exit"), inBar: editing, run: leaveEditMode },
       { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: keysFor("save"), inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, run: () => { setConflictReady(false); void handleSave(); } },
       { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : keysFor("save_and_next_entry"), inBar: dirty, blocked: writeBlock ?? nothingToSave, run: () => void saveAndNext() },
-      { id: "discard", label: tr("common-discard"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), inBar: dirty && !editing, blocked: working ?? nothingToSave, run: () => void discardInline() },
+      { id: "discard", label: tr("common-discard"), keys: editing ? undefined : keysFor("revert"), inBar: dirty && !editing, blocked: working ?? archivedBlock, run: () => void discardInline() },
+      { id: "discardPrevious", label: tr("keybindings-action-revert-and-previous-entry"), keys: editing ? undefined : keysFor("revert_and_previous_entry"), blocked: working ?? archivedBlock, run: () => void discardInline(true) },
       ...(!form.id && !dirty && !editing && form.totalCount > 0 ? [{ id: "dismissNew", label: tr("common-discard"), keys: keysFor("exit"), inBar: true, blocked: working, run: () => void loadRecord() }] : []),
       { id: "new", label: tr("gui-new"), keys: keysFor("new_entry"), inBar: !editing && !dirty, primary: !!nothingToEdit, blocked: working ?? archivedBlock ?? (!recordAccess.canInsert ? tr("record-permission-insert-required") : undefined) ?? editingBlock, run: () => startNewRow(form) },
       find,
+      findTables,
+      { id: "definition", label: tr("keybindings-action-go-to-definition"), keys: keysFor("go_to_definition"), run: () => { const view = fieldViews[active]; if (view) handleGoToDefinition(view); } },
       { id: "view", label: tr("record-view-grid"), keys: keysFor("toggle_grid_view"), inBar: !editing && !dirty, blocked: working ?? unsavedBlock, run: () => void setRecordView("grid") },
-      { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (unsavedBlock ?? working ?? archivedBlock ?? tr("record-no-previous-row")) : undefined, run: () => void handlePrevNext(-1) },
-      { id: "next", label: tr("record-command-next"), keys: keysFor("next_entry"), blocked: nextRecordDisabled ? (unsavedBlock ?? working ?? archivedBlock ?? tr("record-last-row")) : undefined, run: () => void handlePrevNext(1) },
+      { id: "previous", label: tr("record-command-previous"), keys: keysFor("previous_entry"), blocked: previousRecordDisabled ? (working ?? archivedBlock ?? tr("record-no-previous-row")) : undefined, run: () => moveKeepingDraft(-1) },
+      { id: "next", label: tr("record-command-next"), keys: keysFor("next_entry"), blocked: nextRecordDisabled ? (working ?? archivedBlock ?? tr("record-last-row")) : undefined, run: () => moveKeepingDraft(1) },
       ...(tableHasLedger || accountingTable || pricing.bindings.length > 0 ? [{ id: "panel", label: panelOpen ? tr("record-panel-hide") : tr("record-panel-show"), keys: keysFor("record_panel"), run: () => setPanelOpen((open) => !open) }] : []),
       ...(viewingArchived ? [] : [
         { id: "archive", label: tr("gui-archive"), blocked: working ?? noRow ?? (!recordAccess.canArchive ? tr("record-permission-archive-required") : undefined) ?? archiveBlockedReason ?? editingBlock, run: () => setConfirmArchive(true) },
@@ -2521,14 +2566,17 @@ export default function RecordPage() {
   const [openedRecord, setOpenedRecord] = useState<{ key: string; sequence: number } | null>(null);
   const [narrowRequest, setNarrowRequest] = useState<NarrowRequest | null>(null);
   const searchOpen = searchParams.get("search") === "1";
+  const searchModeParam = searchParams.get("search_mode");
+  const requestedSearchMode: SearchMode | null = searchModeParam === "tables" || searchModeParam === "data" ? searchModeParam : null;
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
   const catalogProfile = ws.selectedProfile || profile;
   const activeBuffer = ws.recordBuffers.find((buffer) => buffer.key === ws.activeRecordBufferKey);
 
-  function setSearchOpen(open: boolean) {
+  function setSearchOpen(open: boolean, mode?: SearchMode) {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       if (open) next.set("search", "1"); else next.delete("search");
+      if (open && mode) next.set("search_mode", mode); else next.delete("search_mode");
       return next;
     }, { replace: true });
   }
@@ -2542,10 +2590,18 @@ export default function RecordPage() {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       next.delete("search");
+      next.delete("search_mode");
       if (switchToForm) next.set("view", "form");
       return next;
     }, { replace: true });
   }
+
+  const noBuffers = ws.recordBuffers.length === 0;
+  useEffect(() => {
+    if (!noBuffers) return;
+    return registerActions({ picker_toggle: () => setSearchOpen(!searchOpen, "tables") });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noBuffers, searchOpen]);
 
   function handleNarrow(query: string) {
     if (!activeBuffer) return;
@@ -2571,11 +2627,11 @@ export default function RecordPage() {
           setSearchOpen(false);
         }
       }}>
-        <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={ws.selectedTable} open={searchOpen} onRecordOpened={handleRecordOpened}
+        <RecordSearch key={JSON.stringify([catalogProfile, profile])} profile={profile} catalogProfile={catalogProfile} initialTable={ws.selectedTable} requestedMode={requestedSearchMode} open={searchOpen} onRecordOpened={handleRecordOpened}
           narrowTable={activeBuffer?.profile === profile ? activeBuffer.table : ""} onNarrow={handleNarrow} />
       </div>
       <RecordTabs renderEditor={(buffer, isActive) => (
-        <RecordEditor buffer={buffer} isActive={isActive} openedRecord={openedRecord} narrowRequest={narrowRequest} onFind={() => setSearchOpen(!searchOpen)} />
+        <RecordEditor buffer={buffer} isActive={isActive} openedRecord={openedRecord} narrowRequest={narrowRequest} onFind={() => setSearchOpen(!searchOpen, "data")} onFindTables={() => setSearchOpen(!searchOpen, "tables")} />
       )} />
     </div>
   );

@@ -111,7 +111,7 @@ export function CommandPalette({ shortcutDisabled = false }: CommandPaletteProps
   useEffect(() => {
     if (shortcutDisabled) return;
     const openPalette = () => setOpen(true);
-    return registerActions({ command_palette: openPalette, picker_toggle: openPalette, ...(location.pathname !== "/record" || !activeBuffer ? { enter_command_mode: openPalette } : {}) });
+    return registerActions(location.pathname !== "/record" || !activeBuffer ? { enter_command_mode: openPalette } : {});
   }, [shortcutDisabled, location.pathname, activeBuffer]);
 
   const core: Entry[] = [

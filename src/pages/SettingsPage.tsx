@@ -572,7 +572,7 @@ export default function SettingsPage() {
             <CardContent className="max-w-md space-y-4">
               <div className="space-y-2">
                 <Label>{tr("keybindings-preset")}</Label>
-                <Select value={keybindings?.preset ?? "default"} disabled={!loaded || presetSaving} onValueChange={(value) => {
+                <Select value={keybindings?.preset ?? "vscode"} disabled={!loaded || presetSaving} onValueChange={(value) => {
                   setPresetSaving(true);
                   void api.saveSettings({ "editor.keybinding_mode": value as KeybindingsSettings["preset"] })
                     .catch((error: unknown) => showErrorDialog(translateError(error), tr("msg-settings-were-not-saved")))
