@@ -62,6 +62,18 @@ refresh = ["f5"]
 record_panel = ["space+l"]
 edit_field = ["enter"]
 
+# INS MODE: moving between fields while editing a record.
+[keybindings.ins]
+next_field = ["tab", "enter"]
+prev_field = ["shift+tab"]
+
+# GUI-only: moving between the carry editor's field lists.
+[keybindings.carry_fields]
+move_up = ["up"]
+move_down = ["down"]
+move_first_line = ["home"]
+move_last_line = ["end"]
+
 # GUI-only: the yes/no confirm bar. Nothing else is active while it shows.
 [keybindings.confirm]
 confirm_yes = ["y"]
