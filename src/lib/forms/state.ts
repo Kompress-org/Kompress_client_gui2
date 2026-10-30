@@ -20,6 +20,7 @@ import { carryMappingValue, carryRulesFingerprint, type CarryMappings, type Carr
 import { carrySourceFromSavedRow } from "./carrySource.ts";
 import { linkDisplayValue, linkProjectionUpdates } from "./linkSuggestions.ts";
 import type { ResolvedLink } from "./linkVersions.ts";
+import type { SaveOperation } from "./saveOperation.ts";
 
 export type FieldDefinition = {
   originalDisplayName: string;
@@ -78,6 +79,7 @@ export type FormStateShape = {
   referenceDisplayFields: Set<number>; // indices that are read-only projections of a link
   childReferenceFields: Set<number>;
   userTimezone?: string;
+  createOperation?: SaveOperation;
 };
 
 export function createEmptyFormState(
@@ -220,6 +222,7 @@ export function resetToEmpty(state: FormStateShape): void {
 }
 
 export function beginNewRow(state: FormStateShape): void {
+  state.createOperation = undefined;
   rememberRowLeft(state);
   resetToEmpty(state);
   applyFilterLockedValues(state);

@@ -150,7 +150,8 @@ export default function ImportPage() {
   useEffect(() => {
     if (!progress || progress.status !== "running") return;
     let cancelled = false;
-    const timer = window.setInterval(() => { void api.getImportProgress(progress.id).then((next) => {
+    let pending = false;
+    const timer = window.setInterval(() => { if (pending) return; pending = true; void api.getImportProgress(progress.id).then((next) => {
       if (cancelled) return;
       setProgress(next);
       if (next.status === "succeeded") {
@@ -161,7 +162,7 @@ export default function ImportPage() {
       if (cancelled) return;
       const message = translateError(cause);
       setProgress((current) => current ? { ...current, status: "failed", error: message } : null);
-    }); }, 1000);
+    }).finally(() => { pending = false; }); }, 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [progress?.id, progress?.status]);
 

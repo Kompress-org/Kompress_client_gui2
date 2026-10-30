@@ -1,9 +1,11 @@
 import { translate as uiMessage } from "@/i18n";
 import ConnectionsPage from "@/features/connection_management/ConnectionsPage";
 import { invoke as connectionInvoke } from "@tauri-apps/api/core";
-import { currentGeneration, isCurrentGeneration, isSwitching, isSwitchCommitted } from "@/features/connection_management/context";
+import { advanceGeneration, commitSwitch, currentGeneration, isCurrentGeneration, isSwitching, isSwitchCommitted } from "@/features/connection_management/context";
 import { connectionsApi } from "@/features/connection_management/api";
 import { openSavedConnection } from "@/features/connection_management/workflow";
+import { isConnectionRecovering, subscribeConnectionRecovery } from "@/features/connection_management/recovery";
+import { ConnectionLockOverlay } from "@/features/connection_management/ConnectionLockOverlay";
 import { PageLayout, PageViewport } from "@/components/layout/PageLayout";
 import { configureDateOrder, getDateOrder, subscribeDateOrder } from "@/lib/temporal";
 import { useSyncExternalStore } from "react";
@@ -22,7 +24,7 @@ import { AdminBreadcrumbs } from "@/components/layout/AdminBreadcrumbs";
 import { ProfileSelector } from "@/components/layout/ProfileSelector";
 import { TableSelector } from "@/components/layout/TableSelector";
 import { CommandPalette } from "@/components/CommandPalette";
-import { api, authRecoveryEvent, type AuthRecoveryDetail, type AuthSession, type ConnectionHealth } from "@/api/tauri";
+import { api, authRecoveryEvent, connectionOutage, type AuthRecoveryDetail, type AuthSession, type ConnectionHealth } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
 import { loadTheme } from "@/lib/theme";
 import { applyTypography, typographyFromSettings } from "@/lib/typography";
@@ -54,6 +56,7 @@ import { MessageDialog } from "@/components/layout/MessageDialog";
 import { ImportCompletionDialog } from "@/components/layout/ImportCompletionDialog";
 import { ConfirmDialogProvider } from "@/components/layout/ConfirmDialogProvider";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
+import { FeedbackAlert } from "@/components/layout/FeedbackAlert";
 
 const pageLoaders = {
   TablesPage: () => import("@/pages/TablesPage"),
@@ -203,6 +206,8 @@ function SidebarSearch() {
 
 export default function App() {
   useSyncExternalStore(subscribeDateOrder, getDateOrder);
+  const reconnecting = useSyncExternalStore(subscribeConnectionRecovery, isConnectionRecovering);
+  const connectionLock = useSyncExternalStore(connectionOutage.subscribe, connectionOutage.lock);
   const customEshopAvailable = useCustomEshopAvailability();
   useEshopSyncNotices();
   const auth = useAuth();
@@ -266,21 +271,58 @@ export default function App() {
   }, [ready, auth.authenticated, auth.role]);
 
   const applySession = async (session: AuthSession) => {
+    const generation = currentGeneration();
     auth.setRequiresSecuritySetup(session.requires_security_setup);
     const workspace = useWorkspace.getState();
+    const current = useAuth.getState();
+    const resuming = current.authenticated && current.serverId === session.server_id && current.userId === session.user_id;
     workspace.resumeRecordBuffers(session.server_id, session.user_id);
-    workspace.setProfiles([]);
-    workspace.setTables([]);
+    if (!resuming) {
+      workspace.setProfiles([]);
+      workspace.setTables([]);
+    }
     auth.setUser(session.username, session.role, session.timezone, session.phone_country, session.server_id, session.user_id);
     // Hydrate effective permissions (Casbin resolved, inheritance included) so
     // nav + route gates match web's authorization_snapshot, not just role name.
     const snapshot: any = await api.getAuthorization();
+    if (!isCurrentGeneration(generation)) return;
     const permissions: { object: string; action: string }[] = Array.isArray(snapshot?.permissions) ? snapshot.permissions : [];
     auth.setPermissions(permissions);
     // Warm workspace profile so "#" reload doesn't flicker to no-profile
-    const profiles = session.requires_security_setup ? [] : await api.listProfiles().catch(() => [] as string[]);
+    const profiles = session.requires_security_setup ? [] : await api.listProfiles().catch(() => resuming ? workspace.profiles : [] as string[]);
+    if (!isCurrentGeneration(generation)) return;
     workspace.setProfiles(profiles);
     auth.setAuthenticated(true);
+  };
+
+  const leaveToLogin = () => {
+    const workspace = useWorkspace.getState();
+    advanceGeneration();
+    useAuth.getState().clear();
+    workspace.setProfiles([]);
+    workspace.setTables([]);
+    setApplicationError(null);
+    nav("/login", { replace: true, state: { returnTo: `${loc.pathname}${loc.search}` } });
+  };
+
+  const resumeAfterSignIn = async (session: AuthSession) => {
+    const current = useAuth.getState();
+    if (current.serverId !== session.server_id || current.userId !== session.user_id) {
+      persistRecordBuffers();
+      commitSwitch();
+      window.location.hash = "#/home";
+      window.location.reload();
+      return;
+    }
+    connectionOutage.restore();
+    await applySession(session);
+  };
+
+  const signOutFromLock = async () => {
+    persistRecordBuffers();
+    await api.logout().catch(() => {});
+    leaveToLogin();
+    connectionOutage.restore();
   };
 
   useEffect(() => {
@@ -326,30 +368,29 @@ export default function App() {
   useEffect(() => {
     const recoverAuthentication = (event: Event) => {
       if (authRecoveryInFlight.current || !useAuth.getState().authenticated) return;
-      authRecoveryInFlight.current = true;
-      persistRecordBuffers();
       const detail = (event as CustomEvent<AuthRecoveryDetail>).detail;
+      // A session lost during an outage signs in over the open pages, so nothing is closed.
+      if (!detail.session && detail.reason !== "endpoint-changed" && connectionOutage.active()) {
+        persistRecordBuffers();
+        connectionOutage.requireSignIn();
+        return;
+      }
+      authRecoveryInFlight.current = true;
+      const generation = currentGeneration();
+      persistRecordBuffers();
       const recovery = detail.reason === "endpoint-changed" ? api.restoreSession() : Promise.resolve(detail.session ?? null);
       void recovery
         .then(async (session) => {
+          if (!isCurrentGeneration(generation) || isSwitching()) return;
           if (session) {
             await applySession(session);
             return;
           }
-          const workspace = useWorkspace.getState();
-          useAuth.getState().clear();
-          workspace.setProfiles([]);
-          workspace.setTables([]);
-          setApplicationError(null);
-          nav("/login", { replace: true, state: { returnTo: `${loc.pathname}${loc.search}` } });
+          leaveToLogin();
         })
         .catch(() => {
-          const workspace = useWorkspace.getState();
-          useAuth.getState().clear();
-          workspace.setProfiles([]);
-          workspace.setTables([]);
-          setApplicationError(null);
-          nav("/login", { replace: true, state: { returnTo: `${loc.pathname}${loc.search}` } });
+          if (!isCurrentGeneration(generation) || isSwitching()) return;
+          leaveToLogin();
         })
         .finally(() => { authRecoveryInFlight.current = false; });
     };
@@ -390,7 +431,7 @@ export default function App() {
       void connectionInvoke("connection_activity").catch(() => {});
     };
     const health = window.setInterval(() => {
-      if (!useAuth.getState().authenticated || isSwitching()) return;
+      if (!useAuth.getState().authenticated || isSwitching() || connectionOutage.signInRequired()) return;
       const generation = currentGeneration();
       void connectionInvoke<ConnectionHealth>("connection_failure").then(health => {
         if (!isCurrentGeneration(generation) || isSwitching() || !useAuth.getState().authenticated) return;
@@ -446,6 +487,7 @@ export default function App() {
         footer={<Button type="button" onClick={() => setApplicationError(null)}>{t("common-dismiss")}</Button>}
       />
       <ImportCompletionDialog />
+      <ConnectionLockOverlay lock={connectionLock} signInActive={connectionOutage.signInRequired} onSession={resumeAfterSignIn} onSignOut={signOutFromLock} />
       <SidebarProvider
         open={!ui.sidebarCollapsed}
         onOpenChange={(open) => {
@@ -482,6 +524,11 @@ export default function App() {
               </Button>
             </CollapsibleTrigger>
           </Collapsible>
+          {reconnecting && (
+            <div role="status" className="mx-4 my-2 shrink-0 sm:mx-6">
+              <FeedbackAlert tone="warning">{t("connection-reconnecting")}</FeedbackAlert>
+            </div>
+          )}
           <PageViewport flush={onRecordPage}>
               {topBarHidden && (
                 <div className={`flex min-w-0 shrink-0 items-center gap-2 pr-10 ${onRecordPage ? "py-3 pl-4" : "mb-4"}`}>

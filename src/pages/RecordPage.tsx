@@ -73,8 +73,9 @@ import { RecordLinkInput } from "@/components/records/RecordLinkInput";
 import { SalesRecordTools } from "@/features/sales/SalesRecordTools";
 import { AccountingRecordTools } from "@/components/records/AccountingRecordTools";
 import { LedgerLineTable, LedgerTotals, type LedgerLine } from "@/components/accounting/LedgerLines";
+import { RefreshIcon } from "@/components/layout/RefreshButton";
+import { saveOperation } from "@/lib/forms/saveOperation";
 import { PostingTemplateDialog } from "@/components/accounting/PostingTemplateDialog";
-import { PostingTemplateEditor } from "@/components/accounting/PostingTemplateEditor";
 import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
 import { PERIOD_OPEN } from "@/lib/accounting";
 import { accountingTables, postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
@@ -240,6 +241,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
   const [ledgerFullscreen, setLedgerFullscreen] = useState(false);
   const [ledgerSearch, setLedgerSearch] = useState("");
   const [tableHasLedger, setTableHasLedger] = useState(false);
+  const [accountingRefresh, setAccountingRefresh] = useState(0);
   const [accountingTable, setAccountingTable] = useState<AccountingTable>();
   const [accountingPeriodState, setAccountingPeriodState] = useState<ProfilePeriodState | null>(null);
   const accountingPeriod = accountingPeriodState?.kind === "configured" ? accountingPeriodState.period : undefined;
@@ -343,6 +345,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       rowRevision: target.rowRevision,
       stickyValues: Object.fromEntries(Object.entries(target.stickyValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
       lastRowValues: Object.fromEntries(Object.entries(target.lastRowValues).filter(([key, value]) => keys.includes(key) && typeof value === "string")),
+      createOperation: target.createOperation,
     });
   }
 
@@ -885,6 +888,16 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     setEditing(false);
   }
 
+  // An untouched new row stays open: refreshing must not dismiss it.
+  function refreshRecord() {
+    const current = formRef.current;
+    if (!current) return;
+    setAccountingRefresh((value) => value + 1);
+    if (recordFilter && current.id) void loadFilteredRecord(recordFilter.query, current.currentPosition - 1);
+    else if (current.id) void loadRecord(current.id, true);
+    else if (current.totalCount === 0) void loadRecord();
+  }
+
   function moveFieldEditor(direction: -1 | 1) {
     const editable = fieldViews.map((field) => ({ computed: field.def.isComputed, filterLocked: field.filterLocked }));
     const next = adjacentEditableField(active, editable, direction) ?? adjacentEditableField(direction > 0 ? -1 : editable.length, editable, direction);
@@ -980,6 +993,12 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       const inFieldEditor = target instanceof Element && target.closest("[data-record-field-editor]");
       const inDialog = target instanceof Element && target.closest("[role='dialog']");
       if (inDialog) return;
+
+      if (editing && event.key === "F5" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        runCommandRef.current("refresh");
+        return;
+      }
 
       if (editing && fieldEditing !== null && event.key === "Escape" && inFieldEditor) {
         event.preventDefault();
@@ -1111,6 +1130,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     next.id = isNewRecordDraftId(draft.recordId) ? "" : draft.recordId;
     next.rowRevision = draft.rowRevision;
     next.companyQueries = { ...draft.companyQueries };
+    next.createOperation = draft.createOperation;
     recomputeUnsavedChanges(next);
     setForm(next);
     setEditing(true);
@@ -1304,13 +1324,17 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       if (form.id) {
         await api.updateRecord(profile, table, form.id, data, form.rowRevision, conversionOptions, expectedAffectedProfiles, pricingChoices);
       } else {
-        const res: any = await api.createRecord(profile, table, data, conversionOptions, pricingChoices);
+        const createOperation = saveOperation(form.createOperation);
+        const keyed: FormStateShape = { ...form, createOperation };
+        setForm(keyed);
+        persistDraft(keyed);
+        const res: any = await api.createRecord(profile, table, data, conversionOptions, pricingChoices, createOperation);
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
           const insertedRecordId = normalizeRecordId(insertedId);
           if (!insertedRecordId) throw new Error(tr("msg-the-server-returned-an-invalid-inserted-row-id"));
           savedRecordId = insertedRecordId;
-          const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: Number(res.row_revision ?? res.rowRevision ?? 0) } as any;
+          const next: FormStateShape = { ...form, id: insertedRecordId, rowRevision: Number(res.row_revision ?? res.rowRevision ?? 0), createOperation: undefined } as any;
           next.quantityLedgerFields = new Set(form.quantityLedgerFields);
           next.serverOwnedFields = new Set(form.serverOwnedFields);
           next.referenceDisplayFields = new Set(form.referenceDisplayFields);
@@ -1702,6 +1726,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     context={buffer.accountingContext}
     journalId={committedLedger?.recordId === recordId ? committedLedger.journalId : null}
     rowRevision={form?.rowRevision ?? 0}
+    refreshKey={accountingRefresh}
     disabled={busy || editing || dirty || gridDirty || viewingArchived}
     onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
     onReload={async (id) => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }}
@@ -1735,6 +1760,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     const noRow = !recordId ? tr("record-no-saved-row") : undefined;
     return [
       { id: "edit", label: tr("gui-edit"), keys: "i", inBar: !editing, primary: !dirty && !nothingToEdit, blocked: writeBlock ?? nothingToEdit, run: enterEditMode },
+      { id: "refresh", label: tr("common-refresh"), keys: "F5", icon: <RefreshIcon busy={busy} />, inBar: !editing && !dirty, blocked: working ?? archivedBlock ?? editingBlock, run: refreshRecord },
       { id: "done", label: tr("record-command-done"), keys: "Esc", inBar: editing, run: leaveEditMode },
       { id: "save", label: conflictReady ? tr("gui-retry-save") : tr("common-save"), keys: "Ctrl+S", inBar: editing || dirty, primary: editing || dirty, blocked: writeBlock ?? nothingToSave, run: () => { setConflictReady(false); void handleSave(); } },
       { id: "saveNext", label: tr("gui-save-next"), keys: editing ? undefined : "Home", inBar: dirty, blocked: writeBlock ?? nothingToSave, run: () => void saveAndNext() },
@@ -2150,9 +2176,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
             onBusyChange={(saving) => { setBusy(saving); ws.updateRecordBuffer(buffer.key, { saving }); }}
             onReload={async () => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) await loadRecord(formRef.current?.id || undefined); }} />
           {accountingTable?.kind === "posting" && !viewingArchived && <div className="flex flex-wrap justify-end gap-2">
-            <PostingTemplateEditor profile={profile} table={table}
-              disabled={busy || editing || dirty || gridDirty || !!mutationGuard}
-              onSaved={() => undefined} />
             <PostingTemplateDialog profile={profile} table={table}
               disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
               onApplied={async (id) => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }} />

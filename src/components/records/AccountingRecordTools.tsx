@@ -13,18 +13,18 @@ import { ErrorAlert } from "@/components/layout/FeedbackAlert";
 import { Button } from "@/components/ui/button";
 import { uiText } from "@/lib/uiText";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
-import { RefreshButton } from "@/components/layout/RefreshButton";
 import { LoadingStatus } from "@/components/layout/LoadingStatus";
 
 type Action = { kind: "close-journal" } | { kind: "reopen-journal" };
 
-export function AccountingRecordTools({ profile, table, role, context, journalId, rowRevision, disabled, onBusyChange, onReload, onProfilePeriod, onReturn }: {
+export function AccountingRecordTools({ profile, table, role, context, journalId, rowRevision, refreshKey, disabled, onBusyChange, onReload, onProfilePeriod, onReturn }: {
   profile: string;
   table: string;
   role?: AccountingTable;
   context?: AccountingRecordContext;
   journalId: string | null;
   rowRevision: number;
+  refreshKey: number;
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
   onReload: (id?: string) => Promise<void>;
@@ -59,7 +59,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       setPeriodState(nextState); onProfilePeriod(nextState); setApproval(nextApproval);
     })().catch((cause) => { if (!cancelled) setError(translateError(cause)); }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [profile, table, role, refresh, rowRevision, onProfilePeriod]);
+  }, [profile, table, role, refresh, refreshKey, rowRevision, onProfilePeriod]);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,7 +68,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
       .catch((cause) => { if (!cancelled) setJournalError(translateError(cause)); })
       .finally(() => { if (!cancelled) setJournalLoading(false); });
     return () => { cancelled = true; };
-  }, [profile, journalId, rowRevision, refresh]);
+  }, [profile, journalId, rowRevision, refresh, refreshKey]);
 
   async function perform() {
     if (!action || disabled) return;
@@ -86,7 +86,8 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
     const nextContext: AccountingRecordContext = { kind: "journal", returnProfile: context?.returnProfile ?? profile, periodId: periodId || context?.periodId || "", view: "journal", account: context?.account, closing: context?.closing, journalId: journal.id, sources: journalSources(journal.lines) };
     if (openAccountingRecords(profile, source.table, nextContext, source.id)) navigate("/record?view=form");
   }
-  if (!context && !role && !journalId) return null;
+  // The period above is still loaded for save checks; the strip is only for rows opened from Accounting.
+  if (!context) return null;
   return <section className="flex h-28 flex-col gap-2 rounded-lg border bg-muted p-2">
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -94,7 +95,7 @@ export function AccountingRecordTools({ profile, table, role, context, journalId
         {period && <span className="min-w-0 truncate text-xs text-muted-foreground">{periodLabel(period)} · {t(approval?.approved ? "accounting-approved" : period.status === PERIOD_OPEN ? "accounting-open-for-posting" : "accounting-closed-for-posting")}</span>}
         {role?.accountingDateColumn && <span className="min-w-0 truncate text-xs text-muted-foreground">{t("accounting-posting-date-field", { field: role.accountingDateColumn })}</span>}
       </div>
-      <div className="flex shrink-0 flex-wrap gap-2"><RefreshButton className="h-8 px-3" label={t("common-refresh")} loading={loading || journalLoading} disabled={disabled} onRefresh={() => setRefresh((value) => value + 1)} /><Button variant="outline" size="sm" onClick={() => onReturn(accountingLocation(context?.returnProfile ?? profile, periodId || context?.periodId || "", context?.view ?? "journal", context?.account, context?.closing, context?.kind === "journal" ? context.journalId : ""))}>{t("accounting-back")}</Button></div>
+      <div className="flex shrink-0 flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => onReturn(accountingLocation(context?.returnProfile ?? profile, periodId || context?.periodId || "", context?.view ?? "journal", context?.account, context?.closing, context?.kind === "journal" ? context.journalId : ""))}>{t("accounting-back")}</Button></div>
     </div>
     <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
       {periodState?.kind === "missing" && <p className="text-xs">{t("accounting-setup-permission")}</p>}

@@ -6,7 +6,10 @@ import { salesApi } from "@/features/sales/api";
 import { parseAccountReview, parseTransactionResolution, type ResolutionGroup, parseBankMatch, parseBankSavedBinding, parseBankWorkspace, parseBankPreview, parseBankDetail, parseBankSuggestions, parseBankReconciliation, type BankBinding, type BankAllocation, type DuplicateDecision, type SourceKind } from "@/lib/bankReconciliation";
 import type { CompanyDirectory, CompanySuggestion, CompanySearch, CompanySelection } from "@/lib/forms/companies";
 import type { InventoryWorkspace, InventoryPool, InventoryPoolRequest, InventoryRequest, InventoryPreview, InventoryApplied, InventoryPosition, InventoryTime, InventoryLocationRequest } from "@/lib/inventory";
-import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration } from "@/features/connection_management/context";
+import { beginRequest, advanceGeneration, currentGeneration, isCurrentGeneration, isSwitching } from "@/features/connection_management/context";
+import { ConnectionErrorCode, createOutageMonitor, grpcErrorCode, isReadCommand, retryReadCommand } from "@/features/connection_management/recovery";
+import { useAuth } from "@/stores/app";
+import type { SaveOperation } from "@/lib/forms/saveOperation";
 import type { ReferenceContext, ReferenceCompletion } from "@/lib/forms/steelReferences";
 import type * as Reports from "@/lib/reporting/contracts";
 import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialReport, type FinancialReportRequest } from "@/lib/financialReports";
@@ -31,21 +34,15 @@ export type ConnectionHealth = { state: "signed_out" } | { state: "active"; fail
 export type AuthRecoveryDetail = { reason: AuthRecoveryReason; session?: AuthSession | null };
 const recoveryExcludedCommands = new Set(["login", "ssh_login", "ssh_register_key", "ssh_remove_key", "register", "restore_session", "recover_session", "complete_second_factor", "cancel_second_factor", "totp_begin", "totp_confirm", "totp_disable", "totp_regenerate", "totp_recover_codes", "save_security_settings", "verify_sensitive_action", "ssh_verify", "change_password"]);
 let unauthenticatedRecovery: Promise<AuthSession | null> | null = null;
+let unauthenticatedRecoveryGeneration = -1;
 
-function errorRecord(value: unknown): Record<string, unknown> | null {
-  if (typeof value === "object" && value !== null) return value as Record<string, unknown>;
-  if (typeof value !== "string") return null;
-  try {
-    const parsed = JSON.parse(value);
-    return typeof parsed === "object" && parsed !== null ? parsed as Record<string, unknown> : null;
-  } catch {
-    return null;
-  }
-}
+export const connectionOutage = createOutageMonitor({
+  probe: () => tauriInvoke<AuthSession | null>("reconnect_session").then(Boolean),
+  isActive: () => useAuth.getState().authenticated && !isSwitching(),
+});
 
 function isUnauthenticated(error: unknown): boolean {
-  const record = errorRecord(error);
-  return record?.kind === "grpc" && record.code === 16;
+  return grpcErrorCode(error) === ConnectionErrorCode.Unauthenticated;
 }
 
 function requestAuthRecovery(detail: AuthRecoveryDetail) {
@@ -53,16 +50,19 @@ function requestAuthRecovery(detail: AuthRecoveryDetail) {
 }
 
 function recoverAfterUnauthenticated(): Promise<AuthSession | null> {
-  if (unauthenticatedRecovery) return unauthenticatedRecovery;
   const generation = currentGeneration();
-  const recovery = tauriInvoke<AuthSession | null>("recover_session")
+  if (unauthenticatedRecovery && unauthenticatedRecoveryGeneration === generation) return unauthenticatedRecovery;
+  unauthenticatedRecoveryGeneration = generation;
+  const recovery = retryReadCommand("recover_session", () => invokeCurrent<AuthSession | null>("recover_session"), {
+    checkCurrent: () => checkConnection(generation),
+  })
     .then((session) => {
       if (!isCurrentGeneration(generation)) return null;
       requestAuthRecovery({ reason: "unauthenticated", session });
       return session;
     })
     .catch((error) => {
-      if (isCurrentGeneration(generation)) requestAuthRecovery({ reason: "unauthenticated", session: null });
+      if (isCurrentGeneration(generation) && !isSwitching()) requestAuthRecovery({ reason: "unauthenticated", session: null });
       throw error;
     })
     .finally(() => {
@@ -73,7 +73,39 @@ function recoverAfterUnauthenticated(): Promise<AuthSession | null> {
 }
 
 export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  if (["login", "ssh_login", "logout", "register"].includes(command)) advanceGeneration();
+  // Signing back in to resume keeps the waiting reads alive; a different user reloads the app.
+  const resuming = connectionOutage.signInRequired() && command !== "logout";
+  if (["login", "ssh_login", "logout", "register"].includes(command) && !resuming) advanceGeneration();
+  const generation = currentGeneration();
+  const execute = () => invokeCurrent<T>(command, args);
+  const holds = isReadCommand(command) && !recoveryExcludedCommands.has(command) && command !== "security_settings";
+  return retryReadCommand(command, async () => {
+    try {
+      return await execute();
+    } catch (error) {
+      if (isUnauthenticated(error) && !recoveryExcludedCommands.has(command)) {
+        const recovery = recoverAfterUnauthenticated().catch(() => null);
+        if (isReadCommand(command)) {
+          const session = await recovery;
+          checkConnection(generation);
+          if (session) return execute();
+        }
+      }
+      // Writes fail straight away so an outage never leaves a save hanging: the outcome
+      // may be unknown, so the user decides when to redo it.
+      throw error;
+    }
+  }, {
+    checkCurrent: () => checkConnection(generation),
+    hold: holds ? { active: connectionOutage.signInRequired, wait: connectionOutage.holdWhileSigningIn } : undefined,
+  });
+}
+
+function checkConnection(generation: number) {
+  if (!isCurrentGeneration(generation)) throw new Error("Response belongs to a previous connection");
+}
+
+async function invokeCurrent<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const request = beginRequest();
   try {
     const result = await tauriInvoke<T>(command, args);
@@ -81,10 +113,7 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
     return result;
   } catch (error) {
     request.check();
-    if (isUnauthenticated(error) && !recoveryExcludedCommands.has(command)) {
-      await recoverAfterUnauthenticated().catch(() => null);
-    }
-    // Never replay a command: it may contain writes whose outcome is unknown.
+    if (grpcErrorCode(error) === ConnectionErrorCode.Unavailable) connectionOutage.report();
     throw error;
   } finally { request.finish(); }
 }
@@ -262,7 +291,7 @@ export const api = {
     invoke<string>("prepare_record_script_preview", { profileName, tableName, rowId, rowData }),
   calculateRecordScriptPreview: (snapshot: string, rowData: Record<string, string>) =>
     invoke<Record<string, string>>("calculate_record_script_preview", { snapshot, rowData }),
-  createRecord: (profileName: string, tableName: string, data: Record<string, any>, conversionOptions: CurrencyConversionOptions | null = null, pricingChoices: PricingChoice[] | null = null) => invoke<any>("create_record", { profileName, tableName, data, conversionOptions, pricingChoices }),
+  createRecord: (profileName: string, tableName: string, data: Record<string, any>, conversionOptions: CurrencyConversionOptions | null = null, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) => invoke<any>("create_record", { profileName, tableName, data, conversionOptions, pricingChoices, operation }),
   updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) =>
     invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles, pricingChoices }),
   getPricingSetup: (profileName: string, saleTableName: string | null = null) =>

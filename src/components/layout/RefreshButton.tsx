@@ -12,11 +12,9 @@ type RefreshButtonProps = {
   onRefresh: () => void | Promise<unknown>;
 };
 
-export function RefreshButton({ label, loading, disabled = false, className, type = "button", form, onRefresh }: RefreshButtonProps) {
-  const [pending, setPending] = useState(false);
+export function RefreshIcon({ busy }: { busy: boolean }) {
   const [spinning, setSpinning] = useState(false);
   const busyRef = useRef(false);
-  const busy = loading || pending;
 
   useEffect(() => {
     busyRef.current = busy;
@@ -24,19 +22,37 @@ export function RefreshButton({ label, loading, disabled = false, className, typ
   }, [busy]);
 
   return (
+    <RefreshCw
+      aria-hidden
+      className="size-4 refresh-icon-spin"
+      style={{ animationPlayState: spinning ? "running" : "paused" }}
+      onAnimationIteration={(event) => {
+        if (!busyRef.current) {
+          event.currentTarget.style.animationPlayState = "paused";
+          setSpinning(false);
+        }
+      }}
+    />
+  );
+}
+
+export function RefreshButton({ label, loading, disabled = false, className, type = "button", form, onRefresh }: RefreshButtonProps) {
+  const [pending, setPending] = useState(false);
+  const busy = loading || pending;
+
+  return (
     <Button
       type={type}
       form={form}
       variant="outline"
-      aria-busy={busy || spinning}
+      aria-busy={busy}
       disabled={disabled}
-      aria-disabled={disabled || busy || spinning}
+      aria-disabled={disabled || busy}
       className={className}
       onClick={async (event) => {
         if (type === "submit") event.preventDefault();
-        if (disabled || busy || spinning) return;
+        if (disabled || busy) return;
         setPending(true);
-        setSpinning(true);
         try {
           await onRefresh();
         } finally {
@@ -44,17 +60,7 @@ export function RefreshButton({ label, loading, disabled = false, className, typ
         }
       }}
     >
-      <RefreshCw
-        aria-hidden
-        className="size-4 refresh-icon-spin"
-        style={{ animationPlayState: spinning ? "running" : "paused" }}
-        onAnimationIteration={(event) => {
-          if (!busyRef.current) {
-            event.currentTarget.style.animationPlayState = "paused";
-            setSpinning(false);
-          }
-        }}
-      />
+      <RefreshIcon busy={busy} />
       {label}
     </Button>
   );

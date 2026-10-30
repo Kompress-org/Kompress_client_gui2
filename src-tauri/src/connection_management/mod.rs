@@ -47,6 +47,13 @@ impl Manager {
 fn error(e: anyhow::Error) -> String {
     crate::commands::command_error(e)
 }
+fn is_connection_interruption(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause.downcast_ref::<tonic::Status>().is_some_and(|status| {
+            matches!(status.code(), tonic::Code::Unavailable | tonic::Code::DeadlineExceeded)
+        })
+    })
+}
 pub async fn clear(state: &AppState, manager: &mut Manager) -> Result<(), String> {
     manager.verified = None;
     if let Some(pending) = manager.pending_login.take() {
@@ -184,6 +191,12 @@ pub async fn connect_saved(
                 return Ok(ConnectReply::Authenticated {
                     connection,
                     session: response(session).map_err(error)?,
+                });
+            }
+            Err(failure) if session.failure().is_none() && is_connection_interruption(&failure) => {
+                return Ok(ConnectReply::Unavailable {
+                    connection: Some(connection),
+                    message: error(failure),
                 });
             }
             Err(error) => {
@@ -633,8 +646,31 @@ pub async fn restore_session(
 pub async fn recover_session(state: State<'_, AppState>) -> Result<Option<AuthResponse>, String> {
     let mut manager = state.connections.lock().await;
     if let Some(session) = &manager.session {
-        if session.renew(true).await.is_ok() {
-            return Ok(Some(response(session).map_err(error)?));
+        match session.renew(true).await {
+            Ok(()) => return Ok(Some(response(session).map_err(error)?)),
+            Err(failure) if session.failure().is_none() && is_connection_interruption(&failure) => {
+                return Err(error(failure));
+            }
+            Err(_) => {}
+        }
+    }
+    clear(&state, &mut manager).await?;
+    Ok(None)
+}
+#[tauri::command]
+pub async fn reconnect_session(state: State<'_, AppState>) -> Result<Option<AuthResponse>, String> {
+    let mut manager = state.connections.lock().await;
+    if let Some(session) = &manager.session {
+        let renewed = match session.reachable().await {
+            Ok(()) => session.renew(false).await,
+            Err(failure) => Err(failure),
+        };
+        match renewed {
+            Ok(()) => return Ok(Some(response(session).map_err(error)?)),
+            Err(failure) if session.failure().is_none() && is_connection_interruption(&failure) => {
+                return Err(error(failure));
+            }
+            Err(_) => {}
         }
     }
     clear(&state, &mut manager).await?;
@@ -755,6 +791,19 @@ pub async fn active_connection(state: State<'_, AppState>) -> Result<Option<Conn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connection_interruptions_are_classified_by_grpc_status() {
+        for code in [tonic::Code::Unavailable, tonic::Code::DeadlineExceeded] {
+            let failure = anyhow::Error::new(tonic::Status::new(code, "server stopped"))
+                .context("session identity lookup failed");
+            assert!(is_connection_interruption(&failure));
+        }
+        for code in [tonic::Code::Unauthenticated, tonic::Code::PermissionDenied, tonic::Code::Internal] {
+            assert!(!is_connection_interruption(&tonic::Status::new(code, "failure").into()));
+        }
+        assert!(!is_connection_interruption(&anyhow::anyhow!("server unavailable")));
+    }
 
     #[test]
     fn retry_reopens_last_connection_even_when_startup_asks() {

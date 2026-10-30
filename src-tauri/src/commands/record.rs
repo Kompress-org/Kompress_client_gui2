@@ -441,6 +441,12 @@ pub async fn get_record_count(
         .map_err(crate::commands::command_error)
 }
 
+#[derive(serde::Deserialize)]
+pub struct SaveOperation {
+    id: String,
+    created_at: String,
+}
+
 #[tauri::command]
 pub async fn create_record(
     state: State<'_, AppState>,
@@ -449,6 +455,7 @@ pub async fn create_record(
     data: serde_json::Value,
     conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
+    operation: Option<SaveOperation>,
 ) -> Result<serde_json::Value, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -459,7 +466,16 @@ pub async fn create_record(
         crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
     client.auth_token = token;
     let row = prepare_record_for_write(&mut client, profile_name, table_name, data, None).await?;
-    let operation = crate::grpc::PostOperation::new();
+    let operation = match operation {
+        Some(operation) => crate::grpc::PostOperation {
+            idempotency_key: operation.id.parse().map_err(crate::commands::command_error)?,
+            created_at: operation
+                .created_at
+                .parse()
+                .map_err(crate::commands::command_error)?,
+        },
+        None => crate::grpc::PostOperation::new(),
+    };
     let resp = if let Some(choices) = pricing_choices {
         let mut pricing = common::proto::komp_ac::pricing::pricing_client::PricingClient::new(
             client.channel.clone(),

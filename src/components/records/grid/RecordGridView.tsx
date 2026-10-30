@@ -12,6 +12,7 @@ import {
 import { Columns3, ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
 
 import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
+import { saveOperation, type SaveOperation } from "@/lib/forms/saveOperation";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { Button } from "@/components/ui/button";
@@ -198,6 +199,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   const auth = useAuth();
   const gridRef = useRef<AgGridReact<GridRow>>(null);
   const baselineRef = useRef(new Map<string, GridRow>());
+  const createOperations = useRef(new Map<string, SaveOperation>());
   const rowsRef = useRef<GridRow[]>([]);
   const fieldsRef = useRef<FieldDefinition[]>([]);
   const metadataRef = useRef<{
@@ -592,8 +594,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           : []
       )));
       try {
-        const response: any = row.__new === "true"
-          ? await api.createRecord(profile, table, payload)
+        const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
+        if (createOperation) createOperations.current.set(row.__key, createOperation);
+        const response: any = createOperation
+          ? await api.createRecord(profile, table, payload, null, null, createOperation)
           : await api.updateRecord(profile, table, row.__id, payload, Number(row.__rowRevision) || 0);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
@@ -605,6 +609,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         } catch {
           committed.__rowRevision = String(response?.row_revision ?? response?.rowRevision ?? committed.__rowRevision);
         }
+        createOperations.current.delete(row.__key);
         saved.set(row.__key, committed);
       } catch (saveError: any) {
         failed.set(row.__key, String(saveError?.message ?? saveError));

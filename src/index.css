@@ -673,6 +673,10 @@ body:has(.record-ledger-panel) [data-sonner-toaster][data-y-position="bottom"] {
   white-space: nowrap;
 }
 
+.record-command > svg {
+  margin-right: 0.25rem;
+}
+
 .record-command:hover:not(:disabled) {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }

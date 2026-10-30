@@ -2,7 +2,7 @@ import { translate as uiMessage } from "@/i18n";
 import { AgentSelector, type KeySelection } from "@/features/ssh_auth/AgentSelector";
 import { sshAuth } from "@/features/ssh_auth/api";
 import { translate as tr, translateError } from "@/i18n";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, type AuthSession } from "@/api/tauri";
 import { connectionsApi } from "@/features/connection_management/api";
@@ -23,7 +23,14 @@ import { useTranslation } from "@/i18n";
 import { Check, CircleAlert, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { RefreshButton } from "@/components/layout/RefreshButton";
 
-export default function LoginPage() {
+/** Signing back in over the mounted app, so the session goes back to it instead of a new page. */
+type ResumeSignIn = {
+  acceptSession: (session: AuthSession) => Promise<void>;
+  active: () => boolean;
+  notice: ReactNode;
+};
+
+export default function LoginPage({ resume }: { resume?: ResumeSignIn }) {
   const nav = useNavigate();
   const location = useLocation();
   const auth = useAuth();
@@ -46,6 +53,7 @@ export default function LoginPage() {
   const [identifierError, setIdentifierError] = useState(false);
   const identifierRef = useRef<HTMLInputElement>(null);
   const requestInFlight = useRef(false);
+  const signedIn = () => resume ? !resume.active() : useAuth.getState().authenticated;
   const connectionBusy = conn.busy || conn.status === "connecting";
   const connectionReady = conn.status === "ready" && !connectionBusy;
   const busy = auth.busy || connectionBusy;
@@ -69,14 +77,14 @@ export default function LoginPage() {
 
   useEffect(() => {
     const id = conn.active?.id;
-    if (!id || conn.busy || conn.identityChange || secondFactor) return;
+    if ((!id && conn.status !== "error") || conn.busy || conn.identityChange || secondFactor) return;
     let active = true;
     const check = async () => {
-      if (!active || requestInFlight.current || useAuth.getState().authenticated || useAuth.getState().busy || useConnection.getState().busy) return;
+      if (!active || requestInFlight.current || signedIn() || useAuth.getState().busy || useConnection.getState().busy) return;
       requestInFlight.current = true;
       try {
         await openSavedConnection({
-          connect: connectionsApi.connect,
+          connect: connectionsApi.retry,
           view: useConnection.getState(),
           acceptSession: finishLogin,
           formatError: translateError,
@@ -90,7 +98,7 @@ export default function LoginPage() {
     const focus = () => { void check(); };
     window.addEventListener("focus", focus);
     return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", focus); };
-  }, [conn.active?.id, conn.busy, conn.identityChange, secondFactor]);
+  }, [conn.active?.id, conn.status, conn.busy, conn.identityChange, secondFactor]);
 
   function rememberDevice(checked: boolean) {
     setRemember(checked);
@@ -116,7 +124,7 @@ export default function LoginPage() {
         choose: () => nav("/connections"),
         formatError: translateError,
       });
-      if (useAuth.getState().authenticated || useConnection.getState().status !== "ready") return;
+      if (signedIn() || useConnection.getState().status !== "ready") return;
       const policy = await twoFactor.settings();
       setAllowPersistent(policy.allow_persistent_sign_in);
       const res = method === "ssh"
@@ -131,6 +139,7 @@ export default function LoginPage() {
   }
 
   async function finishLogin(res: AuthSession) {
+      if (resume) { await resume.acceptSession(res); return; }
       auth.setRequiresSecuritySetup(res.requires_security_setup);
       useWorkspace.getState().resumeRecordBuffers(res.server_id, res.user_id);
       auth.setUser(res.username, res.role, res.timezone, res.phone_country, res.server_id, res.user_id);
@@ -251,12 +260,13 @@ export default function LoginPage() {
               <form id="login-connection-form" onSubmit={(event) => { event.preventDefault(); void retryConnection(); }} className="flex flex-wrap gap-2">
                 <RefreshButton type="submit" onRefresh={retryConnection} loading={connectionBusy} disabled={auth.busy || trustBusy} label={uiMessage("ui-message-eccee4ef9458")} />
                 {conn.identityChange && !conn.active?.managed && <Button type="button" disabled={busy || trustBusy} onClick={() => setTrustOpen(true)}>{uiMessage("ui-message-bb9ae67ae5de")}</Button>}
-                <Button type="button" variant="outline" disabled={busy || trustBusy} onClick={() => nav("/connections")}>{conn.identityChange ? uiMessage("ui-message-9403bfa5c0bf") : uiMessage("ui-message-b7ee1dabf9b9")}</Button>
+                {!resume && <Button type="button" variant="outline" disabled={busy || trustBusy} onClick={() => nav("/connections")}>{conn.identityChange ? uiMessage("ui-message-9403bfa5c0bf") : uiMessage("ui-message-b7ee1dabf9b9")}</Button>}
               </form>
               {!conn.identityChange && conn.error && <ErrorAlert descriptionClassName="max-h-32 overflow-y-auto break-words leading-normal">{conn.error}</ErrorAlert>}
             </section>
 
             <div className="min-w-0 space-y-4">
+              {resume?.notice}
               <form id="login-form" onSubmit={(event) => void onLogin(event, loginMethod)} aria-busy={auth.busy} className="space-y-4" noValidate>
                 {(error || conn.sessionError) && <ErrorAlert descriptionClassName="break-words leading-normal">{error || conn.sessionError}</ErrorAlert>}
                 <div className="min-w-0 space-y-2">
@@ -336,7 +346,7 @@ export default function LoginPage() {
                 </Button>
               </form>
 
-              <Separator />
+              {!resume && <><Separator />
               <div className="space-y-2">
                 <p className="break-words text-center text-sm leading-normal text-muted-foreground">{t("login-no-account")}</p>
                 <Button
@@ -348,7 +358,7 @@ export default function LoginPage() {
                 >
                   {t("login-create-account")}
                 </Button>
-              </div>
+              </div></>}
             </div>
           </CardContent>
         </Card>

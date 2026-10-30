@@ -1,3 +1,5 @@
+import type { SaveOperation } from "./saveOperation.ts";
+
 export const NEW_RECORD_DRAFT_ID = "__new_record__";
 export const DRAFT_SNAPSHOT_VERSION = 3;
 
@@ -18,6 +20,7 @@ export type DraftSnapshot = DraftSnapshotIdentity & {
   rowRevision: number;
   stickyValues: Record<string, string>;
   lastRowValues: Record<string, string>;
+  createOperation?: SaveOperation;
 };
 
 type SnapshotStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;

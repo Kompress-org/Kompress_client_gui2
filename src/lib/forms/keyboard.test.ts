@@ -86,3 +86,8 @@ test("Escape outside edit mode asks to dismiss an untouched new row", () => {
   assert.equal(recordReadCommand(key("Escape"), false), "dismissNew");
   assert.equal(recordKeyboardIntent(key("Escape"), { editing: false, busy: false, dirty: false }), null);
 });
+
+test("F5 refreshes the record instead of reloading the app", () => {
+  assert.equal(recordReadCommand(key("F5"), false), "refresh");
+  assert.equal(recordReadCommand(key("F5", { ctrlKey: true }), false), null);
+});

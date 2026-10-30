@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 
 import { translate as tr } from "@/i18n";
@@ -7,6 +8,7 @@ export type RecordCommand = {
   id: string;
   label: string;
   keys?: string;
+  icon?: ReactNode;
   inBar?: boolean;
   primary?: boolean;
   blocked?: string;
@@ -60,6 +62,7 @@ export function RecordCommandBar({ busy = false, mode, badge, status, tone, noti
             {barCommands.map((command) => (
               <button key={command.id} type="button" className="record-command" data-primary={command.primary || undefined}
                 disabled={!!command.blocked} title={command.blocked} onClick={() => onRun(command.id)}>
+                {command.icon}
                 {command.label}
                 {command.keys && <kbd>{command.keys}</kbd>}
               </button>
