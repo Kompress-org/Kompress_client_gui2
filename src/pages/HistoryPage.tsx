@@ -1,3 +1,4 @@
+import { actionIn } from "@/lib/keybindings";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
 import { formatTemporal } from "@/lib/temporal";
@@ -157,7 +158,7 @@ export default function HistoryPage() {
                 onChange={(e)=>setQ(e.target.value)}
                 placeholder={tr("gui-search-archived-e-g-inv-001-or-status-archived")}
                 className="pl-9"
-                onKeyDown={(e)=>e.key==="Enter" && search()}
+                onKeyDown={(e)=>actionIn(e.nativeEvent, "picker")==="select" && search()}
               />
             </div>
             <Button onClick={search} disabled={searchBusy}>

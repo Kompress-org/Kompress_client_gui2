@@ -1,3 +1,4 @@
+import { actionIn } from "@/lib/keybindings";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
 import { formatTemporal } from "@/lib/temporal";
@@ -1214,7 +1215,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (pointer.pointerId === event.pointerId) cleanup();
     };
     const keydown = (key: KeyboardEvent) => {
-      if (key.key === "Escape") cleanup();
+      if (actionIn(key, "general") === "exit") cleanup();
     };
     columnDragCleanup.current = cleanup;
     window.addEventListener("pointermove", move);

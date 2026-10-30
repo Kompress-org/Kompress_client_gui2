@@ -1,3 +1,4 @@
+import { actionIn } from "@/lib/keybindings";
 import { useState, useSyncExternalStore } from "react";
 import { CalendarDays } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -48,7 +49,7 @@ export function DatePicker({ id, label, value, onValueChange, min, max, disabled
         <div className="flex items-center gap-2 px-3 pt-3">
           <Label htmlFor={`${id}-year`} className="text-sm">{t("date-picker-year")}</Label>
           <Input id={`${id}-year`} type="number" className="ml-auto h-8 w-24" min={Number(lower.slice(0, 4))} max={Number(upper.slice(0, 4))}
-            key={cursor.slice(0, 4)} defaultValue={Number(cursor.slice(0, 4))} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} onBlur={(event) => {
+            key={cursor.slice(0, 4)} defaultValue={Number(cursor.slice(0, 4))} onKeyDown={(event) => { if (actionIn(event.nativeEvent, "picker") === "select") { event.preventDefault(); event.currentTarget.blur(); } }} onBlur={(event) => {
               const year = Number(event.target.value);
               if (Number.isInteger(year) && year >= 1 && year <= 9999) setCursor(clamp(`${String(year).padStart(4, "0")}-${cursor.slice(5, 7)}-01`));
               else event.target.value = String(Number(cursor.slice(0, 4)));

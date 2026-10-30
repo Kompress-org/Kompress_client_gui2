@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { translate as tr } from "@/i18n";
-import { formatStep, installKeymapListener, keysFor, registerActions, showKeyHints, subscribePending, type PendingKeybindings } from "@/lib/keybindings";
+import { formatStep, installKeymapListener, registerActions, showKeyHints, subscribePending, type PendingKeybindings } from "@/lib/keybindings";
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
 import { useAuth, useWorkspace } from "@/stores/app";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -13,6 +13,12 @@ import { recordTabCanClose } from "@/lib/forms/recordTabStatus";
 
 export function keybindingLabel(action: string): string {
   const labels: Record<string, () => string> = {
+    confirm_yes: () => tr("keybindings-action-confirm-yes"),
+    confirm_no: () => tr("keybindings-action-confirm-no"),
+    edit_field: () => tr("keybindings-action-edit-field"),
+    command_autocomplete: () => tr("keybindings-action-command-autocomplete"),
+    command_autocomplete_previous: () => tr("keybindings-action-command-autocomplete-previous"),
+    accept_company_completion: () => tr("keybindings-action-accept-company-completion"),
     next_buffer: () => tr("keybindings-action-next-buffer"),
     previous_buffer: () => tr("keybindings-action-previous-buffer"),
     close_buffer: () => tr("keybindings-action-close-buffer"),
@@ -61,6 +67,27 @@ export function keybindingLabel(action: string): string {
     go_to_definition: () => tr("keybindings-action-go-to-definition"),
   };
   return labels[action]?.() ?? action;
+}
+
+function keybindingModeLabel(mode: string): string {
+  const labels: Record<string, string> = {
+    carry_fields: "keybindings-mode-carry_fields",
+    confirm: "keybindings-mode-confirm",
+    general: "keybindings-mode-general",
+    global: "keybindings-mode-global",
+    common: "keybindings-mode-common",
+    nor: "keybindings-mode-nor",
+    ins: "keybindings-mode-ins",
+    tauri: "keybindings-mode-tauri",
+    command: "keybindings-mode-command",
+    palette: "keybindings-mode-palette",
+    picker: "keybindings-mode-picker",
+    carry: "keybindings-mode-carry",
+    form_search: "keybindings-mode-form_search",
+    company_completion: "keybindings-mode-company_completion",
+    company_completion_end: "keybindings-mode-company_completion_end",
+  };
+  return labels[mode] ? tr(labels[mode]) : mode;
 }
 
 export function KeybindingShell() {
@@ -112,9 +139,22 @@ export function KeybindingShell() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[80dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>{tr("keybindings-title")}</DialogTitle></DialogHeader>
-        {Object.values(settings?.modes ?? {}).flat().filter(({ action }, index, bindings) => keysFor(action) && bindings.findIndex((binding) => binding.action === action) === index).map(({ action }) => <div key={action} className="flex justify-between gap-4 text-sm">
-          <span>{keybindingLabel(action)}</span><kbd>{keysFor(action)}</kbd>
-        </div>)}
+        {!!settings?.conflicts.length && <section className="space-y-2 text-sm">
+          <h3 className="font-semibold">{tr("keybindings-conflicts")}</h3>
+          {settings.conflicts.map((conflict, index) => <div key={index}>
+            {keybindingModeLabel(conflict.mode)}: <kbd>{conflict.key}</kbd> — {keybindingLabel(conflict.first_action)} / {keybindingLabel(conflict.second_action)}
+          </div>)}
+        </section>}
+        {!!settings?.issues.length && <section className="space-y-2 text-sm">
+          <h3 className="font-semibold">{tr("keybindings-issues")}</h3>
+          {settings.issues.map((issue, index) => <div key={index}>{issue}</div>)}
+        </section>}
+        {Object.entries(settings?.modes ?? {}).filter(([, bindings]) => bindings.length > 0).map(([mode, bindings]) => <section key={mode} className="space-y-2">
+          <h3 className="text-sm font-semibold">{keybindingModeLabel(mode)}</h3>
+          {bindings.map(({ action, sequences }) => <div key={action} className="flex justify-between gap-4 text-sm">
+            <span>{keybindingLabel(action)}</span><kbd>{sequences.map((sequence) => sequence.map(formatStep).join(" ")).join(" / ")}</kbd>
+          </div>)}
+        </section>)}
       </DialogContent>
     </Dialog>
     {pending.pending.length > 0 && showKeyHints() && <div className="pointer-events-none fixed right-4 bottom-4 z-50 max-w-sm rounded-md border bg-popover p-3 text-popover-foreground shadow-md" aria-live="polite">

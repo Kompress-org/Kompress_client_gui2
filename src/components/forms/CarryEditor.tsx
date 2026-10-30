@@ -1,3 +1,4 @@
+import { actionIn } from "@/lib/keybindings";
 import { formatFieldValue } from "@/lib/temporal";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { translate as tr, translateError } from "@/i18n";
@@ -181,7 +182,7 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
       cleanup();
     };
     const cancel = (pointer: PointerEvent) => { if (pointer.pointerId === pointerId) cleanup(); };
-    const keydown = (key: globalThis.KeyboardEvent) => { if (key.key === "Escape") cleanup(); };
+    const keydown = (key: globalThis.KeyboardEvent) => { if (actionIn(key, "general") === "exit") cleanup(); };
     dragCleanup.current = cleanup;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", finish);
@@ -243,11 +244,12 @@ export function CarryEditor({ profile, table, onSaved, onCancel }: { profile: st
   }
 
   function navigateFields(event: KeyboardEvent<HTMLElement>) {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const action = actionIn(event.nativeEvent, "carry_fields");
+    if (!["move_down", "move_up", "move_first_line", "move_last_line"].includes(action ?? "")) return;
     if (!(event.target instanceof HTMLButtonElement) || !event.target.hasAttribute("data-carry-field")) return;
     const fields = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-carry-field]:not(:disabled)"));
     const index = fields.indexOf(event.target);
-    const next = event.key === "Home" ? 0 : event.key === "End" ? fields.length - 1 : Math.max(0, Math.min(fields.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
+    const next = action === "move_first_line" ? 0 : action === "move_last_line" ? fields.length - 1 : Math.max(0, Math.min(fields.length - 1, index + (action === "move_down" ? 1 : -1)));
     event.preventDefault();
     fields[next]?.focus();
   }
