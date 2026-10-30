@@ -532,6 +532,10 @@ html {
   pointer-events: none;
 }
 
+.record-field-hint a {
+  pointer-events: auto;
+}
+
 .record-side {
   display: flex;
   flex: 0 1 36rem;

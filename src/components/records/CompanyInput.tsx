@@ -2,12 +2,19 @@ import { translate as uiMessage } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/tauri";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { ModuleNotice, moduleUnavailable } from "@/components/modules/ModuleNotice";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { moduleScope } from "@/lib/modules";
-import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanyDirectory, CompanySource, type CompanySuggestion } from "@/lib/forms/companies";
+import { companyIdentity, companyLabel, COMPANY_DIRECTORY_MODULE, CompanyDirectory, CompanySource, initialCompanyHighlight, rankCompanySuggestions, type CompanySuggestion } from "@/lib/forms/companies";
 import { translate as tr, translateError } from "@/i18n";
+
+export function CompanyAttribution({ directory }: { directory: CompanyDirectory | undefined }) {
+  return <>{directory === CompanyDirectory.SkCz
+      ? <>{uiMessage("ui-message-830ed8e29e6b")} <a className="underline" href="https://rpo.minv.sk/" target="_blank" rel="noreferrer">rpo.minv.sk</a>  {uiMessage("ui-message-8f63d35f56fa")} <a className="underline" href="https://ares.gov.cz/" target="_blank" rel="noreferrer">ares.gov.cz</a></>
+      : directory === CompanyDirectory.Manual ? tr("companies-manual") : directory === CompanyDirectory.International ? <>GLEIF · <a className="underline" href="https://www.gleif.org/" target="_blank" rel="noreferrer">gleif.org</a> · CC0 · {tr("companies-lei-coverage")}</> : null}</>;
+}
 
 export function CompanyInput({ profile, active, directory, query, selectedDisplay, onQuery, onSelect, onCreate }: {
   profile: string;
@@ -25,7 +32,7 @@ export function CompanyInput({ profile, active, directory, query, selectedDispla
   const sourceLabel = (source: CompanyDirectory) => tr(source === CompanyDirectory.SkCz ? "modules-companies-sk-cz" : source === CompanyDirectory.International ? "modules-companies" : "companies-manual");
   const placeholder = tr(directory === CompanyDirectory.International ? "companies-search-international" : "companies-search");
   const [suggestions, setSuggestions] = useState<CompanySuggestion[]>([]);
-  const [highlighted, setHighlighted] = useState(0);
+  const [highlighted, setHighlighted] = useState(-1);
   const [busy, setBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [message, setMessage] = useState("");
@@ -37,18 +44,22 @@ export function CompanyInput({ profile, active, directory, query, selectedDispla
 
   useEffect(() => {
     const request = ++sequence.current;
-    setSuggestions([]);
-    setHighlighted(0);
     setVerifying(false);
     setBusy(false);
     setMessage("");
-    if (blocked || !directory || !query?.trim()) return;
+    if (blocked || !directory || !query?.trim()) {
+      setSuggestions([]);
+      setHighlighted(-1);
+      return;
+    }
     setBusy(true);
     const timer = window.setTimeout(async () => {
       try {
         const response = await api.searchCompanies(profile, directory, query);
         if (request !== sequence.current) return;
-        setSuggestions(response.suggestions);
+        const ranked = rankCompanySuggestions(response.suggestions, query);
+        setSuggestions(ranked);
+        setHighlighted(initialCompanyHighlight(ranked, query));
         if (response.registry_unavailable) setMessage(tr("companies-registry-unavailable"));
       } catch (error) {
         if (request === sequence.current) setMessage(translateError(error));
@@ -88,10 +99,9 @@ export function CompanyInput({ profile, active, directory, query, selectedDispla
     }
   }
 
-  return <div className="min-w-0 flex-1 space-y-2">
-    <ModuleNotice state={modules} module={module} />
-    {!directory && <p role="status">{tr("companies-choose-source-first")}</p>}
+  return <Popover open={open} onOpenChange={setOpen}><PopoverAnchor asChild><div className="min-w-0 flex-1">
     <Input
+      data-company-input
       autoFocus
       value={query ?? selectedDisplay}
       disabled={blocked}
@@ -103,9 +113,10 @@ export function CompanyInput({ profile, active, directory, query, selectedDispla
       aria-controls={listId}
       aria-activedescendant={open && suggestions[highlighted] ? `${listId}-${highlighted}` : undefined}
       onFocus={() => setOpen(true)}
+      onClick={() => setOpen(true)}
       onChange={(event) => {
         sequence.current += 1;
-        setSuggestions([]);
+        setHighlighted(-1);
         setVerifying(false);
         setOpen(true);
         onQuery(event.target.value);
@@ -115,14 +126,26 @@ export function CompanyInput({ profile, active, directory, query, selectedDispla
         if (!open || !suggestions.length || verifying) return;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault(); event.stopPropagation();
-          setHighlighted((current) => (current + (event.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length);
+          setHighlighted((current) => event.key === "ArrowDown" ? (current + 1) % suggestions.length : current <= 0 ? suggestions.length - 1 : current - 1);
+        } else if (highlighted < 0) {
+          if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); }
         } else if (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey) || (event.key === "ArrowRight" && event.currentTarget.selectionStart === event.currentTarget.value.length && event.currentTarget.selectionEnd === event.currentTarget.value.length)) {
           event.preventDefault(); event.stopPropagation();
           void choose(suggestions[highlighted]);
         }
       }}
     />
-    {open && suggestions.length > 0 && <div id={listId} role="listbox" aria-label={directory ? sourceLabel(directory) : tr("modules-company-directory")} className="max-h-64 overflow-auto rounded-md border">
+  </div></PopoverAnchor><PopoverContent
+    align="start"
+    sideOffset={4}
+    className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-2 p-2"
+    onOpenAutoFocus={(event) => event.preventDefault()}
+    onCloseAutoFocus={(event) => event.preventDefault()}
+    onInteractOutside={(event) => { if (event.target instanceof Element && event.target.closest("[data-company-input]")) event.preventDefault(); }}
+  >
+    <ModuleNotice state={modules} module={module} />
+    {!directory && <p role="status">{tr("companies-choose-source-first")}</p>}
+    {suggestions.length > 0 && <div id={listId} role="listbox" aria-label={directory ? sourceLabel(directory) : tr("modules-company-directory")} className="max-h-56 min-h-0 overflow-auto">
       {suggestions.map((company, index) => <button
         key={companyIdentity(company)}
         id={`${listId}-${index}`}
@@ -130,19 +153,22 @@ export function CompanyInput({ profile, active, directory, query, selectedDispla
         role="option"
         aria-selected={highlighted === index}
         disabled={verifying}
-        className={`block w-full px-3 py-2 text-left text-sm ${highlighted === index ? "bg-accent" : ""}`}
+        title={companyLabel(company.details)}
+        className={`block w-full rounded-sm px-2 py-1 text-left text-sm ${highlighted === index ? "bg-accent" : ""}`}
         onMouseDown={(event) => event.preventDefault()}
-        onMouseEnter={() => setHighlighted(index)}
+        onMouseMove={() => setHighlighted(index)}
         onClick={() => void choose(company)}
       >
-        <span className="font-medium">{companyLabel(company.details)}</span>
-        <span className="ml-2 text-xs text-muted-foreground">{company.key.source === CompanySource.Manual ? tr("companies-manual") : company.key.source === CompanySource.SlovakRpo ? "RPO" : company.key.source === CompanySource.CzechAres ? "ARES" : "GLEIF"}</span>
+        <span className="flex min-w-0 items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate font-medium">{company.details.name}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{company.key.source === CompanySource.Manual ? tr("companies-manual") : company.key.source === CompanySource.SlovakRpo ? "RPO" : company.key.source === CompanySource.CzechAres ? "ARES" : "GLEIF"}</span>
+        </span>
+        <span className="block truncate text-xs text-muted-foreground">{[company.details.registration_number, company.details.country_code, company.details.address].filter(Boolean).join(" · ")}</span>
       </button>)}
     </div>}
-    <div role="status" className="text-xs text-muted-foreground">{busy ? tr("msg-searching") : message || (query && !suggestions.length ? tr("msg-no-results-2") : "")}</div>
-    <Button type="button" variant="outline" size="sm" disabled={!active || verifying || moduleUnavailable(modules, module)} onClick={onCreate}>{tr("companies-create-manual")}</Button>
-    <p className="text-xs text-muted-foreground">{directory === CompanyDirectory.SkCz
-      ? <>{uiMessage("ui-message-830ed8e29e6b")} <a className="underline" href="https://rpo.minv.sk/" target="_blank" rel="noreferrer">rpo.minv.sk</a>  {uiMessage("ui-message-8f63d35f56fa")} <a className="underline" href="https://ares.gov.cz/" target="_blank" rel="noreferrer">ares.gov.cz</a></>
-      : directory === CompanyDirectory.Manual ? tr("companies-manual") : directory === CompanyDirectory.International ? <>GLEIF · <a className="underline" href="https://www.gleif.org/" target="_blank" rel="noreferrer">gleif.org</a> · CC0 · {tr("companies-lei-coverage")}</> : null}</p>
-  </div>;
+    <div className="flex shrink-0 items-center justify-between gap-3 border-t pt-2">
+      <Button type="button" variant="outline" size="sm" disabled={!active || verifying || moduleUnavailable(modules, module)} onClick={onCreate}>{tr("companies-create-manual")}</Button>
+      <div role="status" className="min-w-0 truncate text-xs text-muted-foreground">{busy ? tr("msg-searching") : message || (query && !suggestions.length ? tr("msg-no-results-2") : "")}</div>
+    </div>
+  </PopoverContent></Popover>;
 }

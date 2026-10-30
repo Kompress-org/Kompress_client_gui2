@@ -1,5 +1,5 @@
 import { companyFieldDirectory } from "@/lib/forms/companies";
-import { CompanyInput } from "@/components/records/CompanyInput";
+import { CompanyAttribution, CompanyInput } from "@/components/records/CompanyInput";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
 import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
 import { CatalogReferenceInput } from "@/components/records/CatalogReferenceInput";
@@ -2166,6 +2166,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
               {" · "}{activeField.details}
               {activeField.filterLocked && <>{" · "}{tr("msg-locked")}</>}
               {activeField.diagnostic && <span className={activeField.diagnosticLevel === "warning" ? "text-warning-text" : "text-destructive"}>{" · "}{activeField.diagnostic}</span>}
+              {isCompanyTable(activeField.def.linkTargetTable) && <div><CompanyAttribution directory={companyFieldDirectory(form, activeField.def.dataKey)} /></div>}
             </div>
           )}
         </section>

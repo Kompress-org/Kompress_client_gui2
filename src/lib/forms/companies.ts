@@ -34,6 +34,27 @@ export function companyIdentity(company: CompanySuggestion): string {
 export function companyLabel(details: CompanyDetails): string {
   return [details.name, details.registration_number, details.country_code, details.address].filter(Boolean).join(" · ");
 }
+function comparableName(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
+}
+
+// Names containing the typed text come first, best match on top; the server's order breaks ties.
+export function rankCompanySuggestions<T extends { details: Pick<CompanyDetails, "name"> }>(suggestions: readonly T[], query: string): T[] {
+  const typed = comparableName(query);
+  const rank = (suggestion: T) => {
+    const name = comparableName(suggestion.details.name);
+    return name === typed ? 0 : name.startsWith(typed) ? 1 : name.includes(typed) ? 2 : 3;
+  };
+  return suggestions.map((suggestion) => ({ suggestion, order: rank(suggestion) }))
+    .sort((a, b) => a.order - b.order).map(({ suggestion }) => suggestion);
+}
+
+// Only a sure match starts selected, so Enter cannot pick a company nobody chose.
+export function initialCompanyHighlight(ranked: readonly { details: Pick<CompanyDetails, "name"> }[], query: string): number {
+  if (ranked.length === 1) return 0;
+  return ranked.length > 0 && comparableName(ranked[0].details.name) === comparableName(query) ? 0 : -1;
+}
+
 export function hasCompanyDraft(queries: Record<string, string> | undefined): boolean {
   return Object.values(queries ?? {}).some((query) => query.length > 0);
 }
