@@ -1,6 +1,6 @@
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import { useRecordFormatting } from "@/hooks/useRecordFormatting";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { linkSuggestionsFromResponse, type LinkSuggestion } from "@/lib/forms/linkSuggestions";
@@ -18,6 +18,7 @@ export function RecordLinkInput({
   onSelect,
   placeholder,
   autoFocus,
+  problem,
 }: {
   profile: string;
   targetTable: string;
@@ -28,6 +29,7 @@ export function RecordLinkInput({
   onSelect: (id: string, displayValues: string[]) => void;
   placeholder?: string;
   autoFocus?: boolean;
+  problem?: ReactNode;
 }) {
   const recordFormatting = useRecordFormatting(profile);
   const [listId, setListId] = useState<string>();
@@ -139,6 +141,7 @@ export function RecordLinkInput({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
+        {problem}
         <Command ref={menuRef} shouldFilter={false} value={highlighted === null ? "" : String(highlighted)}>
           <CommandList className="max-h-72 overflow-auto">
           {columns.length > 0 && suggestions.length > 0 && (

@@ -1,5 +1,5 @@
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
 import { accountSuggestionsFromResponse, type AccountSuggestion } from "@/lib/forms/accountSuggestions";
@@ -13,12 +13,14 @@ export function AccountPathInput({
   onChange,
   placeholder,
   autoFocus,
+  problem,
 }: {
   profile: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   autoFocus?: boolean;
+  problem?: ReactNode;
 }) {
   const [listId, setListId] = useState<string>();
   const [focused, setFocused] = useState(false);
@@ -116,6 +118,7 @@ export function AccountPathInput({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
+        {problem}
         <Command ref={menuRef} shouldFilter={false} value={highlighted === null ? "" : String(highlighted)}>
           <CommandList className="max-h-64">
           {suggestions.map((suggestion, index) => (

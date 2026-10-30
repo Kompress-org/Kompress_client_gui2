@@ -1,5 +1,5 @@
 import { translate as uiMessage } from "@/i18n";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/tauri";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -17,10 +17,11 @@ export function CompanyAttribution({ directory }: { directory: CompanyDirectory 
       : directory === CompanyDirectory.Manual ? tr("companies-manual") : directory === CompanyDirectory.International ? <>GLEIF · <a className="underline" href="https://www.gleif.org/" target="_blank" rel="noreferrer">gleif.org</a> · CC0 · {tr("companies-lei-coverage")}</> : null}</>;
 }
 
-export function CompanyInput({ profile, active, directory, query, selectedDisplay, onQuery, onSelect, onCreate }: {
+export function CompanyInput({ profile, active, directory, problem, query, selectedDisplay, onQuery, onSelect, onCreate }: {
   profile: string;
   active: boolean;
   directory: CompanyDirectory | undefined;
+  problem?: ReactNode;
   query: string | undefined;
   selectedDisplay: string;
   onQuery: (query: string) => void;
@@ -144,6 +145,7 @@ export function CompanyInput({ profile, active, directory, query, selectedDispla
     onCloseAutoFocus={(event) => event.preventDefault()}
     onInteractOutside={(event) => { if (event.target instanceof Element && event.target.closest("[data-company-input]")) event.preventDefault(); }}
   >
+    {problem}
     <ModuleNotice state={modules} module={module} />
     {!directory && <p role="status">{tr("companies-choose-source-first")}</p>}
     {suggestions.length > 0 && <div id={listId} role="listbox" aria-label={directory ? sourceLabel(directory) : tr("modules-company-directory")} className="company-suggestions max-h-56 min-h-0 overflow-y-scroll">

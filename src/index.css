@@ -491,6 +491,18 @@ html {
   box-shadow: inset 0 -1px 0 var(--primary);
 }
 
+.record-field-diagnostic {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding-inline: 0.5rem;
+  color: var(--destructive);
+  overflow-wrap: anywhere;
+}
+
+.record-field-diagnostic[data-level="warning"] {
+  color: var(--warning-text);
+}
+
 .record-field-text,
 .record-field-value input[data-slot="input"] {
   color: var(--foreground);

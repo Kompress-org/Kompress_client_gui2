@@ -221,6 +221,10 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
   fieldValidationsRef.current = fieldValidations;
 
   const [active, setActive] = useState(0);
+  // Fields the cursor has left on this row. Only these show their problems.
+  const [visitedFields, setVisitedFields] = useState<ReadonlySet<number>>(() => new Set());
+  const visitedRowRef = useRef("");
+  const lastCursorRef = useRef<number | null>(null);
   const [editing, setEditing] = useState(false);
   const [fieldEditing, setFieldEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -298,6 +302,12 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
   function showSaveError(message: string) {
     setError(message);
     ws.updateRecordBuffer(buffer.key, { saveError: message });
+    setVisitedFields(new Set(formRef.current?.fields.map((_, index) => index)));
+  }
+
+  function forgetVisitedFields() {
+    lastCursorRef.current = null;
+    setVisitedFields(new Set());
   }
 
   useEffect(() => {
@@ -622,7 +632,10 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       else clearCommittedRowLedger();
       if (next.id && requestedVersion) ws.rememberRecord(profile, table, next.id, requestedVersion);
       else if (next.id) ws.rememberRecord(profile, table, next.id);
-      if (!keepCursor) setActive(0);
+      if (!keepCursor) {
+        setActive(0);
+        forgetVisitedFields();
+      }
     } catch (e: any) {
       if (loadGeneration === loadGenerationRef.current) {
         setForm(null);
@@ -718,6 +731,18 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eshopAvailable, profile, table]);
+
+  const visitedRow = form ? `${form.profileName}/${form.tableName}/${form.id}` : "";
+  useEffect(() => {
+    const left = lastCursorRef.current;
+    if (visitedRowRef.current !== visitedRow) {
+      visitedRowRef.current = visitedRow;
+      setVisitedFields(new Set());
+    } else if (left !== null && left !== active) {
+      setVisitedFields((before) => new Set(before).add(left));
+    }
+    lastCursorRef.current = active;
+  }, [active, visitedRow]);
 
   const fieldViews: FieldView[] = useMemo(() => {
     if (!form) return [];
@@ -1358,6 +1383,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
         clearCommittedRowLedger();
         setForm(next);
         setViewingArchived(false);
+        forgetVisitedFields();
         setActive(firstEditableField(
           fieldViews.map((field) => ({ computed: field.def.isComputed, filterLocked: field.filterLocked })),
         ) ?? 0);
@@ -1679,6 +1705,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     const firstEditable = firstEditableField(
       next.fields.map((field, index) => ({ computed: field.isComputed, filterLocked: isFilterLockedField(next, index) })),
     ) ?? 0;
+    forgetVisitedFields();
     setActive(firstEditable);
     pendingFieldEditorRef.current = firstEditable;
     setEditing(true);
@@ -1935,6 +1962,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
               <div className="record-fields" data-wide={fieldViews.length > 24 || undefined}>
                 {fieldViews.map((f) => {
                   const isActive = f.index === active;
+                  const shownDiagnostic = visitedFields.has(f.index) ? f.diagnostic : "";
+                  const problem = shownDiagnostic && <div className="record-field-diagnostic" data-level={f.diagnosticLevel} role="status">{shownDiagnostic}</div>;
                   return (
                     <div
                       key={f.def.dataKey}
@@ -1963,7 +1992,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
                             title={tr("gui-modified")}
                           />
                         )}
-                        {f.diagnostic && (
+                        {shownDiagnostic && (
                           <Tooltip delayDuration={0}>
                             <TooltipTrigger asChild>
                               <span className="inline-flex h-5 w-5 shrink-0 cursor-help items-center justify-center rounded hover:bg-muted">
@@ -2026,6 +2055,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
                                 onChange={(value) => updateField(f.def.dataKey, storeAccountPath(value, f.def.accountPathEncoding))}
                                 placeholder={f.def.originalDisplayName}
                                 autoFocus
+                                problem={problem}
                               />
                             </div>
                           ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isLink ? (
@@ -2034,6 +2064,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
                                 key={`${auth.serverId}:${auth.userId}:${buffer.key}:${form.id}:${f.def.dataKey}`}
                                 active={isActive}
                                 directory={companyFieldDirectory(form, f.def.dataKey)}
+                                problem={problem}
                                 profile={profile}
                                 query={form.companyQueries?.[f.def.dataKey]}
                                 selectedDisplay={f.linkDisplay ?? f.value}
@@ -2058,6 +2089,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
                                 onSelect={(id, displayValues) => updateLinkField(f.index, id, displayValues)}
                                 placeholder={f.def.originalDisplayName}
                                 autoFocus
+                                problem={problem}
                               />
                               }
                               {f.def.linkTargetTable && !isCompanyTable(f.def.linkTargetTable) && (
@@ -2154,6 +2186,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
                             />
                           ))}
                       </div>
+                      {isActive && problem}
                     </div>
                   );
                 })}
@@ -2165,7 +2198,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
               <span className="font-medium text-foreground">{activeField.def.originalDisplayName}</span>
               {" · "}{activeField.details}
               {activeField.filterLocked && <>{" · "}{tr("msg-locked")}</>}
-              {activeField.diagnostic && <span className={activeField.diagnosticLevel === "warning" ? "text-warning-text" : "text-destructive"}>{" · "}{activeField.diagnostic}</span>}
               {isCompanyTable(activeField.def.linkTargetTable) && <div><CompanyAttribution directory={companyFieldDirectory(form, activeField.def.dataKey)} /></div>}
             </div>
           )}
