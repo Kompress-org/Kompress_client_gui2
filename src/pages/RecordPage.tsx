@@ -1,5 +1,5 @@
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
-import { useKeymapModes, keysFor, registerActions, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
+import { actionIn, useKeymapModes, keysFor, registerActions, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
 import { companyFieldDirectory } from "@/lib/forms/companies";
 import { CompanyAttribution, CompanyInput } from "@/components/records/CompanyInput";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
@@ -981,7 +981,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   useEffect(() => {
     if (!isActive || (!confirmDelete && !confirmArchive)) return;
     const dismissConfirmation = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (actionIn(event, "general") !== "exit") return;
       event.preventDefault();
       setConfirmDelete(false);
       setConfirmArchive(false);
@@ -1035,9 +1035,10 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest("[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [data-record-search], .ag-root-wrapper")) return;
       if (target?.closest("input, textarea, select, [contenteditable]")) return;
-      if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && (event.key === "y" || event.key === "n")) {
+      const action = actionIn(event, "confirm");
+      if (action === "confirm_yes" || action === "confirm_no") {
         event.preventDefault();
-        if (event.key === "y") barConfirmRef.current.onYes();
+        if (action === "confirm_yes") barConfirmRef.current.onYes();
         else barConfirmRef.current.onKeep();
       }
     };
@@ -1060,19 +1061,15 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       const inFieldEditor = target instanceof Element && target.closest("[data-record-field-editor]");
       if (!inFieldEditor && target instanceof Element && target.closest("button, a[href], [role='tab']")) return;
 
-      if (editing && fieldEditing !== null && !busy && event.key === "Enter" && inFieldEditor && !(target instanceof HTMLTextAreaElement)) {
+      const action = actionIn(event, "ins");
+      if (editing && fieldEditing !== null && !busy && inFieldEditor && (action === "next_field" || action === "prev_field")) {
+        if (action === "next_field" && event.key === "Enter" && target instanceof HTMLTextAreaElement) return;
         event.preventDefault();
-        moveFieldEditor(1);
+        moveFieldEditor(action === "prev_field" ? -1 : 1);
         return;
       }
 
-      if (editing && fieldEditing !== null && !busy && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey && inFieldEditor) {
-        event.preventDefault();
-        moveFieldEditor(event.shiftKey ? -1 : 1);
-        return;
-      }
-
-      if (editing && fieldEditing === null && !busy && event.key === "Enter" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      if (editing && fieldEditing === null && !busy && actionIn(event, "tauri") === "edit_field") {
         const element = target as HTMLElement | null;
         if (!element || (element.tagName !== "INPUT" && element.tagName !== "TEXTAREA" && !element.isContentEditable)) {
           event.preventDefault();
@@ -2571,6 +2568,7 @@ export default function RecordPage() {
   const [openedRecord, setOpenedRecord] = useState<{ key: string; sequence: number } | null>(null);
   const [narrowRequest, setNarrowRequest] = useState<NarrowRequest | null>(null);
   const searchOpen = searchParams.get("search") === "1";
+  useKeymapModes(["form_search", "picker", "global"], searchOpen, { text: true });
   const searchModeParam = searchParams.get("search_mode");
   const requestedSearchMode: SearchMode | null = searchModeParam === "tables" || searchModeParam === "data" ? searchModeParam : null;
   const profile = ws.selectedProfileForTable || ws.selectedProfile;
@@ -2626,7 +2624,7 @@ export default function RecordPage() {
       )}
       {searchOpen && <button type="button" className="record-search-backdrop" aria-label={tr("common-dismiss")} onClick={() => setSearchOpen(false)} />}
       <div id="record-search" className="record-search-panel" hidden={!searchOpen} onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+        if (actionIn(event.nativeEvent, "general") === "exit" && !event.defaultPrevented && !event.nativeEvent.isComposing && event.keyCode !== 229) {
           event.preventDefault();
           event.stopPropagation();
           setSearchOpen(false);

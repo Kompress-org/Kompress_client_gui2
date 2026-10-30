@@ -124,8 +124,6 @@ accept_company_completion = ["tab"]
 [keybindings.company_completion_end]
 accept_company_completion = ["right"]
 
-[keybindings.ins]
-
 # Command-line aliases (the words typed after `:`), not keybindings.
 [commands]
 save = ["w"]
