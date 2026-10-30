@@ -355,8 +355,9 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
 
   function setCommittedRowLedger(response: any, id: string, rowRevision: number) {
     journalRequestRef.current += 1;
-    setCommittedLedger({ profile, table, recordId: id, rowRevision, journalId: journalIdFromRecordResponse(response) });
-    setJournalPreview(null);
+    const journalId = journalIdFromRecordResponse(response);
+    setCommittedLedger({ profile, table, recordId: id, rowRevision, journalId });
+    if (!journalId) setJournalPreview(null);
     setJournalLoading(false);
     setJournalError("");
   }
@@ -376,13 +377,13 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
   }, [dirty, isActive]);
 
   useEffect(() => {
-    if (!form?.hasUnsavedChanges || !auth.serverId || !auth.userId) return;
+    if (busy || !form?.hasUnsavedChanges || !auth.serverId || !auth.userId) return;
     const timer = window.setTimeout(() => {
       const saved = persistDraft(form);
       if (saved) toast.info(tr("ui-draft-saved-locally"));
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [auth.serverId, auth.userId, buffer.draftId, form]);
+  }, [auth.serverId, auth.userId, buffer.draftId, busy, form]);
 
   useEffect(() => registerRecordBufferPersistHandler(buffer.key, () => {
     const current = formRef.current;
@@ -443,7 +444,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     recomputeUnsavedChanges(next);
   }
 
-  async function loadRecord(exact?: string | ExactRecordTarget) {
+  // The current row stays on screen until the next one is ready, so loading never blanks the page.
+  async function loadRecord(exact?: string | ExactRecordTarget, keepCursor = false) {
     setSaveConfirmation(null);
     if (!profile || !table) return;
     const target = typeof exact === "string" ? exactRecordTarget(profile, table, exact) : exact;
@@ -458,12 +460,17 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     setConflictReady(false);
     setViewingArchived(false);
     setArchivedVersion(null);
-    setForm(null);
-    setAccountingPeriodState(null);
-    setTableHasLedger(false);
+    setEditing(false);
+    setFieldEditing(null);
+    const shown = formRef.current;
+    if (shown && (shown.profileName !== profile || shown.tableName !== table)) {
+      setForm(null);
+      setAccountingPeriodState(null);
+      setTableHasLedger(false);
+      clearCommittedRowLedger();
+    }
     setLedgerFullscreen(false);
     setLedgerSearch("");
-    clearCommittedRowLedger();
     try {
       const loadSelectedRecord = async () => {
         if (requestedVersion) return api.getRecordVersion(profile, table, exactRecordId!, requestedVersion);
@@ -609,11 +616,14 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
       setViewingArchived(!!requestedVersion);
       setArchivedVersion(requestedVersion ?? null);
       if (next.id && !requestedVersion) setCommittedRowLedger(loaded, next.id, next.rowRevision);
+      else clearCommittedRowLedger();
       if (next.id && requestedVersion) ws.rememberRecord(profile, table, next.id, requestedVersion);
       else if (next.id) ws.rememberRecord(profile, table, next.id);
-      setActive(0);
+      if (!keepCursor) setActive(0);
     } catch (e: any) {
       if (loadGeneration === loadGenerationRef.current) {
+        setForm(null);
+        clearCommittedRowLedger();
         ws.clearRememberedRecord(profile, table);
         setError(translateError(e));
       }
@@ -774,7 +784,6 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     if (!ledgerMatchesCurrent || !committedLedger?.journalId) return;
     const request = ++journalRequestRef.current;
     const requestedKey = committedLedgerKey;
-    setJournalPreview(null);
     setJournalError("");
     setJournalLoading(true);
     void api.getJournal(profile, committedLedger.journalId).then((response) => {
@@ -1332,7 +1341,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
         ) ?? 0);
         setEditing(true);
       } else {
-        await loadRecord(savedRecordId || undefined);
+        await loadRecord(savedRecordId || undefined, true);
       }
       setEditing(andNext);
       setSaveConfirmation(andNext ? "new" : "saved");
@@ -1833,8 +1842,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
   const noticeCount = newerLinkedValues(form).length + (viewingArchived ? 0 : recoverableDrafts.length) + (showFxHelp ? 1 : 0) + (pricingNotice ? 1 : 0);
   const barError = error || computedScriptError;
   const barMode = confirmDelete || confirmArchive ? "confirm" : editing ? "edit" : dirty ? "unsaved" : "read";
-  const barStatus = busy ? tr("gui-working")
-    : barError ? barError
+  const barStatus = barError ? barError
     : statusHint ? statusHint
     : saveConfirmation ? `${tr("gui-saved")}${saveConfirmation === "new" ? ` · ${tr("record-grid-new-row")}` : ""}`
     : conflictReady && !viewingArchived ? tr("gui-draft-rebased")
@@ -1844,7 +1852,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
     : (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert) ? (form.id ? tr("record-permission-update-required") : tr("record-permission-insert-required"))
     : !form.id ? tr("record-no-rows")
     : "";
-  const barTone = busy ? "plain" : barError ? "error" : statusHint || (conflictReady && !viewingArchived) ? "warning" : saveConfirmation ? "good" : "plain";
+  const barTone = barError ? "error" : statusHint || (conflictReady && !viewingArchived) ? "warning" : saveConfirmation ? "good" : "plain";
   const barBadge = barMode === "edit" ? tr("record-badge-edit") : barMode === "unsaved" ? tr("record-badge-unsaved") : viewingArchived ? tr("record-badge-archived") : tr("record-badge-read");
   const barConfirm = confirmDelete && !viewingArchived ? {
     text: `${tr("msg-delete-record")}${recordId} ${tr("msg-permanently")} ${tr("gui-this-cannot-be-undone")}`,
@@ -2159,7 +2167,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
               {tableHasLedger && (
                 <aside
                   data-fullscreen={ledgerFullscreen || undefined}
-                  className="record-ledger-panel flex min-h-0 flex-col border-t bg-card"
+                  className={`record-ledger-panel flex min-h-0 flex-col border-t bg-card ${journalLoading ? "[&>*:not(:first-child)]:opacity-50" : ""}`}
                   aria-label={tr("gui-ledger-2")}
                 >
                   <div className="flex min-h-9 flex-wrap items-center gap-2 border-b bg-muted px-4 py-2">
@@ -2202,7 +2210,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
                   </div>
 
                   <div className="record-ledger-content min-h-0 flex-1 p-4">
-                    {journalLoading ? (
+                    {journalLoading && !journalPreview ? (
                       <Placeholder className="text-xs">
                         {tr("gui-loading-journal")}
                       </Placeholder>
@@ -2248,7 +2256,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
                     )}
                   </div>
 
-                  {journalPreview && ledgerMatchesCurrent && !journalLoading && !journalError && (
+                  {journalPreview && ledgerMatchesCurrent && !journalError && (
                     <LedgerTotals totalDebit={journalPreview.totalDebit} totalCredit={journalPreview.totalCredit} balance={journalPreview.balance} />
                   )}
                 </aside>
@@ -2256,7 +2264,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind }:
         </aside>
       </div>
 
-      <RecordCommandBar mode={barMode} badge={barBadge} status={barStatus} tone={barTone} noticeCount={noticeCount} confirm={barConfirm}
+      <RecordCommandBar busy={busy} mode={barMode} badge={barBadge} status={barStatus} tone={barTone} noticeCount={noticeCount} confirm={barConfirm}
         commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => setNoticesOpen(true)} onRun={runCommand} />
 
       <Dialog open={isActive && noticesOpen} onOpenChange={setNoticesOpen}>

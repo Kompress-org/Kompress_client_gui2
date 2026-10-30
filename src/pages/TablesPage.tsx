@@ -324,7 +324,8 @@ export default function TablesPage() {
                   {filtered.map((t: any, i: number) => {
                     const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
                     const profile = tableProfile(t, ws.selectedProfile).profile;
-                    const isLocked = isLockedTable(t);
+                    const tableKind = parseManagedTableKind(t.table_kind ?? t.tableKind);
+                    const isLocked = tableKind === ManagedTableKind.SystemLocked;
                     const isGlobal = !!t.global;
                     const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
                     return (
@@ -337,6 +338,11 @@ export default function TablesPage() {
                             <span className="break-all">{name}</span>
                             {isGlobal && (
                               <Badge variant="secondary" className="text-xs">{tr("gui-global")}</Badge>
+                            )}
+                            {tableKind !== ManagedTableKind.Dynamic && (
+                              <Badge variant="outline" className="text-xs">
+                                {tr("table-kind-system")}
+                              </Badge>
                             )}
                             {isLocked && (
                               <Badge variant="outline" className="text-xs">
@@ -389,7 +395,8 @@ export default function TablesPage() {
                       {filtered.map((t: any, i: number) => {
                         const name = t.name ?? t.table_name ?? t.id ?? `table-${i}`;
                         const profile = tableProfile(t, ws.selectedProfile).profile;
-                        const isLocked = isLockedTable(t);
+                        const tableKind = parseManagedTableKind(t.table_kind ?? t.tableKind);
+                        const isLocked = tableKind === ManagedTableKind.SystemLocked;
                         const isGlobal = !!t.global;
                         const isSelected = ws.selectedTable === name && ws.selectedProfileForTable === profile;
                         return (
@@ -400,6 +407,11 @@ export default function TablesPage() {
                                 {isGlobal && (
                                   <Badge variant="secondary" className="text-xs">
                                     {tr("gui-global")}
+                                  </Badge>
+                                )}
+                                {tableKind !== ManagedTableKind.Dynamic && (
+                                  <Badge variant="outline" className="text-xs">
+                                    {tr("table-kind-system")}
                                   </Badge>
                                 )}
                                 {isLocked && (

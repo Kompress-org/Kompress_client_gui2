@@ -400,6 +400,7 @@ html {
 }
 
 .record-body {
+  position: relative;
   display: flex;
   flex: 1 1 0;
   justify-content: center;
@@ -413,11 +414,15 @@ html {
 }
 
 .record-fields-pane {
-  position: relative;
   display: flex;
   flex: 0 1 47.5rem;
   min-height: 0;
   min-width: 0;
+}
+
+/* The field hint sits in the page corner, unless the side panel owns that corner. */
+.record-body:has(.record-side:not(:empty):not([hidden])) .record-fields-pane {
+  position: relative;
 }
 
 .record-fields-pane:has(.record-fields[data-wide="true"]) {
@@ -506,10 +511,12 @@ html {
   opacity: 1;
 }
 
+/* Editors stay inside the row, so entering edit mode never changes its height. */
 .record-field-row input,
 .record-field-row button {
-  height: auto;
-  min-height: 1.5rem;
+  height: 1.5rem;
+  min-height: 0;
+  padding-block: 0;
 }
 
 .record-field-hint {
@@ -553,6 +560,7 @@ html {
 }
 
 .record-bar {
+  position: relative;
   display: flex;
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -561,6 +569,26 @@ html {
   min-height: 2.375rem;
   border-top: 1px solid var(--border);
   padding: 0.3125rem 0.5rem 0.3125rem 0.75rem;
+}
+
+/* Shown only when loading is slow enough to notice, and takes no space. */
+.record-bar[data-busy]::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 30%;
+  height: 2px;
+  background: var(--primary);
+  opacity: 0;
+  animation: record-bar-busy 1.2s 0.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes record-bar-busy {
+  0% { left: 0; opacity: 1; }
+  50% { left: 70%; opacity: 1; }
+  100% { left: 0; opacity: 1; }
 }
 
 .record-bar[data-mode="edit"] {

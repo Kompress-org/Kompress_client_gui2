@@ -24,7 +24,8 @@ export type RecordBarConfirm = {
   onKeep: () => void;
 };
 
-export function RecordCommandBar({ mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun }: {
+export function RecordCommandBar({ busy = false, mode, badge, status, tone, noticeCount, confirm, commands, commandsOpen, onCommandsOpenChange, onNotices, onRun }: {
+  busy?: boolean;
   mode: RecordBarMode;
   badge: string;
   status: string;
@@ -40,7 +41,7 @@ export function RecordCommandBar({ mode, badge, status, tone, noticeCount, confi
   const barCommands = commands.filter((command) => command.inBar);
   return (
     <>
-      <div className="record-bar" data-mode={mode}>
+      <div className="record-bar" data-mode={mode} data-busy={busy || undefined} aria-busy={busy}>
         {confirm ? (
           <>
             <span className="record-bar-status" role="status">{confirm.text}</span>
