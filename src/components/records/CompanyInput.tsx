@@ -126,9 +126,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
       }}
       onKeyDown={(event) => {
         const action = listAction(event, "picker");
-        const completionAction = actionIn(event, "company_completion", "company_completion_end", "picker");
-        const completionAtEnd = actionIn(event, "company_completion") === undefined
-          && actionIn(event, "company_completion_end") === "accept_company_completion";
+        const completionAction = actionIn(event, "company_completion", "picker");
         if (action === "exit" && open) { event.stopPropagation(); setOpen(false); return; }
         if (!open || !suggestions.length || verifying) return;
         if (action === "move_next" || action === "move_previous") {
@@ -136,7 +134,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
           setHighlighted((current) => action === "move_next" ? (current + 1) % suggestions.length : current <= 0 ? suggestions.length - 1 : current - 1);
         } else if (highlighted < 0) {
           if (completionAction === "select") { event.preventDefault(); event.stopPropagation(); }
-        } else if (completionAction === "select" || completionAction === "command_autocomplete" || (completionAction === "accept_company_completion" && (!completionAtEnd || (event.currentTarget.selectionStart === event.currentTarget.value.length && event.currentTarget.selectionEnd === event.currentTarget.value.length)))) {
+        } else if (completionAction === "select" || completionAction === "command_autocomplete" || completionAction === "accept_company_completion") {
           event.preventDefault(); event.stopPropagation();
           void choose(suggestions[highlighted]);
         }

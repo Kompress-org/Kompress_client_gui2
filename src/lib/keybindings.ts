@@ -13,7 +13,7 @@ const blockers = new Set<() => boolean>();
 const unhandledSubscribers = new Set<(event: DispatchInput) => void>();
 const subscribers = new Set<(state: PendingKeybindings) => void>();
 
-export type KeymapMode = "carry_fields" | "confirm" | "general" | "global" | "common" | "nor" | "ins" | "tauri" | "command" | "palette" | "picker" | "carry" | "form_search" | "company_completion" | "company_completion_end";
+export type KeymapMode = "carry_fields" | "confirm" | "general" | "global" | "common" | "nor" | "ins" | "tauri" | "command" | "palette" | "picker" | "carry" | "form_search" | "company_completion";
 const surfaces: Array<{ modes: KeymapMode[]; text: boolean; root: Element | null }> = [];
 const activeModes = (): KeymapMode[] => surfaces.at(-1)?.modes ?? ["general", "global"];
 

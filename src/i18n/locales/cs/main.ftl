@@ -5085,7 +5085,6 @@ keybindings-mode-picker = Výběr
 keybindings-mode-carry = Přenos
 keybindings-mode-form_search = Vyhledávání ve formuláři
 keybindings-mode-company_completion = Doplňování firmy
-keybindings-mode-company_completion_end = Doplňování firmy na konci
 keybindings-action-confirm-yes = Potvrdit ano
 keybindings-action-confirm-no = Potvrdit ne
 keybindings-action-edit-field = Upravit pole

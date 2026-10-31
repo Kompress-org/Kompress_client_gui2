@@ -4770,7 +4770,6 @@ keybindings-mode-picker = Választó
 keybindings-mode-carry = Átvitel
 keybindings-mode-form_search = Keresés az űrlapon
 keybindings-mode-company_completion = Cég kiegészítése
-keybindings-mode-company_completion_end = Cég kiegészítése a végén
 keybindings-action-confirm-yes = Megerősítés: igen
 keybindings-action-confirm-no = Megerősítés: nem
 keybindings-action-edit-field = Mező szerkesztése

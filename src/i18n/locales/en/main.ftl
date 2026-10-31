@@ -5065,7 +5065,6 @@ keybindings-mode-picker = Picker
 keybindings-mode-carry = Carry
 keybindings-mode-form_search = Form search
 keybindings-mode-company_completion = Company completion
-keybindings-mode-company_completion_end = Company completion at end
 keybindings-action-confirm-yes = Confirm yes
 keybindings-action-confirm-no = Confirm no
 keybindings-action-edit-field = Edit field

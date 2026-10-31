@@ -85,7 +85,6 @@ function keybindingModeLabel(mode: string): string {
     carry: "keybindings-mode-carry",
     form_search: "keybindings-mode-form_search",
     company_completion: "keybindings-mode-company_completion",
-    company_completion_end: "keybindings-mode-company_completion_end",
   };
   return labels[mode] ? tr(labels[mode]) : mode;
 }
