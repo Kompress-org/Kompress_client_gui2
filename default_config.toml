@@ -28,18 +28,12 @@ keybindings_picker = ["space+?"]
 toggle_sidebar = ["ctrl+t"]
 toggle_buffer_list = ["ctrl+b"]
 
-[keybindings.global]
-form_search = ["space+d+p"]
-
 [keybindings.general]
 nav_up = ["Up", "k"]
 nav_down = ["Down", "j"]
 nav_left = ["Left", "h"]
 nav_right = ["Right", "l"]
-move_next = ["Tab"]
 move_previous = ["Shift+Tab", "ctrl+p"]
-select = ["Enter"]
-exit = ["esc"]
 
 [keybindings.common]
 save = ["ctrl+s"]
@@ -79,9 +73,7 @@ move_last_line = ["end"]
 confirm_yes = ["y"]
 confirm_no = ["n"]
 
-# Plain client built-ins, kept together for a future move to komp-app.
 [keybindings.command]
-command_backspace = ["backspace"]
 move_next = ["ctrl+n", "down"]
 move_previous = ["ctrl+p", "up"]
 command_autocomplete = ["tab"]
@@ -89,16 +81,9 @@ command_autocomplete_previous = ["shift+tab", "backtab"]
 select = ["enter"]
 exit = ["esc", "ctrl+c"]
 
-[keybindings.palette]
-command_autocomplete = ["tab"]
-nav_up = ["up"]
-nav_down = ["down"]
-
 [keybindings.picker]
 nav_up = ["Up", "ctrl+p"]
 nav_down = ["Down", "ctrl+n"]
-select = ["enter"]
-command_autocomplete = ["tab"]
 
 [keybindings.carry]
 nav_down = ["j", "down"]
@@ -109,20 +94,6 @@ focus_next = ["end", "tab"]
 focus_prev = ["home", "shift+tab", "backtab"]
 select = ["enter"]
 exit = ["esc"]
-carry_next_action = ["ctrl+n"]
-carry_previous_action = ["ctrl+p"]
-carry_rule = ["r"]
-carry_delete_rule = ["d"]
-carry_search = ["/"]
-
-[keybindings.form_search]
-cancel_form_search = ["ctrl+g"]
-
-[keybindings.company_completion]
-accept_company_completion = ["tab"]
-
-[keybindings.company_completion_end]
-accept_company_completion = ["right"]
 
 # Command-line aliases (the words typed after `:`), not keybindings.
 [commands]
