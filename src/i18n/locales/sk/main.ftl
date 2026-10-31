@@ -5089,7 +5089,6 @@ keybindings-action-confirm-no = Potvrdiť nie
 keybindings-action-edit-field = Upraviť pole
 keybindings-action-command-autocomplete = Ďalšie doplnenie príkazu
 keybindings-action-command-autocomplete-previous = Predchádzajúce doplnenie príkazu
-keybindings-action-accept-company-completion = Prijať doplnenie firmy
 keybindings-action-next-buffer = Ďalšia karta
 keybindings-action-previous-buffer = Predchádzajúca karta
 keybindings-action-close-buffer = Zavrieť kartu

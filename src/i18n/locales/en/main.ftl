@@ -5070,7 +5070,6 @@ keybindings-action-confirm-no = Confirm no
 keybindings-action-edit-field = Edit field
 keybindings-action-command-autocomplete = Next command completion
 keybindings-action-command-autocomplete-previous = Previous command completion
-keybindings-action-accept-company-completion = Accept company completion
 keybindings-action-next-buffer = Next buffer
 keybindings-action-previous-buffer = Previous buffer
 keybindings-action-close-buffer = Close buffer

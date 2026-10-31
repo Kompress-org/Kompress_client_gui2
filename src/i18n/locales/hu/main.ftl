@@ -4775,7 +4775,6 @@ keybindings-action-confirm-no = Megerősítés: nem
 keybindings-action-edit-field = Mező szerkesztése
 keybindings-action-command-autocomplete = Következő parancskiegészítés
 keybindings-action-command-autocomplete-previous = Előző parancskiegészítés
-keybindings-action-accept-company-completion = Cég kiegészítésének elfogadása
 keybindings-action-next-buffer = Következő lap
 keybindings-action-previous-buffer = Előző lap
 keybindings-action-close-buffer = Lap bezárása

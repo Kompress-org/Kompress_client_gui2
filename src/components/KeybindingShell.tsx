@@ -18,7 +18,6 @@ export function keybindingLabel(action: string): string {
     edit_field: () => tr("keybindings-action-edit-field"),
     command_autocomplete: () => tr("keybindings-action-command-autocomplete"),
     command_autocomplete_previous: () => tr("keybindings-action-command-autocomplete-previous"),
-    accept_company_completion: () => tr("keybindings-action-accept-company-completion"),
     next_buffer: () => tr("keybindings-action-next-buffer"),
     previous_buffer: () => tr("keybindings-action-previous-buffer"),
     close_buffer: () => tr("keybindings-action-close-buffer"),

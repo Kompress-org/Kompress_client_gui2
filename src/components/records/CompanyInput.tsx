@@ -134,7 +134,7 @@ export function CompanyInput({ profile, active, directory, problem, query, selec
           setHighlighted((current) => action === "move_next" ? (current + 1) % suggestions.length : current <= 0 ? suggestions.length - 1 : current - 1);
         } else if (highlighted < 0) {
           if (completionAction === "select") { event.preventDefault(); event.stopPropagation(); }
-        } else if (completionAction === "select" || completionAction === "command_autocomplete" || completionAction === "accept_company_completion") {
+        } else if (completionAction === "select" || completionAction === "command_autocomplete") {
           event.preventDefault(); event.stopPropagation();
           void choose(suggestions[highlighted]);
         }

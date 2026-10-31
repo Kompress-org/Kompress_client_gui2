@@ -5090,7 +5090,6 @@ keybindings-action-confirm-no = Potvrdit ne
 keybindings-action-edit-field = Upravit pole
 keybindings-action-command-autocomplete = Další doplnění příkazu
 keybindings-action-command-autocomplete-previous = Předchozí doplnění příkazu
-keybindings-action-accept-company-completion = Přijmout doplnění firmy
 keybindings-action-next-buffer = Další karta
 keybindings-action-previous-buffer = Předchozí karta
 keybindings-action-close-buffer = Zavřít kartu
