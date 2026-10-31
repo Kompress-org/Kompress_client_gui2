@@ -10,7 +10,7 @@ import { DevicesPanel } from "@/features/connection_management/DevicesPanel";
 import { PageLayout, PageHeaderRow } from "@/components/layout/PageLayout";
 import { Toolbar, ToolbarField } from "@/components/layout/Toolbar";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api/tauri";
 import { useAuth, useConnection, useWorkspace } from "@/stores/app";
@@ -582,7 +582,7 @@ export default function SettingsPage() {
                   <SelectContent>{["default", "vim", "helix", "emacs", "vscode"].map((preset) => <SelectItem key={preset} value={preset}>{preset === "default" ? tr("gui-default") : preset}</SelectItem>)}</SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">{tr("keybindings-preset-help")}</p>
-                {!!keybindings?.conflicts.length && <p className="text-xs text-warning-text" role="status">{tr("keybindings-conflicts")}: {keybindings.conflicts.map((conflict) => `${conflict.key} (${conflict.first_action}, ${conflict.second_action})`).join("; ")}</p>}
+                {!!keybindings && keybindings.issues.length + keybindings.conflicts.length > 0 && <p className="text-xs text-warning-text" role="status"><Link className="underline" to="/diagnostics/keybindings">{tr("keybindings-diagnostics-link", { count: keybindings.issues.length + keybindings.conflicts.length })}</Link></p>}
               </div>
               <div className="space-y-2">
                 <Label>{tr("gui-font-family")}</Label>

@@ -22,14 +22,31 @@ export type SettingsResponse = {
   source: "defaults" | "config";
 };
 
+export type KeybindingSource = "builtin" | "default_config" | "preset" | "gui_preset" | "user";
+
+export type KeybindingIssue = {
+  mode: string;
+  action: string | null;
+  kind: "unknown_mode" | "unknown_action" | "not_in_gui" | "wrong_section" | "invalid_key";
+  works_in: string[];
+  detail: string | null;
+};
+
+export type UnavailableKeybinding = {
+  action: string;
+  reason: "missing" | "native";
+};
+
 export type KeybindingsSettings = {
   preset: "default" | "vim" | "helix" | "emacs" | "vscode";
   show_key_hints: boolean;
   modes: Record<string, Array<{
     action: string;
+    source: KeybindingSource;
     sequences: Array<Array<{ key: string; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean }>>;
   }>>;
-  issues: string[];
+  issues: KeybindingIssue[];
+  unavailable: UnavailableKeybinding[];
   conflicts: Array<{
     mode: string;
     key: string;

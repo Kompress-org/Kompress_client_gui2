@@ -13,16 +13,16 @@ function target(kind: string) {
   return { closest(selector: string) { return selector.split(",").includes(kind) ? this : null; } };
 }
 function setup(bindings: Record<string, Step[][]>, handlers: Record<string, () => void>) {
-  engine.configureKeybindings({ preset: "vim", show_key_hints: true, modes: { global: Object.entries(bindings).map(([action, sequences]) => ({ action, sequences })) }, issues: [], conflicts: [] });
+  engine.configureKeybindings({ preset: "vim", show_key_hints: true, modes: { global: Object.entries(bindings).map(([action, sequences]) => ({ action, sequences, source: "user" as const })) }, unavailable: [], issues: [], conflicts: [] });
   return engine.registerActions(handlers);
 }
 test("prompt keys translate to what the list understands", () => {
-  engine.configureKeybindings({ preset: "helix", show_key_hints: true, issues: [], conflicts: [], modes: { picker: [
-    { action: "command_autocomplete", sequences: [[step("tab")]] },
-    { action: "move_next", sequences: [[step("n", { ctrl: true })], [step("down")]] },
-    { action: "command_autocomplete_previous", sequences: [[step("tab", { shift: true })]] },
-    { action: "select", sequences: [[step("enter")]] },
-    { action: "exit", sequences: [[step("esc")], [step("c", { ctrl: true })]] },
+  engine.configureKeybindings({ preset: "helix", show_key_hints: true, unavailable: [], issues: [], conflicts: [], modes: { picker: [
+    { action: "command_autocomplete", source: "user", sequences: [[step("tab")]] },
+    { action: "move_next", source: "user", sequences: [[step("n", { ctrl: true })], [step("down")]] },
+    { action: "command_autocomplete_previous", source: "user", sequences: [[step("tab", { shift: true })]] },
+    { action: "select", source: "user", sequences: [[step("enter")]] },
+    { action: "exit", source: "user", sequences: [[step("esc")], [step("c", { ctrl: true })]] },
   ] } });
   assert.equal(engine.listAction(event("n", { ctrlKey: true })), "move_next");
   assert.equal(engine.listAction(event("Tab")), "command_autocomplete");
@@ -154,7 +154,7 @@ test("keysFor formats the first sequence and settings control hints", () => {
     assert.equal(engine.keysFor("refresh"), "F5");
     assert.equal(engine.keysFor("missing"), undefined);
     assert.equal(engine.showKeyHints(), true);
-    engine.configureKeybindings({ preset: "default", show_key_hints: false, modes: {}, issues: [], conflicts: [] });
+    engine.configureKeybindings({ preset: "default", show_key_hints: false, modes: {}, unavailable: [], issues: [], conflicts: [] });
     assert.equal(engine.showKeyHints(), false);
   } finally { stop(); }
 });
@@ -238,11 +238,11 @@ test("unhandled plain keys report only after matching and all gates", () => {
 
 test("surface stack order, replacement, text and pop restoration", () => {
   const fired: string[] = [];
-  engine.configureKeybindings({ preset: "vim", show_key_hints: true, conflicts: [], issues: [], modes: {
-    general: [{ action: "general", sequences: [[step("g")]] }],
-    global: [{ action: "global", sequences: [[step("g")], [step("s", { ctrl: true })]] }],
-    nor: [{ action: "record", sequences: [[step("g"), step("g")]] }],
-    picker: [{ action: "select", sequences: [[step("enter")]] }],
+  engine.configureKeybindings({ preset: "vim", show_key_hints: true, conflicts: [], unavailable: [], issues: [], modes: {
+    general: [{ action: "general", source: "user", sequences: [[step("g")]] }],
+    global: [{ action: "global", source: "user", sequences: [[step("g")], [step("s", { ctrl: true })]] }],
+    nor: [{ action: "record", source: "user", sequences: [[step("g"), step("g")]] }],
+    picker: [{ action: "select", source: "user", sequences: [[step("enter")]] }],
   } });
   const stop = engine.registerActions(Object.fromEntries(["general", "global", "record", "select"].map((action) => [action, () => fired.push(action)])));
   try {
@@ -287,10 +287,10 @@ test("active modes control hints, pending continuations and dialog ownership", (
 });
 
 test("keysFor prefers the active mode and pop restores the default hints", () => {
-  engine.configureKeybindings({ preset: "vim", show_key_hints: true, conflicts: [], issues: [], modes: {
-    general: [{ action: "go", sequences: [[step("g")]] }],
-    nor: [{ action: "go", sequences: [[step("n")]] }],
-    picker: [{ action: "other", sequences: [[step("p")]] }],
+  engine.configureKeybindings({ preset: "vim", show_key_hints: true, conflicts: [], unavailable: [], issues: [], modes: {
+    general: [{ action: "go", source: "user", sequences: [[step("g")]] }],
+    nor: [{ action: "go", source: "user", sequences: [[step("n")]] }],
+    picker: [{ action: "other", source: "user", sequences: [[step("p")]] }],
   } });
   assert.equal(engine.keysFor("go"), "g");
   const pop = engine.pushModes(["nor"]);
@@ -302,9 +302,9 @@ test("keysFor prefers the active mode and pop restores the default hints", () =>
 });
 
 test("actionIn reads a press in the first mode that binds it", () => {
-  engine.configureKeybindings({ preset: "helix", show_key_hints: true, issues: [], conflicts: [], modes: {
-    ins: [{ action: "next_field", sequences: [[step("tab")]] }],
-    tauri: [{ action: "edit_field", sequences: [[step("tab")], [step("enter")]] }],
+  engine.configureKeybindings({ preset: "helix", show_key_hints: true, unavailable: [], issues: [], conflicts: [], modes: {
+    ins: [{ action: "next_field", source: "user", sequences: [[step("tab")]] }],
+    tauri: [{ action: "edit_field", source: "user", sequences: [[step("tab")], [step("enter")]] }],
   } });
   assert.equal(engine.actionIn(event("Tab"), "ins", "tauri"), "next_field");
   assert.equal(engine.actionIn(event("Enter"), "ins", "tauri"), "edit_field");

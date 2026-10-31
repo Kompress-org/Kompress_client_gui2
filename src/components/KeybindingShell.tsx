@@ -1,5 +1,6 @@
+import { keybindingLabel, keybindingModeLabel } from "@/lib/keybindingLabels";
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { translate as tr } from "@/i18n";
 import { formatStep, installKeymapListener, registerActions, showKeyHints, subscribePending, type PendingKeybindings } from "@/lib/keybindings";
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
@@ -10,83 +11,6 @@ import { useEnabledModules } from "@/hooks/useModuleConfiguration";
 import { canOpenAccounting } from "@/lib/authz";
 import { confirmDiscardUnsavedChanges, confirmUnsavedChanges, discardRecordBuffer } from "@/lib/unsaved";
 import { recordTabCanClose } from "@/lib/forms/recordTabStatus";
-
-export function keybindingLabel(action: string): string {
-  const labels: Record<string, () => string> = {
-    confirm_yes: () => tr("keybindings-action-confirm-yes"),
-    confirm_no: () => tr("keybindings-action-confirm-no"),
-    edit_field: () => tr("keybindings-action-edit-field"),
-    command_autocomplete: () => tr("keybindings-action-command-autocomplete"),
-    command_autocomplete_previous: () => tr("keybindings-action-command-autocomplete-previous"),
-    next_buffer: () => tr("keybindings-action-next-buffer"),
-    previous_buffer: () => tr("keybindings-action-previous-buffer"),
-    close_buffer: () => tr("keybindings-action-close-buffer"),
-    toggle_sidebar: () => tr("keybindings-action-toggle-sidebar"),
-    picker_toggle: () => tr("keybindings-action-picker-toggle"),
-    enter_command_mode: () => tr("keybindings-action-enter-command-mode"),
-    keybindings_picker: () => tr("keybindings-action-keybindings-picker"),
-    accounting: () => tr("keybindings-action-accounting"),
-    enter_edit_mode_before: () => tr("keybindings-action-enter-edit-mode-before"),
-    enter_edit_mode_after: () => tr("keybindings-action-enter-edit-mode-before"),
-    enter_edit_mode_line_start: () => tr("keybindings-action-enter-edit-mode-before"),
-    enter_edit_mode_line_end: () => tr("keybindings-action-enter-edit-mode-before"),
-    new_entry: () => tr("keybindings-action-new-entry"),
-    form_search: () => tr("keybindings-action-form-search"),
-    previous_entry: () => tr("keybindings-action-previous-entry"),
-    next_entry: () => tr("keybindings-action-next-entry"),
-    save_and_next_entry: () => tr("keybindings-action-save-and-next-entry"),
-    revert_and_previous_entry: () => tr("keybindings-action-revert-and-previous-entry"),
-    revert: () => tr("keybindings-action-revert"),
-    exit: () => tr("keybindings-action-exit"),
-    toggle_grid_view: () => tr("keybindings-action-toggle-grid-view"),
-    refresh: () => tr("keybindings-action-refresh"),
-    record_panel: () => tr("keybindings-action-record-panel"),
-    move_down: () => tr("keybindings-action-move-down"),
-    move_up: () => tr("keybindings-action-move-up"),
-    next_field: () => tr("keybindings-action-move-down"),
-    prev_field: () => tr("keybindings-action-move-up"),
-    move_first_line: () => tr("keybindings-action-move-first-line"),
-    move_last_line: () => tr("keybindings-action-move-last-line"),
-    save: () => tr("keybindings-action-save"),
-    split_vertical: () => tr("keybindings-action-split-vertical"),
-    split_horizontal: () => tr("keybindings-action-split-horizontal"),
-    close_pane: () => tr("keybindings-action-close-pane"),
-    focus_next_pane: () => tr("keybindings-action-focus-next-pane"),
-    focus_prev_pane: () => tr("keybindings-action-focus-prev-pane"),
-    picker_toggle_current: () => tr("keybindings-action-picker-toggle-current"),
-    toggle_buffer_list: () => tr("keybindings-action-toggle-buffer-list"),
-    nav_up: () => tr("keybindings-action-nav-up"),
-    nav_down: () => tr("keybindings-action-nav-down"),
-    nav_left: () => tr("keybindings-action-nav-left"),
-    nav_right: () => tr("keybindings-action-nav-right"),
-    move_next: () => tr("keybindings-action-move-next"),
-    move_previous: () => tr("keybindings-action-move-previous"),
-    select: () => tr("keybindings-action-select"),
-    save_and_quit: () => tr("keybindings-action-save-and-quit"),
-    go_to_definition: () => tr("keybindings-action-go-to-definition"),
-  };
-  return labels[action]?.() ?? action;
-}
-
-function keybindingModeLabel(mode: string): string {
-  const labels: Record<string, string> = {
-    carry_fields: "keybindings-mode-carry_fields",
-    confirm: "keybindings-mode-confirm",
-    general: "keybindings-mode-general",
-    global: "keybindings-mode-global",
-    common: "keybindings-mode-common",
-    nor: "keybindings-mode-nor",
-    ins: "keybindings-mode-ins",
-    tauri: "keybindings-mode-tauri",
-    command: "keybindings-mode-command",
-    palette: "keybindings-mode-palette",
-    picker: "keybindings-mode-picker",
-    carry: "keybindings-mode-carry",
-    form_search: "keybindings-mode-form_search",
-    company_completion: "keybindings-mode-company_completion",
-  };
-  return labels[mode] ? tr(labels[mode]) : mode;
-}
 
 export function KeybindingShell() {
   const [open, setOpen] = useState(false);
@@ -137,16 +61,9 @@ export function KeybindingShell() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[80dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>{tr("keybindings-title")}</DialogTitle></DialogHeader>
-        {!!settings?.conflicts.length && <section className="space-y-2 text-sm">
-          <h3 className="font-semibold">{tr("keybindings-conflicts")}</h3>
-          {settings.conflicts.map((conflict, index) => <div key={index}>
-            {keybindingModeLabel(conflict.mode)}: <kbd>{conflict.key}</kbd> — {keybindingLabel(conflict.first_action)} / {keybindingLabel(conflict.second_action)}
-          </div>)}
-        </section>}
-        {!!settings?.issues.length && <section className="space-y-2 text-sm">
-          <h3 className="font-semibold">{tr("keybindings-issues")}</h3>
-          {settings.issues.map((issue, index) => <div key={index}>{issue}</div>)}
-        </section>}
+        {!!settings && settings.issues.length + settings.conflicts.length > 0 && <p className="text-sm">
+          <Link className="text-primary-text underline" to="/diagnostics/keybindings" onClick={() => setOpen(false)}>{tr("keybindings-diagnostics-link", { count: settings.issues.length + settings.conflicts.length })}</Link>
+        </p>}
         {Object.entries(settings?.modes ?? {}).filter(([, bindings]) => bindings.length > 0).map(([mode, bindings]) => <section key={mode} className="space-y-2">
           <h3 className="text-sm font-semibold">{keybindingModeLabel(mode)}</h3>
           {bindings.map(({ action, sequences }) => <div key={action} className="flex justify-between gap-4 text-sm">

@@ -6,7 +6,7 @@ type KeyboardInput = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey
 type DispatchInput = KeyboardInput & Pick<KeyboardEvent, "defaultPrevented" | "isComposing" | "preventDefault"> & { target: unknown };
 export type PendingKeybindings = { pending: Step[]; continuations: Array<{ step: Step; action: string }> };
 
-let configured: KeybindingsSettings = { preset: "default", show_key_hints: true, modes: {}, issues: [], conflicts: [] };
+let configured: KeybindingsSettings = { preset: "default", show_key_hints: true, modes: {}, unavailable: [], issues: [], conflicts: [] };
 let pending: Step[] = [];
 const registrations: Array<Record<string, () => void>> = [];
 const blockers = new Set<() => boolean>();
@@ -79,7 +79,7 @@ function clearPending() {
 }
 
 export function configureKeybindings(keybindings: KeybindingsSettings | undefined) {
-  configured = keybindings ?? { preset: "default", show_key_hints: true, modes: {}, issues: [], conflicts: [] };
+  configured = keybindings ?? { preset: "default", show_key_hints: true, modes: {}, unavailable: [], issues: [], conflicts: [] };
   pending = [];
   publish();
 }

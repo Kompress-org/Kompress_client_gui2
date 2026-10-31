@@ -25,6 +25,7 @@ const PAGE_LABELS: Record<string, string> = {
   "/tables": "nav-tables",
   "/record": "nav-record",
   "/settings": "nav-settings",
+  "/diagnostics/keybindings": "nav-keybindings",
   "/import": "nav-import",
   "/export": "nav-export",
   "/documents": "nav-documents",

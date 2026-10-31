@@ -62,6 +62,7 @@ const pageLoaders = {
   TablesPage: () => import("@/pages/TablesPage"),
   DataEntrySettingsPage: () => import("@/pages/DataEntrySettingsPage"),
   RecordPage: () => import("@/pages/RecordPage"),
+  KeybindingDiagnosticsPage: () => import("@/pages/KeybindingDiagnosticsPage"),
   SettingsPage: () => import("@/pages/SettingsPage"),
   ImportPage: () => import("@/pages/ImportPage"),
   ExportPage: () => import("@/pages/ExportPage"),
@@ -92,6 +93,7 @@ const pageLoaders = {
 const TablesPage = lazy(pageLoaders.TablesPage);
 const DataEntrySettingsPage = lazy(pageLoaders.DataEntrySettingsPage);
 const RecordPage = lazy(pageLoaders.RecordPage);
+const KeybindingDiagnosticsPage = lazy(pageLoaders.KeybindingDiagnosticsPage);
 const SettingsPage = lazy(pageLoaders.SettingsPage);
 const ImportPage = lazy(pageLoaders.ImportPage);
 const ExportPage = lazy(pageLoaders.ExportPage);
@@ -545,6 +547,7 @@ export default function App() {
                 <Route path="/tables" element={<Protected><TablesPage /></Protected>} />
                 <Route path="/table-settings/data-entry" element={<Protected><DataEntrySettingsPage /></Protected>} />
                 <Route path="/record" element={<Protected><RecordPage /></Protected>} />
+                <Route path="/diagnostics/keybindings" element={<Protected allowWhileSecurityPending><KeybindingDiagnosticsPage /></Protected>} />
                 <Route path="/settings" element={<Protected allowWhileSecurityPending><SettingsPage /></Protected>} />
                 <Route path="/import" element={<Require check={(p) => canTransferAnything(p, "import")}><ImportPage /></Require>} />
                 <Route path="/export" element={<Require check={(p) => canTransferAnything(p, "export")}><ExportPage /></Require>} />

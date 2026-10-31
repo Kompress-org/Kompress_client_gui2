@@ -54,6 +54,10 @@ const accountantTools: NavItem[] = [
   { to: "/analytics", labelKey: "nav-analytics", icon: ChartNoAxesCombined },
 ];
 
+const diagnostics: NavItem[] = [
+  { to: "/diagnostics/keybindings", labelKey: "nav-keybindings", icon: CircleAlert },
+];
+
 const admin: NavItem[] = [
   { to: "/admin", labelKey: "nav-admin", icon: LayoutDashboard, needPerm: canOpenAdmin },
   { to: "/permissions", labelKey: "nav-permissions", icon: ShieldCheck, needPerm: canOpenPermissions },
@@ -203,6 +207,7 @@ export function Sidebar() {
         </SidebarGroup>
         <NavSection label={t("nav-workspace")} storageKey="ui:sidebarMoreOpen" items={visibleTools} onNavigate={onClose} />
         <NavSection label={t("nav-data-reports")} storageKey="ui:sidebarDataOpen" items={visibleAccountant} onNavigate={onClose} />
+        <NavSection label={t("nav-diagnostics")} storageKey="ui:sidebarDiagnosticsOpen" items={diagnostics} onNavigate={onClose} />
         <NavSection label={t("nav-management")} storageKey="ui:sidebarManagementOpen" items={visibleAdmin} onNavigate={onClose} />
       </SidebarContent>
       <SidebarFooter>
