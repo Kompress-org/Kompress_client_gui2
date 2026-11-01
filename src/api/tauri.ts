@@ -225,6 +225,7 @@ const wireRecordId = (id: RecordId) => String(id);
 
 export const api = {
   customEshopEnabled: () => invoke<boolean>("custom_eshop_enabled"),
+  uiGuideEnabled: () => invoke<boolean>("ui_guide_enabled"),
   uiGuidePublish: (path: string, profile: string, table: string, surface: GuideSurface) => invoke<void>("ui_guide_publish", { path, profile, table, surface }),
   ...salesApi(invoke),
   ...eshopApi(invoke),

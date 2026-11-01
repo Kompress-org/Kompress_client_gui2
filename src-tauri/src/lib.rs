@@ -43,6 +43,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::ui_guide::ui_guide_enabled,
             commands::ui_guide::ui_guide_publish,
             two_factor::complete_second_factor,
             commands::custom_eshop_enabled,

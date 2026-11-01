@@ -35,6 +35,12 @@ pub fn start() -> GuiGuideState {
     }))
 }
 
+/// Lets the webview skip all guide work when the user has not turned it on.
+#[tauri::command]
+pub fn ui_guide_enabled(guide: tauri::State<'_, GuiGuideState>) -> bool {
+    guide.0.is_some()
+}
+
 #[tauri::command]
 pub fn ui_guide_publish(
     state: tauri::State<'_, AppState>,
