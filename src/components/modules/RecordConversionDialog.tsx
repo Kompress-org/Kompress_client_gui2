@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { translate as tr, translateError } from "@/i18n";
 import { api } from "@/api/tauri";
 import { useModuleConfiguration } from "@/hooks/useModuleConfiguration";
@@ -11,8 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ModuleNotice, moduleUnavailable } from "./ModuleNotice";
 import { RateSelectionFields } from "./RateSelectionFields";
 
-export function RecordConversionDialog({ profile, table, recordId, disabled, saveError, onSave }: {
-  profile: string; table: string; recordId: string; disabled: boolean; saveError: string;
+export function RecordConversionDialog({ profile, table, recordId, disabled, saveError, openRequest, onSave }: {
+  profile: string; table: string; recordId: string; disabled: boolean; saveError: string; openRequest: number;
   onSave: (options: CurrencyConversionOptions | null, expectedAffectedProfiles: string[] | null) => Promise<boolean | void>;
 }) {
   const modules = useModuleConfiguration(moduleScope(profile));
@@ -23,6 +23,16 @@ export function RecordConversionDialog({ profile, table, recordId, disabled, sav
   const [saving, setSaving] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [pendingProfiles, setPendingProfiles] = useState<string[] | null>(null);
+  const handledRequest = useRef(openRequest);
+  useEffect(() => {
+    if (openRequest === handledRequest.current) return;
+    handledRequest.current = openRequest;
+    setSelection({ ...defaultRateSelection(), mode: "explicit" });
+    setError("");
+    setAttempted(false);
+    setPendingProfiles(null);
+    setOpen(true);
+  }, [openRequest]);
   async function save() {
     setError("");
     setAttempted(true);

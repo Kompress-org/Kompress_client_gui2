@@ -1,5 +1,7 @@
 use crate::state::AppState;
-use common::grpc_error::{ERROR_REASON_METADATA_KEY, ROW_STALE_REASON};
+use common::grpc_error::{
+    ERROR_REASON_METADATA_KEY, RATE_SELECTION_REQUIRED_REASON, ROW_STALE_REASON,
+};
 use tauri::State;
 
 #[tauri::command]
@@ -47,13 +49,15 @@ fn record_command_error(error: anyhow::Error) -> String {
             .metadata()
             .get(ERROR_REASON_METADATA_KEY)
             .and_then(|value| value.to_str().ok());
-        if reason == Some(ROW_STALE_REASON) {
-            return serde_json::json!({
-              "kind": ROW_STALE_REASON,
-              "code": "FailedPrecondition",
-              "message": status.message(),
-            })
-            .to_string();
+        for kind in [ROW_STALE_REASON, RATE_SELECTION_REQUIRED_REASON] {
+            if reason == Some(kind) {
+                return serde_json::json!({
+                  "kind": kind,
+                  "code": "FailedPrecondition",
+                  "message": status.message(),
+                })
+                .to_string();
+            }
         }
     }
     crate::commands::command_error(error)
@@ -495,7 +499,7 @@ pub async fn create_record(
         pricing
             .post_priced_record(request)
             .await
-            .map_err(crate::commands::command_error)?
+            .map_err(|error| record_command_error(error.into()))?
             .into_inner()
     } else if let Some(conversion_options) = conversion_options {
         let mut tables =
@@ -516,7 +520,7 @@ pub async fn create_record(
         tables
             .post_accounting_table_data(request)
             .await
-            .map_err(crate::commands::command_error)?
+            .map_err(|error| record_command_error(error.into()))?
             .into_inner()
     } else {
         let mut tables =
@@ -532,7 +536,7 @@ pub async fn create_record(
         tables
             .post_table_data(request)
             .await
-            .map_err(crate::commands::command_error)?
+            .map_err(|error| record_command_error(error.into()))?
             .into_inner()
     };
     json_with_string_field(resp, "inserted_id")

@@ -234,6 +234,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   const [fieldEditing, setFieldEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [saveConfirmation, setSaveConfirmation] = useState<"saved" | "new" | null>(null);
+  const [rateChoiceRequest, setRateChoiceRequest] = useState(0);
   useEffect(() => {
     if (!saveConfirmation) return;
     const timer = window.setTimeout(() => setSaveConfirmation(null), 4000);
@@ -1418,6 +1419,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       return true;
     } catch (e: any) {
       const details = parseRecordCommandError(e);
+      if (details?.kind === "rate-selection-required") setRateChoiceRequest((request) => request + 1);
       if (details?.kind === "row-stale") {
         ws.updateRecordBuffer(buffer.key, { saveError: tr("record-changed-after-load") });
         await openConflictReview(tr("record-changed-after-load"));
@@ -2258,7 +2260,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
           {tableHasLedger && editing && !viewingArchived && <div className="flex justify-end">
             <RecordConversionDialog key={`${form.id}:${form.rowRevision}`} profile={profile} table={table} recordId={form.id}
               disabled={busy || !!mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
-              saveError={error} onSave={handleSave} />
+              saveError={error} openRequest={rateChoiceRequest} onSave={handleSave} />
           </div>}
           {pricing.bindings.map((binding) => {
             const priceField = fieldViews.find((f) => f.def.dataKey === priceColumn(binding));
