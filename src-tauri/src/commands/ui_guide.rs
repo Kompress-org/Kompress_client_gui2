@@ -1,7 +1,8 @@
-//! Holds the UI guide for the GUI. The webview only reports route, profile and table.
+//! Holds the UI guide for the GUI. The webview only reports route, profile, table and
+//! the state of its keyboard dispatcher.
 use crate::state::{AppState, lock_state};
 use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
-use komp_app::ui_guide_gui::GuiGuideInputs;
+use komp_app::ui_guide_gui::{GuiGuideInputs, GuiSurface};
 use ui_guide::types::ClientKind;
 
 pub struct GuiGuide {
@@ -41,6 +42,7 @@ pub fn ui_guide_publish(
     path: String,
     profile: String,
     table: String,
+    surface: GuiSurface,
 ) -> Result<(), String> {
     let Some(guide) = &guide.0 else {
         return Ok(());
@@ -50,7 +52,7 @@ pub fn ui_guide_publish(
         .as_ref()
         .map(|client| client.channel.clone());
     let table = Some(table.as_str()).filter(|name| !name.is_empty());
-    let snapshot = guide.inputs.snapshot(&path, token.is_some(), table);
+    let snapshot = guide.inputs.snapshot(&path, token.is_some(), table, &surface);
     let session = token.zip(channel).map(|(token, channel)| GuideSession {
         channel,
         token,

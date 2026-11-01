@@ -1,5 +1,5 @@
 import { useKeybindingSettings } from "@/lib/keybindingSettings";
-import { actionIn, useKeymapModes, keysFor, registerActions, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
+import { actionIn, useKeymapModes, keysFor, registerActions, notifyGuideSurface, registerKeymapBlocker, subscribeUnhandledPlainKeys } from "@/lib/keybindings";
 import { companyFieldDirectory } from "@/lib/forms/companies";
 import { CompanyAttribution, CompanyInput } from "@/components/records/CompanyInput";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
@@ -280,6 +280,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   const activeLabelRef = useRef<HTMLDivElement>(null);
   const runCommandRef = useRef<(id: string) => void>(() => undefined);
   const barConfirmRef = useRef<RecordBarConfirm | null>(null);
+  // The confirm bar blocks keys through a ref set during render, which nothing else announces.
+  useEffect(() => notifyGuideSurface());
   const handledNarrow = useRef(0);
 
   const recordId = form ? (form.id ? String(form.id) : "") : "";

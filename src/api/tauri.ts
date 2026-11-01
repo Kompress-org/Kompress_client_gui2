@@ -1,4 +1,5 @@
 import { applyKeybindingSettings } from "@/lib/keybindingSettings";
+import type { GuideSurface } from "@/lib/keybindings";
 import { eshopApi } from "@/features/eshop/api";
 import { einvoicingApi } from "@/features/einvoicing/api";
 import { legalArchiveApi } from "@/features/legal_archive/api";
@@ -224,7 +225,7 @@ const wireRecordId = (id: RecordId) => String(id);
 
 export const api = {
   customEshopEnabled: () => invoke<boolean>("custom_eshop_enabled"),
-  uiGuidePublish: (path: string, profile: string, table: string) => invoke<void>("ui_guide_publish", { path, profile, table }),
+  uiGuidePublish: (path: string, profile: string, table: string, surface: GuideSurface) => invoke<void>("ui_guide_publish", { path, profile, table, surface }),
   ...salesApi(invoke),
   ...eshopApi(invoke),
   ...einvoicingApi(invoke),

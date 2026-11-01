@@ -23,12 +23,14 @@ export function pushModes(modes: KeymapMode[], options?: { text?: boolean }): ()
   surfaces.push(surface);
   pending = [];
   publish();
+  notifyGuideSurface();
   return () => {
     const index = surfaces.indexOf(surface);
     if (index < 0) return;
     surfaces.splice(index, 1);
     pending = [];
     publish();
+    notifyGuideSurface();
   };
 }
 
@@ -94,6 +96,44 @@ export function registerActions(handlers: Record<string, () => void>): () => voi
     registrations.splice(index, 1);
     if (!candidates().some(({ sequence }) => startsWith(sequence, pending))) pending = [];
     publish();
+  };
+}
+
+export type GuideSurface = { modes: string[]; typing: boolean; dialog: boolean; list: boolean };
+
+const guideSubscribers = new Set<() => void>();
+let guideState: GuideSurface = { modes: [], typing: false, dialog: false, list: false };
+
+/** Tells the guide a blocker's condition may have changed; surfaces announce themselves. */
+export function notifyGuideSurface(): void {
+  for (const subscriber of guideSubscribers) subscriber();
+}
+
+/** What dispatchKey would do with the next key. Stable until something changes, for useSyncExternalStore. */
+export function guideSurface(): GuideSurface {
+  const surface = surfaces.at(-1);
+  const active = typeof document === "undefined" ? null : document.activeElement;
+  const holder = active?.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]') ?? null;
+  const foreign = holder !== null && holder !== (surface?.root ?? null);
+  const role = foreign ? holder.getAttribute("role") : null;
+  const next: GuideSurface = {
+    modes: surface?.modes ?? [],
+    typing: (surface?.text ?? false) || Boolean(active?.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[data-record-search],.ag-root-wrapper')),
+    dialog: role === "dialog" || role === "alertdialog" || [...blockers].some((isBlocked) => isBlocked()),
+    list: role === "menu" || role === "listbox",
+  };
+  if (JSON.stringify(next) !== JSON.stringify(guideState)) guideState = next;
+  return guideState;
+}
+
+export function subscribeGuideSurface(subscriber: () => void): () => void {
+  guideSubscribers.add(subscriber);
+  document.addEventListener("focusin", subscriber);
+  document.addEventListener("focusout", subscriber);
+  return () => {
+    guideSubscribers.delete(subscriber);
+    document.removeEventListener("focusin", subscriber);
+    document.removeEventListener("focusout", subscriber);
   };
 }
 

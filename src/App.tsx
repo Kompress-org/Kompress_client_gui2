@@ -27,6 +27,7 @@ import { TableSelector } from "@/components/layout/TableSelector";
 import { CommandPalette } from "@/components/CommandPalette";
 import { api, authRecoveryEvent, connectionOutage, type AuthRecoveryDetail, type AuthSession, type ConnectionHealth } from "@/api/tauri";
 import { useAuth, useConnection, useUi, useWorkspace } from "@/stores/app";
+import { guideSurface, subscribeGuideSurface } from "@/lib/keybindings";
 import { loadTheme } from "@/lib/theme";
 import { applyTypography, typographyFromSettings } from "@/lib/typography";
 import { themeFromSettings } from "@/lib/settings/config";
@@ -223,13 +224,19 @@ export default function App() {
   const { t } = useTranslation();
   const authRecoveryInFlight = useRef(false);
   const wasAuthenticated = useRef(auth.authenticated);
-  const guideProfile = useWorkspace((state) => state.selectedProfile);
-  const guideTable = useWorkspace((state) => (state.selectedProfileForTable === state.selectedProfile ? state.selectedTable : ""));
+  // A record buffer keeps its own profile, which switching buffers does not select.
+  const guideBuffer = useWorkspace((state) => (onRecordPage ? state.recordBuffers.find((buffer) => buffer.key === state.activeRecordBufferKey) : undefined));
+  const selectedProfile = useWorkspace((state) => state.selectedProfile);
+  const selectedTable = useWorkspace((state) => (state.selectedProfileForTable === state.selectedProfile ? state.selectedTable : ""));
+  const guideProfile = guideBuffer?.profile ?? selectedProfile;
+  const guideTable = guideBuffer?.table ?? selectedTable;
+
+  const guideKeyboard = useSyncExternalStore(subscribeGuideSurface, guideSurface);
 
   useEffect(() => {
     // Guidance is optional and off by default, so a failure here never reaches the user.
-    api.uiGuidePublish(loc.pathname, guideProfile, guideTable).catch(() => undefined);
-  }, [loc.pathname, auth.authenticated, guideProfile, guideTable]);
+    api.uiGuidePublish(loc.pathname, guideProfile, guideTable, guideKeyboard).catch(() => undefined);
+  }, [loc.pathname, auth.authenticated, guideProfile, guideTable, guideKeyboard]);
 
   useEffect(() => {
     if (auth.authenticated && !wasAuthenticated.current) {
