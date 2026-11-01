@@ -223,6 +223,13 @@ export default function App() {
   const { t } = useTranslation();
   const authRecoveryInFlight = useRef(false);
   const wasAuthenticated = useRef(auth.authenticated);
+  const guideProfile = useWorkspace((state) => state.selectedProfile);
+  const guideTable = useWorkspace((state) => (state.selectedProfileForTable === state.selectedProfile ? state.selectedTable : ""));
+
+  useEffect(() => {
+    // Guidance is optional and off by default, so a failure here never reaches the user.
+    api.uiGuidePublish(loc.pathname, guideProfile, guideTable).catch(() => undefined);
+  }, [loc.pathname, auth.authenticated, guideProfile, guideTable]);
 
   useEffect(() => {
     if (auth.authenticated && !wasAuthenticated.current) {

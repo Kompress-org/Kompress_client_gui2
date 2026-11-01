@@ -26,6 +26,7 @@ pub fn run() {
             let handle = app.handle().clone();
             // load persisted auth / window state
             let _ = storage::ensure_state_dir();
+            app.manage(commands::ui_guide::start());
             Ok(())
         })
         .manage(state::AppState::new())
@@ -42,6 +43,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::ui_guide::ui_guide_publish,
             two_factor::complete_second_factor,
             commands::custom_eshop_enabled,
             two_factor::cancel_second_factor,

@@ -31,6 +31,7 @@ pub mod scheme_lsp;
 pub mod search;
 pub mod search_admin;
 pub mod settings;
+pub mod ui_guide;
 pub mod ux;
 pub mod validation;
 

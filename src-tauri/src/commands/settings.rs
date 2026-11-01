@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::path::Path;
 use toml_edit::{DocumentMut, Item};
 
-const DEFAULT_CONFIG: &str = include_str!("../../../default_config.toml");
+pub(super) const DEFAULT_CONFIG: &str = include_str!("../../../default_config.toml");
 const DEFAULT_THEME: &str = "modus_vivendi_deuteranopia";
 const DEFAULT_LANGUAGE: &str = "en";
 const DEFAULT_FONT_SIZE: i64 = 14;

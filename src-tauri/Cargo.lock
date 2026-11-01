@@ -958,6 +958,7 @@ dependencies = [
  "tonic",
  "tracing",
  "tracing-subscriber",
+ "ui-guide",
  "unicode-segmentation",
  "unicode-width 0.2.2",
  "uuid",
@@ -1030,6 +1031,7 @@ dependencies = [
  "tonic-build",
  "tonic-prost",
  "tonic-prost-build",
+ "ui-guide",
  "unicode-normalization",
  "unicode-properties",
  "uuid",
@@ -3452,7 +3454,9 @@ dependencies = [
  "tokio",
  "toml 1.1.4+spec-1.1.0",
  "tonic",
+ "tracing",
  "tui-pages",
+ "ui-guide",
  "url",
  "uuid",
  "ux-config",
@@ -7704,6 +7708,16 @@ dependencies = [
  "memoffset",
  "tempfile",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "ui-guide"
+version = "0.8.61"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
