@@ -5158,3 +5158,10 @@ column-flag-currency-per-row = Currency per row
 
 record-currency-source-notice = { $source }'s currency is { $currency }, but { $selected } is selected.
 record-currency-source-ok = OK
+
+builder-convert = Convert
+builder-conversion-no-dates = Add a required Date column first.
+builder-conversion-target = Target currency
+builder-conversion-name = Generated column name (optional)
+builder-conversion-date = Date from
+builder-conversion-generated = Read-only: { $name } · { $name } conversion

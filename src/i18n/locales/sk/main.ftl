@@ -5177,3 +5177,10 @@ column-flag-currency-per-row = Mena na riadku
 
 record-currency-source-notice = Mena pre { $source } je { $currency }, ale vybraná je { $selected }.
 record-currency-source-ok = OK
+
+builder-convert = Prepočítať
+builder-conversion-no-dates = Najprv pridajte povinný stĺpec typu Dátum.
+builder-conversion-target = Cieľová mena
+builder-conversion-name = Názov vytvoreného stĺpca (nepovinný)
+builder-conversion-date = Dátum zo stĺpca
+builder-conversion-generated = Iba na čítanie: { $name } · { $name } conversion

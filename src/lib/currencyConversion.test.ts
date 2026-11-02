@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { currencyConversionOptions, defaultRateSelection, exchangeRateSelection, parseRateDateRule, parseRateSource, RateDateRule, RateSource } from "./currencyConversion.ts";
+import { hasMoneyConversion, currencyConversionOptions, defaultRateSelection, exchangeRateSelection, parseRateDateRule, parseRateSource, RateDateRule, RateSource } from "./currencyConversion.ts";
 
 test("ordinary saves omit explicit options so the server chooses its policy", () => {
   assert.equal(currencyConversionOptions(defaultRateSelection()), null);
@@ -40,4 +40,17 @@ test("validates real publication dates, audit reasons, and positive manual quote
   assert.throws(() => currencyConversionOptions({ ...manual, reason: "a".repeat(1001) }));
   assert.throws(() => currencyConversionOptions({ ...manual, dateRule: RateDateRule.PreviousPublication }));
   assert.throws(() => currencyConversionOptions({ ...manual, specificDate: "2026-02-30" }));
+});
+
+test("converted money is detected through schema relationships after aliases change", () => {
+  const columns = [
+    { name: "Cena", field_type: "money" },
+    { name: "Prepočet", field_type: "money", read_only: true, generated: true, generated_from: "Cena" },
+    { name: "Doklad", field_type: "link(conversions)", read_only: true, generated: true, generated_from: "Cena" },
+  ];
+  assert.equal(hasMoneyConversion(columns), true);
+  assert.equal(hasMoneyConversion(columns.map((column) => ({ ...column, read_only: false }))), false);
+  assert.equal(hasMoneyConversion(columns.filter((column) => column.name !== "Cena")), false);
+  assert.equal(hasMoneyConversion([{ name: "posting", field_type: "accounting" },
+    { name: "amount", field_type: "money", read_only: true, generated: true, generated_from: "posting" }]), false);
 });

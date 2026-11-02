@@ -61,7 +61,7 @@ import { normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler, registerRecordBufferPersistHandler } from "@/lib/unsaved";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { RecordConversionDialog } from "@/components/modules/RecordConversionDialog";
-import type { CurrencyConversionOptions } from "@/lib/currencyConversion";
+import { hasMoneyConversion, type CurrencyConversionOptions } from "@/lib/currencyConversion";
 import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots, newRecordDraftId, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot, type DraftSnapshotIdentity } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
@@ -235,6 +235,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   const [evidenceOpening, setEvidenceOpening] = useState(false);
   const [ledgerFullscreen, setLedgerFullscreen] = useState(false);
   const [ledgerSearch, setLedgerSearch] = useState("");
+  const [tableHasConversion, setTableHasConversion] = useState(false);
   const [tableHasLedger, setTableHasLedger] = useState(false);
   const [currencySources, setCurrencySources] = useState<CurrencySource[]>([]);
   const [currencyNotice, setCurrencyNotice] = useState<{ source: string; currency: string; selected: string } | null>(null);
@@ -486,6 +487,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       setForm(null);
       setAccountingPeriodState(null);
       setTableHasLedger(false);
+      setTableHasConversion(false);
       clearCommittedRowLedger();
     }
     setLedgerFullscreen(false);
@@ -516,6 +518,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
       // The link field already shows all its display columns, so they get no rows of their own here.
       const defs = layOutMoneyFields(buildRecordFieldDefinitions(cols, details, table, scripts).filter((def) => !def.dataKey.startsWith("__link_display_")), structure);
+      setTableHasConversion(hasMoneyConversion(cols));
       const loadedCurrencySources = currencySourcesOf(structure);
       setCurrencySources(loadedCurrencySources);
       // Build per-field validation map and store for pre-save checks
@@ -535,7 +538,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         defs.forEach((def, idx) => {
           if (quantityNames.has(def.dataKey)) next.quantityLedgerFields.add(idx);
           const beh: any = behaviors[def.dataKey];
-          if (def.linkedValue || def.fixedCurrency || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
+          if (def.isComputed || def.linkedValue || def.fixedCurrency || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
         });
         // child references from catalog depends_on — reverse FKs showing count
         const catalogTables: any[] = (details?.tables ?? []);
@@ -1434,7 +1437,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
         if (f.dataKey.startsWith("__child_")) return;
-        if (form.quantityLedgerFields.has(idx) || form.serverOwnedFields.has(idx) && !f.sourcedCurrency) return;
+        if (form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency) return;
         // The shared Rust runtime adds computed Steel targets before submission
         if (tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
         data[f.dataKey] = form.values[idx] ?? "";
@@ -2332,7 +2335,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
               disabled={busy || editing || dirty || gridDirty || !!mutationGuard || !recordAccess.canInsert}
               onApplied={async (id) => { if (!formRef.current?.hasUnsavedChanges && !gridDirty) { setViewMode("form"); await loadRecord(id ?? (formRef.current?.id || undefined)); } }} />
           </div>}
-          {tableHasLedger && editing && !viewingArchived && <div className="flex justify-end">
+          {(tableHasLedger || tableHasConversion) && editing && !viewingArchived && <div className="flex justify-end">
             <RecordConversionDialog key={`${form.id}:${form.rowRevision}`} profile={profile} table={table} recordId={form.id}
               disabled={busy || !!mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)}
               saveError={error} openRequest={rateChoiceRequest} onSave={handleSave} />

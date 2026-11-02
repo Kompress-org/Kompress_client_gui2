@@ -31,7 +31,7 @@ import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice"
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
 import { parseRecordCommandError } from "@/lib/forms/recordCommandError";
 import { useCurrencyCodes } from "@/hooks/useCurrencyCodes";
-import type { CurrencyConversionOptions } from "@/lib/currencyConversion";
+import { hasMoneyConversion, type CurrencyConversionOptions } from "@/lib/currencyConversion";
 import { RecordConversionDialog } from "@/components/modules/RecordConversionDialog";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
 import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
@@ -217,6 +217,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     validations: Array<FieldValidation | null>;
     scripts: FormTableScript[];
     currencySources: CurrencySource[];
+    hasConversion: boolean;
   } | null>(null);
   const currencyCodes = useCurrencyCodes();
   const [currencyNotice, setCurrencyNotice] = useState<{ source: string; currency: string; selected: string } | null>(null);
@@ -370,7 +371,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
           : field), structure);
         const rawValidations: FieldValidation[] = validationResponse?.fields ?? validationResponse?.validations ?? [];
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
-        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, currencySources: currencySourcesOf(structure) };
+        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, hasConversion: hasMoneyConversion(columns), currencySources: currencySourcesOf(structure) };
       };
       const [metadata, searchResponse] = await Promise.all([
         loadMetadata(),
@@ -881,7 +882,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
               {tr("common-discard")}
             </Button>
           )}
-          {(metadataRef.current?.currencySources ?? []).length > 0 && (
+          {(metadataRef.current?.hasConversion || (metadataRef.current?.currencySources ?? []).length > 0) && (
             <RecordConversionDialog profile={profile} table={table} recordId="" disabled={dirtyKeys.size === 0 || saving}
               saveError={error} openRequest={rateChoiceRequest} onSave={(options) => saveChanges(options)} />
           )}

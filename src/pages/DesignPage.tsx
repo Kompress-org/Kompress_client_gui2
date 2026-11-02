@@ -1,3 +1,5 @@
+import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
+import type { ConversionDefinition } from "@/api/tauri";
 import { actionIn } from "@/lib/keybindings";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Disclosure, DisclosureContent, DisclosureTrigger } from "@/components/layout/Disclosure";
@@ -13,7 +15,7 @@ import { BlueprintContents } from "@/components/forms/BlueprintContents";
 import { BlueprintImportPlan } from "@/components/forms/BlueprintImportPlan";
 import { SingleEntryWorkflowEditor } from "@/components/modules/SingleEntryWorkflowEditor";
 import { ModuleSettings } from "@/components/modules/ModuleSettings";
-import { moduleAllowsFieldType, moduleScope } from "@/lib/modules";
+import { EXCHANGE_RATES_MODULE, moduleAllowsFieldType, moduleScope } from "@/lib/modules";
 import { invalidateModuleConfiguration, useModuleConfiguration } from "@/hooks/useModuleConfiguration";
 import { canManage, STRUCT_TABLE } from "@/lib/authz";
 import { Button } from "@/components/ui/button";
@@ -187,6 +189,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newRounded, setNewRounded] = useState(false);
   const [newLinkTarget, setNewLinkTarget] = useState("");
   const [newFromLink, setNewFromLink] = useState("");
+  const [newConversion, setNewConversion] = useState<ConversionDefinition | null>(null);
   const [newPerRow, setNewPerRow] = useState<PerRowCurrency | null>(null);
   const [newFromSource, setNewFromSource] = useState("");
 
@@ -671,7 +674,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
           quantity_ledger: !!(col.quantity_ledger ?? col.quantityLedger ?? b.quantity_ledger),
           rounded: !!(col.rounded ?? b.rounded),
           generated: !!(col.generated ?? b.generated),
-          read_only: !!(col.read_only ?? col.readOnly ?? b.read_only ?? b.readOnly),
+          read_only: !!(structureColumn?.read_only ?? col.read_only ?? col.readOnly ?? b.read_only ?? b.readOnly),
           generated_from: String(b.generated_from ?? b.generatedFrom ?? col.generated_from ?? ""),
           linked_value: col.linked_value ?? undefined,
           system: !!b.system,
@@ -828,6 +831,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         required: !compound && newRequired,
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
+        conversion: selectedType === "money" && newConversion ? { ...newConversion, target_currency: modules.configuration?.accounting_currency ?? "" } : null,
         row_currency: requiresCurrency && !isProjection && newPerRow ? rowCurrencyDefinition(newPerRow) : null,
     };
     if (editingPhysicalDefinition) {
@@ -839,7 +843,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
     setNewName("");
     setNewCurrency("");
-    setNewPerRow(null);
+    setNewPerRow(null); setNewConversion(null);
     setNewIndexed(false);
     setNewQuantityLedger(false);
     setNewRequired(false);
@@ -938,7 +942,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     try {
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, required: c.required, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, conversion: c.conversion ?? undefined, required: c.required, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
@@ -1668,6 +1672,8 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         </p>
                       </div>
                     )}
+                    {newType === "money" && <MoneyConversionFields value={newConversion} onChange={setNewConversion}
+                      currency={modules.configuration?.accounting_currency ?? ""} dates={[...formExistingColumns, ...formPendingColumns].filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={!!modules.configuration?.effective_modules.includes(EXCHANGE_RATES_MODULE) && !isGlobalTable} />}
                     {newPerRow && newTypeRequiresCurrency && (
                       <PerRowCurrencyFields value={newPerRow} onChange={setNewPerRow} links={availableFromLinks}
                         sourceColumnsOf={(target) => currencySourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
@@ -2212,6 +2218,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                       ? `${column.linked_value.link_column} → ${column.linked_value.source_column}`
                       : column.field_type}
                       </span>
+                      {column.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: column.conversion.column || `${column.name} in ${column.conversion.target_currency}` })}</Badge>}
                       <Button
                         size="icon"
                         variant="ghost"

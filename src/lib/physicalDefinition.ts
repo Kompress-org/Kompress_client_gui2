@@ -1,3 +1,5 @@
+import type { ConversionDefinition, RowCurrencyDefinition } from "@/api/tauri";
+
 export type PhysicalColumn = {
   column_id: string;
   name: string;
@@ -17,6 +19,8 @@ export type NewPhysicalColumn = {
   required: boolean;
   rounded: boolean;
   currency: string;
+  row_currency?: RowCurrencyDefinition | null;
+  conversion?: ConversionDefinition | null;
 };
 
 export type PhysicalEntry =
@@ -45,7 +49,8 @@ export function physicalColumnDefinition(column: NewPhysicalColumn) {
   return column.linked_value
     ? { name: column.name, linked_value: column.linked_value, required: column.required }
     : { name: column.name, field_type: column.field_type, quantity_ledger: column.quantity_ledger,
-        currency: column.currency, required: column.required, rounding: column.rounded ? 1 : 0 };
+        currency: column.currency, ...(column.row_currency ? { row_currency: column.row_currency } : {}),
+        ...(column.conversion ? { conversion: column.conversion } : {}), required: column.required, rounding: column.rounded ? 1 : 0 };
 }
 
 export function physicalReplacement(rows: PhysicalEntry[]) {

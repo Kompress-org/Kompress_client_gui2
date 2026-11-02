@@ -5178,3 +5178,10 @@ column-flag-currency-per-row = Měna na řádku
 
 record-currency-source-notice = Měna pro { $source } je { $currency }, ale vybraná je { $selected }.
 record-currency-source-ok = OK
+
+builder-convert = Přepočítat
+builder-conversion-no-dates = Nejprve přidejte povinný sloupec typu Datum.
+builder-conversion-target = Cílová měna
+builder-conversion-name = Název vytvořeného sloupce (nepovinný)
+builder-conversion-date = Datum ze sloupce
+builder-conversion-generated = Pouze pro čtení: { $name } · { $name } conversion

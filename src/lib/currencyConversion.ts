@@ -85,3 +85,8 @@ export function currencyConversionOptions(draft: RateSelectionDraft): CurrencyCo
   const selection = exchangeRateSelection(draft);
   return selection ? { module_id: "exchange_rates", options_json: JSON.stringify(selection) } : null;
 }
+
+export function hasMoneyConversion(columns: readonly { name: string; field_type?: string; read_only?: boolean; generated?: boolean; generated_from?: string }[]): boolean {
+  return columns.some((column) => column.generated && column.read_only && column.field_type === "money"
+    && columns.some((source) => source.name === column.generated_from && source.field_type === "money"));
+}

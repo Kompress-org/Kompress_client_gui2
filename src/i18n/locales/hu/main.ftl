@@ -4863,3 +4863,10 @@ column-flag-currency-per-row = Soronkénti pénznem
 
 record-currency-source-notice = { $source } pénzneme { $currency }, de a kiválasztott pénznem { $selected }.
 record-currency-source-ok = OK
+
+builder-convert = Átváltás
+builder-conversion-no-dates = Először adjon hozzá egy kötelező dátumoszlopot.
+builder-conversion-target = Célpénznem
+builder-conversion-name = Létrehozott oszlop neve (nem kötelező)
+builder-conversion-date = Dátum forrása
+builder-conversion-generated = Csak olvasható: { $name } · { $name } conversion

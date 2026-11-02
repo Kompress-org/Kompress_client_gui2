@@ -1,3 +1,5 @@
+import { MoneyConversionFields } from "@/components/design/MoneyConversionFields";
+import type { ConversionDefinition } from "@/api/tauri";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { translate as tr, translateError } from "@/i18n";
 import { useEffect, useState } from "react";
@@ -92,6 +94,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingFromLink, setPendingFromLink] = useState("");
   const [pendingFromSource, setPendingFromSource] = useState("");
   const [pendingCurrency, setPendingCurrency] = useState("");
+  const conversionCurrency = newProfile ? accountingCurrency : modules.configuration?.accounting_currency ?? "";
+  const [pendingConversion, setPendingConversion] = useState<ConversionDefinition | null>(null);
   const [pendingPerRow, setPendingPerRow] = useState<PerRowCurrency | null>(null);
   const [pendingIndexed, setPendingIndexed] = useState(false);
   const [pendingQuantityLedger, setPendingQuantityLedger] = useState(false);
@@ -266,9 +270,10 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     setColumns((prev) => [...prev, {
       name, field_type: fieldType, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
+      conversion: t === "money" && pendingConversion ? { ...pendingConversion, target_currency: conversionCurrency } : null,
       row_currency: requiresCurrency && !isProjection && pendingPerRow ? rowCurrencyDefinition(pendingPerRow) : null,
     }]);
-    setPendingName(""); setPendingLinkTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
   }
 
   function generatedColumnsFor(column: any) {
@@ -366,11 +371,11 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     try {
       const res = await api.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: 0 as const, row_currency: c.row_currency ?? undefined }),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: 0 as const, row_currency: c.row_currency ?? undefined, conversion: c.conversion ? { ...c.conversion, target_currency: conversionCurrency } : undefined }),
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
-        accounting_currency: !global && newProfile && accountingEnabled ? acctCurr : tableCurrency,
+        accounting_currency: !global && newProfile && (accountingEnabled || ratesEnabled) ? acctCurr : tableCurrency,
         global,
         rate_source_id: newProfile && ratesEnabled ? rateSource.trim().toLowerCase() : "",
         foreign_currencies: newProfile && ratesEnabled ? foreignCurrencies : [],
@@ -508,7 +513,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
           </div>}
           {!global && newProfile && (accountingEnabled || ratesEnabled) && (
             <div className="layout-cards grid gap-5 border-t pt-6">
-              {accountingEnabled && <div className="space-y-2">
+              {(accountingEnabled || ratesEnabled) && <div className="space-y-2">
                 <Label>{tr("builder-accounting-currency")}</Label>
                 <Select
                   value={accountingCurrency}
@@ -729,6 +734,8 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                 </Select>
               </div>
             )}
+            {pendingType === "money" && <MoneyConversionFields value={pendingConversion} onChange={setPendingConversion}
+              currency={conversionCurrency} dates={columns.filter((column) => column.field_type === "date" && column.required).map((column) => column.name)} enabled={ratesEnabled && !global} />}
             {pendingPerRow && (pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
               <PerRowCurrencyFields value={pendingPerRow} onChange={setPendingPerRow} links={stagedLinkColumns}
                 sourceColumnsOf={(target) => currencySourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
@@ -847,6 +854,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     {col.quantity_ledger && (
                       <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>
                     )}
+                    {col.conversion && <Badge variant="outline">{tr("builder-conversion-generated", { name: col.conversion.column || `${col.name} in ${conversionCurrency}` })}</Badge>}
                     {col.row_currency && <Badge variant="outline">{tr("column-flag-currency-per-row")}</Badge>}
                     {col.currency && (
                       <Badge variant="outline">

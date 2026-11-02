@@ -501,6 +501,10 @@ pub async fn create_record(
             .await
             .map_err(|error| record_command_error(error.into()))?
             .into_inner()
+    } else if conversion_options.is_some() && client.has_money_conversion(row.profile_name.clone(), row.table_name.clone())
+        .await.map_err(crate::commands::command_error)? {
+        client.post_converted_table_data(row, conversion_options.ok_or("Missing conversion options")?, operation)
+            .await.map_err(record_command_error)?
     } else if let Some(conversion_options) = conversion_options {
         let mut tables =
             common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(
@@ -597,7 +601,11 @@ pub async fn update_record(
             common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(
                 client.channel.clone(),
             );
-        if let Some(conversion_options) = conversion_options {
+        if conversion_options.is_some() && client.has_money_conversion(row.profile_name.clone(), row.table_name.clone())
+            .await.map_err(crate::commands::command_error)? {
+            client.put_converted_table_data(row, conversion_options.ok_or("Missing conversion options")?, expected_affected_profiles)
+                .await.map_err(record_command_error)?
+        } else if let Some(conversion_options) = conversion_options {
             let request = komp_app::transport::authenticated_request(
                 client.auth_token.as_deref(),
                 common::proto::komp_ac::tables_data::PutAccountingTableDataRequest {
