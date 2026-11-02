@@ -270,7 +270,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     setColumns((prev) => [...prev, {
       name, field_type: fieldType, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
-      conversion: t === "money" && pendingConversion ? { ...pendingConversion, target_currency: conversionCurrency } : null,
+      conversion: t === "money" && pendingConversion ? { ...pendingConversion, target_currency: pendingConversion.target_currency || conversionCurrency } : null,
       row_currency: requiresCurrency && !isProjection && pendingPerRow ? rowCurrencyDefinition(pendingPerRow) : null,
     }]);
     setPendingName(""); setPendingLinkTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingConversion(null); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));

@@ -831,7 +831,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         required: !compound && newRequired,
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
-        conversion: selectedType === "money" && newConversion ? { ...newConversion, target_currency: modules.configuration?.accounting_currency ?? "" } : null,
+        conversion: selectedType === "money" && newConversion ? { ...newConversion, target_currency: newConversion.target_currency || (modules.configuration?.accounting_currency ?? "") } : null,
         row_currency: requiresCurrency && !isProjection && newPerRow ? rowCurrencyDefinition(newPerRow) : null,
     };
     if (editingPhysicalDefinition) {

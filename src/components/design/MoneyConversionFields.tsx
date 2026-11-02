@@ -20,7 +20,7 @@ export function MoneyConversionFields({ value, onChange, currency, dates, enable
     </Label>
     {dates.length === 0 && <p className="text-sm text-muted-foreground">{tr("builder-conversion-no-dates")}</p>}
     {value && <>
-      <div className="space-y-2"><Label>{tr("builder-conversion-target")}</Label><Input value={currency} readOnly /></div>
+      <div className="space-y-2"><Label>{tr("builder-conversion-target")}</Label><Input value={value.target_currency} onChange={(event) => onChange({ ...value, target_currency: event.target.value.toUpperCase() })} /></div>
       <div className="space-y-2"><Label>{tr("builder-conversion-name")}</Label><Input value={value.column} onChange={(event) => onChange({ ...value, column: event.target.value })} /></div>
       <div className="space-y-2"><Label>{tr("builder-conversion-date")}</Label>
         <Select value={value.date_column} onValueChange={(date_column) => onChange({ ...value, date_column })}>
