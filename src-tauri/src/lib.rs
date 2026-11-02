@@ -114,6 +114,8 @@ pub fn run() {
             commands::profile::get_profile_tree,
             commands::catalog::get_table_catalog,
             commands::catalog::get_table_structure,
+            commands::catalog::follow_currency_source,
+            commands::catalog::set_money_column_currency,
             commands::catalog::get_profile_details,
             commands::record::get_last_record,
             commands::record::get_record,

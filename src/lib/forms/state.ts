@@ -38,6 +38,12 @@ export type FieldDefinition = {
   linkDisplayTypes?: string[];
   childReference?: { table: string; column: string };
   linkedValue?: { linkColumn: string; sourceColumn: string };
+  /** The currency a fixed money column is in. No column holds it; it is only shown. */
+  fixedCurrency?: string;
+  /** This column is the row's currency, and the user may choose it. */
+  currencyChoice?: boolean;
+  /** This column is the row's currency and follows a source, so even read-only it travels with the amounts. */
+  sourcedCurrency?: boolean;
 };
 
 export type FormFilter = {

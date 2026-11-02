@@ -79,6 +79,9 @@ import { RefreshIcon } from "@/components/layout/RefreshButton";
 import { saveOperation } from "@/lib/forms/saveOperation";
 import { PostingTemplateDialog } from "@/components/accounting/PostingTemplateDialog";
 import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
+import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
+import { useCurrencyCodes } from "@/hooks/useCurrencyCodes";
+import { parseRecordCommandError } from "@/lib/forms/recordCommandError";
 import { PERIOD_OPEN } from "@/lib/accounting";
 import { accountingTables, postingDateIssue, type ProfilePeriodState, type AccountingTable } from "@/lib/accountingWorkspace";
 import { tableCapabilities } from "@/lib/authz";
@@ -110,12 +113,6 @@ type NavigationMode = "id" | "position";
 type RecordViewMode = "form" | "grid";
 type ActiveRecordFilter = { query: string };
 
-type RecordCommandError = {
-  kind?: string;
-  code?: string;
-  message?: string;
-};
-
 type ConflictState = {
   recordId: string;
   review: StaleSaveReview;
@@ -125,7 +122,7 @@ type ConflictState = {
 
 function snapshotFieldKeys(form: FormStateShape): string[] {
   return form.fields.flatMap((field, index) => (
-    field.isComputed || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
+    field.isComputed && !field.sourcedCurrency || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
       || form.serverOwnedFields.has(index) || form.referenceDisplayFields.has(index) || form.childReferenceFields.has(index)
       ? [] : [field.dataKey]
   ));
@@ -134,19 +131,6 @@ function snapshotFieldKeys(form: FormStateShape): string[] {
 function keyedValues(form: FormStateShape, source: readonly string[], keys: readonly string[]): Record<string, string> {
   const allowed = new Set(keys);
   return Object.fromEntries(form.fields.flatMap((field, index) => allowed.has(field.dataKey) ? [[field.dataKey, source[index] ?? ""]] : []));
-}
-
-function parseRecordCommandError(error: unknown): RecordCommandError | null {
-  const object = typeof error === "object" && error !== null ? error as Record<string, unknown> : null;
-  if (object && typeof object.kind === "string") return object as RecordCommandError;
-  const raw = typeof error === "string" ? error : typeof object?.message === "string" ? object.message : "";
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return typeof parsed === "object" && parsed !== null ? parsed as RecordCommandError : null;
-  } catch {
-    return null;
-  }
 }
 
 function valuesFromRow(fields: readonly FieldDefinition[], data: Record<string, unknown>): string[] {
@@ -251,6 +235,9 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   const [ledgerFullscreen, setLedgerFullscreen] = useState(false);
   const [ledgerSearch, setLedgerSearch] = useState("");
   const [tableHasLedger, setTableHasLedger] = useState(false);
+  const [currencySources, setCurrencySources] = useState<CurrencySource[]>([]);
+  const seenCurrencySources = useRef<Record<string, { link: string; currency: string }>>({});
+  const currencyCodes = useCurrencyCodes();
   const [accountingRefresh, setAccountingRefresh] = useState(0);
   const [accountingTable, setAccountingTable] = useState<AccountingTable>();
   const [accountingPeriodState, setAccountingPeriodState] = useState<ProfilePeriodState | null>(null);
@@ -525,7 +512,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       const data: Record<string, string> = row?.data ?? row ?? {};
       const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
       // The link field already shows all its display columns, so they get no rows of their own here.
-      const defs = buildRecordFieldDefinitions(cols, details, table, scripts).filter((def) => !def.dataKey.startsWith("__link_display_"));
+      const defs = layOutMoneyFields(buildRecordFieldDefinitions(cols, details, table, scripts).filter((def) => !def.dataKey.startsWith("__link_display_")), structure);
+      setCurrencySources(currencySourcesOf(structure));
       // Build per-field validation map and store for pre-save checks
       const validationSet = buildFormValidationSet(defs.map((d) => ({ dataKey: d.dataKey, dataType: d.dataType })), rawValidations);
       setFieldValidations(validationSet.perField);
@@ -543,7 +531,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         defs.forEach((def, idx) => {
           if (quantityNames.has(def.dataKey)) next.quantityLedgerFields.add(idx);
           const beh: any = behaviors[def.dataKey];
-          if (def.linkedValue || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
+          if (def.linkedValue || def.fixedCurrency || beh?.generated_from?.includes(".")) next.serverOwnedFields.add(idx);
         });
         // child references from catalog depends_on — reverse FKs showing count
         const catalogTables: any[] = (details?.tables ?? []);
@@ -767,7 +755,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     if (!form) return [];
     const computedSet = new Set(tableScripts.filter((s) => s.clientEvaluable).map((s) => s.targetColumn));
     return form.fields.map((def, idx) => {
-      const value = form.values[idx] ?? "";
+      const value = def.fixedCurrency ?? form.values[idx] ?? "";
       // Validation-driven diagnostic takes precedence over semantic diagnostics
       const validation = fieldValidations[idx];
       let diagnostic = "";
@@ -798,7 +786,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       }
       const semanticFacts = dataFactsFor(kind, value, { timezone: auth.timezone, phoneCountry: auth.phoneCountry });
       const facts = diagnostic ? semanticFacts.filter(([label]) => label === tr("ui-corrected-value")) : semanticFacts;
-      const modified = !!form.companyQueries?.[def.dataKey] || !form.referenceDisplayFields.has(idx) && !form.childReferenceFields.has(idx) && value !== (form.baselineValues[idx] ?? "");
+      const modified = !def.fixedCurrency && (!!form.companyQueries?.[def.dataKey] || !form.referenceDisplayFields.has(idx) && !form.childReferenceFields.has(idx) && value !== (form.baselineValues[idx] ?? ""));
       const isBoolean = def.dataType.toLowerCase().includes("bool");
       return {
         index: idx,
@@ -816,10 +804,65 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         linkDisplay: form.linkDisplayMap[idx] === undefined ? undefined : form.linkDisplayMap[idx].split(" · ").map((part, index) => formatFieldValue(part, def.linkDisplayTypes?.[index] ?? "text")).join(" · "),
         filterLocked: isFilterLockedField(form, idx),
         isComputedScript: computedSet.has(def.dataKey),
-        choices: allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : null),
+        choices: allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
       };
     });
-  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables]);
+  }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes]);
+
+  // A row's currency follows the source its link field points at.
+  const currencySourceKey = form ? currencySources.map((source) => form.values[form.fields.findIndex((field) => field.dataKey === source.link)] ?? "").join("\u0000") : "";
+  useEffect(() => {
+    const current = formRef.current;
+    if (!current || !editing || viewingArchived || currencySources.length === 0) return;
+    // Opening a row for editing is not choosing a source.
+    for (const source of currencySources) {
+      const linkIndex = current.fields.findIndex((field) => field.dataKey === source.link);
+      const currencyIndex = current.fields.findIndex((field) => field.dataKey === source.currency);
+      const key = `${current.id}:${current.rowRevision}:${source.currency}`;
+      if (linkIndex < 0 || currencyIndex < 0 || seenCurrencySources.current[key]) continue;
+      const link = current.values[linkIndex] ?? "";
+      const shown = current.values[currencyIndex] ?? "";
+      if (shown || current.id && link === (current.baselineValues[linkIndex] ?? "")) seenCurrencySources.current[key] = { link, currency: shown };
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      for (const source of currencySources) {
+        const before = formRef.current;
+        if (cancelled || !before) return;
+        const linkIndex = before.fields.findIndex((field) => field.dataKey === source.link);
+        const currencyIndex = before.fields.findIndex((field) => field.dataKey === source.currency);
+        if (linkIndex < 0 || currencyIndex < 0) continue;
+        const link = before.values[linkIndex] ?? "";
+        const shown = before.values[currencyIndex] ?? "";
+        const key = `${before.id}:${before.rowRevision}:${source.currency}`;
+        const seen = seenCurrencySources.current[key];
+        if (seen?.link === link && (shown || !link)) continue;
+        const paired = shown || (link && seen?.currency) || "";
+        const followed = await api.followCurrencySource(profile, table, source.currency, link, !!before.fields[linkIndex].isAccountPath,
+          before.baselineValues[linkIndex] ?? "", before.baselineValues[currencyIndex] ?? "", paired).catch(() => null);
+        if (cancelled) return;
+        if (!followed) continue;
+        seenCurrencySources.current[key] = { link, currency: followed.paired };
+        if (!followed.clear_amounts && followed.currency === shown) continue;
+        setForm((latest) => {
+          if (!latest || latest.id !== before.id || latest.rowRevision !== before.rowRevision || latest.values[linkIndex] !== link) return latest;
+          const next: FormStateShape = { ...latest, values: [...latest.values] };
+          next.values[currencyIndex] = followed.currency;
+          if (followed.clear_amounts) {
+            for (const amount of source.amounts) {
+              const index = next.fields.findIndex((field) => field.dataKey === amount);
+              if (index < 0) continue;
+              next.values[index] = "";
+              clearDependentScriptFields(next, index, tableScriptsRef.current);
+            }
+          }
+          recomputeUnsavedChanges(next);
+          return next;
+        });
+      }
+    }, 180);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [currencySourceKey, currencySources, editing, viewingArchived, profile, table, form?.id, form?.rowRevision]);
 
   const currentLedgerIdentity = { profile, table, recordId, rowRevision: form?.rowRevision ?? 0 };
   const currentLedgerKey = recordLedgerKey(currentLedgerIdentity);
@@ -1152,6 +1195,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     if (mutationGuard) { setError(mutationGuard); return; }
     const current = formRef.current;
     if (!current || draft.profile !== profile || draft.table !== table) return;
+    seenCurrencySources.current = {};
     if (isNewRecordDraftId(draft.recordId) ? !recordAccess.canInsert : !recordAccess.canUpdate) {
       setError(isNewRecordDraftId(draft.recordId) ? tr("record-permission-insert-required") : tr("record-permission-update-required"));
       return;

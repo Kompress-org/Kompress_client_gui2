@@ -1,6 +1,6 @@
 const readCommands = new Set([
   "get_authorization", "list_profiles", "get_profile_tree", "get_profile_details",
-  "get_table_catalog", "get_table_structure", "get_table_definition", "get_module_configuration",
+  "get_table_catalog", "get_table_structure", "follow_currency_source", "get_table_definition", "get_module_configuration",
   "get_last_record", "get_record", "get_record_for_navigation", "get_adjacent_record",
   "get_filtered_record", "get_record_count", "get_record_at_position", "get_record_version",
   "get_record_update_impact", "resolve_record_navigation_number", "resolve_conversion_evidence_target",

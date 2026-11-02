@@ -26,6 +26,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
+import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
+import { parseRecordCommandError } from "@/lib/forms/recordCommandError";
+import { useCurrencyCodes } from "@/hooks/useCurrencyCodes";
+import type { CurrencyConversionOptions } from "@/lib/currencyConversion";
+import { RecordConversionDialog } from "@/components/modules/RecordConversionDialog";
 import { allowedFieldValues } from "@/lib/forms/fieldChoices";
 import { catalogReferenceChoices } from "@/lib/forms/catalogReferences";
 import { usePricingCatalog } from "@/hooks/usePricingCatalog";
@@ -209,7 +214,11 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     fields: FieldDefinition[];
     validations: Array<FieldValidation | null>;
     scripts: FormTableScript[];
+    currencySources: CurrencySource[];
   } | null>(null);
+  const currencyCodes = useCurrencyCodes();
+  const pairedCurrencies = useRef(new Map<string, string>());
+  const [rateChoiceRequest, setRateChoiceRequest] = useState(0);
   const discardRef = useRef<() => void>(() => {});
   const [rows, setRows] = useState<GridRow[]>([]);
   const [fields, setFields] = useState<FieldDefinition[]>([]);
@@ -349,12 +358,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             .filter((column: any) => !!(column.quantity_ledger ?? column.quantityLedger) || !!behaviors[column.name]?.generated_from?.includes("."))
             .map((column: any) => column.name),
         );
-        const nextFields = buildRecordFieldDefinitions(columns, details, table, scripts).map((field) => protectedFields.has(field.dataKey)
+        const nextFields = layOutMoneyFields(buildRecordFieldDefinitions(columns, details, table, scripts).map((field) => protectedFields.has(field.dataKey)
           ? { ...field, isComputed: true, displayName: `${field.originalDisplayName} ${tr("gui-auto")}` }
-          : field);
+          : field), structure);
         const rawValidations: FieldValidation[] = validationResponse?.fields ?? validationResponse?.validations ?? [];
         const nextValidations = buildFormValidationSet(nextFields, rawValidations).perField;
-        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts };
+        return { profile, table, complete, fields: nextFields, validations: nextValidations, scripts, currencySources: currencySourcesOf(structure) };
       };
       const [metadata, searchResponse] = await Promise.all([
         loadMetadata(),
@@ -472,11 +481,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     const dataColumns = fields.map((field): ColDef<GridRow> => {
       const type = field.dataType.toLowerCase();
       const validationIndex = fieldIndexByKey.get(field.dataKey) ?? -1;
-      const choices = allowedFieldValues(validations[validationIndex]);
+      const choices = allowedFieldValues(validations[validationIndex]) ?? (field.currencyChoice ? ["", ...currencyCodes] : null);
       const references = field.catalogReference ? catalogReferenceChoices(pricingCatalog.tables, field.catalogReference) : null;
       return {
         field: field.dataKey,
         headerName: field.originalDisplayName,
+        ...(field.fixedCurrency ? { valueGetter: () => field.fixedCurrency } : {}),
         hide: hiddenColumns.has(field.dataKey),
         minWidth: type.includes("text") ? 180 : 130,
         flex: type.includes("text") ? 1.3 : 1,
@@ -507,7 +517,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       };
     });
     return [rowNumber, idColumn, ...dataColumns];
-  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables]);
+  }, [canInsert, canUpdate, cellErrors, fieldIndexByKey, fields, hiddenColumns, validations, dateOrder, pricingCatalog.tables, currencyCodes]);
 
   function handleCellChange(event: CellValueChangedEvent<GridRow>) {
     const row = event.data;
@@ -525,6 +535,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       if (index >= 0) row[script.targetColumn] = snapshot.values[index];
     }
     setRows((before) => before.map((candidate) => candidate.__key === row.__key ? { ...row } : candidate));
+    void followCurrencySource(row, fieldKey);
     const validation = validations[fieldIndex];
     const validationError = fieldError(fields[fieldIndex], row[fieldKey], validation);
     setCellErrors((previous) => {
@@ -548,6 +559,27 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     });
   }
 
+  /** A row's currency follows the source its link field points at. */
+  async function followCurrencySource(row: GridRow, fieldKey: string) {
+    const field = fields[fieldIndexByKey.get(fieldKey) ?? -1];
+    for (const source of metadataRef.current?.currencySources ?? []) {
+      if (source.link !== fieldKey) continue;
+      const link = row[fieldKey] ?? "";
+      const pairedKey = `${row.__key}:${source.currency}`;
+      const paired = row[source.currency] || pairedCurrencies.current.get(pairedKey) || "";
+      const baseline = baselineRef.current.get(row.__key);
+      const followed = await api.followCurrencySource(profile, table, source.currency, link, !!field?.isAccountPath,
+        baseline?.[fieldKey] ?? "", baseline?.[source.currency] ?? "", paired).catch(() => null);
+      if (!followed) continue;
+      pairedCurrencies.current.set(pairedKey, followed.paired);
+      setRows((before) => before.map((candidate) => candidate.__key !== row.__key || candidate[fieldKey] !== link ? candidate : {
+        ...candidate,
+        [source.currency]: followed.currency,
+        ...(followed.clear_amounts ? Object.fromEntries(source.amounts.map((amount) => [amount, ""])) : {}),
+      }));
+    }
+  }
+
   function addRow() {
     if (!canInsert) { setError(tr("record-permission-insert-required")); return; }
     const key = `new-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -563,12 +595,13 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     });
   }
 
-  async function saveChanges() {
+  async function saveChanges(conversionOptions: CurrencyConversionOptions | null = null): Promise<boolean> {
     for (const entry of scriptRunners.current.values()) entry.runner.cancel();
     scriptRunners.current.clear();
     gridRef.current?.api.stopEditing();
     const pending = rowsRef.current.filter((row) => dirtyKeys.has(row.__key));
-    if (pending.length === 0) return;
+    if (pending.length === 0) return true;
+    let rateChoiceNeeded = false;
     setSaving(true);
     setError("");
     onSaveStateChange(true, "");
@@ -589,7 +622,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         continue;
       }
       const payload = Object.fromEntries(fields.flatMap((field, index) => (
-        !field.isComputed && !field.dataKey.startsWith("__") && !validations[index]?.locked
+        (!field.isComputed || field.sourcedCurrency) && !field.dataKey.startsWith("__") && !validations[index]?.locked
           ? [[field.dataKey, row[field.dataKey] ?? ""]]
           : []
       )));
@@ -597,8 +630,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         const createOperation = row.__new === "true" ? saveOperation(createOperations.current.get(row.__key)) : null;
         if (createOperation) createOperations.current.set(row.__key, createOperation);
         const response: any = createOperation
-          ? await api.createRecord(profile, table, payload, null, null, createOperation)
-          : await api.updateRecord(profile, table, row.__id, payload, Number(row.__rowRevision) || 0);
+          ? await api.createRecord(profile, table, payload, conversionOptions, null, createOperation)
+          : await api.updateRecord(profile, table, row.__id, payload, Number(row.__rowRevision) || 0, conversionOptions);
         const id = String(response?.inserted_id ?? response?.insertedId ?? response?.id ?? row.__id);
         let committed: GridRow = { ...row, __id: id, __key: id, __new: "false" };
         try {
@@ -612,7 +645,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         createOperations.current.delete(row.__key);
         saved.set(row.__key, committed);
       } catch (saveError: any) {
-        failed.set(row.__key, String(saveError?.message ?? saveError));
+        if (parseRecordCommandError(saveError)?.kind === "rate-selection-required") rateChoiceNeeded = true;
+        failed.set(row.__key, translateError(saveError));
       }
     }
 
@@ -629,6 +663,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     setError(saveError);
     setSaving(false);
     onSaveStateChange(false, saveError);
+    if (rateChoiceNeeded) setRateChoiceRequest((request) => request + 1);
+    return failed.size === 0;
   }
 
   const selectedRow = rows.find((row) => row.__key === selectedKey);
@@ -799,6 +835,10 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
             <Button variant="ghost" size="sm" className="h-7" disabled={saving} onClick={discardChanges}>
               {tr("common-discard")}
             </Button>
+          )}
+          {(metadataRef.current?.currencySources ?? []).length > 0 && (
+            <RecordConversionDialog profile={profile} table={table} recordId="" disabled={dirtyKeys.size === 0 || saving}
+              saveError={error} openRequest={rateChoiceRequest} onSave={(options) => saveChanges(options)} />
           )}
           <Button
             size="sm"

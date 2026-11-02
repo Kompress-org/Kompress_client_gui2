@@ -53,6 +53,7 @@ import { Placeholder } from "@/components/layout/Placeholder";
 import { MessageDialog } from "@/components/layout/MessageDialog";
 import { useConfirm } from "@/components/layout/ConfirmDialogProvider";
 import { RefreshButton } from "@/components/layout/RefreshButton";
+import { emptyPerRowCurrency, PER_ROW_CURRENCY, PerRowCurrencyFields, rowCurrencyDefinition, type PerRowCurrency } from "@/components/design/PerRowCurrencyFields";
 
 type DetailColumn = {
   column_id: string;
@@ -60,6 +61,7 @@ type DetailColumn = {
   field_type: string;
   sql_type: string;
   currency: string;
+  per_row_currency: boolean;
   quantity_ledger: boolean;
   rounded: boolean;
   generated: boolean;
@@ -119,9 +121,14 @@ function isAutomaticallyIndexedColumn(column: DetailColumn): boolean {
   return column.system || fieldType === "account" || fieldType === "link" || fieldType.startsWith("link(");
 }
 
+function isMoneyColumn(column: DetailColumn): boolean {
+  return column.field_type.trim().toLowerCase() === "money" && !column.linked_value;
+}
+
 function flagsFor(col: DetailColumn): string[] {
   const flags: string[] = [];
   if (col.currency) flags.push(col.currency);
+  else if (col.per_row_currency) flags.push(tr("column-flag-currency-per-row"));
   if (col.rounded) flags.push(tr("column-flag-half-up"));
   if (col.quantity_ledger) flags.push(tr("column-flag-quantity-ledger"));
   if (col.read_only) flags.push(tr("column-flag-read-only"));
@@ -183,6 +190,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [newRounded, setNewRounded] = useState(false);
   const [newLinkTarget, setNewLinkTarget] = useState("");
   const [newFromLink, setNewFromLink] = useState("");
+  const [newPerRow, setNewPerRow] = useState<PerRowCurrency | null>(null);
   const [newFromSource, setNewFromSource] = useState("");
 
   const [copyDestination, setCopyDestination] = useState("");
@@ -550,6 +558,26 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
   }
 
+  async function switchMoneyCurrency(col: DetailColumn, value: string) {
+    if (value === (col.per_row_currency ? PER_ROW_CURRENCY : col.currency)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.setMoneyColumnCurrency({
+        profile_name: profile,
+        table_name: table,
+        column: col.name,
+        row_currency: value === PER_ROW_CURRENCY ? rowCurrencyDefinition(emptyPerRowCurrency) : null,
+        fixed_currency: value === PER_ROW_CURRENCY ? "" : value,
+      });
+      await load();
+    } catch (cause) {
+      setError(translateError(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function load() {
     const request = ++loadRequest.current;
     setFeatureTable(null);
@@ -649,15 +677,18 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       const loadedIndexes: string[] = detail.indexes ?? [];
       const rowDisplayColumnNames = new Set<string>(loadedRowDisplayColumns);
       const rawCols: any[] = detail.columns ?? [];
+      const structure: any = await api.getTableStructure(profile, table).catch(() => null);
       const cols: DetailColumn[] = rawCols.map((col: any, idx: number) => {
         const b = behaviors[col.name] ?? {};
+        const structureColumn = (structure?.columns ?? []).find((candidate: any) => candidate.name === col.name);
         const optionValueAliases: any[] = b.option_value_aliases ?? b.optionValueAliases ?? [];
         return {
           column_id: String(b.column_id ?? b.columnId ?? col.column_id ?? col.columnId ?? idx + 1),
           name: col.name,
           field_type: col.field_type ?? col.fieldType ?? col.type ?? "text",
           sql_type: col.sql_type ?? col.sqlType ?? "",
-          currency: col.currency ?? "",
+          currency: structureColumn ? structureColumn.currency ?? "" : col.currency ?? "",
+          per_row_currency: !!structureColumn?.currency_column,
           quantity_ledger: !!(col.quantity_ledger ?? col.quantityLedger ?? b.quantity_ledger),
           rounded: !!(col.rounded ?? b.rounded),
           generated: !!(col.generated ?? b.generated),
@@ -792,6 +823,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setError(tr("msg-money-and-accounting-columns-require-a-three-letter-cur"));
       return;
     }
+    if (newPerRow?.link && !newPerRow.source) {
+      setError(tr("builder-currency-source-required"));
+      return;
+    }
     if (!requiresCurrency && currency) {
       setError(tr("msg-only-money-and-accounting-columns-take-a-currency"));
       return;
@@ -814,6 +849,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
         required: !compound && newRequired,
         rounded: !isProjection && requiresCurrency && newRounded,
         currency: isProjection ? "" : currency,
+        row_currency: requiresCurrency && !isProjection && newPerRow ? rowCurrencyDefinition(newPerRow) : null,
     };
     if (editingPhysicalDefinition) {
       if (!canReplaceDefinition || hasData || busy) return;
@@ -824,6 +860,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     }
     setNewName("");
     setNewCurrency("");
+    setNewPerRow(null);
     setNewIndexed(false);
     setNewQuantityLedger(false);
     setNewRequired(false);
@@ -922,7 +959,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     setBusy(true);
     try {
       const indexes = stagedColumns.filter((c) => c.indexed).map((c) => c.name);
-      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 : 0 });
+      const addColumns = stagedColumns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, row_currency: c.row_currency ?? undefined, required: c.required, rounding: c.rounded ? 1 : 0 });
       if (removals.length > 0 || isRename) {
         const res: any = await api.putTableDefinition({ profile_name: profile, table_name: table, remove_column_ids: removals, add_columns: addColumns, add_indexes: indexes, generated_aliases: [], expected_row_version: rowVersion, new_table_name: isRename ? effectiveNewName : table });
         if (res.success) {
@@ -1621,12 +1658,13 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                         <div className="space-y-1.5">
                           <Label>{tr("td-currency")}</Label>
                           {currencyCodes.length > 0 ? (
-                            <Select value={newCurrency || "inherit"} onValueChange={(value) => setNewCurrency(value === "inherit" ? "" : value)}>
+                            <Select value={newPerRow ? PER_ROW_CURRENCY : newCurrency || "inherit"} onValueChange={(value) => { setNewPerRow(value === PER_ROW_CURRENCY ? emptyPerRowCurrency : null); setNewCurrency(value === "inherit" || value === PER_ROW_CURRENCY ? "" : value); }}>
                               <SelectTrigger className="h-10 w-full">
                                 <SelectValue placeholder={tr("td-currency")} />
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="inherit">{tr("builder-inherit-table-currency")}</SelectItem>
+                                <SelectItem value={PER_ROW_CURRENCY}>{tr("builder-currency-per-row")}</SelectItem>
                                 {currencyCodes.map((currency) => (
                                   <SelectItem key={currency} value={currency}>{currency}</SelectItem>
                                 ))}
@@ -1650,6 +1688,10 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                           {newProjectionSummary}
                         </p>
                       </div>
+                    )}
+                    {newPerRow && newTypeRequiresCurrency && (
+                      <PerRowCurrencyFields value={newPerRow} onChange={setNewPerRow} links={availableFromLinks}
+                        sourceColumnsOf={(target) => projectionSourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
                     )}
                     <Label className="flex items-start gap-2 text-sm">
                       <Checkbox
@@ -2040,6 +2082,15 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                             <Badge variant="secondary">{tr("column-flag-required")}</Badge>
                           )}
                         </span>
+                        {isMoneyColumn(col) && !col.generated && canAdjustDefinition && (
+                          <Select value={col.per_row_currency ? PER_ROW_CURRENCY : col.currency} disabled={busy} onValueChange={(value) => void switchMoneyCurrency(col, value)}>
+                            <SelectTrigger className="h-8 w-[120px] shrink-0" aria-label={tr("td-currency")}><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={PER_ROW_CURRENCY}>{tr("builder-currency-per-row")}</SelectItem>
+                              {currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
                         <Label className="flex items-center gap-2 text-xs shrink-0">
                           <Checkbox
                             checked={col.selected_for_removal}

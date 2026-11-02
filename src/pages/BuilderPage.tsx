@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { showErrorDialog } from "@/lib/errorDialog";
+import { emptyPerRowCurrency, PER_ROW_CURRENCY, PerRowCurrencyFields, rowCurrencyDefinition, type PerRowCurrency } from "@/components/design/PerRowCurrencyFields";
 import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionSourceTable } from "@/lib/linkProjections";
 import { MessageDialog } from "@/components/layout/MessageDialog";
 import { uiText } from "@/lib/uiText";
@@ -91,6 +92,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [pendingFromLink, setPendingFromLink] = useState("");
   const [pendingFromSource, setPendingFromSource] = useState("");
   const [pendingCurrency, setPendingCurrency] = useState("");
+  const [pendingPerRow, setPendingPerRow] = useState<PerRowCurrency | null>(null);
   const [pendingIndexed, setPendingIndexed] = useState(false);
   const [pendingQuantityLedger, setPendingQuantityLedger] = useState(false);
   const [pendingRequired, setPendingRequired] = useState(false);
@@ -254,14 +256,16 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const currency = pendingCurrency.trim().toUpperCase();
     const requiresCurrency = !!meta.requires_currency || !!meta.requiresCurrency;
     if (requiresCurrency && currency && (currency.length !== 3 || !/^[A-Z]{3}$/.test(currency))) { showErrorDialog(tr("msg-money-and-accounting-columns-require-a-three-letter-cur")); return; }
+    if (pendingPerRow?.link && !pendingPerRow.source) { showErrorDialog(tr("builder-currency-source-required")); return; }
     if (!requiresCurrency && currency) { showErrorDialog(tr("msg-only-money-and-accounting-columns-take-a-currency")); return; }
     const allowsQL = meta.allows_quantity_ledger ?? meta.allowsQuantityLedger ?? true;
     if (!isProjection && pendingQuantityLedger && !allowsQL) { showErrorDialog(tr("dynamic-value1-columns-cannot-post-to-the-quantity-ledger", { value1: t.toUpperCase() })); return; }
     setColumns((prev) => [...prev, {
       name, field_type: fieldType, linked_value: isProjection ? { link_column: pendingFromLink, source_column: pendingFromSource } : null, indexed: !isCompound && !automaticallyIndexed && pendingIndexed, quantity_ledger: !isProjection && pendingQuantityLedger, required: !isCompound && pendingRequired, rounded: !isProjection && requiresCurrency && pendingRounded, currency: isProjection ? "" : currency,
       compound: isCompound, generated_columns: meta.generated_columns ?? meta.generatedColumns ?? [],
+      row_currency: requiresCurrency && !isProjection && pendingPerRow ? rowCurrencyDefinition(pendingPerRow) : null,
     }]);
-    setPendingName(""); setPendingLinkTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
+    setPendingName(""); setPendingLinkTarget(""); setPendingFromLink(""); setPendingFromSource(""); setPendingCurrency(""); setPendingPerRow(null); setPendingIndexed(false); setPendingQuantityLedger(false); setPendingRequired(false); setPendingRounded(false); toast.success(tr("msg-column-staged"));
   }
 
   function generatedColumnsFor(column: any) {
@@ -359,7 +363,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     try {
       const res = await api.createTable({
         table_name: tableName.trim(),
-        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: 0 as const }),
+        columns: columns.map((c) => c.linked_value ? { name: c.name, linked_value: c.linked_value, required: c.required } : { name: c.name, field_type: c.field_type, quantity_ledger: c.quantity_ledger, currency: c.currency, required: c.required, rounding: c.rounded ? 1 as const : 0 as const, boolean_ledger: 0 as const, row_currency: c.row_currency ?? undefined }),
         indexes: [...new Set([...columns.filter((c) => c.indexed).map((c) => c.name), ...generatedIndexes])],
         profile_name: effProfile,
         row_display_columns: rowDisplayColumns,
@@ -708,18 +712,23 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             {(pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
               <div className="space-y-2">
                 <Label>{tr("td-currency")}</Label>
-                <Select value={pendingCurrency || "inherit"} onValueChange={(value) => setPendingCurrency(value === "inherit" ? "" : value)}>
+                <Select value={pendingPerRow ? PER_ROW_CURRENCY : pendingCurrency || "inherit"} onValueChange={(value) => { setPendingPerRow(value === PER_ROW_CURRENCY ? emptyPerRowCurrency : null); setPendingCurrency(value === "inherit" || value === PER_ROW_CURRENCY ? "" : value); }}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder={tr("td-currency")} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="inherit">{tr("builder-inherit-table-currency")}</SelectItem>
+                    <SelectItem value={PER_ROW_CURRENCY}>{tr("builder-currency-per-row")}</SelectItem>
                     {currencyCodes.map((currency) => (
                       <SelectItem key={currency} value={currency}>{currency}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
+            )}
+            {pendingPerRow && (pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
+              <PerRowCurrencyFields value={pendingPerRow} onChange={setPendingPerRow} links={stagedLinkColumns}
+                sourceColumnsOf={(target) => projectionSourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
             )}
           </div>
           {pendingType === "from" && (
@@ -835,6 +844,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
                     {col.quantity_ledger && (
                       <Badge variant="outline">{tr("column-flag-quantity-ledger")}</Badge>
                     )}
+                    {col.row_currency && <Badge variant="outline">{tr("column-flag-currency-per-row")}</Badge>}
                     {col.currency && (
                       <Badge variant="outline">
                         {col.currency}
