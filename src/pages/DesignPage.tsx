@@ -37,7 +37,7 @@ import type { InvoiceSourceTable } from "@/components/invoices/InvoiceTemplateMa
 import type { ApplyInvoiceTemplateMapping } from "@/lib/invoiceTemplateMapping";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { confirmDiscardUnsavedChanges } from "@/lib/unsaved";
-import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
+import { currencySourceTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksForTableFromCatalog, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionLink, type ProjectionSourceTable } from "@/lib/linkProjections";
 
 import { PhysicalDefinitionEditor } from "@/components/forms/PhysicalDefinitionEditor";
 import { CashRoundingSettings } from "@/components/forms/CashRoundingSettings";
@@ -161,6 +161,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [existingProjectionLinks, setExistingProjectionLinks] = useState<ProjectionLink[]>([]);
   const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
+  const [currencySourceTables, setCurrencySourceTables] = useState<ProjectionSourceTable[]>([]);
   const [invoiceSourceTables, setInvoiceSourceTables] = useState<InvoiceSourceTable[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -560,6 +561,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
     if (!profile) {
       setExistingProjectionLinks([]);
       setProjectionSourceTables([]);
+      setCurrencySourceTables([]);
       setCopyAvailableTables([]);
       setCopyDependencies({});
       return;
@@ -617,6 +619,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       setLinkTargets(targets);
       setExistingProjectionLinks(table ? projectionLinksForTableFromCatalog(catalog, table) : []);
       setProjectionSourceTables(projectionSourceTablesFromDetails(details, targets));
+      setCurrencySourceTables(currencySourceTablesFromDetails(details, targets));
       setInvoiceSourceTables((details.tables ?? []).filter((candidate: any) => parseManagedTableKind(candidate.table_kind ?? candidate.tableKind) === ManagedTableKind.Dynamic).map((candidate: any) => ({
         name: String(candidate.name),
         columns: (candidate.columns ?? []).map((column: any) => ({ name: String(column.name), fieldType: String(column.field_type ?? column.fieldType ?? "text") })),
@@ -1667,7 +1670,7 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                     )}
                     {newPerRow && newTypeRequiresCurrency && (
                       <PerRowCurrencyFields value={newPerRow} onChange={setNewPerRow} links={availableFromLinks}
-                        sourceColumnsOf={(target) => projectionSourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
+                        sourceColumnsOf={(target) => currencySourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
                     )}
                     <Label className="flex items-start gap-2 text-sm">
                       <Checkbox

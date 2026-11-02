@@ -48,6 +48,8 @@ const PROJECTION_SOURCE_TYPES = new Set([
   "iban_branch_identifier",
 ]);
 
+const CURRENCY_SOURCE_TYPES = new Set(["currency", "account_currency"]);
+
 export function linkTargetFromFieldType(fieldType: unknown): string {
   const match = String(fieldType ?? "").trim().match(/^link\((.+)\)$/i);
   return match?.[1]?.trim() ?? "";
@@ -82,6 +84,21 @@ export function linkTargetsFromCatalog(catalog: any, currentTable = "", sourceIs
     return table.global === true;
   }).map((table: any) => String(table.name));
   return Array.from(new Set<string>(targets)).sort();
+}
+
+/** The columns the server accepts as a currency source, per linked table. */
+export function currencySourceTablesFromDetails(details: any, linkTargets: string[]): ProjectionSourceTable[] {
+  const allowedTargets = new Set(linkTargets);
+  return (details?.tables ?? []).filter((table: any) => allowedTargets.has(String(table.name))).map((table: any) => ({
+    name: String(table.name),
+    columns: (table.columns ?? []).filter((column: any) => {
+      return CURRENCY_SOURCE_TYPES.has(String(column.field_type ?? column.fieldType ?? column.type ?? "").trim().toLowerCase());
+    }).map((column: any) => ({
+      name: String(column.name),
+      fieldType: String(column.field_type ?? column.fieldType ?? column.type ?? ""),
+      currency: "",
+    })),
+  }));
 }
 
 export function projectionSourceTablesFromDetails(details: any, linkTargets: string[]): ProjectionSourceTable[] {

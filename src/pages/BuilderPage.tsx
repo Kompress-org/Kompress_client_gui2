@@ -24,7 +24,7 @@ import { hasValidTableNameSyntax } from "@/lib/tableNames";
 import { hasValidColumnDisplayNameBoundary } from "@/lib/columnDisplayNames";
 import { showErrorDialog } from "@/lib/errorDialog";
 import { emptyPerRowCurrency, PER_ROW_CURRENCY, PerRowCurrencyFields, rowCurrencyDefinition, type PerRowCurrency } from "@/components/design/PerRowCurrencyFields";
-import { linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionSourceTable } from "@/lib/linkProjections";
+import { currencySourceTablesFromDetails, linkTargetsFromCatalog, projectionLinkFromColumn, projectionLinksFromColumns, projectionSourceTablesFromDetails, type ProjectionSourceTable } from "@/lib/linkProjections";
 import { MessageDialog } from "@/components/layout/MessageDialog";
 import { uiText } from "@/lib/uiText";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -104,6 +104,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
   const [typeGroups, setTypeGroups] = useState<Record<string, string[]>>({});
   const [linkTargets, setLinkTargets] = useState<string[]>([]);
   const [projectionSourceTables, setProjectionSourceTables] = useState<ProjectionSourceTable[]>([]);
+  const [currencySourceTables, setCurrencySourceTables] = useState<ProjectionSourceTable[]>([]);
   const [rateSources, setRateSources] = useState<string[]>([]);
   const [profiles, setProfiles] = useState<string[]>([]);
   const [sharedProfileName, setSharedProfileName] = useState("");
@@ -133,6 +134,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
     const targetProfile = global || newProfile ? undefined : profile || ws.selectedProfile || undefined;
     setLinkTargets([]);
     setProjectionSourceTables([]);
+    setCurrencySourceTables([]);
     const detailsProfile = targetProfile || sharedProfileName;
     Promise.all([
       api.getTableCatalog(targetProfile),
@@ -142,6 +144,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
       const availableTargets = linkTargetsFromCatalog(catalog);
       setLinkTargets(availableTargets);
       setProjectionSourceTables(projectionSourceTablesFromDetails(details, availableTargets));
+      setCurrencySourceTables(currencySourceTablesFromDetails(details, availableTargets));
       setPendingLinkTarget((current) => availableTargets.includes(current) ? current : "");
     }).catch(() => {});
     return () => { cancelled = true; };
@@ -728,7 +731,7 @@ function TableBuilder({ initialSource, tableIndex }: { initialSource?: Blueprint
             )}
             {pendingPerRow && (pendingMeta.requires_currency || pendingMeta.requiresCurrency) && (
               <PerRowCurrencyFields value={pendingPerRow} onChange={setPendingPerRow} links={stagedLinkColumns}
-                sourceColumnsOf={(target) => projectionSourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
+                sourceColumnsOf={(target) => currencySourceTables.find((sourceTable) => sourceTable.name === target)?.columns ?? []} />
             )}
           </div>
           {pendingType === "from" && (
