@@ -223,7 +223,7 @@ export type ImportProgress = {
 };
 const wireRecordId = (id: RecordId) => String(id);
 
-export type FollowedCurrency = { currency: string; paired: string; clear_amounts: boolean };
+export type FollowedCurrency = { currency: string; paired: string; clear_amounts: boolean; notice: string | null };
 export type RowCurrencyDefinition = { column: string; fill: number; source_link_column: string; source_column: string };
 
 export const api = {
@@ -278,7 +278,7 @@ export const api = {
   setModuleConfiguration: (scope: ModuleScope, enabledModules: string[], accountingCurrency: string, dataAccessUpdates: ModuleDataAccessUpdate[] = []) => invoke<unknown>("set_module_configuration", { scope, enabledModules, accountingCurrency, dataAccessUpdates }).then(parseModuleConfiguration),
   getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
   getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
-  followCurrencySource: (profileName: string, tableName: string, currencyColumn: string, linkValue: string, isAccountPath: boolean, storedLink: string, storedCurrency: string, paired: string) => invoke<FollowedCurrency>("follow_currency_source", { profileName, tableName, currencyColumn, linkValue, isAccountPath, storedLink, storedCurrency, paired }),
+  followCurrencySource: (profileName: string, tableName: string, currencyColumn: string, linkValue: string, isAccountPath: boolean, storedLink: string, storedCurrency: string, paired: string, fill: "Unspecified" | "Manual" | "DefaultFromSource" | "LockedToSource", currentCurrency: string, amountsHeld: boolean) => invoke<FollowedCurrency>("follow_currency_source", { profileName, tableName, currencyColumn, linkValue, isAccountPath, storedLink, storedCurrency, paired, fill, currentCurrency, amountsHeld }),
   getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),
 
   getLastRecord: (profileName: string, tableName: string, navigationMode: "id" | "position") => invoke<any>("get_last_record", { profileName, tableName, navigationMode }),

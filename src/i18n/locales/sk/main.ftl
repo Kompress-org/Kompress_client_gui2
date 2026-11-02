@@ -5173,3 +5173,6 @@ builder-currency-source-column = Stĺpec zdroja
 builder-currency-source-locked = Vždy mena zo zdroja (nedá sa meniť)
 builder-currency-source-required = Vyberte stĺpec, ktorý v zdroji obsahuje menu.
 column-flag-currency-per-row = Mena na riadku
+
+record-currency-source-notice = Mena pre { $source } je { $currency }, ale vybraná je { $selected }.
+record-currency-source-ok = OK

@@ -79,6 +79,7 @@ import { RefreshIcon } from "@/components/layout/RefreshButton";
 import { saveOperation } from "@/lib/forms/saveOperation";
 import { PostingTemplateDialog } from "@/components/accounting/PostingTemplateDialog";
 import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
+import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
 import { useCurrencyCodes } from "@/hooks/useCurrencyCodes";
 import { parseRecordCommandError } from "@/lib/forms/recordCommandError";
@@ -123,7 +124,7 @@ type ConflictState = {
 function snapshotFieldKeys(form: FormStateShape): string[] {
   return form.fields.flatMap((field, index) => (
     field.isComputed && !field.sourcedCurrency || field.dataKey.startsWith("__") || form.quantityLedgerFields.has(index)
-      || form.serverOwnedFields.has(index) || form.referenceDisplayFields.has(index) || form.childReferenceFields.has(index)
+      || form.serverOwnedFields.has(index) && !field.sourcedCurrency || form.referenceDisplayFields.has(index) || form.childReferenceFields.has(index)
       ? [] : [field.dataKey]
   ));
 }
@@ -236,6 +237,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   const [ledgerSearch, setLedgerSearch] = useState("");
   const [tableHasLedger, setTableHasLedger] = useState(false);
   const [currencySources, setCurrencySources] = useState<CurrencySource[]>([]);
+  const [currencyNotice, setCurrencyNotice] = useState<{ source: string; currency: string; selected: string } | null>(null);
+  const currencyGeneration = useRef(0);
   const seenCurrencySources = useRef<Record<string, { link: string; currency: string }>>({});
   const currencyCodes = useCurrencyCodes();
   const [accountingRefresh, setAccountingRefresh] = useState(0);
@@ -513,7 +516,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       const cols: any[] = structure.columns ?? structure.table_structure?.columns ?? [];
       // The link field already shows all its display columns, so they get no rows of their own here.
       const defs = layOutMoneyFields(buildRecordFieldDefinitions(cols, details, table, scripts).filter((def) => !def.dataKey.startsWith("__link_display_")), structure);
-      setCurrencySources(currencySourcesOf(structure));
+      const loadedCurrencySources = currencySourcesOf(structure);
+      setCurrencySources(loadedCurrencySources);
       // Build per-field validation map and store for pre-save checks
       const validationSet = buildFormValidationSet(defs.map((d) => ({ dataKey: d.dataKey, dataType: d.dataType })), rawValidations);
       setFieldValidations(validationSet.perField);
@@ -626,6 +630,14 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         ? listNewRecordDraftSnapshots(localStorage, { serverId: auth.serverId, user: auth.userId, profile, table }, keys)
         : [];
       setRecoverableDrafts(requestedVersion ? [] : [...existingDrafts, ...newDrafts]);
+      currencyGeneration.current += 1;
+      seenCurrencySources.current = {};
+      for (const source of loadedCurrencySources) {
+        const linkIndex = next.fields.findIndex((field) => field.dataKey === source.link);
+        const currencyIndex = next.fields.findIndex((field) => field.dataKey === source.currency);
+        seenCurrencySources.current[`${next.id}:${next.rowRevision}:${source.currency}`] = { link: next.values[linkIndex] ?? "", currency: next.values[currencyIndex] ?? "" };
+      }
+      setCurrencyNotice(null);
       setForm(next);
       setViewingArchived(!!requestedVersion);
       setArchivedVersion(requestedVersion ?? null);
@@ -825,44 +837,56 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       if (shown || current.id && link === (current.baselineValues[linkIndex] ?? "")) seenCurrencySources.current[key] = { link, currency: shown };
     }
     let cancelled = false;
+    const generation = currencyGeneration.current;
     const timer = window.setTimeout(async () => {
       for (const source of currencySources) {
-        const before = formRef.current;
-        if (cancelled || !before) return;
-        const linkIndex = before.fields.findIndex((field) => field.dataKey === source.link);
-        const currencyIndex = before.fields.findIndex((field) => field.dataKey === source.currency);
-        if (linkIndex < 0 || currencyIndex < 0) continue;
-        const link = before.values[linkIndex] ?? "";
-        const shown = before.values[currencyIndex] ?? "";
-        const key = `${before.id}:${before.rowRevision}:${source.currency}`;
-        const seen = seenCurrencySources.current[key];
-        if (seen?.link === link && (shown || !link)) continue;
-        const paired = shown || (link && seen?.currency) || "";
-        const followed = await api.followCurrencySource(profile, table, source.currency, link, !!before.fields[linkIndex].isAccountPath,
-          before.baselineValues[linkIndex] ?? "", before.baselineValues[currencyIndex] ?? "", paired).catch(() => null);
-        if (cancelled) return;
-        if (!followed) continue;
-        seenCurrencySources.current[key] = { link, currency: followed.paired };
-        if (!followed.clear_amounts && followed.currency === shown) continue;
-        setForm((latest) => {
-          if (!latest || latest.id !== before.id || latest.rowRevision !== before.rowRevision || latest.values[linkIndex] !== link) return latest;
-          const next: FormStateShape = { ...latest, values: [...latest.values] };
-          next.values[currencyIndex] = followed.currency;
-          if (followed.clear_amounts) {
-            for (const amount of source.amounts) {
-              const index = next.fields.findIndex((field) => field.dataKey === amount);
-              if (index < 0) continue;
-              next.values[index] = "";
-              clearDependentScriptFields(next, index, tableScriptsRef.current);
+        for (;;) {
+          const before = formRef.current;
+          if (cancelled || !before) return;
+          const linkIndex = before.fields.findIndex((field) => field.dataKey === source.link);
+          const currencyIndex = before.fields.findIndex((field) => field.dataKey === source.currency);
+          if (linkIndex < 0 || currencyIndex < 0) break;
+          const link = before.values[linkIndex] ?? "";
+          const shown = before.values[currencyIndex] ?? "";
+          const key = `${before.id}:${before.rowRevision}:${source.currency}`;
+          const seen = seenCurrencySources.current[key];
+          if (seen?.link === link) break;
+          const paired = shown || (link && seen?.currency) || "";
+          const amounts = source.amounts.map((amount) => before.values[before.fields.findIndex((field) => field.dataKey === amount)] ?? "");
+          const followed = await api.followCurrencySource(profile, table, source.currency, link, !!before.fields[linkIndex].isAccountPath,
+            before.baselineValues[linkIndex] ?? "", before.baselineValues[currencyIndex] ?? "", paired, source.fill, shown, amounts.some((amount) => amount.trim() !== "")).catch(() => null);
+          if (cancelled || currencyGeneration.current !== generation) return;
+          if (!followed) break;
+          const current = formRef.current;
+          if (!current || current.id !== before.id || current.rowRevision !== before.rowRevision || current.values[linkIndex] !== link) return;
+          // Retry only after an external edit; no result is applied before the snapshot matches.
+          if (current.values[currencyIndex] !== shown || source.amounts.some((amount, index) => (current.values[current.fields.findIndex((field) => field.dataKey === amount)] ?? "") !== amounts[index])) continue;
+          seenCurrencySources.current[key] = { link, currency: followed.paired };
+          if (followed.notice) setCurrencyNotice({ source: current.linkDisplayMap[linkIndex] || current.fields[linkIndex].displayName, currency: followed.notice, selected: shown });
+          if (!followed.clear_amounts && followed.currency === shown) break;
+          setForm((latest) => {
+            if (!latest || latest.id !== before.id || latest.rowRevision !== before.rowRevision || latest.values[linkIndex] !== link || latest.values[currencyIndex] !== shown) return latest;
+            const next: FormStateShape = { ...latest, values: [...latest.values] };
+            next.values[currencyIndex] = followed.currency;
+            if (followed.clear_amounts) {
+              for (const amount of source.amounts) {
+                const index = next.fields.findIndex((field) => field.dataKey === amount);
+                if (index < 0) continue;
+                next.values[index] = "";
+                clearDependentScriptFields(next, index, tableScriptsRef.current);
+              }
             }
-          }
-          recomputeUnsavedChanges(next);
-          return next;
-        });
+            recomputeUnsavedChanges(next);
+            return next;
+          });
+          break;
+        }
       }
     }, 180);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [currencySourceKey, currencySources, editing, viewingArchived, profile, table, form?.id, form?.rowRevision]);
+
+  useEffect(() => { setCurrencyNotice(null); }, [profile, table, form?.id, form?.rowRevision]);
 
   const currentLedgerIdentity = { profile, table, recordId, rowRevision: form?.rowRevision ?? 0 };
   const currentLedgerKey = recordLedgerKey(currentLedgerIdentity);
@@ -1195,6 +1219,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     if (mutationGuard) { setError(mutationGuard); return; }
     const current = formRef.current;
     if (!current || draft.profile !== profile || draft.table !== table) return;
+    currencyGeneration.current += 1;
     seenCurrencySources.current = {};
     if (isNewRecordDraftId(draft.recordId) ? !recordAccess.canInsert : !recordAccess.canUpdate) {
       setError(isNewRecordDraftId(draft.recordId) ? tr("record-permission-insert-required") : tr("record-permission-update-required"));
@@ -1217,6 +1242,12 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     });
     next.id = isNewRecordDraftId(draft.recordId) ? "" : draft.recordId;
     next.rowRevision = draft.rowRevision;
+    for (const source of currencySources) {
+      const linkIndex = next.fields.findIndex((field) => field.dataKey === source.link);
+      const currencyIndex = next.fields.findIndex((field) => field.dataKey === source.currency);
+      seenCurrencySources.current[`${next.id}:${next.rowRevision}:${source.currency}`] = { link: next.values[linkIndex] ?? "", currency: next.values[currencyIndex] ?? "" };
+    }
+    setCurrencyNotice(null);
     next.companyQueries = { ...draft.companyQueries };
     next.createOperation = draft.createOperation;
     recomputeUnsavedChanges(next);
@@ -1403,7 +1434,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       const data: Record<string, unknown> = {};
       form.fields.forEach((f, idx) => {
         if (f.dataKey.startsWith("__child_")) return;
-        if (form.quantityLedgerFields.has(idx) || form.serverOwnedFields.has(idx)) return;
+        if (form.quantityLedgerFields.has(idx) || form.serverOwnedFields.has(idx) && !f.sourcedCurrency) return;
         // The shared Rust runtime adds computed Steel targets before submission
         if (tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
         data[f.dataKey] = form.values[idx] ?? "";
@@ -2416,6 +2447,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       <RecordCommandBar busy={busy} mode={barMode} badge={barBadge} status={barStatus} tone={barTone} noticeCount={noticeCount} confirm={barConfirm}
         commands={commands} commandsOpen={isActive && commandsOpen} onCommandsOpenChange={setCommandsOpen} onNotices={() => setNoticesOpen(true)} onRun={runCommand} />
 
+      <CurrencySourceNotice notice={isActive ? currencyNotice : null} onClose={() => setCurrencyNotice(null)} />
       <Dialog open={isActive && noticesOpen} onOpenChange={setNoticesOpen}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto">
           <DialogHeader>

@@ -103,6 +103,9 @@ pub async fn follow_currency_source(
     stored_link: String,
     stored_currency: String,
     paired: String,
+    fill: common::proto::komp_ac::common::CurrencyFill,
+    current_currency: String,
+    amounts_held: bool,
 ) -> Result<common::money_layout::FollowedCurrency, String> {
     let (channel, token) = {
         let g = crate::state::lock_state(&state.grpc, "connection")?;
@@ -122,6 +125,9 @@ pub async fn follow_currency_source(
             &stored_link,
             &stored_currency,
             &paired,
+            fill,
+            &current_currency,
+            amounts_held,
         )
         .await
         .map_err(crate::commands::command_error)
@@ -170,6 +176,7 @@ mod money_layout_tests {
                 "currency": { "kind": "column", "name": "Mena", "editable": false },
                 "amounts": ["MD", "D"],
                 "source_link": "C.Uctu",
+                "fill": "LockedToSource",
             })
         );
     }

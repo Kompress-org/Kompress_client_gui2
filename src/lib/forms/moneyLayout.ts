@@ -2,11 +2,11 @@ import { translate as tr } from "@/i18n";
 import type { FieldDefinition } from "./state";
 
 type CurrencyField = { kind: "fixed"; code: string } | { kind: "column"; name: string; editable: boolean };
-type MoneyGroup = { currency: CurrencyField; amounts: string[]; source_link: string | null };
+type MoneyGroup = { currency: CurrencyField; amounts: string[]; source_link: string | null; fill: "Unspecified" | "Manual" | "DefaultFromSource" | "LockedToSource" };
 type LaidOutField = { kind: "column"; value: string } | { kind: "fixed_currency"; value: string };
 
 /** A currency column that follows the source a link field points at. */
-export type CurrencySource = { currency: string; link: string; amounts: string[] };
+export type CurrencySource = { currency: string; link: string; amounts: string[]; fill: MoneyGroup["fill"] };
 
 function moneyGroups(structure: any): MoneyGroup[] {
   return structure?.money_groups ?? [];
@@ -37,6 +37,6 @@ export function layOutMoneyFields(defs: FieldDefinition[], structure: any): Fiel
 
 export function currencySourcesOf(structure: any): CurrencySource[] {
   return moneyGroups(structure).flatMap((group) => group.currency.kind === "column" && group.source_link
-    ? [{ currency: group.currency.name, link: group.source_link, amounts: group.amounts }]
+    ? [{ currency: group.currency.name, link: group.source_link, amounts: group.amounts, fill: group.fill }]
     : []);
 }

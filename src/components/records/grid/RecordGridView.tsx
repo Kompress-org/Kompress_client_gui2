@@ -26,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
+import { CurrencySourceNotice } from "@/components/records/CurrencySourceNotice";
 import { currencySourcesOf, layOutMoneyFields, type CurrencySource } from "@/lib/forms/moneyLayout";
 import { parseRecordCommandError } from "@/lib/forms/recordCommandError";
 import { useCurrencyCodes } from "@/hooks/useCurrencyCodes";
@@ -217,6 +218,9 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     currencySources: CurrencySource[];
   } | null>(null);
   const currencyCodes = useCurrencyCodes();
+  const [currencyNotice, setCurrencyNotice] = useState<{ source: string; currency: string; selected: string } | null>(null);
+  const currencyGeneration = useRef(0);
+  const currencyRequests = useRef(new Map<string, number>());
   const pairedCurrencies = useRef(new Map<string, string>());
   const [rateChoiceRequest, setRateChoiceRequest] = useState(0);
   const discardRef = useRef<() => void>(() => {});
@@ -333,6 +337,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }), [isDark, density]);
 
   const loadRows = useCallback(async (textQuery = query, refreshMetadata = false) => {
+    currencyGeneration.current += 1;
+    setCurrencyNotice(null);
     for (const entry of scriptRunners.current.values()) entry.runner.cancel();
     scriptRunners.current.clear();
     setLoading(true);
@@ -420,6 +426,8 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   }, [profile, table]);
 
   const discardChanges = useCallback(() => {
+    currencyGeneration.current += 1;
+    setCurrencyNotice(null);
     gridRef.current?.api.stopEditing(true);
     setRows([...baselineRef.current.values()].map((row) => ({ ...row })));
     setDirtyKeys(new Set());
@@ -562,21 +570,40 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
   /** A row's currency follows the source its link field points at. */
   async function followCurrencySource(row: GridRow, fieldKey: string) {
     const field = fields[fieldIndexByKey.get(fieldKey) ?? -1];
-    for (const source of metadataRef.current?.currencySources ?? []) {
-      if (source.link !== fieldKey) continue;
-      const link = row[fieldKey] ?? "";
+    const metadata = metadataRef.current;
+    const generation = currencyGeneration.current;
+    const link = row[fieldKey] ?? "";
+    const requests = (metadata?.currencySources ?? []).filter((source) => source.link === fieldKey).map((source) => {
       const pairedKey = `${row.__key}:${source.currency}`;
-      const paired = row[source.currency] || pairedCurrencies.current.get(pairedKey) || "";
-      const baseline = baselineRef.current.get(row.__key);
-      const followed = await api.followCurrencySource(profile, table, source.currency, link, !!field?.isAccountPath,
-        baseline?.[fieldKey] ?? "", baseline?.[source.currency] ?? "", paired).catch(() => null);
-      if (!followed) continue;
-      pairedCurrencies.current.set(pairedKey, followed.paired);
-      setRows((before) => before.map((candidate) => candidate.__key !== row.__key || candidate[fieldKey] !== link ? candidate : {
-        ...candidate,
-        [source.currency]: followed.currency,
-        ...(followed.clear_amounts ? Object.fromEntries(source.amounts.map((amount) => [amount, ""])) : {}),
-      }));
+      const request = (currencyRequests.current.get(pairedKey) ?? 0) + 1;
+      currencyRequests.current.set(pairedKey, request);
+      return { source, pairedKey, request };
+    });
+    for (const { source, pairedKey, request } of requests) {
+      for (;;) {
+        if (currencyGeneration.current !== generation || metadataRef.current !== metadata || currencyRequests.current.get(pairedKey) !== request) return;
+        const before = rowsRef.current.find((candidate) => candidate.__key === row.__key);
+        if (!before || before[fieldKey] !== link || before.__rowRevision !== row.__rowRevision) return;
+        const shown = before[source.currency] ?? "";
+        const amounts = source.amounts.map((amount) => before[amount] ?? "");
+        const paired = shown || pairedCurrencies.current.get(pairedKey) || "";
+        const baseline = baselineRef.current.get(row.__key);
+        const followed = await api.followCurrencySource(profile, table, source.currency, link, !!field?.isAccountPath,
+          baseline?.[fieldKey] ?? "", baseline?.[source.currency] ?? "", paired, source.fill, shown, amounts.some((amount) => amount.trim() !== "")).catch(() => null);
+        const current = rowsRef.current.find((candidate) => candidate.__key === row.__key);
+        if (currencyGeneration.current !== generation || metadataRef.current !== metadata || currencyRequests.current.get(pairedKey) !== request || !current || current[fieldKey] !== link || current.__rowRevision !== before.__rowRevision) return;
+        if (!followed) break;
+        // Retry only after an external edit; no result is applied before the snapshot matches.
+        if ((current[source.currency] ?? "") !== shown || source.amounts.some((amount, index) => (current[amount] ?? "") !== amounts[index])) continue;
+        if (followed.notice) setCurrencyNotice({ source: field?.displayName ?? fieldKey, currency: followed.notice, selected: shown });
+        pairedCurrencies.current.set(pairedKey, followed.paired);
+        setRows((before) => before.map((candidate) => candidate.__key !== row.__key || candidate[fieldKey] !== link || (candidate[source.currency] ?? "") !== shown ? candidate : {
+          ...candidate,
+          [source.currency]: followed.currency,
+          ...(followed.clear_amounts ? Object.fromEntries(source.amounts.map((amount) => [amount, ""])) : {}),
+        }));
+        break;
+      }
     }
   }
 
@@ -622,7 +649,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         continue;
       }
       const payload = Object.fromEntries(fields.flatMap((field, index) => (
-        (!field.isComputed || field.sourcedCurrency) && !field.dataKey.startsWith("__") && !validations[index]?.locked
+        (!field.isComputed || field.sourcedCurrency) && !field.dataKey.startsWith("__") && (!validations[index]?.locked || field.sourcedCurrency)
           ? [[field.dataKey, row[field.dataKey] ?? ""]]
           : []
       )));
@@ -678,6 +705,7 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
       className="flex min-h-[640px] flex-col overflow-hidden rounded-lg border bg-card shadow-sm"
       data-dirty={dirtyKeys.size > 0 ? "true" : undefined}
     >
+      <CurrencySourceNotice notice={currencyNotice} onClose={() => setCurrencyNotice(null)} />
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
         <form
           className="flex min-w-[220px] flex-1 items-center gap-1.5"

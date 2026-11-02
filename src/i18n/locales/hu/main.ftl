@@ -4859,3 +4859,6 @@ builder-currency-source-column = Forrásoszlop
 builder-currency-source-locked = Mindig a forrás pénzneme (nem módosítható)
 builder-currency-source-required = Válassza ki a forrásban a pénznemet tartalmazó oszlopot.
 column-flag-currency-per-row = Soronkénti pénznem
+
+record-currency-source-notice = { $source } pénzneme { $currency }, de a kiválasztott pénznem { $selected }.
+record-currency-source-ok = OK

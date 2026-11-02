@@ -1,5 +1,5 @@
 import { useDialogContent } from "@/hooks/use-dialog-content";
-import type { ReactNode } from "react";
+import type { KeyboardEventHandler, ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
@@ -7,6 +7,7 @@ type MessageDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: ReactNode;
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
   description?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
@@ -21,6 +22,7 @@ export function MessageDialog({
   open,
   onOpenChange,
   title,
+  onKeyDown,
   description,
   children,
   footer,
@@ -38,7 +40,7 @@ export function MessageDialog({
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent className={content.className}>
+      <DialogContent className={content.className} showCloseButton={content.showCloseButton} onKeyDown={onKeyDown}>
         <DialogHeader>
           <DialogTitle className={content.titleClassName}>{content.title}</DialogTitle>
           {content.description && (

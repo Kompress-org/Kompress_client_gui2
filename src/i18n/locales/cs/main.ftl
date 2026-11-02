@@ -5174,3 +5174,6 @@ builder-currency-source-column = Sloupec zdroje
 builder-currency-source-locked = Vždy měna ze zdroje (nelze měnit)
 builder-currency-source-required = Vyberte sloupec, který ve zdroji obsahuje měnu.
 column-flag-currency-per-row = Měna na řádku
+
+record-currency-source-notice = Měna pro { $source } je { $currency }, ale vybraná je { $selected }.
+record-currency-source-ok = OK

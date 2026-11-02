@@ -5154,3 +5154,6 @@ builder-currency-source-column = Source column
 builder-currency-source-locked = Always the source's currency (not editable)
 builder-currency-source-required = Choose the column holding the currency in the source.
 column-flag-currency-per-row = Currency per row
+
+record-currency-source-notice = { $source }'s currency is { $currency }, but { $selected } is selected.
+record-currency-source-ok = OK
