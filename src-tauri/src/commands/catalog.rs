@@ -127,26 +127,6 @@ pub async fn follow_currency_source(
         .map_err(crate::commands::command_error)
 }
 
-#[tauri::command]
-pub async fn set_money_column_currency(
-    state: State<'_, AppState>,
-    payload: serde_json::Value,
-) -> Result<(), String> {
-    let (channel, token) = {
-        let g = crate::state::lock_state(&state.grpc, "connection")?;
-        let c = g.as_ref().ok_or("not connected")?;
-        (c.channel.clone(), c.auth_token.clone())
-    };
-    let mut client =
-        crate::grpc::GrpcClient::from_channel(channel).map_err(crate::commands::command_error)?;
-    client.auth_token = token;
-    let request = serde_json::from_value(payload).map_err(crate::commands::command_error)?;
-    client
-        .set_money_column_currency(request)
-        .await
-        .map_err(crate::commands::command_error)
-}
-
 #[cfg(test)]
 mod money_layout_tests {
     use super::table_structure_json;

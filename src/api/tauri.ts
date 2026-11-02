@@ -279,7 +279,6 @@ export const api = {
   getTableCatalog: (profileName?: string) => invoke<any>("get_table_catalog", { profileName }),
   getTableStructure: (profileName: string, tableName: string) => invoke<any>("get_table_structure", { profileName, tableName }),
   followCurrencySource: (profileName: string, tableName: string, currencyColumn: string, linkValue: string, isAccountPath: boolean, storedLink: string, storedCurrency: string, paired: string) => invoke<FollowedCurrency>("follow_currency_source", { profileName, tableName, currencyColumn, linkValue, isAccountPath, storedLink, storedCurrency, paired }),
-  setMoneyColumnCurrency: (payload: { profile_name: string; table_name: string; column: string; row_currency: RowCurrencyDefinition | null; fixed_currency: string }) => invoke<void>("set_money_column_currency", { payload }),
   getProfileDetails: (profileName: string) => invoke<any>("get_profile_details", { profileName }),
 
   getLastRecord: (profileName: string, tableName: string, navigationMode: "id" | "position") => invoke<any>("get_last_record", { profileName, tableName, navigationMode }),

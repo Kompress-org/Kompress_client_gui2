@@ -121,10 +121,6 @@ function isAutomaticallyIndexedColumn(column: DetailColumn): boolean {
   return column.system || fieldType === "account" || fieldType === "link" || fieldType.startsWith("link(");
 }
 
-function isMoneyColumn(column: DetailColumn): boolean {
-  return column.field_type.trim().toLowerCase() === "money" && !column.linked_value;
-}
-
 function flagsFor(col: DetailColumn): string[] {
   const flags: string[] = [];
   if (col.currency) flags.push(col.currency);
@@ -553,26 +549,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
       if (rootTable) ws.setSelectedTable(rootTable, profile);
     } catch (cause: any) {
       throw new Error(translateError(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function switchMoneyCurrency(col: DetailColumn, value: string) {
-    if (value === (col.per_row_currency ? PER_ROW_CURRENCY : col.currency)) return;
-    setBusy(true);
-    setError("");
-    try {
-      await api.setMoneyColumnCurrency({
-        profile_name: profile,
-        table_name: table,
-        column: col.name,
-        row_currency: value === PER_ROW_CURRENCY ? rowCurrencyDefinition(emptyPerRowCurrency) : null,
-        fixed_currency: value === PER_ROW_CURRENCY ? "" : value,
-      });
-      await load();
-    } catch (cause) {
-      setError(translateError(cause));
     } finally {
       setBusy(false);
     }
@@ -2082,15 +2058,6 @@ export default function DesignPage({ scope = "table", initialTab = "general" }: 
                             <Badge variant="secondary">{tr("column-flag-required")}</Badge>
                           )}
                         </span>
-                        {isMoneyColumn(col) && !col.generated && canAdjustDefinition && (
-                          <Select value={col.per_row_currency ? PER_ROW_CURRENCY : col.currency} disabled={busy} onValueChange={(value) => void switchMoneyCurrency(col, value)}>
-                            <SelectTrigger className="h-8 w-[120px] shrink-0" aria-label={tr("td-currency")}><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value={PER_ROW_CURRENCY}>{tr("builder-currency-per-row")}</SelectItem>
-                              {currencyCodes.map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
-                        )}
                         <Label className="flex items-center gap-2 text-xs shrink-0">
                           <Checkbox
                             checked={col.selected_for_removal}
