@@ -1131,6 +1131,7 @@ analytics-llm-prompt-reference = { $source } → { $target } ({ $requirement })
 analytics-column-insert-title = { $details } – kattintson a(z) { $value } beszúrásához
 analytics-column-rounding = kerekítés: { $rounding }
 analytics-column-currency = pénznem: { $currency }
+analytics-excluded-money-columns = Nincs benne (a pénznem soronként eltér):
 logic-unsupported-dependency = nem támogatott függőség
 print-preview-truncated-suffix = … (rövidített előnézet – a teljes kimenethez exportáljon)
 search-total-hits = Összesen { $count } találat

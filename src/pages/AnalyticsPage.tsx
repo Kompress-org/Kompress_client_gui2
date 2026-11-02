@@ -26,7 +26,7 @@ function quoteIdentifier(identifier: string): string {
 
 type CatalogColumnView = { name: string; insertText: string; details: string };
 type CatalogLinkView = { sourceColumn: string; linkedTable: string; required: boolean };
-type CatalogTableView = { name: string; starterQuery: string; columns: CatalogColumnView[]; links: CatalogLinkView[] };
+type CatalogTableView = { name: string; starterQuery: string; columns: CatalogColumnView[]; links: CatalogLinkView[]; excludedMoneyColumns: string[] };
 
 function catalogViewFromResponse(res: any): { tables: CatalogTableView[]; llmContext: string; profileName: string } {
   const profileName: string = res.profile_name ?? res.profileName ?? "";
@@ -48,7 +48,7 @@ function catalogViewFromResponse(res: any): { tables: CatalogTableView[]; llmCon
       linkedTable: link.linked_table ?? link.linkedTable ?? "",
       required: !!(link.required),
     }));
-    return { name, starterQuery, columns, links };
+    return { name, starterQuery, columns, links, excludedMoneyColumns: table.excluded_money_columns ?? [] };
   });
   let llmContext = [
     tr("analytics-llm-prompt-intro"),
@@ -354,6 +354,15 @@ export default function AnalyticsPage({ profile }: { profile: string }) {
                         </Button>
                       ))}
                     </div>
+                    {table.excludedMoneyColumns.length > 0 && (
+                      <div className="break-words text-xs">
+                        <span className="font-medium">{tr("analytics-excluded-money-columns")}</span>
+                        {" "}
+                        {table.excludedMoneyColumns.map((column) => (
+                          <code key={column} className="mr-3 break-all">{column}</code>
+                        ))}
+                      </div>
+                    )}
                     {table.links.length > 0 && (
                       <div className="break-words text-xs">
                         <span className="font-medium">{tr("gui-links")}</span>

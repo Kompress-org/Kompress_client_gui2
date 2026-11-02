@@ -12,6 +12,7 @@ import {
 import { Columns3, ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
 
 import { displayAccountPath, storeAccountPath } from "@/lib/forms/accountPathEncoding";
+import { linkDisplayValue } from "@/lib/forms/linkSuggestions";
 import { saveOperation, type SaveOperation } from "@/lib/forms/saveOperation";
 import { api } from "@/api/tauri";
 import { translate as tr, translateError } from "@/i18n";
@@ -567,6 +568,17 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
     });
   }
 
+  /** What the currency notice calls a source: its own name, or the link column's when that is unavailable. */
+  async function currencySourceName(field: (typeof fields)[number] | undefined, fieldKey: string, link: string) {
+    const fallback = field?.displayName ?? fieldKey;
+    if (field?.isAccountPath) return displayAccountPath(link, field.accountPathEncoding) || fallback;
+    if (!field?.linkTargetTable) return fallback;
+    const record: any = await api.getRecord(profile, field.linkTargetTable, link).catch(() => null);
+    const data: Record<string, string> = record?.row?.data ?? record?.data ?? {};
+    const parts: string[] = record?.row_display_values ?? record?.rowDisplayValues ?? (field.linkDisplayColumns ?? []).map((column) => String(data[column] ?? ""));
+    return linkDisplayValue(parts) || fallback;
+  }
+
   /** A row's currency follows the source its link field points at. */
   async function followCurrencySource(row: GridRow, fieldKey: string) {
     const field = fields[fieldIndexByKey.get(fieldKey) ?? -1];
@@ -595,7 +607,12 @@ export function RecordGridView({ profile, table, openedRecordId, onDirtyChange, 
         if (!followed) break;
         // Retry only after an external edit; no result is applied before the snapshot matches.
         if ((current[source.currency] ?? "") !== shown || source.amounts.some((amount, index) => (current[amount] ?? "") !== amounts[index])) continue;
-        if (followed.notice) setCurrencyNotice({ source: field?.displayName ?? fieldKey, currency: followed.notice, selected: shown });
+        if (followed.notice) {
+          const currency = followed.notice;
+          void currencySourceName(field, fieldKey, link).then((name) => {
+            if (currencyGeneration.current === generation && currencyRequests.current.get(pairedKey) === request) setCurrencyNotice({ source: name, currency, selected: shown });
+          });
+        }
         pairedCurrencies.current.set(pairedKey, followed.paired);
         setRows((before) => before.map((candidate) => candidate.__key !== row.__key || candidate[fieldKey] !== link || (candidate[source.currency] ?? "") !== shown ? candidate : {
           ...candidate,

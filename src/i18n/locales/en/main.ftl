@@ -1236,6 +1236,7 @@ analytics-llm-prompt-reference = { $source } references { $target } ({ $requirem
 analytics-column-insert-title = { $details } — click to insert { $value }
 analytics-column-rounding = rounding { $rounding }
 analytics-column-currency = currency { $currency }
+analytics-excluded-money-columns = Not included (currency varies by row):
 logic-unsupported-dependency = unsupported dependency
 print-preview-truncated-suffix = … (preview truncated — export to see full output)
 search-total-hits = { $count ->

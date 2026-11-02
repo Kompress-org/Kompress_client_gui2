@@ -1251,6 +1251,7 @@ analytics-llm-prompt-reference = { $source } odkazuje na { $target } ({ $require
 analytics-column-insert-title = { $details } — kliknutím vložíte { $value }
 analytics-column-rounding = zaokrouhlení { $rounding }
 analytics-column-currency = měna { $currency }
+analytics-excluded-money-columns = Nezahrnuto (měna se liší podle řádku):
 logic-unsupported-dependency = nepodporovaná závislost
 print-preview-truncated-suffix = … (náhled byl zkrácen — celý výstup zobrazíte exportem)
 search-total-hits = Celkový počet nalezených výsledků: { $count }
