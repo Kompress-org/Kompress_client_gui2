@@ -1,9 +1,10 @@
+import { translate as tr } from "../i18n";
 import type { Money } from "./money";
 import { isCanonicalDate } from "./temporalCalendar.ts";
 
 export const RateDateRule = { PreviousPublication: 1, OnOrBefore: 2, SpecificDate: 3 } as const;
 export type RateDateRule = typeof RateDateRule[keyof typeof RateDateRule];
-export const RateSource = { Official: 1, SavedCustom: 2, Manual: 3 } as const;
+export const RateSource = { Official: 1, SavedCustom: 2 } as const;
 export type RateSource = typeof RateSource[keyof typeof RateSource];
 
 export type RateSelectionDraft = {
@@ -11,7 +12,6 @@ export type RateSelectionDraft = {
   dateRule: RateDateRule;
   source: RateSource;
   specificDate: string;
-  manualRate: string;
   sourceId: string;
   reason: string;
 };
@@ -20,7 +20,8 @@ export type ExchangeRateSelection = {
   date_rule: RateDateRule;
   source: RateSource;
   specific_rate_date: string | null;
-  manual_foreign_units: string | null;
+  custom_rate_record_id: string | null;
+  custom_rate_version: string | null;
   rate_source_id: string | null;
   reason: string;
 };
@@ -48,7 +49,7 @@ export type ConversionPreviewResult = {
 };
 
 export function defaultRateSelection(): RateSelectionDraft {
-  return { mode: "automatic", dateRule: RateDateRule.PreviousPublication, source: RateSource.Official, specificDate: "", manualRate: "", sourceId: "", reason: "" };
+  return { mode: "automatic", dateRule: RateDateRule.PreviousPublication, source: RateSource.Official, specificDate: "", sourceId: "", reason: "" };
 }
 
 export function parseRateDateRule(value: unknown): RateDateRule {
@@ -57,7 +58,7 @@ export function parseRateDateRule(value: unknown): RateDateRule {
 }
 
 export function parseRateSource(value: unknown): RateSource {
-  if (value === 1 || value === 2 || value === 3) return value;
+  if (value === 1 || value === 2) return value;
   throw new Error("conversion-invalid-source");
 }
 
@@ -69,14 +70,12 @@ export function exchangeRateSelection(draft: RateSelectionDraft): ExchangeRateSe
   const reason = draft.reason.trim();
   if (Array.from(reason).length > 1000) throw new Error("conversion-reason-too-long");
   if (date_rule === RateDateRule.SpecificDate && !isCanonicalDate(draft.specificDate)) throw new Error("conversion-date-required");
-  if ((date_rule === RateDateRule.SpecificDate || source === RateSource.Manual) && !reason) throw new Error("conversion-reason-required");
-  if (source === RateSource.Manual && date_rule !== RateDateRule.SpecificDate) throw new Error("conversion-manual-date-required");
-  const manualRate = draft.manualRate.trim();
-  if (source === RateSource.Manual && (!/^\d+(?:\.\d+)?$/.test(manualRate) || !/[1-9]/.test(manualRate))) throw new Error("conversion-positive-rate-required");
+  if (date_rule === RateDateRule.SpecificDate && !reason) throw new Error("conversion-reason-required");
   return {
     date_rule, source, reason,
     specific_rate_date: date_rule === RateDateRule.SpecificDate ? draft.specificDate : null,
-    manual_foreign_units: source === RateSource.Manual ? manualRate : null,
+    custom_rate_record_id: null,
+    custom_rate_version: null,
     rate_source_id: draft.sourceId.trim() || null,
   };
 }
@@ -86,7 +85,52 @@ export function currencyConversionOptions(draft: RateSelectionDraft): CurrencyCo
   return selection ? { module_id: "exchange_rates", options_json: JSON.stringify(selection) } : null;
 }
 
-export function hasMoneyConversion(columns: readonly { name: string; field_type?: string; read_only?: boolean; generated?: boolean; generated_from?: string }[]): boolean {
-  return columns.some((column) => column.generated && column.read_only && column.field_type === "money"
+export function hasMoneyConversion(columns: readonly { name: string; field_type?: string; read_only?: boolean; generated?: boolean; generated_from?: string; generated_role?: number }[]): boolean {
+  return columns.some((column) => column.generated_role === CompanionRole.Converted && column.read_only && column.field_type === "money"
     && columns.some((source) => source.name === column.generated_from && source.field_type === "money"));
+}
+
+export const CompanionRole = { Unspecified: 0, Source: 1, Extension: 2, Type: 3, Country: 4, CallingCode: 5,
+  Bban: 6, BankIdentifier: 7, BranchIdentifier: 8, Converted: 9, Conversion: 10, RateMode: 11, RateDate: 12, Rate: 13 } as const;
+export type CompanionRole = typeof CompanionRole[keyof typeof CompanionRole];
+
+export function parseCompanionRole(value: unknown): CompanionRole {
+  if (typeof value === "number" && Object.values(CompanionRole).includes(value as CompanionRole)) return value as CompanionRole;
+  throw new Error("Invalid companion role");
+}
+
+export const rateModeValues = ["none", "date", "rate", "date_and_rate"] as const;
+export type RateMode = typeof rateModeValues[number];
+
+export function parseRateMode(value: unknown): RateMode {
+  if (rateModeValues.includes(value as RateMode)) return value as RateMode;
+  throw new Error("conversion-invalid-mode");
+}
+
+export function rateModeLabel(value: string): string {
+  return tr(`conversion-row-mode-${parseRateMode(value)}`);
+}
+
+type ConversionField = { dataKey: string; generatedFrom?: string; generatedRole?: CompanionRole; conversionInputs?: string[] };
+
+export function conversionInputLocked(fields: readonly ConversionField[], field: ConversionField, value: (key: string) => string): boolean {
+  for (const proof of fields.filter((candidate) => candidate.generatedRole === CompanionRole.Conversion && value(candidate.dataKey))) {
+    const source = fields.find((candidate) => candidate.dataKey === proof.generatedFrom);
+    if (field.dataKey === proof.generatedFrom || field.generatedFrom === proof.generatedFrom
+      || source?.conversionInputs?.includes(field.dataKey)) return true;
+  }
+  if (field.generatedRole !== CompanionRole.RateDate && field.generatedRole !== CompanionRole.Rate) return false;
+  const mode = fields.find((candidate) => candidate.generatedRole === CompanionRole.RateMode && candidate.generatedFrom === field.generatedFrom);
+  const selected = mode ? value(mode.dataKey) : "none";
+  return field.generatedRole === CompanionRole.RateDate
+    ? selected !== "date" && selected !== "date_and_rate"
+    : selected !== "rate" && selected !== "date_and_rate";
+}
+
+export function clearRateModeInputs(fields: readonly ConversionField[], mode: ConversionField, value: string, clear: (key: string) => void): void {
+  const selected = parseRateMode(value);
+  for (const field of fields.filter((candidate) => candidate.generatedFrom === mode.generatedFrom)) {
+    if (field.generatedRole === CompanionRole.RateDate && selected !== "date" && selected !== "date_and_rate"
+      || field.generatedRole === CompanionRole.Rate && selected !== "rate" && selected !== "date_and_rate") clear(field.dataKey);
+  }
 }

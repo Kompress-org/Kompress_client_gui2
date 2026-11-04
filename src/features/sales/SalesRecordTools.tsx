@@ -56,7 +56,7 @@ function RecordWorkflow({ form, disabled, onBusyChange, onReload }: {
     running.current = true; setBusy(true); onBusyChange(true); setError("");
     let committed = false;
     try {
-      await api.updateRecord(form.profileName, form.tableName, form.id, { [stateColumn.name]: action.state }, action.revision, null, action.affectedProfiles);
+      await api.updateRecord(form.profileName, form.tableName, form.id, { [stateColumn.name]: action.state }, action.revision, action.affectedProfiles);
       committed = true;
       if (alive.current) { setAction(null); setCommittedRevision(form.rowRevision); await onReload(); }
     } catch (error) { if (alive.current) setError((committed ? tr("sales-refresh-after-save") + " " : "") + translateError(error)); }

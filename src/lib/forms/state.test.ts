@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { buildRecordFieldDefinitions } from "./recordFields.ts";
+import { CompanionRole, conversionInputLocked } from "../currencyConversion.ts";
 import { carrySourceFromSavedRow } from "./carrySource.ts";
-import { createEmptyFormState, nextRowFromCommitted, type FormStateShape } from "./state.ts";
+import { createEmptyFormState, nextRowFromCommitted, resetToEmpty, type FormStateShape } from "./state.ts";
 
 test("an inserted row is the carry source for Save & next", () => {
   const draft = {
@@ -32,4 +34,38 @@ test("Save & next creates a new row carrying the inserted row", () => {
   assert.equal(next.id, "");
   assert.equal(next.values[0], "saved value");
   assert.deepEqual(next.lastRowValues, { description: "saved value" });
+});
+
+
+test("new rows default exchange rate mode to none, including after reset", () => {
+  const state = createEmptyFormState("profile", "orders", [{
+    originalDisplayName: "Rate choice", displayName: "Rate choice", dataKey: "choice",
+    dataType: "exchange_rate_mode", isLink: false, isComputed: false,
+  }]);
+  assert.deepEqual(state.values, ["none"]);
+  assert.deepEqual(state.baselineValues, ["none"]);
+  state.values[0] = "date_and_rate";
+  resetToEmpty(state);
+  assert.deepEqual(state.values, ["none"]);
+  assert.deepEqual(state.baselineValues, ["none"]);
+});
+
+
+test("structure roles preserve aliased conversion relationships and logical mode types", () => {
+  const fields = buildRecordFieldDefinitions([
+    { name: "Amount", field_type: "money", data_type: "NUMERIC", currency_column: "Currency" },
+    { name: "Currency", field_type: "currency", data_type: "TEXT" },
+    { name: "Day", field_type: "date", data_type: "DATE" },
+    { name: "Evidence", field_type: "link(conversions)", data_type: "BIGINT",
+      generated_from: "Amount", generated_role: CompanionRole.Conversion, read_only: true },
+    { name: "Choice", field_type: "exchange_rate_mode", data_type: "TEXT",
+      generated_from: "Amount", generated_role: CompanionRole.RateMode },
+  ], { tables: [{ name: "orders", columns: [{ name: "Amount", field_type: "money",
+    conversion: { date_column: "Day" } }] }] }, "orders");
+  const choice = fields.find((field) => field.dataKey === "Choice")!;
+  assert.equal(choice.dataType, "exchange_rate_mode");
+  assert.equal(choice.generatedRole, CompanionRole.RateMode);
+  assert.equal(choice.generatedFrom, "Amount");
+  const read = (key: string) => key === "Evidence" ? "42" : "";
+  for (const field of fields) assert.equal(conversionInputLocked(fields, field, read), true);
 });

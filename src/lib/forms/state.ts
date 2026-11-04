@@ -1,3 +1,4 @@
+import type { CompanionRole } from "../currencyConversion";
 import { translate as uiMessage } from "../../i18n";
 import { hasCompanyDraft } from "./companies.ts";
 // Port of `client/src/pages/forms/state.rs` core + `behaviour.rs` glue.
@@ -27,6 +28,9 @@ export type FieldDefinition = {
   displayName: string;
   dataKey: string;
   dataType: string;
+  generatedFrom?: string;
+  generatedRole?: CompanionRole;
+  conversionInputs?: string[];
   companySource?: { linkColumn: string; options: { value: string; directory: import("./companies").CompanyDirectory }[] };
   catalogReference?: "table" | "column";
   isLink: boolean;
@@ -94,7 +98,7 @@ export function createEmptyFormState(
   fields: FieldDefinition[],
   opts?: Partial<Pick<FormStateShape, "isGlobal" | "userTimezone" | "carryRules">>,
 ): FormStateShape {
-  const values = fields.map(() => "");
+  const values = fields.map((field) => field.dataType === "exchange_rate_mode" ? "none" : "");
   return {
     id: "",
     rowRevision: 0,
@@ -216,7 +220,8 @@ function rememberRowLeft(state: FormStateShape): void {
 export function resetToEmpty(state: FormStateShape): void {
   state.id = "";
   state.rowRevision = 0;
-  state.values = state.fields.map((_, i) => {
+  state.values = state.fields.map((field, i) => {
+    if (field.dataType === "exchange_rate_mode") return "none";
     if (state.quantityLedgerFields.has(i)) return "0";
     if (state.childReferenceFields.has(i)) return "empty";
     return "";

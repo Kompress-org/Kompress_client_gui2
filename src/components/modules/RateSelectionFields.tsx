@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { translate as tr } from "@/i18n";
-import { parseRateDateRule, parseRateSource, RateDateRule, RateSource, type RateSelectionDraft } from "@/lib/currencyConversion";
+import { parseRateDateRule, parseRateSource, RateDateRule, type RateSelectionDraft } from "@/lib/currencyConversion";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,19 +30,18 @@ export function RateSelectionFields({ value, onChange, disabled = false }: {
           <Label htmlFor={`${id}-source`}>{tr("conversion-source")}</Label>
           <Select value={String(value.source)} disabled={disabled} onValueChange={(raw) => {
             const source = parseRateSource(Number(raw));
-            onChange({ ...value, source, dateRule: source === RateSource.Manual ? RateDateRule.SpecificDate : value.dateRule });
+            onChange({ ...value, source });
           }}>
             <SelectTrigger id={`${id}-source`}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="1">{tr("conversion-official")}</SelectItem>
               <SelectItem value="2">{tr("conversion-saved-custom")}</SelectItem>
-              <SelectItem value="3">{tr("conversion-manual")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-rule`}>{tr("conversion-date-rule")}</Label>
-          <Select value={String(value.dateRule)} disabled={disabled || value.source === RateSource.Manual}
+          <Select value={String(value.dateRule)} disabled={disabled}
             onValueChange={(raw) => onChange({ ...value, dateRule: parseRateDateRule(Number(raw)) })}>
             <SelectTrigger id={`${id}-rule`}><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -55,10 +54,6 @@ export function RateSelectionFields({ value, onChange, disabled = false }: {
         {value.dateRule === RateDateRule.SpecificDate && <div className="space-y-1.5">
           <Label htmlFor={`${id}-date`}>{tr("conversion-specific-date")}</Label>
           <Input id={`${id}-date`} type="date" disabled={disabled} value={value.specificDate} onChange={(event) => onChange({ ...value, specificDate: event.target.value })} />
-        </div>}
-        {value.source === RateSource.Manual && <div className="space-y-1.5">
-          <Label htmlFor={`${id}-rate`}>{tr("conversion-manual-rate")}</Label>
-          <Input id={`${id}-rate`} inputMode="decimal" disabled={disabled} value={value.manualRate} onChange={(event) => onChange({ ...value, manualRate: event.target.value })} />
         </div>}
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-provider`}>{tr("conversion-provider-optional")}</Label>

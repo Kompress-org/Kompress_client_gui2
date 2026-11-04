@@ -18,7 +18,7 @@ import { parseFinancialReport, parseFinancialReportPage, parseSavedFinancialRepo
 import type { CarryTransfers } from "@/lib/forms/carryMappings";
 import { parseModuleConfiguration, type ModuleScope, type ModuleDataAccessUpdate } from "@/lib/modules";
 import { parsePostingTemplateApplied, parsePostingTemplateDescription, parsePostingTemplatePreview, type PostingTemplateRequest } from "@/lib/postingTemplates";
-import type { CurrencyConversionOptions, ConversionPreviewRequest, ConversionPreviewResult } from "@/lib/currencyConversion";
+import type { ConversionPreviewRequest, ConversionPreviewResult } from "@/lib/currencyConversion";
 import { parsePricingSetup, parsePricingPreview, parsePricingHistory, parseCreatedPricingTables, parsePricingCatalog, type PricingChoice, type PricingBindingConversion, type CreatePricingTables } from "@/lib/pricing";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type { SettingsPatch, SettingsResponse } from "@/lib/settings/config";
@@ -302,9 +302,9 @@ export const api = {
     invoke<string>("prepare_record_script_preview", { profileName, tableName, rowId, rowData }),
   calculateRecordScriptPreview: (snapshot: string, rowData: Record<string, string>) =>
     invoke<Record<string, string>>("calculate_record_script_preview", { snapshot, rowData }),
-  createRecord: (profileName: string, tableName: string, data: Record<string, any>, conversionOptions: CurrencyConversionOptions | null = null, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) => invoke<any>("create_record", { profileName, tableName, data, conversionOptions, pricingChoices, operation }),
-  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) =>
-    invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, conversionOptions, expectedAffectedProfiles, pricingChoices }),
+  createRecord: (profileName: string, tableName: string, data: Record<string, any>, pricingChoices: PricingChoice[] | null = null, operation: SaveOperation | null = null) => invoke<any>("create_record", { profileName, tableName, data, pricingChoices, operation }),
+  updateRecord: (profileName: string, tableName: string, id: RecordId, data: Record<string, any>, expectedRevision: number, expectedAffectedProfiles: string[] | null = null, pricingChoices: PricingChoice[] | null = null) =>
+    invoke<any>("update_record", { profileName, tableName, id: wireRecordId(id), data, expectedRevision, expectedAffectedProfiles, pricingChoices }),
   getPricingSetup: (profileName: string, saleTableName: string | null = null) =>
     invoke<unknown>("get_pricing_setup", { profileName, saleTableName }).then(parsePricingSetup),
   inventoryWorkspace: (profileName: string) => invoke<InventoryWorkspace>("inventory_workspace", { payload: { profile_name: profileName } }),

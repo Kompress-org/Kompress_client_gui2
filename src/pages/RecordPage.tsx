@@ -61,7 +61,7 @@ import { normalizeRecordFilterQuery } from "@/lib/forms/recordFilter";
 import { confirmDiscardUnsavedChanges, discardRecordBuffer, registerRecordBufferDiscardHandler, registerRecordBufferPersistHandler } from "@/lib/unsaved";
 import { journalIdFromRecordResponse, normalizeJournalResponse, recordLedgerKey, type JournalPreview, type RecordLedgerIdentity } from "@/lib/forms/journalPreview";
 import { RecordConversionDialog } from "@/components/modules/RecordConversionDialog";
-import { hasMoneyConversion, type CurrencyConversionOptions } from "@/lib/currencyConversion";
+import { hasMoneyConversion, conversionInputLocked, clearRateModeInputs, rateModeValues, rateModeLabel } from "@/lib/currencyConversion";
 import { DRAFT_SNAPSHOT_VERSION, isNewRecordDraftId, listNewRecordDraftSnapshots, newRecordDraftId, readDraftSnapshot, removeDraftSnapshot, writeDraftSnapshot, type DraftSnapshot, type DraftSnapshotIdentity } from "@/lib/forms/draftSnapshot";
 import { archiveGuard, recordMutationGuard } from "@/lib/forms/recordArchivePolicy";
 import { buildRecordFieldDefinitions } from "@/lib/forms/recordFields";
@@ -570,7 +570,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         const dk = defs[i].dataKey;
         if (dk.startsWith("__child_")) continue;
         // Computed script targets are hydrated from dependency cache server-side; keep placeholder until server recomputes
-        next.values[i] = data[dk] != null ? String(data[dk]) : "";
+        next.values[i] = data[dk] != null ? String(data[dk]) : defs[i].dataType === "exchange_rate_mode" ? "none" : "";
       }
       const idRaw = data.id ?? row?.id ?? loaded.last_id ?? loaded.lastId ?? exactRecordId ?? "";
       const normalizedId = normalizeRecordId(idRaw);
@@ -807,7 +807,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         index: idx,
         def,
         value,
-        displayValue: def.catalogReference && value
+        displayValue: def.dataType === "exchange_rate_mode" && value ? rateModeLabel(value) : def.catalogReference && value
           ? catalogReferenceChoices(pricingCatalog.tables, def.catalogReference).find((choice) => choice.value === value)?.label ?? tr("pricing-selection-unavailable")
           : formatFieldValue(displayAccountPath(value, def.accountPathEncoding), def.dataType) || "—",
         diagnostic,
@@ -817,9 +817,9 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         modified,
         isBoolean,
         linkDisplay: form.linkDisplayMap[idx] === undefined ? undefined : form.linkDisplayMap[idx].split(" · ").map((part, index) => formatFieldValue(part, def.linkDisplayTypes?.[index] ?? "text")).join(" · "),
-        filterLocked: isFilterLockedField(form, idx),
+        filterLocked: isFilterLockedField(form, idx) || conversionInputLocked(form.fields, def, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? ""),
         isComputedScript: computedSet.has(def.dataKey),
-        choices: allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
+        choices: def.dataType === "exchange_rate_mode" ? [...rateModeValues] : allowedFieldValues(validation) ?? (def.companySource ? ["", ...def.companySource.options.map((option) => option.value)] : def.currencyChoice ? ["", ...currencyCodes] : null),
       };
     });
   }, [form, tableScripts, fieldValidations, auth.timezone, auth.phoneCountry, accountingPeriod, accountingTable, dateOrder, pricingCatalog.tables, currencyCodes]);
@@ -1160,7 +1160,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
   function updateField(dataKey: string, value: string) {
     if (!editing || !form || mutationGuard || (form.id ? !recordAccess.canUpdate : !recordAccess.canInsert)) return;
     const idx = form.fields.findIndex((f) => f.dataKey === dataKey);
-    if (idx < 0) return;
+    if (idx < 0 || conversionInputLocked(form.fields, form.fields[idx], (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")) return;
     if (pendingPricingLinks[dataKey] && pendingPricingLinks[dataKey].id !== value) {
       setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== dataKey)) }));
     }
@@ -1178,6 +1178,13 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       childReferenceFields: new Set(form.childReferenceFields),
     };
     setFieldValue(next, idx, value, true);
+    next.resolvedLinks = { ...next.resolvedLinks };
+    if (next.fields[idx].dataType === "exchange_rate_mode") clearRateModeInputs(next.fields, next.fields[idx], value, (key) => {
+      const index = next.fields.findIndex((field) => field.dataKey === key);
+      setFieldValue(next, index, "", true);
+      delete next.resolvedLinks[key];
+      delete next.linkDisplayMap[index];
+    });
     // Clear transitive Steel dependents — mirrors client/src/pages/forms/scripts.rs::clear_dependent_script_fields
     clearDependentScriptFields(next, idx, tableScriptsRef.current);
     // Re-derive dirty after clearing dependents (cleared values are not dirty)
@@ -1192,6 +1199,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       setPricingLinks((before) => ({ ...before, values: Object.fromEntries(Object.entries(before.values).filter(([key]) => key !== linkColumn)) }));
     }
     if (!editing || !form || mutationGuard) return;
+    if (conversionInputLocked(form.fields, form.fields[fieldIndex], (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")) return;
     const next: FormStateShape = {
       ...form,
       values: [...form.values],
@@ -1364,7 +1372,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
     }
   }
 
-  async function handleSave(conversionOptions: CurrencyConversionOptions | null = null, expectedAffectedProfiles: string[] | null = null) {
+  async function handleSave(expectedAffectedProfiles: string[] | null = null) {
     if (!form || !profile || !table || busy) return;
     if (hasCompanyDraft(form.companyQueries)) { showSaveError(tr("companies-accept-required")); return; }
     const andNext = !form.id;
@@ -1440,6 +1448,8 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
         if (form.quantityLedgerFields.has(idx) || (f.isComputed || form.serverOwnedFields.has(idx)) && !f.sourcedCurrency) return;
         // The shared Rust runtime adds computed Steel targets before submission
         if (tableScriptsRef.current.some((s) => s.clientEvaluable && s.targetColumn === f.dataKey)) return;
+        if (conversionInputLocked(form.fields, f, (key) => form.values[form.fields.findIndex((field) => field.dataKey === key)] ?? "")
+          && form.values[idx] === form.baselineValues[idx]) return;
         data[f.dataKey] = form.values[idx] ?? "";
       });
       Object.assign(data, pendingPricingLinks);
@@ -1447,13 +1457,13 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
       let committedForm = form;
       const pricingChoices = pricing.choicesForSave();
       if (form.id) {
-        await api.updateRecord(profile, table, form.id, data, form.rowRevision, conversionOptions, expectedAffectedProfiles, pricingChoices);
+        await api.updateRecord(profile, table, form.id, data, form.rowRevision, expectedAffectedProfiles, pricingChoices);
       } else {
         const createOperation = saveOperation(form.createOperation);
         const keyed: FormStateShape = { ...form, createOperation };
         setForm(keyed);
         persistDraft(keyed);
-        const res: any = await api.createRecord(profile, table, data, conversionOptions, pricingChoices, createOperation);
+        const res: any = await api.createRecord(profile, table, data, pricingChoices, createOperation);
         const insertedId = res.inserted_id ?? res.insertedId ?? res.id ?? 0;
         if (insertedId !== undefined && insertedId !== null && String(insertedId).trim() !== "" && String(insertedId) !== "0") {
           const insertedRecordId = normalizeRecordId(insertedId);
@@ -2170,7 +2180,7 @@ function RecordEditor({ buffer, isActive, openedRecord, narrowRequest, onFind, o
                               </SelectTrigger>
                               <SelectContent position="popper" onKeyDown={(event) => event.stopPropagation()}>
                                 {!f.choices.includes(f.value) && <SelectItem value={`choice:${f.value}`} disabled>{f.value || "—"}</SelectItem>}
-                                {f.choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{value || "—"}</SelectItem>)}
+                                {f.choices.map((value) => <SelectItem key={value} value={`choice:${value}`}>{f.def.dataType === "exchange_rate_mode" ? rateModeLabel(value) : value || "—"}</SelectItem>)}
                               </SelectContent>
                             </Select>
                           ) : fieldEditing === f.index && editing && !viewingArchived && !f.def.isComputed && !f.filterLocked && f.def.isAccountPath ? (

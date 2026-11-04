@@ -1,3 +1,4 @@
+import { parseCompanionRole } from "../currencyConversion";
 import { parseCompanyDirectory } from "./companies";
 import type { FieldDefinition } from "./state";
 import type { FormTableScript } from "./scripts";
@@ -38,7 +39,7 @@ export function buildRecordFieldDefinitions(
     const hiddenFromForms = behavior?.hidden_from_forms ?? behavior?.hiddenFromForms ?? false;
     if (hiddenFromForms) continue;
     if (SYSTEM_COLUMNS.has(column.name)) continue;
-    const logicalType = currentTypes[column.name] ?? "";
+    const logicalType = currentTypes[column.name] ?? column.field_type ?? "";
     const isLink = logicalType.toLowerCase().startsWith("link(");
     const generatedFrom = behavior?.generated_from ?? behavior?.generatedFrom
       ?? column.generated_from ?? column.generatedFrom;
@@ -72,7 +73,9 @@ export function buildRecordFieldDefinitions(
       originalDisplayName: column.name,
       displayName: isComputed ? `${column.name}${tr("record-field-auto-suffix")}` : column.name,
       dataKey: column.name,
-      dataType: logicalType.toLowerCase().startsWith("account_revaluation_") || logicalType.toLowerCase() === "account_currency" ? logicalType.toLowerCase() : column.data_type ?? logicalType ?? "text",
+      generatedFrom,
+      generatedRole: parseCompanionRole(column.generated_role ?? 0),
+      dataType: logicalType.toLowerCase().startsWith("account_revaluation_") || ["account_currency", "exchange_rate_mode"].includes(logicalType.toLowerCase()) ? logicalType.toLowerCase() : column.data_type ?? logicalType ?? "text",
       ...(["pricing_table_ref", "sales_table_ref", "bank_reconciliation_table_ref", "eshop_table_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "table" as const }
         : ["pricing_column_ref", "sales_column_ref", "bank_reconciliation_column_ref", "eshop_column_ref"].includes(logicalType.toLowerCase()) ? { catalogReference: "column" as const } : {}),
       isLink: isLink && !isAccountPath,
@@ -82,6 +85,15 @@ export function buildRecordFieldDefinitions(
       ...(linkedValue ? { linkedValue } : {}),
       ...(isLink && !isAccountPath ? { linkDisplayColumns, linkDisplayTypes: linkDisplayColumns.map((name) => linkTargetDetail?.columns?.find((column: any) => column.name === name)?.field_type ?? "text") } : {}),
     });
+  }
+
+  for (const definition of definitions) {
+    const declaration = tableDetail?.columns?.find((column: any) => column.name === definition.dataKey);
+    const dateColumn = declaration?.conversion?.date_column;
+    const currencyColumn = columns.find((column: any) => column.name === definition.dataKey)?.currency_column;
+    const currencySource = columns.find((column: any) => column.name === currencyColumn)?.currency_source_link;
+    definition.conversionInputs = [dateColumn, currencyColumn, currencySource, ...(definition.generatedFrom === "accounting"
+      ? definitions.filter((field) => field.generatedFrom === "accounting").map((field) => field.dataKey) : [])].filter((key): key is string => !!key);
   }
 
   for (const definition of [...definitions].filter((field) => field.isLink)) {

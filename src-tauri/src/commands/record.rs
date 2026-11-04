@@ -457,7 +457,6 @@ pub async fn create_record(
     profile_name: String,
     table_name: String,
     data: serde_json::Value,
-    conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
     operation: Option<SaveOperation>,
 ) -> Result<serde_json::Value, String> {
@@ -489,7 +488,6 @@ pub async fn create_record(
             common::proto::komp_ac::pricing::PostPricedRecordRequest {
                 row: Some(row),
                 choices: super::pricing::choices(choices)?,
-                accounting_conversion_options: conversion_options,
             },
         )
         .map_err(crate::commands::command_error)?;
@@ -498,31 +496,6 @@ pub async fn create_record(
             .map_err(crate::commands::command_error)?;
         pricing
             .post_priced_record(request)
-            .await
-            .map_err(|error| record_command_error(error.into()))?
-            .into_inner()
-    } else if conversion_options.is_some() && client.has_money_conversion(row.profile_name.clone(), row.table_name.clone())
-        .await.map_err(crate::commands::command_error)? {
-        client.post_converted_table_data(row, conversion_options.ok_or("Missing conversion options")?, operation)
-            .await.map_err(record_command_error)?
-    } else if let Some(conversion_options) = conversion_options {
-        let mut tables =
-            common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(
-                client.channel.clone(),
-            );
-        let mut request = komp_app::transport::authenticated_request(
-            client.auth_token.as_deref(),
-            common::proto::komp_ac::tables_data::PostAccountingTableDataRequest {
-                row: Some(row),
-                conversion_options: Some(conversion_options),
-            },
-        )
-        .map_err(crate::commands::command_error)?;
-        operation
-            .add_metadata(&mut request)
-            .map_err(crate::commands::command_error)?;
-        tables
-            .post_accounting_table_data(request)
             .await
             .map_err(|error| record_command_error(error.into()))?
             .into_inner()
@@ -554,7 +527,6 @@ pub async fn update_record(
     id: String,
     data: serde_json::Value,
     expected_revision: i64,
-    conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>,
     expected_affected_profiles: Option<Vec<String>>,
     pricing_choices: Option<Vec<super::pricing::ChoiceInput>>,
 ) -> Result<serde_json::Value, String> {
@@ -585,7 +557,6 @@ pub async fn update_record(
             common::proto::komp_ac::pricing::PutPricedRecordRequest {
                 row: Some(row),
                 choices: super::pricing::choices(choices)?,
-                accounting_conversion_options: conversion_options,
                 confirmed: expected_affected_profiles.is_some(),
                 expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
             },
@@ -601,27 +572,7 @@ pub async fn update_record(
             common::proto::komp_ac::tables_data::tables_data_client::TablesDataClient::new(
                 client.channel.clone(),
             );
-        if conversion_options.is_some() && client.has_money_conversion(row.profile_name.clone(), row.table_name.clone())
-            .await.map_err(crate::commands::command_error)? {
-            client.put_converted_table_data(row, conversion_options.ok_or("Missing conversion options")?, expected_affected_profiles)
-                .await.map_err(record_command_error)?
-        } else if let Some(conversion_options) = conversion_options {
-            let request = komp_app::transport::authenticated_request(
-                client.auth_token.as_deref(),
-                common::proto::komp_ac::tables_data::PutAccountingTableDataRequest {
-                    update: Some(row),
-                    conversion_options: Some(conversion_options),
-                    confirmed: expected_affected_profiles.is_some(),
-                    expected_affected_profiles: expected_affected_profiles.unwrap_or_default(),
-                },
-            )
-            .map_err(crate::commands::command_error)?;
-            tables
-                .put_accounting_table_data(request)
-                .await
-                .map_err(|error| record_command_error(error.into()))?
-                .into_inner()
-        } else if let Some(expected_affected_profiles) = expected_affected_profiles {
+        if let Some(expected_affected_profiles) = expected_affected_profiles {
             let request = komp_app::transport::authenticated_request(
                 client.auth_token.as_deref(),
                 common::proto::komp_ac::tables_data::PutTableDataConfirmedRequest {

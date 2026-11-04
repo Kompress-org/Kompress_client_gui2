@@ -11,9 +11,9 @@ Use a server running `feature/profile-module-selection`. Module management requi
 | **Profile settings → Blueprints → Import profile → Destination modules** | Configure the import destination, including a new profile, before importing. The blueprint does not silently enable modules. |
 | **Accounting → choose a profile** | A disabled Accounting module shows a clear status instead of attempting to load accounting reports. Switch profiles or open module settings from that status. |
 | **Exchange rates → choose a profile** | A disabled Exchange rates module shows a clear status. Currency-source editing is limited to users with table-management permission. |
-| **Exchange rates → Preview conversion** | Enter an amount, currency, and date. Try the default policy, official rates, saved custom rates, and a one-off manual quote. Explicit dates and manual quotes require an audit reason. Previewing saves nothing. |
+| **Exchange rates → Preview conversion** | Enter an amount, currency, and date. Try the default policy, official rates, and saved custom rates. Explicit dates require an audit reason. Previewing saves nothing. |
 | **Exchange rates → Conversion audit → Find evidence** | Inspect the conversion module and expand **Provider audit evidence**. Large record/evidence identifiers and the original provider evidence are preserved exactly. |
-| **Tables → an accounting table → open a record → Edit → Save with rate options** | Choose the rate for this save only. If another profile uses the row version, review the affected profiles and confirm. Ordinary **Save** uses the server default; the next record does not inherit the override. |
+| **Tables → an accounting or converted table → open a record → Edit** | Choose the row’s rate mode, publication date and saved rate. Inactive inputs clear on mode changes; a conversion proof locks the inputs. If another profile uses the row version, review the affected profiles and confirm. |
 | **An accounting record → Ledger → Open conversion evidence** | Open the exact evidence record using the table identity returned with the journal line. Access still requires permission to read that table. |
 | **Accounting → Periods → Close → revaluation preview** | See the conversion module for each valuation and expand the provider audit evidence before confirming closure. |
 
